@@ -1,0 +1,2354 @@
+From ae8cdbc6e887cf477793ae07a23209c4058d2d32 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 07:42:55 +0000
+Subject: [PATCH] TUI02-F1: with a feature key off, the builder keeps the parts
+ of access that the key governs
+
+The keys are access.rules and builder.role_apps. An object is compared with
+the last body known under its id, in both storages, and for the builder help.
+Held by the tests of packages/config and packages/server named TUI02-F1; the
+rule is written down in docs/DECISIONS.md. No migration.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LiNewz4GwoK11cghn5wqyY
+---
+ docs/DECISIONS.md                             |   8 +
+ packages/config/src/server/contract.ts        |  25 +-
+ packages/config/src/server/object-store.ts    |  21 +-
+ packages/config/src/server/tenant-store.ts    | 150 ++-
+ packages/config/test/server/last-held.test.ts | 299 ++++++
+ packages/server/src/ai/builder-help.ts        |  12 +-
+ packages/server/src/config-edit-rules.ts      | 269 +++++-
+ packages/server/src/procedures/builder.ts     |   9 +-
+ packages/server/test/ai/builder-help.test.ts  |  52 +
+ .../test/permissions/block-roles.test.ts      |  49 +-
+ .../procedures/builder-access-rules.test.ts   |  98 +-
+ .../procedures/builder-last-known.cases.ts    | 906 ++++++++++++++++++
+ .../procedures/builder-portal-roles.test.ts   |  71 ++
+ 13 files changed, 1905 insertions(+), 64 deletions(-)
+ create mode 100644 packages/config/test/server/last-held.test.ts
+ create mode 100644 packages/server/test/procedures/builder-last-known.cases.ts
+
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index d016af076..58db06e45 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12638,3 +12638,11 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - Chain E (25 December 2026, the lock per Meta Page): two writers of one Page's fields go through `withPageFieldsLock` (`packages/server/src/page-fields-lock.ts`, built and reviewed in TADI); it lands with TADI, and nobody copies it. Not excluded by it: a connection that breaks between the confirmation and the end of the write lets the next writer in, because Meta's list has no version.
+ - Chain E (25 December 2026, usage of the second account): the pause of the building tracks at 80 percent, decided that morning, is withdrawn on the coordinator's word (order 808: the account is used to the end; the last 5 percent are kept for the lane and the hand-overs). Chain E is keeper of `main` from that order on, until chain A is back.
+ - Chain E (25 December 2026, the ad-text checker): three commits make the checker of a long line about twice as fast with the same answers, recorded first by a test of the old answers; one finding of low weight stays open (a telephone number written with characters outside the basic plane is not seen as one). They land with the screens' specs in pull request 224, because the slow tests turned other chains' full runs red.
++
++## Repair TUI02-F1 (25 December 2026)
++
++- TUI02-F1: with `builder.role_apps` or `access.rules` off, an operation of `builder.draftApply` (and a proposal of the builder help, which uses the same `featureIssue`) may leave the parts of an object that the key governs only as they were in the last body known under its id. For `builder.role_apps` that body is the draft's before the call (its entry's or, without an entry, the one live below that the draft then shows); when the draft has none, the published version's; else the body live in the layers below; else the one the newest version of the tenant had, in either storage. Every body an operation writes is compared with it, in either direction; an id none of them knows is new and compared with nothing. `remove` passes, and a refusal stays `feature_off` at the operation. The assertions of `block-roles.test.ts` and `builder-access-rules.test.ts` hold this rule.
++- TUI02-F1: `access.rules` governs access, so two things are stricter for it; for `builder.role_apps` (layout) a `restore` passes. What a `restore` shows again must have every governed part of the last body known, as it is, else it is refused (`feature_off` at the operation); parts that body lacks may come with the template's body. And that body is the tenant's own first: the entry of the draft; else the entry of the published version, whatever the draft shows from below; for an object the published version has removed, the one the newest version that had it had.
++- TUI02-F1: the check of `applyDraftOps` may answer with a promise and is given `published` and `lastHeld` (`DraftOpsTarget`), both read in the transaction of the write under its lock, the same in both storages. The versions are read only when one of the two keys is off and an operation names an id that needs them (`historyIds`); with the keys on nothing more is read. No migration, and no sentence of `docs/contracts/` changes.
++- TUI02-F1: without `access.rules`, the role variables and links of a member role stay with its id, whatever the audience of the body written under it. Where the last body known under an id is a member role's and has such members, no body with the audience `portal` is written under that id without the key, with the feature `portal` on or off: `portal` stands in for `access.rules` only for a role whose last body known is a portal role's or has none of them, and for a new id. Chosen because the rule of TUI02-F1 is about the id, and the audience of a body is no exception to it; with `access.rules` on nothing changes. Held by `builder-access-rules.test.ts` and `builder-portal-roles.test.ts`.
++- TUI02-F1 (independent review, 25 December 2026): the same holds for a portal role where `portal` is off as well. Where the last body known under an id is a portal role's with role variables or links, and neither `access.rules` nor `portal` is on, no member role's body and no object of another kind is written under that id; a portal body with the same members passes. With `portal` on a portal role stays free and nothing of it carries over to a member role, as before; a portal role without such members may change its audience under either setting. Chosen because the rule of TUI02-F1 is about the id in both directions; with `access.rules` or `portal` on nothing changes. Held by `builder-access-rules.test.ts` and `builder-portal-roles.test.ts`.
+diff --git a/packages/config/src/server/contract.ts b/packages/config/src/server/contract.ts
+index 9e11c42aa..5ce529199 100644
+--- a/packages/config/src/server/contract.ts
++++ b/packages/config/src/server/contract.ts
+@@ -7,6 +7,7 @@ import type {
+   ConfigLayer,
+   ConfigStack,
+   DraftOp,
++  LiveObject,
+   Pin,
+   VersionSource,
+ } from '../contract.ts';
+@@ -62,9 +63,29 @@ export interface DraftOpsTarget {
+   doc: ConfigDoc;
+   /** The template layers under it, in the order of its pins. */
+   layers: readonly ConfigLayer[];
++  /**
++   * The document of the published version, its bodies whole as those of `doc` are. A store makes
++   * it only when the check reads it. Absent on a target no store made: nothing is published then.
++   */
++  readonly published?: ConfigDoc;
++  /**
++   * The object each of `ids` last was in the versions of the tenant: as the newest version that
++   * has it has it, by that version's own document (a change of a template object whole) or,
++   * where that document has no entry for it, live in a template layer that version pinned; a
++   * version that has removed it does not have it. An id no version has is left out. Read from
++   * both forms of a version, in the transaction of the write and under its lock, so no version is
++   * written in between; nothing is read unless the check asks. Absent on a target no store made.
++   */
++  lastHeld?(ids: readonly string[]): Promise<Map<string, LiveObject>>;
+ }
+-/** Refuses operations by throwing; runs before any of them is applied. */
+-export type DraftOpsCheck = (target: DraftOpsTarget, ops: readonly DraftOp[]) => void;
++/**
++ * Refuses operations by throwing, or by a promise that rejects; runs before any of them is
++ * applied, and the write waits for it.
++ */
++export type DraftOpsCheck = (
++  target: DraftOpsTarget,
++  ops: readonly DraftOp[],
++) => void | Promise<void>;
+ export interface DiscardDraftInput {
+   expectedRev: number;
+ }
+diff --git a/packages/config/src/server/object-store.ts b/packages/config/src/server/object-store.ts
+index 004a62abc..8f16c9af4 100644
+--- a/packages/config/src/server/object-store.ts
++++ b/packages/config/src/server/object-store.ts
+@@ -66,6 +66,7 @@ import {
+   invalid,
+   issuesOf,
+   type Locked,
++  lastHeldIn,
+   layerOf,
+   layersOf,
+   loadVersion,
+@@ -439,7 +440,25 @@ export function applyDraftOps(
+       const shown = shownOf(state, current.published);
+       const layers = await layersOf(shown.pins);
+       // The check reads whole bodies and the true kind of every entry, never a stored patch.
+-      check?.({ doc: wholeDoc(layers, shown.doc), layers }, input.ops);
++      const whole = wholeDoc(layers, shown.doc);
++      const head = current.published;
++      // Without an open draft the document shown is the published one. The published document is
++      // made whole only when the check reads it.
++      const headLayers =
++        state.draft === null || same(shown.pins, head.pins) ? layers : await layersOf(head.pins);
++      let published = state.draft === null ? whole : undefined;
++      await check?.(
++        {
++          doc: whole,
++          layers,
++          get published() {
++            published ??= wholeDoc(headLayers, head.doc);
++            return published;
++          },
++          lastHeld: lastHeldIn(tx),
++        },
++        input.ops,
++      );
+       try {
+         const doc = applyOps(
+           {
+diff --git a/packages/config/src/server/tenant-store.ts b/packages/config/src/server/tenant-store.ts
+index 1741f23e0..a73f0f0cb 100644
+--- a/packages/config/src/server/tenant-store.ts
++++ b/packages/config/src/server/tenant-store.ts
+@@ -12,6 +12,7 @@ import {
+   type TenantWriteTx,
+   ValidationError,
+ } from '@erp/db';
++import { patchedObject } from '../format/stack.ts';
+ import {
+   applyOps,
+   ConfigConflictError,
+@@ -20,10 +21,14 @@ import {
+   ConfigFormatError,
+   type ConfigIssue,
+   type ConfigLayer,
++  type ConfigObject,
+   type ConfigStack,
+   changeIssues,
+   ID_PATTERN,
++  isPatchEntry,
++  type LiveObject,
+   NOTE_MAX,
++  type PatchEntry,
+   PINS_MAX,
+   type Pin,
+   parseConfigDoc,
+@@ -31,6 +36,7 @@ import {
+   stackIssues,
+   type VersionSource,
+ } from '../index.ts';
++import { liveBelow } from '../ops.ts';
+ import type {
+   ApplyDraftOpsInput,
+   CommitVersionInput,
+@@ -43,7 +49,7 @@ import type {
+   RollbackInput,
+   VersionInfo,
+ } from './contract.ts';
+-import { ConfigStorageMoved, readVersionDoc, type TenantTx } from './version-doc.ts';
++import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
+ 
+ // ---------- rows ----------
+ 
+@@ -245,6 +251,138 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
+   };
+ }
+ 
++/**
++ * `lastHeld` of a draft check (§7.12; TUI02-F1): per id the object as the newest version that has
++ * it has it. Versions are never deleted and each is read in the form it was written in: the
++ * documents of storage 1, and the rows of storage 2 in the versions stored as rows that each row
++ * is the entry of. A version has an object by its own entry with a body, or, without an entry of
++ * its own, live in a layer it pinned; a version whose own entry is a removal does not have it.
++ * One statement finds the versions, one the pins; a version's document is read only for an id
++ * that was found. Every query names the tenant of `tx`.
++ */
++function lastHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<Map<string, LiveObject>> {
++  return async (ids) => {
++    const held = new Map<string, LiveObject>();
++    const asked = [...new Set(ids.filter((id) => ID_PATTERN.test(id)))].sort();
++    if (asked.length === 0) return held;
++    // Per id the newest version whose own entry has a body, and the versions whose own entry is
++    // a removal.
++    const own = await tx.query(
++      `with docs as (
++         select o ->> 'id' as id, v.version, (o -> 'removed') = 'true'::jsonb as gone
++           from tenant.config_versions v
++          cross join lateral jsonb_array_elements(
++            case when jsonb_typeof(v.doc -> 'objects') = 'array' then v.doc -> 'objects'
++                 else '[]'::jsonb end) as o
++          where v.tenant_id = $1::uuid and o ->> 'id' = any($2::text[])
++       ), revs as (
++         select object_id::text as id, from_version, entry,
++                lead(from_version) over (partition by object_id order by from_version) as until
++           from tenant.config_object_revs
++          where tenant_id = $1::uuid and object_id = any($2::text[]::uuid[])
++       ), stored as (
++         select r.id, v.version, (r.entry -> 'removed') = 'true'::jsonb as gone
++           from revs r
++           join tenant.config_versions v
++             on v.tenant_id = $1::uuid and v.version >= r.from_version
++            and (r.until is null or v.version < r.until) and v.doc = $3::jsonb
++          where r.entry is not null
++       )
++       select id, max(version) filter (where gone is not true) as version,
++              coalesce(array_agg(version) filter (where gone is true), '{}') as gone
++         from (select * from docs union all select * from stored) h
++        group by id`,
++      [tx.tenantId, asked, JSON.stringify(ROWS_MARKER)],
++    );
++    const ownVersion = new Map<string, number>();
++    const goneIn = new Map<string, number[]>();
++    for (const row of own) {
++      if (row.version != null) ownVersion.set(String(row.id), Number(row.version));
++      const gone = (row.gone as unknown[]).map(Number);
++      if (gone.length > 0) goneIn.set(String(row.id), gone);
++    }
++    // What the layers of each set of pins have live, from the newest version that pinned it and
++    // has not removed the object. A layer is parsed only when its document names one of the ids.
++    const pinned = await tx.query(
++      `select pins, max(version) as version from tenant.config_versions
++        where tenant_id = $1::uuid group by pins`,
++      [tx.tenantId],
++    );
++    const wanted = new Set(asked);
++    const names = (doc: unknown): boolean => {
++      const objects = (doc as { objects?: unknown } | null)?.objects;
++      return (
++        Array.isArray(objects) && objects.some((o) => wanted.has((o as { id?: string })?.id ?? ''))
++      );
++    };
++    const layered = new Map<string, { version: number; object: LiveObject }>();
++    for (const row of pinned) {
++      const layers = await layersOf(json<Pin[]>(row.pins));
++      if (!layers.some((layer) => names(layer.doc))) continue;
++      const live = liveBelow(layers);
++      for (const id of asked) {
++        const object = live.get(id)?.object;
++        if (!object) continue;
++        const gone = goneIn.get(id);
++        let version: number | null = Number(row.version);
++        if (gone?.includes(version)) {
++          const rows = await tx.query(
++            `select max(version) as version from tenant.config_versions
++              where tenant_id = $1::uuid and pins = $2::jsonb and version <> all($3::int[])`,
++            [tx.tenantId, JSON.stringify(json<Pin[]>(row.pins)), gone],
++          );
++          version = rows[0]?.version == null ? null : Number(rows[0].version);
++        }
++        if (version !== null && version > (layered.get(id)?.version ?? 0)) {
++          layered.set(id, { version, object });
++        }
++      }
++    }
++    const versions = new Map<number, { pins: Pin[]; doc: ConfigDoc }>();
++    /** The pins and the document of a version of the tenant, read once. */
++    const versionOf = async (at: number): Promise<{ pins: Pin[]; doc: ConfigDoc }> => {
++      const known = versions.get(at);
++      if (known) return known;
++      const rows = await tx.query(
++        `select pins from tenant.config_versions where tenant_id = $1::uuid and version = $2`,
++        [tx.tenantId, at],
++      );
++      const doc = await readVersionDoc(tx, at);
++      if (!rows[0] || !doc) throw new Error(`config version ${at} is missing`);
++      const read = { pins: json<Pin[]>(rows[0].pins), doc };
++      versions.set(at, read);
++      return read;
++    };
++    for (const id of asked) {
++      const below = layered.get(id);
++      const at = ownVersion.get(id);
++      if (at === undefined || (below !== undefined && below.version > at)) {
++        if (below) held.set(id, below.object);
++        continue;
++      }
++      const version = await versionOf(at);
++      const entry = version.doc.objects.find((o) => o.id === id) as
++        | ConfigObject
++        | PatchEntry
++        | undefined;
++      if (!entry || entry.removed === true) {
++        throw new Error(`config version ${at} does not hold the object ${id}`);
++      }
++      if (!isPatchEntry(entry)) {
++        held.set(id, entry);
++        continue;
++      }
++      // A change stored as a patch, whole as `wholeDoc` of storage 2 shows it: applied to the
++      // object the version's layers had; one that does not apply leaves that object as it is.
++      const under = liveBelow(await layersOf(version.pins)).get(id)?.object;
++      const whole = patchedObject(entry, under) ?? (under?.kind === entry.kind ? under : undefined);
++      if (whole) held.set(id, whole);
++      else if (below) held.set(id, below.object);
++    }
++    return held;
++  };
++}
++
+ /**
+  * Runs the caller's check of a publish or a rollback (§7.3, §7.14, §7.15), if it gave one: last,
+  * under the lock, in the write's transaction; what it throws refuses the write.
+@@ -399,7 +537,9 @@ const published = (version: number, source: VersionSource) => [
+ /**
+  * configuration.md §7.12. `check`, when given, sees the draft the operations are applied to,
+  * under the lock and after `expectedRev` matched, and refuses them by throwing (the caller's
+- * per-operation permission check); what it throws reaches the caller unchanged.
++ * per-operation permission check); what it throws reaches the caller unchanged. The write waits
++ * for a check that answers with a promise; `published` and `lastHeld` of what it sees are read in
++ * the same transaction, under the same lock.
+  */
+ export function applyDraftOps(
+   db: TenantDb,
+@@ -420,7 +560,10 @@ export function applyDraftOps(
+       if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
+       const shown = shownOf(state, current.published);
+       const layers = await layersOf(shown.pins);
+-      check?.({ doc: shown.doc, layers }, input.ops);
++      await check?.(
++        { doc: shown.doc, layers, published: current.published.doc, lastHeld: lastHeldIn(tx) },
++        input.ops,
++      );
+       try {
+         const doc = applyOps(
+           {
+@@ -713,6 +856,7 @@ export {
+   infoOf,
+   invalid,
+   issuesOf,
++  lastHeldIn,
+   layerOf,
+   loadVersion,
+   noAuthorize,
+diff --git a/packages/config/test/server/last-held.test.ts b/packages/config/test/server/last-held.test.ts
+new file mode 100644
+index 000000000..9adb73c73
+--- /dev/null
++++ b/packages/config/test/server/last-held.test.ts
+@@ -0,0 +1,299 @@
++// What `applyDraftOps` gives its check to judge an operation by, besides the draft and its layers
++// (configuration.md §7.12; TUI02-F1): `published`, the document of the published version with
++// whole bodies, and `lastHeld`, the object an id last was in the versions of the tenant: in the
++// newest version that has it, by that version's own document or else by a template layer it
++// pinned. Both are read under the lock of the write, are the same in both storages and after a
++// move between them, and never show what another tenant holds. The check may be asynchronous.
++import { newId } from '@erp/db/id';
++import { afterAll, describe, expect, it } from 'vitest';
++import type { ConfigDoc, ConfigObject, DraftOp, Pin } from '../../src/index.ts';
++import { toDocuments, toRows } from '../../src/server/convert.ts';
++import {
++  applyDraftOps,
++  commitVersion,
++  type DraftOpsTarget,
++  getDraft,
++  getPublished,
++  publish,
++} from '../../src/server/index.ts';
++import {
++  publishVersion,
++  purgeTenants,
++  staffActor,
++  type Tenant,
++  tenantWith,
++} from '../contract/helpers.ts';
++
++afterAll(() => purgeTenants());
++
++const bodyOf = (name: string) => ({
++  name: { en: name },
++  pluralName: { en: 'Ts' },
++  storage: 'json',
++});
++const type = (id: string, name: string, prefix = 'x_'): ConfigObject =>
++  ({
++    id,
++    kind: 'record_type',
++    key: `${prefix}t${id.slice(-8)}`,
++    rev: 1,
++    body: bodyOf(name),
++  }) as never;
++const add = (id: string, name: string): DraftOp => {
++  const { rev: _rev, ...object } = type(id, name);
++  return { op: 'add', object } as DraftOp;
++};
++const update = (id: string, name: string): DraftOp =>
++  ({ op: 'update', id, body: bodyOf(name) }) as DraftOp;
++const remove = (id: string): DraftOp => ({ op: 'remove', id });
++const docOf = (...objects: ConfigObject[]): ConfigDoc => ({ schemaVersion: 1, objects }) as never;
++
++const stop = new Error('stop');
++/** What the check of a write of the tenant is given; the write is then refused. */
++async function target(t: Tenant): Promise<DraftOpsTarget> {
++  let got: DraftOpsTarget | undefined;
++  const before = await getDraft(t.db);
++  await expect(
++    applyDraftOps(
++      t.db,
++      staffActor,
++      { expectedRev: before?.rev ?? 0, ops: [add(newId(), 'Probe')] },
++      (given) => {
++        got = given;
++        throw stop;
++      },
++    ),
++  ).rejects.toBe(stop);
++  return got as DraftOpsTarget;
++}
++/** The names of the objects `lastHeld` answers with inside a write of the tenant, by id. */
++async function lastHeld(t: Tenant, ids: string[]): Promise<Record<string, string>> {
++  let got: Map<string, { kind: string; body: unknown }> | undefined;
++  const before = await getDraft(t.db);
++  await expect(
++    applyDraftOps(
++      t.db,
++      staffActor,
++      { expectedRev: before?.rev ?? 0, ops: [add(newId(), 'Probe')] },
++      async (given) => {
++        got = await given.lastHeld?.(ids);
++        throw stop;
++      },
++    ),
++  ).rejects.toBe(stop);
++  expect(got, 'the store gives lastHeld').toBeInstanceOf(Map);
++  return Object.fromEntries(
++    [...(got ?? [])].map(([id, o]) => {
++      expect(o.kind).toBe('record_type');
++      return [id, (o.body as { name: { en: string } }).name.en];
++    }),
++  );
++}
++async function draftWith(t: Tenant, ops: DraftOp[]) {
++  const before = await getDraft(t.db);
++  const d = await applyDraftOps(t.db, staffActor, { expectedRev: before?.rev ?? 0, ops });
++  return { baseVersion: d.baseVersion, expectedRev: d.rev };
++}
++const published = async (t: Tenant, ops: DraftOp[]) =>
++  publish(t.db, staffActor, await draftWith(t, ops));
++/** The tenant moved onto other pins; entries over objects those pins no longer have are dropped. */
++async function upgrade(t: Tenant, pins: Pin[], gone: string[] = []) {
++  const head = await getPublished(t.db);
++  if (!head) throw new Error('nothing is published');
++  const objects = (head.doc.objects as ConfigObject[]).filter((o) => !gone.includes(o.id));
++  await commitVersion(t.db, staffActor, {
++    source: 'upgrade',
++    expectedVersion: head.version,
++    pins,
++    doc: { ...head.doc, objects },
++  });
++}
++
++describe.each([1, 2] as const)(
++  'what the check of applyDraftOps is given, storage %i',
++  (storage) => {
++    it('lastHeld gives the newest body a version had under an id, and nothing for an id no version had', async () => {
++      const template = newId();
++      const [layered, kept, unpinned] = [newId(), newId(), newId()];
++      await publishVersion(
++        template,
++        1,
++        docOf(type(layered, 'Layered', ''), type(kept, 'Kept', '')),
++      );
++      await publishVersion(template, 2, docOf(type(kept, 'Kept', '')));
++      await publishVersion(
++        template,
++        3,
++        docOf(type(kept, 'Kept', ''), type(unpinned, 'Unpinned', '')),
++      );
++      const pin = (version: number): Pin[] => [{ templateId: template, version }];
++      const [own, early, theirs, drafted] = [newId(), newId(), newId(), newId()];
++
++      const t = await tenantWith(docOf(type(own, 'Own 1'), type(early, 'Early')), pin(1), storage);
++      const other = await tenantWith(docOf(type(theirs, 'Theirs')), pin(3), storage);
++      await published(other, [remove(theirs)]);
++
++      // Several versions of one object, then gone; another gone long before; a layer left behind.
++      await published(t, [remove(early)]);
++      await published(t, [update(own, 'Own 2')]);
++      await published(t, [update(own, 'Own 3')]);
++      await published(t, [remove(own)]);
++      await upgrade(t, pin(2));
++      await published(t, [add(newId(), 'Later')]);
++      // Only ever in a draft: no version had it.
++      await draftWith(t, [add(drafted, 'Drafted')]);
++
++      expect(await lastHeld(t, [own, early, layered, theirs, unpinned, drafted, newId()])).toEqual({
++        [own]: 'Own 3',
++        [early]: 'Early',
++        [layered]: 'Layered',
++      });
++      // Asked for nothing, or for what is no id, it answers with nothing.
++      expect(await lastHeld(t, [])).toEqual({});
++      expect(await lastHeld(t, ['no id', own.toUpperCase()])).toEqual({});
++      // The other tenant sees its own history only.
++      expect(await lastHeld(other, [own, early, theirs, unpinned])).toEqual({
++        [theirs]: 'Theirs',
++        [unpinned]: 'Unpinned',
++      });
++    }, 60_000);
++
++    it('lastHeld gives the changed body of a template object whole, and the template’s once the change was given up', async () => {
++      const template = newId();
++      const [changed, givenUp, hidden, dropped] = [newId(), newId(), newId(), newId()];
++      await publishVersion(
++        template,
++        1,
++        docOf(
++          type(changed, 'Template A', ''),
++          type(givenUp, 'Template B', ''),
++          type(hidden, 'Template C', ''),
++          type(dropped, 'Template D', ''),
++        ),
++      );
++      await publishVersion(template, 2, docOf());
++      const pin = (version: number): Pin[] => [{ templateId: template, version }];
++      const t = await tenantWith(docOf(), pin(1), storage);
++      await published(t, [
++        update(changed, 'Tenant A'),
++        update(givenUp, 'Tenant B'),
++        remove(hidden),
++        update(dropped, 'Tenant D'),
++      ]);
++      await published(t, [{ op: 'restore', id: givenUp }, remove(dropped)]);
++      const want = {
++        [changed]: 'Tenant A',
++        [givenUp]: 'Template B',
++        // Removed by the tenant since its first change: the layer's body is all that is known.
++        [hidden]: 'Template C',
++        // Changed, then removed: the change is the last body the tenant had, not the layer's.
++        [dropped]: 'Tenant D',
++      };
++      const ids = [changed, givenUp, hidden, dropped];
++      // While the layer still has them, and after it lost them.
++      expect(await lastHeld(t, ids)).toEqual(want);
++      await published(t, [add(newId(), 'Later')]);
++      expect(await lastHeld(t, ids)).toEqual(want);
++      await upgrade(t, pin(2), ids);
++      expect(await lastHeld(t, ids)).toEqual(want);
++    }, 60_000);
++
++    it('published is the published document with whole bodies, whatever the draft holds', async () => {
++      const template = newId();
++      const [below, own] = [newId(), newId()];
++      await publishVersion(template, 1, docOf(type(below, 'Template', '')));
++      const t = await tenantWith(
++        docOf(type(own, 'Own')),
++        [{ templateId: template, version: 1 }],
++        storage,
++      );
++      await published(t, [update(below, 'Changed')]);
++      const names = (doc: ConfigDoc | undefined) =>
++        Object.fromEntries(
++          (doc?.objects ?? []).map((o) => [
++            o.id,
++            (o as { body?: { name: { en: string } } }).body?.name.en,
++          ]),
++        );
++      const want = { [below]: 'Changed', [own]: 'Own' };
++      // Without an open draft, and with one that changed and removed what is published.
++      expect(names((await target(t)).published)).toEqual(want);
++      await draftWith(t, [update(below, 'Draft'), remove(own)]);
++      const given = await target(t);
++      expect(names(given.published)).toEqual(want);
++      expect(names(given.doc)).toEqual({ [below]: 'Draft' });
++    }, 60_000);
++
++    it('waits for a check that answers later: what it refuses is not written, what it lets pass is', async () => {
++      const template = newId();
++      await publishVersion(template, 1, docOf());
++      const t = await tenantWith(docOf(), [{ templateId: template, version: 1 }], storage);
++      const id = newId();
++      const late = <T>(value: () => T) =>
++        new Promise<T>((done, fail) =>
++          setTimeout(() => {
++            try {
++              done(value());
++            } catch (error) {
++              fail(error);
++            }
++          }, 20),
++        );
++      const before = await getDraft(t.db);
++      await expect(
++        applyDraftOps(
++          t.db,
++          staffActor,
++          { expectedRev: before?.rev ?? 0, ops: [add(id, 'New')] },
++          () =>
++            late(() => {
++              throw stop;
++            }),
++        ),
++      ).rejects.toBe(stop);
++      expect(await getDraft(t.db)).toEqual(before);
++      let asked = false;
++      const view = await applyDraftOps(
++        t.db,
++        staffActor,
++        { expectedRev: before?.rev ?? 0, ops: [add(id, 'New')] },
++        () =>
++          late(() => {
++            asked = true;
++          }),
++      );
++      expect(asked).toBe(true);
++      expect(view.doc.objects.map((o) => o.id)).toContain(id);
++    }, 60_000);
++  },
++);
++
++describe('lastHeld after a move between the storages', () => {
++  it('finds the newest body in the form each version was written in', async () => {
++    const template = newId();
++    await publishVersion(template, 1, docOf());
++    const [a, b, c] = [newId(), newId(), newId()];
++    const t = await tenantWith(docOf(type(a, 'A 1')), [{ templateId: template, version: 1 }]);
++    await published(t, [update(a, 'A 2')]);
++    await published(t, [remove(a)]);
++    expect(await lastHeld(t, [a, b, c])).toEqual({ [a]: 'A 2' });
++
++    // Storage 2: one object added, changed and removed there; the first one back and changed.
++    await toRows(t.db);
++    await published(t, [add(b, 'B 1')]);
++    await published(t, [update(b, 'B 2'), add(a, 'A 3')]);
++    await published(t, [remove(b), remove(a)]);
++    expect(await lastHeld(t, [a, b, c])).toEqual({ [a]: 'A 3', [b]: 'B 2' });
++
++    // Back in storage 1: the same, and what is added and removed here.
++    await toDocuments(t.db);
++    expect(await lastHeld(t, [a, b, c])).toEqual({ [a]: 'A 3', [b]: 'B 2' });
++    await published(t, [add(c, 'C 1'), add(b, 'B 3')]);
++    await published(t, [remove(c), remove(b)]);
++    expect(await lastHeld(t, [a, b, c])).toEqual({ [a]: 'A 3', [b]: 'B 3', [c]: 'C 1' });
++
++    // And in storage 2 once more.
++    await toRows(t.db);
++    expect(await lastHeld(t, [a, b, c])).toEqual({ [a]: 'A 3', [b]: 'B 3', [c]: 'C 1' });
++  }, 60_000);
++});
+diff --git a/packages/server/src/ai/builder-help.ts b/packages/server/src/ai/builder-help.ts
+index 13055aef8..17e62da36 100644
+--- a/packages/server/src/ai/builder-help.ts
++++ b/packages/server/src/ai/builder-help.ts
+@@ -429,7 +429,17 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
+   const { owner, layers, base, doc, patches, limits, features } = input;
+   // The checks read whole bodies and the true kind of every entry, as the store's check does.
+   const whole = materialize(layers, doc);
+-  const target = { doc: whole, layers };
++  // As the store's check sees it: the published document whole, made only when a rule reads it.
++  // No history is given: an `add` of a proposal has an id made in this run, which no version had.
++  let published: ConfigDoc | undefined;
++  const target = {
++    doc: whole,
++    layers,
++    get published(): ConfigDoc {
++      published ??= materialize(layers, base);
++      return published;
++    },
++  };
+   const draftStack = judgedStack(input, doc);
+   let draftIssues: Set<string> | null = null;
+   const blocksOn = new Map(blockTypesOn(features).map((e) => [e.type, e]));
+diff --git a/packages/server/src/config-edit-rules.ts b/packages/server/src/config-edit-rules.ts
+index b4c2abd74..85894d88c 100644
+--- a/packages/server/src/config-edit-rules.ts
++++ b/packages/server/src/config-edit-rules.ts
+@@ -5,6 +5,7 @@
+ // audience of a role, which an operation keeps whole (`portalRoleIssue`, part 20, 4.4). Moved
+ // unchanged from `procedures/builder.ts` (T13ES02), which imports and re-exports them, so
+ // `builder.draftApply` and the builder help (`ai/builder-help.ts`) judge an operation the same way.
++// The governed parts of an object are compared with the last body known under its id (TUI02-F1).
+ import { isDeepStrictEqual } from 'node:util';
+ import {
+   accessRuleUnits,
+@@ -135,6 +136,8 @@ export const ACCESS_RULES_FEATURE = 'access.rules';
+ export const PORTAL_FEATURE = 'portal';
+ 
+ type Before = { kind: string; body: unknown };
++/** The last body known under an id, from the versions of the tenant (`DraftOpsTarget.lastHeld`). */
++export type HeldBodies = ReadonlyMap<string, { kind: string; body: unknown }>;
+ 
+ const isRecord = (x: unknown): x is Record<string, unknown> =>
+   typeof x === 'object' && x !== null && !Array.isArray(x);
+@@ -233,14 +236,20 @@ function patchedBody(
+  * other operation when its id is a theme in the draft, live below, or added as a theme by an
+  * earlier `add` of the call.
+  *
+- * Without `builder.role_apps` an operation may not give its object other `roleAppUnits` than the
+- * object had before the call: its entry in the draft (a tombstone has no body), else the object
+- * live in the layers below. Every operation is compared with that state before the call, never
+- * with what an earlier operation of the same call wrote, so a change cannot be split over two
+- * operations; an `add`, and an `update` of an id an earlier `add` of the call added, are compared
+- * with nothing. `remove` passes, and so does `restore`: it only deletes the tenant's own entry, so
+- * what comes back is the body of the layers below as they wrote it. An `update` of an id nobody
+- * knows is left to the store, which refuses it.
++ * Without `builder.role_apps` an operation may leave the `roleAppUnits` of its object only as they
++ * were in the last body known under its id. That body is the one the draft has before the call:
++ * the one of its entry or, without an entry, the one live in the layers below, which the draft
++ * then shows. When the draft has none, it is the one of its entry in the published version
++ * (`target.published`); else the body live in the layers below; else the one the newest version of
++ * the tenant had under the id (`history`, which the caller reads with `target.lastHeld`:
++ * `featureIssueWithHistory`). Every body an operation writes is compared with that body, in either
++ * direction: units it had may not be dropped, units it lacked may not be given. An id none of them
++ * knows is new and compared with nothing. Every operation is compared with that state before the
++ * call, never with what an earlier operation of the same call wrote, so a change cannot be split
++ * over operations. Where the object known under the id is of another kind than the one written,
++ * neither may have units. `remove` passes, and so does `restore`: it only deletes the tenant's own
++ * entry, so what comes back is the body of the layers below as they wrote it. An `update` of an id
++ * nobody knows is left to the store, which refuses it.
+  *
+  * An operation that touches a `workflow` object needs `workflows.core`. The kind is read as for
+  * themes: an `add` touches a workflow when it adds one, or when its id is a workflow in the draft,
+@@ -270,19 +279,33 @@ function patchedBody(
+  * never needs it, nor does removing a member. Publishing and evaluation never look at the key.
+  *
+  * Without `access.rules` (design part 12, 4.1) an operation may not give its object other
+- * `accessRuleUnits` than the object had before the call: a role's action rules that name a role
+- * variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. They are compared
+- * exactly as the units of `builder.role_apps` are: with the state before the call (an `add`, and an
+- * `update` of an id an earlier `add` of the call added, with nothing), so an unchanged link rule
+- * next to an edited name passes and no change can be split over two operations; `remove` and
+- * `restore` pass. With `portal` on, a role whose new body has the audience `portal` may use them
+- * without this key (design part 20, 2.11). An operation that turns a portal role into a member role
+- * is compared with nothing: what the portal role was allowed does not carry over.
++ * `accessRuleUnits` than the last body known under its id had: a role's action rules that name a
++ * role variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. What an
++ * operation writes is compared as for `builder.role_apps`, so an unchanged link rule next to an
++ * edited name passes and no change can be split over operations; `remove` passes. This key governs
++ * access, so two things are stricter than for `builder.role_apps` (`ACCESS_FEATURES`). A `restore`
++ * is judged too: the body it shows again, the one live below, must have every unit the last body
++ * known has, as it is; units that body lacks may come with the template's body, and with nothing
++ * below a restore is a removal and passes. And the last body known is the tenant's own first: the
++ * one of the entry in the draft; else the one of the entry in the published version, whatever the
++ * draft shows from below; else, where the published version has removed the object, the one the
++ * newest version of the tenant had (`history`) and then the body live below; else the body live
++ * below, and then `history`. With `portal` on, a role whose new body has the audience `portal` may
++ * use them without this key (design part 20, 2.11). An operation that turns a portal role into a
++ * member role is compared with nothing: what the portal role was allowed does not carry over.
++ * And the units of a member role stay with its id: where the last body known under an id is a
++ * member role's and has such units, no body with the audience `portal` is written under it
++ * without the key, with `portal` on or off (TUI02-F1). So do those of a portal role where
++ * `portal` is off too: no body of another audience, and no object of another kind, is written
++ * under its id then.
++ *
++ * With both keys on nothing of the published version or of `history` is read.
+  */
+ export function featureIssue(
+   target: DraftOpsTarget,
+   ops: readonly DraftOp[],
+   features: readonly string[],
++  history?: HeldBodies,
+ ): number | null {
+   const roleApps = features.includes(ROLE_APPS_FEATURE);
+   const accessRules = features.includes(ACCESS_RULES_FEATURE);
+@@ -291,7 +314,6 @@ export function featureIssue(
+   const on = (key: string): boolean => features.includes(key);
+   // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
+   // covers what is below it. `belowKinds` and `entryKinds` keep the kind of each side apart.
+-  const before = new Map<string, Before>();
+   const belowKinds = new Map<string, string>();
+   /** The body live below each id: what a `restore` shows again. */
+   const belowBodies = new Map<string, unknown>();
+@@ -299,11 +321,9 @@ export function featureIssue(
+     for (const o of objectsOf(layer.doc)) {
+       if (typeof o.id !== 'string') continue;
+       if (o.removed === true) {
+-        before.delete(o.id);
+         belowKinds.delete(o.id);
+         belowBodies.delete(o.id);
+       } else if (typeof o.kind === 'string') {
+-        before.set(o.id, { kind: o.kind, body: o.body });
+         belowKinds.set(o.id, o.kind);
+         belowBodies.set(o.id, o.body);
+       }
+@@ -311,10 +331,45 @@ export function featureIssue(
+   }
+   const entryKinds = new Map<string, string>();
+   for (const o of objectsOf(target.doc)) {
+-    if (typeof o.id !== 'string' || typeof o.kind !== 'string') continue;
+-    before.set(o.id, { kind: o.kind, body: o.removed === true ? undefined : o.body });
+-    entryKinds.set(o.id, o.kind);
++    if (typeof o.id === 'string' && typeof o.kind === 'string') entryKinds.set(o.id, o.kind);
+   }
++  /** The draft's entries that have a body; the published version's are read when first needed. */
++  let drafted: Map<string, Before> | undefined;
++  let published: { bodies: Map<string, Before>; removed: Set<string> } | undefined;
++  const publishedEntries = () => {
++    published ??= { bodies: bodiesOf(target.published), removed: removedIn(target.published) };
++    return published;
++  };
++  const liveBelowOf = (id: string): Before | undefined => {
++    const live = belowKinds.get(id);
++    return live === undefined ? undefined : { kind: live, body: belowBodies.get(id) };
++  };
++  /**
++   * The last body known under an id before the call, as `builder.role_apps` measures it: the
++   * draft's, which without an entry is the one below; else the published, below, held.
++   */
++  const shown = (id: string): Before | undefined => {
++    drafted ??= bodiesOf(target.doc);
++    const mine = drafted.get(id);
++    if (mine !== undefined) return mine;
++    const below = liveBelowOf(id);
++    // Without an entry the draft shows the object below as its template has it.
++    if (below !== undefined && !entryKinds.has(id)) return below;
++    return publishedEntries().bodies.get(id) ?? below ?? history?.get(id);
++  };
++  /**
++   * The last body known under an id before the call, as the keys of `ACCESS_FEATURES` measure
++   * it: the tenant's own entry in the draft, else in the published version, else in the newest
++   * version that had it when the published version has removed it.
++   */
++  const kept = (id: string): Before | undefined => {
++    drafted ??= bodiesOf(target.doc);
++    const mine = drafted.get(id) ?? publishedEntries().bodies.get(id);
++    if (mine !== undefined) return mine;
++    return publishedEntries().removed.has(id)
++      ? (history?.get(id) ?? liveBelowOf(id))
++      : (liveBelowOf(id) ?? history?.get(id));
++  };
+   /** The kinds of the ids an `add` of this call added. */
+   const added = new Map<string, string>();
+   /**
+@@ -341,14 +396,57 @@ export function featureIssue(
+   const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
+     if (accessRules) return false;
+     const toPortal = kind === 'role' && isPortalBody(to);
++    const fromPortal = kind === 'role' && isPortalBody(from);
++    // The units of a role stay with its id, whatever the audience of the body written: those of
++    // a member role always, those of a portal role where `portal` does not stand in for the key.
++    if (toPortal !== fromPortal && hasAccessRuleUnits(kind, from) && !(fromPortal && portal)) {
++      return true;
++    }
+     if (toPortal && portal) return false;
+-    const was = kind === 'role' && isPortalBody(from) && !toPortal ? undefined : from;
++    const was = fromPortal && !toPortal ? undefined : from;
+     return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
+   };
+-  /** Whether the units the features off govern differ between two bodies of a kind. */
+-  const changes = (kind: string, from: unknown, to: unknown): boolean =>
+-    (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
+-    accessRulesOff(kind, from, to);
++  type Differs = (kind: string, from: unknown, to: unknown) => boolean;
++  /** Whether the units `builder.role_apps`, which is off, governs differ between two bodies. */
++  const layoutDiffers: Differs = (kind, from, to) =>
++    !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
++  /** One per key of `ACCESS_FEATURES`: whether its units differ, false with the key on. */
++  const accessDiffers: Differs[] = [accessRulesOff];
++  /**
++   * Whether `body`, as an object of `kind`, has other governed units than `was`, the last body
++   * known under its id; under an object of another kind, whether either has any.
++   */
++  const differsFrom = (differs: Differs, was: Before | undefined, kind: string, body: unknown) =>
++    was === undefined || was.kind === kind
++      ? differs(kind, was?.body, body)
++      : differs(was.kind, was.body, undefined) || differs(kind, undefined, body);
++  const accessOff = !accessRules;
++  /** Whether `body`, written as an object of `kind` under `id`, moves what a key off governs. */
++  const moves = (id: string, kind: string, body: unknown): boolean => {
++    if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return true;
++    if (!accessOff) return false;
++    const was = kept(id);
++    return accessDiffers.some((differs) => differsFrom(differs, was, kind, body));
++  };
++  /**
++   * Whether the body a `restore` of `id` shows again, the one live below, lacks a unit that a key
++   * of `ACCESS_FEATURES` that is off governs and the last body known under the id has, or has it
++   * otherwise (`covers`). Units the last body lacks may come with the template's body.
++   * `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
++   */
++  const restoreMoves = (id: string): boolean => {
++    const below = accessOff ? liveBelowOf(id) : undefined;
++    if (below === undefined) return false;
++    const was = kept(id);
++    if (was === undefined) return false;
++    const { kind, body } = was;
++    // An object of another kind below has none of the units of this one.
++    const back = below.kind === kind ? below.body : undefined;
++    return (
++      accessRulesOff(kind, body, back) &&
++      !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, back))
++    );
++  };
+   const formulas = on(FORMULAS_FEATURE);
+   // The formula rule reads the objects as the store lays them, patch entries applied.
+   const liveBefore = formulas
+@@ -376,17 +474,126 @@ export function featureIssue(
+     if (!on(DATA_SOURCES_FEATURE) && touches(op, 'data_source')) return index;
+     if (formulaOff(op)) return index;
+     if (op.op === 'add') {
+-      if (changes(op.object.kind, undefined, op.object.body)) return index;
++      if (moves(op.object.id, op.object.kind, op.object.body)) return index;
+       added.set(op.object.id, op.object.kind);
+     } else if (op.op === 'update') {
+-      const fresh = added.get(op.id);
+-      const was = fresh === undefined ? before.get(op.id) : { kind: fresh, body: undefined };
+-      if (was !== undefined && changes(was.kind, was.body, op.body)) return index;
++      // The kind the update writes: the one an `add` of the call gave the id, else the one of
++      // its entry in the draft, else the one live below.
++      const kind = added.get(op.id) ?? entryKinds.get(op.id) ?? belowKinds.get(op.id);
++      if (kind !== undefined && moves(op.id, kind, op.body)) return index;
++    } else if (op.op === 'restore' && restoreMoves(op.id)) {
++      return index;
+     }
+   }
+   return null;
+ }
+ 
++/** Whether a body of `kind` has a unit `access.rules` governs. */
++const hasAccessRuleUnits = (kind: string, body: unknown): boolean =>
++  !isDeepStrictEqual(accessRuleUnits(kind, body), accessRuleUnits(kind, undefined));
++
++/** The entries of a document that have a body, by id: neither a removal nor an absent document. */
++function bodiesOf(doc: unknown): Map<string, Before> {
++  const bodies = new Map<string, Before>();
++  for (const o of objectsOf(doc)) {
++    if (typeof o.id !== 'string' || typeof o.kind !== 'string') continue;
++    if (o.removed !== true && o.body !== undefined) {
++      bodies.set(o.id, { kind: o.kind, body: o.body });
++    }
++  }
++  return bodies;
++}
++
++/**
++ * Whether the units `b` have everything the units `a` have, as `a` have it: of a map each member,
++ * of a list each entry whole, any other value itself. What `b` have besides is not looked at.
++ */
++function covers(a: unknown, b: unknown): boolean {
++  if (Array.isArray(a)) {
++    return Array.isArray(b) && a.every((x) => b.some((y) => isDeepStrictEqual(x, y)));
++  }
++  if (isRecord(a)) {
++    return (
++      isRecord(b) &&
++      Object.keys(a).every((key) => a[key] === undefined || covers(a[key], memberOf(b, key)))
++    );
++  }
++  return isDeepStrictEqual(a, b);
++}
++
++/** The ids a document has removed: its entries that are removals. */
++function removedIn(doc: unknown): Set<string> {
++  const removed = new Set<string>();
++  for (const o of objectsOf(doc)) {
++    if (typeof o.id === 'string' && o.removed === true) removed.add(o.id);
++  }
++  return removed;
++}
++
++/**
++ * The keys that govern access, of those whose units are compared with the last body known. The
++ * one place that tells them from `builder.role_apps`, which governs layout, not access: under
++ * these what a `restore` shows again is judged too, and the published body comes before what the
++ * draft shows from below; under `builder.role_apps` a restore passes (TUI02-F1).
++ */
++const ACCESS_FEATURES = [ACCESS_RULES_FEATURE];
++const GOVERNING_FEATURES = [ROLE_APPS_FEATURE, ...ACCESS_FEATURES];
++
++/**
++ * The ids whose last body `featureIssue` needs from the versions of the tenant: of those the
++ * operations write, the ones that have a body neither in the draft, nor in the published version,
++ * nor live in the layers below; none when `builder.role_apps` and `access.rules` are both on. And,
++ * with a key of `ACCESS_FEATURES` off, those the published version has removed and the draft has no
++ * body of. The published version is read only when an id is left to ask about.
++ */
++export function historyIds(
++  target: DraftOpsTarget,
++  ops: readonly DraftOp[],
++  features: readonly string[],
++): string[] {
++  if (GOVERNING_FEATURES.every((key) => features.includes(key))) return [];
++  const drafted = bodiesOf(target.doc);
++  const ids = new Set(ops.flatMap((op) => (op.op === 'add' ? [op.object.id] : [])));
++  for (const id of drafted.keys()) ids.delete(id);
++  if (ids.size > 0) {
++    const below = new Set<string>();
++    for (const layer of target.layers) {
++      for (const o of objectsOf(layer.doc)) {
++        if (typeof o.id !== 'string') continue;
++        if (o.removed === true) below.delete(o.id);
++        else if (typeof o.kind === 'string') below.add(o.id);
++      }
++    }
++    for (const id of below) ids.delete(id);
++  }
++  if (ids.size > 0) for (const id of bodiesOf(target.published).keys()) ids.delete(id);
++  if (ACCESS_FEATURES.every((key) => features.includes(key))) return [...ids];
++  const back = ops.flatMap((op) =>
++    (op.op === 'restore' || op.op === 'update') && !drafted.has(op.id) ? [op.id] : [],
++  );
++  if (back.length > 0) {
++    const removed = removedIn(target.published);
++    for (const id of back) if (removed.has(id)) ids.add(id);
++  }
++  return [...ids];
++}
++
++/**
++ * `featureIssue` of a write (TUI02-F1): what `historyIds` names is first asked of
++ * `target.lastHeld`, which the store reads in the transaction of the write, under its lock, so
++ * the last body is of the same state as the draft that is judged. A target without `lastHeld` (no
++ * store made it) has no history. With both keys on, or without such an id, nothing is read.
++ */
++export async function featureIssueWithHistory(
++  target: DraftOpsTarget,
++  ops: readonly DraftOp[],
++  features: readonly string[],
++): Promise<number | null> {
++  const ids = historyIds(target, ops, features);
++  const history = ids.length > 0 ? await target.lastHeld?.(ids) : undefined;
++  return featureIssue(target, ops, features, history);
++}
++
+ /** Why `builder.draftApply` refuses an operation on a role, at `objects.<role id>`. */
+ export interface PortalRoleIssue {
+   path: string;
+diff --git a/packages/server/src/procedures/builder.ts b/packages/server/src/procedures/builder.ts
+index 94064df53..2a4d14f3c 100644
+--- a/packages/server/src/procedures/builder.ts
++++ b/packages/server/src/procedures/builder.ts
+@@ -43,7 +43,7 @@ import { typesWrittenByOthers } from '@erp/records';
+ import { imageDimensionsFromData } from 'image-dimensions';
+ import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
+ import { listTenantMembers } from '../auth/index.ts';
+-import { featureIssue, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
++import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
+ import { tenantContext } from '../middleware/context.ts';
+ import { publishedConfig } from '../workflows/principal.ts';
+ import {
+@@ -344,7 +344,8 @@ export const builder = {
+   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
+   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
+   // operation the tenant's features do not allow refuses the whole call with VALIDATION
+-  // `feature_off` at its index. Last the audience of each role it writes, compared with the
++  // `feature_off` at its index; the last body known under an id is read under the same lock
++  // (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
+   // published configuration read before the write (publishing judges it again, so a publish in
+   // between changes nothing): VALIDATION at `objects.<id>`.
+   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
+@@ -357,10 +358,10 @@ export const builder = {
+         t.db,
+         t.actor,
+         { expectedRev: input.expectedRev, ops, limits },
+-        (target) => {
++        async (target) => {
+           const index = forbiddenOp(target, ops, t.grants);
+           if (index !== null) throw new DraftOpForbiddenError(index);
+-          const off = featureIssue(target, ops, t.features);
++          const off = await featureIssueWithHistory(target, ops, t.features);
+           if (off !== null) {
+             throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+           }
+diff --git a/packages/server/test/ai/builder-help.test.ts b/packages/server/test/ai/builder-help.test.ts
+index cfe6f69f6..fcad6fcb8 100644
+--- a/packages/server/test/ai/builder-help.test.ts
++++ b/packages/server/test/ai/builder-help.test.ts
+@@ -488,6 +488,58 @@ describe('proposeDraftOps', () => {
+     expect(dropped.ops).toHaveLength(2);
+   });
+ 
++  it('TUI02-F1: a field is compared with the last body known under its id, as in builder.draftApply', async () => {
++    const body = { typeId: TYPE, type: 'orgUnit', name: { en: 'Wombatcolour' }, order: 1 };
++    const unit = structuredClone(LAYER) as ConfigLayer;
++    const objects = (unit.doc as { objects: { id: string; body: object }[] }).objects;
++    for (const o of objects) if (o.id === FIELD) o.body = body;
++    const layers = [unit];
++    const entry = (more: object) =>
++      ({
++        id: FIELD,
++        kind: 'field',
++        key: 'zq_hidden_field',
++        rev: 2,
++        base: { layer: LAYER_ID, rev: 1 },
++        ...more,
++      }) as unknown as ConfigDoc['objects'][number];
++    // Published with a default of the tenant.
++    const mine = { orgUnitDefault: 'creator' };
++    const base: ConfigDoc = { ...EMPTY, objects: [entry({ body: { ...body, ...mine } })] };
++    const off = (at: number) => ({ path: `ops.${at}`, code: 'feature_off' });
++    const update = (more: object) => ({
++      op: 'update',
++      id: FIELD,
++      body: { ...body, name: { en: 'Colour' }, ...more },
++    });
++    // The draft without a body of the field: what a restore shows again is compared too.
++    const removed: ConfigDoc = { ...EMPTY, objects: [entry({ removed: true })] };
++    const back = [{ op: 'restore', id: FIELD }, update(mine)];
++    setMockFixtures([{ match: 'published-unit-restored', steps: [propose(back), propose(back)] }]);
++    const restored = await proposeDraftOps(
++      input('published-unit-restored', { layers, base, doc: removed }),
++    );
++    expect(restored.issues).toContainEqual(off(0));
++    // The draft without an entry of the field: an update keeps the published default.
++    setMockFixtures([
++      { match: 'published-unit-dropped', steps: [propose([update({})]), propose([update({})])] },
++      { match: 'published-unit-kept', steps: [propose([update(mine)])] },
++    ]);
++    const dropped = await proposeDraftOps(
++      input('published-unit-dropped', { layers, base, doc: EMPTY }),
++    );
++    expect(dropped.issues).toContainEqual(off(0));
++    const kept = await proposeDraftOps(input('published-unit-kept', { layers, base, doc: EMPTY }));
++    expect(kept.issues).toEqual([]);
++    // With the key nothing is compared.
++    setMockFixtures([{ match: 'published-unit-free', steps: [propose(back.slice(0, 1))] }]);
++    const features = [...FEATURES, 'access.rules'];
++    const free = await proposeDraftOps(
++      input('published-unit-free', { layers, base, doc: removed, features }),
++    );
++    expect(free.issues).not.toContainEqual(off(0));
++  });
++
+   it('a template draft is judged as a template: its own keys are no issue, an x_ key is repaired', async () => {
+     const page = (name: string, key: string) => {
+       const op = addPage(name);
+diff --git a/packages/server/test/permissions/block-roles.test.ts b/packages/server/test/permissions/block-roles.test.ts
+index ce8616fe0..f9e101c7c 100644
+--- a/packages/server/test/permissions/block-roles.test.ts
++++ b/packages/server/test/permissions/block-roles.test.ts
+@@ -12,6 +12,7 @@ import { createRoleCache } from '@erp/permissions/server';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { featureIssue, ROLE_APPS_FEATURE } from '../../src/procedures/builder.ts';
+ import { testApp } from '../../src/testing.ts';
++import { lastKnownBodyCases } from '../procedures/builder-last-known.cases.ts';
+ import { type Member, objectOf, ROLE_IDS } from '../procedures/support.ts';
+ import { type GrantWorkspace, grantWorkspace } from './support.ts';
+ 
+@@ -369,14 +370,20 @@ describe('builder.draftApply without builder.role_apps (K2 case 7)', () => {
+       1,
+       'changed and changed back in one call',
+     );
+-    await expectRefused(
+-      [
+-        { op: 'remove', id: BOARD },
+-        { op: 'add', object: { id: BOARD, kind: 'page', key: 'x_board', body: boardBody() } },
+-      ],
+-      1,
+-      'removed and added again',
+-    );
++    // An object is compared with the last body known under its id (TUI02-F1).
++    for (const [label, body] of [
++      ['a page with other block roles', boardBody('Board', [OTHER])],
++      ['a page without its block roles', pageBody('Board', stripRoles(boardRoot()))],
++    ] as const) {
++      await expectRefused(
++        [
++          { op: 'remove', id: BOARD },
++          { op: 'add', object: { id: BOARD, kind: 'page', key: 'x_board', body } },
++        ],
++        1,
++        label,
++      );
++    }
+     const fresh = newId();
+     await expectRefused(
+       [
+@@ -492,8 +499,8 @@ describe('featureIssue', () => {
+     expect(
+       featureIssue(target, [{ op: 'update', id: newId(), body: boardBody() } as never], []),
+     ).toBeNull();
+-    // A draft entry over the object below is what the call is compared with; a tombstone has no
+-    // body, so anything with units compared with it is a change.
++    // A draft entry over the object below is what the call is compared with; where the entry has
++    // no body, the body below is the last one known under the id (TUI02-F1).
+     const covered = {
+       layers: (target as { layers: unknown }).layers,
+       doc: {
+@@ -510,8 +517,9 @@ describe('featureIssue', () => {
+       ({ op: 'update', id: VIEWER_ROLE.id, body: viewerBody({ order }) }) as never;
+     expect(featureIssue(target, [role(1)], [])).toBeNull();
+     expect(featureIssue(target, [role(2)], [])).toBe(0);
+-    expect(featureIssue(covered, [role(1)], [])).toBe(0);
+-    expect(featureIssue(covered, [role(undefined)], [])).toBeNull();
++    expect(featureIssue(covered, [role(1)], [])).toBeNull();
++    expect(featureIssue(covered, [role(2)], [])).toBe(0);
++    expect(featureIssue(covered, [role(undefined)], [])).toBe(0);
+   });
+ 
+   it('compares an update after a restore or a remove of the same call with the draft before the call', () => {
+@@ -539,15 +547,16 @@ describe('featureIssue', () => {
+     // A restore alone brings back the template's body and passes.
+     expect(featureIssue(covered, [restore(P), restore(VIEWER_ROLE.id)], [])).toBeNull();
+     // After it, an update may only write what the draft had before the call: no third set of
+-    // roles, and nothing on an object the draft had removed.
++    // roles; where the draft had no body, what the last body known has (TUI02-F1).
+     expect(featureIssue(covered, [restore(P), page([OTHER])], [])).toBeNull();
+     expect(featureIssue(covered, [restore(P), page([X, OTHER])], [])).toBe(1);
+     expect(featureIssue(covered, [restore(P), page()], [])).toBe(1);
+-    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({})], [])).toBeNull();
++    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ order: 1 })], [])).toBeNull();
++    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({})], [])).toBe(1);
+     expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ order: 2 })], [])).toBe(1);
+     expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ homePageId: P })], [])).toBe(1);
+-    // An object of the tenant removed and added again in one call is new: it may carry no units,
+-    // whatever it had before, and neither may a later update of it.
++    // An object of the tenant is compared with the last body known under its id, no more units and
++    // no fewer, in every operation of the call (TUI02-F1).
+     const own = newId();
+     const mine = {
+       layers: [],
+@@ -560,15 +569,17 @@ describe('featureIssue', () => {
+       ({ op: 'add', object: { id: own, kind: 'page', key: 'x_own', body } }) as never;
+     const remove = { op: 'remove', id: own } as never;
+     expect(featureIssue(mine, [remove, add(boardBody('B', [OTHER]))], [])).toBe(1);
+-    expect(featureIssue(mine, [remove, add(boardBody())], [])).toBe(1);
++    expect(featureIssue(mine, [remove, add(boardBody())], [])).toBeNull();
+     const plain = pageBody('B', stripRoles(boardRoot()));
+-    expect(featureIssue(mine, [remove, add(plain)], [])).toBeNull();
++    expect(featureIssue(mine, [remove, add(plain)], [])).toBe(1);
+     expect(
+       featureIssue(
+         mine,
+-        [remove, add(plain), { op: 'update', id: own, body: boardBody() } as never],
++        [remove, add(boardBody()), { op: 'update', id: own, body: plain } as never],
+         [],
+       ),
+     ).toBe(2);
+   });
+ });
++
++lastKnownBodyCases(ROLE_APPS_FEATURE);
+diff --git a/packages/server/test/procedures/builder-access-rules.test.ts b/packages/server/test/procedures/builder-access-rules.test.ts
+index 5f2a1cfe6..ed16d07f3 100644
+--- a/packages/server/test/procedures/builder-access-rules.test.ts
++++ b/packages/server/test/procedures/builder-access-rules.test.ts
+@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { ACCESS_RULES_FEATURE, featureIssue } from '../../src/procedures/builder.ts';
+ import { testApp } from '../../src/testing.ts';
+ import { overrideFeatures } from '../permissions/support.ts';
++import { lastKnownBodyCases } from './builder-last-known.cases.ts';
+ import { crmWorkspace, DEAL, type Member, NAME, objectOf, type Workspace } from './support.ts';
+ 
+ const COMPANY_FIELD = objectOf('field', 'company', DEAL).id;
+@@ -403,8 +404,9 @@ describe('featureIssue and access.rules', () => {
+     });
+     // An allowed operation first does not open the way for the next one.
+     expect(issue(target, [update(R, renamed), update(R, changed)])).toBe(1);
+-    // Removed and added again under the same id: an `add` is compared with nothing.
+-    expect(issue(target, [remove(R), add(R, 'role', roleBody())])).toBe(1);
++    // An object is compared with the last body known under its id (TUI02-F1).
++    expect(issue(target, [remove(R), add(R, 'role', roleBody())])).toBeNull();
++    expect(issue(target, [remove(R), add(R, 'role', plainBody)])).toBe(1);
+     // A plain role added and then scoped, and a text field added and then typed anew.
+     const id = newId();
+     expect(issue(target, [add(id, 'role', plainBody), update(id, roleBody())])).toBe(1);
+@@ -443,9 +445,99 @@ describe('featureIssue and access.rules', () => {
+     // after it is still compared with the draft before the call.
+     expect(issue(covered, [restore(R), restore(F)])).toBeNull();
+     expect(issue(covered, [restore(R), update(R, roleBody({ name: { en: 'Renamed' } }))])).toBe(1);
+-    expect(issue(covered, [restore(F), update(F, fieldBody({ name: { en: 'Office' } }))])).toBe(1);
++    // Where the draft has no body, the one below is the last one known (TUI02-F1): the field keeps
++    // its type and its default.
++    expect(
++      issue(covered, [restore(F), update(F, fieldBody({ name: { en: 'Office' } }))]),
++    ).toBeNull();
++    expect(issue(covered, [restore(F), update(F, fieldBody({ orgUnitDefault: undefined }))])).toBe(
++      1,
++    );
+     expect(
+       issue(covered, [restore(R), update(R, { ...plainBody, name: { en: 'Renamed' } })]),
+     ).toBeNull();
+   });
++
++  it('TUI02-F1: the governed members of a member role stay with its id, whatever audience is written under it', () => {
++    const id = newId();
++    const portalOf = (body: Record<string, unknown>) => ({ ...body, audience: 'portal' });
++    const entry = (body: unknown) => ({ id, kind: 'role', key: 'x_new', rev: 1, body });
++    const doc = (...objects: unknown[]) => ({ schemaVersion: 2, objects });
++    const stack = (draft: unknown[], published: unknown[] = []) =>
++      ({ layers: [], doc: doc(...draft), published: doc(...published) }) as never;
++    const again = (body: unknown) => [remove(id), add(id, 'role', body)];
++    const anew = (body: unknown) => [add(id, 'role', body)];
++    /** Where the member role with governed members is last known from. */
++    const places: [string, never, (body: unknown) => never[], number, never?][] = [
++      ['the draft', stack([entry(roleBody())]), again, 1],
++      ['the published version', stack([], [entry(roleBody())]), anew, 0],
++      ['the versions', stack([]), anew, 0, new Map([[id, entry(roleBody())]]) as never],
++    ];
++    for (const features of [[], ['portal']]) {
++      for (const [where, t, write, at, history] of places) {
++        const judge = (body: unknown, on: string[] = features) =>
++          featureIssue(t, write(body), on, history);
++        const label = `${where}, features: ${features.join()}`;
++        expect(judge(portalOf(plainBody)), label).toBe(at);
++        expect(judge(portalOf(roleBody())), label).toBe(at);
++        expect(judge(plainBody), label).toBe(at);
++        expect(judge(roleBody()), label).toBeNull();
++        expect(judge(portalOf(plainBody), [...features, ACCESS_RULES_FEATURE]), label).toBeNull();
++      }
++    }
++    // A member role without them may become a portal role, which with `portal` may use them.
++    const bare = stack([entry(plainBody)]);
++    expect(issue(bare, [update(id, portalOf(plainBody))])).toBeNull();
++    expect(issue(bare, [update(id, portalOf(roleBody()))], ['portal'])).toBeNull();
++    expect(issue(bare, [update(id, portalOf(roleBody()))])).toBe(0);
++    expect(issue(target, [add(newId(), 'role', portalOf(roleBody()))], ['portal'])).toBeNull();
++    // A portal role stays free with `portal`; to a member role nothing of it carries over.
++    const customer = stack([entry(portalOf(roleBody()))]);
++    expect(issue(customer, [update(id, portalOf(plainBody))], ['portal'])).toBeNull();
++    expect(issue(customer, [update(id, roleBody())], ['portal'])).toBe(0);
++    expect(issue(customer, [update(id, plainBody)], ['portal'])).toBeNull();
++    // Without `portal` the governed members of a portal role stay with its id too: wherever it is
++    // last known from, no body of another audience and no object of another kind is written.
++    const portalPlaces: [
++      string,
++      never,
++      (body: unknown, kind?: string) => never[],
++      number,
++      never?,
++    ][] = [
++      ['the draft', customer, (body, kind = 'role') => [remove(id), add(id, kind, body)], 1],
++      [
++        'the published version',
++        stack([], [entry(portalOf(roleBody()))]),
++        (body, kind = 'role') => [add(id, kind, body)],
++        0,
++      ],
++      [
++        'the versions',
++        stack([]),
++        (body, kind = 'role') => [add(id, kind, body)],
++        0,
++        new Map([[id, entry(portalOf(roleBody()))]]) as never,
++      ],
++    ];
++    for (const [where, t, write, at, history] of portalPlaces) {
++      const judge = (body: unknown, on: string[] = [], kind?: string) =>
++        featureIssue(t, write(body, kind), on, history);
++      expect(judge(plainBody), where).toBe(at);
++      expect(judge(roleBody()), where).toBe(at);
++      expect(judge(portalOf(plainBody)), where).toBe(at);
++      expect(judge({ ...branchField.body, type: 'text' }, [], 'field'), where).toBe(at);
++      expect(judge(portalOf(roleBody({ name: { en: 'Renamed' } }))), where).toBeNull();
++      // Either key lets the members go: `portal` as before, `access.rules` as for every role.
++      expect(judge(plainBody, ['portal']), where).toBeNull();
++      expect(judge(plainBody, [ACCESS_RULES_FEATURE]), where).toBeNull();
++    }
++    expect(issue(customer, [update(id, plainBody)]), 'an update').toBe(0);
++    // A portal role without them may become a member role, with `portal` on or off.
++    const guest = stack([entry(portalOf(plainBody))]);
++    expect(issue(guest, [update(id, plainBody)])).toBeNull();
++    expect(issue(guest, [update(id, roleBody())])).toBe(0);
++  });
+ });
++
++lastKnownBodyCases(ACCESS_RULES_FEATURE);
+diff --git a/packages/server/test/procedures/builder-last-known.cases.ts b/packages/server/test/procedures/builder-last-known.cases.ts
+new file mode 100644
+index 000000000..a4282ec54
+--- /dev/null
++++ b/packages/server/test/procedures/builder-last-known.cases.ts
+@@ -0,0 +1,906 @@
++// TUI02-F1 (design part 4, 4.5; part 12, 4.1): the rule the feature keys `builder.role_apps` and
++// `access.rules` share. With its key off, an operation may leave the governed parts of an object
++// only as they were in the last body known under its id: the draft's before the call (its entry's
++// or, without an entry, the one below that the draft then shows); when the draft has none, the
++// published version's; else the body live in the layers below; else the newest one a version of the
++// tenant had. An id no one of them knows is new and compared with nothing. Under `access.rules`,
++// which governs access, what a `restore` shows again must have the governed parts of that body too,
++// and the published body comes before the one below also where the draft shows the latter; under
++// `builder.role_apps`, which governs layout, a restore passes. Held by `featureIssue` (the function,
++// on targets built by hand) and by `builder.draftApply` in both storages; each key's own test file
++// calls the cases.
++import type { ConfigObject } from '@erp/config';
++import { commitVersion, getDraft, loadConfigInput } from '@erp/config/server';
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { createRoleCache } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { storageOf, toRows } from '../../../config/src/server/convert.ts';
++import {
++  ACCESS_RULES_FEATURE,
++  featureIssue,
++  featureIssueWithHistory,
++  ROLE_APPS_FEATURE,
++} from '../../src/config-edit-rules.ts';
++import { seedTenant, testApp } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { unique } from '../request-path/support.ts';
++import {
++  crmWorkspace,
++  DEAL,
++  type Member,
++  NAME,
++  objectOf,
++  ROLE_IDS,
++  type Workspace,
++} from './support.ts';
++
++type Body = Record<string, unknown>;
++type Kind = 'field' | 'role' | 'page';
++type Op = Record<string, unknown>;
++
++/** One kind of object a key governs, in three bodies. */
++interface Governed {
++  label: string;
++  kind: Kind;
++  /** With governed parts. */
++  held: Body;
++  /** With other governed parts. */
++  other: Body;
++  /** Without any. */
++  bare: Body;
++}
++interface GovernedKey {
++  feature: string;
++  objects: readonly [Governed, Governed];
++  /** An object of the CRM template, as the template has it and with governed parts of the tenant. */
++  changed: { id: string; kind: Kind; held: Body; bare: Body };
++}
++
++const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE];
++const COMPANY_FIELD = objectOf('field', 'company', DEAL).id;
++const VIEWER = objectOf('role', 'viewer') as { id: string; body: Body };
++/** A template field without any governed part. */
++const PLAIN = { id: NAME, body: objectOf('field', 'name', DEAL).body as Body };
++const read = { allow: true };
++const expr = (root: Body) => ({ v: 1, root });
++const linked = {
++  allow: true,
++  when: expr({ op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.colleagues' }] }),
++  via: [{ field: COMPANY_FIELD }],
++};
++const field = (order: number, more: Body = {}): Body => ({
++  typeId: DEAL,
++  type: 'text',
++  name: { en: 'Text' },
++  order,
++  ...more,
++});
++const role = (more: Body = {}): Body => ({
++  name: { en: 'Reader' },
++  grants: {},
++  rules: {},
++  ...more,
++});
++const BLOCK = newId();
++const page = (roles?: string[]): Body => ({
++  title: { en: 'Board' },
++  params: [],
++  vars: [],
++  root: {
++    id: BLOCK,
++    type: 'text',
++    v: 1,
++    settings: { text: { en: 'Block' } },
++    ...(roles === undefined ? {} : { roles }),
++  },
++});
++
++const KEYS: Record<string, GovernedKey> = {
++  [ACCESS_RULES_FEATURE]: {
++    feature: ACCESS_RULES_FEATURE,
++    objects: [
++      {
++        label: 'an orgUnit field',
++        kind: 'field',
++        held: field(320, { type: 'orgUnit', orgUnitDefault: 'creator' }),
++        other: field(320, { type: 'orgUnit' }),
++        bare: field(320),
++      },
++      {
++        label: 'a role with a link rule',
++        kind: 'role',
++        held: role({ rules: { [DEAL]: { read: linked, create: read } } }),
++        other: role({
++          rules: { [DEAL]: { read: { ...linked, via: [{ field: NAME }] }, create: read } },
++        }),
++        bare: role({ rules: { [DEAL]: { read, create: read } } }),
++      },
++    ],
++    changed: {
++      id: VIEWER.id,
++      kind: 'role',
++      held: {
++        ...VIEWER.body,
++        rules: {
++          ...(VIEWER.body.rules as Body),
++          [DEAL]: { ...((VIEWER.body.rules as Body)[DEAL] as Body), read: linked },
++        },
++      },
++      bare: VIEWER.body,
++    },
++  },
++  [ROLE_APPS_FEATURE]: {
++    feature: ROLE_APPS_FEATURE,
++    objects: [
++      {
++        label: 'a page with a block of a role',
++        kind: 'page',
++        held: page([ROLE_IDS.sales]),
++        other: page([ROLE_IDS.admin]),
++        bare: page(),
++      },
++      {
++        label: 'a role with an order',
++        kind: 'role',
++        held: role({ order: 5 }),
++        other: role({ order: 6 }),
++        bare: role(),
++      },
++    ],
++    changed: {
++      id: VIEWER.id,
++      kind: 'role',
++      held: { ...VIEWER.body, order: 5 },
++      bare: VIEWER.body,
++    },
++  },
++};
++
++const renamed = (kind: Kind, body: Body): Body =>
++  kind === 'page' ? { ...body, title: { en: 'Renamed' } } : { ...body, name: { en: 'Renamed' } };
++const add = (id: string, kind: Kind, body: Body, key = `x_k${id.slice(-8)}`): Op => ({
++  op: 'add',
++  object: { id, kind, key, body },
++});
++const update = (id: string, body: Body): Op => ({ op: 'update', id, body });
++const remove = (id: string): Op => ({ op: 'remove', id });
++const restore = (id: string): Op => ({ op: 'restore', id });
++
++/** The rule on the function, on targets built by hand: no database. */
++function onTheFunction(spec: GovernedKey): void {
++  const off = GOVERNING_KEYS.filter((k) => k !== spec.feature);
++  /** Whether the key governs access: then what a restore shows again is judged too. */
++  const access = spec.feature !== ROLE_APPS_FEATURE;
++  const TEMPLATE = newId();
++  const entry = (id: string, kind: Kind, body: Body, more: Body = {}) => ({
++    id,
++    kind,
++    key: `k${id.slice(-8)}`,
++    rev: 1,
++    body,
++    ...more,
++  });
++  const base = { layer: TEMPLATE, rev: 1 };
++  const gone = (id: string, kind: Kind) => ({
++    id,
++    kind,
++    key: `k${id.slice(-8)}`,
++    rev: 2,
++    base,
++    removed: true,
++  });
++  interface Parts {
++    draft?: unknown[];
++    published?: unknown[];
++    below?: unknown[];
++    history?: unknown[];
++  }
++  const doc = (objects: unknown[]) => ({ schemaVersion: 2, objects });
++  const judge = (parts: Parts, ops: Op[], features: string[] = off) =>
++    featureIssue(
++      {
++        layers: parts.below ? [{ templateId: TEMPLATE, version: 1, doc: doc(parts.below) }] : [],
++        doc: doc(parts.draft ?? []),
++        ...(parts.published ? { published: doc(parts.published) } : {}),
++      } as never,
++      ops as never,
++      features,
++      new Map((parts.history ?? []).map((o) => [(o as { id: string }).id, o])) as never,
++    );
++
++  /** Where the last body of an object is known from, and how an operation then writes one. */
++  const places = (
++    o: Governed,
++    id: string,
++    was: Body,
++  ): [string, Parts, (body: Body) => Op[], number][] => [
++    [
++      'the draft',
++      { draft: [entry(id, o.kind, was)], published: [entry(id, o.kind, o.other)] },
++      (body) => [remove(id), add(id, o.kind, body)],
++      1,
++    ],
++    [
++      'the published version, the draft without an entry',
++      { draft: [], published: [entry(id, o.kind, was)], history: [entry(id, o.kind, o.other)] },
++      (body) => [add(id, o.kind, body)],
++      0,
++    ],
++    // Written by an update alone where what a restore shows would itself be judged.
++    [
++      'the published version, the draft without a body',
++      {
++        draft: [gone(id, o.kind)],
++        published: [entry(id, o.kind, was, { base })],
++        below: [entry(id, o.kind, o.other)],
++      },
++      (body) => (access ? [update(id, body)] : [restore(id), update(id, body)]),
++      access ? 0 : 1,
++    ],
++    access
++      ? [
++          'the newest version that had it, neither the draft nor the published version with a body',
++          {
++            draft: [gone(id, o.kind)],
++            published: [gone(id, o.kind)],
++            below: [entry(id, o.kind, o.other)],
++            history: [entry(id, o.kind, was)],
++          },
++          (body) => [update(id, body)],
++          0,
++        ]
++      : [
++          'the layers below, neither the draft nor the published version with a body',
++          {
++            draft: [gone(id, o.kind)],
++            published: [gone(id, o.kind)],
++            below: [entry(id, o.kind, was)],
++            history: [entry(id, o.kind, o.other)],
++          },
++          (body) => [restore(id), update(id, body)],
++          1,
++        ],
++    [
++      'the layers below, no version of the tenant with a body',
++      {
++        draft: [gone(id, o.kind)],
++        published: [gone(id, o.kind)],
++        below: [entry(id, o.kind, was)],
++      },
++      (body) => [restore(id), update(id, body)],
++      1,
++    ],
++    [
++      'the layers below, the draft without a body, nothing published',
++      { draft: [gone(id, o.kind)], below: [entry(id, o.kind, was)] },
++      (body) => [restore(id), update(id, body)],
++      1,
++    ],
++    ['the layers below', { below: [entry(id, o.kind, was)] }, (body) => [update(id, body)], 0],
++    access
++      ? [
++          'the published version before the layers below',
++          { published: [entry(id, o.kind, was, { base })], below: [entry(id, o.kind, o.other)] },
++          (body) => [update(id, body)],
++          0,
++        ]
++      : [
++          'the layers below, which the draft shows, before the published version',
++          { published: [entry(id, o.kind, o.other, { base })], below: [entry(id, o.kind, was)] },
++          (body) => [update(id, body)],
++          0,
++        ],
++    [
++      'the history of the tenant',
++      { history: [entry(id, o.kind, was)] },
++      (body) => [add(id, o.kind, body)],
++      0,
++    ],
++  ];
++
++  describe(`featureIssue without ${spec.feature}: the last body known under an id`, () => {
++    describe.each(spec.objects)('$label', (o) => {
++      const id = newId();
++
++      it('an object is compared with the last body known under its id, in either direction', () => {
++        for (const [where, parts, write, index] of places(o, id, o.held)) {
++          expect(judge(parts, write(o.held)), `${where}: kept`).toBeNull();
++          expect(judge(parts, write(renamed(o.kind, o.held))), `${where}: renamed`).toBeNull();
++          expect(judge(parts, write(o.bare)), `${where}: dropped`).toBe(index);
++          expect(judge(parts, write(o.other)), `${where}: changed`).toBe(index);
++        }
++        for (const [where, parts, write, index] of places(o, id, o.bare)) {
++          expect(judge(parts, write(o.bare)), `${where}: kept without any`).toBeNull();
++          expect(judge(parts, write(o.held)), `${where}: given`).toBe(index);
++        }
++      });
++
++      it('with the key, nothing is compared', () => {
++        const on = [...off, spec.feature];
++        for (const was of [o.held, o.bare]) {
++          for (const [where, parts, write] of places(o, id, was)) {
++            for (const body of [o.held, o.other, o.bare]) {
++              expect(judge(parts, write(body), on), where).toBeNull();
++            }
++          }
++        }
++      });
++
++      it('an id nobody knows is new and compared with nothing', () => {
++        const elsewhere = { history: [entry(newId(), o.kind, o.held)] };
++        for (const parts of [{}, elsewhere]) {
++          expect(judge(parts, [add(id, o.kind, o.held)])).toBe(0);
++          expect(judge(parts, [add(id, o.kind, o.bare)])).toBeNull();
++          expect(judge(parts, [add(id, o.kind, o.bare), update(id, o.held)])).toBe(1);
++          expect(
++            judge(parts, [add(id, o.kind, o.bare), update(id, renamed(o.kind, o.bare))]),
++          ).toBeNull();
++        }
++      });
++
++      it('every operation of a call is compared with the body before the call', () => {
++        const parts = { draft: [entry(id, o.kind, o.held)] };
++        const back = add(id, o.kind, o.held);
++        expect(judge(parts, [remove(id), back, remove(id), back])).toBeNull();
++        expect(judge(parts, [remove(id), back, remove(id), add(id, o.kind, o.bare)])).toBe(3);
++        expect(judge(parts, [remove(id), back, remove(id), add(id, o.kind, o.other)])).toBe(3);
++        expect(judge(parts, [remove(id), back, update(id, renamed(o.kind, o.held))])).toBeNull();
++        expect(judge(parts, [remove(id), back, update(id, o.bare)])).toBe(2);
++        expect(judge(parts, [update(id, renamed(o.kind, o.held)), update(id, o.other)])).toBe(1);
++        // From the history too: the body an earlier operation wrote is never the measure.
++        const past = { history: [entry(id, o.kind, o.held)] };
++        expect(judge(past, [back, update(id, o.bare)])).toBe(1);
++        expect(judge(past, [back, remove(id), add(id, o.kind, o.bare)])).toBe(2);
++        expect(judge(past, [back, remove(id), back])).toBeNull();
++      });
++
++      it('a remove passes wherever the body is known from', () => {
++        for (const [where, parts] of places(o, id, o.held)) {
++          expect(judge(parts, [remove(id)]), where).toBeNull();
++        }
++      });
++
++      it(
++        access
++          ? 'what a restore shows again has every governed part of the last body known'
++          : 'a restore passes, and an update is compared with the draft before the call',
++        () => {
++          const on = [...off, spec.feature];
++          /** The tenant's change of a template object, published and in the draft. */
++          const over = (mine: Body, theirs: Body): Parts => ({
++            draft: [entry(id, o.kind, mine, { base })],
++            published: [entry(id, o.kind, mine, { base })],
++            below: [entry(id, o.kind, theirs)],
++          });
++          // The same parts come back, or there are none on either side.
++          expect(judge(over(renamed(o.kind, o.held), o.held), [restore(id)])).toBeNull();
++          expect(judge(over(renamed(o.kind, o.bare), o.bare), [restore(id)])).toBeNull();
++          // The body shown again has every part of the last one known; it may have more.
++          for (const [mine, theirs] of [
++            [o.held, o.bare],
++            [o.held, o.other],
++            [o.bare, o.held],
++          ] as const) {
++            const stop = access && mine === o.held ? 0 : null;
++            expect(judge(over(mine, theirs), [restore(id)])).toBe(stop);
++            expect(judge(over(mine, theirs), [restore(id)], on)).toBeNull();
++            // An update in the same call is compared with the body before the call.
++            const after = [restore(id), update(id, renamed(o.kind, mine))];
++            expect(judge(over(mine, theirs), after)).toBe(stop);
++            expect(judge(over(mine, theirs), [restore(id), update(id, theirs)])).toBe(stop ?? 1);
++          }
++          // The draft without a body: the published one is the measure.
++          const removed = (mine: Body, theirs: Body): Parts => ({
++            draft: [gone(id, o.kind)],
++            published: [entry(id, o.kind, mine, { base })],
++            below: [entry(id, o.kind, theirs)],
++          });
++          expect(judge(removed(o.held, o.bare), [restore(id)])).toBe(access ? 0 : null);
++          expect(judge(removed(o.held, o.held), [restore(id)])).toBeNull();
++          expect(judge(removed(o.bare, o.held), [restore(id)])).toBeNull();
++          // Nor one in the published version: that of the newest version that had it.
++          const longGone = (last: Body): Parts => ({
++            draft: [gone(id, o.kind)],
++            published: [gone(id, o.kind)],
++            below: [entry(id, o.kind, o.bare)],
++            history: [entry(id, o.kind, last)],
++          });
++          expect(judge(longGone(o.held), [restore(id)])).toBe(access ? 0 : null);
++          expect(judge(longGone(o.bare), [restore(id)])).toBeNull();
++          expect(judge(longGone(o.held), [restore(id)], on)).toBeNull();
++          // The draft without an entry: the published body, or for `builder.role_apps` the one below.
++          const later: Parts = {
++            draft: [],
++            published: [entry(id, o.kind, o.held, { base })],
++            below: [entry(id, o.kind, o.bare)],
++          };
++          const [dropped, kept] = [renamed(o.kind, o.bare), renamed(o.kind, o.held)];
++          expect(judge(later, [update(id, dropped)])).toBe(access ? 0 : null);
++          expect(judge(later, [update(id, kept)])).toBe(access ? null : 0);
++          // With nothing below, a restore is a removal.
++          expect(judge({ draft: [entry(id, o.kind, o.held, { base })] }, [restore(id)])).toBeNull();
++        },
++      );
++
++      it('an object of another kind under the id may carry no governed part on either side', () => {
++        const kind = o.kind === 'role' ? 'field' : 'role';
++        const plain = kind === 'role' ? role() : field(399);
++        const past = { history: [entry(id, o.kind, o.held)] };
++        expect(judge(past, [add(id, kind, plain)])).toBe(0);
++        expect(judge({ history: [entry(id, o.kind, o.bare)] }, [add(id, kind, plain)])).toBeNull();
++      });
++    });
++
++    describe('what is read of the history', () => {
++      const [o] = spec.objects;
++      const [known, unknown, other] = [newId(), newId(), newId()];
++      const target = (answer: unknown[] = []) => {
++        const lastHeld = vi.fn(
++          async (_ids: readonly string[]) =>
++            new Map(answer.map((e) => [(e as { id: string }).id, e])),
++        );
++        const stack = {
++          layers: [],
++          doc: doc([entry(known, o.kind, o.held)]),
++          published: doc([entry(known, o.kind, o.held)]),
++          lastHeld,
++        };
++        return { stack: stack as never, lastHeld };
++      };
++      const judged = (t: ReturnType<typeof target>, ops: Op[], features: string[] = off) =>
++        featureIssueWithHistory(t.stack, ops as never, features);
++
++      it('nothing with the keys on', async () => {
++        const t = target([entry(unknown, o.kind, o.held)]);
++        const on = [...off, spec.feature];
++        expect(await judged(t, [add(unknown, o.kind, o.bare)], on)).toBeNull();
++        expect(t.lastHeld).not.toHaveBeenCalled();
++      });
++
++      it('nothing of the published version with the keys on, nor for an id the draft has a body of', async () => {
++        let reads = 0;
++        const stack = {
++          layers: [],
++          doc: doc([entry(known, o.kind, o.held)]),
++          get published() {
++            reads += 1;
++            return doc([entry(known, o.kind, o.held)]);
++          },
++        } as never;
++        const judgedOn = (ops: Op[], features: string[]) =>
++          featureIssueWithHistory(stack, ops as never, features);
++        const every = [
++          update(known, o.bare),
++          remove(known),
++          add(known, o.kind, o.other),
++          add(unknown, o.kind, o.held),
++        ];
++        expect(await judgedOn(every, [...off, spec.feature])).toBeNull();
++        expect(reads).toBe(0);
++        // Without the key, an id the draft has a body of is judged by the draft alone.
++        expect(await judgedOn([update(known, renamed(o.kind, o.held))], off)).toBeNull();
++        expect(await judgedOn([update(known, o.bare)], off)).toBe(0);
++        expect(reads).toBe(0);
++        // It is read for an id the draft has no body of.
++        expect(await judgedOn([add(unknown, o.kind, o.bare)], off)).toBeNull();
++        expect(reads).toBeGreaterThan(0);
++      });
++
++      it('nothing for an id the draft, the published version or the layers know, nor without an add', async () => {
++        const t = target();
++        expect(await judged(t, [remove(known), add(known, o.kind, o.bare)])).toBe(1);
++        expect(await judged(t, [update(known, renamed(o.kind, o.held))])).toBeNull();
++        expect(await judged(t, [remove(known)])).toBeNull();
++        expect(await judged(t, [update(unknown, o.bare)])).toBeNull();
++        expect(t.lastHeld).not.toHaveBeenCalled();
++      });
++
++      it(
++        access
++          ? 'for a restore or an update, only an id without a body in the published version and the draft'
++          : 'nothing for a restore or an update',
++        async () => {
++          const [removed, covered] = [newId(), newId()];
++          const lastHeld = vi.fn(
++            async (_ids: readonly string[]) => new Map([[removed, entry(removed, o.kind, o.held)]]),
++          );
++          const stack = {
++            layers: [
++              {
++                templateId: TEMPLATE,
++                version: 1,
++                doc: doc([entry(removed, o.kind, o.bare), entry(covered, o.kind, o.bare)]),
++              },
++            ],
++            doc: doc([gone(removed, o.kind), gone(covered, o.kind)]),
++            published: doc([gone(removed, o.kind), entry(covered, o.kind, o.bare, { base })]),
++            lastHeld,
++          } as never;
++          const judgedOn = (ops: Op[], features: string[] = off) =>
++            featureIssueWithHistory(stack, ops as never, features);
++          expect(await judgedOn([restore(covered), update(known, o.held)])).toBeNull();
++          expect(await judgedOn([restore(removed)], [...off, spec.feature])).toBeNull();
++          expect(lastHeld).not.toHaveBeenCalled();
++          expect(await judgedOn([restore(covered), restore(removed)])).toBe(access ? 1 : null);
++          if (!access) return expect(lastHeld).not.toHaveBeenCalled();
++          expect(lastHeld).toHaveBeenCalledTimes(1);
++          expect(lastHeld.mock.calls[0]?.[0]).toEqual([removed]);
++          expect(await judgedOn([restore(removed), update(removed, o.held)])).toBe(0);
++        },
++      );
++
++      it('once, the ids an add names that nobody else knows; its answer is the last body', async () => {
++        const t = target([entry(unknown, o.kind, o.held)]);
++        const ops = [
++          add(unknown, o.kind, o.held),
++          remove(known),
++          add(known, o.kind, o.held),
++          add(other, o.kind, o.bare),
++          remove(unknown),
++          add(unknown, o.kind, o.bare),
++        ];
++        expect(await judged(t, ops)).toBe(5);
++        expect(t.lastHeld).toHaveBeenCalledTimes(1);
++        expect([...(t.lastHeld.mock.calls[0]?.[0] ?? [])].sort()).toEqual([unknown, other].sort());
++        expect(await judged(t, [add(other, o.kind, o.held)])).toBe(0);
++      });
++    });
++  });
++}
++
++/** The rule through `builder.draftApply`, in one storage. */
++function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
++  describe(`builder.draftApply without ${spec.feature}, storage ${storage}: the last body known under an id`, () => {
++    const actor = { userId: null, staffId: null, requestId: 'builder-last-known' };
++    const TEMPLATE = newId();
++    /** The tenant's own objects, and the same kinds as objects of its template. */
++    const own = spec.objects.map((o) => ({ ...o, id: newId() }));
++    const below = spec.objects.map((o, i) => ({ ...o, id: newId(), key: `governed${i}` }));
++    /** A role of its template without governed parts; the tenant's own body of it has some. */
++    const spare = { ...spec.objects[1], id: newId(), key: 'spare' };
++    const { changed } = spec;
++    /** Whether the key governs access: then what a restore shows again is judged too. */
++    const access = spec.feature !== ROLE_APPS_FEATURE;
++    let ws: Workspace;
++    let app: ReturnType<typeof testApp>;
++
++    async function call(m: Member, procedure: string, input?: unknown) {
++      const res = await app.fetch(
++        new Request(`https://${ws.host}/api/rpc/${procedure.split('.').join('/')}`, {
++          method: 'POST',
++          headers: {
++            origin: `https://${ws.host}`,
++            cookie: m.session.cookie,
++            'content-type': 'application/json',
++          },
++          body: JSON.stringify({ json: input }),
++        }),
++      );
++      const text = await res.text();
++      return {
++        status: res.status,
++        data: text ? (JSON.parse(text) as { json?: unknown }).json : {},
++      };
++    }
++    const admin = () => ws.members.admin;
++    const draft = async () => {
++      const view = await getDraft(ws.db);
++      if (!view) throw new Error('the workspace has no configuration');
++      return view;
++    };
++    const apply = async (ops: Op[]) =>
++      call(admin(), 'builder.draftApply', { expectedRev: (await draft()).rev, ops });
++    const applied = async (ops: Op[], label: string) => {
++      const res = await apply(ops);
++      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
++    };
++    /** Refused at one operation, with nothing but its place and the code, and nothing applied. */
++    const refused = async (ops: Op[], index: number, label: string) => {
++      const before = await draft();
++      const res = await apply(ops);
++      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
++      expect((res.data as { data?: unknown }).data, label).toEqual({
++        issues: [{ path: `ops.${index}`, code: 'feature_off' }],
++      });
++      expect(await draft(), `${label}: nothing applied`).toEqual(before);
++    };
++    const discard = async () => {
++      const d = await draft();
++      if (!d.open) return;
++      const res = await call(admin(), 'builder.draftDiscard', { expectedRev: d.rev });
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++    };
++    const publish = async (label: string) => {
++      const { baseVersion, rev } = await draft();
++      const res = await call(admin(), 'builder.publish', { baseVersion, expectedRev: rev });
++      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
++    };
++    /** Sets the key by override and makes a new app, which reads the tenant's features afresh. */
++    async function withKey(on: boolean): Promise<void> {
++      await overrideFeatures(ws.tenantId, { [spec.feature]: on });
++      app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++    }
++
++    beforeAll(async () => {
++      ws = await crmWorkspace();
++      // The workspace's template with two more objects, which have governed parts of their own.
++      const crm = (await loadConfigInput(ws.tenantId)).layers[0]?.doc;
++      const view = await getDraft(ws.db);
++      if (!crm || !view) throw new Error('the workspace has no template');
++      const objects = [
++        ...crm.objects,
++        ...below.map(({ id, kind, key, held }) => ({ id, kind, key, rev: 1, body: held })),
++        { id: spare.id, kind: spare.kind, key: spare.key, rev: 1, body: spare.bare },
++      ];
++      await withConn('admin', 'platform', async (c) => {
++        const key = unique('lk');
++        await c.query('insert into platform.templates (id, key, name) values ($1::uuid, $2, $3)', [
++          TEMPLATE,
++          key,
++          `Governed ${key}`,
++        ]);
++        await c.query(
++          `insert into platform.template_versions (template_id, version, status, doc, published_at)
++           values ($1::uuid, 1, 'published', $2::jsonb, now())`,
++          [TEMPLATE, JSON.stringify({ ...crm, objects })],
++        );
++      });
++      await commitVersion(ws.db, actor, {
++        source: 'upgrade',
++        expectedVersion: view.baseVersion,
++        pins: [{ templateId: TEMPLATE, version: 1 }],
++        doc: view.doc,
++      });
++      if (storage === 2) await toRows(ws.db);
++      expect(await storageOf(ws.db)).toBe(storage);
++      // With every key, the tenant publishes its own objects and its change of a template object.
++      await overrideFeatures(ws.tenantId, Object.fromEntries(GOVERNING_KEYS.map((k) => [k, true])));
++      await withKey(true);
++      await applied(
++        [
++          ...own.map((o) => add(o.id, o.kind, o.held)),
++          update(changed.id, changed.held),
++          update(spare.id, spare.held),
++        ],
++        'set-up',
++      );
++      await publish('set-up');
++      await withKey(false);
++    }, 180_000);
++    afterAll(async () => {
++      await discard();
++    });
++
++    it('an object is compared with the last body known under its id, in every operation of a call', async () => {
++      for (const o of own) {
++        const back = add(o.id, o.kind, renamed(o.kind, o.held));
++        await refused([remove(o.id), add(o.id, o.kind, o.bare)], 1, `${o.label}: dropped`);
++        await refused([remove(o.id), add(o.id, o.kind, o.other)], 1, `${o.label}: changed`);
++        await refused(
++          [remove(o.id), back, remove(o.id), add(o.id, o.kind, o.bare)],
++          3,
++          `${o.label}: dropped in the last operation`,
++        );
++        await refused(
++          [remove(o.id), back, update(o.id, o.bare)],
++          2,
++          `${o.label}: dropped in an update`,
++        );
++        await applied([remove(o.id), back], `${o.label}: kept`);
++      }
++      await discard();
++    }, 60_000);
++
++    it('an object is compared with the last body known under its id, in every call', async () => {
++      await applied(
++        own.map((o) => remove(o.id)),
++        'removed',
++      );
++      for (const o of own) {
++        await refused([add(o.id, o.kind, o.bare)], 0, `${o.label}: dropped`);
++        await refused([add(o.id, o.kind, o.other)], 0, `${o.label}: changed`);
++        await applied([add(o.id, o.kind, renamed(o.kind, o.held))], `${o.label}: kept`);
++        await refused([update(o.id, o.bare)], 0, `${o.label}: dropped in an update`);
++      }
++      await discard();
++    }, 60_000);
++
++    it('a template object is compared with the body of its template when no other is known', async () => {
++      await applied(
++        below.map((o) => remove(o.id)),
++        'removed',
++      );
++      for (const o of below) {
++        await refused([restore(o.id), update(o.id, o.bare)], 1, `${o.label}: dropped`);
++        await refused([restore(o.id), update(o.id, o.other)], 1, `${o.label}: changed`);
++        await applied([restore(o.id), update(o.id, renamed(o.kind, o.held))], `${o.label}: kept`);
++      }
++      await discard();
++    }, 60_000);
++
++    it('a template object the draft has no body of is compared with its published body', async () => {
++      const kept = renamed(changed.kind, changed.held);
++      await applied([remove(changed.id)], 'removed');
++      if (access) {
++        // What the restore shows again is itself compared with the published body.
++        await refused([restore(changed.id)], 0, 'restored');
++        await refused([restore(changed.id), update(changed.id, changed.bare)], 0, 'dropped');
++        await refused([restore(changed.id), update(changed.id, kept)], 0, 'restored, then kept');
++      } else {
++        await refused([restore(changed.id), update(changed.id, changed.bare)], 1, 'dropped');
++        await applied([restore(changed.id), update(changed.id, kept)], 'kept');
++      }
++      await discard();
++    }, 60_000);
++
++    it(access
++      ? 'what a restore shows again has the governed parts of the last body known'
++      : 'a restore passes', async () => {
++      // A template object whose published body has governed parts of the tenant.
++      if (access) await refused([restore(changed.id)], 0, 'other parts than published');
++      else await applied([restore(changed.id)], 'restored');
++      await discard();
++      // Objects changed in name only: the same parts come back.
++      for (const o of below) {
++        await applied([update(o.id, renamed(o.kind, o.held))], `${o.label}: renamed`);
++        await applied([restore(o.id)], `${o.label}: the same parts back`);
++      }
++      // An object without any governed part.
++      await applied([update(PLAIN.id, renamed('field', PLAIN.body))], 'a plain field renamed');
++      await applied([restore(PLAIN.id)], 'a plain field back');
++      await discard();
++    }, 60_000);
++
++    it(access
++      ? 'a template object is compared with its published body, in every call'
++      : 'a template object is compared with what the draft shows before the call', async () => {
++      const [dropped, kept] = [
++        renamed(changed.kind, changed.bare),
++        renamed(changed.kind, changed.held),
++      ];
++      const both = (body: Body) => [restore(changed.id), update(changed.id, body)];
++      if (access) {
++        await refused(both(dropped), 0, 'one call, dropped');
++        await refused(both(kept), 0, 'one call, the restore itself');
++      } else {
++        await refused(both(dropped), 1, 'one call, dropped');
++        await applied(both(kept), 'one call, kept');
++        await discard();
++      }
++      // The same when the draft was written with the key on.
++      await withKey(true);
++      await applied([restore(changed.id)], 'restored with the key');
++      await withKey(false);
++      if (access) {
++        await refused([update(changed.id, dropped)], 0, 'a later call, dropped');
++        await applied([update(changed.id, kept)], 'a later call, as published');
++      } else {
++        await applied([update(changed.id, dropped)], 'a later call, as the draft shows it');
++      }
++      await discard();
++    }, 60_000);
++
++    it('a new id is compared with nothing', async () => {
++      for (const o of own) {
++        await refused([add(newId(), o.kind, o.held)], 0, `${o.label}: governed parts on a new id`);
++        await applied([add(newId(), o.kind, o.bare)], `${o.label}: none on a new id`);
++      }
++      await discard();
++    }, 60_000);
++
++    it('what another tenant once had under an id is not read', async () => {
++      // Another tenant had the id with governed parts, in a version before its newest.
++      const other = await seedTenant({
++        subdomain: unique('lk'),
++        plan: 'standard',
++        users: [`${unique('lk')}@example.test`],
++      });
++      const theirs = getTenantDb(other.tenantId);
++      const pins = [{ templateId: TEMPLATE, version: 1 }];
++      for (const o of own) {
++        const id = newId();
++        const object = { id, kind: o.kind, key: `x_k${id.slice(-8)}`, rev: 1, body: o.held };
++        const first = await commitVersion(theirs, actor, {
++          source: o === own[0] ? 'provision' : 'upgrade',
++          expectedVersion: o === own[0] ? null : 2,
++          pins,
++          doc: { schemaVersion: 2, objects: [object as ConfigObject] },
++          ...(o === own[0] ? { storage } : {}),
++        });
++        await commitVersion(theirs, actor, {
++          source: 'upgrade',
++          expectedVersion: first.version,
++          pins,
++          doc: { schemaVersion: 2, objects: [] },
++        });
++        // Here the id is new: governed parts on it need the key, and none are asked of it.
++        await refused([add(id, o.kind, o.held)], 0, `${o.label}: theirs is not ours`);
++        await applied([add(id, o.kind, o.bare)], `${o.label}: a new id here`);
++      }
++      await discard();
++    }, 60_000);
++
++    it('with the key, an object may lose its governed parts', async () => {
++      await withKey(true);
++      for (const o of own) {
++        await applied([remove(o.id), add(o.id, o.kind, o.bare)], `${o.label}: with the key`);
++      }
++      await discard();
++      await withKey(false);
++    }, 60_000);
++
++    it('an object no longer published is compared with the body the newest version that had it had', async () => {
++      await applied(
++        own.map((o) => remove(o.id)),
++        'removed',
++      );
++      await publish('removed');
++      const again = async (when: string) => {
++        for (const o of own) {
++          await refused([add(o.id, o.kind, o.bare)], 0, `${o.label}: dropped, ${when}`);
++          await refused([add(o.id, o.kind, o.other)], 0, `${o.label}: changed, ${when}`);
++          await applied([add(o.id, o.kind, renamed(o.kind, o.held))], `${o.label}: kept, ${when}`);
++          await refused([update(o.id, o.bare)], 0, `${o.label}: dropped in an update, ${when}`);
++        }
++        await discard();
++      };
++      await again('one version later');
++      // More versions that do not have the ids.
++      const passing = newId();
++      await applied([add(passing, 'field', field(398))], 'another field');
++      await publish('another field');
++      await applied([remove(passing)], 'that field removed');
++      await publish('that field removed');
++      await again('three versions later');
++      // Published once more since: the newest body is the measure.
++      await applied(
++        own.map((o) => add(o.id, o.kind, renamed(o.kind, o.held))),
++        'back',
++      );
++      await publish('back');
++      await applied(
++        own.map((o) => remove(o.id)),
++        'removed again',
++      );
++      await publish('removed again');
++      await again('after more versions that had them');
++    }, 120_000);
++
++    it(access
++      ? 'a template object no longer published is compared with the body the newest version that had it had'
++      : 'a restore of a template object no longer published passes', async () => {
++      await applied([remove(spare.id), ...below.map((o) => remove(o.id))], 'removed');
++      await publish('removed');
++      // The last body of the tenant has governed parts its template has not.
++      const both = [restore(spare.id), update(spare.id, renamed(spare.kind, spare.bare))];
++      if (access) {
++        await refused([restore(spare.id)], 0, 'other parts than it last had');
++        await refused(both, 0, 'other parts than it last had, with an update');
++      } else {
++        await applied([restore(spare.id)], 'restored');
++      }
++      // The template's own objects come back as every version had them.
++      await applied(
++        below.map((o) => restore(o.id)),
++        'the same parts back',
++      );
++      await discard();
++      // With the key nothing is compared.
++      await withKey(true);
++      await applied([restore(spare.id)], 'with the key');
++      await withKey(false);
++      await discard();
++    }, 120_000);
++  });
++}
++
++/** The cases of one key: the function, and `builder.draftApply` in both storages. */
++export function lastKnownBodyCases(feature: string): void {
++  const spec = KEYS[feature];
++  if (!spec) throw new Error(`no cases for ${feature}`);
++  onTheFunction(spec);
++  throughTheApi(spec, 1);
++  throughTheApi(spec, 2);
++}
+diff --git a/packages/server/test/procedures/builder-portal-roles.test.ts b/packages/server/test/procedures/builder-portal-roles.test.ts
+index e3aa6088d..aea291f16 100644
+--- a/packages/server/test/procedures/builder-portal-roles.test.ts
++++ b/packages/server/test/procedures/builder-portal-roles.test.ts
+@@ -282,6 +282,77 @@ describe('role variables and links of a portal role without access.rules', () =>
+     await withPortal(false);
+     await refused([add(newId(), portal({ rules: governed }))], off(0), 'a new portal role');
+   });
++
++  it('TUI02-F1: the role variables and links of a member role stay with its id, whatever audience is written under it', async () => {
++    // A member role that has them, published while the workspace had `access.rules`.
++    const id = newId();
++    const member = bodyOf({ rules: { [DEAL]: { read: linked } } });
++    await overrideFeatures(ws.tenantId, { 'access.rules': true });
++    app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++    await applied(admin(), [add(id, member)]);
++    expect((await publishAs(admin())).status).toBe(200);
++    const gone = { op: 'remove', id };
++    for (const on of [true, false]) {
++      await withPortal(on);
++      const label = on ? 'with portal' : 'without portal';
++      await refused([gone, add(id, portal())], off(1), `${label}: a portal role`);
++      await refused([gone, add(id, bodyOf())], off(1), `${label}: a member role without them`);
++      await applied(admin(), [gone, add(id, { ...member, name: { en: 'Renamed' } })]);
++      const d = await draft();
++      await call(admin(), 'builder.draftDiscard', { expectedRev: d.rev });
++    }
++    // The same where only the versions of the workspace know the id.
++    await applied(admin(), [gone]);
++    expect((await publishAs(admin())).status).toBe(200);
++    for (const on of [true, false]) {
++      await withPortal(on);
++      const label = on ? 'with portal' : 'without portal';
++      await refused(
++        [add(id, portal())],
++        off(0),
++        `${label}: a portal role, known from the versions`,
++      );
++      await refused(
++        [add(id, portal({ rules: member.rules }))],
++        off(0),
++        `${label}: a portal role with them, known from the versions`,
++      );
++      await refused(
++        [add(id, bodyOf())],
++        off(0),
++        `${label}: a member role without them, known from the versions`,
++      );
++    }
++    await applied(admin(), [add(id, member)]);
++  });
++
++  it('TUI02-F1: without the feature portal, the role variables and links of a portal role stay with its id too', async () => {
++    // A portal role that has them, published while the workspace had `portal`.
++    const id = newId();
++    const customer = portal({ rules: governed });
++    await withPortal(true);
++    await applied(admin(), [add(id, customer)]);
++    expect((await publishAs(admin())).status).toBe(200);
++    await withPortal(false);
++    await refused([update(id, portal())], off(0), 'a portal role without them');
++    await applied(admin(), [update(id, { ...customer, name: { en: 'Renamed' } })]);
++    const d = await draft();
++    await call(admin(), 'builder.draftDiscard', { expectedRev: d.rev });
++    // Where only the versions of the workspace know the id.
++    const gone = { op: 'remove', id };
++    await applied(admin(), [gone]);
++    expect((await publishAs(admin())).status).toBe(200);
++    await refused([add(id, bodyOf())], off(0), 'a member role, known from the versions');
++    await refused([add(id, portal())], off(0), 'a portal role without them, from the versions');
++    // With `portal` a portal role is free, as before, and to a member role nothing carries over.
++    await withPortal(true);
++    await refused([add(id, bodyOf({ rules: governed }))], off(0), 'a member role with them');
++    await applied(admin(), [add(id, bodyOf())]);
++    const open = await draft();
++    await call(admin(), 'builder.draftDiscard', { expectedRev: open.rev });
++    await withPortal(false);
++    await applied(admin(), [add(id, customer)]);
++  });
+ });
+ 
+ // The rules themselves, without a database.
+-- 
+2.43.0
+
