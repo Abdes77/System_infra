@@ -680,6 +680,113 @@
       ]
     },
     {
+      "id": "TS9CS05d",
+      "title": "Repairs of the Fable review of TS9CS05b",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change of one comparison that decides how old a shown figure may be (permissions §5.2) and proofs across two packages, so Opus at high with an independent Opus review.",
+      "depends_on": [
+        "TS9CS05b"
+      ],
+      "covers": [
+        "Q32.56"
+      ],
+      "checks": [
+        "bash -c 'f=autobuild/reports/TS9CS05d.md; for l in \"Reused:\" \"Deviations:\" \"Red first:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'f=packages/records/test/rollup/store-answer.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"computed-at-copy-clock:\" \"computed-at-copy:\" \"reporting-handle-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"stored-each:\" \"stored-export:\" \"stored-hidden:\" \"stored-copy-rerun:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'grep -rqF \"print-stays-live:\" packages/server/test/print || { echo \"packages/server/test/print has no test print-stays-live:\"; exit 1; }'",
+        {
+          "cmd": "pnpm test packages/records/test/rollup packages/server/test/reports packages/server/test/print",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/SPEC.md",
+        "docs/plan",
+        "docs/design",
+        "docs/research",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/UI_DEFERRED.md",
+        ".claude",
+        ".github",
+        "contracts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/test",
+        "tools/contract",
+        "tools/accept",
+        "tools/checks",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "turbo.json",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/ui",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/runtime",
+        "packages/db/migrations",
+        "packages/db/online",
+        "tools/perf",
+        "tools/seed",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "tools/kpi",
+        "docs/contracts/tenancy.md",
+        "packages/db/src",
+        "packages/records/src/rollup",
+        "packages/records/src/store/totals.ts",
+        "packages/permissions/test/matrix/part-10b.test.ts",
+        "packages/permissions/test/matrix/part-10b-oracle.ts",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/server/src"
+      ]
+    },
+    {
       "id": "TS9CS05c",
       "title": "The copy never costs an export its file",
       "milestone": "M3",
@@ -688,7 +795,8 @@
       "effort": "high",
       "why": "Two builds side by side share one deadline across a copy and the database, with reads that outlive the export (concurrency), and it decides whose state a file shows, so Opus at high with an independent Opus review.",
       "depends_on": [
-        "TS9CS05b"
+        "TS9CS05b",
+        "TS9CS05d"
       ],
       "covers": [
         "Q32.53"

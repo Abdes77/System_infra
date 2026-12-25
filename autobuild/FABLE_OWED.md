@@ -573,5 +573,5 @@ track was planned; at closing a row is struck if the Fable review ran before the
 | --- | --- | --- | --- |
 | TS9C | TS9CS04 (review) | independent review of who gets a two-key answer from stored totals (permissions) | DONE on Fable at high, 25 December 2026, on edc3b0db8: no must finding (autobuild/reports/TS9CS04.fable.review.md) |
 | TS9C | TS9CS05a (review) | independent review of the policy and the database handle a report export reads with (permissions, tenant isolation) | DONE on Fable at high, 25 December 2026, a second independent review at HEAD: no must finding; its findings became TS9CS05c and TS9C-R1 to R3 |
-| TS9C | TS9CS05b (review) | independent review of stored totals in exports and of the sentence in permissions.md §5.2 (permissions) | see archive |
+| TS9C | TS9CS05b (review) | independent review of stored totals in exports and of the sentence in permissions.md §5.2 (permissions) | DONE on Fable at high, 25 December 2026, on fec5d604: no must finding (autobuild/reports/TS9CS05b.fable.review.md) |
 | TS9C | TS9CS09 | independent review of the whole track diff by an agent that did not see the work (`docs/REQUIREMENTS.md` section 12) | see archive |
