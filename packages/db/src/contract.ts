@@ -489,6 +489,11 @@ export interface PlatformApi {
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Ids of `active` tenants whose tenant database is `databaseId`, greater than `after` (null: from
+   * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -772,6 +777,17 @@ export interface PlatformApi {
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */
   database_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
+   * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
+   */
+  database_touch(databaseId: string): Promise<void>;
+  /**
+   * The sealed `dispatch` credential of a database, for a process that runs the queue
+   * (`erp_dispatch` itself reads nothing here, tenancy.md §1.8); null when it has none and for a
+   * database of kind `restore`.
+   */
+  dispatch_endpoint(databaseId: string): Promise<string | null>;
   /**
    * Takes requests from a bucket of an advertising platform and from the tenant's share of it, both
    * or neither: 0 when taken, else the milliseconds until the caller may ask again (at least 1).
