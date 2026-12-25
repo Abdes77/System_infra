@@ -2,9 +2,7 @@
 // check they give the store (`publishCheck`): of the workflows they make live (design part 8,
 // 2.25, 2.26), of the formulas of record types (`formulaPublishIssues`: none may read what is
 // hidden from who publishes it) and of the roles (design part 12, 2.13: `exceeds_own_rights`,
-// `last_admin`). Apart from `builder.ts`: the check of the formulas uses `draftPolicy` of
-// `formulas.ts`, which reads the draft through `builder.ts`; in one file the two would load each
-// other in a circle.
+// `last_admin`). The draft and its edits stand in `builder.ts`.
 import {
   addedTypeIds,
   type EffectiveConfig,

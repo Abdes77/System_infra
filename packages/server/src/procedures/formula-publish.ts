@@ -22,8 +22,8 @@ import {
   formulaReadsHidden,
   type SchemaView,
 } from '@erp/records/model';
+import { draftPolicy } from '../workflows/draft-policy.ts';
 import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
-import { draftPolicy } from './formulas.ts';
 
 export interface FormulaPublishInput {
   /** The rights of the acting user in the published configuration. */
