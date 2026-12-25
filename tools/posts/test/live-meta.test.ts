@@ -3,6 +3,7 @@
 // made, so that a test can see what is left on the Page.
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { facebook, instagram } from '../../../packages/posts-wire-meta/src/index.ts';
 import { liveCheck, QUESTIONS, send } from '../live-meta.mjs';
 
 const PAGE = '3001';
@@ -190,7 +191,7 @@ function fakeMeta() {
       }
     }
     const isReelPost = id.startsWith(`${PAGE}_77`);
-    if (thing === undefined && !isReelPost) return refusal(100, 33);
+    if ((thing === undefined && !isReelPost) || thing?.deleted) return refusal(100, 33);
     if (edge === 'insights' || edge === 'video_insights') {
       // A post has no figures yet; a Reel has.
       if (thing?.kind === 'post') return answered({ data: [] });
@@ -648,6 +649,628 @@ describe('posts live check for Meta', () => {
       },
     });
     expect(answers.get('fb_reel_ready')).toBe('no');
+  });
+
+  const facebookOnly = ['--yes', '--only', 'facebook'];
+  const instagramOnly = ['--yes', '--only', 'instagram'];
+  const bodyOf = (r: Request) => (r.body === undefined ? {} : JSON.parse(r.body));
+  const isSecondFinish = (r: Request, m: Meta) =>
+    bodyOf(r).upload_phase === 'finish' && m.things.get(bodyOf(r).video_id)?.published === true;
+  type Listed = Record<string, unknown>;
+  /** The list of an edge as the stand-in gives it, changed on its way. */
+  const listed = (r: Request, m: Meta, edge: string, change: (data: Listed[]) => Listed[]) => {
+    if (r.method !== 'GET' || !pathOf(r).endsWith(`/${edge}`)) return undefined;
+    const json = JSON.parse(new TextDecoder().decode(m.answer(r).body));
+    return answered({ ...json, data: change(json.data) });
+  };
+
+  it('waits for a second Reel that comes minutes after its finish was taken', async () => {
+    let since = 0;
+    let late: Thing | undefined;
+    const { code, answers, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (isSecondFinish(r, m)) since = m.now().getTime();
+        if (since > 0 && late === undefined && m.now().getTime() - since > 3 * 60_000) {
+          const reel = [...m.things.values()].find((t) => t.text.includes('-reel.')) as Thing;
+          late = m.make('video', { text: reel.text });
+        }
+        return undefined;
+      },
+    });
+    expect(late?.deleted).toBe(true);
+    expect(answers.get('fb_reel_twice')).toBe('no');
+    expect(code).toBe(0);
+    expect(meta.left()).toEqual([]);
+  });
+
+  it('takes another post_id of a second finish for a second Reel', async () => {
+    let finishes = 0;
+    const { answers, code, lines } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (!isSecondFinish(r, m)) return undefined;
+        finishes += 1;
+        return answered({ success: true, post_id: `${PAGE}_778899` });
+      },
+    });
+    expect(finishes).toBe(1);
+    expect(answers.get('fb_reel_twice')).toBe('no');
+    expect(lines.join('\n')).toContain('not found: facebook reel-twice');
+    expect(code).toBe(1);
+  });
+
+  it('takes no list for a proof that does not show the first Reel', async () => {
+    const { code, answers, lines, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => listed(r, m, 'video_reels', () => []),
+    });
+    expect(answers.get('fb_reel_twice')).toBe('unclear (not_listed)');
+    expect(lines.join('\n')).toContain('no clear answer and not found: facebook reel-twice');
+    expect(code).toBe(1);
+    expect(meta.left()).toEqual([]);
+  });
+
+  it('reads a list on behind an empty page', async () => {
+    let second: Thing | undefined;
+    const { code, answers } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (isSecondFinish(r, m) && second === undefined) {
+          second = m.make('video', { text: bodyOf(r).description });
+        }
+        if (r.method !== 'GET' || !pathOf(r).endsWith('/video_reels')) return undefined;
+        if (new URL(r.url).searchParams.has('after')) return undefined;
+        return answered({
+          data: [],
+          paging: { next: 'https://x.example', cursors: { after: '0' } },
+        });
+      },
+    });
+    expect(second?.deleted).toBe(true);
+    expect(answers.get('fb_reel_twice')).toBe('no');
+    expect(code).toBe(0);
+  });
+
+  it('says a second publishing that succeeds without an id', async () => {
+    const { code, answers, lines } = await check({
+      args: instagramOnly,
+      override: (r, m) =>
+        m.things.get(bodyOf(r).creation_id)?.status === 'PUBLISHED' ? answered({}) : undefined,
+    });
+    expect(answers.get('ig_publish_twice')).toBe('no');
+    expect(lines.join('\n')).toContain('not found: instagram publish-twice');
+    expect(code).toBe(1);
+  });
+
+  it('says an entry without a usable id and a new one without a text', async () => {
+    const extra: [Listed, string][] = [
+      [{ description: 'x', updated_time: '1' }, 'an entry without a usable id'],
+      [{ id: '4711' }, 'a new entry without a text is left alone, check by hand: 4711'],
+    ];
+    for (const [entry, words] of extra) {
+      const { code, lines, meta } = await check({
+        args: facebookOnly,
+        override: (r, m) =>
+          m.sent.some((one) => one.method === 'POST')
+            ? listed(r, m, 'video_reels', (data) => [...data, entry])
+            : undefined,
+      });
+      expect(lines.filter((l) => l.includes(words))).toHaveLength(1);
+      expect(deletes(meta)).not.toContain('/4711');
+      expect(code).toBe(1);
+    }
+  });
+
+  it('names each id as it is made, and what another run left, whatever its age', async () => {
+    const old = {
+      id: `${PAGE}_12`,
+      message: 'Test, please ignore. tpo10-aaaaaaaaaa-words.',
+      created_time: '2020-01-01T00:00:00+0000',
+    };
+    const { code, lines, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => listed(r, m, 'feed', (data) => [...data, old]),
+    });
+    expect(lines.filter((l) => l.endsWith(`delete it by hand: ${old.id}`))).toHaveLength(1);
+    expect(meta.sent.some((r) => pathOf(r).startsWith(`/${old.id}`))).toBe(false);
+    expect(code).toBe(1);
+    const things = [...meta.things.values()];
+    expect(things.length).toBeGreaterThan(10);
+    const named = lines
+      .filter((l) => l.startsWith('live-meta: made: '))
+      .map((l) => l.split(' ')[4]);
+    expect(named.sort()).toEqual(things.map((t) => t.id).sort());
+  });
+
+  it('remembers a lost second publishing when it is interrupted in the wait behind it', async () => {
+    for (const [args, name] of [
+      [facebookOnly, 'facebook reel-twice'],
+      [instagramOnly, 'instagram publish-twice'],
+    ] as const) {
+      const meta = fakeMeta();
+      const lines: string[] = [];
+      let stop = false;
+      const code = await liveCheck({
+        args: [...args],
+        env: ENV,
+        now: meta.now,
+        sleep: async (ms: number) => meta.pass(ms),
+        say: (text: string) => lines.push(text),
+        interrupted: () => stop,
+        send: async (r: Request) => {
+          const isAgain =
+            (isSecondFinish(r, meta) && bodyOf(r).description.includes('-reel.')) ||
+            meta.things.get(bodyOf(r).creation_id)?.status === 'PUBLISHED';
+          if (!isAgain) return meta.answer(r);
+          stop = true;
+          throw new Error('lost');
+        },
+      });
+      expect(code).toBe(1);
+      expect(lines.join('\n')).toContain(`no clear answer and not found: ${name}`);
+      expect(meta.left()).toEqual([]);
+    }
+  });
+
+  it('never touches a copy of our text that another app or Page wrote', async () => {
+    for (const sign of [
+      { application: { id: '777' }, from: { id: PAGE } },
+      { from: { id: '7007' } },
+    ]) {
+      for (const isLost of [false, true]) {
+        let words = '';
+        const { code, lines, meta } = await check({
+          args: facebookOnly,
+          override: (r, m) => {
+            if (bodyOf(r).message?.endsWith('-words.')) {
+              words = bodyOf(r).message;
+              if (isLost) return 'lost';
+            }
+            if (words === '') return undefined;
+            const copy = { ...sign, id: '7007_4712', message: words };
+            return listed(r, m, 'feed', (data) => [copy, ...data]);
+          },
+        });
+        expect(meta.sent.filter((r) => pathOf(r).startsWith('/7007_4712'))).toEqual([]);
+        expect(lines.join('\n')).toMatch(/not proven ours and left alone: 7007_4712/);
+        expect(code).toBe(1);
+        expect(meta.left()).toEqual([]);
+      }
+    }
+  });
+
+  it('leaves two entries alone when only one of them can be ours', async () => {
+    const copies: Thing[] = [];
+    const { code, lines } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (isSecondFinish(r, m) && copies.length === 0) {
+          const text = bodyOf(r).description;
+          copies.push(m.make('video', { text }), m.make('video', { text }));
+        }
+        return undefined;
+      },
+    });
+    expect(copies.map((t) => t.deleted)).toEqual([false, false]);
+    for (const { id } of copies) expect(lines.join('\n')).toContain(`left alone: ${id}`);
+    expect(code).toBe(1);
+  });
+
+  it('leaves a second entry alone when Meta refused the second publishing', async () => {
+    let copy: Thing | undefined;
+    const { code, answers, lines } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (!isSecondFinish(r, m)) return undefined;
+        copy = m.make('video', { text: bodyOf(r).description });
+        return refusal(100);
+      },
+    });
+    expect(copy?.deleted).toBe(false);
+    expect(lines.join('\n')).toContain(`left alone: ${copy?.id}`);
+    expect(answers.get('fb_reel_twice')).toBe('yes');
+    expect(code).toBe(1);
+  });
+
+  it('neither changes nor deletes what an answer named and is not ours', async () => {
+    const strangers = new Map<string, Thing>();
+    const { code, lines, meta } = await check({
+      override: (r, m) => {
+        const photo = strangers.get('photo');
+        // A picture shows by its name alone that it is not ours.
+        if (photo && r.method === 'GET' && pathOf(r) === `/${photo.id}`) {
+          return answered({ id: photo.id, name: 'Somebody else' });
+        }
+        const isPost = r.method === 'POST' && pathOf(r) === `/${PAGE}/feed`;
+        const isMedia = pathOf(r) === `/${IG}/media_publish`;
+        if (!isPost && !isMedia && !(pathOf(r) === `/${PAGE}/photos` && bodyOf(r).is_ai_generated))
+          return undefined;
+        const kind = isPost ? 'post' : isMedia ? 'media' : 'photo';
+        const name = isPost ? (/-([a-z]+)\./.exec(bodyOf(r).message)?.[1] ?? '') : kind;
+        if (strangers.has(name) || name === 'over') return undefined;
+        const id = isPost ? `${PAGE}_${600 + strangers.size}` : undefined;
+        const text = kind === 'photo' ? '' : 'Somebody else';
+        const stranger = m.make(kind, { text }, id);
+        strangers.set(name, stranger);
+        if (kind !== 'photo') m.answer(r);
+        return answered({ id: stranger.id });
+      },
+    });
+    expect([...strangers.keys()]).toEqual(
+      expect.arrayContaining(['words', 'pictures', 'photo', 'second', 'media']),
+    );
+    const ids = [...strangers.values()].map((t) => t.id);
+    const changed = meta.sent.filter((r) => r.method !== 'GET').map((r) => pathOf(r).split('/')[1]);
+    expect(changed.filter((id) => ids.includes(id as string))).toEqual([]);
+    for (const id of ids) expect(lines.join('\n')).toContain(`left alone: ${id}`);
+    // What the answers did not name was found by its text.
+    const left = meta.left().map((t) => t.id);
+    expect(left.sort()).toEqual([...ids].sort());
+    expect(code).toBe(1);
+  });
+
+  it('counts an id that is known already as lost, and never as the other id of a Reel', async () => {
+    const { code, answers, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        const named = (tag: string) =>
+          [...m.things.values()].find((t) => t.text.includes(`-${tag}.`))?.id;
+        const isSecond = bodyOf(r).message?.includes('-second.');
+        if (!isSecond && bodyOf(r).video_state !== 'PUBLISHED') return undefined;
+        m.answer(r);
+        return isSecond
+          ? answered({ id: named('longest') })
+          : answered({ success: true, post_id: named('mention') });
+      },
+    });
+    expect(answers.get('fb_second_step')).toBe('unclear (not_tried)');
+    expect(answers.get('fb_reel_as_post')).toBe('unclear (not_tried)');
+    expect(meta.sent.some((r) => r.body?.includes('is_published'))).toBe(false);
+    expect(meta.left()).toEqual([]);
+    expect(code).toBe(1);
+  });
+
+  it('leaves a post alone whose text cannot be read, and says it', async () => {
+    const { code, lines, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        const thing = m.things.get(pathOf(r).slice(1));
+        const isUnread = r.method === 'GET' && thing?.text.includes('-longest.');
+        if (isUnread) return answered({ id: thing?.id });
+        return listed(r, m, 'feed', (data) =>
+          data.filter((e) => !String(e.message).includes('-longest.')),
+        );
+      },
+    });
+    const [left, ...more] = meta.left();
+    expect(more).toEqual([]);
+    expect(left?.text).toContain('-longest.');
+    expect(lines.join('\n')).toContain(
+      `could not delete, not proven ours: facebook post ${left?.id}`,
+    );
+    expect(code).toBe(1);
+  });
+
+  it('answers and hides no comment that does not hold our text', async () => {
+    const { meta, answers } = await check({
+      override: (r, m) => {
+        if (r.method !== 'POST' || !pathOf(r).endsWith('/comments')) return undefined;
+        const [, parent = ''] = pathOf(r).split('/');
+        const isInstagram = m.things.get(parent)?.kind === 'media';
+        const number = String(500_000 + m.things.size);
+        const more = { text: 'Somebody else', parent, ...(isInstagram ? { type: 'ig' } : {}) };
+        return answered({ id: m.make('comment', more, isInstagram ? number : `1_${number}`).id });
+      },
+    });
+    const comments = [...meta.things.values()].filter((t) => t.kind === 'comment').map((t) => t.id);
+    expect(comments).toHaveLength(4);
+    const changed = meta.sent.filter((r) => r.method !== 'GET').map((r) => pathOf(r).split('/')[1]);
+    expect(changed.filter((id) => comments.includes(id as string))).toEqual([]);
+    expect(answers.get('fb_comment_hidden')).toBe('unclear (not_tried)');
+  });
+
+  it('says that an upload without a clear answer may have left something', async () => {
+    const uploads: [string, (r: Request) => boolean][] = [
+      ['photo', (r) => bodyOf(r).is_ai_generated === true && pathOf(r).endsWith('/photos')],
+      ['photo', (r) => bodyOf(r).alt_text_custom !== undefined],
+      ['video', (r) => bodyOf(r).upload_phase === 'start'],
+    ];
+    for (const [kind, isIt] of uploads) {
+      const { code, lines } = await check({
+        args: facebookOnly,
+        override: (r) => (isIt(r) ? 'after-lost' : undefined),
+      });
+      expect(lines.join('\n')).toContain(`an unpublished ${kind} of ours may remain`);
+      expect(code).toBe(1);
+    }
+  });
+
+  it('proves whose a thing is by reads that the guard of the wires knows', async () => {
+    const { meta } = await check();
+    let proofs = 0;
+    for (const r of meta.sent as (Request & { account?: string })[]) {
+      const wire = r.account === IG || r.url.includes(IG) ? instagram : facebook;
+      const account = wire.accountOf(r as never);
+      expect([null, PAGE, IG]).toContain(account);
+      if (!/\/[\d_]+\?appsecret_proof=[^&]*$/.test(r.url) || r.method !== 'GET') continue;
+      expect(account).toBe(wire === instagram ? IG : PAGE);
+      proofs += 1;
+    }
+    expect(proofs).toBeGreaterThan(8);
+  });
+
+  it('looks again after the deletions and deletes what came late', async () => {
+    let hidden: Thing | undefined;
+    const { code, meta, lines } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (r.method === 'DELETE' && hidden !== undefined && !deletes(m).includes(`/${PAGE}_55`))
+          hidden.deleted = false;
+        if (!bodyOf(r).message?.includes('-ai.')) return undefined;
+        hidden = m.make('post', { text: bodyOf(r).message, deleted: true }, `${PAGE}_55`);
+        return 'lost';
+      },
+    });
+    expect(deletes(meta)).toContain(`/${PAGE}_55`);
+    expect(lines.join('\n')).not.toContain('not found: facebook ai');
+    expect(meta.left()).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it('says what is still listed although its delete was answered with success', async () => {
+    let stays = '';
+    const { code, lines } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        const thing = m.things.get(pathOf(r).slice(1));
+        if (r.method !== 'DELETE' || thing?.kind !== 'video') return undefined;
+        stays ||= thing.id;
+        return stays === thing.id ? answered({ success: true }) : undefined;
+      },
+    });
+    expect(lines.filter((l) => l.includes('still listed'))).toEqual([
+      `live-meta: facebook: still listed a minute after it was deleted, check by hand: ${stays}`,
+    ]);
+    expect(code).toBe(1);
+  });
+
+  it('takes the deletions into account for the token of the Page', async () => {
+    const refusing = (code: number, subcode?: number) => (r: Request, m: Meta) =>
+      r.method === 'DELETE' && m.things.get(pathOf(r).slice(1))?.kind === 'media'
+        ? refusal(code, subcode)
+        : undefined;
+    const noRight = await check({ override: refusing(200) });
+    expect(noRight.answers.get('ig_page_token')).toBe('no');
+    // Meta says "not found", and the post can still be read: it is there.
+    const unknown = await check({ override: refusing(100, 33) });
+    expect(unknown.answers.get('ig_page_token')).toBe('unclear (not_deleted)');
+    expect([noRight.code, unknown.code]).toEqual([1, 1]);
+  });
+
+  it('draws no answer from a delete whose first answer was lost, and sees that it is gone', async () => {
+    let first = '';
+    const { code, answers, meta } = await check({
+      args: facebookOnly,
+      override: (r) => {
+        if (r.method !== 'DELETE' || first !== '') return undefined;
+        first = pathOf(r);
+        return 'after-lost';
+      },
+    });
+    expect(answers.get('fb_remove_ours')).toBe('unclear (lost)');
+    expect(answers.get('fb_remove_refused')).toBe('unclear (lost)');
+    expect(code).toBe(0);
+    expect(meta.left()).toEqual([]);
+  });
+
+  it('draws nothing from a limit in answer to a second delete, and tells its number', async () => {
+    const { answers } = await check({
+      override: (r, m) =>
+        r.method === 'DELETE' && m.things.get(pathOf(r).slice(1))?.deleted ? refusal(4) : undefined,
+    });
+    expect(answers.get('fb_remove_twice')).toBe('unclear (rate) 4');
+    expect(answers.get('ig_remove_twice')).toBe('unclear (rate) 4');
+  });
+
+  it('is unclear about what stands in an answer that was refused', async () => {
+    const { answers } = await check({
+      override: (r, m) => {
+        const path = pathOf(r);
+        if (r.method === 'POST') {
+          const isIt = bodyOf(r).upload_phase === 'finish' || bodyOf(r).video_url === PICTURE;
+          return isIt ? refusal(200) : undefined;
+        }
+        // The first comment is read, for without it nothing is answered.
+        const thing = m.things.get(path.slice(1));
+        const isAnswer = thing?.kind === 'comment' && /-(ig)?answer/.test(thing.text);
+        const fields = new URL(r.url).searchParams.get('fields') ?? '';
+        const hasReply = m.sent.some((one) => one.body?.includes('-answer2.'));
+        // The limit is asked again before each publishing.
+        const isLimit = path.endsWith('content_publishing_limit') && !m.sent.some(isContainer);
+        const isList = path.endsWith('/replies') || isLimit;
+        const isFeed = path.endsWith('/feed') && fields.includes('unshimmed_url') && hasFeed(m);
+        return (isAnswer && (hasReply || thing.type === 'ig')) || isList || isFeed
+          ? refusal(200)
+          : undefined;
+      },
+    });
+    for (const key of [
+      'fb_reel_post_id',
+      'fb_feed_unpublished',
+      'fb_feed_newest_first',
+      'fb_comment_answer',
+      'fb_comment_own',
+      'fb_answer_second',
+      'fb_answer_mention',
+      'ig_limit_fifty',
+      'ig_replies_newest_first',
+      'ig_comment_own',
+      'ig_status_error',
+    ]) {
+      expect([key, answers.get(key)]).toEqual([key, 'unclear (no_right)']);
+    }
+    expect(answers.get('fb_feed_fields')).toBe('no');
+    expect(answers.get('ig_replies_fields')).toBe('no');
+  });
+  const isContainer = (r: Request) => r.method === 'POST' && pathOf(r) === `/${IG}/media`;
+  const hasFeed = (m: Meta) => m.sent.some((one) => one.body?.includes('-second.'));
+
+  it('needs an entry for each metric before it says yes', async () => {
+    const { answers } = await check({
+      args: facebookOnly,
+      override: (r) => {
+        if (!pathOf(r).endsWith('/insights')) return undefined;
+        const id = pathOf(r).split('/')[1];
+        const name = new URL(r.url).searchParams.get('metric');
+        if (name === 'post_clicks') return answered({ data: [] });
+        return answered({ data: [{ name, values: [{ value: 3 }], id: `${id}/insights/${name}` }] });
+      },
+    });
+    expect(answers.get('fb_figures_value')).toBe('unclear (empty)');
+    expect(answers.get('fb_reel_as_post')).toBe('unclear (empty)');
+  });
+
+  it('says an answer that the wire cannot read', async () => {
+    const { lines, meta } = await check({
+      args: facebookOnly,
+      override: (r) => (pathOf(r).endsWith('/video_insights') ? answered({}) : undefined),
+    });
+    expect(lines.join('\n')).toContain('the wire reads no figures of a Reel (unknown)');
+    expect(meta.left()).toEqual([]);
+  });
+
+  it('acts on no post of ours that an answer to another request named', async () => {
+    const { code, answers, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        const longest = [...m.things.values()].find((t) => t.text.includes('-longest.'))?.id;
+        if (bodyOf(r).message?.includes('-longest.')) {
+          m.answer(r);
+          return answered({});
+        }
+        if (!bodyOf(r).message?.includes('-second.')) return undefined;
+        m.answer(r);
+        return answered({ id: longest });
+      },
+    });
+    expect(answers.get('fb_second_step')).toBe('unclear (not_tried)');
+    expect(meta.sent.some((r) => r.body?.includes('is_published'))).toBe(false);
+    expect(meta.left()).toEqual([]);
+    expect(code).toBe(1);
+  });
+
+  it('takes a post only by the whole text it was given', async () => {
+    let words = '';
+    const { code, lines, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (bodyOf(r).message?.endsWith('-words.')) {
+          words = bodyOf(r).message;
+          return 'lost';
+        }
+        const near = { id: '3001_4713', message: `${words} More.`, application: { id: APP } };
+        return words === '' ? undefined : listed(r, m, 'feed', (data) => [near, ...data]);
+      },
+    });
+    expect(deletes(meta)).not.toContain('/3001_4713');
+    expect(lines.join('\n')).toContain('left alone: 3001_4713');
+    expect(code).toBe(1);
+  });
+
+  it('leaves a picture alone that is older than the run', async () => {
+    let id = '';
+    const { code, meta } = await check({
+      args: facebookOnly,
+      override: (r, m) => {
+        if (bodyOf(r).is_ai_generated && pathOf(r).endsWith('/photos')) {
+          id = m.make('photo').id;
+          return answered({ id });
+        }
+        return r.method === 'GET' && pathOf(r) === `/${id}`
+          ? answered({ id, created_time: '2026-12-01T08:00:00+0000' })
+          : undefined;
+      },
+    });
+    expect(meta.left().map((t) => t.id)).toEqual([id]);
+    expect(deletes(meta)).not.toContain(`/${id}`);
+    expect(code).toBe(1);
+  });
+
+  it('leaves a second Instagram post alone when Meta refused the second publishing', async () => {
+    let copy: Thing | undefined;
+    const { code, answers } = await check({
+      args: instagramOnly,
+      override: (r, m) => {
+        const container = m.things.get(bodyOf(r).creation_id);
+        if (container?.status !== 'PUBLISHED') return undefined;
+        copy = m.make('media', { text: container.text });
+        return refusal(100);
+      },
+    });
+    expect(copy?.deleted).toBe(false);
+    expect(answers.get('ig_publish_twice')).toBe('yes');
+    expect(code).toBe(1);
+  });
+
+  it('neither finishes nor deletes a video that is public before its finish', async () => {
+    for (const isUploaded of [true, false]) {
+      let asked = 0;
+      let id = '';
+      const { code, meta, lines } = await check({
+        args: facebookOnly,
+        override: (r, m) => {
+          if (r.url.includes('rupload') && !isUploaded) return refusal(200);
+          const thing = m.things.get(pathOf(r).slice(1));
+          if (r.method !== 'GET' || thing?.kind !== 'video') return undefined;
+          id ||= thing.id;
+          if (thing.id !== id) return undefined;
+          if (!new URL(r.url).searchParams.get('fields')?.includes('status')) {
+            return answered({ id });
+          }
+          asked += 1;
+          if (isUploaded && asked === 1) return undefined;
+          return answered({
+            id,
+            status: { video_status: 'ready', publishing_phase: { publish_status: 'published' } },
+          });
+        },
+      });
+      expect(meta.sent.some((r) => bodyOf(r).video_id === id)).toBe(false);
+      expect(deletes(meta)).not.toContain(`/${id}`);
+      expect(lines.join('\n')).toContain(`not proven ours: facebook video ${id}`);
+      expect(code).toBe(1);
+    }
+  });
+
+  it('says a list that it could not read to its end', async () => {
+    const { code, lines } = await check({
+      args: facebookOnly,
+      override: (r) => {
+        if (r.method !== 'GET' || !pathOf(r).endsWith('/video_reels')) return undefined;
+        const from = Number(new URL(r.url).searchParams.get('after') ?? 0);
+        return answered({
+          data: [{ id: String(70_000 + from), description: 'x', updated_time: '1' }],
+          paging: { next: 'https://x.example', cursors: { after: String(from + 1) } },
+        });
+      },
+    });
+    // Known from before the run and newest first: nothing of ours can stand behind it.
+    expect(lines.join('\n')).not.toContain('goes on beyond');
+    expect(code).toBe(1);
+    const unsorted = await check({
+      args: facebookOnly,
+      override: (r) => {
+        if (r.method !== 'GET' || !pathOf(r).endsWith('/video_reels')) return undefined;
+        const from = Number(new URL(r.url).searchParams.get('after') ?? 0);
+        return answered({
+          data: [{ id: String(70_000 + from), description: 'x', updated_time: String(from + 1) }],
+          paging: { next: 'https://x.example', cursors: { after: String(from + 1) } },
+        });
+      },
+    });
+    expect(unsorted.lines.join('\n')).toContain('the list of reels goes on beyond what was read');
+    expect(unsorted.code).toBe(1);
   });
 
   it('prints no token, secret, proof or signed address after failures', async () => {

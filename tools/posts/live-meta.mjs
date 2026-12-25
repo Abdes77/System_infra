@@ -24,7 +24,10 @@
 //
 // Everything it posts begins with `Test, please ignore` and carries a code of the run. What it made is
 // deleted at the end, also after an error or Ctrl-C; what could not be deleted is printed with its id and the
-// exit code is 1. Only ids, codes of ours and Meta's two error numbers are printed: no token, secret, proof,
+// exit code is 1. Each id is printed the moment it is made, so that a killed run leaves them; the next run
+// names what it finds of an earlier one and leaves it alone. Nothing is changed or deleted before it is
+// proven ours: a text with the run's code was read there (what has no text has a rule in `examine`). What is
+// in doubt stays, is said, and the exit code is 1. Only ids, codes of ours and Meta's two error numbers are printed: no token, secret, proof,
 // signed address or text of Meta.
 import { createHmac, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -33,6 +36,7 @@ import { pathToFileURL } from 'node:url';
 import { NO_ACCOUNT_FACTS, NOTHING_PREPARED } from '../../packages/posts/src/index.ts';
 import { FIELDS } from '../../packages/posts-wire-meta/src/account-of.ts';
 import { API_VERSION, HOST } from '../../packages/posts-wire-meta/src/constants.ts';
+import { reelState } from '../../packages/posts-wire-meta/src/facebook/reel.ts';
 import { facebook, instagram } from '../../packages/posts-wire-meta/src/index.ts';
 import { readJson } from '../../packages/posts-wire-meta/src/json.ts';
 import { at, idOf, objectIdOf, pageOf } from '../../packages/posts-wire-meta/src/read.ts';
@@ -354,14 +358,28 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
   const iso = () => now().toISOString();
   const startedAt = now().getTime() - MINUTE;
   const answers = new Map();
-  /** What was made, by id: deleted at the end. */
+  /**
+   * What Meta named or a list showed as ours, by id. `key` names the request that made it, `tag` its text;
+   * `proof`: 'ours' once a text with this run's code was read there (or, for what has no text by design,
+   * nothing speaks against it), 'foreign', or null: not known yet. Only 'ours' is changed or deleted.
+   */
   const made = new Map();
-  /** Creating requests whose outcome is not known, by the tag in their text. */
+  /** Requests of which something may stand there that is not proven yet, by key. */
   const lost = new Map();
+  /** The tags of posts that were published a second time on purpose, with the key of that request. */
+  const seconds = new Map();
+  /** Where a post of a tag stands, and each text it was given. */
+  const tags = new Map();
   /** Further ids of something in `made`, which are no second post. */
   const aliases = new Set();
+  /** What stood in a list before anything was made, and the entries another app wrote: never ours. */
+  const baseline = new Set();
+  const baselineOf = new Set();
+  const denied = new Set();
+  /** Entries without a usable id that were seen, and ids that were said. */
+  const odd = new Set();
   const reported = new Set();
-  const igUse = { ok: 0, refused: 0 };
+  const igUse = { ok: 0, refused: 0, isWhole: false };
   let failed = false;
 
   const account = { externalId: config.page, parentExternalId: null, facts: NO_ACCOUNT_FACTS };
@@ -385,6 +403,14 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     else if (res.error.class === 'refused') answer(key, 'no');
     else unclear(key, res.error.code);
   };
+  /** For a question about what stands in an answer: one that was refused says nothing of it. */
+  const judgeSaid = (key, res, is) =>
+    res.error === null ? yesNo(key, is(res.json)) : unclear(key, res.error.code);
+  /** What a reader of the wire makes of an answer; one it cannot read is said. */
+  const heard = (name, res, read) => {
+    const said = res.r === null ? null : read(res.r);
+    if (!said?.ok) say(`the wire reads no ${name} (${said?.error.code ?? 'lost'})`);
+  };
 
   // ---------- sending ----------
   const exchange = async (request, network) => {
@@ -398,7 +424,9 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     const error = wireOf(network).errorOf(r, request);
     if (network === 'instagram') {
       if (error === null) igUse.ok += 1;
-      else if (error.class === 'sign_in' || error.code === 'no_right') igUse.refused += 1;
+      // `by_hand` is what a missing right is called in answer to a delete.
+      else if (error.class === 'sign_in' || ['no_right', 'by_hand'].includes(error.code))
+        igUse.refused += 1;
     }
     return { r, json, error };
   };
@@ -414,19 +442,139 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
   };
 
   // ---------- what was made ----------
-  const remember = (network, kind, value) => {
-    const id = objectIdOf(value);
-    if (id === null || id === config.page || id === config.ig || aliases.has(id)) return null;
-    if (!made.has(id)) made.set(id, { network, kind, deleted: false });
-    return id;
+  const isMaybeMade = (res) => res.error === null || res.error.class === 'unclear';
+  /** The text of a post, remembered whole: a list shows a post without a name of Meta's by it alone. */
+  const know = (tag, list, text) => {
+    const known = tags.get(tag) ?? { list, texts: new Set() };
+    known.texts.add(text);
+    tags.set(tag, known);
+    return text;
   };
   const textOfTag = (tag) => `Test, please ignore. ${code}-${tag}.`;
-  const isMaybeMade = (res) => res.error === null || res.error.class === 'unclear';
-  /** After a request that makes something public: its id, or a note that it may stand there unnamed. */
-  const taken = (res, network, kind, tag, member = 'id') => {
-    const id = isMaybeMade(res) ? remember(network, kind, at(res.json, member)) : null;
-    if (id === null && isMaybeMade(res)) lost.set(tag, { network });
+  const changed = (tag, list) => know(tag, list, `${textOfTag(tag)} Changed.`);
+  const tagIn = (text) => new RegExp(`${code}-([a-z0-9]+)\\.`).exec(text)?.[1] ?? null;
+  const sayFailed = (text) => {
+    failed = true;
+    say(text);
+  };
+  const sayOnce = (id, text) => {
+    if (reported.has(id)) return;
+    reported.add(id);
+    sayFailed(`${text}: ${id}`);
+  };
+
+  /** Written down and said at once, so that a run that is killed leaves the ids. */
+  const add = (id, item) => {
+    made.set(id, { deleted: false, isTried: false, wasRead: false, proof: null, ...item });
+    say(`made: ${item.network} ${item.kind} ${id}${item.key === null ? '' : ` (${item.key})`}`);
     return id;
+  };
+  /** An id that can be new: not the account's, not known, and not there before the run. */
+  const newId = (value) => {
+    const id = objectIdOf(value);
+    const isKnown = [made, aliases, baseline, denied].some((ids) => ids.has(id));
+    return id === null || id === config.page || id === config.ig || isKnown ? null : id;
+  };
+  /**
+   * After a request that makes something public: the id its answer names. The key stays in `lost` until a
+   * post is proven to be the one.
+   */
+  const claim = (res, network, value, tag, key = tag) => {
+    if (!isMaybeMade(res)) return null;
+    lost.set(key, { network });
+    const id = newId(value);
+    return id === null ? null : add(id, { network, kind: 'post', tag, key });
+  };
+  /** The same for a picture or a video, which nobody sees before it is published and no list shows. */
+  const claimHidden = (res, kind, value, key = null) => {
+    if (!isMaybeMade(res)) return null;
+    const id = newId(value);
+    if (id !== null) return add(id, { network: 'facebook', kind, tag: key, key });
+    sayFailed(
+      `an upload got no clear answer: an unpublished ${kind} of ours may remain on the Page`,
+    );
+    return null;
+  };
+  /** The other id of a Reel. One that is something else of ours, or was there before, is none. */
+  const alias = (value) => {
+    const id = newId(value);
+    if (id !== null) aliases.add(id);
+    return id;
+  };
+
+  // ---------- what is proven ours ----------
+  /** A text with this run's code was read at the id. */
+  const prove = (item, text) => {
+    item.proof = 'ours';
+    const tag = tagIn(text);
+    if (tag === null || tag === item.tag) lost.delete(item.key);
+    else {
+      // The answer named another post of ours than the one it made, which is still to be found.
+      lost.delete(tag);
+      item.tag = tag;
+      item.key = tag;
+    }
+  };
+  /** The object with the fields Meta gives by itself; no list of fields, so nothing in it can be refused. */
+  const readObject = (id, network) => ({
+    ...own('GET', `/${id}`),
+    ...(network === 'facebook' && id.startsWith(`${config.page}_`)
+      ? {}
+      : { account: accountFor(network).externalId }),
+  });
+  const isGone = (res) =>
+    at(res.json, 'error', 'code') === 100 && at(res.json, 'error', 'error_subcode') === 33;
+  /**
+   * Reads what stands at an id that an answer named. Never the last word for Instagram, where only the list
+   * gives the text. A picture has no text of ours: one with a name, or older than the run, is not ours. A
+   * video has none before its finish: then it must be unpublished.
+   */
+  const examine = async (id, item) => {
+    if (denied.has(id) || baseline.has(id)) item.proof = 'foreign';
+    if (item.proof !== null) return item.proof;
+    if (item.network === 'instagram') {
+      await sweep('instagram', 'media');
+      return item.proof;
+    }
+    const res = await exchange(readObject(id, 'facebook'), 'facebook');
+    if (res.error !== null) return null;
+    item.wasRead = true;
+    if (item.kind === 'photo') {
+      const time = timeOf(at(res.json, 'created_time'));
+      const isOld = time !== 0 && time < startedAt - 60 * MINUTE;
+      item.proof = isOld || isText(at(res.json, 'name')) ? 'foreign' : 'ours';
+      return item.proof;
+    }
+    const member = item.kind === 'video' ? 'description' : 'message';
+    let text = at(res.json, member);
+    if (!isText(text)) {
+      const asked = await exchange(own('GET', `/${id}`, { query: { fields: member } }), 'facebook');
+      text = at(asked.json, member);
+    }
+    if (isText(text)) {
+      if (text.includes(code)) prove(item, text);
+      else item.proof = 'foreign';
+      return item.proof;
+    }
+    if (item.kind !== 'video') return null;
+    // Not remembered: once it is finished it has to show its text.
+    const state = await exchange(OWN.fb_reel_ready(config, id), 'facebook');
+    const isPublic = [undefined, 'public'].includes(reelState(state.json)?.state);
+    return state.error === null && !isPublic ? 'ours' : null;
+  };
+  /**
+   * The id when it is proven ours; null: it is left alone, and that is said. With a `key` it must be the
+   * very post that request made: an answer can name another one of ours.
+   */
+  const ours = async (id, key = null) => {
+    const item = made.get(id);
+    if (item === undefined) return null;
+    if ((await examine(id, item)) === 'ours') return key === null || item.key === key ? id : null;
+    if (item.proof === 'foreign') {
+      if (item.key !== null) lost.set(item.key, { network: item.network });
+      sayOnce(id, 'an answer named what is not ours; it is left alone');
+    }
+    return null;
   };
 
   const step = async (name, work) => {
@@ -466,12 +614,16 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
   const pictures = (count) =>
     Array.from({ length: count }, (_, i) => media('picture', i, config.picture));
   const video = () => [media('video', 0, config.video)];
+  const listOf = (network, files = []) => {
+    if (network === 'instagram') return 'media';
+    return files[0]?.kind === 'video' ? 'reels' : 'feed';
+  };
   const planOf = (network, tag, more = {}) => ({
     account: accountFor(network),
     now: iso(),
     sentAt: null,
     language: 'en',
-    text: textOfTag(tag),
+    text: know(tag, listOf(network, more.media), textOfTag(tag)),
     title: null,
     link: null,
     externalId: null,
@@ -483,7 +635,7 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
   });
 
   /** `prepare` until it says null; `seen` hears each answer. */
-  const prepare = async (network, t, seen = () => {}) => {
+  const prepare = async (network, t, tag, seen = () => {}) => {
     const wire = wireOf(network);
     let done = NOTHING_PREPARED;
     let waits = 0;
@@ -492,8 +644,11 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       const request = wire.prepare(t, done);
       if (request === null) return done;
       const res = await call(request, network);
-      if (request.url.includes('/photos?')) remember(network, 'photo', at(res.json, 'id'));
-      remember(network, 'post', at(res.json, 'video_id'));
+      if (request.url.includes('/photos?')) claimHidden(res, 'photo', at(res.json, 'id'));
+      if (request.url.includes('/video_reels?')) {
+        if (claimHidden(res, 'video', at(res.json, 'video_id'), tag) === null && res.error === null)
+          throw new Failed('not_new');
+      }
       const said = res.r === null ? null : wire.readPrepare(res.r, t, done);
       seen(request, res, said);
       if (said === null) throw new Failed('lost');
@@ -520,19 +675,20 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     const said = res.r === null ? null : wire.readPublish(res.r, t, done);
     const isReel = t.media[0]?.kind === 'video' && network === 'facebook';
     // A Reel is its video, whose id is known from its upload.
-    const id = isReel ? done.draftId : taken(res, network, 'post', tag);
+    const id = isReel ? done.draftId : claim(res, network, at(res.json, 'id'), tag);
     if (said?.ok) {
-      t.externalId = said.value.externalId;
-      for (const other of said.value.otherIds ?? []) aliases.add(other);
+      if (id !== null) t.externalId = id;
+      for (const other of said.value.otherIds ?? []) alias(other);
     }
     return { request, res, said, id, at: t.sentAt };
   };
 
-  /** The look of the wire, until it finds the post. Anything else than found is said. */
-  const lookOnly = async (network, t, done, tag, seen = () => {}) => {
+  /** The look of the wire, until it finds a post that is proven ours. Anything else than found is said. */
+  const look = async (network, t, done, tag, seen = () => {}) => {
     const wire = wireOf(network);
     let stepName = null;
     let tries = 0;
+    let entries = [];
     for (let i = 0; i < 40 && tries <= 5; i += 1) {
       t.now = iso();
       const res = await call(wire.look(t, done, stepName), network);
@@ -540,101 +696,211 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       const said = res.r === null ? null : wire.readLook(res.r, t, done, stepName);
       if (!said?.ok) break;
       const found = said.value;
-      if (found.state === 'published') return found.externalId;
+      if (found.state === 'published') {
+        const id = await ours(found.externalId, tag);
+        if (id === null) break;
+        return id;
+      }
       if (found.state === 'more') {
         stepName = found.step;
         continue;
       }
       if (found.state === 'candidates') {
-        const post = found.posts.find(
-          (p) => p.externalId === t.externalId || p.text?.includes(`${code}-${tag}.`),
-        );
-        if (post !== undefined) {
-          remember(network, 'post', post.externalId);
-          lost.delete(tag);
-          return post.externalId;
-        }
+        entries.push(...at(res.json, 'data'));
         if (found.next !== null) {
           stepName = found.next;
           continue;
+        }
+        const { shown } = weigh(network, listOf(network, t.media), entries);
+        entries = [];
+        for (const [id, item] of made) {
+          if (item.key === tag && shown.has(id) && (await ours(id)) !== null) return id;
         }
       } else if (found.state !== 'not_yet' && found.state !== 'not_public') break;
       tries += 1;
       stepName = null;
       await pause(MINUTE);
     }
-    failed = true;
-    say(`look for ${tag}: not found`);
+    sayFailed(`look for ${tag}: not found`);
     return null;
   };
 
-  /** A made thing keeps the tag of its step, for the questions asked at deletion. */
-  const tagged = (tag, id) => {
-    const item = made.get(id);
-    if (item !== undefined) item.tag = tag;
+  /** Publishes and looks: the id of the post once it is proven ours, else null. */
+  const publish = async (network, t, done, tag, { seen, sendIt } = {}) => {
+    const out_ = await publishOnly(network, t, done, tag, sendIt);
+    // An id that is not ours is known before the look, which then goes by the text.
+    if (out_.id !== null && network === 'facebook') await ours(out_.id);
+    const id = await look(network, t, done, tag, seen);
+    return { ...out_, id: id ?? (out_.id === null ? null : await ours(out_.id, tag)) };
   };
-  const publish = async (network, t, done, tag, sendIt) => {
-    const result = await publishOnly(network, t, done, tag, sendIt);
-    // Only what is public carries the tag; a lost one gets it when the look finds it.
-    if (result.res.error === null) tagged(tag, result.id);
-    return result;
-  };
-  const look = async (network, t, done, tag, seen) => {
-    const id = await lookOnly(network, t, done, tag, seen);
-    tagged(tag, id);
-    return id;
+
+  const LISTS = {
+    reels: {
+      path: `/${config.page}/video_reels`,
+      fields: 'id,description,updated_time',
+      text: 'description',
+      time: 'updated_time',
+    },
+    feed: {
+      path: `/${config.page}/feed`,
+      fields: FIELDS.facebook.feed.look,
+      text: 'message',
+      time: 'created_time',
+    },
+    media: {
+      path: `/${config.ig}/media`,
+      fields: FIELDS.instagram.media.look,
+      text: 'caption',
+      time: 'timestamp',
+    },
   };
 
   /**
-   * The Page's Reels and feed, or the account's media: each entry with this run's code is remembered. One
-   * without is never touched; a newer one than the start is printed. Returns how many were new.
+   * What the entries of a list say. The id Meta named goes before any text. An entry nobody named is ours
+   * only when a request of its tag is `lost`, or was sent a second time, and it stands in the right list with
+   * the whole text we sent, by our app and for our Page where Meta says so, and is the only such one. Every
+   * other doubtful entry is said and never touched. `when`: 'before' anything was made, 'after' the
+   * deletions, or between. Returns the ids shown and how many entries were taken for ours.
    */
-  const sweep = async (network, list) => {
-    const [path, fields, textName, timeName] = {
-      reels: [
-        `/${config.page}/video_reels`,
-        'id,description,updated_time',
-        'description',
-        'updated_time',
-      ],
-      feed: [`/${config.page}/feed`, FIELDS.facebook.feed.look, 'message', 'created_time'],
-      media: [`/${config.ig}/media`, FIELDS.instagram.media.look, 'caption', 'timestamp'],
-    }[list];
-    let after = null;
+  const weigh = (network, list, entries, when = 'between') => {
+    const { text: textName, time: timeName } = LISTS[list];
+    const shown = new Set();
+    const found = new Map();
+    for (const entry of entries) {
+      const id = objectIdOf(at(entry, 'id'));
+      const text = at(entry, textName);
+      const time = timeOf(at(entry, timeName));
+      const hasCode = isText(text) && text.includes(code);
+      if (id === null) {
+        const sign = `${list} ${isText(text) ? text : ''} ${time}`;
+        if (when !== 'before' && !odd.has(sign))
+          sayFailed(`the list of ${list} holds an entry without a usable id: check by hand`);
+        odd.add(sign);
+        continue;
+      }
+      shown.add(id);
+      if (!hasCode && isText(text) && /tpo10-[0-9a-f]{10}-/.test(text))
+        sayOnce(
+          id,
+          `${network}: a post of another run stands there and is left alone, delete it by hand`,
+        );
+      if (when === 'before') {
+        baseline.add(id);
+        continue;
+      }
+      if (baseline.has(id)) continue;
+      const app = idOf(at(entry, 'application', 'id'));
+      if (app !== null && app !== config.appId) denied.add(id);
+      const item = made.get(id);
+      if (item !== undefined || aliases.has(id)) {
+        if (when === 'after' && (item === undefined || item.deleted))
+          sayOnce(id, `${network}: still listed a minute after it was deleted, check by hand`);
+        if (item === undefined || item.proof === 'foreign') continue;
+        if (denied.has(id)) item.proof = 'foreign';
+        else if (hasCode) prove(item, text);
+        else if (isText(text) && item.proof === null) item.proof = 'foreign';
+        continue;
+      }
+      if (reported.has(id)) continue;
+      if (hasCode) {
+        const tag = tagIn(text);
+        const known = tags.get(tag);
+        // The entry of a Reel in the feed goes with the Reel; after the deletions it must be gone.
+        if (known?.list === 'reels' && list === 'feed' && when !== 'after') continue;
+        const from = idOf(at(entry, 'from', 'id'));
+        const isOurs =
+          !denied.has(id) &&
+          (from === null || from === config.page || network === 'instagram') &&
+          known?.list === list &&
+          known.texts.has(text.trim());
+        if (isOurs) found.set(tag, [...(found.get(tag) ?? []), id]);
+        else
+          sayOnce(
+            id,
+            `${network}: an entry with this run's code is not proven ours and left alone`,
+          );
+      } else if (!baselineOf.has(list) && time !== 0 && time <= startedAt) {
+        // Without the list from before the run only the time tells what is old.
+      } else if (!isText(text)) {
+        sayOnce(id, `${network}: a new entry without a text is left alone, check by hand`);
+      } else {
+        reported.add(id);
+        say(`an entry without this run's code, newer than the start, is left alone: ${id}`);
+      }
+    }
     let added = 0;
-    for (let page = 0; page < 5; page += 1) {
+    for (const [tag, ids] of found) {
+      const isNamed = (key) => [...made.values()].some((i) => i.key === key && i.proof === null);
+      const isMade = (key) => [...made.values()].some((i) => i.key === key && i.proof === 'ours');
+      const second = seconds.get(tag);
+      const keys = [
+        ...(lost.has(tag) && !isMade(tag) ? [tag] : []),
+        ...(second !== undefined && !isMade(second) ? [second] : []),
+      ];
+      // An id that Meta named for it is asked first.
+      if (when !== 'after' && keys.some(isNamed)) continue;
+      ids.forEach((id, i) => {
+        if (ids.length > keys.length)
+          sayOnce(id, `${network}: more entries than we made have our text; left alone`);
+        else {
+          add(id, { network, kind: list === 'reels' ? 'video' : 'post', tag, key: keys[i] });
+          prove(made.get(id), textOfTag(tag));
+          lost.delete(keys[i]);
+          added += 1;
+        }
+      });
+    }
+    return { shown, added };
+  };
+
+  /**
+   * The Page's Reels or feed, or the account's media, to the end: no order and no time is believed. A list
+   * longer than what is read must have ended among what was there before the run, newest first. null: it
+   * could not be read, which is said.
+   */
+  const sweep = async (network, list, when = 'between') => {
+    const { path, fields, time } = LISTS[list];
+    const entries = [];
+    let after = null;
+    let last = [];
+    for (let page = 0; page < 20; page += 1) {
       const res = await exchange(
         own('GET', path, { query: { fields, limit: 50, after } }),
         network,
       );
       const read = res.error === null ? pageOf(res.json, after) : null;
       if (read === null) {
-        failed = true;
-        say(`the list of ${list} cannot be read (${res.error?.code ?? 'unknown'}): check by hand`);
+        sayFailed(
+          `the list of ${list} cannot be read (${res.error?.code ?? 'unknown'}): check by hand`,
+        );
         return null;
       }
-      for (const entry of read.items) {
-        const id = objectIdOf(at(entry, 'id'));
-        const text = at(entry, textName);
-        if (id === null || aliases.has(id)) continue;
-        if (typeof text === 'string' && text.includes(code)) {
-          for (const tag of lost.keys()) if (text.includes(`${code}-${tag}.`)) lost.delete(tag);
-          if (!made.has(id) && remember(network, 'post', id) !== null) added += 1;
-        } else if (!made.has(id) && !reported.has(id) && timeOf(at(entry, timeName)) > startedAt) {
-          reported.add(id);
-          say(`an entry without this run's code, newer than the start, is left alone: ${id}`);
-        }
-      }
+      last = read.items;
+      entries.push(...last);
       after = read.after;
-      const isOlder = read.items.every((entry) => {
-        const time = timeOf(at(entry, timeName));
-        return time !== 0 && time < startedAt;
-      });
-      if (after === null || isOlder) return added;
+      if (after === null) break;
     }
-    failed = true;
-    say(`the list of ${list} goes on beyond what was read: check by hand`);
-    return added;
+    const times = entries.map((entry) => timeOf(at(entry, time)));
+    const isSorted = times.every((t, i) => t !== 0 && (i === 0 || times[i - 1] >= t));
+    const isKnown =
+      last.length > 0 && last.every((entry) => baseline.has(objectIdOf(at(entry, 'id'))));
+    if (after === null) {
+      if (when === 'before') baselineOf.add(list);
+    } else if (when !== 'before' && !(isSorted && isKnown)) {
+      sayFailed(`the list of ${list} goes on beyond what was read: check by hand`);
+    }
+    return weigh(network, list, entries, when);
+  };
+  /** After a second publishing: until a list shows the second post, `rounds` minutes at most. */
+  const waitForSecond = async (network, list, key, rounds) => {
+    let seen = null;
+    for (let i = 0; i < rounds; i += 1) {
+      await pause(MINUTE);
+      seen = await sweep(network, list);
+      if (seen === null) return null;
+      if ([...made.values()].some((item) => item.key === key && item.proof === 'ours')) break;
+    }
+    return seen;
   };
 
   // ---------- Facebook ----------
@@ -646,11 +912,12 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
 
     await step('page', async () => {
       const res = await call(facebook.facts(account));
+      heard('facts of the Page', res, (a) => facebook.readFacts(a, account));
       judge('fb_page_one', res, (json) => idOf(at(json, 'id')) === config.page);
     });
     await step('webhook fields', async () => {
       const res = await call(facebook.comments.fields.request(account));
-      if (res.r !== null) facebook.comments.fields.read(res.r, config.appId, account);
+      heard('webhook fields', res, (a) => facebook.comments.fields.read(a, config.appId, account));
       const data = at(res.json, 'data');
       if (res.error !== null || !Array.isArray(data))
         return unclear('fb_fields_own', res.error?.code ?? 'unknown');
@@ -665,9 +932,8 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     await step('words', async () => {
       const link = { url: `https://example.com/?c=${code}-words`, title: null };
       wordsPlan = planOf('facebook', 'words', { link, linkCode: `${code}-words` });
-      const done = await prepare('facebook', wordsPlan);
-      const out_ = await publish('facebook', wordsPlan, done, 'words');
-      words = (await look('facebook', wordsPlan, done, 'words')) ?? out_.id;
+      const done = await prepare('facebook', wordsPlan, 'words');
+      words = (await publish('facebook', wordsPlan, done, 'words')).id;
     });
     await step('figures of a new post', async () => {
       need(words);
@@ -693,14 +959,13 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     });
     await step('change of a text', async () => {
       need(words);
-      const request = facebook.edit(account, words, `${textOfTag('words')} Changed.`);
+      const request = facebook.edit(account, words, changed('words', 'feed'));
       must(await call(request));
     });
     await step('pictures', async () => {
       const t = planOf('facebook', 'pictures', { media: pictures(3) });
-      const done = await prepare('facebook', t);
-      const out_ = await publish('facebook', t, done, 'pictures');
-      picturesPost = (await look('facebook', t, done, 'pictures')) ?? out_.id;
+      const done = await prepare('facebook', t, 'pictures');
+      picturesPost = (await publish('facebook', t, done, 'pictures')).id;
     });
     await step('mark on a change', async () => {
       need(picturesPost);
@@ -709,22 +974,25 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     });
     await step('mark on a picture', async () => {
       const res = await call(OWN.fb_photo_ai(config, config.picture));
-      remember('facebook', 'photo', at(res.json, 'id'));
+      claimHidden(res, 'photo', at(res.json, 'id'));
       judge('fb_photo_ai', res, (json) => idOf(at(json, 'id')) !== null);
     });
     await step('mark on a post', async () => {
       const upload = await call(
         own('POST', `/${config.page}/photos`, { body: { url: config.picture, published: false } }),
       );
-      const photo = need(remember('facebook', 'photo', at(must(upload).json, 'id')));
-      const res = await call(OWN.fb_post_ai(config, { text: textOfTag('ai'), photo }));
-      taken(res, 'facebook', 'post', 'ai');
+      const photo = need(claimHidden(upload, 'photo', at(upload.json, 'id')));
+      const res = await call(
+        OWN.fb_post_ai(config, { text: know('ai', 'feed', textOfTag('ai')), photo }),
+      );
+      claim(res, 'facebook', at(res.json, 'id'), 'ai');
       judge('fb_post_ai', res, (json) => objectIdOf(at(json, 'id')) !== null);
     });
 
     const unpublishedPost = async (key, tag, text) => {
-      const res = await call(OWN[key](config, text));
-      return { res, id: taken(res, 'facebook', 'post', tag) };
+      const res = await call(OWN[key](config, know(tag, 'feed', text)));
+      const id = claim(res, 'facebook', at(res.json, 'id'), tag);
+      return { res, id: id === null ? null : await ours(id, tag) };
     };
     const messageOfPost = async (id) => {
       const res = await call(own('GET', `/${id}`, { query: { fields: 'message' } }));
@@ -732,7 +1000,8 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     };
     const sameAsSent = async (key, tag, text, isSame) => {
       const { res, id } = await unpublishedPost(key, tag, text);
-      if (res.error !== null || id === null) return judge(key, res, () => false);
+      if (res.error !== null) return judge(key, res, () => false);
+      if (id === null) return unclear(key, 'not_proven');
       const message = await messageOfPost(id);
       if (typeof message !== 'string') return unclear(key, 'not_read');
       yesNo(key, isSame(message));
@@ -765,9 +1034,10 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       need(wordsPlan);
       const res = await call(facebook.look(wordsPlan, NOTHING_PREPARED, null));
       const data = res.error === null ? at(res.json, 'data') : undefined;
-      const keys = ['fb_feed_unpublished', 'fb_feed_fields', 'fb_feed_newest_first'];
       if (!Array.isArray(data)) {
-        for (const key of keys) judge(key, res, () => false);
+        judge('fb_feed_fields', res, () => false);
+        for (const key of ['fb_feed_unpublished', 'fb_feed_newest_first'])
+          unclear(key, res.error?.code ?? 'unknown');
         return;
       }
       if (second !== null) {
@@ -810,24 +1080,20 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     });
     await step('reel twice', async () => {
       need(reel?.isPublic ? reel : null);
-      const before = await sweep('facebook', 'reels');
-      if (before === null) return unclear('fb_reel_twice', 'list');
-      const res = await call(reel.publishRequest);
-      await pause(MINUTE);
-      const added = await sweep('facebook', 'reels');
-      if (added === null) return unclear('fb_reel_twice', 'list');
-      // It may still come to stand there.
-      if (res.error?.class === 'unclear' && added === 0)
-        lost.set('reel-twice', { network: 'facebook' });
-      if (res.error !== null && res.error.class !== 'refused')
-        return unclear('fb_reel_twice', res.error.code);
-      yesNo('fb_reel_twice', added === 0);
+      if ((await sweep('facebook', 'reels')) === null) return unclear('fb_reel_twice', 'list');
+      const { isFound, isShown, isOther, res } = await finishAgain('reel', reel);
+      if (isShown === null) unclear('fb_reel_twice', 'list');
+      else if (res.error !== null && res.error.class !== 'refused')
+        unclear('fb_reel_twice', res.error.code);
+      else if (isFound || isOther) answer('fb_reel_twice', 'no');
+      else if (isShown || res.error !== null) answer('fb_reel_twice', 'yes');
+      else unclear('fb_reel_twice', 'not_listed');
     });
     await step('figures', async () => {
       need(words);
       const request = facebook.figures.request(account, [words]);
       const wired = await call(request);
-      if (wired.r !== null) facebook.figures.read(wired.r, [words]);
+      heard('figures of a post', wired, (a) => facebook.figures.read(a, [words]));
       const results = [];
       for (const metric of POST_METRICS) {
         results.push({
@@ -839,11 +1105,13 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     });
   };
 
+  /** Each metric is asked alone, so one without an entry is one that was not answered. */
+  const isEmpty = (res) => (at(res.json, 'data') ?? []).length === 0;
   const figuresValue = (results, id) => {
     const bad = results.find(({ res }) => res.error !== null);
     if (bad !== undefined) return judge('fb_figures_value', bad.res, () => false);
-    const said = results.flatMap(({ res }) => at(res.json, 'data') ?? []);
-    if (said.length === 0) return unclear('fb_figures_value', 'empty');
+    if (results.some(({ res }) => isEmpty(res))) return unclear('fb_figures_value', 'empty');
+    const said = results.flatMap(({ res }) => at(res.json, 'data'));
     yesNo(
       'fb_figures_value',
       said.every(
@@ -866,7 +1134,7 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
   /** Uploads a video and waits until Meta says it is ready, as the finish needs. */
   const reelUpload = async (tag) => {
     const t = planOf('facebook', tag, { media: video() });
-    const done = await prepare('facebook', t, (request, res) => {
+    const done = await prepare('facebook', t, tag, (request, res) => {
       if (request.uploadOf !== undefined && tag === 'reel') {
         if (res.error !== null) judge('fb_upload_address', res, () => false);
         else if (/\/v\d+\.\d+\//.test(new URL(request.url).pathname))
@@ -881,6 +1149,7 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       const res = await call(OWN.fb_reel_ready(config, videoId));
       status = at(res.json, 'status', 'video_status');
       why = res.error?.code ?? null;
+      if (reelState(res.json)?.state === 'public') throw new Failed('already_public');
       if (why !== null || status === 'ready' || status === 'upload_complete') break;
       if (i < 9) await pause(MINUTE);
     }
@@ -893,19 +1162,46 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     return { t, done, videoId };
   };
 
+  /**
+   * A second finish of the same video. Its key stays in `lost` until the second Reel is found, or until a
+   * list that shows the first one shows no second, minutes after Meta took the finish and named no other.
+   */
+  const finishAgain = async (tag, { videoId, postId, publishRequest }) => {
+    const key = `${tag}-twice`;
+    const res = await call(publishRequest);
+    // After a refusal nothing explains a second one.
+    if (isMaybeMade(res)) {
+      seconds.set(tag, key);
+      lost.set(key, { network: 'facebook' });
+    }
+    const named = objectIdOf(at(res.json, 'post_id'));
+    // A draft has no post yet, so the first name that its publishing gives is no second one.
+    const isFirst = tag === 'draft' && postId === null;
+    const isOther = res.error === null && named !== null && named !== postId && !isFirst;
+    if (alias(named) !== null && isOther) {
+      say(`a second finish of ${tag} names another post: ${named}`);
+    }
+    const seen = await waitForSecond('facebook', 'reels', key, isMaybeMade(res) ? 5 : 1);
+    const isFound = [...made.values()].some((item) => item.key === key);
+    const isShown = seen === null ? null : seen.shown.has(videoId);
+    if (res.error === null && !isOther && !isFound && isShown) lost.delete(key);
+    return { isFound, isShown, isOther, res };
+  };
+
   const reelRun = async (tag) => {
     const { t, done, videoId } = await reelUpload(tag);
-    const out_ = await publish('facebook', t, done, tag);
-    judge('fb_reel_post_id', out_.res, (json) => objectIdOf(at(json, 'post_id')) !== null);
-    const postId = objectIdOf(at(out_.res.json, 'post_id'));
-    if (postId !== null) aliases.add(postId);
     let status = null;
-    const found = await look('facebook', t, done, tag, (res) => {
-      status = at(res.json, 'status', 'publishing_phase', 'publish_status') ?? status;
+    const { id, res, request } = await publish('facebook', t, done, tag, {
+      seen: (r) => {
+        status = at(r.json, 'status', 'publishing_phase', 'publish_status') ?? status;
+      },
     });
+    judgeSaid('fb_reel_post_id', res, (json) => objectIdOf(at(json, 'post_id')) !== null);
+    const named = objectIdOf(at(res.json, 'post_id'));
+    const postId = aliases.has(named) ? named : null;
     if (status === null) unclear('fb_reel_public', 'unknown');
-    else yesNo('fb_reel_public', status === 'published' && found !== null);
-    return { videoId, postId, publishRequest: out_.request, isPublic: found !== null };
+    else yesNo('fb_reel_public', status === 'published');
+    return { videoId, postId, publishRequest: request, isPublic: id !== null };
   };
 
   const reelQuestions = async ({ videoId, postId }) => {
@@ -914,7 +1210,7 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       judge('fb_reel_address', res, (json) => typeof at(json, 'permalink_url') === 'string');
     });
     await step('reel text', async () => {
-      const text = `${textOfTag('reel')} Changed.`;
+      const text = changed('reel', 'reels');
       const res = await call(facebook.edit(account, videoId, text));
       if (res.error !== null) return judge('fb_reel_edit', res, () => false);
       const read = await call(OWN.fb_reel_edit(config, videoId));
@@ -923,7 +1219,7 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     });
     await step('reel figures', async () => {
       const wired = await call(facebook.figures.request(account, [videoId]));
-      if (wired.r !== null) facebook.figures.read(wired.r, [videoId]);
+      heard('figures of a Reel', wired, (a) => facebook.figures.read(a, [videoId]));
       for (const key of ['fb_reel_plays', 'fb_reel_plays_first', 'fb_reel_reached']) {
         const res = await call(OWN[key](config, videoId));
         const value = at(res.json, 'data', 0, 'values', 0, 'value');
@@ -940,8 +1236,8 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       }
       const bad = results.find((res) => res.error !== null);
       if (bad !== undefined) return judge('fb_reel_as_post', bad, () => false);
-      const said = results.flatMap((res) => at(res.json, 'data') ?? []);
-      if (said.length === 0) return unclear('fb_reel_as_post', 'empty');
+      if (results.some(isEmpty)) return unclear('fb_reel_as_post', 'empty');
+      const said = results.flatMap((res) => at(res.json, 'data'));
       yesNo(
         'fb_reel_as_post',
         said.every((e) => typeof at(e, 'values', 0, 'value') === 'number'),
@@ -954,24 +1250,25 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     const draft = await call(
       OWN.fb_reel_draft(config, { video: videoId, text: textOfTag('draft') }),
     );
-    if (draft.error !== null) {
-      unclear('fb_reel_draft', draft.error.code);
-    } else {
-      const out_ = await publish('facebook', t, done, 'draft');
-      if (out_.res.error !== null) judge('fb_reel_draft', out_.res, () => false);
+    if (draft.error !== null) unclear('fb_reel_draft', draft.error.code);
+    else {
+      t.now = iso();
+      const { isShown, res } = await finishAgain('draft', {
+        videoId,
+        postId: alias(at(draft.json, 'post_id')),
+        publishRequest: facebook.publish(t, done, `${code}-draft`),
+      });
+      if (res.error !== null) judge('fb_reel_draft', res, () => false);
       else {
-        let status;
-        for (let i = 0; i < 6; i += 1) {
-          const res = await call(OWN.fb_reel_ready(config, videoId));
-          status = at(res.json, 'status', 'publishing_phase', 'publish_status');
-          if (status === 'published' || res.error !== null) break;
-          if (i < 5) await pause(MINUTE);
-        }
+        const state = await call(OWN.fb_reel_ready(config, videoId));
+        const status = at(state.json, 'status', 'publishing_phase', 'publish_status');
         if (status === 'published') answer('fb_reel_draft', 'yes');
         else unclear('fb_reel_draft', 'not_published');
       }
+      if (isShown === null) unclear('fb_reel_draft', 'list');
+      else return;
     }
-    if ((await sweep('facebook', 'reels')) === null) unclear('fb_reel_draft', 'list');
+    await sweep('facebook', 'reels');
   };
 
   /** The comments under the post of words: never under a Reel, whose id has no second number. */
@@ -983,20 +1280,28 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     let reply2 = null;
     const list = async (under) => {
       const res = await call(wire.list.request(account, post, under, null));
-      if (res.r !== null) wire.list.read(res.r, account, post, under, null);
+      heard('comments', res, (a) => wire.list.read(a, account, post, under, null));
       return res;
     };
     const readComment = (id) =>
       call(wire.one.request(account, id)).then((res) => {
-        if (res.r !== null) wire.one.read(res.r, account, id);
+        heard('comment', res, (a) => wire.one.read(a, account, id));
         return res;
       });
     const answerTo = async (comment, tag) => {
       const res = await call(
         wire.answer.request(account, { post, comment }, `${textOfTag(tag)} @[${config.page}]`),
       );
-      if (res.r !== null) wire.answer.read(res.r);
-      return objectIdOf(at(must(res).json, 'id'));
+      heard('answer to a comment', res, wire.answer.read);
+      const id = objectIdOf(at(must(res).json, 'id'));
+      if (id !== null) say(`made: facebook comment ${id} (${tag})`);
+      return id;
+    };
+
+    /** A comment is answered or hidden only when it holds a text of this run. */
+    const isOurComment = (res) => {
+      const text = at(res.json, 'message');
+      return res.error === null && isText(text) && text.includes(code);
     };
 
     await step('first comment', async () => {
@@ -1004,6 +1309,7 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       for (const tag of ['comment', 'comment2']) {
         const res = await call(firstComment.facebook(post, textOfTag(tag)));
         const id = need(objectIdOf(at(must(res).json, 'id')), 'no_id');
+        say(`made: facebook comment ${id} (${tag})`);
         if (first === null) first = id;
         else newer = id;
         await pause(MINUTE / 12);
@@ -1011,10 +1317,27 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       const numbers = first.split('_');
       yesNo('fb_comment_post', numbers.length === 2 && numbers[0] === post.split('_')[1]);
     });
+    await step('one comment', async () => {
+      need(first);
+      const res = await readComment(first);
+      judge(
+        'fb_comment_one',
+        res,
+        (json) =>
+          typeof at(json, 'message') === 'string' &&
+          typeof at(json, 'created_time') === 'string' &&
+          at(json, 'from') !== undefined,
+      );
+      if (!isOurComment(res)) {
+        first = null;
+        throw new Failed('not_ours');
+      }
+    });
     await step('answer to the comment', async () => {
       need(first);
-      reply = await answerTo(first, 'answer');
-      need(reply, 'no_id');
+      const id = need(await answerTo(first, 'answer'), 'no_id');
+      if (!isOurComment(await readComment(id))) throw new Failed('not_ours');
+      reply = id;
     });
     await step('answer to the answer', async () => {
       need(reply);
@@ -1066,18 +1389,6 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
         unclear('fb_comments_order', 'not_listed');
       else yesNo('fb_comments_order', ids.indexOf(newer) < ids.indexOf(first));
     });
-    await step('one comment', async () => {
-      need(first);
-      const res = await readComment(first);
-      judge(
-        'fb_comment_one',
-        res,
-        (json) =>
-          typeof at(json, 'message') === 'string' &&
-          typeof at(json, 'created_time') === 'string' &&
-          at(json, 'from') !== undefined,
-      );
-    });
     await step('comment object', async () => {
       need(first);
       const res = await call(OWN.fb_comment_object(config, first));
@@ -1089,13 +1400,13 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     await step('where the answers stand', async () => {
       need(reply);
       const res = await readComment(reply);
-      judge('fb_comment_answer', res, (json) => at(json, 'parent', 'id') === first);
-      judge('fb_comment_own', res, (json) => idOf(at(json, 'from', 'id')) === config.page);
-      judge('fb_answer_mention', res, (json) =>
+      judgeSaid('fb_comment_answer', res, (json) => at(json, 'parent', 'id') === first);
+      judgeSaid('fb_comment_own', res, (json) => idOf(at(json, 'from', 'id')) === config.page);
+      judgeSaid('fb_answer_mention', res, (json) =>
         String(at(json, 'message')).includes(`@[${config.page}]`),
       );
       need(reply2);
-      judge(
+      judgeSaid(
         'fb_answer_second',
         await readComment(reply2),
         (json) => at(json, 'parent', 'id') === reply,
@@ -1117,13 +1428,17 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
 
     await step('instagram limit', async () => {
       const res = await call(instagram.facts(igAccount), 'instagram');
-      if (res.r !== null) instagram.readFacts(res.r, igAccount);
-      judge('ig_limit_fifty', res, (json) => at(json, 'data', 0, 'config', 'quota_total') === 50);
+      heard('limit of the account', res, (a) => instagram.readFacts(a, igAccount));
+      judgeSaid(
+        'ig_limit_fifty',
+        res,
+        (json) => at(json, 'data', 0, 'config', 'quota_total') === 50,
+      );
     });
 
     /** `prepare` with what it shows of a container: finished and not published. */
-    const prepareIg = (t, seen = () => {}) =>
-      prepare('instagram', t, (request, res, said) => {
+    const prepareIg = (t, tag, seen = () => {}) =>
+      prepare('instagram', t, tag, (request, res, said) => {
         if (request.method === 'GET') {
           if (said?.ok === false && said.error.code === 'already_public')
             answer('ig_ready_not_published', 'no');
@@ -1140,16 +1455,15 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     await step('picture', async () => {
       const t = planOf('instagram', 'picture', { media: pictures(1) });
       let containerAt = 0;
-      const done = await prepareIg(t, (request) => {
+      const done = await prepareIg(t, 'picture', (request) => {
         if (request.method === 'POST') containerAt = now().getTime();
       });
       await pause(2 * MINUTE);
       const out_ = await publish('instagram', t, done, 'picture');
-      const id = (await look('instagram', t, done, 'picture')) ?? out_.id;
       picture = {
         t,
         done,
-        id,
+        id: out_.id,
         containerAt,
         publishedAt: Date.parse(out_.at),
         publishRequest: out_.request,
@@ -1157,13 +1471,12 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     });
     await step('row', async () => {
       const t = planOf('instagram', 'row', { media: pictures(3) });
-      const done = await prepareIg(t);
+      const done = await prepareIg(t, 'row');
       await publish('instagram', t, done, 'row');
-      await look('instagram', t, done, 'row');
     });
     await step('instagram reel', async () => {
       const t = planOf('instagram', 'igreel', { media: video() });
-      const done = await prepareIg(t);
+      const done = await prepareIg(t, 'igreel');
       const beside = async (request) => {
         let isAnswered = false;
         const publishing = call(request, 'instagram').then((res) => {
@@ -1187,31 +1500,29 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
         }
         return publishing;
       };
-      await publish('instagram', t, done, 'igreel', beside);
-      await look('instagram', t, done, 'igreel');
+      await publish('instagram', t, done, 'igreel', { sendIt: beside });
     });
     await step('publishing twice', async () => {
       need(picture?.id);
       if ((await sweep('instagram', 'media')) === null) return unclear('ig_publish_twice', 'list');
+      const key = 'publish-twice';
       const res = await call(picture.publishRequest, 'instagram');
-      if (res.error === null) remember('instagram', 'post', at(res.json, 'id'));
-      await pause(MINUTE);
-      const added = await sweep('instagram', 'media');
-      if (added === null) return unclear('ig_publish_twice', 'list');
-      if (res.error?.class === 'unclear' && added === 0) {
-        lost.set('publish-twice', { network: 'instagram' });
-      }
-      if (res.error !== null && res.error.class !== 'refused')
-        return unclear('ig_publish_twice', res.error.code);
-      yesNo('ig_publish_twice', res.error !== null && added === 0);
+      if (isMaybeMade(res)) seconds.set('picture', key);
+      claim(res, 'instagram', at(res.json, 'id'), 'picture', key);
+      const seen = await waitForSecond('instagram', 'media', key, isMaybeMade(res) ? 3 : 1);
+      if (seen === null) unclear('ig_publish_twice', 'list');
+      else if (res.error !== null && res.error.class !== 'refused')
+        unclear('ig_publish_twice', res.error.code);
+      else yesNo('ig_publish_twice', res.error !== null);
     });
     await step('media list', async () => {
       need(picture?.id);
       const page = await call(OWN.ig_media_fields(config, { limit: 50 }), 'instagram');
       const data = at(page.json, 'data');
       if (page.error !== null || !Array.isArray(data)) {
-        for (const key of ['ig_media_fields', 'ig_media_newest_first', 'ig_media_time'])
-          judge(key, page, () => false);
+        judge('ig_media_fields', page, () => false);
+        for (const key of ['ig_media_newest_first', 'ig_media_time'])
+          unclear(key, page.error?.code ?? 'unknown');
         return;
       }
       const small = await call(OWN.ig_media_fields(config, { limit: 1 }), 'instagram');
@@ -1246,7 +1557,8 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
         OWN.ig_status_error(config, { url: config.picture, text: textOfTag('error') }),
         'instagram',
       );
-      const draft = need(idOf(at(must(res).json, 'id')), 'no_id');
+      if (res.error !== null) return unclear('ig_status_error', res.error.code);
+      const draft = need(idOf(at(res.json, 'id')), 'no_id');
       for (let i = 0; i < 10; i += 1) {
         const state = await call(
           own('GET', `/${draft}`, { query: { fields: FIELDS.instagram[''].container } }),
@@ -1272,37 +1584,48 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     await step('instagram figures', async () => {
       need(picture?.id);
       const res = await call(instagram.figures.request(igAccount, [picture.id]), 'instagram');
-      if (res.r !== null) instagram.figures.read(res.r, [picture.id]);
+      heard('figures of a picture', res, (a) => instagram.figures.read(a, [picture.id]));
       must(res);
     });
     say("instagram: hide is not called: the comment is the account's own, which Meta always shows");
-    if (igUse.refused > 0) answer('ig_page_token', 'no');
-    else if (picture?.id && igUse.ok > 0) answer('ig_page_token', 'yes');
-    else unclear('ig_page_token', 'not_tried');
+    igUse.isWhole = Boolean(picture?.id);
+  };
+  /** Asked after the deletions: they are requests too, and Meta's page wants a person's token for them. */
+  const pageToken = () => {
+    if (igUse.refused > 0) return answer('ig_page_token', 'no');
+    if (!igUse.isWhole) return unclear('ig_page_token', 'not_tried');
+    const isAllDeleted = [...made.values()].every((i) => i.network !== 'instagram' || i.deleted);
+    if (isAllDeleted) answer('ig_page_token', 'yes');
+    else unclear('ig_page_token', 'not_deleted');
   };
 
   const instagramComments = async (medium) => {
     const wire = instagram.comments;
     const list = async (under) => {
       const res = await call(wire.list.request(igAccount, medium, under, null), 'instagram');
-      if (res.r !== null) wire.list.read(res.r, igAccount, medium, under, null);
+      heard('comments', res, (a) => wire.list.read(a, igAccount, medium, under, null));
       return res;
     };
     const made_ = [];
     for (const tag of ['igcomment', 'igcomment2']) {
       const res = await call(firstComment.instagram(medium, textOfTag(tag)), 'instagram');
       made_.push(need(idOf(at(must(res).json, 'id')), 'no_id'));
+      say(`made: instagram comment ${made_.at(-1)} (${tag})`);
       await pause(MINUTE / 12);
     }
     const [first] = made_;
+    // It is answered only when it holds a text of this run.
+    const read = must(await call(wire.one.request(igAccount, first), 'instagram'));
+    if (!String(at(read.json, 'text')).includes(code)) throw new Failed('not_ours');
     const replies = [];
     for (const tag of ['iganswer', 'iganswer2']) {
       const res = await call(
         wire.answer.request(igAccount, { post: medium, comment: first }, textOfTag(tag)),
         'instagram',
       );
-      if (res.r !== null) wire.answer.read(res.r);
+      heard('answer to a comment', res, wire.answer.read);
       replies.push(need(idOf(at(must(res).json, 'id')), 'no_id'));
+      say(`made: instagram comment ${replies.at(-1)} (${tag})`);
       await pause(MINUTE / 12);
     }
     const paged = async (path, fields) => {
@@ -1328,13 +1651,13 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       has(below.json, replies[0]),
     );
     const ids = (at(below.json, 'data') ?? []).map((e) => at(e, 'id'));
-    if (below.error !== null) judge('ig_replies_newest_first', below, () => false);
+    if (below.error !== null) unclear('ig_replies_newest_first', below.error.code);
     else if (!replies.every((id) => ids.includes(id)))
       unclear('ig_replies_newest_first', 'not_listed');
     else yesNo('ig_replies_newest_first', ids.indexOf(replies[1]) < ids.indexOf(replies[0]));
     const res = await call(wire.one.request(igAccount, replies[0]), 'instagram');
-    if (res.r !== null) wire.one.read(res.r, igAccount, replies[0]);
-    judge(
+    heard('comment', res, (a) => wire.one.read(a, igAccount, replies[0]));
+    judgeSaid(
       'ig_comment_own',
       res,
       (json) => at(json, 'user') !== undefined || idOf(at(json, 'from', 'id')) === config.ig,
@@ -1348,12 +1671,12 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
     if (!Number.isSafeInteger(code_)) return undefined;
     return Number.isSafeInteger(sub) ? `${code_}/${sub}` : `${code_}`;
   };
-  const is100_33 = (res) =>
-    at(res.json, 'error', 'code') === 100 && at(res.json, 'error', 'error_subcode') === 33;
   const twice = async (key, request, network) => {
     const res = await exchange(request, network);
-    if (res.r === null) return unclear(key, 'lost');
-    answer(key, is100_33(res) ? 'yes' : 'no', undefined, numbersOf(res));
+    // A limit or a trouble that passes says nothing of a second delete.
+    if (res.error !== null && res.error.class !== 'refused')
+      return answer(key, 'unclear', res.error.code, numbersOf(res));
+    answer(key, isGone(res) ? 'yes' : 'no', undefined, numbersOf(res));
   };
 
   const remove = async (id, item) => {
@@ -1365,55 +1688,57 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
       return { res: null, request: null };
     }
     let res = await exchange(request, item.network);
-    if (res.error?.class === 'unclear' || res.error?.class === 'later') {
+    const wasUnclear = res.error?.class === 'unclear';
+    if (wasUnclear || res.error?.class === 'later') {
       await sleep(MINUTE);
       res = await exchange(request, item.network);
     }
     item.deleted = res.error === null;
-    return { res, request };
+    // 100/33 alone can be a missing right. What this token read before and reads no more is gone: by a first
+    // delete whose answer was lost, or a picture with its post.
+    if (isGone(res) && item.wasRead)
+      item.deleted = isGone(await exchange(readObject(id, item.network), item.network));
+    // The first delete may have gone through: then this refusal is that of a second one.
+    return { res, request, isSecond: wasUnclear && isGone(res) };
   };
 
-  const measure = async (item, res, request) => {
-    const words = item.tag === 'words';
-    if (words) {
-      judge('fb_remove_ours', res, (json) => at(json, 'success') === true);
-      if (res.error?.class === 'refused') {
+  const measure = async (item, { res, request, isSecond }) => {
+    const isDone = (json) => at(json, 'success') === true;
+    const ask = (key) => (isSecond ? unclear(key, 'lost') : judge(key, res, isDone));
+    if (item.key === 'words') {
+      ask('fb_remove_ours');
+      if (res.error === null) unclear('fb_remove_refused', 'not_refused');
+      else if (isSecond) unclear('fb_remove_refused', 'lost');
+      else if (res.error.class !== 'refused')
+        answer('fb_remove_refused', 'unclear', res.error.code, numbersOf(res));
+      else {
         const c = at(res.json, 'error', 'code');
         const is = c === 10 || (Number.isSafeInteger(c) && c >= 200 && c <= 299);
         answer('fb_remove_refused', is ? 'yes' : 'no', undefined, numbersOf(res));
-      } else unclear('fb_remove_refused', 'not_refused');
-      if (item.deleted && !interrupted()) await twice('fb_remove_twice', request, 'facebook');
+      }
+      if (res.error === null && !interrupted()) await twice('fb_remove_twice', request, 'facebook');
     }
-    if (item.tag === 'reel') judge('fb_reel_remove', res, (json) => at(json, 'success') === true);
-    if (item.tag === 'picture' && item.network === 'instagram' && item.deleted && !interrupted()) {
+    if (item.key === 'reel') ask('fb_reel_remove');
+    if (item.key === 'picture' && res.error === null && !interrupted()) {
       await twice('ig_remove_twice', request, 'instagram');
     }
   };
 
-  const cleanUp = async () => {
-    const lists = [
-      ...(config.withFacebook
-        ? [
-            ['facebook', 'reels'],
-            ['facebook', 'feed'],
-          ]
-        : []),
-      ...(config.withInstagram ? [['instagram', 'media']] : []),
-    ];
-    for (let round = 0; round < 3; round += 1) {
-      for (const [network, list] of lists) await sweep(network, list);
-      if (lost.size === 0) break;
-      if (round < 2) await sleep(MINUTE);
-    }
-    // Posts first, then the pictures they held.
-    const items = [...made].sort(
-      ([, a], [, b]) => Number(a.kind === 'photo') - Number(b.kind === 'photo'),
-    );
+  /** All in `made` that is proven ours and was not deleted yet: posts first, then the pictures they held. */
+  const removeAll = async () => {
+    const items = [...made]
+      .filter(([, item]) => !item.isTried)
+      .sort(([, a], [, b]) => Number(a.kind === 'photo') - Number(b.kind === 'photo'));
     for (const [id, item] of items) {
-      if (aliases.has(id)) continue;
+      const state = await examine(id, item);
+      // What is foreign was said and stays; what is not known stays, and is asked again in the next round.
+      if (state === 'foreign') await ours(id);
+      if (state !== 'ours') continue;
+      item.isTried = true;
+      item.wasRead ||= (await exchange(readObject(id, item.network), item.network)).error === null;
       try {
-        const { res, request } = await remove(id, item);
-        if (res !== null) await measure(item, res, request);
+        const removed = await remove(id, item);
+        if (removed.res !== null) await measure(item, removed);
       } catch {
         failed = true;
       }
@@ -1422,14 +1747,45 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
         say(`could not delete: ${item.network} ${item.kind} ${id}`);
       }
     }
-    for (const [tag, { network }] of lost) {
-      failed = true;
-      say(`no clear answer and not found: ${network} ${tag}; look for the code ${code} by hand`);
+  };
+
+  const lists = [
+    ...(config.withFacebook
+      ? [
+          ['facebook', 'reels'],
+          ['facebook', 'feed'],
+        ]
+      : []),
+    ...(config.withInstagram ? [['instagram', 'media']] : []),
+  ];
+  const cleanUp = async () => {
+    for (let round = 0; round < 3; round += 1) {
+      for (const [network, list] of lists) await sweep(network, list);
+      const states = [];
+      for (const [id, item] of made) states.push(await examine(id, item));
+      if (lost.size === 0 && !states.includes(null)) break;
+      if (round < 2) await sleep(MINUTE);
     }
+    await removeAll();
+    // A list can lag behind, and an answer is no proof: what came late is deleted, what stayed is said.
+    if (made.size > 0) {
+      await sleep(MINUTE);
+      for (const [network, list] of lists) await sweep(network, list, 'after');
+      await removeAll();
+    }
+    for (const [id, item] of made) {
+      if (!item.isTried && item.proof !== 'foreign')
+        sayFailed(`could not delete, not proven ours: ${item.network} ${item.kind} ${id}`);
+    }
+    for (const [key, { network }] of lost)
+      sayFailed(
+        `no clear answer and not found: ${network} ${key}; look for the code ${code} by hand`,
+      );
   };
 
   say(`run code ${code}`);
   try {
+    for (const [network, list] of lists) await sweep(network, list, 'before');
     if (config.withFacebook) await facebookRun();
     if (config.withInstagram) await instagramRun();
     else
@@ -1453,6 +1809,7 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
         if (!item.deleted) say(`could not delete: ${item.network} ${item.kind} ${id}`);
     }
   }
+  if (config.withInstagram) pageToken();
   for (const key of QUESTIONS) {
     const { value, why, numbers } = answers.get(key) ?? { value: 'unclear', why: 'not_tried' };
     const reason = value === 'unclear' ? ` (${why})` : '';
@@ -1460,6 +1817,8 @@ async function run({ config, send: out, now, sleep, say, line, interrupted }) {
   }
   return failed ? 1 : 0;
 }
+
+const isText = (x) => typeof x === 'string' && x.trim() !== '';
 
 /** An instant as Meta writes it (a text or seconds since 1970), in milliseconds; 0: none. */
 function timeOf(value) {

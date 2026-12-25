@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T05:55:56Z",
   "runner": "016RdqYkb3F4VSHaVFsZbpDj",
   "lean": true,
-  "current": {
-    "id": "TPO10S13",
-    "phase": "review",
-    "attempt": 1,
-    "base": "192d400263f826dd50ad2f512bec9c9822770756",
-    "issued": false,
-    "issued_at": "2026-12-25T15:34:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO10S01a": {
       "status": "done",
@@ -112,8 +103,12 @@
       "review": "applied"
     },
     "TPO10S13": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:03:14Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TPO10S14": {
       "status": "todo",
@@ -175,5 +170,6 @@
   ],
   "watchdog": "trig_01VUVkx3pUaKPW7mf7yNXFig",
   "runner_started_at": "2026-12-24T05:55:58Z",
-  "taken_over_at": "2026-12-24T23:14:50Z"
+  "taken_over_at": "2026-12-24T23:14:50Z",
+  "reason": "hand-over after S13"
 }
