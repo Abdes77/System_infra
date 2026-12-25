@@ -9,7 +9,7 @@
 // The first reads `platform.oauth_client_refusals`, written by `refreshConnection`: one row per connector
 // type, so one alert per vendor's app however many customers it hits. A refused connection is asked
 // again at least every 30 minutes, so a refusal of the last two hours keeps the alert open, and it
-// resolves by itself two hours after the last one.
+// resolves by itself two hours after the last one, or as soon as a refresh of the connector works.
 import { authDb } from '@erp/db';
 import { connectorTypes } from '@erp/server/connectors/registry';
 import { type AlertCondition, type AlertRule, defineAlertRule } from './alerts.ts';
@@ -36,10 +36,13 @@ export const OAUTH_CLIENT_REFUSED_RULE: AlertRule = defineAlertRule({
   params: { connector: CONNECTORS, code: CODES },
   async evaluate(ctx) {
     const rows = await authDb('admin').query<{ connector: string; code: string }>(
-      `select connector, code from platform.oauth_client_refusals
+      `select connector, code from platform.oauth_client_refusals r
         where connector = any($2::text[]) and code = any($3::text[])
           and refused_at > $1::timestamptz - interval '2 hours'
           and refused_at <= $1::timestamptz + interval '5 minutes'
+          and not exists (select 1 from platform.oauth_refresh_outcomes o
+                           where o.connector = r.connector and o.outcome = 'refreshed'
+                             and o.seen_at > r.refused_at and o.seen_at <= $1::timestamptz)
         order by connector`,
       [ctx.now.toISOString(), CONNECTORS, CODES],
     );

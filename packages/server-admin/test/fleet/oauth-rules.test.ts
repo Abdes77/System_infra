@@ -61,7 +61,15 @@ describe('oauth_client_refused', () => {
     expect(await run(later(1))).toMatchObject({ opened: 2, emailed: 2 });
     expect(await readFakeInboxSince(MAIL, since)).toHaveLength(2);
     expect(await run(later(119))).toMatchObject({ opened: 0, updated: 2, emailed: 0 });
-    expect(await run(later(121))).toMatchObject({ opened: 0, resolved: 2 });
+    // A refresh that worked since ends it at once.
+    await sql(
+      `insert into platform.oauth_refresh_outcomes values ('google_calendar', 'refreshed', $1::timestamptz)
+       on conflict (connector, outcome) do update set seen_at = excluded.seen_at`,
+      [later(119).toISOString()],
+    );
+    expect(await run(later(120))).toMatchObject({ opened: 0, resolved: 1 });
+    await sql(`delete from platform.oauth_refresh_outcomes where seen_at > '2900-01-01'`);
+    expect(await run(later(121))).toMatchObject({ opened: 0, resolved: 1 });
 
     const params = { connector: 'google_calendar', code: 'oauth_invalid_client' };
     const { title, body } = alertText('oauth_client_refused', params);

@@ -19,7 +19,9 @@
 //     sign-in (`storeTokens` of kind `connect`), a client-credentials one at most every 15 minutes.
 //   - `invalid_client` and the like (`OUR_FAULTS`), a 401 without a code: the fault is ours, and so
 //     every customer's at once. Nothing is marked, no customer is told; the vendor is asked again
-//     after growing pauses (`pauseRefresh`), and staff get one alert per connector.
+//     after growing pauses (`pauseRefresh`), and staff get one alert per connector. Unless other
+//     connections of the connector refreshed since this one's first refusal: then it is this
+//     customer's account, and it ends as the next point says.
 //   - A refusal nobody listed (another code, 403, 404, a page of HTML) pauses the same way and its
 //     code is kept; staff see it from the third in a row. After a day of nothing else the
 //     connection is marked (`oauth_refresh_refused`) and its administrators are told.
@@ -198,6 +200,17 @@ async function noteUnlisted(connector: string, code: string): Promise<void> {
 }
 
 /**
+ * Whether a refresh of the connector worked, for anybody, after `since` (this connection's first
+ * refusal in a row, so never its own). Without an answer the fault stays ours.
+ */
+async function othersRefreshed(connector: string, since: Date): Promise<boolean> {
+  const at = await platformApi()
+    .oauth_refreshed_at(connector)
+    .catch(() => null);
+  return at !== null && at.getTime() > since.getTime();
+}
+
+/**
  * Whether no refresh of a connection is under way: one that is, is waited for, read again every
  * 250 ms for at most 5 s. The vendor may end the old token the moment it answers the holder, and
  * the new one is in the box once the lease is gone. Never claims a lease, never calls the vendor.
@@ -340,11 +353,13 @@ export async function refreshConnection(
         tries >= REFUSED_FOR_GOOD.tries &&
         since !== null &&
         Date.now() - since.getTime() >= REFUSED_FOR_GOOD.ms;
-      if (longRefused && !ours) return refused('oauth_refresh_refused', code);
+      // Others of the connector still refresh: it is not our client, but this customer's account.
+      const theirs = ours && since !== null && (await othersRefreshed(def.key, since));
+      if (longRefused && (!ours || theirs)) return refused('oauth_refresh_refused', code);
       await pauseRefresh(db, actor, id, code, leaseId);
       settled = true;
-      if (ours) await noteOurFault(def.key, code);
-      else if (tries >= STAFF_SEE_AFTER) await noteUnlisted(def.key, code);
+      if (ours && !theirs) await noteOurFault(def.key, code);
+      else if (!ours && tries >= STAFF_SEE_AFTER) await noteUnlisted(def.key, code);
       return PAUSED;
     }
 
@@ -358,6 +373,10 @@ export async function refreshConnection(
       leaseId,
     });
     settled = true;
+    // Only a hint (`othersRefreshed`): a failing note changes no answer.
+    await platformApi()
+      .oauth_refresh_outcome_note(def.key, 'refreshed')
+      .catch(() => {});
     return REFRESHED;
   };
 

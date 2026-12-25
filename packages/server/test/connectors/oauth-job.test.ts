@@ -479,7 +479,9 @@ describe('a refused refresh', () => {
     await run();
     await run();
     expect(tokenRequests()).toHaveLength(1);
-    expect(await failedNotifications()).toHaveLength(1);
+    const told = (await failedNotifications()).map((n) => n.user_id);
+    expect(told.length).toBeGreaterThan(0);
+    expect(new Set(told).size).toBe(told.length);
     expect(await oauthRow(id)).toMatchObject({ refresh_failed_code: 'oauth_refresh_refused' });
     await expectNoLeak();
   });

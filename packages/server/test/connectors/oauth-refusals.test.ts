@@ -280,6 +280,67 @@ describe('a refusal that passes', () => {
   });
 });
 
+describe('a refusal of our client that is one customer’s own', () => {
+  const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+  const platform = (sql: string) => withConn('migrator', 'platform', (c) => c.query(sql));
+  /** Refused for 25 hours; the connector's last refresh of anybody `hours` ago, or never. */
+  const refusedForADay = async (hours: number | null) => {
+    const id = await connected(twoDef);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    await platform(`delete from platform.oauth_refresh_outcomes where connector = 'refusals_two'`);
+    await platform(`delete from platform.oauth_client_refusals where connector = 'refusals_two'`);
+    if (hours !== null) {
+      await platform(`insert into platform.oauth_refresh_outcomes
+        values ('refusals_two', 'refreshed', now() - interval '${hours} hours')`);
+    }
+    return id;
+  };
+  const alarms = () =>
+    platform(`select 1 from platform.oauth_client_refusals where connector = 'refusals_two'`);
+
+  it.each([
+    ['401 without a code', { status: 401, body: '' }, 'http_401'],
+    [
+      'unauthorized_client',
+      json(400, { error: 'unauthorized_client' }),
+      'oauth_unauthorized_client',
+    ],
+  ])('%s, while others still refresh: the customer is told, not staff', async (_, no, code) => {
+    const id = await refusedForADay(2);
+    answer = no;
+    expect(await refresh(id, twoDef)).toEqual(FAILED);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_code: 'oauth_refresh_refused',
+      refresh_refused_code: code,
+    });
+    expect(await alarms()).toEqual([]);
+  });
+
+  it.each([
+    ['nobody refreshed since', 30],
+    ['nobody ever refreshed', null],
+  ])('%s: it is ours, however long it lasts', async (_, hours) => {
+    const id = await refusedForADay(hours);
+    answer = json(401, { error: 'invalid_client' });
+    expect(await refresh(id, twoDef)).toEqual(PAUSED);
+    expect(await alarms()).toHaveLength(1);
+  });
+
+  it('a refresh that works is noted for the others', async () => {
+    const own = await refusedForADay(null);
+    const other = await connected(twoDef);
+    answer = good();
+    expect(await refresh(other, twoDef)).toEqual({ ok: true, refreshed: true });
+    answer = { status: 401, body: '' };
+    expect(await refresh(own, twoDef)).toEqual(FAILED);
+  });
+});
+
 describe('a refusal nobody listed', () => {
   const REFUSED = json(400, { error: 'admin_policy_enforced' });
   const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
@@ -345,6 +406,9 @@ describe('a refusal nobody listed', () => {
         c.query(`select outcome from platform.oauth_refresh_outcomes
                   where connector = 'refusals_two' and outcome <> 'refreshed'`),
       );
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`delete from platform.oauth_refresh_outcomes where connector = 'refusals_two'`),
+    );
     const id = await connected(twoDef);
     answer = REFUSED;
     await refresh(id, twoDef);
