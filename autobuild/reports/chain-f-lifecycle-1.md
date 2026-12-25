@@ -365,3 +365,7 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   export-delete 321 tests passed. No full verify of our own (04:40). The last commit (one test line, two documents)
   came after the reviewer's look.
 - **Next:** part 2 (second factor) by its plan; S4 when T15D is in main.
+- 04:57 UTC: chain session asked for the other ways to many accounts. All writers of `platform.tenant_overrides` read (also
+  TUI08's branch): only `overrides.setFeature` writes the key, one account a call, with an audit row but **without a
+  reason** (for S4: whether this key asks for one; staff contract and TUI08's `overrides.ts`). Ways through a plan are
+  harmless since `f70c17902`. No branch `-m1` made: the commit is reachable on the work branch.
