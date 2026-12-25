@@ -7601,3 +7601,61 @@ Deploy: nothing (no variable needed to start, no start-up check, no migration; `
 Not verified: the limits against a deployed portal (no hosting account here); the sign-in findings T20C-F7 to F9 were read, not reproduced; K3 on a machine where the start meets 1,000 ms; why this machine is slower; the list p95 difference of K3 (69.3 to 83 ms, under its 300 ms, not judged by the comparison); the last full `pnpm verify` ran before the comment of `LIMITS_ENFORCE` in `.env.example` changed here.
 
 Merge of main (24 December 2026, dcf8366bc): the readings above are of the branch before it; no KPI, no browser suite and no full `pnpm verify` ran on the merged code in the merge step. The two files of `portal:rate` have 35 tests now (32 before), and main's portal procedures (track T20B), its answers of a moving tenant (TS6A) and its one-transaction sign-in are under the limits too (`docs/DECISIONS.md`, `- T20C merge` lines). Every limit of `tools/accept/suites.json` is main's. Findings T20C-F7 (narrowed by the merge) and F8 stay open; so do T20C-F10, the sign-in lock-out (its repair is chain F's, from `autobuild/archive/T20C/next-signin-lockout.md`), and F11, for the keeper. Main was merged again on 25 December at 3ba862cac, fccd63fb6 and later, each time with conflicts in documents and `autobuild/kpi.json` only. In one code file both sides changed different parts (`packages/server/src/limits/quota.ts`, main 3709b473e). On the merge of 9d38f8b31 (d08fa217b) the tests of `packages/config`, `api-contract`, `server`, `tools/kpi`, `tools/accept` and `tools/autobuild` passed (24,343) and `pnpm kpi:k1 --gate` found 0 leaks in 3,959 cases; what came after it is documents and `packages/ads-text`. The full `pnpm verify` and the browser suite on the merged code are GitHub's. T20C-F13 is open (low). Report: `autobuild/archive/T20C/reports/T20C-merge-main.md`.
+
+## Final build, track TIMPVH
+
+Hosts and clients that belong to a customer: a connector can give each connection a host of its own, sign it in
+with the customer's own client, carry an app key of the platform, send token requests as JSON, name a lifetime the
+vendor leaves out and close an operation to callers (`docs/ARCHITECTURE.md`, "Hosts and clients that belong to a
+customer (track TIMPVH)"; how to use it: `docs/HOWTO.md`). Nothing changes for people using the app: no connector
+of `main` uses the new members, except that Pipedrive's `import_*` operations can no longer be called by a
+workflow step. No migration, no procedure, no screen. No file was copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVHS01 | Today's behaviour pinned, fixtures, the 67 attack cases as data | done | not run, tests and helpers |
+| TIMPVHS02 | Account hosts in the registry, the store and the gate call | done | exit 0, 2,786 s |
+| TIMPVHS03 | OAuth on account hosts, the second state box | done | exit 0, 2,794 s |
+| TIMPVHS04a | A client per connection | done | exit 0, 2,685 s |
+| TIMPVHS04b | Platform values for the gate | done | exit 0, 2,740 s |
+| TIMPVHS04c | The platform's value beside what a tenant types (added) | done | exit 0, 2,686 s |
+| TIMPVHS05 | Token requests as JSON, the lifetime a vendor does not name | done | exit 0, 3,110 s |
+| TIMPVHS06 | Operations for one caller, the vendor error the runner reads | done | exit 0, 3,276 s |
+| TIMPVHS07 | Hardening: mutants, more generated settings | done | exit 0, 3,324 s |
+| TIMPVHS07b | Repairs from the independent review (added) | done | exit 0, 3,269 s |
+| TIMPVHS08 | Acceptance | done | exit 0, 2,965 s |
+| TIMPVHS09 | Documents | this section | not run, documents only |
+
+**Readings (TIMPVHS08, 25 December 2026).** Every reading passed on its first run; no suite missed its time, so none
+has a second reading.
+
+| Check | Result |
+| --- | --- |
+| `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed` | pass (18.1 s, 2.1 s, 0 s) |
+| K1: tenant isolation | 0 leaks in 3,984 cases; tenant tables 133 of 133, procedures 316 of 316, jobs 69 of 69; 238.6 s of the 240 s limit |
+| K2: permissions | 100 %, 23,864 of 23,864; 83.1 s of 100 s |
+| K6 (target: within the limits and not worse) | navigation p95 70.5 ms (limit 150 ms), shell 323.38 kB gzip (limit 350 kB); the gate's own run after it 60.4 ms, 323.38 kB |
+| Connector tests | 25 files, 896 passed; the track's eight new test files hold 273 tests, all passed |
+| `pnpm verify` (run directly, not as the suite `verify`, which stops at 1,000 s) | exit 0, 2,965 s: 2,661 test files (34 skipped), 114,320 passed, 0 failed, 63 skipped |
+| Hosts outside the constants | 0 over 15,000 generated settings (H19, O10) |
+
+Against `main` (merge base b0f3c081, `autobuild/kpi.json`): K1 has 25 more cases, which are the track's. The K2 and
+K6 readings recorded there are older than the merge base, so their differences (34 cases, which are `main`'s; 5.0 ms
+and 0.03 kB at the first run) do not show what the track did: no file of the permission matrix, of an app or of a
+client package changed here; the merge base was not measured again. K1 is 1.4 s under its limit and may miss on
+time, not on a leak, in a later run.
+
+**Independent review** of tenant isolation and sign-in (`autobuild/reviews/TIMPVH-fable-review.md`): commit
+2f14158076 reviewed, repairs read at the final commit 310269c799; verdict approved, no `must`. F2 (a platform value
+beside a wildcard host) and F3 (a value ending in `%` or `&`) closed; **F1 open and accepted** (`should`): a sign-in
+state without its second box is still taken for fixed hosts (`docs/THREAT_MODEL.md`, known limits).
+
+Not verified:
+
+- No real vendor was called. Salesforce's name rules and revoke address, Pipedrive's rule for company domains,
+  ServiceTitan's status codes and Jobber were not readable (`docs/HUMAN_TODO.md`, TIMPVH-1).
+- No browser suite was run and `main` was not merged in the acceptance step.
+
+Frozen clauses changed: none. Migrations: none.
+
+Deploy: nothing.

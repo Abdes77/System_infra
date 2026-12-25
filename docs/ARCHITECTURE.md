@@ -7158,6 +7158,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
 - `tenant.integration_oauth` (migration 3740): one row per connection (tenant id first, `tenant_fn.protect`), no token.
 - `platform.oauth_states` (migration 3741): the state hash, tenant, user, connection and the sealed verifier. Reached only through the definer functions `platform_api.oauth_state_put`, `oauth_state_peek` and `oauth_state_take`, granted by name to `erp_client` and `erp_admin`. Deleting a tenant removes its rows.
 - What `platform.oauth_states` holds, exactly: the state hash (never the state), tenant id, connection id and one sealed box (`code_verifier_box`) with the verifier, the starter's user id and the start host; the user is not a column of its own. A row lives 10 minutes; a tenant holds at most 20 live rows (`OAUTH_STATE_LIMIT`). `erp_client` holds no privilege on the table itself; `erp_admin` also has the table verbs, which the tenant deletion uses.
+- (track TIMPVH) Since TIMPVH `code_verifier_box` holds two sealed boxes: that one, and beside it the member `connection`, sealed for `oauth_state:<hash>:connection`, with the connection's id, its connector and, for account hosts, `apiHost` and `oauthHost`. No column and no migration was added.
 
 ### The lease
 
@@ -12015,3 +12016,82 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Hosts and clients that belong to a customer (track TIMPVH)
+
+How to write such a connector: `docs/HOWTO.md`, "Add a connector whose host belongs to the customer". The code is
+in `packages/server/src/connectors/` (`account.ts`, `registry.ts`, `call.ts`, `store.ts`, `oauth/`). No
+migration. No connector of `main` uses these members yet.
+
+### From a setting to a policy
+
+A tenant types or picks one setting. `accountHosts(def, settings)` (`registry.ts`) is the only way from it to a
+host: it gives `{ api, oauth }` or throws `invalid_setting` at `settings.<setting>`. The host is the listed one, or
+the name plus the fixed ending, and is checked as a full name by `isExactHost` whatever the connector's pattern
+said. `hostOf` gives `api`, stored in the row's `host` column; `policyFor` gives that host alone on port 443. An
+OAuth URL has `{oauth}` filled by `oauth/flow.ts` from the same settings, and the policy of that call names
+`accountHosts().oauth`, never a host read back from the filled URL; a filled URL on another host makes no request.
+The secret box is sealed for the connection's id, connector, host and settings (`boxOwner`).
+
+### Where the host is checked
+
+- **Create and update:** `hostIssues` (`store.ts`) puts both hosts to the gate's URL check and refuses a host of
+  the platform, at the setting.
+- **Call:** the settings must still give the row's `host`, before any token refresh.
+- **Start of a sign-in:** `signInTarget` (`oauth/store.ts`) gives connector, `apiHost` and `oauthHost`; they and
+  the connection's id are sealed in the state's second box.
+- **Finish:** the row as it is then must give the same values, before any token call (`targetFits`).
+- **Storing:** `storeTokens` compares under the row lock the connector, the flow, the lease and the `api` host the
+  request was built from, in that order, before it opens the box.
+- **Refresh:** `signInTarget` before the lease and again on the row read under it; a refusal is marked only while
+  the row still names the connector and host that refused (`markRefreshFailed`).
+- **Revoke:** `openTokens` opens a box only on the host the settings give.
+
+### What drops a token
+
+An update that moves the connection (its host, or `auth` or `authHeader`) drops the tokens and the
+`integration_oauth` row, and every secret a person typed must be given again or cleared. Giving or clearing
+`clientId` or `clientSecret` of a connection with its own client does the same to the tokens and the row, also for
+the same value; this ends a running lease and the 15 minutes after a refusal. Removing the connection deletes
+both. Another update (name, status, a setting that moves no host) keeps them. A move asks no vendor to revoke.
+
+### Who sees which value
+
+| Value | The connector's code | The gate's secrets | Cleaned from what comes back |
+| --- | --- | --- | --- |
+| A secret a person types (`token` and the like) | yes | yes | yes |
+| The access token | `deriveSecrets`, `cleanSecrets` | `oauthAccessToken` | yes |
+| The refresh token | no | no (in the body of the token and revoke requests) | yes, second pass |
+| `clientId`, `clientSecret` of the connection | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass |
+| A value of `platformSecrets` | no | yes, by its name in an API call | yes, first pass, alone |
+
+With `platformSecrets` the code and the gate get nothing of the box but the access token.
+
+**Why a tenant's text and a platform value are never in one map of the gate.** The gate takes all values of its
+one map out of an answer or a redirect record in one pass. A typed text that overlaps a platform value by one
+character would cut it, or widen the stretch that is replaced, and either tells the tenant that the guess was
+right; no cleaning afterwards mends that, and refusing such a text tells the same. So a connector with platform
+values declares no typed secret but its own client, which the gate never gets in an API call. **Why the platform's
+values have a pass of their own, first** (`platformCleaner`): for the same reason in our own cleaning. They are
+looked for character by character in the forms an echo can have, before anything a tenant typed is looked for, and
+a token answer loses their scopes first with a step count of its own (`cleanTokenAnswer`).
+
+### A row that no longer fits
+
+A row changed by something other than the store (or a connector whose list changed) names a host its settings do
+not give.
+
+| Where | Answer |
+| --- | --- |
+| `callConnector`, `connections.test` | `secrets_unavailable`; no refresh, no request, no call record |
+| A due token refresh, also by the job | `secrets_unavailable`; no lease, no write, no request; it takes none of the job's 20 places |
+| Changed by hand while the vendor answers a refresh | `secrets_unavailable`, the lease given back, nothing stored or marked |
+| Moved by `connections.update` while the vendor answers | `oauth_refresh_busy`, nothing stored |
+| Start of a sign-in | `VALIDATION` `secrets_unavailable` at `connectionId` |
+| Finish, and the storing of its token | `oauth_state_invalid`, nothing stored |
+| Revoke on removal | the audit row says `secrets_unavailable` (`none` without a box); the removal goes on |
+| Settings that name no host, at create or update | `invalid_setting` at `settings.<setting>` |
+| An import that meets `secrets_unavailable` | the source code `signed_out` |
+
+A row without a secret box whose settings and host were both changed to another account that fits cannot be told
+from one the tenant made; it reaches that host of the constants with nothing.

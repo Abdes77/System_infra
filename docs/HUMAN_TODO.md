@@ -1585,6 +1585,7 @@ Stored totals are built and off. In this order:
     characters; whether a personal token works at `api.pipedrive.com` for every account.
   - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
     `connectors/types/pipedrive.ts`, or the code is corrected.
+- [ ] **TIMPVH-1** (Claude, the track of each vendor, before its connector is written; no code of track TIMPVH rests on these): **check what could not be read** (`autobuild/reviews/TIMPVH-vendor-facts.md`, "not reachable"): Salesforce's name rules and revoke address, Pipedrive's rule for company domains, ServiceTitan's status codes for a limit and a refusal, and Jobber's sign-in and limit. Confirm: each is written into the connector's file or that track's decisions with the address it was read at.
 
 ## Part 39: the catalogue of businesses (track TLFC)
 
