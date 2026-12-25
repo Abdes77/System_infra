@@ -90,13 +90,27 @@ function movedBy(
 }
 
 /**
+ * Whether `exchange_rate` can be used: it brings the disputed amount to what was first withdrawn.
+ * Stripe says that it is the factor between the smallest units, also for JPY; a rate between whole
+ * units would be 100 times off there, and the ledger would call a whole dispute lost or won. The
+ * comparison is made in the currency of the account, where the amount was rounded; a thousandth more
+ * is for the digits the rate itself is cut to.
+ */
+function isRateRight({ amount, currency, exchange_rate }: Stripe.BalanceTransaction, of: Disputed) {
+  if (!exchange_rate) return currency === of.currency;
+  return Math.abs(of.amount * exchange_rate + amount) <= 0.5 - amount / 1_000;
+}
+type Disputed = Pick<Stripe.Dispute, 'amount' | 'currency'>;
+
+/**
  * What a dispute has withdrawn less what came back; an inquiry has moved nothing. A lost one can
  * return a part (https://docs.stripe.com/disputes/best-practices, "Disputes on partially refunded
  * payments"), so its state says nothing, except that a won one gives all back.
  *
  * The first withdrawal is the amount of the dispute. What moved after it is in the currency of our
  * Stripe account and rounded there, each at its own rate, so the proportion of the two sums can be a
- * unit off; it is used only when a transaction does not say its rate. What each one is rounded by
+ * unit off; it is used only when a transaction does not say its rate, or when the rate of the first
+ * withdrawal does not lead to it (`isRateRight`). What each one is rounded by
  * adds up, so when all came back at one rate the sum there decides: nothing is gone.
  */
 function withdrawnBy({ amount, currency, status, balance_transactions }: Stripe.Dispute): number {
@@ -108,9 +122,10 @@ function withdrawnBy({ amount, currency, status, balance_transactions }: Stripe.
   if (!out) return 0;
   const isOneRate = moved.every((one) => one.exchange_rate === out.exchange_rate);
   if (isOneRate && sum(moved.map((one) => one.amount)) >= 0) return 0;
+  const isUsable = isRateRight(out, { amount, currency });
   let goneMinor = amount;
   for (const one of moved) {
-    const minor = one === out ? 0 : movedBy(one, currency);
+    const minor = one === out ? 0 : isUsable ? movedBy(one, currency) : null;
     if (minor === null) return proportionOf(amount, -out.amount, -sum(moved.map((m) => m.amount)));
     goneMinor -= minor;
   }

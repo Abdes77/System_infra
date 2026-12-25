@@ -20,8 +20,15 @@ import { type Reader, readFunding } from './book.ts';
 import { type HeldInvoice, heldInvoices, unpaidCharges, unsettledVoids } from './charges.ts';
 import { type FundsDeps, fundsActor, inLanes, nowOf, sliceOf } from './deps.ts';
 import { isFailure } from './failure.ts';
-import { beginRefunds, continueRefund, refundableMinor } from './refund.ts';
-import { openRefunds, type RefundRow } from './refund-rows.ts';
+import {
+  beginRefunds,
+  followRefunds,
+  REFUND_LANES,
+  type RefundSlice,
+  refundableMinor,
+  refundsUnderWay,
+} from './refund.ts';
+import { openRefunds } from './refund-rows.ts';
 import { settleOne } from './set-budget.ts';
 import { isSpendOpen } from './spend.ts';
 import { stopFunds } from './stop.ts';
@@ -29,12 +36,6 @@ import { syncHeld } from './sync.ts';
 
 /** A call begins nothing new after this time; what it has begun ends within some seconds. */
 const SLICE_MS = 14_000;
-/**
- * So many invoices at once. Each has one request under way at a time, so at 150 ms for an answer
- * Stripe gets 27 a second, of the 100 it allows, and fewer than 10 at any one address, of 25
- * (https://docs.stripe.com/rate-limits, read 24 December 2026).
- */
-const LANES = 4;
 /**
  * An invoice read so short a time ago is not read again before everything else is done. Days and not
  * an hour, since staff may call once a day ("try again later"): what earlier calls read must still
@@ -79,19 +80,18 @@ async function isCollecting(db: Reader): Promise<boolean> {
 }
 
 /** What one call may do, and what it has read already. */
-interface Call {
+interface Call extends RefundSlice {
   db: TenantDb;
   deps: FundsDeps;
-  goesOn(): boolean;
   /** The charges whose invoice this call has read. */
   read: Set<string>;
 }
 
 /** Reads these invoices; false when the time is over before the last one. */
-const readAll = ({ db, deps, goesOn, read }: Call, items: readonly HeldInvoice[]) =>
+const readAll = ({ db, deps, lanes, goesOn, read }: Call, items: readonly HeldInvoice[]) =>
   inLanes(
     items,
-    LANES,
+    lanes,
     async (item) => {
       await syncHeld(db, item, deps);
       read.add(item.id);
@@ -102,8 +102,7 @@ const readAll = ({ db, deps, goesOn, read }: Call, items: readonly HeldInvoice[]
 /**
  * Ends what can still be paid and books what Stripe knows; false when the time was over before all
  * of it was done. An invoice read within `READ_DAYS` is not read again here (`lookAgain`): this is
- * how the calls of one deletion get through many invoices. The refunds go one by one: one that was
- * made for another invoice than the one its charge holds is not found by reading that invoice.
+ * how the calls of one deletion get through many invoices.
  */
 async function followStripe(call: Call): Promise<boolean> {
   const { db, deps, goesOn } = call;
@@ -112,11 +111,6 @@ async function followStripe(call: Call): Promise<boolean> {
   const since = nowOf(deps).getTime() - READ_DAYS * DAY_MS;
   const isOld = ({ syncedAt }: HeldInvoice) => syncedAt === null || syncedAt.getTime() <= since;
   if (!(await readAll(call, (await db.read(heldInvoices)).filter(isOld)))) return false;
-  // The one asked after longest ago first: many that wait at Stripe each get their turn.
-  const askedAt = ({ syncedAt }: RefundRow) => syncedAt?.getTime() ?? 0;
-  const open = (await db.read((tx) => openRefunds(tx))).toSorted((a, b) => askedAt(a) - askedAt(b));
-  // One that is left stays open, so the deletion is refused for it.
-  await inLanes(open, LANES, ({ id }) => continueRefund(db, id, deps), goesOn);
   return true;
 }
 
@@ -128,15 +122,17 @@ const isRefundOpen = async (db: TenantDb): Promise<boolean> =>
   (await isRefundUnderWay(db)) || (await refundableMinor(db)) > 0;
 
 /**
- * Reads the invoices this call has not read yet, the one read longest ago first, as long as its time
- * lasts. All of them were read within `READ_DAYS`, so what it has no time for was read by an earlier
- * call or by the job.
+ * Reads the invoices this call has not read yet, as long as its time lasts: first those with a refund
+ * of ours, whose money can still come back and would then be the customer's, each time the one read
+ * longest ago first. All of them were read within `READ_DAYS`, so what it has no time for was read by
+ * an earlier call or by the job.
  */
 async function lookAgain(call: Call): Promise<void> {
   const { db, read } = call;
+  const left = (await db.read(heldInvoices)).filter(({ id }) => !read.has(id));
   await readAll(
     call,
-    (await db.read(heldInvoices)).filter(({ id }) => !read.has(id)),
+    left.toSorted((a, b) => Number(b.hasRefund) - Number(a.hasRefund)),
   );
 }
 
@@ -147,8 +143,12 @@ async function settle(db: TenantDb, deps: FundsDeps): Promise<FundsNotSettledRea
   if (await db.read(isCollecting)) {
     await stopFunds(db, fundsActor(), { refundNow: true }, deps);
   }
-  const call: Call = { db, deps, goesOn, read: new Set() };
+  const call: Call = { db, deps, lanes: REFUND_LANES, goesOn, read: new Set() };
   if (!(await followStripe(call))) return 'advertising_not_settled';
+  // The refunds one by one: one that was made for another invoice than the one its charge holds is
+  // not found by reading that invoice. One that is left stays open: the deletion is refused for it.
+  const { first, later } = await refundsUnderWay(db);
+  await followRefunds(db, first, deps, call);
   const now = nowOf(deps);
   // Before lead finding, which closes its month when it is asked.
   if (await db.read((tx) => isSpendOpen(tx, now))) {
@@ -156,9 +156,9 @@ async function settle(db: TenantDb, deps: FundsDeps): Promise<FundsNotSettledRea
     return 'advertising_not_settled';
   }
   // Asks lead finding also when nothing goes back.
-  const slice = { lanes: LANES, goesOn };
-  const { isShareOpen } = await beginRefunds(db, fundsActor(), 'deleted', deps, slice);
+  const { isShareOpen } = await beginRefunds(db, fundsActor(), 'deleted', deps, call);
   if (isShareOpen) return 'advertising_not_settled';
+  await followRefunds(db, later, deps, call);
   if (await isRefundOpen(db)) return 'advertising_refund_open';
   // Whether nothing changed at Stripe since: a refund that had arrived may have come back.
   await lookAgain(call);

@@ -1662,7 +1662,7 @@
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
       "failed": "The tenant was not deleted.",
-      "advertisingOpen": "The advertising money is not settled yet. Collecting has been ended. Try again later, at the latest after 35 days.",
+      "advertisingOpen": "The advertising money is not settled yet. Collecting has been ended. Try again later, at the latest after 35 days. With many invoices you can try again at once: each try gets further.",
       "advertisingRefund": "Advertising money is on its way back, or a refund failed.",
       "advertisingLink": "Open the money of this workspace"
     },

@@ -7,8 +7,9 @@
  * however often: it looks at Stripe first and books only what Stripe says. What did not reach the
  * card is booked back by `syncInvoice` alone, and then waits for staff.
  *
- * A deletion pays back a few invoices at a time (`RefundSlice`), so that a call can end in between;
- * everybody else has all rows written at once.
+ * A few invoices are paid back at a time (`RefundSlice`): Stripe is asked about them, their rows are
+ * written and their money goes, then come the next. So a request or a run that ends in between, with
+ * hundreds of invoices, has paid back what it began, and the next one gets further.
  *
  * Lead finding books what it used before anything is planned, and again under the lock under which
  * the rows are written: money for letters already sent is never paid back.
@@ -37,6 +38,7 @@ import {
   findRefund,
   insertRefund,
   isReturned,
+  openRefunds,
   type RefundCause,
   type RefundRow,
   type RefundVia,
@@ -52,8 +54,16 @@ import type { Parts } from './types.ts';
 const SHARE_ALARM_DAYS = 2;
 /** From here on it is taken for settled, as `spendOpen` waits no longer for spending either. */
 const SHARE_WAIT_DAYS = 35;
-/** A deletion does not try a refund again that Stripe refused so short a time ago. */
+/** A refund that Stripe refused so short a time ago does not stand before the others again. */
 const REFUSED_MS = 60 * 60_000;
+/**
+ * So many invoices at once. Each has one request under way at a time, so at 150 ms for an answer
+ * Stripe gets 27 a second, of the 100 it allows, and fewer than 10 at any one address, of 25
+ * (https://docs.stripe.com/rate-limits, read 24 December 2026).
+ */
+export const REFUND_LANES = 4;
+/** A call that also pays back reads at most so many refunds on their way first. */
+const FOLLOWED_FIRST = 20;
 /** How often a refund is planned anew because the ledger changed while Stripe was asked. */
 const ROUNDS = 5;
 
@@ -196,8 +206,12 @@ export async function refundableMinor(db: TenantDb): Promise<number> {
 interface Part {
   /** Staff only: also what failed before. */
   retry: boolean;
-  /** At most so many refunds, and none of a charge whose refund was refused since then; null: all. */
-  few: { most: number; refusedSince: Date } | null;
+  /** The refunds of at most so many charges. */
+  most: number;
+  /** A charge whose refund Stripe refused after that is left out, or for staff the last; null: none. */
+  refusedSince: Date | null;
+  /** The charges this call has written refunds for: none gets a second one by the same call. */
+  done: ReadonlySet<string>;
 }
 
 interface Look {
@@ -205,41 +219,54 @@ interface Look {
   renew: boolean;
   currency: string | null;
   plan: PlannedRefund[];
-  /** Whether that is all that could go back. */
+  /** Whether no other charge is to follow. */
   isAll: boolean;
   /** The rests of the planned charges, by charge. */
   rests: Record<string, PaidRest>;
 }
 
-/** Without what Stripe refused: else those would stand before the others in every call. */
-async function fewOf(
-  db: Reader,
-  all: PlannedRefund[],
-  { most, refusedSince }: NonNullable<Part['few']>,
-): Promise<PlannedRefund[]> {
+/** The charges with a refund that Stripe refused after that moment. */
+async function refusedOf(db: Reader, since: Date | null): Promise<ReadonlySet<string>> {
+  if (since === null) return new Set();
   const refused = await db.query<{ chargeId: string }>(
     `select charge_id as "chargeId" from tenant.ads_refunds
       where tenant_id = $1::uuid and state = 'failed' and created_at > $2::timestamptz
         and stripe_credit_note_id is null and stripe_refund_id is null`,
-    [db.tenantId, refusedSince.toISOString()],
+    [db.tenantId, since.toISOString()],
   );
-  return all
-    .filter(({ chargeId }) => !refused.some((one) => one.chargeId === chargeId))
-    .slice(0, most);
+  return new Set(refused.map(({ chargeId }) => chargeId));
+}
+
+/**
+ * What of the plan is taken up now. What Stripe refused a moment ago would stand before the others
+ * in every call: staff, who ask for it again, get it last, and everybody else leaves it out.
+ */
+async function pickOf(
+  db: Reader,
+  all: readonly PlannedRefund[],
+  { retry, most, refusedSince, done }: Part,
+): Promise<Pick<Look, 'plan' | 'isAll'>> {
+  const refused = await refusedOf(db, refusedSince);
+  const isRefused = ({ chargeId }: PlannedRefund) => refused.has(chargeId);
+  const open = all.filter(({ chargeId }) => !done.has(chargeId));
+  const inOrder = open.filter((one) => !isRefused(one));
+  if (retry) inOrder.push(...open.filter(isRefused));
+  const now = [...new Set(inOrder.map(({ chargeId }) => chargeId))].slice(0, most);
+  const plan = inOrder.filter(({ chargeId }) => now.includes(chargeId));
+  return { plan, isAll: plan.length === inOrder.length };
 }
 
 /** What would be refunded as things stand; under the lock it is what is refunded. */
-async function lookAt(db: Reader, { retry, few }: Part): Promise<Look> {
+async function lookAt(db: Reader, part: Part): Promise<Look> {
   if ((await readFunding(db))?.renew) {
     return { renew: true, currency: null, plan: [], isAll: true, rests: {} };
   }
   const { leftMinor, currency } = await ledgerOf(db);
   const paid = leftMinor > 0 ? await paidRests(db) : [];
-  const all = planRefunds(leftMinor, paid, retry);
-  const plan = few ? await fewOf(db, all, few) : all;
+  const { plan, isAll } = await pickOf(db, planRefunds(leftMinor, paid, part.retry), part);
   const isPlanned = ({ chargeId }: PaidRest) => plan.some((one) => one.chargeId === chargeId);
   const rests = Object.fromEntries(paid.filter(isPlanned).map((rest) => [rest.chargeId, rest]));
-  return { renew: false, currency, plan, isAll: plan.length === all.length, rests };
+  return { renew: false, currency, plan, isAll, rests };
 }
 
 const restOf = ({ rests }: Look, { chargeId }: PlannedRefund): PaidRest => {
@@ -347,44 +374,86 @@ interface Quote {
   refusal: string | null;
 }
 
-/** What a credit note would give back. The card gets back at most what it paid, the balance the rest. */
-async function quoteNote(stripe: Stripe, planned: PlannedRefund, rest: PaidRest): Promise<Quote> {
-  const refused = (refusal: string): Quote => ({
-    planned,
-    taxMinor: 0,
-    refundMinor: 0,
-    creditMinor: 0,
-    refusal,
-  });
-  const { invoiceId, failed } = rest;
-  const { invoice, paidMinor, payments } = await factsOf(stripe, invoiceId);
-  let note: Stripe.CreditNote;
+const totalOf = ({ mediaMinor, feeMinor, taxMinor }: Parts): number =>
+  mediaMinor + feeMinor + taxMinor;
+
+/** The credit note Stripe would make, or the code with which it refuses it. */
+async function previewOf(
+  stripe: Stripe,
+  invoice: Stripe.Invoice,
+  parts: Omit<Parts, 'taxMinor'>,
+): Promise<Stripe.CreditNote | string> {
   try {
-    note = await stripe.creditNotes.preview({
-      invoice: invoiceId,
-      lines: linesOf(invoice, planned),
-    });
+    const lines = linesOf(invoice, parts);
+    return await stripe.creditNotes.preview({ invoice: invoice.id, lines });
   } catch (error) {
     if (!isRefused(stripe, error)) throw error;
-    return refused(codeOf(error));
+    return codeOf(error);
   }
-  const taxMinor = note.total - planned.mediaMinor - planned.feeMinor;
-  // More than the ledger has of it could not be booked.
-  if (taxMinor < 0 || taxMinor > creditable(rest).taxMinor) return refused('tax_above_rest');
-  const { refunds } = await readRefundFacts(stripe, invoiceId, payments);
+}
+
+/**
+ * Whether the credit note over all that an invoice still holds (`rest`) is no more than a unit above
+ * it. The ledger takes the parts of a loss from outside by their proportion, Stripe works the tax of
+ * the note out anew for each line, and the two can round a unit apart. When Stripe refuses the note
+ * for that unit, one with a unit less fits.
+ */
+async function isUnitAbove(
+  stripe: Stripe,
+  invoice: Stripe.Invoice,
+  note: Stripe.CreditNote | string,
+  rest: Parts,
+): Promise<boolean> {
+  if (typeof note !== 'string') return note.total === totalOf(rest) + 1;
+  if (rest.mediaMinor < 2) return false;
+  const less = await previewOf(stripe, invoice, { ...rest, mediaMinor: rest.mediaMinor - 1 });
+  return typeof less !== 'string' && [0, 1].includes(totalOf(rest) - less.total);
+}
+
+/**
+ * What a credit note would give back. The card gets back at most what it paid, the balance the rest.
+ *
+ * When the note over the whole rest is a unit above the ledger after something was refunded outside,
+ * the rest goes back by a refund of the payment, which takes any amount: exactly what the ledger has.
+ */
+async function quoteNote(stripe: Stripe, planned: PlannedRefund, rest: PaidRest): Promise<Quote> {
+  const { invoiceId, failed } = rest;
+  const { invoice, paidMinor, payments } = await factsOf(stripe, invoiceId);
+  const note = await previewOf(stripe, invoice, planned);
+  const { notes, refunds } = await readRefundFacts(stripe, invoiceId, payments);
   const goneMinor = refunds
     .filter((refund) => !isReturned(refund))
     .reduce((sum, { amount }) => sum + amount, 0);
   // What failed before is still to go to the card, by a refund of its own.
-  const owedMinor = failed.mediaMinor + failed.feeMinor + failed.taxMinor;
-  const refundMinor = Math.min(note.total, Math.max(0, paidMinor - goneMinor - owedMinor));
-  return {
-    planned,
-    taxMinor,
-    refundMinor,
-    creditMinor: note.total - refundMinor,
-    refusal: null,
-  };
+  const cardMinor = Math.max(0, paidMinor - goneMinor - totalOf(failed));
+  const open = creditable(rest);
+
+  if (typeof note !== 'string') {
+    const taxMinor = note.total - planned.mediaMinor - planned.feeMinor;
+    // More than the ledger has of it could not be booked.
+    if (taxMinor >= 0 && taxMinor <= open.taxMinor) {
+      const refundMinor = Math.min(note.total, cardMinor);
+      const creditMinor = note.total - refundMinor;
+      return { planned, taxMinor, refundMinor, creditMinor, refusal: null };
+    }
+  }
+  const isWhole = planned.mediaMinor === open.mediaMinor && planned.feeMinor === open.feeMinor;
+  if (
+    isWhole &&
+    refunds.length + notes.length > 0 &&
+    cardMinor >= totalOf(open) &&
+    (await isUnitAbove(stripe, invoice, note, open))
+  ) {
+    return {
+      planned: { ...planned, via: 'refund' },
+      taxMinor: open.taxMinor,
+      refundMinor: totalOf(open),
+      creditMinor: 0,
+      refusal: null,
+    };
+  }
+  const refusal = typeof note === 'string' ? note : 'tax_above_rest';
+  return { planned, taxMinor: 0, refundMinor: 0, creditMinor: 0, refusal };
 }
 
 /** What failed goes to the card as it was, or the same share of each of its parts. */
@@ -479,16 +548,50 @@ export interface RefundAnswer {
 }
 const SHARE_OPEN: RefundAnswer = { refundMinor: 0, isShareOpen: true };
 
-/** For a deletion: how many invoices are paid back at once, and whether more may be begun. */
+/** How many invoices are paid back at once, and whether more may be begun. */
 export interface RefundSlice {
   lanes: number;
   goesOn(): boolean;
+}
+const WITHOUT_END: RefundSlice = { lanes: REFUND_LANES, goesOn: () => true };
+
+/** The refunds under way, by when a call that also pays back goes on with them. */
+export interface UnderWay {
+  /** Before it pays back: what Stripe may not have been asked for, and some of those that wait there. */
+  first: string[];
+  /** After it, with the time that is left; else hundreds that wait would keep it from paying back. */
+  later: string[];
+}
+
+/** The one asked after longest ago first, so that many that wait at Stripe each get their turn. */
+export async function refundsUnderWay(db: TenantDb): Promise<UnderWay> {
+  const askedAt = ({ syncedAt }: RefundRow) => syncedAt?.getTime() ?? 0;
+  const open = (await db.read((tx) => openRefunds(tx))).toSorted((a, b) => askedAt(a) - askedAt(b));
+  const idsOf = (state: RefundRow['state']) =>
+    open.filter((row) => row.state === state).map(({ id }) => id);
+  const waiting = idsOf('waiting');
+  return {
+    first: [...idsOf('sending'), ...waiting.slice(0, FOLLOWED_FIRST)],
+    later: waiting.slice(FOLLOWED_FIRST),
+  };
+}
+
+/** Goes on with these refunds as long as the time lasts. */
+export async function followRefunds(
+  db: TenantDb,
+  refundIds: readonly string[],
+  deps: FundsDeps,
+  { lanes, goesOn }: RefundSlice,
+): Promise<void> {
+  await inLanes(refundIds, lanes, (id) => continueRefund(db, id, deps), goesOn);
 }
 
 /** What the transaction that writes the rows did; `rows` is null when the ledger was another one. */
 interface Written {
   share: ShareAnswer;
   rows: RefundRow[] | null;
+  /** Whether nothing more is to be planned. */
+  isAll: boolean;
 }
 
 interface Asked {
@@ -566,16 +669,19 @@ async function writeRefunds(
   const { part, hasKey, now } = given;
   const funding = await lockFunding(tx);
   // Started again, or nothing left: then lead finding is not asked to close its month.
-  if ((await lookAt(tx, part)).plan.length === 0) return { share: SETTLED, rows: null };
+  if ((await lookAt(tx, part)).plan.length === 0)
+    return { share: SETTLED, rows: null, isAll: false };
   const share = await askShare(tx, funding, hasKey, now);
-  if (share.isHeld) return { share, rows: null };
+  if (share.isHeld) return { share, rows: null, isAll: false };
   const look = await lookAt(tx, part);
-  if (look.currency === null || !isSame(look, asked)) return { share, rows: null };
+  if (look.currency === null || !isSame(look, asked)) {
+    return { share, rows: null, isAll: false };
+  }
   const rows: RefundRow[] = [];
   for (const quote of quotes) rows.push(await writeRefund(tx, quote, look.currency, given));
   // Everything planned has its row: whatever becomes of it, no job plans it again.
   if (look.isAll) await saveFunding(tx, { refundAfter: null });
-  return { share, rows };
+  return { share, rows, isAll: look.isAll };
 }
 
 /** The media that went back by these refunds, less what was booked back since. */
@@ -595,22 +701,24 @@ async function paidBack(db: TenantDb, rows: readonly RefundRow[]): Promise<numbe
  * is still to come (`spendOpen`). When Stripe does not answer after the money was taken off the
  * ledger, this ends as usual: the next sync goes on with the refund.
  *
- * `slice` (a deletion): so many invoices at once, one batch after the other until its time is over;
- * the next call goes on. Whether all went back the caller reads from the ledger.
+ * `slice`: so many invoices at once, one batch after the other until its time is over; the next call
+ * goes on. `refund_after` stays until the last one is planned, so a job sees that something is left;
+ * what became of all of it the caller reads from the ledger.
  */
 export async function beginRefunds(
   db: TenantDb,
   actor: Actor,
   cause: RefundCause,
   deps: FundsDeps = {},
-  slice: RefundSlice | null = null,
+  { lanes, goesOn }: RefundSlice = WITHOUT_END,
 ): Promise<RefundAnswer> {
   const stripe = deps.stripe ?? stripeClient();
-  const lanes = slice?.lanes ?? 1;
-  const refusedSince = new Date(nowOf(deps).getTime() - REFUSED_MS);
+  const done = new Set<string>();
   const part: Part = {
     retry: cause === 'staff',
-    few: slice && { most: lanes, refusedSince },
+    most: lanes,
+    refusedSince: await refusedSinceOf(db, cause, deps),
+    done,
   };
   const asked = (): Asked => ({ cause, part, hasKey, now: nowOf(deps) });
   const hasKey = await hasFinderKey(db.tenantId, deps);
@@ -636,12 +744,11 @@ export async function beginRefunds(
 
   let refundMinor = 0;
   let inVain = 0;
-  while (inVain < ROUNDS) {
-    if (slice && !slice.goesOn()) break;
+  while (goesOn()) {
     const look = await syncedLook(db, part, lanes, deps);
-    if (look.plan.length === 0) return { refundMinor, isShareOpen: false };
+    if (look.plan.length === 0) break;
     const quotes = await quotesOf(stripe, look, lanes);
-    const { share, rows } = await changeFunds(db, actor, {
+    const { share, rows, isAll } = await changeFunds(db, actor, {
       action: 'advertising.funds.refund_booked',
       apply: (tx) => writeRefunds(tx, look, quotes, asked()),
       audit: ({ rows }) => ({
@@ -657,15 +764,33 @@ export async function beginRefunds(
     if (share.isHeld) return { refundMinor, isShareOpen: true };
     if (!rows) {
       inVain += 1;
-      continue;
+      if (inVain < ROUNDS) continue;
+      // Another deletion at the same moment pays the same invoices back: the next call goes on.
+      if (cause === 'deleted') break;
+      throw new Error('advertising funds: the ledger changed each time a refund was planned');
     }
     inVain = 0;
+    for (const { chargeId } of rows) done.add(chargeId);
     refundMinor += await finish(db, look, rows, lanes, deps);
-    if (!slice) return { refundMinor, isShareOpen: false };
+    if (isAll) break;
   }
-  // Another deletion at the same moment pays the same invoices back: the next call goes on.
-  if (slice) return { refundMinor, isShareOpen: false };
-  throw new Error('advertising funds: the ledger changed each time a refund was planned');
+  return { refundMinor, isShareOpen: false };
+}
+
+/**
+ * After which moment a refusal of Stripe counts (`pickOf`). The job pays back what is due on one
+ * day, and each invoice gets one refund of it, by whichever run: what was refused since that day is
+ * for staff.
+ */
+async function refusedSinceOf(
+  db: TenantDb,
+  cause: RefundCause,
+  deps: FundsDeps,
+): Promise<Date | null> {
+  if (cause === 'staff' || cause === 'deleted') return new Date(nowOf(deps).getTime() - REFUSED_MS);
+  const day = (await db.read(readFunding))?.refundAfter;
+  // The first run may come at the very moment.
+  return day ? new Date(day.getTime() - 1) : null;
 }
 
 /** What Stripe would give back for each planned refund, in the order of the plan. */

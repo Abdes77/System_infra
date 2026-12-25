@@ -232,9 +232,23 @@ async function raiseByVoid(
 }
 
 /**
+ * Whether the money of a paid void charge is part of what an unpaid first charge or raise asks for.
+ * A first charge asks for all that is not there yet. A raise asks only for a difference: of a month
+ * that a renewal paid when it reaches that month, and else for days the renewal is not for.
+ */
+const isPaidInto = (paid: ChargeRow, unpaid: ChargeRow): boolean =>
+  paid.purpose !== 'renewal' ||
+  unpaid.purpose === 'first' ||
+  unpaid.throughMonth >= paid.throughMonth;
+
+/**
  * A void charge that was paid all the same stays void; its money counts, and the unpaid charge that
  * replaced it becomes cheaper by it here, so that the tenant never pays both. An unpaid renewal is
  * only voided: the job makes it anew from what is left, which holds the money now.
+ *
+ * After a stop and a new start on one of the last days of a month the new first charge pays for the
+ * next month too, so a renewal of the order before that turns out to be paid makes it cheaper. It
+ * stays a first charge, for a void renewal covers no month.
  */
 async function countVoid(
   tx: TenantWriteTx,
@@ -251,14 +265,14 @@ async function countVoid(
   if (!funding.renew) return events;
   if (purpose !== 'renewal') await raiseByVoid(tx, paid, funding, now);
   for (const unpaid of await unpaidCharges(tx)) {
-    // A renewal pays for its own month, so its money makes no first charge or raise cheaper.
-    if (unpaid.purpose !== 'renewal' && purpose === 'renewal') continue;
+    const isRenewal = unpaid.purpose === 'renewal';
+    if (!isRenewal && !isPaidInto(paid, unpaid)) continue;
     await markVoid(tx, unpaid.id, now);
-    if (unpaid.purpose === 'renewal') continue;
+    if (isRenewal) continue;
     const cheaper = await insertCharge(
       tx,
       {
-        purpose: 'raise',
+        purpose: purpose === 'renewal' ? unpaid.purpose : 'raise',
         month: unpaid.period.slice(0, 7),
         throughMonth: unpaid.throughMonth,
         budgetMinor: unpaid.budgetMinor,

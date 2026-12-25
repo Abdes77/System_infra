@@ -28,7 +28,7 @@ import { changeFunds, type FundsDeps, fundsActor, fundsOn, nowOf, sliceOf } from
 import { markVoid } from './invoice.ts';
 import { endAfterKeyOff, noteKeyOn } from './key-off.ts';
 import { startFundsPort } from './port.ts';
-import { beginRefunds } from './refund.ts';
+import { beginRefunds, REFUND_LANES } from './refund.ts';
 import type { RefundCause } from './refund-rows.ts';
 import { makeRenewal } from './renewal.ts';
 import { settleOne } from './set-budget.ts';
@@ -113,10 +113,8 @@ const settleVoids = async (run: Run): Promise<void> =>
 
 /** Charges whose invoice is read again from time to time. */
 interface Watch {
-  /** SQL: which charges `c`. */
+  /** SQL: which charges `c`; `$3` is the present moment. */
   which: string;
-  /** Only charges made in the last days; null: all. */
-  madeWithinDays: number | null;
   /** The time between two readings. */
   everyMs: number;
   /** The most one run reads; null: as many as it has time for. */
@@ -126,24 +124,33 @@ interface Watch {
 const UNFINISHED: Watch = {
   which: `(c.state in ('draft', 'open', 'failed') or exists (
     select 1 from tenant.ads_refunds r where r.tenant_id = c.tenant_id and r.charge_id = c.id
-      and r.state in ('sending', 'waiting')))`,
-  madeWithinDays: null,
+      and r.state in ('sending', 'waiting'))) and $3::timestamptz is not null`,
   everyMs: 15 * 60_000,
   limit: 10,
 };
 
-/** A dispute can come for 120 days after a payment, and a refund be made at Stripe at any time. */
+/**
+ * A dispute can come for 120 days after a payment, and a refund be made at Stripe at any time. Money
+ * that has moved can move again, so such an invoice is read for longer: a refund of ours that had
+ * arrived can come back for 30 days more, and a dispute is decided up to three months after it came.
+ */
 const PAID: Watch = {
   which: `exists (select 1 from tenant.ads_funds f
-    where f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'received')`,
-  madeWithinDays: 150,
+      where f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'received')
+    and (c.created_at > $3::timestamptz - interval '150 days'
+      or exists (select 1 from tenant.ads_refunds r
+        where r.tenant_id = c.tenant_id and r.charge_id = c.id
+          and r.created_at > $3::timestamptz - interval '60 days')
+      or c.created_at > $3::timestamptz - interval '300 days'
+        and exists (select 1 from tenant.ads_funds f
+          where f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'disputed'))`,
   everyMs: DAY_MS,
   limit: null,
 };
 
 /** Reads the invoices of a watch that are due, the one read longest ago first. */
 async function syncWatched(run: Run, watch: Watch): Promise<void> {
-  const { which, madeWithinDays, everyMs, limit } = watch;
+  const { which, everyMs, limit } = watch;
   const now = run.now().getTime();
   const ago = (ms: number) => new Date(now - ms).toISOString();
   const due = await run.db.read((tx) =>
@@ -151,12 +158,12 @@ async function syncWatched(run: Run, watch: Watch): Promise<void> {
       `select c.id, c.stripe_invoice_id as "invoiceId" from tenant.ads_charges c
         where c.tenant_id = $1::uuid and c.stripe_invoice_id is not null
           and (c.synced_at is null or c.synced_at <= $2::timestamptz)
-          and c.created_at > coalesce($3::timestamptz, '-infinity') and ${which}
+          and ${which}
         order by c.synced_at nulls first, c.created_at, c.id limit $4::int`,
       [
         tx.tenantId,
         ago(everyMs),
-        madeWithinDays === null ? null : ago(madeWithinDays * DAY_MS),
+        ago(0),
         // One more, which says that something is left.
         limit === null ? null : limit + 1,
       ],
@@ -289,11 +296,13 @@ const causeOf = ({ stoppedAt, refundAfter }: FundingRow): RefundCause =>
 
 /**
  * Pays back what is left of a stopped tenant, once: `beginRefunds` clears `refund_after` with the
- * rows it writes, and what becomes of those is for phase 1 and staff. While spending or lead finding
- * is open the day stays, and the next run asks again. Lead finding closes its month when it is
- * asked, so spending goes first.
+ * last rows it writes, and what becomes of them is for phase 1 and staff. With many invoices it takes
+ * several runs: each pays back what it has time for, and the day stays until all is planned.
+ *
+ * While spending or lead finding is open the day stays too, and the next run asks again. Lead finding
+ * closes its month when it is asked, so spending goes first.
  */
-async function payBack({ db, deps, now: clock }: Run): Promise<void> {
+async function payBack({ db, deps, now: clock, goesOn }: Run): Promise<void> {
   const now = clock();
   const due = await db.read(async (tx) => {
     const funding = await readFunding(tx);
@@ -301,8 +310,12 @@ async function payBack({ db, deps, now: clock }: Run): Promise<void> {
     return (await isSpendOpen(tx, now)) ? null : funding;
   });
   if (!due) return;
-  const { isShareOpen } = await beginRefunds(db, fundsActor(), causeOf(due), deps);
-  if (isShareOpen) return;
+  const { isShareOpen } = await beginRefunds(db, fundsActor(), causeOf(due), deps, {
+    lanes: REFUND_LANES,
+    goesOn,
+  });
+  // When the time is over the next run goes on with what is left.
+  if (isShareOpen || !goesOn()) return;
 
   // Still due: nothing could go back. Money that comes later sets a new day.
   const after = await db.read(readFunding);

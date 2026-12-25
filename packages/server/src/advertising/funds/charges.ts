@@ -167,14 +167,19 @@ export interface HeldInvoice {
   id: string;
   invoiceId: string;
   syncedAt: Date | null;
+  /** Whether a refund of ours was planned for it. */
+  hasRefund: boolean;
 }
 
 /** The invoice of every charge of the tenant, the one read longest ago first. */
 export async function heldInvoices(db: Reader): Promise<HeldInvoice[]> {
   const rows = await db.query(
-    `select id, stripe_invoice_id as "invoiceId", synced_at as "syncedAt" from tenant.ads_charges
-      where tenant_id = $1::uuid and stripe_invoice_id is not null
-      order by synced_at nulls first, created_at, id`,
+    `select c.id, c.stripe_invoice_id as "invoiceId", c.synced_at as "syncedAt",
+        exists (select 1 from tenant.ads_refunds r
+          where r.tenant_id = c.tenant_id and r.charge_id = c.id) as "hasRefund"
+      from tenant.ads_charges c
+      where c.tenant_id = $1::uuid and c.stripe_invoice_id is not null
+      order by c.synced_at nulls first, c.created_at, c.id`,
     [db.tenantId],
   );
   return rows as unknown as HeldInvoice[];

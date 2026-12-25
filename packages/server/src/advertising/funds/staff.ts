@@ -9,17 +9,26 @@ import { dayOf, inForce, monthOf } from './amounts.ts';
 import { bookEntry, ledgerOf, lockFunding, readFunding, readMinor } from './book.ts';
 import { type ChargeRow, unpaidCharges } from './charges.ts';
 import { FUNDS_CURRENCIES } from './currencies.ts';
-import { changeFunds, type FundsDeps, FundsError, fundsOn, nowOf } from './deps.ts';
+import { changeFunds, type FundsDeps, FundsError, fundsOn, nowOf, sliceOf } from './deps.ts';
 import { feeOfTenant } from './fee.ts';
 import { markVoid } from './invoice.ts';
 import { MARKERS } from './ledger.ts';
-import { beginRefunds, continueRefund, refundableMinor } from './refund.ts';
+import {
+  beginRefunds,
+  followRefunds,
+  REFUND_LANES,
+  refundableMinor,
+  refundsUnderWay,
+} from './refund.ts';
 import { openRefunds, type RefundRow } from './refund-rows.ts';
 import { type Renewal, renewIn } from './renewal.ts';
 import { settleVoids } from './set-budget.ts';
 import { isSpendOpen } from './spend.ts';
 import { fundsRecipients, tellFundsIn } from './tell.ts';
 import { type LedgerEntry, LedgerError, type LedgerKind, type LedgerView } from './types.ts';
+
+/** A call that pays back begins nothing new after this time; what it has begun ends within seconds. */
+const REFUND_MS = 14_000;
 
 const isoOf = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
 
@@ -367,6 +376,9 @@ export async function adjustFunds(
  * be booked, and while lead finding is under way; what lead finding booked when it was asked stays,
  * for the refusal comes after that commit. Spending is asked first, since lead finding closes its
  * month when it is asked.
+ *
+ * A request of the staff app ends after 30 seconds. With hundreds of invoices the call ends before
+ * that with a part paid back; the next one goes on with the others.
  */
 export async function staffRefund(
   db: TenantDb,
@@ -376,10 +388,13 @@ export async function staffRefund(
   refuseOthers(actor);
   const now = nowOf(deps);
   if (await db.read((tx) => isSpendOpen(tx, now))) throw new FundsError('spend_open');
+  const slice = { lanes: REFUND_LANES, goesOn: sliceOf(deps, REFUND_MS) };
+  const { first, later } = await refundsUnderWay(db);
   // One whose answer was lost goes on first: no job does it for a closed tenant.
-  for (const { id } of await db.read((tx) => openRefunds(tx))) await continueRefund(db, id, deps);
-  const { refundMinor, isShareOpen } = await beginRefunds(db, actor, 'staff', deps);
+  await followRefunds(db, first, deps, slice);
+  const { refundMinor, isShareOpen } = await beginRefunds(db, actor, 'staff', deps, slice);
   if (isShareOpen) throw new FundsError('spend_open');
+  await followRefunds(db, later, deps, slice);
   return { refundMinor };
 }
 

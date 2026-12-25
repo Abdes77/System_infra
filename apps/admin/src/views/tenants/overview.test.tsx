@@ -111,7 +111,7 @@ describe('the deletion dialog', () => {
   it('says that the advertising money is not settled yet and until when to wait', async () => {
     const alert = await refused(conflict('advertising_not_settled'));
     expect(alert.textContent).toBe(
-      'The advertising money is not settled yet. Collecting has been ended. Try again later, at the latest after 35 days.',
+      'The advertising money is not settled yet. Collecting has been ended. Try again later, at the latest after 35 days. With many invoices you can try again at once: each try gets further.',
     );
     expect(alert.querySelector('a')).toBeNull();
   });

@@ -11,7 +11,10 @@ import type { Parts } from './types.ts';
 export type RefundCause = 'stopped' | 'asked' | 'staff' | 'deleted';
 /** `sending`: Stripe was not asked yet, or its answer is not known. `waiting`: not at the card yet. */
 export type RefundState = 'sending' | 'waiting' | 'done' | 'failed';
-/** `refund`: a card refund of a credit note failed and is tried again; a credit note cannot be. */
+/**
+ * `refund`: a card refund of a credit note failed and is tried again, for a credit note cannot be; or
+ * the credit note over the whole rest of an invoice would be a unit above what the ledger has.
+ */
 export type RefundVia = 'credit_note' | 'refund';
 
 export interface RefundRow extends Parts {
