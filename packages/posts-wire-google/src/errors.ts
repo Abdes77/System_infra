@@ -4,9 +4,10 @@
 // have no reader, so their answer is held against the request it belongs to.
 import type { WireAnswer, WireError, WireErrorClass, WireRequest, WireResponse } from '@erp/posts';
 import { normalText } from '@erp/posts';
-import { POSTS_HOST } from './constants.ts';
+import { accountOf } from './account-of.ts';
+import { ACCOUNTS_HOST, PLACES_HOST, POSTS_HOST } from './constants.ts';
 import { readJson } from './json.ts';
-import { at, isJsonObject, postName } from './read.ts';
+import { accountName, at, isJsonObject, postName } from './read.ts';
 
 /**
  * Every code of this package. The last three are never `errorOf`'s: `publish` gives `place_gone`, a look
@@ -70,6 +71,8 @@ function waitOf(headers: unknown): number | null {
 
 /** What the answer says by itself; null: a 200 with a JSON object that names no error. */
 function errorIn(r: WireResponse): WireError | null {
+  // A reader is asked after a sending: an answer that is missing says nothing, and nothing is thrown.
+  if (!isJsonObject(r)) return errorFor('unclear', 'unreadable');
   const { status } = r;
   // 200 alone. No page of Google names the status of a good answer; should it be another 2xx, every
   // answer ends `unclear`, a person decides, and the live check shows it at once: the safe side.
@@ -122,7 +125,11 @@ function isChanged(json: unknown, sent: WireRequest): boolean {
   if (asked === null || named?.place !== asked.place || named.post !== asked.post) return false;
   const body = typeof sent.body === 'string' ? new TextEncoder().encode(sent.body) : sent.body;
   const change = body === undefined ? undefined : readJson(body);
-  if (typeof at(change, 'summary') !== 'string') return false;
+  const ours = at(change, 'summary');
+  if (typeof ours !== 'string') return false;
+  // Longer than Google could have made of ours: not normalised, which takes seconds for a hostile text.
+  const theirs = at(json, 'summary');
+  if (typeof theirs === 'string' && theirs.length > 4 * ours.length + 64) return false;
   return wordsOf(json) === wordsOf(change);
 }
 
@@ -135,7 +142,8 @@ function isChanged(json: unknown, sent: WireRequest): boolean {
  * `sent`: the request that is answered. A change is done only when the answer names the post and the new
  * words, a removal only when the answer is exactly the empty object: nothing else proves it. A `sent` that
  * is no request of the wire is never done, and never `not_found` either: after a removal that means the
- * post is gone, and a 404 to another address says nothing of a post of ours.
+ * post is gone, and a 404 to another address says nothing of a post of ours. No request of the wire: another
+ * method, a change or removal that is not at a post, a `GET` or `POST` at an address the wire does not ask.
  */
 export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
   const error = errorIn(r);
@@ -144,12 +152,27 @@ export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
   return error !== null || isDone(r, sent) ? error : errorFor('unclear', 'unreadable');
 }
 
-/** Whether `sent` is a request with a method of the wire, and a change or a removal is one of a post. */
+/** Whether `url` is one of the two lists that name no place, for which `accountOf` has no row. */
+function isList(url: unknown): boolean {
+  if (typeof url !== 'string') return false;
+  const [address = ''] = url.split('?');
+  if (address === `https://${ACCOUNTS_HOST}/v1/accounts`) return true;
+  const [start, end] = [`https://${PLACES_HOST}/v1/`, '/locations'];
+  if (!address.startsWith(start) || !address.endsWith(end)) return false;
+  return accountName(address.slice(start.length, -end.length)) !== null;
+}
+
+/** Whether `url` is an address `accountOf` knows a row for: every row has a `GET`. */
+const isAtPlace = (url: unknown): boolean =>
+  accountOf({ method: 'GET', url: url as string, headers: {}, secrets: [] }) !== null;
+
+/** Whether `sent` is a request of the wire: its method, and an address that belongs to it. */
 function isOfWire(sent: unknown): sent is WireRequest {
   switch (at(sent, 'method')) {
     case 'GET':
+      return isList(at(sent, 'url')) || isAtPlace(at(sent, 'url'));
     case 'POST':
-      return true;
+      return isAtPlace(at(sent, 'url'));
     case 'PATCH':
     case 'DELETE':
       return postAt(at(sent, 'url')) !== null;

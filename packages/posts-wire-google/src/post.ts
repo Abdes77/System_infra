@@ -133,6 +133,10 @@ function mediaOf({ media }: SendPlan) {
 }
 
 function bodyOf(t: SendPlan): object {
+  // Words or a language that were lost on the way would make a post without them, or with `null`.
+  if (typeof t.text !== 'string' || typeof t.language !== 'string') {
+    refuse('the words or the language of the post are missing');
+  }
   const topic = topicOf(t.options);
   // Google ignores the button of an offer (`topicOf` refuses one), and the link in it would vanish.
   if (topic === 'offer' && t.link !== null) {

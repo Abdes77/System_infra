@@ -305,3 +305,18 @@ describe('what a second reading found', () => {
     }
   });
 });
+
+describe('an answer with more words than Google could have made of ours', () => {
+  // 9 signs were sent: four times as many and 64 more are 100.
+  const padded = (length: number) => post({ summary: `New words${' '.repeat(length - 9)}` });
+
+  it('is compared up to four times the sent signs and 64 more', () => {
+    expect(said(changed, padded(100))).toBeNull();
+    expect(said(changed, padded(101))).toEqual(UNREADABLE);
+  });
+
+  it('is unclear when it is long and would be hostile to normalise', () => {
+    const summary = `${'\u0301'.repeat(255)}a`.repeat(1700);
+    expect(said(changed, post({ summary }))).toEqual(UNREADABLE);
+  });
+});

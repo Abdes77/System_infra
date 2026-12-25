@@ -4,6 +4,7 @@ import type { WireError, WireResponse } from '@erp/posts';
 import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { CODES, errorOf, failed, readAnswer } from '../src/errors.ts';
+import { google as wire } from '../src/index.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const answer = (
@@ -437,5 +438,84 @@ describe('CODES', () => {
         'not_verified',
       ].sort(),
     );
+  });
+});
+
+describe('an answer that is missing or no object', () => {
+  const account = {
+    externalId: 'locations/71',
+    parentExternalId: 'accounts/72',
+    facts: { paying: null, textMax: null, perDay: null, postedToday: null, options: {} },
+  } as unknown as Parameters<NonNullable<typeof wire.remove>>[0];
+  const plan = { account, externalId: null } as unknown as Parameters<typeof wire.readPublish>[1];
+  const nothing = {} as Parameters<typeof wire.readLook>[2];
+  const sent = wire.remove?.(account, 'accounts/72/locations/71/localPosts/73');
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['a number', 5],
+    ['a text', '200'],
+    ['a list', []],
+  ])('is unclear and throws nothing: %s', (_name, value) => {
+    const r = value as unknown as WireResponse;
+    expect(errorOf(r)).toEqual(UNREADABLE);
+    expect(errorOf(r, sent)).toEqual(UNREADABLE);
+    for (const said of [
+      wire.readPublish(r, plan, nothing),
+      wire.readLook(r, plan, nothing, null),
+      wire.readAccounts(r, null),
+      wire.readFacts?.(r, account),
+    ]) {
+      expect(said).toEqual({ ok: false, error: UNREADABLE });
+    }
+  });
+});
+
+describe('a GET or POST at an address the wire does not ask', () => {
+  const ask = (method: string, url: unknown) =>
+    ({ method, url, headers: {}, secrets: [] }) as unknown as Parameters<typeof errorOf>[1];
+  const gone = google(404, 'NOT_FOUND');
+  const place = {
+    externalId: 'locations/71',
+    parentExternalId: 'accounts/72',
+  } as unknown as Parameters<NonNullable<typeof wire.facts>>[0];
+
+  it.each([
+    'https://example.com/v4/accounts/72/locations/71/localPosts',
+    'https://mybusiness.googleapis.com/v4/accounts/72/locations/71',
+    'https://mybusiness.googleapis.com/v1/accounts',
+    'https://mybusinessaccountmanagement.googleapis.com/v1/accounts/72',
+    'https://mybusinessbusinessinformation.googleapis.com/v1/accounts/-/locations',
+    'https://mybusinessbusinessinformation.googleapis.com/v1/accounts/72/locations/71',
+    undefined,
+  ])('is never done and never gone: %s', (url) => {
+    for (const method of ['GET', 'POST']) {
+      expect(errorOf(answer(200, {}), ask(method, url))).toEqual(UNREADABLE);
+      expect(errorOf(gone, ask(method, url))).toEqual(UNREADABLE);
+    }
+  });
+
+  it('is so for a POST at a list that is only read', () => {
+    const url = 'https://mybusinessaccountmanagement.googleapis.com/v1/accounts';
+    expect(errorOf(answer(200, {}), ask('POST', url))).toEqual(UNREADABLE);
+  });
+
+  it('is not so for any request the wire writes', () => {
+    const next = JSON.stringify({ open: ['accounts/72'], places: 't', accounts: null });
+    for (const request of [
+      wire.accounts(null),
+      wire.accounts(next),
+      wire.facts?.(place),
+      wire.look({ account: place, externalId: null } as never, {} as never, 'n2'),
+      wire.look(
+        { account: place, externalId: 'accounts/72/locations/71/localPosts/73' } as never,
+        {} as never,
+        null,
+      ),
+    ]) {
+      expect(errorOf(answer(200, {}), request)).toBeNull();
+      expect(errorOf(gone, request)?.class).toBe('not_found');
+    }
   });
 });

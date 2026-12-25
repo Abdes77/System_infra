@@ -636,3 +636,27 @@ describe('what must not get through', () => {
     );
   });
 });
+
+describe('words or a language that were lost on the way', () => {
+  const lost: [string, unknown][] = [
+    ['lost', undefined],
+    ['null', null],
+    ['a number', 5],
+    ['a list', ['Zq9Planted']],
+  ];
+
+  describe.each(['text', 'language'] as const)('the %s', (member) => {
+    it.each(lost)('is refused when it is %s, with fixed words', (_name, value) => {
+      const t = { ...plan({ media: [picture()] }), [member]: value } as unknown as SendPlan;
+      const words = new TypeError('the words or the language of the post are missing');
+      expect(() => publish(t)).toThrowError(words);
+      expect(() => prepare(t, NOTHING_PREPARED)).toThrowError(words);
+    });
+  });
+
+  it('is not the empty text: a picture without words', () => {
+    const body = bodyOf({ text: '', media: [picture()] });
+    expect(body).not.toHaveProperty('summary');
+    expect(body).toHaveProperty('media');
+  });
+});

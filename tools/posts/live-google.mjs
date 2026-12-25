@@ -9,14 +9,27 @@
 //   --clean <code>   deletes the posts of an earlier run that carry this code, nothing else
 //
 // Variables of this tool, not of the app (so they are not in .env.example):
-//   POSTS_LIVE_GOOGLE_ACCOUNT      accounts/...
-//   POSTS_LIVE_GOOGLE_PLACE        locations/...
+//   POSTS_LIVE_GOOGLE_ACCOUNT      accounts/..., the `name` of the account that holds the place
+//   POSTS_LIVE_GOOGLE_PLACE        locations/..., the `name` of the place
 //   POSTS_LIVE_GOOGLE_PLACE_NAME   the name of the place at Google, sign for sign
 //   POSTS_LIVE_GOOGLE_TOKEN        an access token with the scope
 //                                  https://www.googleapis.com/auth/business.manage
 //   POSTS_LIVE_GOOGLE_PICTURE_URL  a JPEG picture at an https address
 //   POSTS_LIVE_GOOGLE_PNG_URL      a PNG picture at an https address
 //   POSTS_LIVE_GOOGLE_LINK_URL     an https page to link to
+//
+// The account's name is the `name` in Google's list of accounts (`### accounts` of the research page:
+// GET https://mybusinessaccountmanagement.googleapis.com/v1/accounts), asked with the same token; "the
+// personal account of the user doing the query will always be the first item of the result, unless it
+// is filtered out", and a personal account lists "only locations directly owned by that account". The
+// tool reads that list and the places below each account itself, and says when the named account does
+// not hold the place.
+//
+// Take a fresh token: the tool makes nothing after 20 minutes, and without a valid one it cannot delete.
+// The pictures: one JPEG and one PNG, each at least 250 px on the short edge and 10,240 bytes (media
+// reference) and at most 5 MB (the help says so of photos of a profile; no page says it for posts).
+// Run it at an hour when the day at the place and the day in UTC are the same: offers and events begin
+// today.
 //
 // Answered by hand, not by this tool (same section of the research page): not_approved, list_empty,
 // places_empty, remove_no_right, unverified, place_gone, edits_per_minute, picture_number,
@@ -29,13 +42,17 @@
 import { randomInt } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { normalText } from '../../packages/posts/src/index.ts';
 import { google } from '../../packages/posts-wire-google/src/index.ts';
+import { standing } from '../../packages/posts-wire-google/src/post.ts';
 import {
   accountName,
   pageToken,
   placeName,
   postName,
+  webAddress,
 } from '../../packages/posts-wire-google/src/read.ts';
+import { googleInstant } from '../../packages/posts-wire-google/src/time.ts';
 import { checkOptions } from '../backup/args.mjs';
 
 export const QUESTIONS = [
@@ -75,6 +92,7 @@ const LOOKS_END = 5 * MINUTE;
 const ANSWER_WITHIN = 15 * SECOND;
 const BUTTON_STAYS = 2 * MINUTE;
 const DELETES_AGAIN = 3;
+const MOST_WAIT = 2 * MINUTE;
 const MOST_PAGES = 200;
 
 const NOTHING_PREPARED = {
@@ -105,6 +123,23 @@ const OWN_REQUESTS = {
   }),
 };
 
+/** Where the text of a limit stands, in the body that is sent and in Google's answers. */
+const LIMITS = {
+  text_max: (post) => post?.summary,
+  heading_max: (post) => post?.event?.title,
+  code_max: (post) => post?.offer?.couponCode,
+  terms_max: (post) => post?.offer?.termsConditions,
+};
+/** The plain post of the same kind: without it a 400 may refuse the kind, not what the question asks. */
+const CONTROL = {
+  text_max: 'plain',
+  heading_max: 'event',
+  code_max: 'offer',
+  terms_max: 'offer',
+  picture_png: 'plain',
+  offer_button: 'offer',
+};
+
 /** Ends the making; `code` is one of ours. */
 class Halt extends Error {
   constructor(code) {
@@ -121,6 +156,15 @@ const jsonOf = (response) => {
     return undefined;
   }
 };
+/** Whether two addresses differ at most in how they are written (`https://a.com` and `https://a.com/`). */
+function isSameAddress(found, sent) {
+  try {
+    return new URL(found).href === new URL(sent).href;
+  } catch {
+    return false;
+  }
+}
+
 const isEmptyObject = (x) =>
   typeof x === 'object' && x !== null && !Array.isArray(x) && Object.keys(x).length === 0;
 
@@ -165,10 +209,26 @@ function unusableOf(env) {
   if (placeName(env[`${PREFIX}PLACE`]) === null) bad.push(`${PREFIX}PLACE`);
   // `fetch` puts a header it cannot send, token and all, into its error.
   if (!/^[\x21-\x7e]+$/.test(env[`${PREFIX}TOKEN`])) bad.push(`${PREFIX}TOKEN`);
-  for (const name of ['PICTURE_URL', 'PNG_URL', 'LINK_URL']) {
-    if (!/^https:\/\/[^\s@]+$/.test(env[PREFIX + name])) bad.push(PREFIX + name);
+  // As the wire judges them, which refuses `{{` among others; with the lengths it takes.
+  for (const [name, most] of [
+    ['PICTURE_URL', 8_000],
+    ['PNG_URL', 8_000],
+    ['LINK_URL', 2_048],
+  ]) {
+    if (webAddress(env[PREFIX + name], most) === null) bad.push(PREFIX + name);
   }
   return bad;
+}
+
+/** Why nothing is done at the place that was found, or null. Never with the name that was found. */
+function wrongPlace({ place, isElsewhere }, name) {
+  if (place === null) {
+    return isElsewhere
+      ? `the account of ${PREFIX}ACCOUNT does not hold the place of ${PREFIX}PLACE, another one does`
+      : `no account of this token has the place of ${PREFIX}PLACE`;
+  }
+  if (place.name !== name) return `the place has another name at Google than ${PREFIX}PLACE_NAME`;
+  return place.blocked === null ? null : 'Google does not call the place verified';
 }
 
 /** One run: what it remembers of the posts and the requests, and the steps that share it. */
@@ -198,6 +258,14 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     lastWrite: null,
     misfit: false,
     named: false,
+    paged: false,
+    /** Every post of this run that has an id: each is asked by it at the end. */
+    ids: new Set(),
+    /** The kinds of post (`plain`, `offer`, ...) that were made, and those Google rejected. */
+    kinds: new Set(),
+    rejected: new Set(),
+    /** Whether a look showed the button of a post that may have one. */
+    showsButton: false,
     made: new Set(),
     standing: new Set(),
     /** Posts a delete was sent for that was done, or that nobody knows the end of. */
@@ -229,6 +297,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     if (typeof json !== 'object' || json === null) return;
     const token = json.nextPageToken;
     if (token !== undefined && pageToken(token, null) === undefined) state.misfit = true;
+    if (token !== undefined && token !== null && token !== '') state.paged = true;
     for (const [list, fits] of [
       ['accounts', accountName],
       ['locations', placeName],
@@ -300,7 +369,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       state.lost = true;
       return null;
     }
-    scan(jsonOf(response));
+    // Only a good answer holds ids: what another one names says nothing of their form.
+    if (response.status === 200) scan(jsonOf(response));
     return response;
   }
 
@@ -312,26 +382,26 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       : ` ${response.status}`;
   };
 
-  /** The place with this account and this name; null: it is another, or none. */
+  /** The place under the named account, or null and whether another account holds it. */
   async function findPlace() {
     let page = null;
+    let isElsewhere = false;
     const seen = new Set();
     for (let i = 0; i < MOST_PAGES; i++) {
       const response = await ask(wire.accounts(page), { own: false });
       if (response === null) throw new Halt('lost');
       const said = wire.readAccounts(response, page);
       if (!said.ok) throw new Halt(said.error.code);
-      const found = said.value.items.find(
-        (item) =>
-          item.externalId === account.externalId &&
-          item.parentExternalId === account.parentExternalId,
-      );
-      if (found) return found;
+      for (const item of said.value.items) {
+        if (item.externalId !== account.externalId) continue;
+        if (item.parentExternalId === account.parentExternalId) return { place: item };
+        isElsewhere = true;
+      }
       page = said.value.next;
-      if (page === null || seen.has(page)) return null;
+      if (page === null || seen.has(page)) break;
       seen.add(page);
     }
-    return null;
+    return { place: null, isElsewhere };
   }
 
   const planOf = (more = {}) => ({
@@ -395,9 +465,13 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
 
   const isOurs = (name) => postName(name)?.place === account.externalId;
 
-  /** The list of the place, to its end. `posts` holds what could be seen also when it is unreadable. */
+  /**
+   * The list of the place, to its end. `posts` holds what could be seen also when it is unreadable;
+   * `first` the times of creation on the first page, null where an entry has none.
+   */
   async function readList() {
     const posts = [];
+    let first = [];
     const unreadable = (why, emptyObject = false) => ({
       readable: false,
       posts,
@@ -412,6 +486,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       if (response === null) return unreadable('lost');
       const json = jsonOf(response);
       if (response.status === 200 && Array.isArray(json?.localPosts)) {
+        if (i === 0) first = json.localPosts.map((entry) => googleInstant(entry?.createTime));
         for (const entry of json.localPosts) {
           const found = typeof entry?.summary === 'string' ? OURS.exec(entry.summary) : null;
           posts.push({ name: entry?.name, code: found?.[1] ?? null });
@@ -425,7 +500,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       }
       if (said.value.state !== 'candidates') return unreadable('unreadable');
       step = said.value.next;
-      if (step === null) return { readable: true, posts };
+      if (step === null) return { readable: true, posts, first };
       if (seen.has(step)) return unreadable('unreadable');
       seen.add(step);
     }
@@ -459,7 +534,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       const settled = byId.state === 'published' || byId.state === 'refused';
       const isOver = time() >= until;
       if (found && (settled || (isOver && byId.state !== null))) {
-        return { ...byId, posts: list.posts };
+        return { ...byId, posts: list.posts, first: list.first };
       }
       if (isOver) {
         fail(
@@ -470,6 +545,17 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
         halt(found ? 'not_found_by_id' : 'not_found_in_list');
         return null;
       }
+      await wait(BETWEEN_LOOKS);
+    }
+  }
+
+  /** Looks by id until the post is published or refused, as long as the usual looks last. */
+  async function settle(id) {
+    const until = time() + LOOKS_END;
+    for (;;) {
+      const seen = await lookById(id);
+      const isSettled = seen.state === 'published' || seen.state === 'refused';
+      if (isSettled || !mayMake() || time() >= until) return seen;
       await wait(BETWEEN_LOOKS);
     }
   }
@@ -489,8 +575,10 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       state.openCreate = false;
       const id = said.value.externalId;
       state.made.add(id);
+      state.ids.add(id);
       state.standing.add(id);
-      return { kind: 'made', id };
+      state.kinds.add(key);
+      return { kind: 'made', id, json: jsonOf(response) };
     }
     const { class: kind, code: why } = said.error;
     // These say that nothing was made.
@@ -506,9 +594,12 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     return { kind: 'unclear', why, google };
   }
 
-  /** `gone`: the post was not there. A 429 is the one answer after which a delete is asked again. */
+  /**
+   * `gone`: the post was not there. A 429 is the one answer after which a delete is asked again. `stop`
+   * ends the wait before it; the delete is then asked once more at once, and after that no more.
+   */
   async function remove(id) {
-    for (let again = 0; ; again++) {
+    for (let again = 0, isHurried = false; ; again++) {
       const request = wire.remove(account, id);
       const response = await ask(request);
       if (response === null) {
@@ -521,19 +612,23 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
         return { ok: true, gone: false };
       }
       if (error.class === 'not_found') return { ok: true, gone: true };
-      if (error.class !== 'later' || again >= DELETES_AGAIN) {
+      if (error.class !== 'later' || again >= DELETES_AGAIN || isHurried) {
         if (error.class === 'unclear') {
           state.lost = true;
           state.deleted.add(id);
         }
         return { ok: false, why: error.code };
       }
-      await sleep(error.retryAfterMs ?? MINUTE);
+      const ms = stop.aborted ? 0 : Math.min(error.retryAfterMs ?? MINUTE, MOST_WAIT);
+      print(`a delete is asked again in ${Math.ceil(ms / SECOND)} seconds: ${id}`);
+      await wait(ms);
+      isHurried = stop.aborted;
     }
   }
 
   /** Deletes and forgets a post; one that could not be deleted stays remembered and is named. */
   async function drop(id) {
+    state.ids.add(id);
     let done;
     try {
       done = await remove(id);
@@ -561,18 +656,24 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
 
   const answer = (key, value) => state.answers.set(key, value);
   const unclear = (why, google = '') => `unclear (${why})${google}`;
-  /** The answer to a question that is settled by whether the create was taken. */
-  function taken(key, made) {
-    if (made.kind === 'made') answer(key, 'yes');
-    else if (made.kind === 'refused') answer(key, `no${made.google}`);
-    else if (made.kind !== 'not_tried') answer(key, unclear(made.why, made.google));
+  /** The answer when the post of a question was not made. A 400 says `no` only beside its control. */
+  function notMade(key, made) {
+    if (made.kind === 'refused') {
+      const isProven = state.kinds.has(CONTROL[key]);
+      answer(key, isProven ? `no${made.google}` : unclear('control_refused', made.google));
+    } else if (made.kind !== 'not_tried') answer(key, unclear(made.why, made.google));
   }
+  /** `no` for a post that Google rejected; the plain post rejected too says it is not about the question. */
+  const rejected = () => (state.rejected.has('plain') ? unclear('control_refused') : 'no');
 
   /** The first post proves that the tool can find and delete what it makes. */
   async function firstPost(plan) {
     const made = await create('plain', plan);
     if (made.kind !== 'made') return halt('first_post');
-    if (!(await watch(made.id))) return halt('first_post');
+    const seen = await watch(made.id);
+    if (!seen) return halt('first_post');
+    if (seen.state === 'refused') state.rejected.add('plain');
+    state.showsButton = Boolean(seen.raw?.callToAction);
     if (!(await drop(made.id)).ok) return;
     const look = await lookById(made.id);
     if (look.error?.class !== 'not_found') {
@@ -582,33 +683,46 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     const second = await remove(made.id);
     if (!second.ok || !second.gone) {
       fail(`a post deleted twice did not answer not_found the second time: ${made.id}`);
-      halt('second_delete');
+      // Answered `{}`: the run goes on, for the post no longer stands by its id.
+      if (!second.ok) halt('second_delete');
     }
+  }
+
+  /** `newer` before `older`, and no entry of the first page older than the one behind it. */
+  function orderOf(newer, older, { posts, first }) {
+    const [a, b] = [newer, older].map((id) => posts.findIndex((post) => post.name === id));
+    if (a < 0 || b < 0) return null;
+    // One pair of two kinds proves no order.
+    if (first.length < 3) return unclear('too_few');
+    const times = first.filter((at) => at !== null).map((at) => Date.parse(at));
+    if (a > b || times.some((at, i) => i > 0 && times[i - 1] < at)) return 'no';
+    return times.length < 3 ? unclear('too_few') : 'yes';
   }
 
   /** `held`: the post that waits for a newer one, for the order of the list. */
   async function orderedPost(key, plan, held) {
     const made = await create(key, plan);
-    if (key === 'call' && made.kind === 'refused') answer('call_state', `no${made.google}`);
-    else if (key === 'call' && made.kind !== 'made' && made.kind !== 'not_tried') {
+    // Also a 400: a profile without a telephone number may answer the same, and no more is named.
+    if (key === 'call' && made.kind !== 'made' && made.kind !== 'not_tried') {
       answer('call_state', unclear(made.why, made.google));
     }
     if (made.kind !== 'made') return held;
     const seen = await watch(made.id);
     if (!seen) return held;
+    if (seen.state === 'refused') state.rejected.add(key);
     if (key === 'call') {
-      if (seen.state === 'published') answer('call_state', 'yes');
-      else if (seen.state === 'refused') answer('call_state', 'no');
+      // Live without the button, it would answer another question.
+      const isKept = seen.raw?.callToAction?.actionType === 'CALL';
+      if (seen.state === 'published') answer('call_state', isKept ? 'yes' : unclear('not_shown'));
+      else if (seen.state === 'refused') answer('call_state', rejected());
       else answer('call_state', unclear('not_live_yet'));
     }
     if (key === 'event') await change(made.id, seen.state);
     if (state.halted !== null) return held;
     if (!state.answers.has('look_order')) {
       if (held === null) return made.id;
-      const places = [made.id, held].map((id) => seen.posts.findIndex((post) => post.name === id));
-      if (places.every((place) => place >= 0)) {
-        answer('look_order', places[0] < places[1] ? 'yes' : 'no');
-      }
+      const order = orderOf(made.id, held, seen);
+      if (order !== null) answer('look_order', order);
       await drop(held);
     }
     await drop(made.id);
@@ -617,7 +731,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
 
   async function change(id, before) {
     if (before !== 'published') return answer('edit_state', unclear('not_live'));
-    const request = wire.edit(account, id, `${words} Changed.`);
+    const changed = `${words} Changed.`;
+    const request = wire.edit(account, id, changed);
     const response = await ask(request, { make: true });
     if (response === undefined) return;
     if (response === null) {
@@ -632,27 +747,62 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       if (error.class === 'unclear') state.lost = true;
       return halt(error.code);
     }
+    const atOnce = standing(jsonOf(response)?.state);
     await wait(BETWEEN_LOOKS);
     if (!mayMake()) return;
     const after = await lookById(id);
-    if (after.state === 'published') answer('edit_state', 'yes');
-    else if (after.state !== null) answer('edit_state', 'no');
-    else answer('edit_state', unclear(after.error?.code ?? 'lost'));
+    if (after.state === null) answer('edit_state', unclear(after.error?.code ?? 'lost'));
+    else if (after.state !== 'published' || atOnce === 'refused') answer('edit_state', 'no');
+    else if (atOnce === 'working') answer('edit_state', 'no (was_processing)');
+    // A look that still shows the old words is not one at the changed post.
+    else if (normalText(String(after.raw?.summary)) !== normalText(changed)) {
+      answer('edit_state', unclear('not_shown'));
+    } else answer('edit_state', 'yes');
+  }
+
+  /** Whether Google holds the text of a limit sign for sign; a 200 alone does not say so. */
+  function keptOf(member, sent, answers) {
+    const kept = answers.map((post) => member(post));
+    const isOther = (text) => typeof text === 'string' && normalText(text) !== normalText(sent);
+    if (kept.some(isOther)) return 'no (cut)';
+    if (!kept.every((text) => typeof text === 'string')) return unclear('not_shown');
+    return answers.some((post) => post?.state === 'REJECTED') ? unclear('rejected') : 'yes';
   }
 
   async function limitPost(key, plan) {
     const made = await create(key, plan);
-    taken(key, made);
-    if (made.kind === 'made') await drop(made.id);
+    if (made.kind !== 'made') return notMade(key, made);
+    // The answer to a create may only repeat what was sent: the post is asked by its id as well.
+    const { raw } = await lookById(made.id);
+    const sent = LIMITS[key](JSON.parse(requestOf(key, plan).body));
+    answer(key, keptOf(LIMITS[key], sent, raw === undefined ? [made.json] : [made.json, raw]));
+    await drop(made.id);
+  }
+
+  /** Google fetches a picture after the create: only the post that is seen live has taken it. */
+  async function picturePost(plan) {
+    const made = await create('picture_png', plan);
+    if (made.kind !== 'made') return notMade('picture_png', made);
+    const seen = await settle(made.id);
+    if (seen.state === 'refused') answer('picture_png', rejected());
+    else if (seen.state !== 'published') answer('picture_png', unclear('not_live_yet'));
+    else answer('picture_png', seen.raw?.media?.length > 0 ? 'yes' : unclear('not_shown'));
+    await drop(made.id);
   }
 
   async function offerButton(plan) {
     const made = await create('offer_button', plan);
-    if (made.kind !== 'made') return taken('offer_button', made);
+    if (made.kind !== 'made') return notMade('offer_button', made);
     const seen = await watch(made.id);
     if (!seen) return;
-    const kept = seen.raw?.callToAction?.url === env[`${PREFIX}LINK_URL`];
-    answer('offer_button', kept ? 'yes' : 'no');
+    const button = seen.raw?.callToAction;
+    if (!button) answer('offer_button', state.showsButton ? 'no' : unclear('not_shown'));
+    // A button with another address was kept, and yet not as it was sent.
+    else if (!isSameAddress(button.url, env[`${PREFIX}LINK_URL`])) {
+      answer('offer_button', unclear('other_address'));
+    } else if (seen.state === 'published') answer('offer_button', 'yes');
+    // Google may still take it away while it examines the post.
+    else answer('offer_button', unclear(seen.state === 'refused' ? 'rejected' : 'not_live_yet'));
     if (seen.state === 'published') {
       const url = typeof seen.raw?.searchUrl === 'string' ? seen.raw.searchUrl : '';
       print(
@@ -671,9 +821,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       if (mayMake()) held = await orderedPost(key, all[key], held);
     }
     if (held !== null && state.halted === null) await drop(held);
-    for (const key of ['text_max', 'heading_max', 'code_max', 'terms_max', 'picture_png']) {
-      await limitPost(key, all[key]);
-    }
+    for (const key of Object.keys(LIMITS)) await limitPost(key, all[key]);
+    await picturePost(all.picture_png);
     await offerButton(all.offer_button);
   }
 
@@ -702,12 +851,42 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     );
   }
 
-  async function allGone(ids) {
-    for (const id of ids) {
-      if ((await lookById(id)).error?.class !== 'not_found') return false;
+  async function isGoneById(id) {
+    try {
+      return (await lookById(id)).error?.class === 'not_found';
+    } catch (error) {
+      halt(codeOf(error));
+      return false;
     }
-    return true;
   }
+
+  /**
+   * A delete that found nothing proves nothing: each post is asked by its id, and one that does not
+   * answer `not_found` is deleted once more. What stands then is in `state.standing`. True when all
+   * answered `not_found` the first time.
+   */
+  async function lookAtEach(ids) {
+    let isAllGone = true;
+    for (const id of ids) {
+      if (await isGoneById(id)) continue;
+      isAllGone = false;
+      print(`a post still answers by its id, or cannot be asked: ${id}`);
+      let done;
+      try {
+        done = await remove(id);
+      } catch (error) {
+        halt(codeOf(error));
+      }
+      await wait(BETWEEN_LOOKS);
+      if (!(await isGoneById(id))) state.standing.add(id);
+      else if (done?.ok && !done.gone) state.standing.delete(id);
+    }
+    return isAllGone;
+  }
+
+  const printStanding = (ofRun) => {
+    for (const id of state.standing) fail(`a post may still stand: ${id} code ${ofRun}`);
+  };
 
   async function lastList() {
     let list = await readList();
@@ -722,12 +901,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       doubted = doubted.filter((id) => mineIn(list).includes(id));
       for (const id of doubted) fail(`a post is still listed and may stand there: ${id}`);
     }
-    if (list.readable) return;
-    if (list.emptyObject && !state.lost && !state.openCreate && (await allGone(state.made))) {
-      print('list_empty: the empty list is {}');
-      return;
-    }
-    fail(`the list of the place cannot be read at the end (${list.why}), code ${code}`);
+    return list;
   }
 
   async function safely(step) {
@@ -755,11 +929,20 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     await safely(making);
     for (const id of [...state.standing]) await safely(() => drop(id));
     if (state.openCreate) await safely(findLost);
-    await safely(lastList);
-    for (const id of state.standing) fail(`a post may still stand: ${id} code ${code}`);
+    let list;
+    await safely(async () => {
+      list = await lastList();
+    });
+    const isAllGone = await lookAtEach(state.ids);
+    if (list && !list.readable) {
+      if (list.emptyObject && !state.lost && !state.openCreate && isAllGone) {
+        print('list_empty: the empty list is {}');
+      } else fail(`the list of the place cannot be read at the end (${list.why}), code ${code}`);
+    }
+    printStanding(code);
     for (const name of state.strange.keys()) printStrange(name);
     if (state.misfit) answer('id_form', 'no');
-    else if (state.named) answer('id_form', 'yes');
+    else if (state.named) answer('id_form', state.paged ? 'yes' : 'yes (no page token seen)');
     for (const key of QUESTIONS) {
       print(`question ${key}: ${state.answers.get(key) ?? unclear('not_tried')}`);
     }
@@ -777,7 +960,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       from.posts.filter((post) => post.code === wanted && isOurs(post.name)).map((p) => p.name);
     const deleted = matching(list);
     for (const id of deleted) {
-      if ((await drop(id)).ok) print(`deleted: ${id}`);
+      const done = await drop(id);
+      if (done.ok) print(done.gone ? `not there when it was deleted: ${id}` : `deleted: ${id}`);
     }
     const after = await readList();
     const left = after.posts.filter((post) => post.code === wanted);
@@ -786,9 +970,11 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
         `a post with the code ${wanted} is still there: ${scrub(String(post.name)).slice(0, 300)}`,
       );
     }
-    if (!after.readable && !(after.emptyObject && (await allGone(deleted)))) {
+    const isAllGone = await lookAtEach(deleted);
+    if (!after.readable && !(after.emptyObject && isAllGone)) {
       fail(`the list of the place cannot be read (${after.why})`);
     }
+    printStanding(wanted);
     // Stopping the making says nothing about a clean-up.
     const isDone = left.length === 0 && state.standing.size === 0 && !state.bad;
     if (isDone) print(`no post with the code ${wanted} is left`);
@@ -846,9 +1032,9 @@ export async function liveCheck({ wire, send, env, now, sleep, say, args, code, 
     const run = runOf({ wire, send, env, now, sleep, say, code, stop });
     // What the wire refuses to build is refused before anything is sent.
     for (const [key, plan] of Object.entries(run.plans())) run.requestOf(key, plan);
-    const place = await run.findPlace();
-    if (place === null || place.blocked !== null || place.name !== env[`${PREFIX}PLACE_NAME`]) {
-      print('nothing is done: the account has no such place with this name that may be posted to');
+    const wrong = wrongPlace(await run.findPlace(), env[`${PREFIX}PLACE_NAME`]);
+    if (wrong !== null) {
+      print(`nothing is done: ${wrong}`);
       return 2;
     }
     return await (isClean ? run.clean(args[1]) : run.run());
