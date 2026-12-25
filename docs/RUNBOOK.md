@@ -3431,3 +3431,42 @@ and files that the new operation removed; the counts of the first one are in its
 
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.
+
+## Is the reporting copy used?
+
+Staff call `reporting.status` on the staff API (permission `jobs.read`; no screen yet). It answers one
+entry per tenant database: `id`, `configured`, `usable`, `lagSeconds`, `asOf`, `reason`. `usable`
+means reads go to the copy now. `asOf` is how far the copy's data reaches; it is `null` when the lag is
+not known.
+
+| `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `null`, `usable` true | reads use the copy | nothing |
+| `not_configured` | this process has no reporting URL for the database | nothing, if there is no copy; else set the variables below |
+| `lag` | the copy is further behind than `REPORTING_MAX_LAG_SECONDS`, or behind with no replay time | look at the replica's health and replication delay at the provider |
+| `error` | the copy cannot be reached or is slower than 2 s, or it is not proven to be this database as `erp_client` | check both URLs, as in "Reporting copy"; also the cause below |
+
+While `usable` is false, exports still work: they read the database itself.
+
+**The staff process tells what it sees itself.** In the admin project set, for each database:
+
+- `REPORTING_TENANT_DATABASE_URL` and `CLIENT_TENANT_DATABASE_URL`;
+- for a further tenant database both with `_<ID>`;
+- `REPORTING_MAX_LAG_SECONDS`, where the client has it set. Each process judges the lag by its own
+  value, so without it `usable` can be wrong.
+
+A cause of `error`: without the client URL of that database the staff process compares the copy with
+its own admin URL, and a healthy copy reads `error`.
+
+From a shell, `pnpm db:reporting status` shows the same state ("Reporting copy").
+
+**What reads the copy** (added by track TS9C). The older section "Reporting copy" says: "The CSV export
+(`records.exportCsv`) only". Report exports (`reports.export`) read the copy too. Their files say "Data
+as of". A slow or hung copy does not cost an export its file (`docs/ARCHITECTURE.md`, "Report pages and
+exports on stored totals (track TS9C)").
+
+**What is planned** (added by track TS9C). The older section "Stored totals: switching on, reading,
+repairing (track TS9B)" says: "It plans totals only for figure and chart blocks on published pages,
+over record types with 40,000 live records or more." `totals.plan` now plans for `report.table`,
+`report.pivot`, `report.chart` and `report.compare` too. Report exports then answer from those totals,
+and say "Figures as of".

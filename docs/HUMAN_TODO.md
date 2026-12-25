@@ -252,6 +252,13 @@ was promoted, the variable must be changed.
    - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
      (`docs/RUNBOOK.md`, "Reporting copy").
 
+2.**TS9C-1** (from TS9CS12, track TS9C; optional, nothing waits for it) **Let staff see the reporting
+copy.** When you make the copy of 2.TS9A-1, also set these in the admin project, if staff should see
+its state: `REPORTING_TENANT_DATABASE_URL` and `CLIENT_TENANT_DATABASE_URL` (each database its own
+pair, with `_<ID>` for a further one), and `REPORTING_MAX_LAG_SECONDS` if the client has it
+(`docs/RUNBOOK.md`, "Is the reporting copy used?").
+   - Confirm: `reporting.status` shows `usable` true for each database with a copy.
+
 2.T11F-1 (from T11FS17, track T11F) **A bucket for retained data and exports** (**owner**: the only new work of this track): an S3 bucket in Frankfurt (`eu-central-1`), private with "block all public access" on; the AWS account of part 3's file storage (item 2.11) may hold it. Set on the bucket:
    - a lifecycle rule "abort incomplete multipart uploads after 1 day";
    - no versioning, or old versions removed within about four months, so that deleted data leaves the last copy after about four months (B4);

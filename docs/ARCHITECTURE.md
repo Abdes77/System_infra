@@ -12018,3 +12018,119 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Report pages and exports on stored totals (track TS9C)
+
+Report blocks are planned for stored totals, two group keys can be answered from them, and report
+exports use them and the reporting copy. No migration, no feature key, no variable a process needs to
+start. The screens are part 59.
+
+### What the report blocks plan
+
+`packages/server/src/totals/shapes.ts` registers an extractor per block type with
+`defineTotalsShapes`; `totalsShapesOf` gives `totals.plan` the shapes of every block on a published
+page. TS9C adds four:
+
+| Block | Read from its settings |
+| --- | --- |
+| `report.table` | `measures` (1 to 10), `filter`, `range`, `groupBy`, optional `thenBy` |
+| `report.pivot` | `measure`, `filter`, `range`, `rows`, `columns` |
+| `report.chart` | `measure`, `filter`, `range`, `groupBy`, optional `seriesBy` |
+| `report.compare` | `measure`, `filter`, `dateFieldId` |
+
+One shape covers all queries of a block. A block with two date fields is unplannable (`dateFields`).
+So is a computed field as measure, grouping or range. An extractor never throws. `report.list`,
+`report.params` and `report.export` ask for no totals.
+
+### Two group keys (`thenBy`)
+
+`totals` gives `thenBy` to the matcher as a second group key. A query with it is answered from stored
+totals when one live rollup has both keys, under all the other rules of "When an answer comes from
+stored totals". A key is a dimension of the rollup (without a period), or the rollup's date field (with
+a period; a date field with grain `day` also without one). The limit of 1,000 pairs and the order are
+those of the live answer. Computed live, for example: a period on two different date fields, a
+date-time field without a period, a range on a number, and a date range that does not fall on whole
+UTC hours (a half-hour time zone).
+
+### The store an export builds
+
+- **Report export** (`packages/server/src/reports/export.ts`): both of its stores, on the reporting
+  handle and on the database itself, come from `exportAccess(db, access, actor, options)`. For a tenant
+  with `totals.rollups` the option `rollups` is set. `explainTotals` is never set, and there is no
+  totals memory. So a record the person may read but not export is in no row and no figure, stored
+  figures included. No other caller of `exportAccess` passes the option.
+- **CSV export** (`records.exportCsv`): the store on the reporting handle is built from the request's
+  `storeDeps` with another `db`, and reads with `action: 'export'`. It asks for no totals.
+
+### The two builds of a report export
+
+`firstWhole` in `export.ts`. An export has 15 seconds (`REPORT_EXPORT_MS`).
+
+1. The build on the reporting copy runs alone for `REPORT_COPY_SHARE` of that time (a third).
+2. If the copy said "still being prepared", or the build has not ended by then, the document is built
+   again, whole, on the database itself. A build that is only slow goes on beside it.
+3. The first of the two that gives a whole document is the file. Nothing of one build reaches the file
+   of the other. Both use the same `now`.
+4. There is only one build: when the copy's build ends inside its part with a document, or with an
+   error that is not the copy's; when every read ran on the database itself or no copy is configured
+   (that build has the whole time); and while a read of the copy given up for this tenant has not ended
+   in this process (on the database itself, with the whole time).
+
+A build in which a read failed for a reason that is no refusal of its query (a `TenantBusyError`, a
+lost connection, a time limit of the database) gives no document, with or without a copy. When neither
+build gives one, the error of the second is the export's. A time limit that ended a read after the
+deadline is `report_too_large`.
+
+**What a read that was given up may still cost.** The running statement is not cancelled. It keeps one
+connection of the copy's pool and one place of the tenant's cap until its own limit (30 s in the
+worker), or until the network gives up. No further statement of its store runs.
+
+**Accepted.** An export that needs more than two thirds of its time on the database itself, while a
+copy that counts as usable hangs, ends as `report_too_large`: both do not fit in 15 s.
+
+### The two times in a file
+
+| Line | Meaning | Rule |
+| --- | --- | --- |
+| "Figures as of {time}" | every change committed up to that time is in the block's stored figures | the earliest `computedAt` of the totals the block read; printed under the block, and as its last row in a sheet; a block whose totals were all computed live has none |
+| "Data as of {time}" | the records read for the export reach up to that time | only when at least one read that gave a result ran on the reporting copy; the earliest `tx.asOf` of all reads that gave a result, those on the database itself included; in a PDF at the start of the document, in a spreadsheet in the sheet "Parameters" (the last row of the first sheet when the workbook is full) |
+
+A stored figure read on the copy is never newer than the copy: `computedAt` is at most `tx.asOf`, and
+the age of a rollup with changes pending is counted from the later of the copy's clock and `tx.asOf`.
+
+### What stays on the database itself
+
+The output row, the person's membership, roles, attributes, configuration and policy, the reads of
+the build that go through no store (people, names of companies), the images, and every write (the
+output, the file row, the notification). A reporting handle never writes. The record values, links and
+conditions of rules on them come from the copy. Printed documents and e-mails of records, saves, rules
+and formulas are computed live and on the database itself, as before.
+
+### Staff: `reporting.status`
+
+A staff procedure (`jobs.read`, no input): per tenant database `id`, `configured`, `usable`,
+`lagSeconds`, `asOf`, `reason`. It is `reportingState` as the staff process sees it
+(`packages/server-admin/src/procedures/reporting.ts`). No tenant is read, and no URL, host or error
+text is in the answer. Operating it: `docs/RUNBOOK.md`, "Is the reporting copy used?".
+
+### Sentences of the two older sections that this replaces
+
+Those sections stay as they are. Where they differ, this section is right.
+
+- "Stored totals in the record store (track TS9B)": "`thenBy` is computed live." Now it can come from
+  stored totals (above).
+- Same section: "Saves, rules, formulas, jobs and printed files count live, and so does a store on a
+  reporting handle (`readsCopy`: the CSV export builds one from the request's `storeDeps`), whose copy
+  may be behind." Now the report export job and its files answer from stored totals, and a store on a
+  reporting handle does too. `readsCopy` still keeps the totals memory and the kept readiness of
+  computed fields away from a copy.
+- Same section: "`createRecordStore` gets `rollups` only for a signed-in person's request
+  (`fromRequest`, `packages/server/src/context.ts`) of a tenant with the feature." Now the two stores
+  of a report export get it too.
+- Same section, "The three jobs": `totals.plan` "stores the definitions the published `figure` and
+  `chart` blocks need over types with at least 40,000 live records". Now it reads the four report
+  blocks too.
+- "Reporting copy (track TS9A)", "Tests and local use": `pnpm test:replica` "runs
+  `packages/db/test/reporting.replica.test.ts`". Now it also runs
+  `packages/records/test/rollup/store.replica.test.ts` and
+  `packages/server/test/reports/export.replica.test.ts`.

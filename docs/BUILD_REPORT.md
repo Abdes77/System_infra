@@ -95,6 +95,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | reading of `docs/acceptance/suites.json` of 22 December 2026, another track's suite (row added by TS9B) |
 | test:rollups | `pnpm test:rollups` | pass | 105.9 | track TS9B: stored totals in both record layouts |
+| test:legacy | `pnpm test:legacy` | fail | 225 | track TS9C (TS9CS11, 25 December 2026): ended on its limit of 225 s with no failing test; run to its end exit 0 in 501 s (finding TS9C-11-2) |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
 | test:legacy | `pnpm test:legacy` | fail | 250 | track TS9B (TS9BS18): stopped at its limit of 250 s in `pnpm accept:run`; run to its end it exits 0 after 321 s and 306 s (finding TS9B-13-2) |
 | test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
@@ -103,6 +104,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240 | track TS9C (TS9CS11, 25 December 2026): ended on its limit of 240 s with no failing test; `pnpm kpi:k1 --gate` run to its end took 250 s with 0 leaks (finding TS9C-11-1) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
@@ -7601,3 +7603,69 @@ Deploy: nothing (no variable needed to start, no start-up check, no migration; `
 Not verified: the limits against a deployed portal (no hosting account here); the sign-in findings T20C-F7 to F9 were read, not reproduced; K3 on a machine where the start meets 1,000 ms; why this machine is slower; the list p95 difference of K3 (69.3 to 83 ms, under its 300 ms, not judged by the comparison); the last full `pnpm verify` ran before the comment of `LIMITS_ENFORCE` in `.env.example` changed here.
 
 Merge of main (24 December 2026, dcf8366bc): the readings above are of the branch before it; no KPI, no browser suite and no full `pnpm verify` ran on the merged code in the merge step. The two files of `portal:rate` have 35 tests now (32 before), and main's portal procedures (track T20B), its answers of a moving tenant (TS6A) and its one-transaction sign-in are under the limits too (`docs/DECISIONS.md`, `- T20C merge` lines). Every limit of `tools/accept/suites.json` is main's. Findings T20C-F7 (narrowed by the merge) and F8 stay open; so do T20C-F10, the sign-in lock-out (its repair is chain F's, from `autobuild/archive/T20C/next-signin-lockout.md`), and F11, for the keeper. Main was merged again on 25 December at 3ba862cac, fccd63fb6 and later, each time with conflicts in documents and `autobuild/kpi.json` only. In one code file both sides changed different parts (`packages/server/src/limits/quota.ts`, main 3709b473e). On the merge of 9d38f8b31 (d08fa217b) the tests of `packages/config`, `api-contract`, `server`, `tools/kpi`, `tools/accept` and `tools/autobuild` passed (24,343) and `pnpm kpi:k1 --gate` found 0 leaks in 3,959 cases; what came after it is documents and `packages/ads-text`. The full `pnpm verify` and the browser suite on the merged code are GitHub's. T20C-F13 is open (low). Report: `autobuild/archive/T20C/reports/T20C-merge-main.md`.
+
+## Final build, track TS9C
+
+Track TS9C lets report pages and report exports use the stored totals of TS9B and the reporting copy
+of TS9A (`docs/ARCHITECTURE.md`, "Report pages and exports on stored totals (track TS9C)"). It adds the
+shapes of four report blocks, two group keys (`thenBy`) from stored totals, the lines "Figures as of"
+and "Data as of" in report files, and the staff procedure `reporting.status`. No migration, no feature
+key, no new variable.
+
+**What people notice.** In a workspace with `totals.rollups`, report files over large record types are
+made faster and say "Figures as of". With a reporting copy they say "Data as of". Without either,
+nothing changes. One change applies everywhere: a report export in which a list could not be read now
+fails and is tried again, instead of giving a file with an empty table. The report screens and the
+staff section come with part 59, the screens put off.
+
+Deploy: nothing (no migration, no variable a process needs, no start-up check).
+
+| Requirement | Where it is proven |
+| --- | --- |
+| Q32.50 shapes of report blocks | `report-shapes:`, `report-malformed:`, `report-computed:` in `packages/server/test/totals/shapes.test.ts`; `plan-report-page:` in `packages/server/test/background/totals-plan.test.ts` |
+| Q32.51 two group keys | `thenby-` cases of `packages/records/test/rollup` (`pnpm test:rollups`) |
+| Q32.52 "Figures as of" | `packages/print/test/report/`; `stored-export:` in `packages/server/test/reports/export-reporting.test.ts`. The note on screen is put off (part 59) |
+| Q32.53 exports read the copy, "Data as of" | `copy-` cases of `export-reporting.test.ts`; `replica-export:`, `replica-rights:` in `export.replica.test.ts` (`pnpm test:replica`) |
+| Q32.54 staff see the copy | `status-` cases of `packages/server-admin/test/reporting-status.test.ts`. The section on the screen is put off (part 59) |
+| Q32.55 isolation and permissions | `packages/server/test/isolation/reports-copy.test.ts` and `part-32-reports.test.ts` (K1); `packages/permissions/test/matrix/part-32-reports.test.ts`, 160 cases (K2) |
+| Q32.56 measured and seen | `two-keys-shape:`, `two-keys-live:` in `tools/kpi/test`; `pnpm kpi:totals` (TS9B-KT1); `stored-export:`. The browser test is put off (part 59) |
+| Q32.57 written down | the added sections of `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` and this one (TS9CS12) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| TS9B-KT1 answer time at 2,000,000 records | p95 at most 150 ms for each of 4 questions | worst p95 38.91 ms (count by month 15.91, sum by status 9.09, own records by month 38.91, sum by two keys 21.14) (TS9CS08) | met |
+| TS9B-KT2 exactness | 0 differences in at least 5,000 comparisons | 0 differences in 5,129 comparisons (TS9CS10) | met |
+| K1 isolation | 0 leaks | 0 leaks in 3,972 cases (TS9CS11) | met |
+| K2 permission matrix | 100 % | 24,026 of 24,026 (TS9CS11) | met |
+| K3 list and grouped total | at most 300 ms and 1,000 ms | list p95 34.6 ms, grouped total 676.3 ms; not worse than at the start of the track, 3 rounds each (663.4 against 658.2 ms) | met |
+| K4 upgrade rehearsal | 0 failed, no job lost or run twice | 0 failed of 5,107 requests, 1,532 job events, 0 lost, 0 run twice | met |
+| K5 signup and provisioning | at most 60 s and 5 s | 8.08 s and 1.23 s | met; signup read higher than on main (7.27 s, another machine), cause not looked for |
+| K6 navigation and shell | at most 150 ms and 350 kB | 92.9 ms, 323.38 kB | met |
+| K7 fixtures | 100 % | 70 of 70 | met |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TS9CS11) | exit 0 in 3,390 s: 2,626 test files passed and 34 skipped, 114,402 tests passed and 63 skipped, 0 failed. Over the 1,000 s of the `verify` suite, so not run as that suite |
+| `pnpm test:e2e` | pass, 2,231.9 s of 2,400 s, 212 passed (the track added no browser test) |
+| `pnpm test:rollups`, `pnpm test:replica` | pass, 109.1 s and 40.8 s |
+| `pnpm kpi:k1` | **over its limit** of 240 s; run to its end 250 s, exit 0 (TS9C-11-1) |
+| `pnpm test:legacy` | **over its limit** of 225 s; run to its end 501 s, exit 0 (TS9C-11-2) |
+
+**Reviews.** The whole track was reviewed by an agent that did not see the work (TS9CS09). It found two
+faults of weight high in the export and repaired both.
+
+**Known limits.** The findings are in `autobuild/FINDINGS.md`: TS9C-R1 for printed documents and
+e-mails, TS9C-R2 to R9, TS9C-11-1 and 11-2. The review left two low points open (`docs/DECISIONS.md`):
+an export that the tenant's cap refuses in every run is tried again until the daily cleanup fails it,
+and a list or total over the query time limit on a slow copy leaves an empty block with its notice.
+
+Licences: no new dependency and no copied file.
+
+Not verified:
+
+- Nothing ran on a hosted database or a hosted replica.
+- A reporting copy behind an address that spreads over several servers (TS9C-R3), and a difference
+  between the clocks of app and database.
+- The export job run to its end with a really too large report: the tests call `exportReport`.
+- `test:a11y`: the track adds no screen.
+- TS9B-KT3 and KT4 keep their earlier readings.
