@@ -6059,3 +6059,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADPS08a: once a rule has `maxPerDay` pauses, its other holding findings get no row, not even `last_ad`; they are decided again on a later day (case DW-21).
 - TADPS08a: an object with an open change counts as what is there, as the spec and case DW-14 ask; so TADPS07c hands an object whose pause is in flight as not active, or a second pause could take the last ad.
 - TADPS08a: a pause after which the campaign can show nothing is `last_ad` also when the campaign could show nothing before it, as Q41.1317 asks what it has after the pause.
+- TADPS11a: a condition of a tenant only narrows the word rule: a word is blocked only when the signal says wasteful, no row has a lead and the condition holds (Q41.1318).
+- TADPS11a: white space is one space for adding rows up; a word with a control character, a line or paragraph separator or a lone surrogate in any of its rows is never blocked. A brand is found word by word, where anything but letters and digits parts words.
+- TADPS11a: a word that would be the 201st gives `full` for its campaign also when the day's `maxPerDay` is used up, and takes no place. `bad_input` has the word's `termId` as subject.
+- TADPS11a: as the other waste rules, `planTerms` answers one `results_not_measured` row for the account when a campaign with words could not be judged by leads; `wastefulTerms` names only words of campaigns that may be judged.
