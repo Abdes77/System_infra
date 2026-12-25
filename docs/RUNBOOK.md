@@ -3293,3 +3293,90 @@ Migrations `1500`, `1501` and `1502` add the three tax tables. They run with the
 **`VIES_SOURCE`** is `vies`, `fixture` or `off`. Unset, a hosted environment asks VIES. `off` asks nobody; stored answers still serve. A wrong value fails the VAT check call, never the start of a server.
 
 **`too_many`.** The workspace has used the day's `finance.vatChecksPerDay` calls (default 200). `finance.vat.check` needs no grant, so any member can use them up; each call names the member in the audit log. Stored answers still serve. The count starts again at midnight UTC. Staff can raise `finance.vatChecksPerDay` for a tenant or a plan.
+
+## Review an offered profile (track TIMPL1)
+
+A workspace can offer how the columns of a known system's file map to fields. Staff decide whether that
+becomes a profile every workspace may read (`docs/ARCHITECTURE.md`, "The shelf of learned import profiles
+(track TIMPL1)"). There is no screen yet: these are procedures of the staff API, and they need the staff
+permission `intake.profiles`, which only the role `owner` has. Until track TIMPL is built no workspace can
+make an offer, so the list is empty.
+
+The name of a profile is the name of the system, for example `Known CRM contacts export`, and
+**never a customer**, a person or a workspace: every workspace that uses the profile reads it, and the
+staff audit keeps the name as you typed it.
+
+**Find the offers.** `staff.intakeProfiles.offers {}` lists the open ones, oldest first, 50 a page
+(`nextCursor` goes into `cursor` for the next page). `state` can be `offered`, `published`, `rejected` or
+`withdrawn`. No answer says which workspace an offer came from: judge the columns, not the customer.
+
+**Read one.** `staff.intakeProfiles.offer { offerId }` gives:
+
+- `body`: the tables, each header with the field it goes to. `readable: false` on an open offer means that
+  its text does not fit the format; it cannot be published, so reject it.
+- `unfamiliar`: the headers that are in no dictionary and are no word of the template.
+- `hidden`: how many entries of the offer's own list look like data or are not written as a header is
+  stored. They are not shown. Above 0 the offer cannot be published: reject it with `looks_like_data`.
+- `profiles`: the published profiles that share a table with this offer.
+
+**What `confirmHeaders` means.** With it you say, for each word in `unfamiliar`, "this is the name of a
+column in that system". It must be exactly that list, no word missing and none added. Do **not** confirm a word
+that is the name of a person, a customer, a company, a product or a place, a street, a number in words, or a word
+you cannot explain. This is the only thing that stops such a word: the format refuses e-mail addresses, web addresses,
+phone numbers, dates and long numbers, but not a name. If one word is wrong, reject the whole offer; a
+single header cannot be taken out.
+
+**Publish.** `staff.intakeProfiles.publish { offerId, name, confirmHeaders }` makes a new profile and answers
+with its `profileId` and `version` 1.
+
+**Join a profile that is there.** When `profiles` shows the same system, add `profileId`:
+
+- without `replace` the profile keeps its text and its name; the offer only stands behind it. `name` may be
+  empty. Do this when both texts are the same: the profile then stays when one of the two workspaces withdraws. With
+  a different text the offer does not keep it.
+- with `replace: true` the offer's text, signatures and `name` take the place of the old ones, and `version` goes up by
+  one. The offers that stood behind it before keep the state `published`.
+
+**When `publish` refuses.** `VALIDATION` lists where and a code:
+
+| Code | Meaning |
+| --- | --- |
+| `header_not_confirmed`, `header_not_in_offer` | `confirmHeaders` is not exactly the list: read the offer again |
+| `unknown_template`, `unknown_type`, `unknown_field` | there is no published template of that key, or its newest published version has no such type or field |
+| `signatures_differ`, or any other code at a path that starts with `unfamiliar` or `body` | the offer itself is wrong: reject it |
+| `required`, `too_long`, `invalid_character`, `email`, `url`, `phone` at `name` | choose another name (at most 80 characters; `monday.com` is written `monday`) |
+| `profile_required`, `no_shared_signature` | `replace` without `profileId`; the profile and the offer share no table |
+
+`CONFLICT` with `offer_not_open` means somebody else decided it or the workspace withdrew it, and
+`profile_not_published` that the profile is retired or withdrawn.
+
+**Reject.** `staff.intakeProfiles.reject { offerId, reason }` deletes the offer's text; the workspace can read the
+reason. It cannot be undone. The four reasons:
+
+- `not_a_known_system`: the table is a company's own list, not the export of a system others use;
+- `looks_like_data`: a header is or may be somebody's data;
+- `duplicate`: a published profile says the same already, and you do not let the offer join it;
+- `wrong_mapping`: columns go to the wrong fields.
+
+**Rename.** `staff.intakeProfiles.rename { profileId, name }` works in every state, also for a withdrawn
+profile, because a workspace still sees the name beside its own offer.
+
+**Retire.** `staff.intakeProfiles.retire { profileId }` takes a published profile off the shelf: no workspace gets
+it any more. There is no way back for that profile, and its text stays in the table until its offer is withdrawn or the workspace that made it is deleted. Find
+profiles with `staff.intakeProfiles.list { state }` and read one with `staff.intakeProfiles.get { profileId }`.
+
+**When a workspace withdraws.** Its offer's text is gone at once, and staff have nothing to do. If the offer was
+published, the profile is withdrawn too and its text deleted, unless a published offer of another workspace has the same
+text. The other offers behind a withdrawn profile come back to the open list: judge and publish them again. Deleting
+a workspace does the same for each offer it had published, and then removes all its offers. A restore of a workspace does not
+bring an offer or a withdrawn text back, also not when a deleted workspace is put back from a backup.
+
+**When the deletion of a workspace says `SHELF_BUSY`.** Another change of the shelf held its lock. While the
+operation is `running` (`lifecycle.operations { tenantId }`, `errorCode` `SHELF_BUSY`, `progress.phase` `platform`) there is nothing to do: the
+tick tries again after a minute, five times in all. When it is `failed` with `SHELF_BUSY` (also the alert `lifecycle_failed`), the subscriptions are cancelled and the
+workspace's files and records are gone, and only its platform and sign-in rows are left, so it still stands in the list as closed. Do not
+leave it at that: send `tenants.delete { tenantId, confirmSubdomain }` again. That makes a new operation, which finishes what is left. Its certificate counts only the rows
+and files that the new operation removed; the counts of the first one are in its `progress`. See "Delete a tenant".
+
+Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
+confirmed headers.
