@@ -52,6 +52,12 @@ export const MARKED = randomBytes(6).toString('hex');
 export const mark = (kind: string): string =>
   `${kind}-${MARKED}${randomBytes(9).toString('hex')}+/=~&"é`;
 
+/** What a `basic` header of a token request holds of our app (RFC 6749 2.3.1). */
+export const basicOf = (app: { clientId: string; appSecret: string }): string => {
+  const form = (text: string) => new URLSearchParams([['', text]]).toString().slice(1);
+  return Buffer.from(`${form(app.clientId)}:${form(app.appSecret)}`).toString('base64');
+};
+
 export const reply = (status: number, body: unknown = {}, headers = {}): TestReply => ({
   status,
   headers: { 'content-type': 'application/json', ...headers },

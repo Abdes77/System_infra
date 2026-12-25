@@ -4,8 +4,13 @@
 // endpoint's role, so it holds what that role may see now and nothing else. It is never stored,
 // logged or put into an event or an audit row.
 import { type Json, outboxRow, type TenantDb } from '@erp/db';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { publishedConfig, type RunPrincipal } from '../workflows/principal.ts';
 import { webhookEvent } from './events.ts';
+import { webhooksReact } from './reaction.ts';
+
+// It reads the record of a `record.*` event again for the call that is made of it.
+registerRecordReaction('webhooks', webhooksReact);
 
 /** What of a delivery's row makes its payload. */
 export interface DeliverySubject {

@@ -38,6 +38,7 @@ import {
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
+import { clientSecretValues } from './oauth/flow.ts';
 import { refreshConnection, refreshSettled } from './oauth/refresh.ts';
 import { readOAuthStatus } from './oauth/store.ts';
 import {
@@ -123,6 +124,8 @@ export type ConnectorCallResult =
       transient: boolean;
       /** An answer of status 400 or more whose operation has `readError`: its small detail. */
       detail?: JsonObject;
+      /** The `Retry-After` of a 429 or 5xx answer in whole seconds, at most a day; not there when none. */
+      retryAfterSeconds?: number;
     };
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -137,6 +140,28 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
+
+const MAX_RETRY_AFTER_SECONDS = 86_400;
+
+/** The three forms of an HTTP date (RFC 9110 5.6.7); the last one names no zone and is UTC too. */
+const HTTP_DATES = [
+  /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
+  /^[A-Z][a-z]{2,5}day, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT$/,
+  /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/,
+];
+
+/**
+ * The seconds a `Retry-After` header asks to wait, a number or an HTTP date; undefined when it is
+ * neither, or when none are left.
+ */
+function retryAfterOf(value: string | undefined): number | undefined {
+  const text = value?.trim() ?? '';
+  let seconds = 0;
+  if (/^\d{1,12}(\.\d{1,9})?$/.test(text)) seconds = Number(text);
+  else if (HTTP_DATES.some((form) => form.test(text)))
+    seconds = (Date.parse(text.endsWith('GMT') ? text : `${text} GMT`) - Date.now()) / 1000;
+  return seconds > 0 ? Math.min(Math.ceil(seconds), MAX_RETRY_AFTER_SECONDS) : undefined;
+}
 
 /** The most characters of a detail as JSON; a larger one is left out. */
 const MAX_DETAIL_CHARS = 2048;
@@ -459,7 +484,7 @@ interface Opened {
   clean: Clean;
   /** `clean` that also cleans the `more` values. */
   cleanWith: (more: readonly string[]) => Clean;
-  /** The platform's OAuth values the gate is not handed: only to be cleaned. */
+  /** The platform's OAuth values the gate is not handed (our client's secret too): only cleaned. */
   kept: readonly string[];
 }
 
@@ -491,10 +516,11 @@ function secretsOf(
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
-  // The platform's OAuth values other than the access token (the refresh token) stay here: they
-  // are never handed to the gate or to the connector's code, only cleaned from what comes back.
+  // The platform's OAuth values other than the access token (the refresh token, and the secret of
+  // our client, which is in no box) stay here: they are never handed to the gate or to the
+  // connector's code, only cleaned from what comes back.
   const own: Record<string, string> = {};
-  const kept: string[] = [];
+  const kept: string[] = clientSecretValues(def);
   for (const [name, value] of Object.entries(values)) {
     if (OAUTH_KEPT_NAMES.includes(name)) kept.push(value);
     else own[name] = value;
@@ -700,13 +726,16 @@ export async function callConnector(
   });
   if (code !== null) {
     const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
+    const transient = isTransientStatus(res.status);
+    const retryAfterSeconds = transient ? retryAfterOf(res.headers['retry-after']) : undefined;
     return {
       ok: false,
       code,
       status: res.status,
       ms: res.ms,
-      transient: isTransientStatus(res.status),
+      transient,
       ...(detail === undefined ? {} : { detail }),
+      ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
     };
   }
   let answer: Record<string, Json>;

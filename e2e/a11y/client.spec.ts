@@ -44,6 +44,7 @@ test('signup, both steps', async ({ page }) => {
   const email = `${unique('a11y')}@signup.test`;
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByLabel('Code')).toBeVisible();
   await scanBoth(page, 'signup, code step');
   await page.getByLabel('Code').fill(await emailedCode(email, 0));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -198,21 +199,23 @@ test('panels of modules on a record page', async ({ page }) => {
   await scanBoth(page, 'panels of modules on a record page');
 
   await page.setViewportSize({ width: 360, height: 800 });
+  // The phone's header is drawn after the size changed, and the page is not too wide before it stands.
+  const header = page.locator('header').filter({ has: page.locator('[data-slot="user-menu"]') });
+  await expect(header.locator('[data-slot="top-brand"]')).toBeVisible();
+  await expect(header.locator('[data-slot="ask-button"]')).toBeVisible();
   await expect(panel).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const { scrollWidth, clientWidth } = document.documentElement;
-        return scrollWidth - clientWidth;
-      }),
-    )
-    .toBe(0);
+  const wider = await page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    return scrollWidth - clientWidth;
+  });
+  expect(wider).toBe(0);
 });
 
 test('billing and members', async ({ page }) => {
   await signIn(page, 'admin@acme.test', ACME);
   await page.goto(`http://${ACME}/billing`);
   await expect(page.getByRole('main').last()).toBeVisible();
+  await expect(page.locator('[data-slot="billing-state"]')).toBeVisible();
   await expect(page.getByText('Loading')).toHaveCount(0);
   await scanBoth(page, 'billing');
 
@@ -224,6 +227,9 @@ test('billing and members', async ({ page }) => {
   await page.getByRole('link', { name: 'See when support signed in to this workspace' }).click();
   await expect(page).toHaveURL(`http://${ACME}/settings/staff-access`);
   await expect(page.getByRole('heading', { name: 'Staff sign-ins', level: 1 })).toBeVisible();
+  await expect(
+    page.locator('[data-staff-access], [data-slot="staff-access-empty"]').first(),
+  ).toBeVisible();
   await expect(page.getByText('Loading')).toHaveCount(0);
   await scanBoth(page, 'staff access');
   await page.goBack();
@@ -248,7 +254,7 @@ test("the builder's page editor, roles editor and version history", async ({ pag
   await scanBoth(page, 'page editor');
 
   await sections.getByRole('button', { name: 'Roles', exact: true }).click();
-  await expect(page.locator('[data-slot="role-list"]')).toBeVisible();
+  await expect(page.locator('[data-slot="role-list"]').getByRole('button').first()).toBeVisible();
   await scanBoth(page, 'roles editor');
   await page.locator('[data-slot="role-list"]').getByRole('button').first().click();
   await expect(page.locator('[data-slot="role-work"]')).toBeVisible();

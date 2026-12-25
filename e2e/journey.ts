@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type Browser, expect, type Page } from '@playwright/test';
-import { findings } from './a11y/scan';
+import { scan } from './a11y/scan';
 import { call, signIn, tenantHost } from './helpers';
 
 const GALLERY = tenantHost('gallery');
@@ -38,22 +38,11 @@ export async function goTo(page: Page, path: string): Promise<void> {
 }
 
 /**
- * Scans the page as it is, once its animations are over (one that repeats for ever, as a waiting
- * sign does, has no end and is not waited for). A finding fails the test at its end, as `scan` of
- * `e2e/a11y/scan.ts` does.
+ * Scans the state a journey passes: `scan` of `e2e/a11y/scan.ts` without its least time. So it only
+ * follows an `expect` of the content it scans, never an action.
  */
-export async function scanState(page: Page, label: string): Promise<void> {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity,
-      ),
-  );
-  const found = await findings(page);
-  expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
-}
+export const scanState = (page: Page, label: string): Promise<void> =>
+  scan(page, label, { leastMs: 0 });
 
 export interface Company {
   id: string;

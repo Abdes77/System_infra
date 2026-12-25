@@ -333,8 +333,9 @@ export async function openTenantPool(databaseId: string, role: DbRole, env?: Env
  * credential and answers the pool of the credential read once more; else undefined. A pool a
  * concurrent caller already dropped (or one evicted meanwhile) is not dropped twice: this caller
  * gets the pool of the credential as it is now, itself read once more on another 28P01.
+ * Internal to this package (purge.ts, for a transaction of its own).
  */
-async function poolAfterAuthFailure(
+export async function poolAfterAuthFailure(
   sql: Sql,
   failure: unknown,
   databaseId: string,

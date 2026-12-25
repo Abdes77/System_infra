@@ -76,6 +76,20 @@ function withGenerated(row: JsonObject, generated: JsonObject): JsonObject {
 const TOTALS_KEYS: JsonObject = { k1: 'open', k2: 1, k3: true, k4: 'a' };
 const TOTALS_KH = `\\x${createHash('sha256').update('["open", 1, true, "a"]').digest('hex')}`;
 
+/** A draft invoice of `tenantId`; its legal entity is an id, checked only when it is posted. */
+function draftInvoiceRow(tenantId: string): JsonObject & { id: string } {
+  return { tenant_id: tenantId, id: newId(), type_id: newId(), legal_entity_id: newId() };
+}
+
+/** A row of a table whose rows belong to an invoice, with its draft invoice as the parent. */
+function ofDraftInvoice(tenantId: string): TenantRows {
+  const invoice = draftInvoiceRow(tenantId);
+  return {
+    row: { tenant_id: tenantId, id: newId(), type_id: newId(), invoice_id: invoice.id },
+    parents: [{ table: 'rt_invoice', row: invoice }],
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -440,6 +454,31 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       status: 'valid',
       source: 'fixture',
       checked_at: '2026-12-22T10:00:00.000Z',
+    },
+  }),
+  period_locks: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      area: 'sales',
+      locked_through: '2026-01-31',
+    },
+  }),
+  rt_invoice: (tenantId) => ({ row: draftInvoiceRow(tenantId) }),
+  rt_invoice_line: ofDraftInvoice,
+  // Its `invoice_id` is a system column: an app role needs the setting of 1510 to insert the row.
+  rt_invoice_tax: ofDraftInvoice,
+  document_renders: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      document_id: newId(),
+      kind: 'pdf',
+      file_id: newId(),
+      content_type: 'application/pdf',
+      bytes: 3,
+      sha256: createHash('sha256').update(newId()).digest('hex'),
     },
   }),
   jobs_done: (tenantId) => ({
@@ -1112,6 +1151,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       language: 'en',
     },
   }),
+  // A user's assistant settings (TAS8, migration 4600): the key alone, every other column has a
+  // default.
+  assistant_settings: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

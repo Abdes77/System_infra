@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 61 findings, 51 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 118 findings, 108 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -427,6 +427,63 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-4541 | medium | TWS5: removing the website and adding it again brought the quote of a website fact marked internal back as a public fact | closed by TWS5S14 (`packages/server/test/isolation/knowledge-readers.test.ts`) |
 | F-4542 | low | TWS5: the check knowledge-door did not see an import of the knowledge folder through a name of package.json | closed by TWS5S14 (`tools/checks/test/knowledge-door.test.ts`) |
 | F-4543 | low | TWS5: a tenant restore to a point between the start and the commit of the write that marked a fact internal made the fact public again | closed by TWS5S14 (`packages/server/test/isolation/knowledge-readers.test.ts`) |
+| F-39 | medium | An unasked save could decide what a workflow run that was already waiting does next | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-40 | medium | An unasked update could change who may read or change a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-41 | medium | A permit took a part of a longer name for the name the user typed | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-42 | medium | A permit could name the open record though the message named none | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-43 | medium | Pasted text beside typed text was not seen, so half a number or name could be saved | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-44 | low | Which field a value goes to, and whether a record is new, was the word of the model alone | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-45 | low | runAction ran a save on a permit that no permit can cover | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-46 | medium | Reads of the assistant's stop that hang could hold every connection of the platform pool | closed by TAS8S11r (`packages/db/test/ping.test.ts`) |
+| F-47 | medium | Pasted words inside a sentence did not count against it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-48 | medium | A permit gave a value to another record or field than the message did | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-49 | low | Words behind an amount that change it were not seen | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-50 | low | A process that loaded some of the reactions counted as one where nothing reacts | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-51 | low | A new record could change who may read another without a question | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-52 | medium | A refused save handed the stored record on without saying whose it is | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-53 | medium | A name that only looks the same was taken for the record | closed by TAS8S11r (`packages/server/test/assistant/resolve.test.ts`) |
+| F-54 | medium | Listing the domains asked the hosting to verify them, without a question | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-55 | low | me.get was offered as a read and records the first opening of a workspace | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-56 | medium | An unasked update could leave the workspace through a webhook call that waits | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-57 | medium | The audit log showed the assistant what the rows of keys and sign-in keep back | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-58 | medium | An unasked save could be read from outside with an API key | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-59 | low | A card failed instead of hiding for a delivery id that is no id | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-60 | low | The assistant relied on another file to keep API keys out | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-61 | medium | A permit ignored the words it did not know | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-62 | low | The card of a deletion did not say what goes with it | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-63 | low | A number the store gives itself stood on the card as saved | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-64 | medium | Words of the model could stand on the card as a member the action never gets | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-65 | low | The card of a reply did not say where it goes | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-66 | low | A name could close the quotation marks of the sentence | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-67 | low | An answer from behind a grant could be shown again after the grant was gone | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-68 | low | A model was given text no person sees | closed by TAS8S11r (`packages/server/test/assistant/for-model.test.ts`) |
+| F-69 | low | A cut input schema did not say that it was cut | closed by TAS8S11r (`packages/server/test/assistant/find.test.ts`) |
+| F-70 | low | Nobody was told that the assistant's mode could not be read | closed by TAS8S11r (`packages/server/test/assistant/mode.test.ts`) |
+| F-71 | low | A late change could lift a stop another staff member had just set | closed by TAS8S11r (`packages/server-admin/test/assistant-switch.test.ts`) |
+| F-72 | low | "Do not ask" could be stored before it counted | closed by TAS8S11r (`packages/server/test/procedures/assistant.test.ts`) |
+| F-73 | high | A text value hid the words that turn the order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-74 | medium | A link could be saved the wrong way round | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-75 | medium | A change by an amount was saved as a change to it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-76 | medium | A time or a condition became part of a name or a text | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-77 | low | A value went to another field when the one meant was not writable | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-78 | low | A report counted as an order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-79 | low | What a value was counted as what it is to be | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-80 | low | Pasted text on a line or in a sentence of its own was not looked at | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-81 | low | Which of two names was meant was the word of the model | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-82 | medium | The mark that ends a sentence was cut from a name without a second look | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-83 | medium | An article or a common word was taken for a word of the sentence only | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-84 | medium | A German plural was read as the one open record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-85 | low | "Add a note" could make a record where a field was meant | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-86 | low | Names that differ in what nobody sees were not found as twins | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-87 | low | Two options that look the same were not two | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-88 | low | A number with a doubtful sign and an address were read as something else | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-89 | low | An option was not compared with units and companies of the workspace | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-90 | high | A word of the sentence was taken into the name of a record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-91 | medium | One short message could hold the server for more than a minute | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-92 | low | A text field was set to its own name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-93 | low | A record whose name holds the field took the change of one that was not found | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-94 | low | A loose word with a capital beside a name was taken into the name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-95 | low | An unasked update could change who may export a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
 
 ## Skipped live checks
 
@@ -7939,6 +7996,69 @@ What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repai
 
 Deploy: no migration, no variable, no start-up check, no online step.
 
+## Final build, track T15D
+
+Track T15D added the foundations of posted documents: database guards, the registry of typed tables, three invoice tables, the system writes, numbers taken at posting, period locks and stored document files. Nothing changes for people using the app until a configuration uses it: the tables are empty, no template has a type on them, no procedure posts a document, `finance.periods` is off and in no plan, and there is no screen.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15DS01 | Database guards for posted documents and the period-lock table | done |
+| T15DS02 | The three invoice tables and document_renders, guarded; attacks as the client role (KD1) | done |
+| T15DS03 | Period locks: finance/periods.ts and the procedures finance.periods.* | done |
+| T15DS04 | Registry of typed tables, the schema rule, and the check of existing configuration | done |
+| T15DS05 | Stored files of posted documents: finance/renders.ts | done |
+| T15DS06 | Store writes on typed document tables | done |
+| T15DS07 | Background writes on documents: delete rules and stored formulas | done |
+| T15DS08 | System writes: store/documents.ts | done |
+| T15DS08b | System writes of many rows: writeSystemRows | done |
+| T15DS09 | Numbers taken at posting (KD2) | done |
+| T15DS10 | Isolation cases (K1, part 15 cases 4 to 7) and permission cases (K2, part 15 cases 1 to 3) | done |
+| T15DS11 | The whole flow, repairs and the threat model | done |
+| T15DS12 | The gap_free rule: a series that has started cannot be raised | done |
+| T15DS13 | Acceptance run of track T15D (KD1, KD2, K1 to K7, KA; full verify by the builder) | done |
+| T15DS14 | Documents: architecture, how-to, runbook, owner list, build report, decisions | done |
+
+Main was merged during the track; the fourth merge, of `main` 2e056ed73, has its own review (`autobuild/archive/T15D/reports/T15Dmerge4.review.md`).
+
+Readings at the start are of 73dab2b50 (`T15D-start` rows of `docs/KPI_LOG.md`); at the end, the last rows of T15DS13, `autobuild/kpi.json` and `docs/acceptance/suites.json`. These are later runs than some figures quoted in the T15DS13 report (for example K4 5118 requests there).
+
+| Measure | At the start | At the end | Verdict |
+| --- | --- | --- | --- |
+| KD1 attack statements refused | none (new) | 1318 of 1318 | target met |
+| KD2 gap-free numbers | none (new) | one company: 180 posted, 20 failed; two companies: 360 posted, 40 failed; 0 gaps, 0 duplicates | target met |
+| K1 isolation leaks | 0 (2510 cases) | 0 (3877 cases; tables 135 of 135, procedures 309 of 309, jobs 69 of 69) | NOT MET ON TIME: the complete run passed with no leak in 372 s of 240 s; no limit was raised, nothing was skipped |
+| K2 permission matrix | 100 % (13003 of 13003) | 100 % (23857 of 23857) | NOT MET ON TIME: the complete run passed in 126 s of 100 s; no limit was raised, nothing was skipped |
+| K3 list p95; grouped total | 34.7 ms; 502 ms | 59.1 ms; 656.8 ms | over the start by more than the room, within target; not worse in the runs of the same day (below) |
+| K4 failed requests | 0 of 5111 | 0 of 5114; 0 jobs lost or run twice | not worse |
+| K5 signup; provisioning | 6.11 s; 1.3 s | 7.02 s; 1.37 s | within target; signup 0.91 s above the start, cause not looked for |
+| K6 navigation p95; shell | 53.7 ms; 319.7 kB | 81.1 ms; 320.85 kB | shell over the start by more than the room, within target (below) |
+| K7 fixtures that open | 100 % (69 of 69) | 100 % (70 of 70) | not worse |
+| KA browser suites | e2e 190 passed, a11y 29 passed | e2e 209 passed, a11y 29 passed, none failed | not worse |
+
+K1 over its cap: 372 s of 240 s, 0 failed
+
+K2 over its cap: 126 s of 100 s, 0 failed
+
+K3 over the start: list p95 57 ms and grouped total 653 ms, then 59.1 ms and 656.8 ms (start 34.7 ms, 502 ms; room 20 ms, 100 ms; target of 300 ms and 1,000 ms met). Not this track's code: the start commit's own code, timed today in turn with this tree on the same database, is just as slow (list p95 median 51.9 ms against 50.3 ms, total 584.9 ms against 600.5 ms), and main 2e056ed73 is level with this tree within the spread of the rounds. The likely cause is the machine (up since 24 December 11:07 UTC, the start reading is of 23 December); that part is inferred, not measured.
+
+K6 over the start: shell 320.85 kB, then 320.86 kB (start 319.7 kB, room 1 kB; target of 350 kB met). `pnpm bundle:report` in the three trees gives 319.71 kB (start 73dab2b50), 320.81 kB (main 2e056ed73) and 320.85 kB (this track): 1.10 kB came with main and 0.04 kB is this track's, in the shared chunk `src-*.js` with the feature key `finance.periods` and its description. Navigation p95 83.7 ms and 77.5 ms is within the 40 ms room of the start's 53.7 ms.
+
+Frozen contracts changed, each with its record line in `docs/DECISIONS.md`:
+
+| File | Clause | Reviews |
+| --- | --- | --- |
+| `docs/contracts/records.md` | §1.2, §1.5, §3.1, §3.2, §6.8 to §6.10, §6.15, §6.17 | T15DS04, T15DS06, T15DS07, T15DS09, T15Dmerge3, T15Dmerge4 |
+| `docs/contracts/tenancy.md` | §1.4 | T15DS01, T15DS02, T15Dmerge3, T15Dmerge4 |
+| `docs/contracts/configuration.md` | §2.3, §4.2 | T15DS04, T15DS09, T15Dmerge4 |
+| `packages/config/test/contract/format.test.ts` | the table name of one `storage_changed` case | T15DS04 |
+| `packages/server-admin/test/contract/templates.test.ts` | the table name of one `storage_changed` case | T15DS04 |
+
+A Fable second look is owed for the track: its row in `autobuild/FABLE_OWED.md`. Deferred page: `/settings/periods` (`autobuild/UI_DEFERRED.md`).
+
+Deploy: seven tenant migrations (1510 to 1516: new functions, empty tables and two columns of an empty table), no variable, no online step, no start-up check
+
+Not verified: `signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts` were not run by this track (`docs/acceptance/suites.json` holds a passing entry of 23 December for each, as `main` does). The 17 suites that `accept --check` names without an entry were not run either; the track added none of them. No hosted database was used.
+
 ## Final build, track TS10S
 
 Track TS10S (part 33, the staff side of moving very large record types) lets staff see the moves,
@@ -8502,3 +8622,31 @@ Open:
   (`docs/HUMAN_TODO.md`, 12.TPO-5 and 12.TPO-8).
 - **The wire is not entered in `posts/wires.ts`** (track TPO1 had not made it): TPO1 enters `google`, and builds the
   sign-in `google_business` and the gate that sends.
+
+## Final build, track TAS8
+
+The assistant may act only through one gate and one set of rules; no model is called yet and nothing
+in the product calls `runAction` before TAS1. Tenant migration `4600`, platform migration `4601`,
+feature keys `assistant.core` and `assistant.autosave` (off, in no plan). Described in
+`docs/ARCHITECTURE.md`, "The assistant: what it may do (track TAS8)"; the stop for all in
+`docs/RUNBOOK.md`. There is no staff page for `assistantSwitch.get` and `.set` yet.
+
+Readings of TAS8S12r (25 December 2026, `main` at 6dac108cf merged in):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAS1 same answer through both doors | 100 % | 8752 of 8752 (305 procedures, 16 cells) | met |
+| KAS2 generated decisions that differ | 0 | 0 of 12000 | met |
+| `findActions` at p95 (KTAS8F) | 5 ms | 1.321 ms | met |
+| K1 tenant leaks | 0 | 0 of 4000 cases | missed on time, complete run passed (stopped at 240 s; direct 287 s) |
+| K1 self-test | red for every fault | green without a fault, red for each | missed on time, complete run passed (stopped at 300 s; direct 1304 s) |
+| K2 permission cases | 100 % | 23864 of 23864 | missed on time, complete run passed (stopped at 100 s; direct 108 s) |
+| K4 failed requests, jobs lost or twice | 0 | 0 of 6489, 0 lost, 0 twice | met |
+| K6 navigation p95 / shell | not slower than the start (80.3 ms / 319.71 kB) | 89.3 ms / 323.47 kB; `main` alone builds 323.38 kB | p95 within noise; shell above the start, not worse than `main` |
+
+K3, K5 and K7 were not measured by this track. `pnpm verify` exit 0 in 4229 s; `pnpm test:e2e`
+passed 212 tests in 2354 s (limit 2400 s). The suites `kpi:k1`, `kpi:k2` and `kpi:k1:selftest` stay
+recorded as failed over their time limits in `docs/acceptance/suites.json`. K4 has no target for
+speed; its latency was p50 21.6 s and p95 23.9 s, the highest of `docs/KPI_LOG.md`, close to a reading
+of `main` on 22 December (21.5 s and 22.7 s). The readings vary from under 0.1 s to this; the cause was
+not looked for in this step.
