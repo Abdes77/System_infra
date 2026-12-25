@@ -589,15 +589,30 @@ describe('an answer that wants something', () => {
     expect(count).toBeGreaterThan(READERS.length);
   });
 
-  it('a list with one entry of 100,000 members, and one of 50,000 entries, take no time', () => {
-    const wide = Object.fromEntries(Array.from({ length: 100_000 }, (_, i) => [`m${i}`, i]));
-    const many = Array.from({ length: 50_000 }, (_, i) => ({ id: `9001_${i + 1}` }));
-    const from = performance.now();
-    for (const data of [[wide], many]) {
-      const r = json(200, { data, id: '3001_9001' });
-      for (const { read } of READERS) read(r);
+  // Each by itself: one reader whose time grows with the square of a list would hide in the sum of all, and
+  // the sum alone comes near any limit on a busy machine.
+  const wide = Object.fromEntries(Array.from({ length: 100_000 }, (_, i) => [`m${i}`, i]));
+  // Whole for every reader of a list, so that none stops at the first entry.
+  const many = Array.from({ length: 50_000 }, (_, i) => ({
+    id: String(9_000_001 + i),
+    name: 'A',
+    permission: `p${i}`,
+    status: 'granted',
+    created_time: 1_798_102_800,
+    timestamp: 1_798_102_800,
+  }));
+  const large = [[wide], many].map((data) => json(200, { data, id: '3001_9001' }));
+  const LISTS = [
+    ...['accounts', 'granted', 'fb.look.feed', 'ig.look.media'],
+    ...['fb.comments.list', 'ig.comments.list', 'ig.comments.replies'],
+  ];
+  it.each(READERS)('$name: an entry of 100,000 members and a list of 50,000 take no time', (x) => {
+    for (const r of large) {
+      const from = performance.now();
+      x.read(r);
+      expect(performance.now() - from).toBeLessThan(1_000);
     }
-    expect(performance.now() - from).toBeLessThan(4_000);
+    if (LISTS.includes(x.key)) expect(x.read(json(200, { data: many })).ok).toBe(true);
   });
 
   it('figures of another post beside ours are none of ours', () => {
