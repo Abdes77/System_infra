@@ -459,3 +459,5 @@ At 06:22 UTC: no track of chain D is claimed by another chain yet; the coordinat
 
 TUI08 at 06:30 UTC: main 3709b473e merged (1b81aec792fd8cb3fabd79349663230fdc3ba7e4; three small conflicts in the customer app); typecheck, lint, check and 8,484 tests at the seams green; the full verify of this merge runs to about 07:45 on its machine, then K1 and the pictures; still NOT READY. Its three owner questions are renamed C59P-1 (a plan that is not public), C59P-2 (a customer who owes money and buys again), C59P-3 (opening a closed workspace again), because main now has C59-1 for TUI17.
 
+TUI04 at 06:30 UTC: paused at 869f750b5, 9 of 27, nothing running. S01e (rights code) is built, its gate passed and its verify is exit 0 (110,971 passed); OWED, in this order: its independent review (not started: a review that plants faults in rights code must not be cut off half way), K1 `--gate`, the merge of main, then S05. In it: a repair by cause of `number-pattern-access.test.ts` (the test looked for "2019" in the whole answer and a random field id held it; TADB-F9, main still has that chance red); the reviewer reads that repair too.
+
