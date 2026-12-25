@@ -33,13 +33,23 @@ Not in this branch: C-3 (chain E), C-4 (the keeper).
 - L-1: the reviewer's two cases are `packages/server/test/auth/signin-code-order.test.ts`. L-2: said in the head of `typed-by.test.tsx`.
 The check `deploy-build` refused the first form of M-2: it brought the sign-in library into the portal's bundle. The client app now hands the fact in.
 
-## Hand-over, 25 December, 03:05 UTC
+## Isolation cases that met each other (board order 718)
 
-Open, in this order:
-1. The reviewer reads the additions after a9b983db8.
-2. A full verify of the last commit, here and on GitHub (#223). GitHub's run on a9b983db8: static, tests 1 and 2 passed; tests 3 red in the two cases of `deploy-mode.test.ts`, repaired since.
-3. Browser specs `support`, `device/wipe`, `signin`, `admin/tenants`.
-4. `pnpm kpi:k1 --gate`. `node tools/checks/frozen.mjs --reviewed` passes; it needs the whole history (`git fetch --unshallow origin main`).
-5. Report to chain F's chain session; no lane, no merge.
+vitest leaves a case at its time limit, but the case's code runs on. `signin: 12` had "second step required" set on tenant A when `network: 1` used A: 403. Shown on the old file with a case held for 6 s: `signin: 12`, `network: 1` and `network: 3` red; on the new file only the slow case.
+- Every case and the set-up of 11 and 12 are waited for before the next begins; 12 has a workspace of its own, `network: 1` a person of its own; 11 and 12 go over the tenant procedures in groups of 60 (about 0.2 s each, limit 5 s). No limit raised, no check dropped.
+- Faults planted in the product: a session without the second factor counts as full (6 cases red), an enrolment-only session passes the procedures (5), passes the last procedure only (1), passes the sign-in routes (1), a session without the second factor passes them (1), one tenant's network list holds for another (4).
+
+## Results, 25 December
+
+| What | On | Result |
+| --- | --- | --- |
+| Full `pnpm verify` | b449368a9 | exit 0; 110,588 tests passed, 63 skipped, 0 failed; 2,906 s on 4 CPUs |
+| `pnpm kpi:k1 --gate` | 095b524f3 | 0 leaks, 3,841 cases, 0 failed; tables 130 of 130, procedures 306 of 306, jobs 69 of 69 |
+| `cross-cutting.test.ts` | the last code commit | 39 of 39 |
+| Browser specs `support`, `signin`, `admin/signin`, `admin/tenants`, `admin/tenants-list`, `device/wipe` | the last code commit | 26 passed, 4.2 minutes |
+| `node tools/checks/frozen.mjs --reviewed` | the last commit | 54 files match |
+| Merge of main d4c2ca2bc: typecheck, lint, `pnpm check`; tests of server auth, security, health, sso, tenant-domain, network, isolation, all of server-admin and apps/admin | the merge | ok; 7,294 passed, 8 skipped, 0 failed |
+
+Between the full verify and the merge only `cross-cutting.test.ts` and documents changed. No full verify ran on the merged head: it would have ended after the account's limit. GitHub's run is still to come.
 
 Next branch, after pull request 138 is in main and on the chain session's word: C-3, J-3 and the suspicion of section 3 of review C, all three in chain F's records. Their briefs are not in this repository, because it is public; the chain session has their main points.
