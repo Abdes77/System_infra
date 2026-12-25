@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3979 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 316 of 316; tenant jobs covered 69 of 69"
+    "detail": "3982 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 317 of 317; tenant jobs covered 69 of 69"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "23830 of 23830 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15529)"
+    "detail": "23864 of 23864 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15563)"
   },
   "K3": {
     "value": 50.6,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 65.5,
-      "shellKb": 323.35
+      "navP95Ms": 88.2,
+      "shellKb": 339.76
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 65.5 ms (visited 65.5 ms over 60, hovered 46.4 ms over 20, 9 pages); shell 323.35 kB gzip (production build)"
+    "detail": "navigation p95 88.2 ms (visited 88.2 ms over 60, hovered 83.8 ms over 20, 10 pages); shell 339.76 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
