@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T15:01:35Z",
+  "runner": "01LiNewzp8RAcHGdYQYFm5qS",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T20CS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T16:26:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20CS02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T20:18:49Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20CS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:54:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20CS04": {
+      "status": "todo",
+      "attempts": 3,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20c-checks.mjs k5"
+      ],
+      "rescued": true
+    },
+    "T20CS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T01:51:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T20CS04a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T01:37:02Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T20CS01",
+    "T20CS02",
+    "T20CS03",
+    "T20CS04a",
+    "T20CS05"
+  ],
+  "watchdog": "trig_01VafxU87JYLhNwt2egffBDn",
+  "runner_started_at": "2026-12-22T15:01:38Z",
+  "last_failure": {
+    "id": "T20CS04",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20CS04.md) says:\nAttempt 3. The builder's own part (the suite, its room, the DECISIONS lines) is done and holds. The gate\ncheck `node autobuild/steps/t20c-checks.mjs k3` cannot be expected to pass on this machine, and nothing\nwithin this step's paths can change that. K3 is recorded as missed, not as met.\n\n## What blocks: the check `k3`\n\nFinding: T20C-F6: autobuild/steps/t20c-checks.mjs, function `k3`: it fails the track on the absolute 1,000 ms grouped total of `pnpm kpi:k3 --gate` before it compares with the start, although the KPI table of autobuild/SPEC.md asks K3 only \"not worse than at the start\"; on this machine the start commit itself reads over 1,000 ms.\n\nReadings (none taken by me in this attempt):\n\n| Reading | List p95 (target 300 ms) | Grouped total (target 1,000 ms) | Source |\n| --- | --- | --- | --- |\n| Gate of attempt 2, first run | 85.9 ms | 1,167.9 ms, missed | autobuild/logs/T20CS04.build.2.log |\n| Gate of attempt 2, second run | 76 ms | 1,213.7 ms, missed | same log; the reading in autobuild/kpi.json (`pass: false`) |\n| Start of the track, a33e2fd5, 3 rounds | median 86.2 ms | 1,149.1 / 1,056.7 / 1,181.1, median 1,149.1 ms | docs/acceptance/k3-vs-base.json (orchestrator's run) |\n|",
+    "log": null,
+    "at": "2026-12-23T00:28:46Z"
+  },
+  "finished_at": "2026-12-23T01:51:17Z"
+}

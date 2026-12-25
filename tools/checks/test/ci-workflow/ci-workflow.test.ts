@@ -255,6 +255,33 @@ done
 echo "::error::${what}: failed three times"
 exit 1`;
 
+/** The steps that bring Chromium to a job, the same in both jobs that run a browser. */
+const PREPARE_BROWSER: Tree[] = [
+  step(
+    'Read the version of Playwright',
+    `|
+version=$(node -p "require('@playwright/test/package.json').version")
+echo "version=$version" >> "$GITHUB_OUTPUT"`,
+    { id: 'playwright' },
+  ),
+  { uses: ACTIONS.restore, with: BROWSER_CACHE },
+  step(
+    'Install the system packages of Chromium',
+    threeTries(
+      'sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium',
+      'System packages of Chromium',
+    ),
+  ),
+  step(
+    'Install Chromium for Playwright',
+    threeTries(
+      'timeout --kill-after=10 240 pnpm exec playwright install chromium',
+      'Download of Chromium',
+    ),
+  ),
+  { uses: ACTIONS.save, with: BROWSER_CACHE },
+];
+
 /** Every key and value of ci.yml. A change of the workflow is a change here, for a reviewer to read. */
 const CI_REVIEWED: Tree = {
   name: 'ci',
@@ -316,41 +343,38 @@ const CI_REVIEWED: Tree = {
       env: { ...PG_ENV, E2E_BROWSER: 'bundled' },
       steps: [
         ...start({}),
-        step(
-          'Read the version of Playwright',
-          `|
-version=$(node -p "require('@playwright/test/package.json').version")
-echo "version=$version" >> "$GITHUB_OUTPUT"`,
-          { id: 'playwright' },
-        ),
-        { uses: ACTIONS.restore, with: BROWSER_CACHE },
-        step(
-          'Install the system packages of Chromium',
-          threeTries(
-            'sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium',
-            'System packages of Chromium',
-          ),
-        ),
-        step(
-          'Install Chromium for Playwright',
-          threeTries(
-            'timeout --kill-after=10 240 pnpm exec playwright install chromium',
-            'Download of Chromium',
-          ),
-        ),
-        { uses: ACTIONS.save, with: BROWSER_CACHE },
+        ...PREPARE_BROWSER,
         SETUP,
         step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3'),
       ],
     },
+    'second-factor': {
+      ...MACHINE,
+      'timeout-minutes': '30',
+      concurrency: {
+        group: 'second-factor-${{ github.ref }}',
+        'cancel-in-progress': "${{ github.ref != 'refs/heads/main' }}",
+      },
+      services: SERVICES,
+      env: { ...PG_ENV, E2E_BROWSER: 'bundled' },
+      steps: [
+        ...start({}),
+        ...PREPARE_BROWSER,
+        SETUP,
+        step('Second-factor suite', 'pnpm test:second-factor'),
+      ],
+    },
     e2e: {
-      needs: 'browser',
+      needs: '[browser, second-factor]',
       if: 'always()',
       ...MACHINE,
       'timeout-minutes': '5',
       steps: [
-        step('Every part passed', 'test "$BROWSER" = success', {
-          env: { BROWSER: '${{ needs.browser.result }}' },
+        step('Every part passed', 'test "$BROWSER" = success && test "$SECOND_FACTOR" = success', {
+          env: {
+            BROWSER: '${{ needs.browser.result }}',
+            SECOND_FACTOR: '${{ needs.second-factor.result }}',
+          },
         }),
       ],
     },
@@ -585,11 +609,14 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
   'e2e always runs, needs every part and wants their success': (ci) => {
     const { needs, if: when, steps } = jobsOf(ci).e2e as Job;
     return (
-      needs === 'browser' &&
+      needs === '[browser, second-factor]' &&
       when === 'always()' &&
       steps.length === 1 &&
-      steps[0]?.run === 'test "$BROWSER" = success' &&
-      isDeepStrictEqual(steps[0]?.env, { BROWSER: '${{ needs.browser.result }}' })
+      steps[0]?.run === 'test "$BROWSER" = success && test "$SECOND_FACTOR" = success' &&
+      isDeepStrictEqual(steps[0]?.env, {
+        BROWSER: '${{ needs.browser.result }}',
+        SECOND_FACTOR: '${{ needs.second-factor.result }}',
+      })
     );
   },
   'static runs every phase of verify but the tests': (ci) =>
@@ -602,18 +629,28 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     runsEveryShard(jobsOf(ci).tests as Job, 'node tools/verify.mjs --only test --shard'),
   'browser runs shard 1 to n of n': (ci) =>
     runsEveryShard(jobsOf(ci).browser as Job, 'node tools/e2e/shard.mjs'),
-  // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
-  'each step that prepares the browser bounds its tries': (ci) => {
-    const steps = (jobsOf(ci).browser as Job).steps.filter((s) =>
-      /playwright install/.test(String(s.run)),
-    );
+  // It is the only job that opens the page of the second factor.
+  'second-factor runs its suite last, whole and without a condition': (ci) => {
+    const job = jobsOf(ci)['second-factor'] as Job;
     return (
-      steps.length === 2 &&
-      steps.every((s) =>
-        /^\|\nfor try in 1 2 3; do\n {2}if .*\btimeout .* 240 /.test(String(s.run)),
-      )
+      job.steps.at(-1)?.run === 'pnpm test:second-factor' &&
+      !('strategy' in job) &&
+      [job, ...job.steps].every((part) => !('if' in part) && !('continue-on-error' in part))
     );
   },
+  // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
+  'each step that prepares the browser bounds its tries': (ci) =>
+    ['browser', 'second-factor'].every((name) => {
+      const steps = (jobsOf(ci)[name] as Job).steps.filter((s) =>
+        /playwright install/.test(String(s.run)),
+      );
+      return (
+        steps.length === 2 &&
+        steps.every((s) =>
+          /^\|\nfor try in 1 2 3; do\n {2}if .*\btimeout .* 240 /.test(String(s.run)),
+        )
+      );
+    }),
   // A tag can be moved to other code, which would then run with the secrets of a release.
   'every action is pinned to a commit': (ci, hourly, finder) =>
     [ci, hourly, finder].every((w) =>
@@ -627,7 +664,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     ),
   // They run the code of a pull request.
   'no secret in a job before migrate': (ci) =>
-    ['static', 'tests', 'verify', 'browser', 'e2e'].every(
+    ['static', 'tests', 'verify', 'browser', 'second-factor', 'e2e'].every(
       (j) => jobsOf(ci)[j] && !/\bsecrets\b/.test(text(jobsOf(ci)[j])),
     ),
   // One group for all would cancel other pull requests, one for the parts of a run each other; a
@@ -639,6 +676,18 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     return (
       text(group).includes('${{ github.ref }}') &&
       text(group).includes('${{ matrix.shard }}') &&
+      text(cancel).includes("!= 'refs/heads/main'")
+    );
+  },
+  // The group of `browser` would let the two jobs of one run cancel each other.
+  'the group of second-factor is its own, names github.ref, and main is not cancelled': (ci) => {
+    const { group, 'cancel-in-progress': cancel } = (jobsOf(ci)['second-factor'] as Job)
+      .concurrency as Tree;
+    return (
+      group === 'second-factor-${{ github.ref }}' &&
+      Object.entries(jobsOf(ci)).every(
+        ([name, j]) => name === 'second-factor' || j.concurrency?.group !== group,
+      ) &&
       text(cancel).includes("!= 'refs/heads/main'")
     );
   },
@@ -842,6 +891,10 @@ describe('the copies', () => {
     ['browser:', '    strategy:', '    if: false\n    strategy:'],
     ['browser:', LIMIT, '    needs: static\n    timeout-minutes'],
     ['browser:', 'pnpm db:setup\n', 'pnpm db:setup || true\n'],
+    ['second-factor:', 'pnpm test:second-factor\n', 'pnpm test:second-factor || true\n'],
+    ['second-factor:', 'pnpm test:second-factor\n', 'pnpm test:second-factor --list\n'],
+    ['second-factor:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
+    ['second-factor:', '      E2E_BROWSER: bundled\n', ''],
     ['e2e:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
     ['e2e:', 'if: always()', 'if: always()\u00a0'],
     ['migrate:', `${ACTIONS.checkout}\n`, `${ACTIONS.checkout}\n        with:\n          ref: x\n`],
@@ -900,8 +953,12 @@ describe('the copies', () => {
     ['verify always', 'verify:', 'needs.tests.result', 'needs.static.result'],
     ['e2e always', 'e2e:', '    if: always()\n', ''],
     ['e2e always', 'e2e:', 'if: always()', 'if: ${{ !cancelled() }}'],
-    ['e2e always', 'e2e:', 'needs: browser', 'needs: static'],
+    ['e2e always', 'e2e:', '[browser, second-factor]', '[static, second-factor]'],
+    ['e2e always', 'e2e:', '[browser, second-factor]', 'browser'],
     ['e2e always', 'e2e:', 'test "$BROWSER" = success', 'true'],
+    ['e2e always', 'e2e:', ' && test "$SECOND_FACTOR" = success', ''],
+    ['e2e always', 'e2e:', '"$SECOND_FACTOR" = success', '"$SECOND_FACTOR" != failure'],
+    ['e2e always', 'e2e:', 'needs.second-factor.result', 'needs.browser.result'],
     ['e2e always', 'e2e:', '"$BROWSER" = success', '"$BROWSER" != failure'],
     ['e2e always', 'e2e:', 'needs.browser.result', 'needs.static.result'],
     ['static runs', 'static:', '--only lint', '--only check'],
@@ -921,15 +978,53 @@ describe('the copies', () => {
     ['browser runs', 'browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
     ['browser runs', 'browser:', '/3\n', '/3\n        continue-on-error: true\n'],
     ['browser runs', 'browser:', '/3\n', '/3\n        if: matrix.shard != 2\n'],
+    ['second-factor runs', 'second-factor:', 'pnpm test:second-factor\n', 'pnpm test:pwa\n'],
+    [
+      'second-factor runs',
+      'second-factor:',
+      'pnpm test:second-factor\n',
+      'pnpm test:second-factor\n      - run: a\n',
+    ],
+    ['second-factor runs', 'second-factor:', LIMIT, '    if: false\n    timeout-minutes'],
+    [
+      'second-factor runs',
+      'second-factor:',
+      LIMIT,
+      '    continue-on-error: true\n    timeout-minutes',
+    ],
+    [
+      'second-factor runs',
+      'second-factor:',
+      LIMIT,
+      '    strategy:\n      matrix:\n        a: [1]\n    timeout-minutes',
+    ],
+    [
+      'second-factor runs',
+      'second-factor:',
+      'pnpm test:second-factor\n',
+      'pnpm test:second-factor\n        continue-on-error: true\n',
+    ],
+    [
+      'second-factor runs',
+      'second-factor:',
+      'pnpm db:setup\n',
+      'pnpm db:setup\n        if: false\n',
+    ],
     ['every action', 'tests:', ACTIONS.pnpm, 'pnpm/action-setup@v4'],
     ['every action', 'deploy:', ACTIONS.checkout, 'actions/checkout@main'],
     ['every action', 'browser:', ACTIONS.save, ACTIONS.save.slice(0, -1)],
     ['each step', 'browser:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
     ['each step', 'browser:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
+    ['each step', 'second-factor:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
+    ['each step', 'second-factor:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
+    ['no secret', 'second-factor:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
     ['the concurrency group', 'browser:', '-${{ matrix.shard }}', ''],
     ['the concurrency group', 'browser:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
+    ['the group of second', 'second-factor:', '-${{ github.ref }}', ''],
+    ['the group of second', 'second-factor:', 'group: second-factor-', 'group: e2e-'],
+    ['the group of second', 'second-factor:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
     ['a release only', 'migrate:', '    if: ', '    if: always() && '],
     ['a release only', 'deploy:', '    if: ', '    if: always() && '],
     ['a release only', 'migrate:', 'needs: verify', 'needs: static'],
@@ -1086,13 +1181,18 @@ describe('the copies', () => {
     },
   );
 
-  it('let the step of e2e pass only when every part of the browser suite is a success', () => {
+  it('let the step of e2e pass only when both browser suites are a success', () => {
     const command = String(jobsOf(parse(CI)).e2e?.steps[0]?.run);
-    for (const BROWSER of ['success', 'failure', 'cancelled', 'skipped', '']) {
-      const { status } = spawnSync('bash', ['-e', '-c', command], {
-        env: { PATH: process.env.PATH, BROWSER },
-      });
-      expect(status === 0, `browser ${BROWSER}`).toBe(BROWSER === 'success');
+    const results = ['success', 'failure', 'cancelled', 'skipped', ''];
+    for (const BROWSER of results) {
+      for (const SECOND_FACTOR of results) {
+        const { status } = spawnSync('bash', ['-e', '-c', command], {
+          env: { PATH: process.env.PATH, BROWSER, SECOND_FACTOR },
+        });
+        expect(status === 0, `browser ${BROWSER}, second-factor ${SECOND_FACTOR}`).toBe(
+          BROWSER === 'success' && SECOND_FACTOR === 'success',
+        );
+      }
     }
   });
 });

@@ -2,10 +2,17 @@
   "version": 1,
   "hash": "sha256",
   "files": {
+<<<<<<< HEAD
     "docs/contracts/configuration.md": "5beb12ffd037ff62ed4f7ab46e4a40fee75e8716fd5850cea8f14fa5734d1d9a",
     "docs/contracts/permissions.md": "e1d6c20ddecd534e7cb1796111d179fdcbb4fa4052ed3bc17afd50e3ecdf5244",
     "docs/contracts/records.md": "898892977b352a3b6e39d633075ed6d9ee1597caad86ba77c93efa4d48c707dc",
     "docs/contracts/tenancy.md": "8582b69cfdd0129fd689c17d5f2913c820fa6f6e0fc0b21b02e03250814d5d6f",
+=======
+    "docs/contracts/configuration.md": "ab3cf6e1bfca16b3e3d98e1755eb09b845fedee0886a75f3506ff1e6b9391625",
+    "docs/contracts/permissions.md": "a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a",
+    "docs/contracts/records.md": "9bfb15640010b2263ca54646e6a92f768a9af27f57fec105f093d8a1d9c7defa",
+    "docs/contracts/tenancy.md": "164b3f1a6c125fa13f78cd44b2370719a240e3bfa5713224c0cfb67a07f859c2",
+>>>>>>> f382f0468a0ba94ad5bf12afd4521c4815e58f32
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",

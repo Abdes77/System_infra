@@ -2,10 +2,11 @@
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, BrandMark, Button, Input, Label } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
+import { useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { brandingQuery, sendCode, verifyCode } from '../api';
+import { brandingQuery, sendCode, signInWithCode } from '../api';
 import { isAppHost } from '../host';
+import { safeNext, toChallenge } from '../next-path';
 import { forgetSession } from './root';
 
 type Step = 'email' | 'code';
@@ -16,6 +17,7 @@ export const showSwitch = __APP_ENV__;
 export function LoginPage() {
   const { t } = useTranslation('auth');
   const router = useRouter();
+  const next = safeNext(useSearch({ strict: false }).next);
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
   const [step, setStep] = useState<Step>('email');
@@ -35,12 +37,15 @@ export function LoginPage() {
       if (step === 'email') {
         if (await sendCode(email.trim())) setStep('code');
         else setProblem('sendFailed');
-      } else if (await verifyCode(email.trim(), code.trim())) {
-        forgetSession();
-        await router.navigate({ to: '/' });
-      } else {
-        setProblem('codeRefused');
+        return;
       }
+      const result = await signInWithCode(email.trim(), code.trim());
+      if (result === 'refused') return setProblem('codeRefused');
+      if (result === 'challenge') return toChallenge(router.history, next);
+      forgetSession();
+      // The router sends a session that still needs its second factor on to that page.
+      if (next) router.history.replace(next);
+      else await router.navigate({ to: '/' });
     } finally {
       setBusy(false);
     }

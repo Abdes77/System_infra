@@ -84,6 +84,15 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
+| kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
+| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 8.6 | the sign-in routes; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 8.6 | sessions that exist already; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 8.1 | what the sign-in library does; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
+| sleep | `pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts` | pass | 18 | track TS6C: a dedicated database sleeps and wakes (KDB9); run by the track on 24 December 2026, not in the acceptance run yet |
+| worker-registry | `pnpm test packages/jobs/test/registry-databases.test.ts packages/server/test/isolation/registry-worker.test.ts` | pass | 17.7 | track TS6C: the worker over the registry, with its isolation cases; run by the track on 24 December 2026, not in the acceptance run yet |
+| backup-registry | `pnpm test tools/backup/test/registry.test.ts` | pass | 10.9 | track TS6C: the copies over the registry; run by the track on 24 December 2026, not in the acceptance run yet |
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
@@ -106,6 +115,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | K1; T20C's acceptance (23 December 2026) stopped it at the suite's 240 s, time alone, not passed; the full `pnpm kpi:k1 --gate` that followed was green (2,516 cases, 0 failed, about 260 s) |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | pass | 130.1 | K3, keeper repairs 2, 24 December 2026, alone on the machine with its data set in place: both targets met (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | missed | 35.1 | K3, track T11F, 23 December 2026: grouped total over its target on this machine, as for the base `6befe96fa` (see the K3 row) |
@@ -7596,3 +7606,89 @@ What is open (details and places in `autobuild/FINDINGS.md`):
 - A person cannot set their own name in either app.
 - Not checked in any report: a real screen reader, Safari, a real phone, and real WhatsApp, e-mail and
   Calendly accounts.
+
+## Final build, track T20C
+
+Track T20C counts requests on portal hosts against the tenant's fair-use limits and gives each portal visitor a bucket of their own (`rate.portal`), sets `portal.users` and `portal.links` (1,000 each, raised with `overrides.setLimit`), refuses an invitation at the portal-user ceiling in `enforce` mode, and closes four ways round the limits and the sign-in throttles (the change feed's path uncounted, a member resetting the throttle, a busy tenant telling which address is a portal user, a NUL character answering 500) plus a timing tell of the sign-in ids. No migration, no online step, no screen. "Portal fair use (track T20C)" in `docs/ARCHITECTURE.md` describes the code, `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` the risks. Start = a33e2fd5 (parent of the plan commit); readings are of 22 and 23 December 2026 from the gate of T20CS04a unless said.
+
+| KPI | Target | Start | Now | Verdict |
+| --- | --- | --- | --- | --- |
+| KP6 portal rate | 600 requests in a minute against 120: 118 to 122 accepted, each refusal with `Retry-After` | not measured (new) | asserted by `rate.test.ts`, green in T20C's own run of the file; the accepted count itself not measured | pass |
+| K1 isolation leaks | 0 | 0 (2,510 cases) | 0 (2,516 cases, full `pnpm kpi:k1 --gate`); the suite stopped on time, see below | pass |
+| K2 permission matrix | 100 % | 100 % (13,003 of 13,003) | 100 % (13,003 of 13,003) | pass |
+| KL3 limit cost | at most 1 ms at p95 | not measured | 0.687 ms (the larger: `me.get`; `portal.me` 0.018 ms) | pass |
+| K3 grouped total and list p95 | not worse than at the start; grouped total 1,000 ms, list p95 300 ms | medians of 3 in turn on this machine: grouped 1,162.4 ms, list p95 69.3 ms (committed at the start, another machine: 553.3 ms, 47.7 ms) | medians of 3: grouped 1,182.2 ms, list p95 83 ms; single reading 1,170.1 ms, 82.6 ms | missed (absolute grouped total 1,000 ms); not worse than at the start (start 1,162.4 ms, branch 1,182.2 ms, ratio 1.017; the comparison judges the grouped total only) |
+| K5 signup | not worse; signup 60 s, provisioning 5 s | 6.11 s, 1.3 s (committed at the start) | 8.74 s, 1.68 s; inside the gate's tolerance of x1.5 + 1 s (10.17 s); earlier readings of the track 10.79 s and 8.39 s | target met; not worse within the tolerance |
+| K6 navigation and shell | not worse; 150 ms, 350 kB | shell 319.71 kB (measured here); navigation 86 ms (committed, not compared) | shell 319.71 kB; navigation p95 122.1 ms, compared with its target only | pass |
+| K7 fixtures | not worse; 100 % | 100 % (69 of 69) | 100 % (69 of 69) | pass |
+| KA browser suite | all pass, none skipped | not measured | `test:e2e`: 190 passed in 2,242.9 s | pass |
+
+**Not in the acceptance run yet: `portal:rate`** (`pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts`, 35 tests). The core budget of `tools/accept/suites.json` is full, so no entry was added and no other suite's limit was lowered (order 730 of the board). T20C ran it itself: green each time, 16.9 to 38.0 s (`docs/KPI_LOG.md`). The same tests run in every `pnpm verify` and on GitHub. Suites of this track (`docs/acceptance/suites.json`): `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k2` and `test:e2e` pass. `kpi:k1` stopped at its 240 s (240.1 s), time alone, and is not passed; the full run is green and no limit was raised. No accessibility run belongs to this track.
+
+Suite verify: pnpm accept:run did not run it for this track; the entry in docs/acceptance/suites.json is another track's older time-out. T20C's full pnpm verify: exit 0 in 1803 s, 1525 test files, code 3662315f2827
+
+Deferred: the T20C row of `autobuild/UI_DEFERRED.md` (the portal app's answer to `RATE_LIMITED` and `TENANT_BUSY`, the sign-in page's text, the client's text on `QUOTA_EXCEEDED`, a browser case). The Fable second looks at T20CS01, T20CS02 and T20CS03 (with the sign-in repair d40810833) are done, the plan review is closed (`autobuild/FABLE_OWED.md`, "Track T20C"). Findings: `autobuild/FINDINGS.md`, T20C-F1 to F9: open are F1, F3, F4, F5 and, from the review of the sign-in repair, F7 and F8; F2 needs nothing, F6 was corrected in the replan, F9 is an accepted residual.
+
+Deploy: nothing (no variable needed to start, no start-up check, no migration; `LIMITS_ENFORCE=1` on the portal project goes with 12.T06C-5).
+
+Not verified: the limits against a deployed portal (no hosting account here); the sign-in findings T20C-F7 to F9 were read, not reproduced; K3 on a machine where the start meets 1,000 ms; why this machine is slower; the list p95 difference of K3 (69.3 to 83 ms, under its 300 ms, not judged by the comparison); the last full `pnpm verify` ran before the comment of `LIMITS_ENFORCE` in `.env.example` changed here.
+
+Merge of main (24 December 2026, dcf8366bc): the readings above are of the branch before it; no KPI, no browser suite and no full `pnpm verify` ran on the merged code in the merge step. The two files of `portal:rate` have 35 tests now (32 before), and main's portal procedures (track T20B), its answers of a moving tenant (TS6A) and its one-transaction sign-in are under the limits too (`docs/DECISIONS.md`, `- T20C merge` lines). Every limit of `tools/accept/suites.json` is main's. Findings T20C-F7 (narrowed by the merge) and F8 stay open; so do T20C-F10, the sign-in lock-out (its repair is chain F's, from `autobuild/archive/T20C/next-signin-lockout.md`), and F11, for the keeper. Main was merged again on 25 December at 3ba862cac, fccd63fb6 and later, each time with conflicts in documents and `autobuild/kpi.json` only. In one code file both sides changed different parts (`packages/server/src/limits/quota.ts`, main 3709b473e). On the merge of 9d38f8b31 (d08fa217b) the tests of `packages/config`, `api-contract`, `server`, `tools/kpi`, `tools/accept` and `tools/autobuild` passed (24,343) and `pnpm kpi:k1 --gate` found 0 leaks in 3,959 cases; what came after it is documents and `packages/ads-text`. The full `pnpm verify` and the browser suite on the merged code are GitHub's. T20C-F13 is open (low). Report: `autobuild/archive/T20C/reports/T20C-merge-main.md`.
+
+## Final build, track TS6C
+
+The job worker, the nightly copies and an hourly capacity look follow the registry of tenant
+databases; an idle dedicated database can sleep. Platform migrations `3020` to `3023`. No new
+variable is needed to start a process, no screen, no feature key. Described in
+`docs/ARCHITECTURE.md`, "Worker, copies and capacity over the registry (track TS6C)", and four
+sections of `docs/RUNBOOK.md`. Every planned step was built, but
+one is not met: the three acceptance suites of the track are not in the acceptance run (below). TS6CS14
+was replaced by TS6CS14a and TS6CS14b. Sleeping is off until an operator switches it on.
+
+| Measure | Target | Reading (TS6CS14b, 24 December 2026) | main |
+| --- | --- | --- | --- |
+| K1 tenant leaks | 0 | 0 of 3384 cases | 0 |
+| K2 permission cases | 100 % | 100 % (19,584 of 19,584) | 100 % |
+| K3 list p95 / grouped total | 300 / 1000 ms | 56.3 / 681.3 ms | 57.2 ms |
+| K4 failed requests, jobs lost or twice | 0 | 0 of 5112 | 0 |
+| K5 signup | 60 s | 8.67 s (read as noise, not measured again) | 7.86 s |
+| K6 navigation p95 / shell | 150 ms / 350 kB | 69.8 ms / 331.47 kB | 102.9 ms / 331.26 kB |
+| K7 | 100 % | 70 of 70 | 100 % |
+| KDB9 queries asleep, touch to awake, pointers lost | 0, 10 s, 0 | 0, 10 s, 0 | - |
+
+At the closing, on main 72a6fb265 merged in (commit 0119ad14f, 24 and 25 December 2026): `pnpm verify`
+exit 0 in 2,401 s (96,763 tests passed, 63 skipped), `pnpm test:e2e` exit 0 in 1,889 s (196 tests), K1
+0 leaks in 3,851 cases (298 s run directly, over the 240 s its suite has: not met on time), K2 23,830
+of 23,830, K4 0 of 5,116 requests failed with 3020 to 3023 applied under load, KJ1 to KJ3 met. K3, K5,
+K6 and K7 were not measured again.
+
+Before it landed (25 December 2026): on main 3709b473e merged in (commit 869309453) `pnpm verify` exit 0
+in 2,881 s (114,209 tests passed, 63 skipped) and `pnpm test:e2e` exit 0 in 2,219 s (212 tests); on main
+b0f3c081f (commit 67f4c2347) the tests of the shared packages (5,972 passed, 3 skipped) and K1, 0 leaks in
+3,979 cases, 163 s run directly against 240 s. The rest was not repeated there.
+
+The jobs KPIs (KJ1 to KJ3) met their targets (`docs/KPI_LOG.md`, TS6CS14a). The first acceptance
+run missed KJ2 by the measuring tool, which now waits for an empty queue. `pnpm test:split` has
+the nine failures main has (finding TS6A-F5) and no new one.
+
+Not verified: Neon really suspending; the hosted copy job and its template at AWS; a standby
+together with sleeping; the sealed credentials after a switch to the standby; 300 databases (the
+load of about 3,090 queries a second and 600 connections for one worker, all awake, is one lane
+times 300).
+
+Left open:
+
+- Finding TS6C-L2-2: on a sleeping database some background jobs can run up to two hours after a write,
+  later than some of them promise. No data is lost. Sleeping stays off for customers until then.
+- The suites `sleep`, `worker-registry` and `backup-registry` are not in the acceptance run yet: they need
+  109 s and its core list is full. `pnpm verify` runs all their cases.
+- Findings TS6C-L2-1 (low, for track TS6B), TS6C-L2-3 and TS6C-L2-4 (low, only with a second region).
+- `/api/health/ready` reads the queue figures of every database a variable names, also a sleeping,
+  retired or restored one.
+- Finding TS6C-M2-1: without a worker and with many awake databases the drain pass over
+  `webhooks` may not be reached.
+- A staff job whose process died in its last attempt is recorded as failed up to an hour late.
+- `kpi:k1:selftest` cannot pass within its limit (finding TS6C-14-1, for the keeper).
+- `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
+  sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
+

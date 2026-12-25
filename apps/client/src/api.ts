@@ -80,6 +80,13 @@ function errorData(error: unknown): Record<string, unknown> {
   return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
 }
 
+/**
+ * True for the refusal of a session without the second factor it needs (`SIGNIN_REQUIRED`): the
+ * second-factor page, or a new sign-in, is the way on.
+ */
+export const needsSecondFactor = (error: unknown): boolean =>
+  errorCode(error) === 'SIGNIN_REQUIRED' && errorData(error).reason === 'second-factor';
+
 /** The refusal of a limit (rate, busy, quota) an API error stands for; `undefined` for any other. */
 export function limitsRefusalOf(error: unknown): LimitsRefusal | undefined {
   const code = errorCode(error);
@@ -371,9 +378,23 @@ export async function sendCode(email: string): Promise<boolean> {
   return (await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })).ok;
 }
 
-/** Signs in with the emailed code; false when the code was refused. */
-export async function verifyCode(email: string, otp: string): Promise<boolean> {
-  return (await post('/api/auth/sign-in/email-otp', { email, otp })).ok;
+/**
+ * Signs in with the emailed code. `challenge`: the person has an authenticator, there is no session
+ * yet (`toChallenge` of next-path.ts). The answer holds the raw session token of a finished
+ * sign-in: nothing of it is kept but whether it is a challenge.
+ */
+export async function signInWithCode(
+  email: string,
+  otp: string,
+): Promise<'refused' | 'challenge' | 'session'> {
+  const res = await post('/api/auth/sign-in/email-otp', { email, otp });
+  if (!res.ok) return 'refused';
+  try {
+    const { twoFactorRedirect } = await res.json();
+    return twoFactorRedirect === true ? 'challenge' : 'session';
+  } catch {
+    return 'refused';
+  }
 }
 
 /**

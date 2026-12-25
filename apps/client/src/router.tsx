@@ -1,4 +1,4 @@
-// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
+// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
 // `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` and `/settings/scheduling` (lazy chunks of their own), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
@@ -11,9 +11,17 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
+import {
+  configQuery,
+  errorCode,
+  meQuery,
+  myTenantsQuery,
+  needsSecondFactor,
+  queryClient,
+} from './api';
 import { currentDeviceBoot } from './device';
 import { isAppHost } from './host';
+import { nextSearch, SECOND_FACTOR_PATH, secondFactorHref } from './next-path';
 import { isAway } from './offline-view';
 import { pageChunk } from './page-chunk';
 import { homePageId, loadRuntimePage } from './page-data';
@@ -124,19 +132,39 @@ const rootRoute = createRootRoute({ component: Root });
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
-  beforeLoad: async () => {
+  validateSearch: nextSearch,
+  beforeLoad: async ({ search }) => {
     // Someone who is signed in has nothing to do here. A failure other than "not signed in"
     // (a user who is not a member, a locked workspace) leaves the page to sign in again.
-    if (await hasSession().catch(() => false)) throw redirect({ to: '/' });
+    if (await hasSession().catch(() => false)) throw redirect({ href: search.next ?? '/' });
   },
   component: LoginPage,
+});
+
+const SecondFactorPage = pageChunk(
+  () => import('./views/login-second-factor'),
+  (m) => m.SecondFactorPage,
+);
+
+// On both kinds of address; its own chunk, which holds the QR encoder. The page itself finds out who is here, so it has no `beforeLoad`.
+const secondFactorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: SECOND_FACTOR_PATH,
+  validateSearch: nextSearch,
+  loader: () => SecondFactorPage.load(),
+  component: SecondFactorPage,
 });
 
 const authRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'auth',
   beforeLoad: async ({ location }) => {
-    if (!(await hasSession())) throw redirect({ to: '/login' });
+    const signedIn = await hasSession().catch((error) => {
+      // A session that still needs its second factor gets it first, then the page asked for.
+      if (!needsSecondFactor(error)) throw error;
+      throw redirect({ href: secondFactorHref(location.publicHref) });
+    });
+    if (!signedIn) throw redirect({ to: '/login' });
     if (!isAppHost()) {
       // A locked workspace opens only the payment page, and needs no configuration for it.
       if ((await read(meQuery())).locked) {
@@ -366,6 +394,7 @@ const signupDoneRoute = createRoute({
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
+    secondFactorRoute,
     acceptInvitationRoute,
     signupRoute,
     signupDoneRoute,

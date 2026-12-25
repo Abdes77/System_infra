@@ -251,6 +251,15 @@ export const functions: PlatformInputs = {
     // It lists active tenant ids after the given one, for scheduled jobs, whatever that id is.
     trusted: FOREIGN,
   },
+  // The tenants of one database (migration 3022): as `sweep_tenants`, for one tenant database.
+  database_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    trusted: FOREIGN,
+  },
   job_cursor_get: {
     args: [
       {
@@ -1272,6 +1281,20 @@ export const functions: PlatformInputs = {
   // tenant id rides in that argument, which names no database, so each swap answers null.
   databases_list: { args: [] },
   database_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The touch of a dedicated database (migration 3020) sets one time on a database row and answers
+  // nothing. A's tenant id rides in that argument, which names no database: each swap changes nothing.
+  database_touch: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The sealed `dispatch` credential of one database (migration 3023), nothing of any tenant. A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  dispatch_endpoint: {
     args: [
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
