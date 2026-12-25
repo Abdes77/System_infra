@@ -1,4 +1,4 @@
-# TS6D: hand-over (chain E, kept current; last change 25 December 2026, 10:45 UTC)
+# TS6D: hand-over (chain E, kept current; last change 25 December 2026, 12:55 UTC)
 
 Branch `claude/final-build-ts6d-e` (chain E's copy of `claude/final-build-ts6d`; nothing goes to the old branch). Another session
 goes on with `node autobuild/ab.mjs takeover --lean`, then `start`; the same one with `resume`, then `start`. The rules:
@@ -6,14 +6,14 @@ goes on with `node autobuild/ab.mjs takeover --lean`, then `start`; the same one
 
 ## State
 
-- Every step up to TS6DS08b, and TS6DS10b, is done, reviewed and pushed (22 of 35): the engine, the abort, the cleaning, the jobs in a window, the hooks,
+- Every step up to TS6DS08b, and TS6DS10b and 10c, is done, reviewed and pushed (23 of 35): the engine, the abort, the cleaning, the jobs in a window, the hooks,
   the command `pnpm db:move`. `autobuild/state.json` says which step is open.
 - `main` is merged up to b069e2035 (T11F included); both merges were reviewed on Fable (`autobuild/reports/TS6D-merge-main.review.md`).
-- Next in plan order: 10c, 10d, 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
+- Next in plan order: 10d, 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
 
 ## To do between steps
 
-- After TS6DS14 is reviewed: tell chain E's session branch and head at once (track TS6E of chain F waits for it).
+- After TS6DS14 is reviewed: tell chain E's session (session_01LiNex3EWvEKm6pVDSwp3dq since 25 December) branch and head at once (track TS6E of chain F waits for it).
 - **Merge main** before TS6DS15, best before TS6DS11a (tenant-lock.ts of pull request 216). The orders about it: no copy of `utcText`
   and `afterSql`; `finance.tax` stays last in the key lists; platform migrations 4030 to 4034 and tenant 1500 to 1502 are taken; every
   tenant column named `version` is renumbered by a restore. An independent review of the merge.

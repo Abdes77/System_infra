@@ -51,6 +51,11 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
   a job's last attempt, not a hosting refusal.
 - **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). Open: a new time given while the runner opens the window comes too late (the repair belongs in the
   engine). Reproduce it first; repair it if a window can open at a time nobody asked for any more.
+- **From the review of TS6DS10c, to be settled here** (`autobuild/reports/TS6DS10c.review.md`, "Left open"): when a window opens between the
+  question whether the tenant's database takes writes and the library's own change of a member or an invitation, the change stays
+  without its audit row, and the answer is `TENANT_MOVING` although it was made (`members.invite`, `members.revokeInvitation`,
+  leaving, single sign-on, the directory feed). An audit row must not be missing (REQUIREMENTS section 9): reproduce it, repair it by
+  its cause (for example the shared hosting lock held over the change), or say in the report why it cannot be done here and who does.
 
 ## Read
 
