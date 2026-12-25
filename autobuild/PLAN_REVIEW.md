@@ -114,3 +114,37 @@ One limit is left and stands in the spec: a closed account leaves the set by our
   - Google bills surcharges by country on top of the account's budget (up to 5 % in Austria, 2 to 3 % in the United Kingdom, Spain, France,
     Italy and Turkey, none in the United States), and they are not in the spent figure: wherever a staff screen shows "spent" for Google, it
     says that this is the platform's cost before surcharges, until the money track settles a reserve. The runbook (TADOS19) says it too.
+
+## Asked for the staff screens (chain session, 25 December 2026)
+
+**This replaces "Screens" above.** The screens of part 41 are tracks of their own, TADU1 to TADU5 (specs in pull request 224); TADU2 builds
+the staff's Overview, One tenant, Changes, Tasks, Manager accounts and Money on TADO's procedures and needs TADO in `main`. TADO builds no
+screen and writes no row in `autobuild/UI_DEFERRED.md`: its row "Manager accounts" goes when TADOS06 is closed, TADOS19 copies no rows, and
+each step report has `For the screens:` with what a screen must show. The notes on money digits and on Google's surcharges stay as facts the
+answers carry (currency, `spentBeforeSurcharges`), since the screens are not ours.
+
+To do by `replan` after TADOS01, each with its case or test:
+
+| Asked | Where | How |
+| --- | --- | --- |
+| Contract types as early as possible | a new step TADOS01a, straight after TADOS01 | the zod schemas and types of the thirteen procedures in `packages/api-contract-admin/src/advertising/`; mounted when their handlers exist (TADOS13, TADOS14) |
+| The staff member's name beside each staff id | TADOS13 | `stopped.by` (`platforms.list`), who set the facts and who switched the overview off: `{ id, name }`; staff tables are read only in `packages/server-admin/src/auth/` (`names.ts`), one more statement of the twelve; the name only, no address: `staffNames` answers the e-mail when the name is blank, so its answer is not used as it stands (rule of `staffDisplayName`: null then). For ids that TADS's and TADM's procedures return: theirs |
+| How many tenants and campaigns a stop would touch, per platform and for `all` | TADOS13 | `platforms.list` gives the entry `all` its counts too, each tenant counted once. Tenants: the same condition as the wake of `stopPlatform`, so that the number asked and the number woken agree; campaigns: from the overview, with how old it is and how many tenants are not read |
+| Live check owed or done | TADOS13 shows it, TADOS14 sets it (`platforms.setFacts`) | nothing stores it today: a nullable `live_checked_at` in `ads_platform_facts`. 4180 is not in `main`, so the file is corrected and no new number is needed; if it is in `main` by then, ask the chain session for the number |
+| Waiting places and our pace | TADOS13 | from TADR when it is in `main`; until then null and a line in the hand-over, as Q41.1945 does |
+| Microsoft's two account settings and its refused places file | hand-over line | from TADB2, later; null until then |
+| The mounted path of fees and funds | question N31 of TADOS01 | they are TADY's procedures; TADO uses the path TADS names in its contract step and gives no second one |
+| One call per screen, a feature key per procedure | TADOS13, TADOS14 | already so (Q41.1940, `admin.core`); the review checks it |
+
+**From TADS's plan of 25 December** (`15614b35d` on `claude/final-build-tads-e`; planned names, merged code wins): `ads_accounts.closed_at` (its
+03a, answers N09); the budget hint `budget_usd_cents` beside the exposure (05b) and the order of a stop (19b); a repeated stop changes nothing
+stored and wakes again (19b); `updated_at` strictly forward (05b); path `admin.advertising.funds.*` (25a, 26a). All fit TADOS10 and TADOS11.
+
+**Order 652** (jobs in a restricted or shut account run only when named on a list): TADO has no tenant job. Its parts `adsQuota` and
+`adsOverview` are parts of the staff worker's tick, read only and never pass `runJob`, so they run in every billing stage. But a stop rests on
+TADS's `advertising.watch`: question N32 of TADOS01: is it on that list for restricted and shut accounts? If not, such a tenant is counted
+like one whose key is off (`keyOff`), and never as done.
+
+**Ruling on staff names** (chain session, 25 December 2026): TADS adds `staffDisplayNames(ids: readonly string[]): Promise<Map<string, string | null>>`
+to `packages/server-admin/src/auth/names.ts`, null for a blank name or one that holds an address. TADO adds none of its own; TADOS13 answers
+`{ id, name: string | null }` with it. TADO's steps that return staff ids all come after TADS is in `main`, so no stand-in is needed.

@@ -215,6 +215,11 @@ const allowed = {
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
+    T('ads-wire-google'),
+    T('ads-wire-linkedin'),
+    T('ads-wire-meta'),
+    T('ads-wire-microsoft'),
+    T('ads-wire-tiktok'),
     T('server'),
     T('db'),
     T('jobs'),

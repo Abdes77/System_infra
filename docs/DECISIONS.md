@@ -11676,3 +11676,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
   `now()`, both the database's: a statement held up between its start and its view of `ads_pace` then writes no slot that the clean-up reached.
 - TADOS05: the part `adsQuota` takes no claim on `job_cursors` and does not use the tick's `now`; "has no row" and the higher value on conflict
   decide. Rows past 35 days are deleted in every tick, by the primary key.
+- TADOS06: `checkedAt` of `versionEnd` is staff's `version_checked_at` as stored, whatever version it was entered for (Q41.1931 binds only the end date to `version_for`); `daysLeft` counts whole UTC days and is below 0 after the end.
+- TADOS06: beside the forms of Q41.1910 the error-code lists take Google's gRPC status names, `grpc_<n>` and Data Manager's reasons, Microsoft's kinds of fault and its one six-digit code 611274 (all written by the wire); Meta takes `<code>/<subcode>` only as a pair its tables name or with a listed long subcode, so another subcode gives `other`.
+- TADOS06: TADS is not in `main`, so its own words in the list (`our_mistake`, `gone_at_platform`, `nothing_to_show`, `paced` and the other causes of Q41.1109) come from its spec; TADOS09 adds what the merged code writes further.

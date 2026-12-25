@@ -1,0 +1,20 @@
+{
+ "step": "TADOS06",
+ "at": "2026-12-25T02:02:47.612Z",
+ "exit": 0,
+ "seconds": 3022,
+ "files": 2496,
+ "tests": 108115,
+ "failedTests": 0,
+ "hash": "be0177d83743c820d3e8c3ed174f8d980d11ef2020add90163ade15963182c89",
+ "head": "339d79810bca72c888aaa4641e2db4dbb5713e2a",
+ "code": {
+  ".dependency-cruiser.cjs": "f5ef5a716f814ce753da13d1a39b380fe92e8a8f",
+  "packages/server-admin/package.json": "83cb7e7254866c7543b53009bf83e78755ca895a",
+  "packages/server-admin/src/advertising/error-codes.ts": "9edf154b54cd81241ac6fb4a8c0b00a6ad04f8a4",
+  "packages/server-admin/src/advertising/versions.ts": "d1866e93b6e7f8ab867038c19b4bfe9a3da02c07",
+  "packages/server-admin/test/advertising/overview/error-codes.test.ts": "ed6c90940713bd0f847f7ffbda4928aabfa1aa04",
+  "packages/server-admin/test/advertising/overview/versions.test.ts": "8ab735a418b2cd89463de3c102c43c17160c2374",
+  "pnpm-lock.yaml": "e84bd33979d52e360e1757c7c592fd9b7cff1c94"
+ }
+}
