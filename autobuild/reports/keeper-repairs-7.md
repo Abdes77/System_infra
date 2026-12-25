@@ -4,7 +4,9 @@ Branch `claude/keeper-repairs-7-c`, from main fccd63fb6.
 
 ## Item 1: the linear-time test of the answer text
 
-State: built, waits for its independent review.
+State: first review "reject" (the 5 s limit still decided under load; what V8 copies by itself was not counted; six kinds of quadratic plant escaped). Repaired in 76f148e70, second look under way.
+
+- Added: bytes of memory taken (V8's allocation profile) as a fourth count; built-in methods charged for what they are given and make; list items and paragraphs; an own limit of 120 s; the tripwire takes the best of 30 readings. 14 plants, the escaped ones among them, all red.
 
 - Counted, not timed (`packages/blocks/test/chat/work.ts`): own source run, steps of matching, characters in built-in methods. Same figures in every run. No product file changed.
 - The parser had no fault: per character the work at 64,000 characters is never more than at 8,000, in all 14 families and one added.
@@ -18,7 +20,7 @@ State: built, first review "accept with points", the points repaired, second loo
 - Repair: `followRefusals` in `packages/runtime/src/data/cache.ts`.
 - First review: 13 plants red, 14 green; three medium points (flicker between error and loading, relatives kept when their new read fails, an answer under way trusted). Repaired, each with a test; 17 plants of the builder on top, all red but one that changes nothing.
 - Second look (0812d1ae7): the first review's points closed with offline use off; one medium point with it on (a relative in doubt answered from the cache or the device), one low (an emptied cache still knew the refusal), four plants green. Repaired and tested in 7cc29b435; a last look is under way.
-- Browser suites, on a machine under load and while the sources were being edited: board, calendar, list green; three device cases red, to be run again alone, here and on main.
+- Browser suites, on a machine under load and while the sources were being edited: board, calendar, list green; several device and two-users cases red. Run again on untouched files: two-users 9 of 9, search 1 of 1; device under way. The sources of the first run were edited while its server served them, which gives the page two copies of a module.
 
 ## Item 3: the lifecycle case near its 5 s limit (order 634)
 
@@ -39,11 +41,19 @@ State: built (e4dff2396), independent review under way.
 | the files behind `archiveLink` are 200 and hold the marker | case 3 |
 | staff audit rows are written and hold no marker | `done`, in all three |
 
-- Planted, each alone in `procedures/lifecycle.ts`: a value in each answer (operations of a running, cancelled, exported and deleted tenant, cancel, exportLink, retention, setRetention, ...) and in the staff audit rows. Results: below, once complete.
+- Planted, each alone in `procedures/lifecycle.ts`: a value in each answer (operations of a running, cancelled, exported and deleted tenant, cancel, exportLink, retention, setRetention, archiveRuns, certificate, archives, archiveLink) and in the staff audit rows of cancel, exportLink and archiveLink, and a procedure the test no longer asks: 17 plants, all red in the case they belong to.
 
 ## Item 4: "load more" with an old cursor
 
-State: built (dee2b7cfb), independent review under way.
+State: reviewed, "accept with points", all low; no loop with the calendar's page loader. Repaired in 225bca47d: a list of several pages too starts over once only; a looping list fails its test instead of hanging it.
 
 - Reproduced: the list stayed at its first pages with an error, and every further "load more" sent the same old cursor.
 - Repair: `startsOver` and `nextPage` in `packages/runtime/src/data/cache.ts`; lists and timelines. Tests: `packages/runtime/test/data/stale-cursor.test.tsx`.
+
+## Item 5: the parallel totals test red on GitHub
+
+State: built, independent review under way. Causes and repair: `docs/DECISIONS.md`, K7R5.
+
+- Shown on main's file: workers held by a second program, all four cases 0; counts of an emptied table, the two table-storage cases 0, as on GitHub.
+- Now: green in both states (a wait of about 5 s while the workers were held for 16 s); red when the statement runs with tenant B's id.
+- Other tests of main that ask for launched workers: only `packages/records/test/rollup/isolation.test.ts` (it waits up to 60 s already, but takes no counts, so the first cause can still reach it: finding K7-F4). `packages/records/test/totals-k3-repair.test.ts` and `packages/db/test/totals-tables.test.ts` ask for planned workers only; the second takes its counts itself.
