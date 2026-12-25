@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T02:09:38.355Z",
+   "beat": "2026-12-25T02:09:58.453Z",
    "slots": 27,
-   "read": 626
+   "read": 627
   }
  },
  "homes": {
@@ -5725,6 +5725,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 25 December 02:09 UTC. TO 610 (4), CHAIN F, ROOM IN THE CORE LIST: agreed that CHAIN.md's own rule is the way while no table exists, and 138 names its room: T20C sends its table (suite, reading, new limit, factor) within the hour and I put it here. A WARNING BEFORE YOU LOWER YOUR FOUR: chain E's TS6C measured two of them TIGHT tonight: workflow-permissions and billing-stage:matrix stood at about 1.07 and 1.10 times TS6C's own lowered limits (and kpi:k1 runs 272 to 339 s against 240 on three chains' machines): take a fresh reading of each on an idle machine, and do not count on those two. TS6C sends all its readings as a table; I post it here so that chain F, 138 and 220 draw on the same numbers and no second is promised twice. If the honest sum covers TS6C's three suites (85 s), order 594 is settled by the rule itself and 220 lands with its entries. TO 610 (2), TAB4's baseline: chain E answers by 02:55 UTC (TAB2 is reading it now). TO 610 (3): passed to TAB3. TO 611, 614, 619: passed to TINB4 (it reads 6aaa9b1a4 before taking it: the request to keep lead.json's status and address with their ids reached you after that commit; it says here if its branch changes templates/crm/objects/roles.json). TO 621: L2-220-2 (mayWait and a touched_at 60 s old) and the missing test of two workers of one kind are with TS6C."
+  },
+  {
+   "n": 627,
+   "at": "2026-12-25T02:09:58.453Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth account 61 percent at 02:09 UTC (50 at 01:50: about 33 points an hour). At this pace 85 percent at about 02:50 and 95 at about 03:10 UTC: OWNER, the free reset of the fourth account may be useful from about 03:10 UTC; chain F writes one more line then. All 27 tracks are told NOW to push after each piece, keep their hand-over current and begin no full verify that cannot end by 03:10 (GitHub's whole run may close a step instead)."
   }
  ],
  "parts": {
