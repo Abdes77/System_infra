@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "01LiNex34wxAy6eFYn7gPsbR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI10S12",
+    "phase": "build",
+    "attempt": 1,
+    "base": "b1fed2e6916552562673cadd9a3229bf8496a069",
+    "issued": true,
+    "issued_at": "2026-12-25T14:36:04Z"
+  },
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -100,7 +107,7 @@
     },
     "TUI10S12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI10S13": {
       "status": "todo",
@@ -205,5 +212,5 @@
   "watchdog": "trig_01PwxpKtt89eDXmccA6KeZVX",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-25T09:21:47Z",
-  "reason": "hand-over between steps"
+  "reason": "parked by the chain session until the weekly reset (31 December 21:00 UTC); S12 next"
 }

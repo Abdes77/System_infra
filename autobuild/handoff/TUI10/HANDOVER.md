@@ -7,8 +7,8 @@ its wake. Who continues after chain E: check the claim on the board, copy the br
 
 ## Where it stands (25 December 2026, 14:36 UTC)
 
-- Closed and reviewed: S01 to S11, S06a to S06d: **15 of 24**. S12 was started after it; if it stands issued with nothing
-  committed, its work (if any was saved) is `TUI10S12.patch` in this folder.
+- Closed and reviewed: S01 to S11, S06a to S06d: **15 of 24**. S12 is issued in `state.json`, but its agent was
+  stopped at once by the park: no work exists, nothing is half done.
 - S11: full verify exit 0 in 3029 s; the review changed nothing. How a screen draws a table with calculated columns: the
   `Finding:` line of `autobuild/reports/TUI10S11.md`, which S12 needs.
 - S10's review repaired six faults; full verify on the final code: exit 0 in 3011 s. The repairs were not seen in a browser. Under
@@ -28,12 +28,22 @@ its wake. Who continues after chain E: check the claim on the board, copy the br
 - No Fable agent before the reset of 31 December 21:00 UTC (board orders 871 and 872): a review that needs it runs on Opus, with a
   line in `autobuild/FABLE_OWED.md`.
 
-## Next
+## Next: PARKED since 25 December 2026, 14:40 UTC
 
-`node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`: S12, S13, S14 and so on as in `plan.json`.
+Parked by the chain session (the account's week is used up; reset on Thursday 31 December 21:00 UTC; it wakes this session about
+21:10). The hourly check-in `trig_01PwxpKtt89eDXmccA6KeZVX` is switched off. To go on:
+
+1. The board (`node autobuild/coord.mjs board`): is TUI10 still chain E's, and does the branch hold no commit of another session?
+   If not: change nothing, push nothing, tell the chain session.
+2. Same session: switch the check-in on again (`update_trigger`, enabled true). Another session: "Who continues" above, and a
+   check-in of its own.
+3. `node autobuild/ab.mjs resume`, then `next`: it prints S12 (report frame and report table) again; start its builder. Then S13 to
+   S20 as in `plan.json`. Main moves on (495fd18879 on 25 December); merge it between two steps when the chain session says so, or at
+   the closing.
 
 ## Owed
 
+- Seen in no browser: the repairs of the reviews of S08, S09 and S10. S17 looks at these screens.
 - The browser suites (not run since the merge of main); one review on the stronger model for the files of a
   `Rights changed:` line in S17 or S18, with S06d's files.
 - The clone must not be shallow (`git fetch --unshallow`), or `frozen --reviewed` is red.
