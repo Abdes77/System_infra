@@ -94,6 +94,7 @@ describe('addresses', () => {
     'example.com##foo',
     'example.com#-#foo',
     'example.com#a.#foo',
+    'example.com#a.＃foo',
     'a.b＃x/#y',
   ])('%s holds no hashtag', (address) => {
     expect(words(address)).toStrictEqual([]);

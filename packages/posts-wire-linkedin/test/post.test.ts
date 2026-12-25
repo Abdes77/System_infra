@@ -357,6 +357,8 @@ describe('an answer that is no success leaves `done` as it was', () => {
     'https://www.linkedin.com/dms-uploads/%2e%2e/a',
     'https://www.linkedin.com/dms-uploads/a#b',
     'https://www.linkedin.com/dms-uploads/a b',
+    'https://www.linkedin.com/dms-uploads/a\\b',
+    'https://www.linkedin.com/dms-uploads/ä',
     'https://www.linkedin.com/dms-uploads/{{secret:clientId}}',
     `https://www.linkedin.com/dms-uploads/${'a'.repeat(8000)}`,
   ])('a start with the address %s', (url) => {
@@ -370,6 +372,21 @@ describe('an answer that is no success leaves `done` as it was', () => {
     ['an id of another kind', { image: 'urn:li:video:x', uploadUrl: address(1) }],
   ])('a start with %s', (_name, value) => {
     expect(readPrepare(json(200, { value }), t, EMPTY)).toStrictEqual(failed('unclear', 'unclear'));
+  });
+
+  // Two statuses that mean something else to the post itself: the start and the question are known by name.
+  const started = startedAt(1);
+  const asking = freeze(prepareAll(t, [started, bare(201)]).done);
+  const readable = (status: number) => json(status, { status, message: 'Something' });
+  it.each([
+    ['a start', '201', { ...started, status: 201 }, EMPTY, 'unclear', 'unclear'],
+    ['a start', '404', readable(404), EMPTY, 'refused', 'no_right'],
+    ['a start', '422', readable(422), EMPTY, 'refused', 'invalid'],
+    ['the question', '206', { ...statuses(1), status: 206 }, asking, 'unclear', 'unclear'],
+    ['the question', '404', readable(404), asking, 'not_found', 'upload_gone'],
+    ['the question', '422', readable(422), asking, 'refused', 'invalid'],
+  ] as const)('%s answered by %s', (_what, _status, answer, done, kind, code) => {
+    expect(readPrepare(answer, t, done)).toStrictEqual(failed(kind, code));
   });
 
   it('keeps the address in `url` alone', () => {

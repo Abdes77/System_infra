@@ -18,7 +18,6 @@ const BEFORE_HASHTAG = /[\p{L}\p{M}\p{Nd}_&/]$/u;
 const LETTER = /\p{L}/u;
 /** A run of signs without a blank: no address and no hashtag goes past one. */
 const RUN = /\S+/g;
-const SCHEME = /https?:\/\//i;
 
 interface Hashtag {
   from: number;
@@ -30,9 +29,8 @@ interface Hashtag {
 function hashtagsOf(text: string): Hashtag[] {
   const found: Hashtag[] = [];
   for (const { 0: run, index: start } of text.matchAll(RUN)) {
-    // An address is what stands behind a scheme, behind a `/` or a `?`, or behind a `.` that has
-    // another `#` somewhere behind it.
-    const scheme = run.search(SCHEME);
+    // An address is what stands behind a `/` (that of `http://` among them) or a `?`, or behind a `.`
+    // that has another `#` somewhere behind it.
     const mark = run.search(/[/?]/);
     const dot = run.indexOf('.');
     const hashes = dot < 0 ? 0 : run.slice(dot).split('#').length - 1;
@@ -43,7 +41,7 @@ function hashtagsOf(text: string): Hashtag[] {
       if (!LETTER.test(word)) continue;
       // Two units, so that a letter outside the first plane is seen whole.
       if (BEFORE_HASHTAG.test(text.slice(Math.max(0, from - 2), from))) continue;
-      if ((scheme >= 0 && scheme < at) || (mark >= 0 && mark < at)) continue;
+      if (mark >= 0 && mark < at) continue;
       // The sign itself is one of the `#` that were counted, unless it is the wide one.
       if (dot >= 0 && dot < at && hashes - (run[at] === '#' ? 1 : 0) > 0) continue;
       found.push({ from, to: from + match[0].length, word });
