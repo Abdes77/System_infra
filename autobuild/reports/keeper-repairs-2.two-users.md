@@ -1,5 +1,8 @@
 # Keeper repairs 2, item F: two people, one browser (orders 305, 325, 387, 388, 396, 417)
 
+**History.** Keeper's repairs 4 (pull request 216) repaired this and brought its own `e2e/two-users.spec.ts`, which stands in place of
+this batch's. The two patches in `autobuild/wip` belong to the state before that repair.
+
 Not repaired here, by the keeper's decision. The repair is split: the runtime's cache goes to a keeper's batch with a review on
 the stronger model; the shell's part (reading `me.get` at the focus of the window, a signal between tabs) goes to TUI01 (order 88).
 `e2e/two-users.spec.ts` (7 tests, green) holds what is right today.
