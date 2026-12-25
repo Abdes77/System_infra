@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T04:03:44Z",
+  "runner": "01LiNex3BzcP5vB2KJ1Livz8",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TWS18S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:07:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:42:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:23:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:09:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S03c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:39:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS18S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:48:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:28:49Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
+    },
+    "TWS18S05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:38:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:49:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS18S07": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TWS18S07b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T13:49:44Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TWS18S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:24:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS18S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:35:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:53:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S11": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TWS18S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:38:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:16:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S13b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T02:58:27Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S14": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:39:15Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
+    },
+    "TWS18S14b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:45:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:59:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS18S16": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TWS18S11b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T17:46:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS18S13a": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TWS18S13c": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-25T01:34:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS18S16c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:55:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TWS18S01",
+    "TWS18S02",
+    "TWS18S03",
+    "TWS18S03b",
+    "TWS18S03c",
+    "TWS18S04",
+    "TWS18S05",
+    "TWS18S05b",
+    "TWS18S06",
+    "TWS18S07b",
+    "TWS18S08",
+    "TWS18S09",
+    "TWS18S10",
+    "TWS18S11b",
+    "TWS18S12",
+    "TWS18S13",
+    "TWS18S13c",
+    "TWS18S13b",
+    "TWS18S14",
+    "TWS18S14b",
+    "TWS18S15",
+    "TWS18S16"
+  ],
+  "watchdog": "trig_01EhsP3omexQZDsC6vRYb7D3",
+  "runner_started_at": "2026-12-23T04:03:48Z",
+  "taken_over_at": "2026-12-24T21:38:10Z",
+  "finished_at": "2026-12-25T08:55:27Z"
+}

@@ -9,10 +9,15 @@ export {
   type PlaceholderReason,
   preloadBlock,
 } from './Boundary.tsx';
+// The text of a cell of outside data, for the builder's "Try it" (as the block draws it).
+export { cellText } from './blocks/datasource.table/model.ts';
+// How an ended import failed, for the pages that show one (the rules of the import dialog).
+export { type ImportRowError, importReasons } from './blocks/list/import-model.ts';
 export { andExpr, bindScope, joinFilters, knownSort } from './blocks/list/query.ts';
 export * from './contract.ts';
 export * from './fields/index.ts';
-export { searchUnits, type UnitNode, unitOptions } from './fields/units.ts';
+export { searchUnits } from './fields/unit-search.ts';
+export { type UnitNode, unitOptions } from './fields/units.ts';
 export * from './hooks.ts';
 export { type KeyedType, keyedType, REQUIRED_FIELD_KEYS } from './inbox/keyed-type.ts';
 export * from './inbox.ts';
@@ -21,4 +26,5 @@ export * from './meetings.ts';
 export * from './registry.ts';
 export { ShowOnlyContext } from './show-only.ts';
 export { registerStandardBlocks } from './standard.ts';
+export { TABLE_HEAD_CLASS } from './tableHead.ts';
 export * from './timeline-merge.ts';

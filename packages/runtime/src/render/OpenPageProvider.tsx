@@ -11,8 +11,10 @@ import { toast } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
+import { ownCache } from '../data/cache.ts';
 import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
+import { askedThrough, askFor } from '../data/own.ts';
 import { downloadBlob, makePagePdf, pdfFilename } from '../print/printPage.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
@@ -138,20 +140,28 @@ export function OpenPageProvider({
     if (!features.includes('records.pdf')) return base;
     // The PDF of the open page, through the block print renderer (feature `records.pdf`).
     const printPage = () => {
+      // A page of this user's records is no file of the next one's, and what it still reads is not
+      // asked in their name (`ownCache`).
+      const own = ownCache(queryClient);
+      const { mine } = own;
       const title = pickText(page.title, lang) || page.key;
       makePagePdf({
         page,
         title,
         registry: rt.registry,
-        api,
+        api: askedThrough(api, askFor(own)),
         features,
         scope: { ...scope, now: new Date().toISOString() },
         recordTypes: config.recordTypes,
         lang,
         t: (key) => t(key),
       })
-        .then((blob) => downloadBlob(blob, pdfFilename(title)))
-        .catch((error: unknown) => console.warn('the PDF could not be made', error));
+        .then((blob) => {
+          if (mine()) downloadBlob(blob, pdfFilename(title));
+        })
+        .catch((error: unknown) => {
+          if (mine()) console.warn('the PDF could not be made', error);
+        });
     };
     return { ...base, printPage };
   }, [

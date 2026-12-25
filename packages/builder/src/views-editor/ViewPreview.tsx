@@ -293,7 +293,9 @@ function Shown({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls must be focusable
         tabIndex={0}
         data-slot="view-preview-records"
-        className="min-w-0 overflow-x-auto contain-inline-size [&_[data-slot=table-container]]:overflow-visible"
+        // The card of the list cuts what is wider than itself: here it is as wide as its table, and
+        // this region scrolls.
+        className="min-w-0 overflow-x-auto contain-inline-size [&_[data-slot=list-card]]:w-max [&_[data-slot=list-card]]:min-w-full [&_[data-slot=table-container]]:overflow-visible"
       >
         <PageView />
       </section>

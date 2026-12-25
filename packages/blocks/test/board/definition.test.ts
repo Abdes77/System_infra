@@ -11,7 +11,6 @@ import {
 import { boardBlock } from '../../src/blocks/board/definition.ts';
 import {
   boardColumns,
-  boardNeeds,
   columnField,
   dropTarget,
   NO_VALUE,
@@ -19,6 +18,7 @@ import {
   nextCentre,
   totalsOf,
 } from '../../src/blocks/board/model.ts';
+import { boardNeeds } from '../../src/blocks/board/needs.ts';
 import { itemType, PRICE, QTY, row, STATUS, TITLE, TYPE } from './helpers.tsx';
 
 const minimal = { typeId: TYPE, columnFieldId: STATUS, titleFieldId: TITLE };

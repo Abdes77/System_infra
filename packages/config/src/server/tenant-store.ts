@@ -252,7 +252,7 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
 }
 
 /**
- * `lastHeld` of a draft check (§7.12; TUI02-F1): per id the object as the newest version that has
+ * `lastHeld` of a draft check (§7.12; TUI02-F1) and of a publish check (TUI02-F2): per id the object as the newest version that has
  * it has it. Versions are never deleted and each is read in the form it was written in: the
  * documents of storage 1, and the rows of storage 2 in the versions stored as rows that each row
  * is the entry of. A version has an object by its own entry with a body, or, without an entry of
@@ -404,6 +404,7 @@ async function runPublishCheck(
     roleIdsOf: roleIdsIn(tx),
     inTransaction: (run) => run(tx),
     neverHeld: neverHeldIn(tx),
+    lastHeld: lastHeldIn(tx),
   });
 }
 

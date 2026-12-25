@@ -310,7 +310,7 @@ async function main({ storage, target }) {
   const { provision } = await import('../../packages/server/src/provision.ts');
   const { setUserRoles } = await import('../../packages/permissions/src/server/index.ts');
   const { createRecordStore } = await import('../../packages/records/src/index.ts');
-  const { galleryOps, readPageFiles } = await import('./gallery.mjs');
+  const { GALLERY_FEATURES, galleryOps, readPageFiles } = await import('./gallery.mjs');
   const staffAuth = await import('../../packages/server-admin/src/auth/index.ts');
 
   // ---- platform and templates (as erp_admin) ----
@@ -567,20 +567,20 @@ async function main({ storage, target }) {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
-    // The gallery shows the calendar block and has the pages Settings, Navigation and Settings,
-    // Design by override: no plan has `calendar.view`, `settings.module` or `design.packs`.
+    // The gallery has the features of its pages and browser tests by override: no plan has all of
+    // them.
     {
+      const features = JSON.stringify(Object.fromEntries(GALLERY_FEATURES.map((k) => [k, true])));
       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
       try {
         await sql.unsafe(
           `insert into platform.tenant_overrides (tenant_id, features)
-           values ($1::uuid, '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb)
+           values ($1::uuid, $2::text::jsonb)
            on conflict (tenant_id) do update
-             set features = platform.tenant_overrides.features
-               || '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb`,
-          [tenantId],
+             set features = platform.tenant_overrides.features || $2::text::jsonb`,
+          [tenantId, features],
         );
-        console.log('seed: gallery has calendar.view, settings.module and design.packs');
+        console.log(`seed: gallery has ${GALLERY_FEATURES.join(', ')}`);
       } finally {
         await sql.end({ timeout: 5 });
       }

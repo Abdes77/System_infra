@@ -1,14 +1,13 @@
-// Pure helpers of the board block: the columns, the cards in them, what the block asks the record
-// store for, and where a keyboard drag goes. No React here.
-import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
+// Pure helpers of the board block: the columns, the cards in them, their totals, and where a
+// keyboard drag goes. No React here. Loaded with the block: what the prefetch asks is `needs.ts`.
+import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
-import type { DataNeed, Scope, TotalsQuery } from '../../contract.ts';
+import type { Scope, TotalsQuery } from '../../contract.ts';
 import { type ComputedModes, queryable } from '../../fields/computed.ts';
+import { shownAmounts } from '../../fields/convertedTotal.ts';
 import { formatMoney } from '../../fields/format.ts';
-import type { MeasureMoney } from '../../hooks.ts';
-import { viewedSettings } from '../figure/query.ts';
+import type { MeasureMoney, TotalsConversion } from '../../hooks.ts';
 import { bindScope } from '../list/query.ts';
-import { boardWithView } from '../view.ts';
 import type { BoardSettings } from './settings.ts';
 
 /** The id of the column of an option (`useDroppable`), and of the column of cards without one. */
@@ -47,9 +46,14 @@ export function sumField(
   return !modes || queryable(f, modes) ? f : undefined;
 }
 
-/** A column's sum as text, one amount per currency. */
-export function formatSum(money: readonly MeasureMoney[], lang: string): string {
-  return money.length === 0 ? '—' : money.map((m) => formatMoney(m, lang)).join(', ');
+/** A column's sum as text, one amount per currency; a converted one first (`shownAmounts`). */
+export function formatSum(
+  money: readonly MeasureMoney[],
+  lang: string,
+  conversion?: TotalsConversion,
+): string {
+  const amounts = shownAmounts(money, conversion);
+  return amounts.length === 0 ? '—' : amounts.map((m) => formatMoney(m, lang)).join(', ');
 }
 
 export interface BoardColumn {
@@ -92,43 +96,6 @@ export function totalsOf(
     groupBy: { field: settings.columnFieldId },
     measures: [{ fn: 'sum', field: money.id }],
   };
-}
-
-/**
- * What the board reads before the user acts (`BlockDefinition.data`). A board that names a view
- * reads nothing without it. The prefetch leaves unknown fields out of the sort, as the board does.
- */
-export function boardNeeds(
-  own: BoardSettings,
-  scope: Scope,
-  _recordTypes?: unknown,
-  views?: readonly ResolvedView[],
-): DataNeed[] {
-  const settings = viewedSettings(own, views, boardWithView);
-  if (!settings) return [];
-  const sort = 'sort' in settings ? settings.sort : undefined;
-  const filter = bindScope(settings.filter, scope);
-  const needs: DataNeed[] = [
-    {
-      source: 'records',
-      kind: 'list',
-      typeId: settings.typeId,
-      ...(filter ? { filter } : {}),
-      ...(sort ? { sort } : {}),
-      limit: settings.pageSize,
-    },
-  ];
-  if (settings.sumFieldId) {
-    needs.push({
-      source: 'records',
-      kind: 'totals',
-      typeId: settings.typeId,
-      ...(filter ? { filter } : {}),
-      groupBy: { field: settings.columnFieldId },
-      measures: [{ fn: 'sum', field: settings.sumFieldId }],
-    });
-  }
-  return needs;
 }
 
 /** The column a drop landed on: its option id, or `undefined` when it is not one of the columns. */

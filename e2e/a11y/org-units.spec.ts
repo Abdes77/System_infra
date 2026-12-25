@@ -1,9 +1,8 @@
 // Accessibility scans of the organisation pages (step T12BS08, part 12): the organisation page,
 // the groups page and the units-and-groups dialog of the members page, each with its dialog open,
 // in the default language and in the test language. See e2e/a11y/scan.ts.
-// The first page is opened by address, the others from the user menu: a full load costs about a second.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, tenantHost, unique } from '../helpers';
+import { call, openSettings, signIn, tenantHost, unique } from '../helpers';
 import { scanBoth } from './scan';
 
 const NORDIC = tenantHost('nordic');
@@ -54,8 +53,7 @@ test('organisation, groups and the units-and-groups dialog', async ({ page }) =>
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Groups' }).click();
+  await openSettings(page, NORDIC, 'Groups');
   await expect(page.getByRole('heading', { name: 'Groups', level: 1 })).toBeVisible();
   const groupRow = page.locator('[data-group]').filter({ hasText: groupName });
   await expect(groupRow).toBeVisible();
@@ -68,8 +66,7 @@ test('organisation, groups and the units-and-groups dialog', async ({ page }) =>
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Members' }).click();
+  await openSettings(page, NORDIC, 'Members');
   await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
   const unitsButton = page
     .locator('[data-member="sales@nordic.test"]')

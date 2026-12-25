@@ -10,6 +10,7 @@ import { type ReactNode, useId, useMemo } from 'react';
 import type { ZodError } from 'zod';
 import { ActionEditor } from './ActionEditor.tsx';
 import {
+  DataSourceScopeProvider,
   type ErrorMap,
   ErrorsProvider,
   FieldTypesProvider,
@@ -21,6 +22,7 @@ import {
   useFieldTypes,
   useTypeScope,
 } from './context.tsx';
+import { DataSourceColumns, DataSourceParams, DataSourcePicker } from './data-source.tsx';
 import { ExprWithFormula } from './ExprWithFormula.tsx';
 import { ListEditor } from './ListEditor.tsx';
 import { LocalizedTextEditor } from './LocalizedTextEditor.tsx';
@@ -117,8 +119,8 @@ function SelectNode({
   errors,
 }: NodeProps & { label: string; id: string; errors: readonly string[] }) {
   const { t } = useTranslation('builder');
-  const options = schema.enum as string[];
-  const shown = (value as string | undefined) ?? (schema.default as string | undefined);
+  const options = schema.enum as (string | number)[];
+  const shown = (value ?? schema.default) as string | number | undefined;
   return (
     <select
       id={id}
@@ -126,7 +128,7 @@ function SelectNode({
       aria-invalid={errors.length > 0 || undefined}
       className={selectClass}
       value={shown ?? ''}
-      onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
+      onChange={(e) => onChange(options.find((o) => String(o) === e.target.value))}
     >
       {shown === undefined || !required ? <option value="">{t('forms.none')}</option> : null}
       {options.map((o) => (
@@ -184,7 +186,7 @@ function Node(props: NodeProps) {
   const id = useId();
   const errors = useErrors(
     path,
-    ['expression', 'operand', 'action'].includes(String(schema['x-widget'])),
+    ['expression', 'operand', 'action', 'dataSource'].includes(String(schema['x-widget'])),
   );
   const typeScope = useTypeScope();
   const fieldTypes = useFieldTypes();
@@ -263,6 +265,31 @@ function Node(props: NodeProps) {
         />
       );
       break;
+    case 'dataSource': {
+      const kind = typeOf(schema);
+      composite = kind !== 'string';
+      control =
+        kind === 'object' ? (
+          <DataSourceParams label={label} path={path} value={asObject(value)} onChange={onChange} />
+        ) : kind === 'array' ? (
+          <DataSourceColumns
+            label={label}
+            errors={errors}
+            value={Array.isArray(value) ? (value as string[]) : []}
+            onChange={onChange}
+          />
+        ) : (
+          <DataSourcePicker
+            id={id}
+            label={label}
+            errors={errors}
+            optional={!required}
+            value={typeof value === 'string' ? value : undefined}
+            onChange={onChange}
+          />
+        );
+      break;
+    }
     case 'page':
       control = (
         <PagePicker
@@ -420,7 +447,7 @@ function Node(props: NodeProps) {
 
   if (composite || props.bare) return <>{control}</>;
   // The pickers show their own errors; the other editors get theirs from the row.
-  const own = ['recordType', 'page', 'view', 'field'].includes(widget);
+  const own = ['recordType', 'dataSource', 'page', 'view', 'field'].includes(widget);
   return (
     <Row label={label} htmlFor={id} errors={own ? [] : errors} errorId={errorId}>
       {control}
@@ -503,6 +530,7 @@ export function SettingsForm({
   const schema = useMemo(() => settingsJsonSchema(def) as Schema, [def]);
   const errors = useMemo(() => errorMap(def.settings.safeParse(value).error), [def, value]);
   const types = useMemo(() => ({ ...STANDARD_FIELD_TYPES, ...fieldTypes }), [fieldTypes]);
+  const sourceId = typeof value.dataSourceId === 'string' ? value.dataSourceId : undefined;
   const properties = propertiesOf(schema);
   const viewOf = (id: unknown) => lookups.views?.find((v) => v.id === id);
   const chosen = viewOf(value.viewId);
@@ -549,22 +577,24 @@ export function SettingsForm({
   return (
     <FormLookupsProvider lookups={lookups}>
       <FieldTypesProvider value={types}>
-        <ErrorsProvider value={errors}>
-          {withinForm ? (
-            <div data-slot="settings-form" data-block={def.type} className="flex flex-col gap-3">
-              {fields}
-            </div>
-          ) : (
-            <form
-              data-slot="settings-form"
-              data-block={def.type}
-              onSubmit={(e) => e.preventDefault()}
-              className="flex flex-col gap-3"
-            >
-              {fields}
-            </form>
-          )}
-        </ErrorsProvider>
+        <DataSourceScopeProvider value={sourceId}>
+          <ErrorsProvider value={errors}>
+            {withinForm ? (
+              <div data-slot="settings-form" data-block={def.type} className="flex flex-col gap-3">
+                {fields}
+              </div>
+            ) : (
+              <form
+                data-slot="settings-form"
+                data-block={def.type}
+                onSubmit={(e) => e.preventDefault()}
+                className="flex flex-col gap-3"
+              >
+                {fields}
+              </form>
+            )}
+          </ErrorsProvider>
+        </DataSourceScopeProvider>
       </FieldTypesProvider>
     </FormLookupsProvider>
   );

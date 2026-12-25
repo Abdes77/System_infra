@@ -65,6 +65,8 @@ test('calendar on a phone: no sideways scroll, and the titles of a day one press
 
   for (const lang of ['en', 'ar-XB']) {
     if (lang !== 'en') {
+      // The language switch stands in the top bar outside production only; at 320 px it has no room.
+      await page.setViewportSize({ width: WIDTHS[0], height: HEIGHT });
       await page.locator('select[aria-label]').filter({ hasText: lang }).selectOption(lang);
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
       await view('month').click();

@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: the header `retry-after` and the code. No page of LinkedIn names the header; HTTP has it for 429.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "dailyMinor": 300
+  },
+  "response": {
+    "status": 429,
+    "headers": {
+      "content-type": "application/json",
+      "retry-after": "60"
+    },
+    "body": {
+      "status": 429,
+      "code": "TOO_MANY_REQUESTS",
+      "message": "Resource level throttle limit for calls to this resource is reached."
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "TOO_MANY_REQUESTS",
+      "message": "Resource level throttle limit for calls to this resource is reached.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

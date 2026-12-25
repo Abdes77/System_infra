@@ -67,6 +67,11 @@ export function lookupsOf(
         : [],
     ),
     pages: objects.flatMap((o) => (o.kind === 'page' ? [{ id: o.id, title: o.body.title }] : [])),
+    dataSources: objects.flatMap((o) =>
+      o.kind === 'data_source'
+        ? [{ id: o.id, name: o.body.name, params: o.body.params, columns: o.body.columns }]
+        : [],
+    ),
     ...(features?.includes(VIEWS_FEATURE)
       ? {
           views: objects.flatMap((o) =>

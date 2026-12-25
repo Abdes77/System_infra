@@ -15,12 +15,18 @@
 // - cancel of a run that has not started; one of a finished run refused;
 // - the staff audit rows (`tenantRestore.preview`, `.start`, `.resume`, `.cancel`, `via: command`)
 //   and that nothing printed holds a URL, a password or the reason;
-// - capture and sweep on the fake source; `pnpm tenant:restore` as a process.
+// - capture and sweep on the fake source; `pnpm tenant:restore` as a process, and the replay hook a
+//   process has that loads only the command.
 import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { withConn } from '../../../packages/db/src/testing.ts';
+import {
+  ASSISTANT_MODULE,
+  VOICE_KEEP_RECORDINGS,
+} from '../../../packages/server/src/voice/settings.ts';
 import type { StaffAuditEntry } from '../../../packages/server-admin/src/audit.ts';
 import {
   loadRestoreRun,
@@ -44,6 +50,7 @@ import {
   restoreStaffOwner,
   seedRestoreTenant,
 } from '../../../packages/server-admin/test/restore/support.ts';
+import { onTenant } from '../../../packages/server-admin/test/restore/swap-support.ts';
 import { type CommandDeps, main } from '../cli.ts';
 
 const run = promisify(execFile);
@@ -231,6 +238,14 @@ beforeAll(async () => {
     });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
   }
+  // At the restore point N keeps voice recordings: its resumed swap must switch that off.
+  await onTenant(n.tenantId, (q) =>
+    q(
+      `insert into tenant.module_settings (tenant_id, module, key, value)
+       values ($1::uuid, $2, $3, 'true'::jsonb)`,
+      [n.tenantId, ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS],
+    ),
+  );
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
   await kit.capture(takenAt);
@@ -482,6 +497,16 @@ describe('needs_command and resume', () => {
       expect(runIdOf(resumed, 'done')).toBe(runId);
       expect(process.env.TENANT_TX_LIMIT_MS).toBe('0');
       expect(((await loadRestoreRun(runId)) as RestoreRun).state).toBe('done');
+      // The command's swap runs the replay hooks of the staff worker (TAS3S02).
+      const [keeping] = await onTenant(n.tenantId, (q) =>
+        q(
+          `select value, version from tenant.module_settings
+            where tenant_id = $1::uuid and module = $2 and key = $3`,
+          [n.tenantId, ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS],
+        ),
+      );
+      // Stored at 1; the swap's own step gives every setting 2 (KR3-2) and the hook counts on.
+      expect(keeping).toEqual({ value: false, version: 3 });
       // A resume of a finished run changes nothing and ends with its state.
       const again = await cli(['resume', '--run', runId, '--staff', ownerEmail]);
       expect([again.code, runIdOf(again, 'done')]).toEqual([0, runId]);
@@ -562,6 +587,29 @@ describe('capture, sweep and the process', () => {
       const sweep = await cli(['sweep'], { source: capKit.source });
       expect([sweep.code, sweep.last]).toEqual([0, 'tenant:restore: swept 0 snapshot(s)']);
       expect((await capKit.leftovers()).length).toBeGreaterThan(0);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the command loads the replay hook knowledge.audience, once',
+    async () => {
+      // A process of its own that loads what `cli.ts` imports and nothing else.
+      const { stdout } = await run(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          '--input-type=module',
+          '-e',
+          `import './cli.ts';
+           import { restoreReplays } from '../../packages/server-admin/src/restore/replay.ts';
+           console.log(JSON.stringify(restoreReplays().map((h) => h.name)));
+           process.exit(0);`,
+        ],
+        { cwd: resolve(import.meta.dirname, '..'), timeout: 60_000 },
+      );
+      expect(stdout.trim()).toBe('["knowledge.audience"]');
     },
     CASE_MS,
   );

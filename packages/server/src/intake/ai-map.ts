@@ -62,6 +62,7 @@ import { routeOf } from '../ai/route.ts';
 import { taskSettings } from '../ai/tasks.ts';
 import { countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
+import { billedBeyondOf } from '../billing/beyond.ts';
 import { noteLocalUsage, quotaRefusal } from '../limits/quota.ts';
 import { stageRefusal } from '../middleware/stage.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
@@ -444,9 +445,11 @@ async function admit({ input, counters, left }: Call): Promise<AiRoute | null> {
   if (stageRefusal({ effect: 'spend' }, state.billing.stage) !== null) return null;
   const route = routeOf(state.features) === 'eu' ? 'eu' : (input.route ?? 'default');
   if (!intakeAiHooks.ready(route, TASK)) return null;
-  const { limits } = state;
+  const { limits, billing } = state;
+  // Tokens billed beyond the allowance are not refused, as in `authorizeProcedure`.
+  const billedBeyond = () => billedBeyondOf({ tenantId, limits, billing });
   const refusal = await read(() =>
-    intakeAiHooks.quota({ tenantId, limits, usage: counters }, 'ai.tokens_month'),
+    intakeAiHooks.quota({ tenantId, limits, usage: counters, billedBeyond }, 'ai.tokens_month'),
   );
   if (refusal !== null) return null;
   const limit = limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;

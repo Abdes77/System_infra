@@ -15,7 +15,8 @@ export {
   useReadWhenReady,
   useRowComputed,
 } from './computed.ts';
-export { DEFAULT_CURRENCY, FieldInput, type FieldInputProps } from './FieldInput.tsx';
+export { FieldInput, type FieldInputProps } from './FieldInput.tsx';
 export { FieldValue, type FieldValueProps } from './FieldValue.tsx';
-export { majorToMinor, minorToMajor, type WidgetField } from './format.ts';
+export { formatDate, majorToMinor, minorToMajor, type WidgetField } from './format.ts';
+export { DEFAULT_CURRENCY } from './MoneyControl.tsx';
 export { printValue } from './printValue.ts';

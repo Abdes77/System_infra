@@ -7,7 +7,8 @@
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
 // codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
 // they make live (`publishCheck`, design part 8, 2.25, 2.26), and of the roles they make live
-// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`). `draftApply` also refuses an operation
+// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`); that of `rollback` also refuses what
+// the tenant's features do not allow (`rollbackFeatureIssues`). `draftApply` also refuses an operation
 // that would break a role's audience (`portalRoleIssue`, design part 20, 4.4). `themeUpload` checks a file of the theme by its bytes and stores
 // it through the file adapter.
 import {
@@ -37,14 +38,20 @@ import {
   rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import { grantsOf, type RoleDef } from '@erp/permissions';
+import { CONFIG_GRANT_KEYS, grantsOf, type RoleDef } from '@erp/permissions';
 import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
 import { typesWrittenByOthers } from '@erp/records';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { listTenantMembers } from '../auth/index.ts';
-import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
+import {
+  featureIssueWithHistory,
+  forbiddenOp,
+  portalRoleIssue,
+  rollbackFeatureIssues,
+} from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import {
   publishedHolder,
@@ -68,6 +75,16 @@ export {
   VIEWS_FEATURE,
   WORKFLOWS_FEATURE,
 } from '../config-edit-rules.ts';
+
+registerShellEntries({
+  key: 'builder',
+  place: 'user',
+  labelKey: 'shell:builder',
+  opens: { route: '/builder' },
+  feature: 'builder',
+  right: CONFIG_GRANT_KEYS,
+  order: 10,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -180,17 +197,23 @@ function managersOf(effective: EffectiveConfig): string[] {
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
  * none holds one after, each such role that lost the grant or was removed is refused.
  *
- * Every issue is reported together (workflows, then roles, then `last_admin`) and refuses the write
- * with VALIDATION; nothing is written.
+ * Features (`rollbackFeatureIssues`, TUI02-F2), given `features`, which only `rollback` gives: with
+ * a key off, a governed part of the last body known under an id may not be taken away or changed
+ * (`feature_off` at `objects.<id>`, the key as its `message`). Asked of everyone, staff without a
+ * user too (TUI02-F3), as `draftApply` asks them: only the roles are not checked for them.
+ *
+ * Every issue is reported together (workflows, then roles, then `last_admin`, then features) and
+ * refuses the write with VALIDATION; nothing is written.
  */
 export function publishCheck(
   actor: { userId: string | null; staffId: string | null },
   limits: Readonly<Record<string, number>>,
   db: TenantDb,
   memberIds?: () => Promise<readonly string[]>,
+  features?: readonly string[],
 ): PublishCheck {
   const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf, inTransaction, neverHeld }) => {
+  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastHeld }) => {
     const staff = actor.staffId !== null && actor.staffId !== undefined;
     const userId = actor.userId ?? null;
     const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
@@ -208,7 +231,8 @@ export function publishCheck(
 
     const was = effectiveConfig(before);
     const now = effectiveConfig(after);
-    // The staff API (staff without a user) is no tenant principal: not checked (design 2.13).
+    // The staff API (staff without a user) is no tenant principal: its rights are not checked
+    // (design 2.13), only the features below.
     if (userId !== null || !staff) {
       let exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds });
       // A record type this write creates had no role on it and holds no record of anyone else:
@@ -245,6 +269,9 @@ export function publishCheck(
         if (lockedOut)
           issues.push(...lost.map((id) => ({ path: `objects.${id}`, code: 'last_admin' })));
       }
+    }
+    if (features !== undefined) {
+      issues.push(...(await rollbackFeatureIssues(was, now, features, lastHeld)));
     }
     if (issues.length > 0) throw new ValidationError(issues);
   };
@@ -344,8 +371,8 @@ export const builder = {
   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
   // operation the tenant's features do not allow refuses the whole call with VALIDATION
-  // `feature_off` at its index; the last body known under an id is read under the same lock
-  // (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
+  // `feature_off` at its index, the key it needs as `message`; the last body known under an id is
+  // read under the same lock (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
   // published configuration read before the write (publishing judges it again, so a publish in
   // between changes nothing): VALIDATION at `objects.<id>`.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
@@ -363,7 +390,10 @@ export const builder = {
           if (index !== null) throw new DraftOpForbiddenError(index);
           const off = await featureIssueWithHistory(target, ops, t.features);
           if (off !== null) {
-            throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+            const { index: at, feature } = off;
+            throw new ValidationError([
+              { path: `ops.${at}`, code: 'feature_off', message: feature },
+            ]);
           }
           const audience = portalRoleIssue(target, published, ops);
           if (audience !== null) throw new ValidationError([{ ...audience }]);
@@ -402,6 +432,9 @@ export const builder = {
     mapped(errors, async () => ({ versions: await listVersions(tenantContext(context).db) })),
   ),
 
+  // With a key that governs access off, a rollback leaves the governed parts of an object as the last
+  // body known under its id had them: VALIDATION `feature_off` at `objects.<id>`, the key as
+  // `message`, judged by the check under the store's lock (TUI02-F2), for staff too (TUI02-F3).
   rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
@@ -412,7 +445,7 @@ export const builder = {
           toVersion: input.toVersion,
           ...(input.note !== undefined ? { note: input.note } : {}),
         },
-        publishCheck(t.actor, t.limits, t.db, publishMembers(t)),
+        publishCheck(t.actor, t.limits, t.db, publishMembers(t), t.features),
       );
     }),
   ),

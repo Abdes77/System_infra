@@ -1,6 +1,7 @@
 // The versions of a block a screen may hold (`screen-versions.ts`). `as before` is the same server
 // with the catalogue of before the version 2 of list, board, chart and figure
-// (`<type>-version-1.json`, their entries as they were).
+// (`<type>-version-1.json`, their entries as they were, with `convertMoney`: main gave that setting
+// to version 1 of the four without raising it, so both servers know it).
 import { SCREEN_BLOCKS, type ScreenDoc, type ScreenIssue } from '@erp/api-contract/screen';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';

@@ -25,6 +25,7 @@ import {
   PAGE_2,
   PRICE,
   QTY,
+  SOURCE,
   STATUS,
   setValue,
   TITLE,
@@ -70,6 +71,12 @@ const SAMPLES: Record<string, Settings> = {
   },
   button: { label: { en: 'Go' }, style: 'primary' },
   chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
+  'datasource.table': {
+    dataSourceId: SOURCE,
+    params: { city: { value: 'Gent' } },
+    columns: ['name'],
+    pageSize: 25,
+  },
   // The test lookups have no date field; the schema checks only that the start is a field id.
   calendar: {
     sources: [{ typeId: TYPE, startFieldId: QTY, titleFieldId: TITLE, colorFieldId: STATUS }],
@@ -135,6 +142,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Text in en'), 'Ask me');
     return (s) => s.title;
   },
+  'datasource.table': async (h) => {
+    await setValue(byLabel(h, 'Rows per page'), '50');
+    return (s) => s.pageSize;
+  },
   calendar: async (h) => {
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
@@ -167,6 +178,7 @@ const EXPECTED: Record<string, unknown> = {
   tabs: 'active',
   button: 'outline',
   chat: { en: 'Ask me' },
+  'datasource.table': 50,
   calendar: 'week',
   timeline: 5,
   inboxLeads: { en: 'Leads' },

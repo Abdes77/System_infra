@@ -59,6 +59,11 @@
         "x-label": "records:figure.settings.format",
         "type": "string",
         "enum": ["standard", "compact"]
+      },
+      "convertMoney": {
+        "title": "Convert amounts to the base currency",
+        "x-label": "records:figure.settings.convertMoney",
+        "type": "boolean"
       }
     },
     "required": ["typeId", "measure"]

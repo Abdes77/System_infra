@@ -14,6 +14,11 @@ export interface BuilderContextValue {
   /** Where the document lives; the version history reads it too. */
   source: DraftSource;
   registry: BlockRegistry;
+  /**
+   * The read-only preview client (`BuilderProps.previewApi`); undefined: none. "Try it" of a data
+   * source and the preview of a saved view read through it.
+   */
+  previewApi?: PreviewApi | undefined;
   /** The feature keys that are on for the tenant: the blocks to offer. */
   features: readonly string[];
   /** The page open in the page editor and the preview. */
@@ -29,8 +34,6 @@ export interface BuilderContextValue {
   keyPrefix?: string | undefined;
   /** A line under the view pickers, when the source has one to say (`BuilderProps.viewsNote`). */
   viewsNote?: string | undefined;
-  /** The client whose requests are a preview's (`BuilderProps.previewApi`); undefined: none. */
-  previewApi?: PreviewApi | undefined;
 }
 
 const Context = createContext<BuilderContextValue | null>(null);
