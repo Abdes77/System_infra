@@ -451,3 +451,12 @@ The procedures they call are built and tested.
 | TWS5 | TWS5S16 | On the knowledge page, beside each fact: its audience (public, or internal for members only), to see and to change, also when a fact is added | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update` |
 | TWS5 | TWS5S16 | Business profile, field by field (names, legal name, register number, VAT number, address, phone, e-mail, opening hours, languages, colours, logo, social addresses): the value, where it came from (a person, an answer, the website, a public page), its address and time; change and clear (a person's value replaces any other; a cleared field stays empty until a person fills it). The logo is the id of a picture, and no procedure lists or takes a picture yet | `knowledge.profile.get`, `knowledge.profile.update` |
 | TWS5 | TWS5S16 | What goes to the AI, in plain words: facts for everyone (default), internal facts too, or nothing. With nothing: no fact, profile or website text is sent, a website is still read but not turned into facts, automations that need a model get no facts; customers' messages and playbook sections still go. Show the issue when the stored value is not valid | `settings.module.get`, `settings.module.set` (module `knowledge`, key `ai.sends`; `.reset` for the default) |
+
+### Track TAB2 (figures of tests and revenue), added by TAB2S12
+
+The procedures are built and tested; no screen was built.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAB2 | TAB2S12 | Figures inside *One test*: what the test says now (verdict, winner, leads with their range, units, missing results, what it waits for, up to which day it is settled) and the totals per goal, stage and version, amounts in their currency, with the number of sources | `experiments.report` |
+| TAB2 | TAB2S12 | Forecast inside *One test*: how many days it needs for a lead of 20 and of 50 percent, with a note when there is little history; for a draft worked out now, for a started test as stored at its start | `experiments.forecast` |

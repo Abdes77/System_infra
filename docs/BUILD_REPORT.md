@@ -7718,3 +7718,61 @@ The gate ran KWS14, KWS15, K4 and the browser suite once more after the step, wi
 **Deviations from the spec.** `extract.ts` and `crawl-job.ts` were changed and `extract-gate.ts` added although TSI1 is not merged (the spec foresaw one call, or a hand-over); the repair after a restore, the order of facts by origin (TWS5S14a) and the order of pictures (logo first, then the largest) were added; migration 4544 is not used; TADA and TLFP were not swapped.
 
 **Open, low** (`autobuild/FINDINGS.md`): a restore to before a website fact existed loses its mark `internal` (TWS5-TWS5S14-3); `knowledge_images.hidden` is not kept by the restore hook, and nothing writes the table yet (TWS5-TWS5S14-4); a `public` fact would outrank the company's own website fact, and none exists yet (TWS5-TWS5S14a-2); `test:e2e` and TWS5-SPEED have little room.
+
+## Final build, track TAB2
+
+Track TAB2 gives tests with real visitors and companies their figures (results of units, totals, baseline and forecast, verdict and report, in both homes) and stores for the first time what each company paid. **Nothing changes for people using the app:** no screen was built, no product kind of test is registered, a verdict moves nothing, and no page of the app asks the engine. Staff got two read procedures, `experiments.report` and `experiments.forecast`. What runs by itself once deployed: the webhook and a daily reading store what companies paid, and two ticks look after tests. See `docs/ARCHITECTURE.md`, "Figures of tests and revenue (track TAB2)", and `docs/RUNBOOK.md`, "Revenue from Stripe (track TAB2)".
+
+All steps are done; TAB2S12 is this section.
+
+| Step | Title | Status | Commit |
+| --- | --- | --- | --- |
+| TAB2S01a | Stories first: what each company paid | done | `8e6f891e8` |
+| TAB2S01b | Stories first: units, totals and verdicts | done | `d5a6ff670` |
+| TAB2S02a | Migration 4312: what was paid, `revenue_put` and its readers | done | `e2c7644d9` |
+| TAB2S02b | Migrations 4310 and 4311: totals | done | `b7ee1b979` |
+| TAB2S03a, 03b | Results of units, on the platform and in a tenant | done | `3b6f0c53f`, `0d30329d1` |
+| TAB2S04a, 04b, 04c | Verdict arithmetic, totals handed in, verdict and report | done | `bd19651d5`, `ba25c08f2`, `7ed0fc7db` |
+| TAB2S05a to 05e | Stripe stand-in, arithmetic, webhook, daily reading, command and last reading | done | `b6bca1290`, `09b3fc022`, `f4742953b`, `e56d0138d`, `80405752b` |
+| TAB2S06a, 06b, 06c | Revenue as a goal, baseline and forecast | done | `81c27e440`, `31a9ca85a`, `88dce1ab6` |
+| TAB2S07a, 07b | The platform's tick; the tenant's tick and the whole path | done | `01b569c1a`, `ad3232215` |
+| TAB2S08 | Staff read the figures | done | `2e769118b` |
+| TAB2S09 | Isolation attacks, K1, K2, Review F | done | `52464b0d3` |
+| TAB2S10a, 10b, 10c | KTB 10 generator, KTB 10 and money review, KTB 2 results | done | `2223cf619`, `43d53743c`, `670b6aeae` |
+| TAB2S11, 11b | KTB 4, the ticks | done | `75bb3a7f4`, `7b320a860` |
+| merges | TAB1 and `main` up to `3ba862cac`, repairs after their reviews | done | `a15299b63` to `085b19193` |
+
+Readings of this step, on the final code, each command alone on the container (25 December 2026):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KTB10, what was paid is stored right | equal to the minor unit in 1,000 histories | 0 of 1,000 differ; 75,487 rows and 3,804 values compared | met |
+| KTB2, part results | 0 counted twice or lost in 1,000 histories with kills | 0 counted twice, 0 lost; 371 kills | met |
+| KTB4, part tick | platform tick at most 2 s; tenant tick p95 at most 1 s; hourly round at most 15 min | longest platform tick **2,229 ms** (the first of 60; the second longest 1,603 ms); tenant p95 246 ms; round 1.41 min | **missed** |
+| KB3, billing notices | each once, none for the past, none unsent | 176 notices: 0 twice, 0 unsent, 0 missing | met |
+| K1 tenant isolation | 0 leaks | 0 leaks in 3,876 cases; tables 131 of 131, procedures 306 of 306, jobs 69 of 69 | met |
+| K2 permission matrix | 100 % | 23,830 of 23,830 | met |
+| K4 migration under load | 0 failed of at least 5,000 | 0 failed of 5,109; 1,534 jobs, none lost or twice; 4310 to 4314 applied under load; p95 7,305 ms | met |
+
+**KTB4 tick.** TAB2S11b read 1,584 ms on the code before the merges of `main` of 24 and 25 December. In this reading the first tick took `due-units` 1,044 ms (441 ms then) and `closing` 451 ms (137 ms then), the first pass of verdicts took 17 ticks (8 then), and 57 of 60 ticks left work for a later one (26 then). The cause is not established: the merged code and a slower container are both possible (one history of KTB10 took 962 ms at the median, 531 ms in the reading before). It was measured once and not repeated. The first pass of verdicts is above the 10 ticks TAB2S11b set as its own rule, and two looks at one test lay up to 510 s apart.
+
+The acceptance run of the track: one full `pnpm verify`, exit 0 in 3,168 s (2,409 test files and 97,911 tests passed, 34 files and 63 tests skipped).
+
+Checks: `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` passes, `node tools/checks/findings.mjs --report` and `pnpm check:licences` (902 packages) exit 0. No file was copied.
+
+Deploy: migrations 4310 to 4312 and 4314 add tables and functions, 4313 builds an index concurrently, outside a transaction; no variable, no start-up check; the staff worker begins to read Stripe's events once a day when STRIPE_SECRET_KEY is set.
+
+The webhook events and the one reading of the past are in `docs/HUMAN_TODO.md`, item 43-2.
+
+**Not verified.**
+
+- No answer of the real Stripe was seen; the open checks stand under `docs/HUMAN_TODO.md`, item 43-2.
+- No real kind has used the goals, the totals or the ticks; all tests ran with stand-ins.
+- `pnpm test:e2e` and the merge of `main` at closing. GitHub's `main` had moved on beyond `3ba862cac` when this was written, without TAB3.
+- The other slow tests, `rehearse:restore` and `rehearse:upgrade` beyond the run inside K4. `lifecycle/stack.slow.test.ts` failed 2 cases about archived audit months in the last run of the repairs (`autobuild/FINDINGS.md`, TAB2-F2); this track's work does not touch them.
+- KTB 7 and KTB 8 (they need TAB3).
+- A deletion of companies before migration 4314 is not made up for in any baseline.
+
+**Known limits.** A company as a unit of a test counts 0 once it is deleted; the kept times of deleted signups are not anonymous in the strict sense; `revenue_put` trusts the subscription id it is given (`docs/THREAT_MODEL.md`, CF-7).
+
+**Closing (25 December 2026), on the merge of `main` fccd63fb6.** `pnpm test:e2e`: exit 0, 209 passed, 2,213 s. KTB10: 0 of 1,000 histories differ. KTB2 `results`: 0 counted twice, 0 lost in 1,000 histories. K1, K2 and K4 exit 0; K4: 0 failed of 5,111 requests. KTB4 `tick`: the longest platform tick 1,749 ms, target met; with the 2,229 ms of TAB2S12 one of two readings on this container missed the 2,000 ms, so it is close to its target on a slow machine. The first full `pnpm verify` exited 1: 1 of 111,616 tests, a time-out of `packages/records/test/rollup/store-answer.test.ts`, known on the board and not of this track; the keeper's repair of that test is taken (`docs/DECISIONS.md`, "TAB2 closing"). The second full `pnpm verify`, with it, exits 0 in 2,979 s: 111,561 passed, 63 skipped, 0 failed.

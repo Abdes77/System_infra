@@ -32,6 +32,10 @@
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
     },
+    "experiment_figures_missing": {
+      "title": "A test is missing {{percent}} % of its results",
+      "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
+    },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."

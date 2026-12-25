@@ -14,6 +14,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgSchema,
   primaryKey,
   smallint,
@@ -198,6 +199,61 @@ export const signups = platformSchema.table('signups', {
   tenantId: uuid('tenant_id').references(() => tenants.id),
   createdAt: at('created_at').notNull().defaultNow(),
 });
+
+/**
+ * What each company paid (migration 4312), one row per paid invoice line, refund and dispute:
+ * written only through `platform_api.revenue_put`. No foreign key: the rows outlive the company,
+ * `tenantId` is null once it is deleted.
+ */
+export const revenueEntries = platformSchema.table(
+  'revenue_entries',
+  {
+    source: text('source', {
+      enum: ['invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won'],
+    }).notNull(),
+    sourceId: text('source_id').notNull(),
+    line: text('line').notNull(),
+    tenantId: uuid('tenant_id'),
+    userId: uuid('user_id'),
+    signedUpAt: at('signed_up_at'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    paidAt: at('paid_at').notNull(),
+    periodFrom: at('period_from').notNull(),
+    periodTo: at('period_to').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.sourceId, t.line] }),
+    index('revenue_entries_user_idx').on(t.userId).where(sql`${t.userId} is not null`),
+    index('revenue_entries_tenant_idx').on(t.tenantId).where(sql`${t.tenantId} is not null`),
+    index('revenue_entries_paid_idx').on(t.paidAt).where(sql`${t.userId} is not null`),
+    check(
+      'revenue_entries_source_check',
+      sql`${t.source} in ('invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won')`,
+    ),
+    check('revenue_entries_source_id_check', sql`char_length(${t.sourceId}) between 1 and 255`),
+    check('revenue_entries_line_check', sql`char_length(${t.line}) between 1 and 255`),
+    check('revenue_entries_amount_check', sql`${t.amountMinor} <> 0`),
+    check('revenue_entries_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('revenue_entries_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+  ],
+);
+
+/**
+ * When the people of deleted signups signed up (migration 4314); `people` of each moment count
+ * nowhere else. Written and read by staff processes only. It holds no id, name or address, but is
+ * not anonymous in the strict sense: with staff rights on the database a row can be joined to the
+ * deletion's certificate and audit row by the transaction number (`xmin`) the database keeps beside
+ * each row. Rows older than 180 days are cleared, except the newest of them, which stays.
+ */
+export const deletedSignups = platformSchema.table(
+  'deleted_signups',
+  {
+    signedUpAt: at('signed_up_at').primaryKey(),
+    people: integer('people').notNull(),
+  },
+  (t) => [check('deleted_signups_people_check', sql`${t.people} >= 0`)],
+);
 
 export const funnelEvents = platformSchema.table(
   'funnel_events',
@@ -900,6 +956,38 @@ export const experimentEvents = platformSchema.table(
     check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
     check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
     check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
+/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
+export const experimentTotals = platformSchema.table(
+  'experiment_totals',
+  {
+    testId: uuid('test_id').notNull(),
+    goal: text('goal').notNull(),
+    stage: integer('stage').notNull(),
+    version: text('version').notNull(),
+    source: text('source').notNull(),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    sum: numeric('sum').notNull(),
+    squares: numeric('squares').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.testId, t.goal, t.stage, t.version, t.source] }),
+    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
+    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
+    check('experiment_totals_n_check', sql`${t.n} >= 0`),
+    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
+    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
+    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
+    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
+    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
+    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
   ],
 );
 

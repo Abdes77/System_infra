@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/ads-signals": "workspace:*",
     "@ai-sdk/amazon-bedrock": "catalog:",
     "@ai-sdk/anthropic": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
@@ -42,6 +43,7 @@
     "@erp/country-packs": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/experiments": "workspace:*",
+    "@erp/experiment-rules": "workspace:*",
     "@erp/egress": "workspace:*",
     "@erp/einvoice": "workspace:*",
     "@erp/formula": "workspace:*",

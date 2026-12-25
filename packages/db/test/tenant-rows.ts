@@ -836,6 +836,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   experiment_events: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
   }),
+  // The figures of a test (TAB2, migration 4311).
+  experiment_totals: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      goal: 'booked_14d',
+      stage: 1,
+      version: 'a',
+      source: 'units',
+      n: 10,
+      sum: 4,
+      squares: 4,
+      hits: 4,
+    },
+  }),
   schedule_calendars: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
   }),

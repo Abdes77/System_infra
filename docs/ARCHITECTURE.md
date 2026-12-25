@@ -3274,6 +3274,20 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 - A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
   `platform.billing_events`) returns false for an event id seen before, and is called before the
   event is applied; the handlers are each safe to repeat.
+- What a company paid (track TAB2, `billing/revenue.ts`): `invoice.paid`, `charge.refunded`,
+  `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and
+  `charge.dispute.funds_reinstated` (`REVENUE_EVENTS`) go through `revenueOfEvent` **before**
+  `billing_event_once`: the event only names an id, the objects are read again from Stripe, and
+  `revenue_put` writes each row once, so a repeat, another order or a killed process changes
+  nothing. The calls to Stripe of one event have 5 seconds together; a failure is reported (event
+  type and code only) and the event is applied as before.
+- The unit of what a company paid (money review of TAB2S10b): a row of `platform.revenue_entries`
+  holds Stripe's number, in Stripe's smallest unit of the currency (`stripeDigits` of
+  `billing/revenue-window.ts`: no decimals for Stripe's zero-decimal list, three for BHD, JOD, KWD,
+  OMR and TND, else two). For HUF, ISK, COP, IDR and some others that is not the platform's minor
+  unit (`currencyDigits` gives them no decimals). `countedMinor` turns every row, also one in the
+  goal's own currency, so the value of a unit is the platform's money: minor units by
+  `currencyDigits` of the goal's currency. Whoever shows or adds up stored rows turns them the same way.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
@@ -3735,7 +3749,7 @@ The runners open the tenant themselves (`getTenantDb`).
 | `storage_read` | `recordStorage.tenant` |
 | `totals_read` | `totalsRollups.tenant` |
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
-| `tests_read` | `experiments.list`, `get`, `events` with a tenant |
+| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
@@ -7323,7 +7337,7 @@ and an hourly isolation check. It all lives in `packages/server-admin/src/fleet/
 tenant record.
 
 **The tick.** `runFleetTick(options)` (`fleet/tick.ts`) runs its parts in this order: `isolation`,
-`rules`, `credits`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
+`rules`, `credits`, `revenue`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
 unit of work (a part, a page, a rule) starts with less than `FLEET_STOP_MARGIN_MS` (2 s) left, and
 a part checks the time it needs before it claims its slot, so a claimed slot is never skipped. A
 part that throws is reported by a code only and the tick goes on. The answer is `{ parts,
@@ -7339,7 +7353,7 @@ stops its ticks before its jobs.
 (`update … where cursor is not distinct from <value read>` or `insert … on conflict do nothing`),
 so two processes never take the same slot or page; an unreadable cursor starts afresh. The names
 are `<prefix>.<part>` (default prefix `fleet`): `fleet.isolation`, `fleet.isolation.running` (the
-lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.health`, `fleet.sweep`. A part that leaves
+lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.health`, `fleet.sweep`. A part that leaves
 work because the budget ran short reports `detail.stopped = 'budget'`.
 
 **Health.** `healthPart` refreshes every 15 minutes (`HEALTH_EVERY_SECONDS`) in pages of 100
@@ -7377,6 +7391,32 @@ platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-c
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
 of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`).
 
+**The figures of the platform's tests in the tick** (track TAB2, `packages/server-admin/src/experiments/figures.ts`).
+Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
+`verdicts` goes over the open tests at most every five minutes and works a verdict out only where the totals, the
+whole days, `complete`, the dropped versions or `rev` changed (cursor `<prefix>.experiments.verdicts`). `due-units`
+begins no slice with less time left than the longest slice of the tick took, so the verdicts get the rest. One more rule
+stands beside those above: `experiment_figures_missing` (warning, platform, hourly: more than 2 % of the results of
+an open test never came; key `experiment_figures_missing:<test id>`).
+
+**The figures of a tenant's tests** (track TAB2, `packages/server/src/experiments/figures.ts`). The hourly job
+`experiments.tenant-tick` has the step `figures`: due units, one slice per test in turn for at most 10 seconds, then
+the verdict of every open test, and once of one that ended. It asks to be run again only when it settled or postponed
+a unit and a test that did not fail still has due units. A test whose slice failed comes after all others at the next
+run of the process; no answer in what others left of the time is not a failure, unless it failed before. More than
+2 % missing results are reported once per test and day by the kind and the code `experiment_figures_missing`, without a figure or a tenant; there is no fleet alert. `tickTenantTest` does the same for
+one test at once, for a kind that handed in totals, and answers its report.
+A run commits each change with `commitChange`, not `ctx.commit`, which would record the event of the run done with the
+first change: the retry of a step that failed, and the run `again` asks for, would be skipped (`tenant-tick.ts`).
+
+**Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
+`experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so
+they hold the same units; of the sources only the number is told. `forecast` answers what the start stored, and for a
+draft what a start would store now (`draftForecast`). A tenant's figures are read in the tenant on the database
+`staffTenantDb` hands out: first the log row of the request (`staff_access.tests_read`), then `noteStaffRead`, then the
+figures; when either record cannot be written, the answer is an error and holds nothing of the tenant. No figure
+is copied to the platform, a log or an error: a figure the rules refuse is named by its path.
+
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
 health reasons under `reasons.<code>`, the email lines under `email`) through `catalogText`
@@ -7407,6 +7447,71 @@ setting or tenant on a pooled connection. `isolation.run` runs the same check on
 processes never run the day at once; this replaces the old statement that no cron calls the credits
 run (track T11C: the run is now called by this tick, `pnpm credits:run` stays for a manual run).
 `sweepPart` deletes `isolation_checks` rows older than 90 days once a day.
+
+**The daily reading of revenue** (track TAB2, `packages/server-admin/src/revenue/daily.ts`).
+`revenuePart` goes once a day over the events `REVENUE_EVENTS` of Stripe, newest first, and gives
+each to `revenueOfEvent`, as the webhook does, so what the webhook missed is stored a day later. A
+pass begins 3 days back, or an hour before the last finished pass began, or at the oldest event
+that is still open, whichever is earliest, and never more than 30 days back (as long as Stripe keeps
+an event); the first pass ever reads 30 days. An event is open when it failed, when no company has
+its subscription, or while a refund is under way; when it is 30 days old it is reported once (type
+and code) and given up. The unit of work is one event: none starts with less than
+`REVENUE_MIN_LEFT_MS` (7 s) left, and the cursor `fleet.revenue` (the pass, its counts and the
+lease) moves after each, so a pass goes on across ticks, days and killed processes. At its end
+`user_id` is taken off the rows paid more than 400 days ago, and the times of deleted signups older
+than 180 days are cleared (below), 5,000 rows at a time. `detail` holds `read`, `added`, `open`,
+`givenUp`, `cleared`, `signupsCleared`, `done`, and `gap` (days that nobody read) when a worker was away for more than
+30 days. Without a Stripe key, and without `STRIPE_MOCK_URL` in a local environment, the part
+answers `skipped: 'no_stripe'` and claims nothing.
+
+**Revenue of the past, and of a company that is deleted** (track TAB2, the same folder).
+`backfillRevenue` (`backfill.ts`, `pnpm billing:revenue`) goes over Stripe's lists of paid invoices,
+refunds and disputes in slices, because events older than 30 days are gone.
+`storeRevenueBeforeDelete` (`before-delete.ts`) stores the paid invoices of all the tenant's
+subscriptions that have no rows yet, within 10 seconds, without a retry, and never throws; an
+unfinished reading is reported and the deletion goes on. It runs on every path that deletes a tenant,
+after its subscriptions were cancelled and while the rows it needs (`auth.subscription`,
+`platform.signups`, `platform.tenants`) are there. The deletion of the lifecycle tick (staff's and the
+automatic one, "Deleting a tenant as an operation") reads at the start of its phase `platform`, right
+before the transaction that removes those rows, so what the webhook or the daily reading stores during
+the earlier phases counts too. It reads in slices (`storeRevenueSlice`): each takes what the slice of the
+tick has left, all together 10 seconds, and the cursor (`revenue`) keeps what they took; a reading whose
+process was killed is done once more, and after two such ends left out (`cut_off`). How it ended stands
+in the cursor and then in the `result` of the operation and the staff audit row `lifecycle.delete`:
+`revenue: { complete: true }`, or `{ complete: false, code, subscriptionsLeft }`; the certificate, which
+counts what was deleted, says nothing of it. Its time is measured with `performance.now()`, so a wall
+clock that steps does not end it. A tool or test that
+calls `deleteTenant` itself has the reading there, between the cancelling and the first removal (option
+`revenue`: a Stripe client, or false; none with `cancelSubscriptions: false`). A row is written once by its
+key, so a second reading stores nothing twice, and in the transaction that removes the tenant its rows
+lose the tenant's id and stay. Both skip stored invoices with `storedInvoices` (`stored.ts`), as the
+daily reading does.
+
+**Who signed up and paid nothing, once the company is deleted** (track TAB2,
+`packages/server-admin/src/revenue/deleted-signups.ts`, migration
+`4314`). The baseline of a revenue goal (`baselineOf`) is made of everybody who signed up in the last 180
+days, and an unpaid trial is deleted about two months after its signup. So the transaction of
+`deleteTenant` that removes the signups keeps the time of each in `platform.deleted_signups`
+(`signed_up_at`, `people`). It holds no id, name or address; whoever has staff rights on the database
+could still join a row to the deletion's certificate and audit row through the transaction number the
+database keeps beside each row (`xmin`), so it is not anonymous in the strict sense. `people` counts
+those whom no other signup and no row of `platform.revenue_entries` still counts; it is 0 for the others,
+whose row only keeps the first signup known, since which the signups per day are counted. The baseline takes
+each of them as a value of 0, within the same days, order and limit as the others. An advisory lock makes two
+deletions of one person's companies wait for each other. The daily reading clears the rows after 180 days
+but for the newest of the old ones, which says that people signed up before these days. Only `erp_admin`
+has rights on the table. Not exact, because no id is kept: a person who signs up again after the deletion
+counts twice until the first time is 180 days old; one who still counts through another signup counts
+with that one's day, and leaves with it; and the shown goal `signed_up` of a person whose unpaid company
+was deleted before the unit was measured (7 days after it was seen) reads 0. The goals `signed_up` and
+`paid` have their baseline from ended tests, not from signups.
+
+**Known limit: a company as a unit of a test counts 0 once it is deleted.** Its rows lose its id, so from
+that day on `measureRevenue` and `measurePaid` find nothing for it, also not what it paid before. A closed
+company is deleted by itself after 30 days, so this happens within the days of a goal such as `revenue_60d`. A
+person (`user:<id>`) keeps what its deleted companies paid. No kind of the product has companies as units
+and a revenue goal; one that is to have both must take this rule into account first (the comment of
+`measureRevenue` says so too).
 
 **What the screens will call (deferred).** `fleet.overview`, `fleet.health`, `alerts.list`,
 `alerts.acknowledge`, `isolation.checks`, `isolation.run` and `tenants.list` with `health`; the
@@ -12354,3 +12459,93 @@ largest whole amount that the budget and the money leave beside advertising. A r
 **Measured** (`docs/KPI_LOG.md`): KLF1, `node tools/kpi/finder-money.mjs --only model`, plays 100,000 random histories of
 one tenant beside an advertising side that wants the same money (`test/histories.ts` names the rules); KLF2,
 `pnpm test packages/finder`, asks the guard 100,000 cases against a second table. The halves with a database follow.
+
+## Figures of tests and revenue (track TAB2)
+
+The figures of the engine ("Tests of everything (track TAB1)") and the store of what each company paid. No
+real kind of test uses either yet, and no page of the app asks them. Stated elsewhere and not said again
+here: the payment events and Stripe's unit of a currency (section 12), the steps of the figures in both
+ticks, staff reading them, the daily reading, the command for the past, the reading before a deletion, the
+kept times of deleted signups and the limit of a company as a unit (the paragraphs marked "track TAB2").
+
+**A row of revenue** (`platform.revenue_entries`, key source, source id, invoice line). `source` is
+`invoice`, `refund`, `refund_failed`, `dispute` or `dispute_won`; the amount is signed, without tax, in
+Stripe's smallest unit, with the line's period and the day the **invoice** was paid, so a full refund leaves
+exactly 0. A row is written once and never changed. The webhook, the daily reading, `pnpm billing:revenue`
+and the last reading before a deletion share one way from an object of Stripe to rows (`putInvoiceRevenue`,
+`putChargeRefunds`, `putDisputeRevenue`, `billing/revenue.ts`, arithmetic in `revenue-amounts.ts`), which
+reads the objects anew, so order and repeats change nothing. The database decides whom a row belongs to:
+`revenue_put` takes no tenant or person. It is the company of the subscription and the user and time of that
+company's oldest signup; a refund or dispute takes all three from a stored row of its invoice, so it finds
+its person after the company is gone. A deletion empties `tenant_id` in its own transaction; the daily
+reading empties `user_id` 400 days after the payment.
+
+**Refunds that fail later, and events that stay open.** A failed refund keeps its `refund` rows and gets
+rows of its own, `refund_failed`, with the other sign; a dispute won back likewise (`dispute_won`). A
+refund still under way gives no row; the daily reading keeps its event, and one of an unknown company, open
+for up to 30 days. A charge whose refunds were all canceled answers `canceled` and is not kept open. The
+webhook stores revenue **before** it marks the event as processed: a process killed in between is sent the
+event again, and marked first, the rows would wait for the daily reading. A fault in the figures is caught
+and reported, and the payment event is applied as before, so it never keeps a paid company locked.
+
+**What counts for a unit** (`billing/revenue-window.ts`, `experiments/goals/revenue.ts`). The goal's days
+are the `floor(afterHours / 24)` UTC days from the day the unit was seen. A row counts by the share of its
+period's days that lie in them, turned into the goal's currency at the ECB rate of the day it was paid (no
+rate within 7 days: no value, asked again). The sum is rounded once and is never below 0. A person counts
+the companies signed up at or after it was seen; a company counts its own rows. `signed_up` and `paid` are
+the other two goals made here.
+
+**Totals** (`platform.experiment_totals`, `tenant.experiment_totals`): one row per test, goal, stage,
+version and source with `n`, `sum`, `squares` and `hits`. The source `units` is the engine's own; a kind
+hands in other sources with `putPlatformTotals` or `putTenantTotals`, all rows of a source at once: a lower
+`seq` changes nothing and an equal one sets them again. Beside a goal's key stand `<goal>:uncut` (an amount
+cut at the higher cap) and `<goal>:missing` (units whose value never came), which is why a goal key has at
+most 72 characters and no `:`.
+
+**Settling a unit** (`experiments/measure.ts`). A slice reads at most 500 due units of one test with the same
+next goal and asks the kind **before** anything is locked. One short transaction then locks them, leaves out
+those that changed meanwhile, adds the values of exactly the rest to the totals and moves the units on, so a
+unit counts once whatever is killed. A value that did not come is asked again after 6 hours and is missing 7
+days after the goal's time. An ended test gets nothing more.
+
+**The verdict and the report** (`experiments/reading.ts`, `stored-figures.ts`). The rules of
+`@erp/experiment-rules` decide; this track only feeds them. Beyond the inputs of design 7.2 they get
+`watching` (while the winner is in use: the winner alone and the stages since it came into use), the dropped
+versions left out of `challengers`, and for an amount the second totals. A forecast gets `hitShare`,
+`challengers`, and the `share` and `unitsPerDay` of the two versions compared. More than 2 % missing results
+take a winner away. The platform's tick works a verdict out at most every 5 minutes, and only when totals,
+the whole days (so at least once a day), `complete`, the dropped versions or `rev` changed; a tenant's job
+does it hourly. It is kept as an event `verdict` when state,
+winner, drop or `leadsDiffer` differ; how many were drawn is kept at 200, 400, 800 units as `split_counts`.
+A verdict moves nothing here. `reportOf` and `tenantReportOf` answer a `TestReport`, which has two members
+beyond design 7.4: `drop`, so that the `Verdict` of `nextMove` can be built from it, and `missing`, so that
+staff see how many results never came. An ended test stands still: the first tick after its end keeps
+`figures_closed`, which speaks from then on. The baseline of a revenue goal is measured anew from those who
+signed up in the last 180 days (when none of them paid, from a `fallback` the caller gives); that of every
+other goal comes from the totals of the tests with the same goal that ended in the last 180 days.
+
+**The time of a tick** (`server-admin/src/experiments/pace.ts`, `walk.ts`). The steps of the platform's part
+share one clock: work that can wait goes on for 1.4 s after the first question of the tick, and after that
+only for a least share of its own (verdicts 400 ms, a daily walk 50 ms), so that no step starves. What is
+left is taken up at the next tick from a cursor. `closing` and `due-units` do not wait: `closing` ends the
+tests of who lost the feature and goes on until the budget ends; their time counts all the same. A walk asks
+in one statement per page of 500 who has the feature and asks again right before each visit. Migration 4313
+builds `experiment_units_count_idx` concurrently, so that a verdict counts units without reading the table.
+
+**Functions.** `platform_api.revenue_put` may be run by `erp_client` and `erp_admin` (in the frozen list of
+the client's functions); `revenue_of` and `revenue_workspaces_of` by `erp_admin` alone, so they stand
+outside that list. Totals need no function: staff processes write the platform's table directly.
+
+**Tables** (migrations 4310 to 4312 and 4314).
+
+| Table | Restore | When a tenant is deleted |
+| --- | --- | --- |
+| `platform.revenue_entries` | `keep` | the rows stay, `tenant_id` emptied |
+| `platform.deleted_signups` | not rewound: names no tenant | gets the time of each signup |
+| `tenant.experiment_totals` | `keep` | purged with the tenant's tables |
+| `platform.experiment_totals` | not rewound: names no tenant | untouched: sums |
+
+**Measurements** (rows in `docs/KPI_LOG.md`; readings in `docs/BUILD_REPORT.md`): KTB2 part `results` (no
+result counted twice or lost, with kills) and KTB4 part `tick` (a tick within 2 s at full size) in
+`tools/kpi/experiments.mjs`; KTB10 (what was paid is stored right, 1,000 histories) in
+`tools/kpi/revenue.mjs`, also reached by `experiments.mjs --only KTB10`.

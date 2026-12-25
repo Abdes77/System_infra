@@ -7,6 +7,7 @@ import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.ts';
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
 import { closingStep } from './close.ts';
+import { dueUnitsStep, verdictsStep } from './figures.ts';
 import { mendIndexStep } from './steps/mend-index.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { upkeepStep } from './steps/upkeep.ts';
@@ -37,6 +38,8 @@ export interface PlatformTickStep {
  */
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   closingStep,
+  dueUnitsStep,
+  verdictsStep,
   purgeUnitsStep,
   upkeepStep,
   mendIndexStep,

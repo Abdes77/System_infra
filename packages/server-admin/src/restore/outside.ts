@@ -46,6 +46,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.portal_domains': { treatment: 'keep', reason: 'portal names: DNS, certificates and the hosting project are outside facts' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
   'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },
+  'platform.revenue_entries': { treatment: 'keep', reason: 'what a tenant paid is a record of the outside world; Stripe is the truth for money' },
   'platform.tenant_overrides': { treatment: 'keep', reason: 'staff decisions with their own audit' },
   'platform.tenant_restore_runs': { treatment: 'keep', reason: 'the restore runs themselves: the record of what was restored' },
   'platform.tenant_operations': { treatment: 'keep', reason: 'deletions and exports already run or queued are a record of work done outside the tenant data; a restore must not rewind them' },

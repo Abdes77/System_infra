@@ -100,7 +100,7 @@ export interface BillingAdvanceResult {
 const recent = (at: number, t: number): boolean => Math.abs(t - at) < BILLING_ADVANCE_EVERY_MS;
 
 /** A code safe to log: short and made of plain characters. */
-function codeOf(error: unknown): string {
+export function codeOf(error: unknown): string {
   const code = (error as { code?: unknown } | null | undefined)?.code;
   return typeof code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error';
 }
