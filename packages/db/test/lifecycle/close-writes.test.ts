@@ -7,6 +7,7 @@ import {
   closeTenantToChanges,
   closeTenantUnless,
   TenantNotClosedError,
+  tenantIsOpen,
 } from '../../src/purge.ts';
 import { getTenantDb } from '../../src/tenant-db.ts';
 import { createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
@@ -127,8 +128,10 @@ describe('closeTenantUnless', () => {
       await setState(a, state);
       const before = await row(a);
       let asked = '';
+      let open: boolean | null = null;
       expect(
-        await closeTenantUnless(a, async (tx) => {
+        await closeTenantUnless(a, async (tx, wasOpen) => {
+          open = wasOpen;
           const [seen] = await tx.query<{ id: string }>(
             `select current_setting('app.tenant_id') as id`,
           );
@@ -136,7 +139,8 @@ describe('closeTenantUnless', () => {
           return true;
         }),
       ).toBe(false);
-      expect(asked).toBe(a);
+      expect([asked, open]).toEqual([a, true]);
+      expect(await tenantIsOpen(a)).toBe(true);
       expect(await row(a)).toEqual(before);
       // The tenant is proven to be open, and what failed is told.
       const failed = await failure(
@@ -151,7 +155,15 @@ describe('closeTenantUnless', () => {
       expect(await closeTenantUnless(a, async () => false)).toBe(true);
       expect((await row(a))?.state).toBe('read_only');
       // Closed before: it stays closed, whatever the answer.
-      expect(await closeTenantUnless(a, async () => true)).toBe(false);
+      expect(await tenantIsOpen(a)).toBe(false);
+      const seen: boolean[] = [];
+      expect(
+        await closeTenantUnless(a, async (_tx, wasOpen) => {
+          seen.push(wasOpen);
+          return true;
+        }),
+      ).toBe(false);
+      expect(seen).toEqual([false]);
       expect((await row(a))?.state).toBe('read_only');
     }
   });

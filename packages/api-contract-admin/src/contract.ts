@@ -2388,7 +2388,7 @@ export type OpenRefund = z.infer<typeof openRefundSchema>;
 
 // The refunds a deletion waits for (track TWS9-F1; docs/ARCHITECTURE.md, "Tenant payments"). Both open
 // the tenant's database, so its own log gets a row; both only for a `closed` tenant, else `CONFLICT`
-// `not_closed`, and `CONFLICT` `deletion_running` or `deletion_begun` once its deletion works on it.
+// `not_closed`, and `CONFLICT` `deletion_running` while its deletion works (not while it waits).
 const payments = {
   refunds: {
     /** The oldest 100 and how many there are. */

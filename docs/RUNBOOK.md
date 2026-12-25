@@ -4722,7 +4722,19 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 
 **A workspace that took payments is closed or deleted.** Closed, it goes on settling: events about its payments are worked off, open payments are looked at, and a refund that was asked for is sent; the admins are told by mail. Nothing has to be done before a closing, and a workspace opened again carries on as if it had never been closed. No new payment begins and no refund can be asked for while it is closed; the tenant gives money back in Stripe's dashboard, and the events bring it here.
 
-This ends when the deletion of the workspace begins to remove rows, and stays ended when that deletion fails there. **The deletion does not wait for a refund yet.** Before you delete such a workspace, look for refunds that are still `asked` (`select payment_id, amount_minor, error_code, updated_at from tenant.payment_refunds where tenant_id = '<tenant>' and state = 'asked';`) and wait until there is none ("A refund hangs", above), or tell the tenant to give that money back in Stripe's dashboard; the account at Stripe is its own and stays. The rows go with the tenant, the audit rows are kept with the audit log.
+**A deletion waits for refunds** (alert `deletion_refunds`, or `progress.waitingFor` is `refunds`). A deletion, automatic or of staff, does nothing while a refund of the workspace was asked for and nobody knows what became of it. It asks again every hour and goes on by itself; it never gives up, and after 30 days you are told. Nothing is lost by waiting.
+
+1. In the staff application open the workspace, Overview, "Show open refunds". You need the permission "End refunds of closed workspaces", which only `owner` has. Each look leaves a row in the workspace's own log.
+2. Without a code, or with `refund_stuck`: see that the worker runs and that Stripe answers; the refund is tried every hour, an old one once a day.
+3. With `account_closed` it can never be settled here: Stripe no longer lets us see the account. Ask the customer to look in their Stripe dashboard whether the money went back.
+4. "Cancel refund" ends one, with a reason, after a sign-in of at most 15 minutes. Stripe is asked first: a refund it has is recorded and not cancelled. When Stripe cannot be asked, the page says so; tick the box only after somebody looked in Stripe's dashboard. A cancelled refund sends no money any more: if the payer is still owed it, the customer pays them in another way.
+5. The deletion goes on at its next hourly look, at the earliest 15 minutes after a cancel.
+
+The staff application asks Stripe with `STRIPE_CONNECT_SECRET_KEY`: set it in the project `admin` too, or every cancel needs the box. A deletion that ends with `refundsUnsettled` in its result had to leave that many refunds unsettled, because an earlier deletion had already closed the database for good: look them up in Stripe by the audit log that was kept.
+
+**`refunds_unreadable`**: the workspace's database gave no answer about its refunds; nothing was removed, the next run asks again. **`kept_rows_changed`**: rows that have to be kept changed three times while the deletion wrote them; nothing was removed. Find out what still writes in the closed workspace, then delete it again.
+
+This ends when the deletion of the workspace begins to remove rows, and stays ended when that deletion fails there. The deletion waits for refunds that are still open (next paragraph), so nothing has to be looked up before it, and an automatic deletion may meet a workspace with payments. What still holds for the automatic deletion is "Kept for its posted documents".
 
 **`SITES_SIGNING_KEY` changed.** Addresses given out before go on working. Repeating an order made before the change answers `pay_key_missing` instead of its address. It matters for one hour, as long as the old address makes a page.
 

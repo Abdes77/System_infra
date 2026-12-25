@@ -30,6 +30,7 @@ import {
 import { CANCEL_SETTLES_MINUTES } from '../../src/lifecycle/open-refunds.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import type { RetainedTable } from '../../src/lifecycle/retained.ts';
+import { adminTestApp } from '../../src/testing.ts';
 import {
   giveBillingUser,
   inTenant,
@@ -51,7 +52,8 @@ vi.mock('@erp/db', async (importOriginal) => {
     ...real,
     getTenantDb: ((tenantId: string, role?: never) => {
       const db = real.getTenantDb(tenantId, role);
-      if (role !== 'admin') return db;
+      // Only a watched tenant: a handle that is not from `getTenantDb` itself writes nothing.
+      if (role !== 'admin' || !(seams.reads.has(tenantId) || seams.down.has(tenantId))) return db;
       return {
         ...db,
         read: ((fn: never) => {
@@ -389,6 +391,27 @@ describe('refunds nobody knows the end of', () => {
     await expectGone(w);
   }, 60_000);
 
+  it('staff cancel it while the deletion waits, and the deletion ends', async () => {
+    const { t, p, refundId } = await withRefund();
+    const w = await deletionOf(t, 'staff');
+    await go(w);
+    await expectWaits(w, 1);
+    const app = adminTestApp({
+      session: { staffId, roleKey: 'owner', secondFactor: true, signedInAt: new Date() },
+    });
+    const input = { tenantId: t.tenantId, refundId, reason: 'paid by transfer' };
+    expect(await app.call('payments.refunds.cancel', input)).toMatchObject({
+      status: 200,
+      data: { outcome: 'cancelled' },
+    });
+    expect(await refundRowsOf(p)).toMatchObject([{ state: 'failed' }]);
+    await go(w);
+    await expectWaits(w, 1);
+    await setRefund(t, refundId, `updated_at = now() - interval '16 minutes'`);
+    await go(w);
+    await expectGone(w);
+  }, 60_000);
+
   it('no answer about them: nothing is removed, and it says so', async () => {
     const { t } = await withRefund();
     const w = await deletionOf(t, 'staff');
@@ -438,7 +461,7 @@ describe('refunds nobody knows the end of', () => {
     const t = await plannedTenant(rig);
     await sql('delete from platform.payment_accounts where tenant_id = $1::uuid', [t.tenantId]);
     const w = await deletionOf(t, 'staff');
-    seams.reads.delete(t.tenantId);
+    seams.reads.set(t.tenantId, 0);
     let before = -1;
     await go(w, {
       afterPhase: (next) => {
@@ -450,7 +473,7 @@ describe('refunds nobody knows the end of', () => {
     // One with an account: the one count.
     const other = await plannedTenant(rig);
     const x = await deletionOf(other, 'staff');
-    seams.reads.delete(other.tenantId);
+    seams.reads.set(other.tenantId, 0);
     await go(x, {
       afterPhase: (next) => {
         if (next === 'retain') before = seams.reads.get(other.tenantId) ?? 0;

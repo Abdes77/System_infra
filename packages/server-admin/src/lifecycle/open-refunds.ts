@@ -2,7 +2,7 @@
 // Q45.919): while one was asked for and nobody knows what became of it, the rows that say so may not
 // go, for then nobody could ever find out. The deletion asks in `check`, and once more in the
 // transaction that ends the tenant's writes, where no refund can be asked for or settled any more.
-import { authDb, getTenantDb, type TenantReadTx, tenantTakesWrites } from '@erp/db';
+import { authDb, getTenantDb, type TenantReadTx, tenantIsOpen } from '@erp/db';
 import { scrubError } from '@erp/server/adapters';
 import { CANCELLED_BY_STAFF } from '@erp/server/payments/settling';
 import { LifecycleError, removalBegunSql } from './operations.ts';
@@ -67,5 +67,5 @@ export async function earlierRemoval(tenantId: string, operationId: string): Pro
  * in full, and so is one whose database is closed for another reason (a move).
  */
 export async function sealedByDeletion(tenantId: string, operationId: string): Promise<boolean> {
-  return (await earlierRemoval(tenantId, operationId)) && !(await tenantTakesWrites(tenantId));
+  return (await earlierRemoval(tenantId, operationId)) && !(await tenantIsOpen(tenantId));
 }

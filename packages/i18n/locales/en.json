@@ -2410,6 +2410,35 @@
       "advertising.money": {
         "label": "Manage advertising money",
         "description": "Set manager credentials, fees and refunds."
+      },
+      "payments.refunds": {
+        "label": "End refunds of closed workspaces",
+        "description": "See the open refunds of a closed workspace and cancel one, so that its deletion can go on."
+      }
+    },
+    "refunds": {
+      "title": "Open refunds",
+      "description": "A deletion waits while a refund of this workspace was asked for and nobody knows what became of it. Each time you show the list, the workspace's own log notes it.",
+      "show": "Show open refunds",
+      "none": "There are no open refunds.",
+      "total_one": "{{count}} open refund",
+      "total_other": "{{count}} open refunds",
+      "asked": "Asked for on {{when}}",
+      "failed": "The refunds could not be loaded. Try again.",
+      "cancelOpen": "Cancel refund",
+      "cancelTitle": "Cancel the refund of {{amount}}?",
+      "cancelDescription": "The payment provider is asked first. If it already has the refund, the refund is kept and recorded. Otherwise it is cancelled, and no money goes back to the payer.",
+      "reason": "Reason (stands in our log and in the workspace's log)",
+      "unasked": "The payment provider could not be asked, so nobody here knows whether the money went back. Look in the provider's dashboard first.",
+      "looked": "I looked there myself, and the refund was not made",
+      "signInAgain": "Your sign-in is older than 15 minutes. Sign out, sign in again and repeat this.",
+      "cancelFailed": "The refund could not be cancelled. Try again.",
+      "keep": "Keep the refund",
+      "cancelConfirm": "Cancel refund",
+      "outcome": {
+        "cancelled": "The refund was cancelled. The deletion goes on within the next hours.",
+        "settled": "The refund was not cancelled: it had already ended, and is recorded as it stands.",
+        "settling": "The refund was not cancelled: the payment provider has it, and it is recorded within a minute."
       }
     },
     "usersPage": {

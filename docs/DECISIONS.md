@@ -15378,3 +15378,14 @@ The corrections of the payment events after their required review (R14c), decide
 - The two cases of `hook.test.ts` that held the old rule hold the new one: worked off once while the workspace is closed, ignored from the line on.
 - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: 108b31d0a8d15d8549f890f1536787c23222fea87bd6b688d63af77889c65708 | clause: §3 (two new rows, `tenant_settles` and `settling_tenants`; no other word changed) | reason: a closed workspace settles its payments until its deletion began to remove rows (Q45.913, Q45.914), and `erp_client` may not read `platform.tenant_operations` | review: autobuild/reports/TWS9F1S01.review.md
 - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: 600677f52c2290d16022564e6324a8394a47f417cba1f62ee8f83d306bc2acc8 | merge of: 108b31d0a8d15d8549f890f1536787c23222fea87bd6b688d63af77889c65708, 3c7bd47354d5fecbd0a1686aebb9c5d922d04e7055f4c0a6eadd195672dac9fe
+
+## TWS9F1S02: a deletion waits for refunds, and staff can end one (25 December 2026)
+
+- The rules are Q45.915 to Q45.917 and Q45.919 of `autobuild/specs/TWS9F1/SPEC.md`. Chain F's rule "`lifecycle.auto_delete` to no account with rows in `tenant.payments`" ends with this step; 12.T11F-2 (documents that have to be kept) still holds.
+- The second look stands in the transaction that ends the tenant's writes, not before phase `objects`: only there nobody can ask for a refund any more. Deletions of staff go through the same transaction now.
+- `tenant_settles` (4534, not yet in `main`, so changed in place) no longer counts the mark alone as begun: the mark is taken back when a refund is found, and an event answered 200 meanwhile would have been lost.
+- A refund cancelled by staff holds the deletion for 15 more minutes, and its job looks for it once more without sending: a sender under way at the cancel may have died with the answer.
+- A database that an earlier deletion closed for good is not waited for: nothing can be settled there, so the wait would never end. The number is reported.
+- `payments.refunds` is a permission of its own that only `owner` holds. The list writes a row in the tenant's log each time, so the page reads it on a button.
+- The rows of tables to keep are compared inside the closing transaction, as step S5a of T15D compares documents: another pass when they changed, at most three.
+- CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: 680bb6b7facd9939b940d5c56b679f55a58d4a90d2a56208681935caac4ba5e9 | clause: §3 (row `tenant_settles`: the mark alone does not count as begun; no other word changed) | reason: a deletion that finds an open refund takes its mark back and waits (Q45.915), and events of that moment must still be stored | review: autobuild/reports/TWS9F1S01.review.md

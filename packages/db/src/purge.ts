@@ -155,9 +155,9 @@ async function provedOpen(tenantId: string, databaseId: string, env?: Env): Prom
  * (`TENANT_MOVING`: a deletion closed it, or a move is under way). Any other failure is thrown, so
  * no answer is never read as "closed".
  */
-export async function tenantTakesWrites(tenantId: string, env?: Env): Promise<boolean> {
+export async function tenantIsOpen(tenantId: string, env?: Env): Promise<boolean> {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
-    throw new TypeError('tenantTakesWrites: the tenant id must be a UUID');
+    throw new TypeError('tenantIsOpen: the tenant id must be a UUID');
   }
   const databaseId = await databaseIdOf(tenantId, 'admin', env);
   return tryToEnter(tenantId, databaseId, env).catch((failure: unknown) => {
