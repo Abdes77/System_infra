@@ -448,7 +448,7 @@ explains each one in one line. Make each secret fresh, for example with
    worker's environment to a public page that describes the crawler (who runs it, how to ask for exclusion). When
    set, the crawler's user agent is `VanyreBot/1.0 (+<url>)`. The crawl works without it.
 
-5.T05-1 (from T05S16, track T05) **Variables of the sign-in methods**, in the client project: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 2.T05-1), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 2.T05-2) and `SIGNIN_METHODS` (item 12.T05-1). Never set `GOOGLE_OIDC_DISCOVERY_URL` or `MICROSOFT_AUTHORITY` on a hosted project: they are for the local stand-in `tools/idp-mock` only, and the API refuses to start with them outside a local environment. Without `SIGNIN_METHODS` the sign-in stays as before (emailed code only).
+5.T05-1 (from T05S16, track T05) **Variables of the sign-in methods**, in the client project: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 2.T05-1), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 2.T05-2) and `SIGNIN_METHODS` (item 12.T05-1). Never set `GOOGLE_OIDC_DISCOVERY_URL` or `MICROSOFT_AUTHORITY` on a hosted project: they are for the local stand-in `tools/idp-mock` only, and the API refuses to start with them outside a local environment. Without `SIGNIN_METHODS` the sign-in stays as before (emailed code only). Before any later change of `SIGNIN_METHODS` Claude runs `pnpm signin:rules --methods <the new list>`, which must exit 0 (`docs/RUNBOOK.md`, "Switch sign-in methods on").
    - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
 5.T15V-1 (from T15VS10, track T15V) **Variables of the VIES and access-point adapters**, in the client project and the worker's environment: `VIES_SOURCE` (`vies` in production by default, `fixture`, `off`), `VIES_URL` (only to point at a mirror); `EINVOICE_SOURCE` (empty gives `fixture` when `APP_ENV` is `development` or `test` and off otherwise, which T15S reads as "Peppol unavailable"; set `storecove` once the account of item 1.T15V-1 exists), `STORECOVE_URL` (empty: `https://api.storecove.com/api/v2`), `STORECOVE_API_KEY` (a secret: only in the hosting secrets, never in a file that is committed). Claude sets them at go-live with the stored hosting access; the key comes from the owner (item 1.T15V-1).
    - Confirm: after the redeploy `/api/health` answers 200; `EINVOICE_SOURCE` is `storecove` only once the key is set.
@@ -893,6 +893,9 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
      from the application's General tab.
    The check signs nobody in and does not cover SAML: in the sign-in by hand, try SAML too. Skipped in the build
    because no developer tenant exists. The console page names above were written from memory.
+   Also note, from the ID token of each sign-in by hand, whether Entra ID and Okta send `email_verified`, and with a
+   Google Workspace that has a secondary domain sign in once as somebody of that domain and note which domain `hd`
+   names: customers are told to verify all of them until this is known.
    - Confirm: the command passes with no case skipped, both sign-ins by hand open the workspace, and the provisioning
      requests are answered without an error.
 
@@ -1204,7 +1207,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
-12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1), redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. No customer may be REQUIRED to use a second factor before the pages for renewing backup codes and for a forgotten password exist. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
+12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. No customer may be REQUIRED to use a second factor before the pages for renewing backup codes and for a forgotten password exist. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
    - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.
 
 - Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
@@ -1261,6 +1264,8 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    `SENTRY_DSN` and `PORTAL_DOMAIN=portal.<tenant-domain>` (or leave `PORTAL_DOMAIN` unset: the default
    is the same). A value under `APP_DOMAIN` that is not under the tenant domain is refused in
    production (`portalDomainProblem()`), so do not use `portal.<app domain>` when the two differ.
+   Set `TRUSTED_PROXY_HOPS` and `CLIENT_IP_HEADER` as on the client project: the portal limits sign-in
+   codes by network, and a wrong value makes all visitors one network.
    - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
 2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
    must allow it; not verified).

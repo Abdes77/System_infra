@@ -3073,13 +3073,15 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
 | `finance` (feature `finance.tax`) | `tax.codes.list`, `tax.settings.get`, `vat.check` (any member; the first two read, `vat.check` is a change, because it may ask VIES and stores the answer, so a read-only workspace is refused it; design part 15, R1 and D13) |
 | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
-| `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
+| `signin` (grant `manageMembers`, lock-exempt; J-3) | `policyGet`, `policyLoosen` (what stays open while the plan does not hold `signin.policy`, for a stored policy holds without it: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row, `editable` (the key is held) and `available`; `policyLoosen` takes the `version` read and `drop`, any of `secondFactor` (optional), `ssoRequired` (nobody), `methods` (the emailed code too) and `limits` (each the longer of the stored and the default one), never makes a value stricter and ends no session, except that company sign-on which served only because the rule relied on it (no `signin.sso`) ends with the part dropped, its sessions too (refused, not deleted), and the emailed code is accepted instead, beside a second factor of their own where it stays required; both `NOT_FOUND` with nothing to read or loosen; it needs a sign-in no older than 15 minutes, a stale version is `CONFLICT`, and a support session must give a `reason` of at most 500 characters, else `VALIDATION` `required` or `too_long` on `reason`; one `commitChange`, audit `signin.policy_set` with `loosened` and the reason, event `signin.policy_loosened`, which has no handler) |
+| `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
 | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
-| `signin` (feature `signin.sso`, grant `manageMembers`; T12ES06a) | `ssoList`, `ssoSave`, `ssoRemove` (the OIDC and SAML connections of the workspace, `tenant.sso_connections`, docs/design/part-12.md 2.16 and 4.3; store `packages/server/src/sso/connections.ts`: `ssoList` gives the connections, never a client secret, the verified domains, the active hosts and the callback, metadata and SCIM addresses on each; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, and the stored `version`, else `CONFLICT`; a support session saves none (`FORBIDDEN`) and may remove one; the default roles go through the role check of `members.setRoles` and, like the roles of the map and of a token's map below, the delegation rule (`exceeds_own_rights`, `coverageOf` of `packages/server/src/delegation.ts`); a connection saved `active` has its issuer's discovery read through the gate for outgoing calls (`packages/server/src/sso/fetch.ts`); every way out of `active` and every change of the identity provider write the event `sso.connection.disabled`, whose handler ends the tenant's sessions made through single sign-on, and the latter also deletes the connection's identities and link codes; a way into `active` writes `sso.connection.activated`) |
+| `signin` (grant `manageMembers`; J-3) | `ssoList`, `ssoRemove` (list and remove the connections below; `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or still has a connection or a domain; `editable` of `ssoList` says whether the key is held. `domainCheck` and `domainRemove` answer in the same way without the keys; `domainAdd` and `ssoSave` do not) |
+| `signin` (feature `signin.sso`, grant `manageMembers`; T12ES06a) | `ssoSave` (the OIDC and SAML connections of the workspace, `tenant.sso_connections`, docs/design/part-12.md 2.16 and 4.3; store `packages/server/src/sso/connections.ts`: `ssoList` gives the connections, never a client secret, the verified domains, the active hosts and the callback, metadata and SCIM addresses on each; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, and the stored `version`, else `CONFLICT`; a support session saves none (`FORBIDDEN`) and may remove one; the default roles go through the role check of `members.setRoles` and, like the roles of the map and of a token's map below, the delegation rule (`exceeds_own_rights`, `coverageOf` of `packages/server/src/delegation.ts`); a connection saved `active` has its issuer's discovery read through the gate for outgoing calls (`packages/server/src/sso/fetch.ts`); `oidc.companyOnly` states that only the company's people can sign in through the application (`oidc_issuer_shared` where that cannot be so; section "Identity rules and the link code"), and the list says `issuerKind`; every way out of `active` and every change of the identity provider write the event `sso.connection.disabled`, whose handler ends the tenant's sessions made through single sign-on, and the latter also deletes the connection's identities and link codes; a way into `active` writes `sso.connection.activated`) |
 | `signin` (feature `signin.scim`, grant `manageMembers`; T12ES11) | `scimTokens`, `scimTokenCreate`, `scimTokenRevoke` (the bearer tokens a company directory uses for SCIM, `tenant.scim_tokens`, docs/design/part-12.md 2.21 and 4.3; store `packages/server/src/scim/tokens.ts`: `scimTokens` gives id, name, creation, last use and revocation, never a token or its hash; `scimTokenCreate` answers the token once (48 random bytes, base64url; only its SHA-256 is stored), else `VALIDATION` `name`, `too_many_tokens` (two not revoked) or `exceeds_own_rights` (the map gives a role the caller does not cover, or somebody of the workspace holds one: the token's holder can take it by deactivating them), and `FORBIDDEN` for a support session; `scimTokenRevoke` is for good, `NOT_FOUND` for an unknown id; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; the SCIM server asks `findScimToken` (by hash, inside the request's tenant) and notes the use with `touchScimToken`, at most once a minute) |
 | `signin` (feature `signin.scim`, grant `manageMembers`; T12ES13) | `directoryGroups`, `directoryMapGet`, `directoryMapSet` (what the groups of the company's directory give their members, `tenant.directory_group_map`, docs/design/part-12.md 2.22 and 4.3; store `packages/server/src/scim/mapping.ts`: `directoryMapSet` replaces the whole map of directory group to role, org unit or user group, at most 500 entries, else `VALIDATION` `too_many`, `unknown_group` or `unknown_target`; the roles go through the role check of `members.setRoles` and each role given or taken through the delegation rule, where the first role of a map takes every role anybody of the workspace holds, since from then on the directory decides the roles of whoever it names, now or later; it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`). For each kind the map names, `recomputeMembers` gives every member with an active row in `tenant.directory_users` exactly the targets of their directory groups: after `directoryMapSet`, after each change of a user or group by the SCIM server (`/api/scim/v2/Users`, `/api/scim/v2/Groups`), when such a person accepts an invitation or joins by single sign-on; `members.setRoles`, `org.membershipSet` and `org.groupMembersSet` refuse a change of that kind for them (`directory_managed`), and `members.list` shows `directoryManaged` |
 | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
-| `signin` (grant `manageMembers`) | `networkGet`, `networkSet` (the tenant's network allow-list, `tenant.network_policy`, docs/design/part-12.md, Q12.68 to Q12.70; both check `signin.network` in the handler: without the key and without a kept list `NOT_FOUND`, a kept list is read and saved also while the key is off; `networkGet` gives `cidrs`, `version` (0 without a list), `active` and the `address` the server sees; `networkSet` takes `cidrs` and the `version` read, refuses a support session with `FORBIDDEN`, a sign-in older than 15 minutes with `SIGNIN_REQUIRED` `reason: 'fresh'`, a stale version with `CONFLICT`, and with `VALIDATION` `too_many_ranges` (more than 50), `invalid_cidr` or `would_lock_out`; one `commitChange`, audit `signin.network_set`, event `signin.network_changed`; an empty list deletes the row) |
+| `signin` (grant `manageMembers`, lock-exempt) | `networkGet`, `networkSet` (the tenant's network allow-list, `tenant.network_policy`, docs/design/part-12.md, Q12.68 to Q12.70; a stored list holds without `signin.network`, which only opens the editor; both check it in the handler: without the key and without a kept list `NOT_FOUND`; `networkGet` gives `cidrs`, `version` (0 without a list), `active` (a list is stored), `editable` (the key is held) and the `address` the server sees; `networkSet` takes `cidrs` and the `version` read; without the key (`VALIDATION` `editing_locked`), in a read-only or shut workspace (`TENANT_READ_ONLY`, `TENANT_LOCKED`) and from a support session (`FORBIDDEN`) it takes only the empty list, a support session with a `reason` as for `policyLoosen`, kept in the audit row; it refuses a sign-in older than 15 minutes with `SIGNIN_REQUIRED` `reason: 'fresh'`, a stale version with `CONFLICT`, and with `VALIDATION` `too_many_ranges` (more than 50), `invalid_cidr` or `would_lock_out`; one `commitChange`, audit `signin.network_set`, event `signin.network_changed`; an empty list deletes the row) |
 | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
 | `audit` (feature `audit.log`, grant `manageMembers`) | `list` (the workspace's own audit log, newest first by `(at, id)`, T12GS03b, docs/design/part-12.md 2.28: `id`, `at`, `actorUserId`, `actorStaffId`, `staffName` (from the tenant's own `staff_access.*` rows, else `tenant.staff_access`; never an email), `action`, `objectKind`, `objectId`, `detail`, `requestId`; `cursor?` opaque, `limit?` 1 to 100, default 50, `from?`, `to?`, `actorUserId?`, `action?`, `objectKind?`, `staffOnly?`; read by the shared reader `readAuditPage` of `@erp/db` on the client role; a record row's `detail` passes `auditDetailsFor` of `@erp/records`: hidden fields cut from `changes`, `{}` for a record or type the reader cannot read now; a `schedule.book` row, which repeats values of its booking record, follows the same rule) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -3137,7 +3139,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
 | `webhooks` (feature `webhooks.core`, grant `manageMembers`) | `events`, `list`, `create`, `update`, `rotateSecret`, `remove`, `test`, `deliveries`, `redeliver`, `resume` (track T09E, design part 9, 4.3, `packages/server/src/webhooks/store.ts`: `create`, `resume`, and `update` of the address, events, types or `status: 'active'` need all rights of the endpoint's role in the published configuration, else `run_as_exceeds`; a support session gets `FORBIDDEN` on `create`, `update`, `rotateSecret` and `resume`; `create`, `rotateSecret`, `resume`, and `update` of `url` or `status` need a fresh sign-in; the secret is answered by `create` and `rotateSecret` only; `deliveries` names a record only to a caller whose store returns it; at most 10 test events per endpoint per hour) |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
-| `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
+| `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
 | `shell` (feature `core`, no grant) | `module` (`packages/server/src/procedures/shell.ts`: a module that `me.shell` shows locked: what it does, the public plans with it and their prices, whether the caller may buy, else whom to ask; anything else is `NOT_FOUND`) |
@@ -3366,9 +3368,8 @@ also not by a link made just before or by a call already running.
 
 - Network allow-list (track T12F): a tenant may limit the ranges its members use the workspace from
   (`docs/contracts/tenancy.md` §6.2). The list is one row per tenant in `tenant.network_policy`
-  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies only while
-  the tenant holds the feature key `signin.network` (off by default; billing stages never take it
-  away). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
+  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies whatever
+  the plan says: the feature key `signin.network` only opens its editor (J-3). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
   `network.ts` reads addresses and ranges, and the address comes from `trustedClientIp`
   (`middleware/client-ip.ts`: the configured header or hop count, no fallback; an unreadable address
   is in no range). Order of checks in `authenticate` (`middleware/session.ts`): no session `401`,
@@ -3386,8 +3387,8 @@ also not by a link made just before or by a call already running.
   `/api/v1` (signed file links, webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
   (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
   `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
-  With the key off a stored list is kept and both procedures still work, so it can be repaired; with
-  the key off and no list they answer `NOT_FOUND`.
+  With the key off, in a read-only or shut workspace and from a support session (which gives a reason) a
+  stored list can only be emptied; with the key off and no list both answer `NOT_FOUND`.
 
 Company sign-on (OpenID Connect and SAML) and the directory feed (SCIM) are in "Company sign-on and
 directory provisioning (track T12E)" below. Every OpenID Connect connection has a redirect address
@@ -7125,9 +7126,10 @@ replaces its statements where they differ.
 - `BUILT_METHODS` (`packages/server/src/auth/signin-methods.ts`): what the code can serve. A name in
   `SIGNIN_METHODS` that is not built is dropped with a warning. `deployedMethods()` is the two
   together.
-- Feature keys `signin.methods` (a tenant's host accepts the deployed first factors) and
-  `signin.policy` (the tenant's stored policy row counts). Both start off. With neither, a tenant
-  stays on the emailed code.
+- Feature keys `signin.methods` (the host of a tenant without a stored policy accepts the deployed
+  first factors) and `signin.policy` (the editor of the policy). Both start off. With neither and
+  without a stored policy, a tenant stays on the emailed code. A stored policy counts whatever the
+  keys say (J-3).
 
 **`effectivePolicy(row, features, deployed)`** (`packages/server/src/auth/signin-policy.ts`) is the
 one function that says what a host accepts:
@@ -7135,16 +7137,21 @@ one function that says what a host accepts:
 | Host | Features | Result |
 | --- | --- | --- |
 | platform address | (none) | deployment dormant: legacy (emailed code, 30 days). Otherwise `email-code` plus the deployed first factors, default limits, second factor optional |
-| tenant host | neither key | legacy policy |
-| tenant host | `signin.methods` only | default policy; methods cut to `email-code` plus the deployed first factors |
-| tenant host | `signin.policy` only | the stored row, cut to `email-code` alone (no first factor is deployed for it) |
-| tenant host | both keys | the stored row, cut to `email-code` plus the deployed first factors; an empty result becomes `email-code` |
+| tenant host, no stored row | neither key | legacy policy |
+| tenant host, no stored row | `signin.methods` | default policy; methods cut to `email-code` plus the deployed first factors |
+| tenant host, no stored row | `signin.policy` only | default policy, cut to `email-code` alone |
+| tenant host, stored row | any | the stored row, its methods cut to those deployed. None left: nobody can sign in, except that a row of `sso` alone without an active connection accepts `email-code` |
 
-`required` second factor falls back to `optional` unless `totp` or `passkey` is deployed. The method
-cut is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a session (T05S14a F1):
-`signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session proven only by a method
-that was since switched off (or whose tenant lost `signin.methods`), without an extra statement. The
-row is kept: switching the method back on revives the session within its own limits. A support
+A stored `required` second factor stays `required`, also where no second factor is deployed. Such a rule
+cannot be saved (`totp` must be deployed; an accepted method must be); one that exists already is counted
+by the staff alert `signin_rule_unmet` (`auth/unmet-rules.ts`), named by `pnpm signin:rules`, and loosened with
+`signin.policyLoosen`, by an admin still signed in or by a support session with a reason. The method
+cut of a host without a row is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a
+session (T05S14a F1): `signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session
+proven only by a method that was since switched off (or whose tenant lost `signin.methods`). It asks with
+the plan's features also where a billing state takes them away, and, where the keys refuse the session, the
+stored row (`savedPolicyRow`, 30 s per process, `acceptedByRow`); an ordinary request sends no statement
+more. The row is kept: switching the method back on revives the session within its own limits. A support
 session is never cut. The part of the policy kept in the tenant's row is applied by
 `signin_sessions_apply_policy` after `signin.policySet` (outbox event `signin.policy_changed`,
 `packages/server/src/cron.ts`).
@@ -7186,7 +7193,7 @@ and every procedure answers `SIGNIN_REQUIRED` until the first correct code repla
 (403, `packages/api-contract/src/errors.ts`) has reason `second-factor`, `fresh` or `policy`.
 
 **Procedures** (`packages/server/src/procedures/signin.ts`, contract `signin.ts`): `signin.policyGet`,
-`signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
+`signin.policyLoosen`, `signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
 `signin.sessionsEnd`, `signin.account`, `signin.devices`, `signin.deviceEnd`,
 `signin.devicesEndOthers`; `GET /api/signin/options`; `me.get` carries `signIn` (optional).
 Staff: admin `signin.authenticatorRemove` (`packages/server-admin/src/procedures/signin.ts`), for
@@ -7683,15 +7690,23 @@ platform, every 5 minutes: 20 or more open failures across all tenant databases;
 check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
 after the month ended; key `credits_pending:<month>`), `billing_event_open` (chain F repairs 14, warning,
 platform, hourly, `fleet/billing-events.ts`: payment events of Stripe first taken more than an hour ago, by
-the database's clock, and still not done; the condition carries their number; key `billing_event_open`) and `finder_canary_missing` (track TLFC, warning,
+the database's clock, and still not done; the condition carries their number; key `billing_event_open`), `finder_canary_missing` (track TLFC, warning,
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
-of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`), and
+of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`),
 `oauth_client_refused` (critical, platform, every 5 minutes, `fleet/oauth-rules.ts`: within two hours a
 vendor refused the platform's own OAuth client at a refresh; one row per connector in
-`platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`)
-and `oauth_refusal_unlisted` (warning, the same way: a code nobody listed, from `platform.oauth_refresh_outcomes`,
-migration 3743).
+`platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`),
+`oauth_refusal_unlisted` (warning, the same way: a code nobody listed, from `platform.oauth_refresh_outcomes`,
+migration 3743) and
+`signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
+rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
+not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public
+`GET /api/signin/options` on `app.<APP_DOMAIN>` (3 s; its `methods` hold the deployed first factors, its
+`authenticator` says `totp`; an answer that is not the platform address's own throws). The rule then reads the
+workspaces database by database as the admin role, 8 at once, for at most 4 s, and keeps its position in the job
+cursor `fleet.signin_rule_unmet`. What was found counts at once; without a find the rule throws until a look
+reached every workspace, so silence neither opens nor resolves the alert.
 
 **The figures of the platform's tests in the tick** (track TAB2, `packages/server-admin/src/experiments/figures.ts`).
 Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
@@ -8609,7 +8624,8 @@ that must not come back after a removal), `portal_codes` (code hashes) and `port
 **Code flow and session.** The start (`portal/signin.ts`) answers `{ challengeId }` for every address
 and never before the floor `PORTAL_START_MIN_MS` (800 ms); only an `invited` or `active` user of an
 enabled portal gets a six-digit code (`crypto.randomInt`, only the SHA-256 of `<challengeId>:<code>` is
-stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 minutes; the code is
+stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 minutes, of which one
+network gets at most 3 and 30 (`portal/client-network.ts`; the event of a code holds the network's tag, C-3); the code is
 platform mail sent while the floor is waited for. The verify keeps the same floor, counts every try in
 one `commitChange`, compares in constant time, and on a match marks the code used, makes the user
 `active` and the session. Lock order of every portal write: the `portal_settings` row, the
@@ -8636,7 +8652,7 @@ exports.
 
 **Member procedures** (feature `portal`, grant `manageMembers`, on the member API): `portalSettings.get`
 and `.set`, `portalUsers.list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`,
-`sessionsEnd` (procedure table above). Each write is one `commitChange` whose audit detail never holds
+`resetSignIn`, `sessionsEnd` (procedure table above). Each write is one `commitChange` whose audit detail never holds
 an address; a disabled, removed or re-addressed user loses every session and code in the same
 transaction; switching the portal off deletes every portal session and code of the tenant.
 `tenantPortalUrl(tenantId, path)` builds invitation links.
@@ -10522,13 +10538,13 @@ record of the workspace, and no uncached read on the platform database. Every re
 lock, a feature switched off or a closed workspace acts on the next request of a key (a feature switched on may
 take the 30 s of the cache); the key's row, the role and the configuration version are read on every request.
 **Networks:** an accepted credential, of whatever kind, is held to the allow-list of track T12F by the same
-`networkRefuses`, feature key, cached reader and client address as a member's session (tenancy.md §6.8), and in the
+`networkRefuses`, cached reader and client address as a member's session (tenancy.md §6.8), and in the
 same order as in `middleware/rpc.ts`: after the tenant's rate, before the caller's own rate, the role, the path, the
 payment stage, the feature and the quota. From outside even the `404` of a workspace closed since its kept state
 was read (step 6) gives way to it. A refused credential stays the one `401`, and no list is read for it. The refused
 call counts in the hour of its key, so a leaked key used from outside is seen in `apiKeys.usage`; it counts in no
 metric or quota, and not in the key's rate. A failed read of the list ends the request with an error. A workspace
-without `signin.network` pays no statement.
+pays one read of its list per process in 30 s.
 **A moving workspace or a lost database** answers as on `/api/rpc` (sections 4 and 11), in the plain shape:
 `503 TENANT_MOVING` when the tenant's database refuses the request (a write while it is `read_only`; everything
 while it is `moved`, `incoming` or `restored`), `503 SERVICE_UNAVAILABLE` when a connection fails, whichever read
@@ -10758,7 +10774,8 @@ Everything below is the code as built. No screen exists (`autobuild/UI_DEFERRED.
   `sso_identities`, `sso_link_codes`, `sso_replay`, `scim_tokens`, `directory_users`,
   `directory_groups`, `directory_group_members` and `directory_group_map`, and on
   `tenant.signin_policy` the columns `sso_required` and `break_glass_user_id`. Every table starts
-  its key with `tenant_id` and is protected.
+  its key with `tenant_id` and is protected. `1221_sso_company_only.sql` adds
+  `sso_connections.oidc_company_only`.
 - Platform migration `1206_signin_company.sql` (design 3.1 still says 1204, which T12G holds): the
   definer functions `signin_sessions_end_method` and `signin_sessions_sso_required`, and
   `signin_sessions_apply_policy` and `signin_sessions_end_weak` replaced so that `sso` counts as a
@@ -10778,7 +10795,8 @@ Everything below is the code as built. No screen exists (`autobuild/UI_DEFERRED.
 - Every outgoing call of OpenID Connect goes through `ssoFetch` (`sso/fetch.ts`), bound to the
   egress gate: https, port 443, public addresses, no redirect, 10 seconds, the issuer's host and the
   hosts its discovery document names. SAML makes no outgoing call.
-- Routes on a workspace's own host while the tenant holds `signin.sso`, else 404
+- Routes on a workspace's own host while the tenant holds `signin.sso`, or its stored policy requires
+  company sign-on or accepts nothing else (`reliesOnSso`, J-3), else 404
   (`routes/sso.ts`): `GET /api/sso/start`, `GET /api/sso/oidc/callback/<connection id>`,
   `POST /api/sso/saml/acs`, `GET /api/sso/saml/metadata/<id>` and `POST /api/sso/confirm`.
   `/api/sso/*` is limited to 60 requests a minute per address and hostname.
@@ -10812,8 +10830,23 @@ answer goes to the workspace only, never to a provider. Design 2.18 still names 
   code goes to the address of that person's own account, so a person renamed in the directory before
   their first sign-on lands in their own account. The exception: an inactive or deleted directory row
   does not go before a member of the workspace whose own account has the address.
-- An address neither has makes a person (`findOrCreatePerson`). Nothing changes an existing person:
-  not their name, address or credentials.
+- An address neither has makes a person (`findOrCreatePerson`), but only when the answer proves the
+  address (`emailProven`): else `sso_email_unproven`, nobody is made and no mail is sent. Known people
+  and people who have an account need no such proof: the link, or our own mailed code, is theirs.
+  Nothing changes an existing person: not their name, address or credentials.
+- What proves an address (`sso/oidc.ts`, `sso/issuer.ts`). SAML: the signed assertion. OpenID Connect:
+  `email_verified` is true (or the text `true`) and the address comes from the claim `email`; or the
+  issuer is the company's own, whatever claim it comes from. `email_verified` false is refused for
+  everybody (`sso_email_unproven`); a missing or other value proves nothing.
+- `issuerKind` reads the issuer of the discovery document: `own` for one Entra directory
+  (`https://login.microsoftonline.com/<directory ID>/v2.0`), one Okta organisation, or a host in a
+  verified domain of the workspace; `google`; `shared` (personal Microsoft accounts, Apple,
+  GitLab.com); else `unknown`, which the administrator's statement `oidc.companyOnly` makes `own`
+  (column `oidc_company_only`, off by default). The statement is refused for `google` and `shared`,
+  belongs to the issuer and client id it was made for, unlinks nobody and stands in the audit row.
+- Google: the claim `hd` must be a verified domain of the workspace, exactly, for known people too
+  (`sso_account_not_company`); nothing replaces it. Microsoft's address of personal accounts
+  (`consumers`) is refused as `common` is: not saved active, no start, no answer.
 
 **Membership and roles.**
 
@@ -10841,10 +10874,11 @@ answer goes to the workspace only, never to a provider. Design 2.18 still names 
   host of the request, and looks at the connection again once the row exists. Such a session is never
   handed over and cannot change the authenticator.
 - `sso` is in `SIGNIN_FIRST_FACTORS`, not in `SIGNIN_METHODS`: the deployment does not switch it. A
-  tenant accepts it while it holds `signin.sso` and has an active connection, and it counts as the
-  second factor too.
-- The policy may require it (`sso_required`, counted only with `signin.policy` and an active
-  connection): `mustUseSso` names the members of a verified domain other than the break-glass member
+  tenant accepts it while it has an active connection and holds `signin.sso` or a stored policy that
+  relies on it (above), and it counts as the second factor too. Without the key the daily look at the
+  domains goes on for such a policy, and a directory token not revoked still keeps people from joining
+  by themselves (`ensureMembership`).
+- The policy may require it (`sso_required`, counted with an active connection, whatever the keys): `mustUseSso` names the members of a verified domain other than the break-glass member
   (`breakGlassUserId`), and `satisfies(policy, methods, user?)` refuses their sessions without `sso`.
   The policy reads the tenant's features with `tenantFeaturesOf`.
 

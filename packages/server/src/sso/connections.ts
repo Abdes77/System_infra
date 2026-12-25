@@ -34,6 +34,7 @@ import { parseUrl } from '@erp/egress';
 import type { SecretBox } from '../connectors/secret-box.ts';
 import { domainOf, isHostname, tenantDomain } from '../domain.ts';
 import { discoveryWorks } from './fetch.ts';
+import { issuerKind } from './issuer.ts';
 import { sealClientSecret, secretKeyIssue } from './secrets.ts';
 
 const SSO_CONNECTION_DISABLED = 'sso.connection.disabled';
@@ -58,7 +59,13 @@ export interface SsoConnection {
   protocol: SsoProtocolName;
   name: string;
   status: SsoStatus;
-  oidc: { issuer: string; clientId: string; clientSecret: SecretBox | null } | null;
+  oidc: {
+    issuer: string;
+    clientId: string;
+    clientSecret: SecretBox | null;
+    /** The administrator's statement: only people of the company can sign in through the application. */
+    companyOnly: boolean;
+  } | null;
   saml: { entityId: string; ssoUrl: string; certificates: string[] } | null;
   claimMap: ClaimMap;
   jit: boolean;
@@ -73,7 +80,14 @@ export interface SaveSsoConnection {
   protocol: SsoProtocolName;
   name: string;
   status: SsoStatus;
-  oidc?: { issuer: string; clientId: string; clientSecret?: string | undefined } | undefined;
+  oidc?:
+    | {
+        issuer: string;
+        clientId: string;
+        clientSecret?: string | undefined;
+        companyOnly?: boolean | undefined;
+      }
+    | undefined;
   saml?: { entityId: string; ssoUrl: string; certificates: string[] } | undefined;
   claimMap?: Record<string, string> | undefined;
   jit?: boolean | undefined;
@@ -102,6 +116,7 @@ type Row = {
   oidc_issuer: string | null;
   oidc_client_id: string | null;
   oidc_client_secret: SecretBox | null;
+  oidc_company_only: boolean;
   saml_entity_id: string | null;
   saml_sso_url: string | null;
   saml_certificates: string[] | null;
@@ -112,8 +127,8 @@ type Row = {
 };
 
 const COLUMNS = `id::text as id, protocol, name, status, oidc_issuer, oidc_client_id,
-  oidc_client_secret, saml_entity_id, saml_sso_url, saml_certificates, claim_map, jit,
-  default_role_ids::text[] as default_role_ids, version`;
+  oidc_client_secret, oidc_company_only, saml_entity_id, saml_sso_url, saml_certificates, claim_map,
+  jit, default_role_ids::text[] as default_role_ids, version`;
 
 const fromRow = (r: Row): SsoConnection => ({
   id: r.id,
@@ -126,6 +141,7 @@ const fromRow = (r: Row): SsoConnection => ({
           issuer: r.oidc_issuer ?? '',
           clientId: r.oidc_client_id ?? '',
           clientSecret: r.oidc_client_secret,
+          companyOnly: r.oidc_company_only,
         }
       : null,
   saml:
@@ -217,8 +233,16 @@ export async function activeHosts(tenantId: string): Promise<string[]> {
   return [...new Set([...own, ...domains.sort()])];
 }
 
-/** A connection as a tenant admin sees it: whether there is a client secret, never the secret. */
-export function connectionView(c: SsoConnection, hosts: readonly string[]) {
+/**
+ * A connection as a tenant admin sees it: whether there is a client secret, never the secret.
+ * `issuerKind` is what the issuer is without the administrator's statement, so that the page can ask
+ * for it (`unknown`), or show it, whether it was made or not.
+ */
+export function connectionView(
+  c: SsoConnection,
+  hosts: readonly string[],
+  verifiedDomains: readonly string[],
+) {
   // OpenID Connect: an address per connection (./oidc.ts, the mix-up attack).
   const callback = c.protocol === 'oidc' ? `/api/sso/oidc/callback/${c.id}` : '/api/sso/saml/acs';
   return {
@@ -230,6 +254,8 @@ export function connectionView(c: SsoConnection, hosts: readonly string[]) {
       issuer: c.oidc.issuer,
       clientId: c.oidc.clientId,
       hasClientSecret: c.oidc.clientSecret !== null,
+      companyOnly: c.oidc.companyOnly,
+      issuerKind: issuerKind(c.oidc.issuer, { verifiedDomains }),
     },
     saml: c.saml && {
       entityId: c.saml.entityId,
@@ -286,7 +312,7 @@ function certificateOf(pem: string): string | null {
 
 /** What the input asks for, on top of what is stored; the client secret stays apart. */
 type Wanted = Omit<SsoConnection, 'id' | 'version' | 'oidc'> & {
-  oidc: { issuer: string; clientId: string } | null;
+  oidc: { issuer: string; clientId: string; companyOnly: boolean } | null;
 };
 
 /** The connection as it will be, and every rule the input breaks that needs no outgoing call. */
@@ -318,7 +344,14 @@ function wantedOf(
     if (given === undefined ? !kept : given.trim() === '') {
       refuse('oidc.clientSecret', 'oidc_client_secret');
     }
-    oidc = { issuer, clientId };
+    // The statement speaks of this application at this issuer: it does not follow a change of either.
+    const said = input.oidc?.companyOnly;
+    const same = stored?.oidc?.issuer === issuer && stored.oidc.clientId === clientId;
+    const kind = issuerKind(issuer, { verifiedDomains: [] });
+    const open = kind === 'google' || kind === 'shared';
+    if (said === true && open) refuse('oidc.companyOnly', 'oidc_issuer_shared');
+    const companyOnly = !open && (said ?? (same && stored?.oidc?.companyOnly === true));
+    oidc = { issuer, clientId, companyOnly };
   } else {
     const entityId = (input.saml?.entityId ?? stored?.saml?.entityId ?? '').trim();
     const ssoUrl = (input.saml?.ssoUrl ?? stored?.saml?.ssoUrl ?? '').trim();
@@ -363,7 +396,10 @@ function wantedOf(
   };
 }
 
-/** What makes a subject of this connection who they are: a change of it unlinks everybody. */
+/**
+ * What makes a subject of this connection who they are: a change of it unlinks everybody. The
+ * statement `companyOnly` is no part of it.
+ */
 const identityOf = (c: Pick<Wanted, 'protocol' | 'oidc' | 'saml'>): string =>
   JSON.stringify([
     c.protocol,
@@ -378,7 +414,11 @@ const auditView = (c: Wanted): Json => ({
   protocol: c.protocol,
   name: c.name,
   status: c.status,
-  oidc: c.oidc && { issuer: c.oidc.issuer, clientId: c.oidc.clientId },
+  oidc: c.oidc && {
+    issuer: c.oidc.issuer,
+    clientId: c.oidc.clientId,
+    companyOnly: c.oidc.companyOnly,
+  },
   saml: c.saml && {
     entityId: c.saml.entityId,
     ssoUrl: c.saml.ssoUrl,
@@ -489,6 +529,7 @@ export async function saveSsoConnection(
         JSON.stringify(wanted.claimMap),
         wanted.jit,
         wanted.defaultRoleIds,
+        wanted.oidc?.companyOnly ?? false,
       ];
       const [row] = before
         ? await tx.query<Row>(
@@ -496,7 +537,7 @@ export async function saveSsoConnection(
                 set name = $3, status = $4, oidc_issuer = $5, oidc_client_id = $6,
                     oidc_client_secret = $7::jsonb, saml_entity_id = $8, saml_sso_url = $9,
                     saml_certificates = $10::text[], claim_map = $11::jsonb, jit = $12,
-                    default_role_ids = $13::uuid[], version = version + 1, updated_at = now()
+                    default_role_ids = $13::uuid[], oidc_company_only = $14, version = version + 1, updated_at = now()
               where tenant_id = $1::uuid and id = $2::uuid
               returning ${COLUMNS}`,
             values,
@@ -505,9 +546,9 @@ export async function saveSsoConnection(
             `insert into tenant.sso_connections
                (tenant_id, id, name, status, oidc_issuer, oidc_client_id, oidc_client_secret,
                 saml_entity_id, saml_sso_url, saml_certificates, claim_map, jit,
-                default_role_ids, protocol)
+                default_role_ids, oidc_company_only, protocol)
              values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::jsonb, $8, $9, $10::text[],
-                     $11::jsonb, $12, $13::uuid[], $14)
+                     $11::jsonb, $12, $13::uuid[], $14, $15)
              returning ${COLUMNS}`,
             [...values, wanted.protocol],
           );

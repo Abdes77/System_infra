@@ -251,16 +251,10 @@ export function handoffRefusal(
 /**
  * The tenant's effective policy as the instance `auth` sees it (its `builtMethods` and
  * `tenantFeatures`; the shared instance without one), so the hand-off checks what the session
- * hook will check. `features`: the tenant's features when the caller has just read them
- * (`tenantFeaturesOf`), so they are not read twice.
+ * hook will check.
  */
-export function handoffPolicy(
-  tenantId: string,
-  auth?: ClientAuth,
-  features?: readonly string[],
-): Promise<PolicyOf> {
-  const deps = depsOf(auth ?? createAuth());
-  return policyOf(tenantId, features ? { ...deps, tenantFeatures: async () => features } : deps);
+export function handoffPolicy(tenantId: string, auth?: ClientAuth): Promise<PolicyOf> {
+  return policyOf(tenantId, depsOf(auth ?? createAuth()));
 }
 
 /** The person's address when it is verified, else null; read now, through the library. */

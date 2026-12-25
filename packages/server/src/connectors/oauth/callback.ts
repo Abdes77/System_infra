@@ -206,13 +206,7 @@ async function finisherOf(
   // The tenant's state read now, not from a cache: a workspace locked a moment ago finishes nothing.
   const runtime = await runtimeReader().get(tenantId);
   const features = runtime?.features ?? [];
-  const outcome = await authenticate(
-    input.request,
-    input.host,
-    input.requestId,
-    undefined,
-    features,
-  );
+  const outcome = await authenticate(input.request, input.host, input.requestId, undefined);
   if (!outcome.ok) {
     if (outcome.status === 'NETWORK_NOT_ALLOWED')
       return { ok: false, refusal: { kind: 'network' } };

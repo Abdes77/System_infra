@@ -1,5 +1,7 @@
 // The routes of company sign-on (docs/design/part-12.md 2.18 and 4.3, steps T12ES07b and T12ES08), on a
-// workspace's own host while the tenant holds `signin.sso`; everywhere else 404:
+// workspace's own host while the tenant holds `signin.sso`, or its saved sign-in policy relies on
+// company sign-on (`reliesOnSso`: the rule stays in force without the key, so its way in does too);
+// everywhere else 404:
 //
 // - `GET /api/sso/start?connection=<id>&next=<path>`: to the identity provider of an active
 //   connection of this tenant (else 404), with the state cookie (../sso/state.ts).
@@ -33,6 +35,8 @@ import {
   type ClientAuth,
   createSsoSession,
   isHookRefusal,
+  reliesOnSso,
+  savedPolicyRow,
   signinDeps,
   tenantFeaturesOf,
 } from '../auth/index.ts';
@@ -74,15 +78,13 @@ export async function ownTenant(host: HostInfo): Promise<TenantInfo | null> {
 
 type Ctx = Context<AppEnv>;
 
-/** The tenant of a single sign-on route with its features, or null: the route answers 404. */
-async function ssoTenant(
-  c: Ctx,
-  auth: ClientAuth | undefined,
-): Promise<{ tenant: TenantInfo; features: readonly string[] } | null> {
+/** The tenant of a single sign-on route, or null: the route answers 404. */
+async function ssoTenant(c: Ctx, auth: ClientAuth | undefined): Promise<TenantInfo | null> {
   const tenant = await ownTenant(c.get('host'));
   if (!tenant) return null;
   const features = await tenantFeaturesOf(tenant.id, signinDeps(auth));
-  return features.includes(FEATURE_SSO) ? { tenant, features } : null;
+  if (features.includes(FEATURE_SSO)) return tenant;
+  return reliesOnSso(await savedPolicyRow(tenant.id)) ? tenant : null;
 }
 
 /** Nothing of these answers is kept, and no address with a code or a state in it is passed on. */
@@ -222,10 +224,9 @@ export const ssoRoute: RouteModule = {
     const signingIn =
       (run: (c: Ctx, tenant: TenantInfo) => Promise<Response>) =>
       async (c: Ctx): Promise<Response> => {
-        const found = await ssoTenant(c, auth);
-        if (!found) return fail(c, 'NOT_FOUND');
-        const { tenant, features } = found;
-        if (await networkRefuses({ tenantId: tenant.id, features, request: c.req.raw })) {
+        const tenant = await ssoTenant(c, auth);
+        if (!tenant) return fail(c, 'NOT_FOUND');
+        if (await networkRefuses({ tenantId: tenant.id, request: c.req.raw })) {
           return privately(fail(c, 'NETWORK_NOT_ALLOWED'));
         }
         answerPrivately(c);
@@ -235,7 +236,7 @@ export const ssoRoute: RouteModule = {
       };
 
     app.get(SSO_START_PATH, async (c) => {
-      const tenant = (await ssoTenant(c, auth))?.tenant;
+      const tenant = await ssoTenant(c, auth);
       if (!tenant) return fail(c, 'NOT_FOUND');
       const found = await getConnection(getTenantDb(tenant.id), c.req.query('connection') ?? '');
       const connection = found?.status === 'active' ? found : null;
@@ -273,7 +274,7 @@ export const ssoRoute: RouteModule = {
     );
 
     app.get(`${SAML_METADATA_PATH}/:connectionId`, async (c) => {
-      const tenant = (await ssoTenant(c, auth))?.tenant;
+      const tenant = await ssoTenant(c, auth);
       if (!tenant) return fail(c, 'NOT_FOUND');
       const found = await getConnection(getTenantDb(tenant.id), c.req.param('connectionId'));
       if (found?.protocol !== 'saml' || found.status === 'disabled') return fail(c, 'NOT_FOUND');

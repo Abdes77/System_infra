@@ -197,6 +197,13 @@ const ENTRIES: readonly Entry[] = [
       'the default opener of planTenantUpgrade, applyUpgrade and rollbackUpgrade, for tools/seed and the rollout tick (no staff request); upgrades.* and rollouts.rollback pass staffTenantDb',
   },
   {
+    file: 'fleet/signin-rules.ts',
+    expression: "getTenantDb(tenantId, 'admin'),",
+    kind: 'exempt',
+    reason:
+      'the alert rule signin_rule_unmet of the fleet tick (background, no staff request): reads the sign-in policy and whether a connection is active; only a count over all workspaces leaves it',
+  },
+  {
     file: 'fleet/rollouts/plan.ts',
     expression: 'const published = await getPublished(getTenantDb(tenantId));',
     kind: 'exempt',

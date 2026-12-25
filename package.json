@@ -95,6 +95,7 @@
     "seed:platform": "tsx tools/seed/platform.mjs",
     "email:orphans": "tsx tools/email/orphans.mjs",
     "staff:owner": "tsx tools/staff/owner.mjs",
+    "signin:rules": "tsx tools/signin/rules.ts",
     "perf:writes": "tsx tools/perf/writes.ts",
     "perf:csv": "tsx --tsconfig tsconfig.base.json tools/perf/csv.ts",
     "perf:seed": "tsx tools/perf/seed.ts",
