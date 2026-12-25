@@ -186,6 +186,15 @@ it('G3: the daily schedule of formula.reconcile itself queues a lost recalculati
   };
   const queue = { send: async () => newId(), complete: async () => true, fail: async () => true };
   expect(await runJob(scheduled as never, { queue: queue as never, role: 'client' })).toBe('done');
+  // A second event beside the dead one, whose own pointer may still be delivered.
+  const open = await rowsOf<{ id: string }>(
+    k.tenant.tenantId,
+    `select id::text as id from tenant.outbox
+      where topic = 'job.formula.recalc' and processed_at is null and attempts = 0`,
+    [],
+  );
+  expect(open.map((e) => e.id)).toHaveLength(1);
+  expect(open[0]?.id).not.toBe(eventId);
   await runJobsUntilIdle({ tenantIds: [k.tenant.tenantId] });
   expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'ready' });
 }, 90_000);

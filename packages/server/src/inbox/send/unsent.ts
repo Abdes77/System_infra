@@ -35,8 +35,8 @@ class NotQueued extends Error {}
 /**
  * Ends a message whose parts are all stored as `sent`, with the latest message of its records
  * (`touchRecords`; as on a last attempt, an error there keeps nothing back), at the time its last
- * part left. False when a part is missing, or when the
- * parts cannot be counted any more (its record is gone, the inbox is not bound).
+ * part left. False when a part is missing, or when the parts cannot be counted any more (its
+ * record is gone, the inbox is not bound).
  */
 async function endSent(ctx: FailedContext, messageId: string, stored: StoredParts) {
   let records: Awaited<ReturnType<typeof inboxRecords>>;

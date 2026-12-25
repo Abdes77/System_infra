@@ -46,11 +46,18 @@ here: it runs on GitHub.
 - Not built: an end for waiting, or a place outside the outbox (SHOULD 2, second half); the
   review's notes 2 to 7.
 
+## Second look of R5 (approved, four SHOULD), answered on this branch
+
+- A: `packages/server/src/jobs/workflows-step.ts` (`resumeAfterLongWait`), `ACCOUNT_WAITED_VAR` in
+  `packages/server/src/workflows/runs.ts`. B: `packages/server/src/inbox/send/unsent.ts`,
+  `countParts` in `prepare.ts`. C: `packages/server/src/jobs/formula-recalc.ts` (`otherRecalcOpen`).
+  D: tests only. Decisions: docs/DECISIONS.md, the same section.
+- Not built: the review's notes 1 to 7 (a processed event still calls the hook; `dropped` has no
+  time limit; `consumeDead` runs its hooks one after the other; 200 lost steps a day).
+
 ## Open
 
 - No red run of the new test files on the branch: the red evidence is review G's probes on main.
-- A test for `consumeDead` calling the hook (an expired job) is not written; the call is two
-  lines beside `failEvent` in `packages/jobs/src/dead.ts`.
 - The step handler does not get the runner's real time limit (see DECISIONS: the hook covers it).
 - The audit actions `workflow.schedule.fire_failed`, `workflow.schedules.rearm` and
   `formula.recalc.requeue` and their events are new; nothing subscribes to them.
