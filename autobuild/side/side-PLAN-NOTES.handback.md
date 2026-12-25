@@ -196,3 +196,7 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 ## 25 December 19:00 UTC (chain F): T15IS16 and 16b drafted on the stack over merge 5
 - 16b, for its builder: a posting that must itself write 1,000 places of a service took 10.2 s against the 5 s transaction (0.9 s after the job ran). Repair it in the step: the place goes into the one batch write of the lines, or the posting computes with it without a write of its own. A test with 1,000 lines right after the change, with the limit on.
 - 16b, for its reviewer: `supplier` sent by hand cannot be told from "nothing said" (column not null, default supplier), so such a line follows its product; the product's place is read as the system even when hidden from the caller (permissions.md 6.2, required review).
+
+## 25 December 20:00 UTC (chain F): four faults found by attack, patches `drafts5/fault-*.patch`
+- DECIDED: `fault-T15IS04a-1`, `-04a-2` and `fault-T15IS06-1.on-757f402829` go into the build of T15IS09 (money, required review); its brief names them. `EL` for Greece and `UK` are refused as `invalid_country`; the text in T15IS13 should say which code is meant (GR, GB).
+- DECIDED: `fault-T15IS16b-1` goes into T15IS16b. It changes `packages/records/src/store/documents.ts` (system writes, T15D's): the step's protect list opens that one file, its required review judges the widened system write, T15D is told through the chain session.
