@@ -9,9 +9,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { lockPeriod, put } from '../../../db/test/documents/support.ts';
 import {
   createExportExpiry,
   createExportRunner,
@@ -23,7 +25,14 @@ import { cancelOperation, createOperation } from '../../src/lifecycle/operations
 import { createS3OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { ADMIN_TEST_HOST, signInStaff, staffApp } from '../../src/testing.ts';
-import { inTenant, newTenant, operationRow, stubStores, unique } from './delete-support.ts';
+import {
+  inTenant,
+  newTenant,
+  operationRow,
+  plantInvoice,
+  stubStores,
+  unique,
+} from './delete-support.ts';
 import { checkTables, exportedFile, lines, readArchive, runExport } from './export-support.ts';
 import { fakeS3, MiB } from './support.ts';
 
@@ -152,6 +161,61 @@ describe('the export operation (T11FS07)', () => {
     expect(text).toContain(a.tenantId);
     for (const value of [markerOfB, b.tenantId, b.subdomain]) expect(text).not.toContain(value);
     expect(row?.progress).toMatchObject({ phase: 'finish', rows: expect.any(Number) });
+  });
+
+  it('holds a posted invoice with its line, its tax row, its stored file and the closed period', async () => {
+    const t = await newTenant('exi', 'active');
+    const made = await plantInvoice(t.tenantId, 'posted');
+    const fileId = await plantObject(t.tenantId, Buffer.from('%PDF of the invoice'));
+    await inTenant(t.tenantId, async (query) => {
+      const c = { query } as SqlRunner;
+      await put(c, 'document_renders', {
+        tenant_id: t.tenantId,
+        id: newId(),
+        type_id: newId(),
+        document_id: made.invoice,
+        kind: 'pdf',
+        file_id: fileId,
+        content_type: 'application/pdf',
+        bytes: 19,
+        sha256: createHash('sha256').update('%PDF of the invoice').digest('hex'),
+      });
+      await lockPeriod(c, t.tenantId, made.entity, '2026-03-31');
+    });
+    const op = await createOperation(t.tenantId, 'export', { notBefore: START });
+    expect((await runExport(op.id, { runner: runner(), start: START })).state).toBe('done');
+    const store = opsStore();
+    if (!store) throw new Error('no ops store');
+    const archive = readArchive(await exportedFile(op.id, store));
+    await checkTables(archive, t.tenantId, ENTRY_ROWS);
+    const rows = (table: string) =>
+      archive.names
+        .filter((n) => n.startsWith(`tenant/${table}/`))
+        .flatMap((n) => lines(archive.entries.get(n)));
+    expect(rows('rt_invoice')).toMatchObject([
+      { id: made.invoice, status: 'posted', legal_entity_id: made.entity },
+    ]);
+    expect(rows('rt_invoice')[0]?.number).toMatch(/^F-/);
+    expect(rows('rt_invoice_line')).toMatchObject([{ id: made.line, invoice_id: made.invoice }]);
+    expect(rows('rt_invoice_tax')).toMatchObject([{ id: made.tax, invoice_id: made.invoice }]);
+    expect(rows('document_renders')).toMatchObject([
+      { document_id: made.invoice, file_id: fileId, kind: 'pdf' },
+    ]);
+    expect(rows('period_locks')).toMatchObject([
+      {
+        legal_entity_id: made.entity,
+        area: 'sales',
+        locked_through: expect.stringMatching(/^2026-03-31/),
+      },
+    ]);
+    expect(archive.entries.get(`file_objects/${fileId}`)?.toString('utf8')).toBe(
+      '%PDF of the invoice',
+    );
+    // Nothing of these tables is held back.
+    const own = ['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax', 'document_renders'];
+    for (const table of [...own, 'period_locks']) {
+      expect(archive.manifest.leftOut.filter((x) => x.table === `tenant.${table}`)).toEqual([]);
+    }
   });
 
   it('writes the same bytes when slices are cut off after an append and resumed', async () => {

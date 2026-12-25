@@ -58,6 +58,23 @@ export async function countPostedDocuments(
   return Number(row?.n ?? 0);
 }
 
+/**
+ * Whether the transaction's tenant has a document that `countPostedDocuments` counts. It ends at the first
+ * one it meets, so a tenant with many of them answers as fast as one with few. Without a clear answer it throws.
+ */
+export async function anyPostedDocuments(
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
+): Promise<boolean> {
+  const [row] = await tx.query<{ found: boolean }>(
+    `select ${DOCUMENT_TABLES.map(
+      (table) => `exists (select 1 from ${table} where tenant_id = $1::uuid and status <> 'draft')`,
+    ).join(' or ')} as found`,
+    [tx.tenantId],
+  );
+  if (typeof row?.found !== 'boolean') throw new Error('posted documents: no answer');
+  return row.found;
+}
+
 /** Days in a row: `months` whole months from the day `first` (`YYYY-MM-DD`). */
 export interface DaySpan {
   first: string;

@@ -21,9 +21,19 @@
 //     unless the tenant has a `queued`, `running` or `done` deletion, one `failed` in the last 24
 //     hours, or one cancelled by staff (any code but those of `NO_HOLD`)
 //     made since the current `closed_at`: staff's hold lasts until the tenant is closed again.
+//     Before that the tenant's own database is asked for posted financial documents
+//     (`postedDocuments` of `delete.ts`). With one, nothing is queued and nobody is told: the operation
+//     is written `cancelled` with `posted_documents` at once, which is a hold like that of staff, so
+//     the tenant takes no place in the limit again until it is closed anew, and staff see it
+//     (`deletion_withheld`). No answer: nothing is made this hour (`createFailed`), the others go on;
+//     a database that hangs or cannot be reached is not asked again in this run, neither here nor for
+//     the notices (`posted-asks.ts`): its other tenants wait for the next hour (`databaseSkipped`);
 //     A paused deletion is replaced in the same transaction: `cancelled` with `switched_off`, so the
 //     tenant has a new notice and 7 full days;
-//   4 the notices owed (`notice.ts`).
+//   4 the notices owed (`notice.ts`), after the same question.
+// 3 stops while the notices still have their time (NOTICE_RESERVE_MS, at most half of what the part
+// began with) and at the latest when the tick has less than CREATE_RESERVE_MS left; the rest come at
+// the next hour.
 // 2 to 4 are left out, and the report says `skipped: 'clock'`, when the tick's time and the
 // database's are more than CLOCK_SKEW_MAX_MS apart: on a wrong clock no tenant is told a wrong day or
 // dated. 1 only withdraws, and reads no clock.
@@ -53,10 +63,12 @@ import {
   type LifecyclePartRun,
   NOT_CLOSED,
   NOT_DUE,
+  POSTED_DOCUMENTS,
   readDatabaseNow,
   SWITCHED_OFF,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
+import { postedAsks } from './posted-asks.ts';
 
 // The procedures and the alert rules read these here; `delete.ts` needs them too, so they live there.
 export {
@@ -65,6 +77,7 @@ export {
   EXTENDED,
   NOT_CLOSED,
   NOT_DUE,
+  POSTED_DOCUMENTS,
   SWITCHED_OFF,
 } from './operations.ts';
 
@@ -76,8 +89,15 @@ const NO_HOLD: readonly string[] = [EXTENDED, NOT_CLOSED, SWITCHED_OFF, NOT_DUE]
 export const CLOCK_SKEW_MAX_MS = 5 * 60_000;
 /** Tenants made due per run at most; the rest come at the next hour. */
 const CREATE_BATCH = 500;
+/** With less of the tick left no further tenant is asked and made due. */
+const CREATE_RESERVE_MS = 1_000;
+/** What is kept of the tick for the notices, unless it began with less than twice as much. */
+const NOTICE_RESERVE_MS = 5_000;
 
-/** True for a deletion `o` that staff cancelled since tenant `t` was closed: their hold. */
+/**
+ * True for a deletion `o` cancelled since tenant `t` was closed that holds off a new one: staff
+ * cancelled it, or it met a posted financial document.
+ */
 export const heldSql = (o: string, t: string): string =>
   `(${o}.state = 'cancelled'
     and coalesce(${o}.error_code, '') not in (${NO_HOLD.map((code) => `'${code}'`).join(', ')})
@@ -215,14 +235,16 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       };
     }
 
-    // 3. the deletions now due
-    const candidates = await db.query<{ id: string }>(
-      `select t.id::text as id
+    // 3. the deletions now due. The databases take turns, so that one that is away and has many tenants
+    // due never fills the batch.
+    const candidates = await db.query<{ id: string; database_id: string }>(
+      `select t.id::text as id, t.database_id
          from platform.tenants t
          left join platform.tenant_retention r on r.tenant_id = t.id
         where ${due('$1')} and ${canBeToldSql('t.id')} and not ${blocked('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
-        order by t.closed_at, t.id
+        order by row_number() over (partition by t.database_id order by t.closed_at, t.id),
+                 t.closed_at, t.id
         limit ${CREATE_BATCH}`,
       [now, tenants],
     );
@@ -236,10 +258,25 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       [now, tenants],
     );
     let created = 0;
+    let withheld = 0;
     let replaced = 0;
     let createFailed = 0;
+    let databaseSkipped = 0;
+    let stopped = false;
+    const asks = postedAsks();
+    const reserve = Math.max(CREATE_RESERVE_MS, Math.min(NOTICE_RESERVE_MS, ctx.left() / 2));
     for (const candidate of candidates) {
+      if (ctx.left() < reserve) {
+        stopped = true;
+        break;
+      }
+      if (asks.failed(candidate.database_id)) {
+        databaseSkipped += 1;
+        continue;
+      }
       try {
+        // Before the transaction: it may need a connection of the platform database itself.
+        const kept = await asks.ask(candidate.id, candidate.database_id, ctx.left() - reserve);
         // `created_at` is the database's time, so a switch-off (`keyLostSql`) before it never counts.
         // The tenant's row is locked first, as `lifecycle.setRetention` does: a change of its
         // retention in progress commits before the insert reads it, so a deletion is never made on
@@ -259,8 +296,10 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
           );
           const fresh = await tx.query(
             `insert into platform.tenant_operations
-           (id, tenant_id, kind, state, requested_by, reason, not_before, created_at)
-         select $1::uuid, t.id, 'delete', 'queued', null, $4,
+           (id, tenant_id, kind, state, error_code, finished_at, requested_by, reason, not_before,
+            created_at)
+         select $1::uuid, t.id, 'delete', case when $6::text is null then 'queued' else 'cancelled' end,
+                $6::text, case when $6::text is not null then $5::timestamptz end, null, $4,
                 greatest(${DELETE_AT_SQL},
                          $3::timestamptz + make_interval(secs => ${NOTICE_LEAD_MS / 1000})),
                 $5::timestamptz
@@ -270,11 +309,19 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
             and not ${blocked('$3')}
          on conflict do nothing
          returning id`,
-            [newId(), candidate.id, now, AUTOMATIC_REASON, databaseNow.toISOString()],
+            [
+              newId(),
+              candidate.id,
+              now,
+              AUTOMATIC_REASON,
+              databaseNow.toISOString(),
+              kept ? POSTED_DOCUMENTS : null,
+            ],
           );
           return [old, fresh] as const;
         });
-        created += made.length;
+        if (kept) withheld += made.length;
+        else created += made.length;
         replaced += ended.length;
       } catch (error) {
         // One account's error stops neither the others nor the notices; the next hour tries again.
@@ -283,13 +330,16 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
           `lifecycle: auto_deletion.create_failed tenant ${candidate.id} ${scrubError(error)}`,
         );
         reportAutoDeletion(
-          reportableError(error, 'lifecycle: an automatic deletion could not be made'),
+          reportableError(
+            error,
+            `lifecycle: an automatic deletion could not be made (database ${candidate.database_id})`,
+          ),
         );
       }
     }
 
     // 4. the notices
-    const notices = await sendDeletionNotices(ctx, deps);
+    const notices = await sendDeletionNotices(ctx, deps, asks);
     return {
       ran: true,
       units: created + notices.sent,
@@ -299,11 +349,13 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
         paused: paused.length,
         replaced,
         created,
+        ...(withheld + notices.withheld > 0 ? { withheld: withheld + notices.withheld } : {}),
         ...(createFailed > 0 ? { createFailed } : {}),
+        ...(databaseSkipped > 0 ? { databaseSkipped } : {}),
         noticesSent: notices.sent,
         noticesFailed: notices.failed,
         noBillingUser: (untold?.n ?? 0) + notices.noBillingUser,
-        ...(notices.stopped ? { stopped: 'budget' } : {}),
+        ...(stopped || notices.stopped ? { stopped: 'budget' } : {}),
       },
     };
   };
