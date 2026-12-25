@@ -121,7 +121,10 @@ export interface AccountVendor {
   watch(name: string, value: string): void;
   /** Puts a client into the two environment variables a connector names (`vi.stubEnv`). */
   stubClient(idEnv: string, secretEnv: string, client?: VendorClient): void;
-  /** The code the browser would bring back for an authorize URL of the platform. */
+  /**
+   * The code the browser would bring back for an authorize URL of the platform. Throws for a URL
+   * that is not on one of the vendor's hosts: a person sent elsewhere signs in at no vendor.
+   */
   codeFor(authorizeUrl: string): string;
   /** The next token answer waits after the vendor gave it and before the platform reads it. */
   hold(): Hold;
@@ -410,7 +413,11 @@ export async function startAccountVendor(options: AccountVendorOptions): Promise
       vi.stubEnv(secretEnv, client.secret);
     },
     codeFor(authorizeUrl) {
-      const query = new URL(authorizeUrl).searchParams;
+      const url = new URL(authorizeUrl);
+      if (url.protocol !== 'https:' || ![...api, ...oauth].includes(url.host)) {
+        throw new Error('codeFor: the authorize URL is on no host of this vendor');
+      }
+      const query = url.searchParams;
       const client = query.get('client_id') ?? '';
       const redirectUri = query.get('redirect_uri') ?? '';
       if (!clients.has(client) || redirectUri === '') {
@@ -777,6 +784,10 @@ export interface SettingsOptions {
 }
 
 export interface GeneratedSettings {
+  /**
+   * `good`: a name of `good`. `hostile`: a name every connector refuses. `random`: anything else,
+   * also a name only a closed list refuses (`HostileName.only`) and one that is good by chance.
+   */
   kind: 'good' | 'hostile' | 'random';
   settings: JsonObject;
 }
@@ -801,7 +812,9 @@ export function settingsFrom(seed: number, n: number, options: SettingsOptions =
     const roll = int(next, 0, 9);
     if (roll < 3) return { kind: 'good', settings: { [setting]: pick(next, good) } };
     if (roll < 6) {
-      return { kind: 'hostile', settings: { [setting]: pick(next, HOSTILE_NAMES).name } };
+      const { name: value, only } = pick(next, HOSTILE_NAMES);
+      const kind = only === undefined ? 'hostile' : 'random';
+      return { kind, settings: { [setting]: value } };
     }
     if (roll < 7) {
       // A hostile piece in a good name: what a check of the start or the end alone lets through.

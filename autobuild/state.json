@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:45:07Z",
   "runner": "016RdqYmk1GTFEK8bqcYL78Y",
   "lean": true,
-  "current": {
-    "id": "TIMPVHS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "772d80c1741eca935f4339ecbf85d218ff57882d",
-    "issued": false,
-    "issued_at": "2026-12-24T23:45:13Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVHS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:15:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVHS02": {
       "status": "todo",
@@ -74,5 +69,6 @@
     "TIMPVHS09"
   ],
   "watchdog": "trig_01W7mXM3Bh8gxVVkKa3Mepns",
-  "runner_started_at": "2026-12-24T23:45:11Z"
+  "runner_started_at": "2026-12-24T23:45:11Z",
+  "reason": "apply plan round 2 to the briefs"
 }

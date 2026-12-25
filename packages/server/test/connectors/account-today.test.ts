@@ -416,9 +416,17 @@ describe('the fixtures of the track, each on the code of today', () => {
       ['oauthClientBasic'],
       ['oauthAccessToken'],
     ]);
+    // An authorize URL that leads elsewhere brings no code back, whatever client it names.
+    const elsewhere = 'elsewhere.timpvhs01.example.test';
+    const query = new URLSearchParams({ client_id: client, redirect_uri: 'https://app.test/back' });
+    expect(vendor.codeFor(`https://${ID}/authorize?${query}`)).toMatch(/^code-/);
+    for (const origin of [`https://${elsewhere}`, `https://${ID}:8443`, `http://${ID}`]) {
+      expect(() => vendor.codeFor(`${origin}/authorize?${query}`)).toThrow(
+        'no host of this vendor',
+      );
+    }
     // A host that is not the vendor's is asked for and never reached.
     vendor.watch('planted', TOKEN);
-    const elsewhere = 'elsewhere.timpvhs01.example.test';
     const refused = vendor.gate.request(
       { method: 'GET', url: `https://${elsewhere}/x`, headers: { 'x-key': TOKEN } },
       { hosts: [API], ports: [443] },
@@ -571,6 +579,9 @@ describe('the fixtures of the track, each on the code of today', () => {
     const run = settingsFrom(20_261_224, 2_000);
     await run.each(({ settings }) => check(settings.account));
     expect(new Set(run.all.map((g) => g.kind))).toEqual(new Set(['good', 'hostile', 'random']));
+    // `constructor` is a good name before a fixed ending: never handed out as hostile to all.
+    const kinds = run.all.filter((g) => g.settings.account === 'constructor').map((g) => g.kind);
+    expect(new Set(kinds)).toEqual(new Set(['random']));
     // The same seed, the same settings; a failure names it.
     expect(settingsFrom(20_261_224, 2_000).all).toEqual(run.all);
     expect(settingsFrom(1, 50).all).not.toEqual(settingsFrom(2, 50).all);
