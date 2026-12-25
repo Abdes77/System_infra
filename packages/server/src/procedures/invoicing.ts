@@ -6,6 +6,7 @@
 import type { schemas } from '@erp/api-contract';
 import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate.ts';
 import type { InvoicingContext } from '../invoicing/context.ts';
+import { creditInvoice } from '../invoicing/credit.ts';
 import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
 import { postInvoice } from '../invoicing/post.ts';
 import {
@@ -75,6 +76,9 @@ export const invoicing = {
     ),
     post: impl.invoicing.documents.post.handler(({ input, context, errors }) =>
       mapped(errors, () => postInvoice(memberContext(context), input)),
+    ),
+    credit: impl.invoicing.documents.credit.handler(({ input, context, errors }) =>
+      mapped(errors, () => creditInvoice(memberContext(context), input)),
     ),
   },
 

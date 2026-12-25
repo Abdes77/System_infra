@@ -10,7 +10,13 @@
 // the poster's own store: nothing is copied from them that the poster may not see. A refusal that
 // rests on values of the document tells nothing about a hidden one: it is `hidden_field` alone.
 //
-// LOCK ORDER (`packages/records/src/store/documents.ts`): document, lines, company, number counter.
+// A CREDIT NOTE (Q15.66) is posted by the same two functions. It repeats the tax of the invoice it
+// credits, so no pack, engine or VIES decides anything; the invoice is locked with it, its rows are
+// read under that lock, and its open amount changes in the same change. The reads and the writes of
+// credits that use the system's rights stand here: `creditedInvoice` and `createCreditDraft`.
+//
+// LOCK ORDER (`packages/records/src/store/documents.ts`): documents in the order of their ids (a
+// credit note and its invoice), lines, company, number counter.
 import { isDeepStrictEqual } from 'node:util';
 import {
   type Change,
@@ -20,15 +26,17 @@ import {
   completeCommand,
   ForbiddenError,
   type OutboxEvent,
+  type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
-import { CURRENCY_CODES } from '@erp/money';
-import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
+import { CURRENCY_CODES, localDay } from '@erp/money';
+import type { AccessPolicy, FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
 import { getEntity, type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
 import { effectivePolicy, normalizeValue } from '@erp/records/model';
 import {
   forCaller,
+  insertSystemRows,
   lockDocument,
   readChildren,
   replaceSystemRows,
@@ -38,13 +46,21 @@ import {
   writeSystemColumns,
   writeSystemRows,
 } from '@erp/records/system';
+import { type TaxCategory, toDecimalString } from '@erp/tax';
 import { assertPeriodOpen } from '../finance/periods.ts';
 import type { VatDeps } from '../finance/vat.ts';
 import { entityIn } from '../money/entities.ts';
 import { rateSourceFor } from '../money/rates.ts';
 import { publishedSchemaIn } from '../packs/index.ts';
 import { openAmount, paymentStateOf } from './amounts.ts';
-import { type ComputedInvoice, computeInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
+import {
+  type ComputedInvoice,
+  type CreditedInvoice,
+  computeInvoice,
+  exemptionTextOf,
+  type InvoiceInput,
+  MAX_LINES,
+} from './compute.ts';
 import {
   columns,
   type InvoicingContext,
@@ -59,12 +75,16 @@ import {
   basesOf,
   countLines,
   customerOn,
+  EXCHANGE_DIGITS,
+  everyRow,
   type InvoiceDocument,
   type ReadAs,
+  rateText,
   readDocument,
   rowsOf,
   storedRate,
   storedTaxRowKey,
+  storeOn,
   taxRow,
   taxRowKey,
   valuesByField,
@@ -174,6 +194,9 @@ function headerIssues(types: InvoicingTypes, header: RecordRow): Issue[] {
   ];
 }
 
+const isCredit = (types: InvoicingTypes, header: RecordRow): boolean =>
+  cellsOf(types.invoice, header).text('kind') === 'credit_note';
+
 /** Every issue of a computed document, those of its header first. */
 function issuesOf(
   types: InvoicingTypes,
@@ -184,9 +207,221 @@ function issuesOf(
   const name = cellsOf(types.invoice, header).text('buyer_name') ?? loaded.customer.name;
   return [
     ...headerIssues(types, header),
-    ...(name === null ? [{ path: 'buyer_name', code: 'required' }] : []),
+    // The buyer of a credit note is the one of its invoice, whatever that names.
+    ...(name === null && !isCredit(types, header)
+      ? [{ path: 'buyer_name', code: 'required' }]
+      : []),
     ...computed.issues,
   ];
+}
+
+// ---------- what a credit note credits ----------
+
+/** The columns of its buyer a credit note takes over from the invoice where it leaves them empty. */
+const BUYER = [
+  'buyer_reference',
+  'buyer_name',
+  'buyer_vat_number',
+  'buyer_registration_number',
+  'buyer_country',
+  'buyer_peppol_id',
+  'buyer_address',
+  'buyer_email',
+] as const;
+
+/** Beside `READ`, what the refusals of a credit note rest on: of the invoice, its lines and tax. */
+const READ_OF_CREDIT = {
+  invoice: ['credits_id', 'total', 'credited_amount'],
+  line: ['posted_tax_code', 'tax_category', 'tax_rate'],
+  tax: ['invoice_id', 'category', 'rate', 'taxable', 'tax'],
+} as const;
+
+/** The invoice a credit note credits, as the system reads it. */
+export interface CreditSource {
+  header: RecordRow;
+  credited: CreditedInvoice;
+  /** What it was read from: the lines of the invoice, its posted credit notes, the tax rows of all. */
+  lines: readonly RecordRow[];
+  taxes: readonly RecordRow[];
+  notes: readonly RecordRow[];
+}
+
+/** A page of ids in one filter. */
+const IDS = 100;
+
+/**
+ * The invoice the credit note `header` credits, read on `tx` with every value: its tax as it was
+ * posted, and the tax rows of its posted credit notes. Null when there is none. Under the invoice's
+ * lock it stays what it is. For the computation of a credit note only: nothing of it is shown to
+ * somebody `sightOfCredited` does not answer `seen` for.
+ */
+export async function creditedInvoice(
+  tx: TenantReadTx,
+  types: InvoicingTypes,
+  as: Omit<ReadAs, 'policy'>,
+  header: RecordRow,
+): Promise<CreditSource | null> {
+  const { invoice, line, tax } = types;
+  const id = cellsOf(invoice, header).text('credits_id');
+  if (id === null) return null;
+  const store = storeOn(tx, { schema: as.schema, actor: as.actor, policy: systemPolicy() });
+  // By the type of the invoices, never by the target of the field: a tenant may point that elsewhere.
+  const [source] = await store.getMany(invoice.id, [id]);
+  if (source === undefined) return null;
+  const lines = await rowsOf(store, line, id);
+  const taxes = await rowsOf(store, tax, id);
+  const field = (type: RecordTypeDef, column: string) => ({
+    field: columns(type)[column] as string,
+  });
+  const notes = await everyRow(store, invoice, {
+    v: 1,
+    root: {
+      op: 'and',
+      args: [
+        { op: 'eq', left: field(invoice, 'credits_id'), right: { value: id } },
+        { op: 'eq', left: field(invoice, 'status'), right: { value: 'posted' } },
+      ],
+    },
+  });
+  const earlier: RecordRow[] = [];
+  for (let from = 0; from < notes.length; from += IDS) {
+    const right = notes.slice(from, from + IDS).map((note) => ({ value: note.id }));
+    const root = { op: 'in' as const, left: field(tax, 'invoice_id'), right };
+    earlier.push(...(await everyRow(store, tax, { v: 1, root })));
+  }
+
+  const amounts = (row: RecordRow) => {
+    const cells = cellsOf(tax, row);
+    const of = (column: string): number => {
+      const amount = cells.money(column)?.amount;
+      if (amount === undefined) throw new Error(`a posted tax row has no ${column}`);
+      return amount;
+    };
+    return {
+      category: cells.text('category') as TaxCategory,
+      rate: rateText(cells.number('rate')) as string,
+      taxable: of('taxable'),
+      tax: of('tax'),
+      taxableBase: of('taxable_base'),
+      taxBase: of('tax_base'),
+    };
+  };
+  const byCode = new Map<string, CreditedInvoice['lines'][number]>();
+  for (const row of cellsOf(invoice, source).text('status') === 'draft' ? [] : lines) {
+    const cells = cellsOf(line, row);
+    const taxCode = cells.text('posted_tax_code') as string;
+    byCode.set(taxCode, {
+      taxCode,
+      category: cells.text('tax_category') as TaxCategory,
+      rate: rateText(cells.number('tax_rate')) as string,
+    });
+  }
+  // Nothing of a draft is credited: its tax rows have no base amounts yet.
+  const posted = byCode.size > 0;
+  return {
+    header: source,
+    credited: {
+      lines: [...byCode.values()],
+      rows: (posted ? taxes : []).map((row) => {
+        const cells = cellsOf(tax, row);
+        return {
+          ...amounts(row),
+          taxCode: cells.text('tax_code'),
+          exemptionCode: cells.text('exemption_code'),
+          exemptionText: cells.text('exemption_text'),
+        };
+      }),
+      earlier: earlier.map(amounts),
+    },
+    lines,
+    taxes: [...taxes, ...earlier],
+    notes,
+  };
+}
+
+/** What stands against crediting `source` with the credit note `header`, whatever its lines say. */
+function creditIssues(
+  { invoice }: InvoicingTypes,
+  header: RecordRow,
+  source: CreditSource | null,
+  base: string,
+): Issue[] {
+  const own = cellsOf(invoice, header);
+  const at = (path: string, code: string): Issue[] => [{ path, code }];
+  if (own.text('credits_id') === null) return at('credits', 'required');
+  if (source === null) return at('credits', 'credit_mismatch');
+  const from = cellsOf(invoice, source.header);
+  if (from.text('kind') !== 'invoice') return at('credits', 'not_creditable');
+  if (from.text('status') === 'reversed') return at('credits', 'fully_credited');
+  const same =
+    from.text('status') === 'posted' &&
+    ['legal_entity_id', 'customer_id'].every((c) => own.text(c) === from.text(c)) &&
+    (own.text('currency') ?? base) === from.text('currency');
+  if (!same) return at('credits', 'credit_mismatch');
+  // The credited tax rests on these two; a name or an address may be corrected.
+  return ['buyer_country', 'buyer_vat_number'].flatMap((column) => {
+    const typed = own.text(column);
+    return typed === null || typed === from.text(column) ? [] : at(column, 'credit_mismatch');
+  });
+}
+
+/**
+ * Computes a document, a credit note with what it credits; null when `inputOf` has no input. The
+ * draft's figures, the job and the posting compute through here, so they agree. With an issue
+ * between a credit note and its invoice the lines have no tax, and there are no totals.
+ */
+export async function computeDocument(
+  types: InvoicingTypes,
+  header: RecordRow,
+  source: CreditSource | null,
+  base: string,
+  inputOf: (credited: CreditedInvoice | undefined) => InvoiceInput | null,
+): Promise<{ input: InvoiceInput; computed: ComputedInvoice } | null> {
+  const issues = isCredit(types, header) ? creditIssues(types, header, source, base) : [];
+  const input = inputOf(issues.length === 0 ? source?.credited : undefined);
+  if (input === null) return null;
+  const computed = await computeInvoice(input);
+  if (issues.length === 0) return { input, computed };
+  const others = computed.issues.filter(({ path }) => path !== 'credits');
+  return { input, computed: { ...computed, issues: [...issues, ...others] } };
+}
+
+/** True when a policy hides one of `read` of the type, or the type itself. */
+function hides(policy: AccessPolicy, type: RecordTypeDef, read: readonly string[]): boolean {
+  const hidden = hiddenOf(policy, type);
+  const readable = (policy.types[type.id] ?? policy.all)?.read.allow === true;
+  return !readable || read.some((column) => hidden.has(columns(type)[column] ?? ''));
+}
+
+/**
+ * What the caller may see of what a credit rests on: `seen`, every row and every value; `absent`,
+ * no invoice, or one they may not read, which they must not be able to tell apart; `hidden`, the
+ * invoice, but not all of it.
+ */
+export async function sightOfCredited(
+  ctx: InvoicingContext,
+  types: InvoicingTypes,
+  source: CreditSource | null,
+): Promise<'seen' | 'absent' | 'hidden'> {
+  // As the store applies it: a computed field over a hidden one is hidden too.
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  const { invoice, line, tax } = types;
+  for (const key of ['invoice', 'line', 'tax'] as const) {
+    if (hides(policy, types[key], READ_OF_CREDIT[key])) return 'hidden';
+  }
+  const shown = async (type: RecordTypeDef, rows: readonly RecordRow[]) => {
+    for (let from = 0; from < rows.length; from += IDS) {
+      const ids = rows.slice(from, from + IDS).map((row) => row.id);
+      if ((await ctx.store.getMany(type.id, ids)).length !== ids.length) return false;
+    }
+    return true;
+  };
+  if (source === null || !(await shown(invoice, [source.header]))) return 'absent';
+  const all =
+    (await shown(invoice, source.notes)) &&
+    (await shown(line, source.lines)) &&
+    (await shown(tax, source.taxes));
+  return all ? 'seen' : 'hidden';
 }
 
 // ---------- before the change ----------
@@ -196,9 +431,12 @@ export interface PreparedPosting {
   document: InvoiceDocument;
   /** The customer's record as the system read it with the document: what `customerOn` answers. */
   customer: unknown;
+  /** The invoice a credit note credits. */
+  credits: string | null;
   loaded: LoadedInvoice;
   settings: InvoicingSettings;
   exchangeRate: string;
+  expectedTotal: PostInput['expectedTotal'];
 }
 
 const readerAs = (ctx: InvoicingContext): ReadAs => ({
@@ -239,6 +477,16 @@ function assertExpected(
   if (expected.amount !== total || expected.currency !== currency) throw stale();
 }
 
+/** The rate the credited invoice was posted with, which its credit notes keep. */
+function creditedRate(types: InvoicingTypes, source: CreditSource, sent: string | null): string {
+  if (sent !== null) throw refused('exchangeRate', 'not_needed');
+  const stored = cellsOf(types.invoice, source.header).number('exchange_rate');
+  const written = stored === null ? null : toDecimalString(stored, EXCHANGE_DIGITS);
+  const rate = written === null ? null : storedRate(written);
+  if (rate === null) throw new Error('a posted invoice has no exchange rate');
+  return rate;
+}
+
 /**
  * Reads everything a posting needs that takes a connection of its own, and refuses what can be
  * refused now; it claims and writes nothing. Null for a document that is no draft: the change then
@@ -252,11 +500,14 @@ export async function preparePosting(
   deps: VatDeps = {},
 ): Promise<PreparedPosting | null> {
   const as = readerAs(ctx);
-  const read = await readDocument(ctx.db, types, as, input.id, (tx, header) =>
-    customerOn(tx, types, as, header),
+  const read = await readDocument(ctx.db, types, as, input.id, async (tx, header) =>
+    isCredit(types, header)
+      ? { customer: null, source: await creditedInvoice(tx, types, as, header) }
+      : { customer: await customerOn(tx, types, as, header), source: null },
   );
   if (read === null) throw new InvoicingNotFound();
-  const { beside: customer, ...document } = read;
+  const { beside, ...document } = read;
+  const { customer, source } = beside ?? { customer: null, source: null };
   const { header, lines } = document;
   const cells = cellsOf(types.invoice, header);
   if (cells.text('status') !== 'draft') return null;
@@ -298,21 +549,28 @@ export async function preparePosting(
   // Another engine may call a provider, and the change below computes the document once more.
   if (loaded.input.engine?.name !== 'pack') throw refused('legalEntityId', 'tax_engine_missing');
   if (loaded.vatIssue !== undefined) throw refused('buyer_vat_number', loaded.vatIssue);
-  const computed = await computeInvoice(loaded.input);
-  const issues = issuesOf(types, header, loaded, computed);
+  const judged = await computeDocument(types, header, source, entity.baseCurrency, (credited) => ({
+    ...loaded.input,
+    ...(credited === undefined ? {} : { credited }),
+  }));
+  const issues = judged === null ? [] : issuesOf(types, header, loaded, judged.computed);
   if (issues.length > 0) throw new ValidationError(issues);
-  // The change computes from the same rows or refuses, so it needs no second comparison.
-  assertExpected(expectedTotal, computed);
+  if (judged !== null) assertExpected(expectedTotal, judged.computed);
   return {
     document,
     customer,
+    credits: source?.header.id ?? null,
+    expectedTotal,
     loaded,
     settings: await invoicingSettingsOf(ctx.db, entity.id),
-    exchangeRate: await rateOf(ctx, sentRate, {
-      from: cells.text('currency') ?? entity.baseCurrency,
-      entity,
-      day: cells.text('issue_date') as string,
-    }),
+    exchangeRate:
+      source === null
+        ? await rateOf(ctx, sentRate, {
+            from: cells.text('currency') ?? entity.baseCurrency,
+            entity,
+            day: cells.text('issue_date') as string,
+          })
+        : creditedRate(types, source, sentRate),
   };
 }
 
@@ -380,6 +638,10 @@ function referenceOf(number: string, ocr: boolean): string {
   }
 }
 
+/** The fields of the type that a formula gives: nobody writes them. */
+const formulasOf = (type: RecordTypeDef): ReadonlySet<string> =>
+  new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
+
 /**
  * The values of `given` for the fields that `row` leaves empty; an empty text counts as empty. One
  * that a formula leaves empty cannot be filled: `skipped` names it.
@@ -390,7 +652,7 @@ const onlyEmpty = (
   given: Record<string, FieldValue | null>,
 ): { values: Record<string, FieldValue>; skipped: string[] } => {
   const ids = columns(type);
-  const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
+  const computed = formulasOf(type);
   const values: Record<string, FieldValue> = {};
   const skipped: string[] = [];
   for (const [column, value] of Object.entries(given)) {
@@ -403,11 +665,12 @@ const onlyEmpty = (
 };
 
 /**
- * The issues of values copied to the invoice that its own fields do not take. A tenant may map a
- * column with a field of another type (an address of one line): the system write would refuse the
- * whole posting without a word a person can use. The options of a choice are not asked, as there.
+ * The issues of values written on the invoice that its own fields do not take, the seller's among
+ * them. A tenant may map a column with a field of another type (an address of one line): the system
+ * write would refuse the whole posting without a word a person can use. The options of a choice are
+ * not asked, as there.
  */
-function unfit(type: RecordTypeDef, values: Readonly<Record<string, FieldValue>>): Issue[] {
+function unfit(type: RecordTypeDef, values: Readonly<Record<string, FieldValue | null>>): Issue[] {
   const ids = columns(type);
   return Object.entries(values).flatMap(([column, value]) => {
     const field = type.fields.find((f) => f.id === ids[column]);
@@ -418,8 +681,8 @@ function unfit(type: RecordTypeDef, values: Readonly<Record<string, FieldValue>>
 }
 
 /**
- * True when a formula of the row changed a value the amounts were computed from, by the write of the
- * amounts (a discount that reads `net_amount`): the document would then contradict itself.
+ * The first column the amounts were computed from that a formula of the row changed by the write of
+ * the amounts (a discount that reads `net_amount`): the document would then contradict itself.
  */
 function moved(
   type: RecordTypeDef,
@@ -428,12 +691,40 @@ function moved(
   after: RecordRow,
 ): string | undefined {
   const ids = columns(type);
-  const computed = new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
+  const computed = formulasOf(type);
   return read.find((column) => {
     const id = ids[column] ?? '';
     const [was, is] = [before.values[id] ?? null, after.values[id] ?? null];
     return computed.has(id) && !isDeepStrictEqual(was, is);
   });
+}
+
+/**
+ * The operational columns of the invoice `row` after a credit of `total`. It is `reversed` when every
+ * tax row is used up, or when all of its money is credited: with a discount row, partial credits can
+ * reach the total while rows are left whose rest nobody can credit. An invoice of 0 is at its total
+ * from the start, so for it only the first counts.
+ */
+function creditedColumns(
+  types: InvoicingTypes,
+  row: RecordRow,
+  total: number,
+  complete: boolean,
+): Record<string, FieldValue> {
+  const cells = cellsOf(types.invoice, row);
+  const amountOf = (column: string) => cells.money(column)?.amount ?? 0;
+  const currency = cells.text('currency') as string;
+  const was = amountOf('total');
+  const credited = amountOf('credited_amount') + total;
+  const open = openAmount({ total: was, credited, paid: amountOf('paid_amount') });
+  const reversed = complete || (was !== 0 && credited === was);
+  return {
+    credited_amount: { amount: credited, currency },
+    open_amount: { amount: open, currency },
+    // What was owed before any payment, or a credit alone would read as a part payment.
+    payment_state: paymentStateOf(was - credited, open),
+    ...(reversed ? { status: 'reversed' } : {}),
+  };
 }
 
 /** The column of `FILLED` that a formula empties by the write of the header (one that reads it). */
@@ -448,7 +739,7 @@ async function post(
   tx: TenantWriteTx,
   ctx: InvoicingContext,
   types: InvoicingTypes,
-  { document, customer, loaded, settings, exchangeRate }: PreparedPosting,
+  { document, customer, credits, loaded, settings, exchangeRate, expectedTotal }: PreparedPosting,
   system: SystemCtx,
   before: RecordRow,
   now: Date,
@@ -462,15 +753,25 @@ async function post(
   const taxesBefore = await childrenOf(types.tax);
   const entity = await holdEntity(tx, loaded.entity);
 
-  // Held to what was read before: a system read against a system read.
+  // Held to what was read before: a system read against a system read. What a credit note credits is
+  // locked too, so it is read anew, with every credit note posted by now.
+  const note = isCredit(types, before);
+  const source = note ? await creditedInvoice(tx, types, as, before) : null;
   const same =
+    (source?.header.id ?? null) === credits &&
     isDeepStrictEqual(linesRead(types.line, lines), linesRead(types.line, document.lines)) &&
-    isDeepStrictEqual(await customerOn(tx, types, as, before), customer);
-  const input = same ? loaded.inputFor({ header: before, lines }) : null;
-  if (input === null) throw stale();
-  const computed = await computeInvoice(input);
+    (note || isDeepStrictEqual(await customerOn(tx, types, as, before), customer));
+  const judged = same
+    ? await computeDocument(types, before, source, entity.baseCurrency, (credited) =>
+        loaded.inputFor({ header: before, lines, credited }),
+      )
+    : null;
+  if (judged === null) throw stale();
+  const { input, computed } = judged;
   const issues = issuesOf(types, before, loaded, computed);
   if (issues.length > 0) throw new ValidationError(issues);
+  // Again: another credit note posted since the reading can change what is left for this one.
+  assertExpected(expectedTotal, computed);
 
   const { currency, netTotal, taxTotal, total } = computed;
   if (netTotal === null || taxTotal === null || total === null) {
@@ -482,9 +783,9 @@ async function post(
   const issueDate = cellsOf(types.invoice, before).text('issue_date') as string;
   await assertPeriodOpen(tx, entity.id, 'sales', issueDate, 'issue_date');
   const { customer: buyer } = loaded;
-  // Asked of the terms only when the draft names no day itself.
+  // Asked of the terms only when the draft names no day itself. Nobody pays a credit note.
   const due =
-    cellsOf(types.invoice, before).text('due_date') === null
+    !note && cellsOf(types.invoice, before).text('due_date') === null
       ? dueOn(issueDate, buyer.termsDays ?? settings.paymentTermsDays)
       : null;
 
@@ -540,25 +841,32 @@ async function post(
   );
   await fault?.(tx);
 
+  const buyerFields =
+    source === null
+      ? {
+          buyer_name: buyer.name,
+          buyer_vat_number: input.buyer.vatNumber,
+          buyer_country: input.buyer.country,
+          buyer_registration_number: buyer.registrationNumber,
+          buyer_peppol_id: buyer.peppolId,
+          buyer_address: buyer.address,
+          buyer_email: buyer.email,
+        }
+      : // As issued, never as the customer is today: the credited tax was that buyer's.
+        Object.fromEntries(
+          BUYER.map((column) => [column, cellsOf(types.invoice, source.header).text(column)]),
+        );
   const filled = onlyEmpty(types.invoice, before, {
     currency,
     due_date: due,
-    buyer_name: buyer.name,
-    buyer_vat_number: input.buyer.vatNumber,
-    buyer_country: input.buyer.country,
-    buyer_registration_number: buyer.registrationNumber,
-    buyer_peppol_id: buyer.peppolId,
-    buyer_address: buyer.address,
-    buyer_email: buyer.email,
+    ...buyerFields,
   });
   // Kept without what the poster was told it has, it would not be the document they posted.
   if (filled.skipped.length > 0) {
     throw new ValidationError(filled.skipped.map((path) => ({ path, code: 'formula_conflict' })));
   }
-  // The person can type it on the invoice in a form the field takes; then nothing is copied.
-  const unfitting = unfit(types.invoice, filled.values);
-  if (unfitting.length > 0) throw new ValidationError(unfitting);
-  const open = openAmount({ total, credited: 0, paid: 0 });
+  // A credit note settles on its invoice: counted open here too, the money would stand twice.
+  const open = note ? 0 : openAmount({ total, credited: 0, paid: 0 });
   const header = {
     status: 'posted',
     posted_at: now.toISOString(),
@@ -584,6 +892,10 @@ async function post(
     payment_state: paymentStateOf(total, open),
     ...filled.values,
   };
+  // A value of the buyer the person can type on the invoice in a form the field takes; then nothing
+  // is copied. One of the seller only the company or the field can put right.
+  const unfitting = unfit(types.invoice, header);
+  if (unfitting.length > 0) throw new ValidationError(unfitting);
   const after = await writeSystemColumns(
     system,
     types.invoice.id,
@@ -594,6 +906,20 @@ async function post(
   const conflict =
     moved(types.invoice, READ.invoice, before, after) ?? emptied(types.invoice, before, after);
   if (conflict !== undefined) throw refused(conflict, 'formula_conflict');
+  const reduced =
+    source === null
+      ? []
+      : [
+          await writeSystemColumns(
+            system,
+            types.invoice.id,
+            source.header.id,
+            valuesByField(
+              types.invoice,
+              creditedColumns(types, source.header, total, computed.complete === true),
+            ),
+          ),
+        ];
   const { invoice } = types;
   const kind = cellsOf(invoice, before).text('kind') ?? 'invoice';
   return {
@@ -603,6 +929,7 @@ async function post(
       ...rowEvents(lines, written),
       ...rowEvents(taxesBefore, taxesAfter),
       ...rowEvents([before], [after]),
+      ...rowEvents(source === null ? [] : [source.header], reduced),
       {
         topic: 'invoicing.document.posted',
         payload: { typeId: invoice.id, id, kind, legalEntityId: entity.id },
@@ -634,7 +961,13 @@ export async function writePosting(
       const schema = await publishedSchemaIn(tx);
       if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
       const system: SystemCtx = { tx, schema, actor: ctx.actor };
-      const before = await lockDocument(system, types.invoice.id, input.id);
+      // Both documents before any line or write, in the order everybody locks several documents in.
+      const locked = new Map<string, Awaited<ReturnType<typeof lockDocument>>>();
+      const credits = prepared?.credits ?? null;
+      for (const one of [input.id, ...(credits === null ? [] : [credits])].sort()) {
+        locked.set(one, await lockDocument(system, types.invoice.id, one));
+      }
+      const before = locked.get(input.id) ?? null;
       if (before === null) throw new InvoicingNotFound();
       const { status, ...row } = before;
       if (status !== 'draft') throw refused('id', 'not_draft');
@@ -666,8 +999,8 @@ const isBeside = ({ path, code }: Issue): boolean =>
 /**
  * What the poster is told in place of `error`. When something the posting reads is hidden from
  * them (a column, or a line their rules leave out), every refusal that rests on the document is the
- * one issue `hidden_field`, whatever stands behind it. So is one at a hidden column the posting
- * would fill: it comes only while that column is empty.
+ * one issue `hidden_field`, whatever stands behind it. So is one at any hidden column of the invoice:
+ * it says what the posting would write there, or that the column is empty.
  */
 async function forPoster(
   ctx: InvoicingContext,
@@ -678,25 +1011,27 @@ async function forPoster(
   if (!(error instanceof ValidationError)) return error;
   // As the store applies it: a computed field over a hidden one is hidden too.
   const policy = effectivePolicy(ctx.policy, ctx.schema);
-  const hides = (type: RecordTypeDef, read: readonly string[]) => {
-    const hidden = hiddenOf(policy, type);
-    return read.some((column) => hidden.has(columns(type)[column] ?? ''));
-  };
-  const lineRule = policy.types[types.line.id] ?? policy.all;
   const beside = error.issues.every(isBeside);
+  const named = error.issues.flatMap(({ path }) => (path in columns(types.invoice) ? [path] : []));
   let masked =
     !beside &&
-    (hides(types.invoice, READ.invoice) ||
-      hides(types.line, READ.line) ||
-      hides(
-        types.invoice,
-        FILLED.filter((column) => error.issues.some(({ path }) => path === column)),
-      ) ||
-      lineRule?.read.allow !== true);
+    (hides(policy, types.invoice, [...READ.invoice, ...named]) ||
+      hides(policy, types.line, READ.line));
   if (!beside && !masked) {
-    const document = await readDocument(ctx.db, types, readerAs(ctx), id);
+    const as = readerAs(ctx);
+    const document = await readDocument(ctx.db, types, as, id, async (tx, header) =>
+      isCredit(types, header) ? { source: await creditedInvoice(tx, types, as, header) } : null,
+    );
     const seen = new Set((await rowsOf(ctx.store, types.line, id)).map((row) => row.id));
     masked = document?.lines.some((row) => !seen.has(row.id)) === true;
+    if (!masked && document?.beside != null) {
+      const { source } = document.beside;
+      const credits = cellsOf(types.invoice, document.header).text('credits_id') !== null;
+      const sight = credits ? await sightOfCredited(ctx, types, source) : 'seen';
+      // The one refusal of an invoice that is not there: nothing else may tell the two apart.
+      if (sight === 'absent') return refused('credits', 'credit_mismatch');
+      masked = sight === 'hidden';
+    }
   }
   if (masked) return refused('id', 'hidden_field');
   // A refusal of the system's write names its field even when the poster may not see it.
@@ -757,4 +1092,130 @@ export async function postInvoice(
     throw await forPoster(ctx, types, id, error);
   }
   return shown();
+}
+
+// ---------- the draft of a credit note ----------
+
+/** What a credit note takes over: of the invoice's header, and of each line. */
+const COPIED = {
+  invoice: ['legal_entity_id', 'customer_id', 'currency', ...BUYER],
+  line: [
+    'position',
+    'product_id',
+    'description',
+    'quantity',
+    'unit',
+    'unit_price',
+    'discount_percent',
+    'supply',
+    // Only a template that has the field on the lines: without it nothing is copied.
+    'service_place',
+  ],
+} as const;
+
+/**
+ * The figures of a posted line that its copy starts with, as the job would write them: a formula of
+ * the tenant may read them (a discount from `net_amount`), and without them it would give the copy
+ * another discount than the line was posted with. Who may not see them does not see them there.
+ */
+const FIGURES = ['net_amount', 'tax_category', 'tax_rate'] as const;
+
+/** Whether the caller may see every value a credit note takes over, and what decides that it may. */
+export function seesCopied(ctx: InvoicingContext, types: InvoicingTypes): boolean {
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  return (
+    !hides(policy, types.invoice, ['kind', 'status', ...COPIED.invoice]) &&
+    !hides(policy, types.line, ['invoice_id', 'posted_tax_code', ...COPIED.line])
+  );
+}
+
+export interface CreditDraft {
+  source: RecordRow;
+  id: string;
+  events: OutboxEvent[];
+}
+
+/**
+ * Makes the draft of a credit note of the posted invoice `id`, on `tx` alone, with all its lines; or
+ * refuses. The caller's rules hold on the invoice (`post`) and on the rows as they were written
+ * (`create`), as the store's own `create` asks them; what they may not see is never left out in
+ * silence.
+ */
+export async function createCreditDraft(
+  tx: TenantWriteTx,
+  ctx: InvoicingContext,
+  id: string,
+  now: Date,
+): Promise<CreditDraft> {
+  const schema = await publishedSchemaIn(tx);
+  const types = requireInvoicingTypes(ctx.schema);
+  if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
+  const { invoice, line } = types;
+  const system: SystemCtx = { tx, schema, actor: ctx.actor };
+  const locked = await lockDocument(system, invoice.id, id);
+  if (locked === null) throw new InvoicingNotFound();
+  const own = storeOn(tx, { schema, policy: ctx.policy, actor: ctx.actor });
+  if (!(await own.allows(invoice.id, 'post', id))) throw new ForbiddenError();
+  const { status, ...source } = locked;
+  const cells = cellsOf(invoice, source);
+  if (status === 'draft') throw refused('id', 'not_posted');
+  if (cells.text('kind') !== 'invoice') throw refused('id', 'not_creditable');
+  if (status === 'reversed') throw refused('id', 'fully_credited');
+
+  const invoiceField = columns(line).invoice_id as string;
+  const lines = await readChildren(system, line.id, invoiceField, id);
+  if ((await rowsOf(own, line, id)).length !== lines.length) throw new ForbiddenError();
+  const entity = await entityIn(tx, cells.text('legal_entity_id') as string);
+  if (entity === null) throw stale();
+  /** What the copy of `row` is written with; a field with a formula works its value out itself. */
+  const copyOf = (
+    type: RecordTypeDef,
+    row: RecordRow,
+    copied: readonly string[],
+    given: Record<string, FieldValue | null>,
+  ) => {
+    const ids = columns(type);
+    const computed = formulasOf(type);
+    const values = copied.flatMap((column): [string, FieldValue | null][] => {
+      const field = ids[column] as string;
+      const value = row.values[field];
+      return value === undefined ? [] : [[field, value]];
+    });
+    const all = [...values, ...Object.entries(valuesByField(type, given))];
+    return { values: Object.fromEntries(all.filter(([field]) => !computed.has(field))) };
+  };
+  const [made] = await insertSystemRows(system, invoice.id, [
+    copyOf(invoice, source, COPIED.invoice, {
+      kind: 'credit_note',
+      credits_id: id,
+      issue_date: localDay(now, entity.timeZone),
+    }),
+  ]);
+  if (made === undefined) throw new Error('the credit note was not made');
+  const copies = await insertSystemRows(
+    system,
+    line.id,
+    lines.map((row) =>
+      copyOf(line, row, [...COPIED.line, ...FIGURES], {
+        invoice_id: made,
+        // The code the rules decided: it names one tax of the invoice, the chosen one may name two.
+        tax_code: cellsOf(line, row).text('posted_tax_code'),
+      }),
+    ),
+  );
+  if (
+    !(await own.allows(invoice.id, 'create', made)) ||
+    (await rowsOf(own, line, made, 'create')).length !== copies.length
+  ) {
+    throw new ForbiddenError();
+  }
+  const created = (typeId: string) => (row: string) => ({
+    topic: 'record.created',
+    payload: { typeId, id: row, version: 1 },
+  });
+  return {
+    source,
+    id: made,
+    events: [created(invoice.id)(made), ...copies.map(created(line.id))],
+  };
 }

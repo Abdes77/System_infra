@@ -40,6 +40,8 @@ export async function rowsOf(
   store: Pick<RecordStore, 'list'>,
   type: RecordTypeDef,
   id: string,
+  /** Only the rows on which this action of the store's policy holds too. */
+  action?: string,
 ): Promise<RecordRow[]> {
   const rows: RecordRow[] = [];
   let cursor: string | null = null;
@@ -50,11 +52,35 @@ export async function rowsOf(
       filter: ofInvoice(type, id),
       sort: FROM_LAST,
       limit,
+      ...(action === undefined ? {} : { action }),
       ...(cursor === null ? {} : { cursor }),
     });
     rows.push(...page.rows);
     cursor = page.nextCursor;
   } while (cursor !== null && rows.length <= MAX_LINES);
+  return rows.reverse();
+}
+
+/** Every row of `type` that `filter` takes, however many, by id. */
+export async function everyRow(
+  store: Pick<RecordStore, 'list'>,
+  type: RecordTypeDef,
+  filter: Expr,
+): Promise<RecordRow[]> {
+  const rows: RecordRow[] = [];
+  let cursor: string | null = null;
+  do {
+    const next: string | null = cursor;
+    const page = await store.list({
+      typeId: type.id,
+      filter,
+      sort: FROM_LAST,
+      limit: PAGE,
+      ...(next === null ? {} : { cursor: next }),
+    });
+    rows.push(...page.rows);
+    cursor = page.nextCursor;
+  } while (cursor !== null);
   return rows.reverse();
 }
 
@@ -70,7 +96,7 @@ export interface ReadAs {
 }
 
 /** A store whose reads all run on `tx`: no connection of their own. It cannot write. */
-const storeOn = (tx: TenantReadTx, as: ReadAs): RecordStore =>
+export const storeOn = (tx: TenantReadTx, as: ReadAs): RecordStore =>
   createRecordStore({ ...as, db: { tenantId: tx.tenantId, read: (fn) => fn(tx) } });
 
 export interface InvoiceDocument {
@@ -196,7 +222,7 @@ export function taxRow(
 }
 
 /** The most digits after the point an exchange rate is stored with. */
-const EXCHANGE_DIGITS = 12;
+export const EXCHANGE_DIGITS = 12;
 
 /**
  * An exchange rate as it will be read back: the field on `exchange_rate` holds a number, so a rate of

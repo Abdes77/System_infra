@@ -1744,6 +1744,46 @@ describe('a customer the tenant defined otherwise', () => {
     return { ...field, base, body: { ...body, computed } } as unknown as ConfigObject;
   };
 
+  it('whose field for the seller`s address holds one line: said in words, with nothing written', async () => {
+    const field = objectOf('field', 'seller_address', TYPES.invoice);
+    const address = newId();
+    const base = { layer: w.ws.pin.templateId, rev: field.rev };
+    const own = await invoicingWorkspace([
+      { id: field.id, kind: 'field', key: field.key, rev: field.rev, base, removed: true },
+      {
+        id: address,
+        kind: 'field',
+        key: 'x_address',
+        rev: 1,
+        body: { ...(field.body as JsonObject), type: 'text' },
+      },
+    ] as unknown as ConfigObject[]);
+    const client = await memberOf(own, templateRole('admin'));
+    const maker = documentMaker(own, client);
+    const [two, one] = [
+      await maker.sweden({ address: { line1: 'Street 1', postalCode: '111 22', city: 'Town' } }),
+      await maker.sweden({ address: { line1: 'Street 1, 111 22 Town' } }),
+    ];
+    const { id } = await maker.draft({ legal_entity: two, buyer_name: 'Kim Berg' });
+    expect(await refusedPost(id, {}, undefined, client)).toEqual(
+      issue('seller_address', 'invalid_format'),
+    );
+    // Hidden from the poster, the field is not said to be of another form.
+    const role = adminWithout({});
+    const rule = role.rules[TYPES.invoice];
+    if (!rule) throw new Error('no rule');
+    rule.fields = { ...rule.fields, [address]: 'hidden' };
+    expect(await refusedPost(id, {}, undefined, await memberOf(own, role))).toEqual(
+      issue('id', 'hidden_field'),
+    );
+    expect(await storedInvoice(own.ws.tenantId, id)).toMatchObject({
+      status: 'draft',
+      number: null,
+    });
+    await maker.change('invoice', id, { legal_entity: one });
+    expect((await post(client, { id })).refused).toBeNull();
+  }, 60_000);
+
   it('is refused when a formula would make it contradict itself, or keeps a field empty', async () => {
     const said = async (field: ConfigObject, bought = false) => {
       const own = await invoicingWorkspace([field]);
