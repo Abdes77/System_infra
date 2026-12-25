@@ -64,3 +64,7 @@ Not run here: the full `pnpm verify`, the browser suites (so no floor was raised
 
 **The one that came once:** `packages/server/test/background/lifecycle-sweep.test.ts`, "2,500 sweepable rows take three batches and again twice": one tenant transaction ran past its 10 s limit (10,006 ms). Alone the case takes 0.2 to 1.2 s, green three
 times of three; its directory with four others green; the whole group green the second time. Neither main since b069e2035 nor this branch changed the test or the job. The cause was not found; that it waited on something beside it is a guess. Test and limit are unchanged.
+
+## Full verify of the merged tree (added by the orchestrator, 25 December 2026)
+
+`pnpm verify`, 08:34 to 09:27 UTC: **exit 1**. Typecheck, lint and check green; tests 114,481 passed, 1 failed, 63 skipped (3,180 s). The one: `packages/server/test/portal/rate.test.ts`, KP6 "600 requests in one minute of one portal user", timed out at its 5 s. Alone the file is green 3 of 3 (23 tests); this branch changes neither the test nor the portal code. Tests of the merge's reviewer ran beside the first part of this run, so load is the likely cause, not a proven one. Recorded at F-TAS5-4; not run a second time, because the last build of TAS5S12r runs the full verify again. Test and limit are unchanged.
