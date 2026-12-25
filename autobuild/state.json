@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": {
-    "id": "TADF2S04e",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5ef62a2a0ed7f99f52344ed4f643ec6324ed4620",
-    "issued": false,
-    "issued_at": "2026-12-25T00:13:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADF2S01a": {
       "status": "done",
@@ -168,8 +159,12 @@
       "attempts": 0
     },
     "TADF2S04e": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:54:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADF2S04f": {
       "status": "todo",
@@ -211,5 +206,6 @@
     "TADF2S21"
   ],
   "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
-  "runner_started_at": "2026-12-23T01:24:36Z"
+  "runner_started_at": "2026-12-23T01:24:36Z",
+  "reason": "replan: round 2 of the money critic"
 }

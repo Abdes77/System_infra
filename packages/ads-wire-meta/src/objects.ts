@@ -14,6 +14,7 @@ import { checkDigits, fromMeta, unlessWrongCurrency } from './money.ts';
 import { actPath, digits, getRequest } from './request.ts';
 import { localDay, readInstant } from './time.ts';
 import type {
+  WireAnswer,
   WireContext,
   WireObject,
   WireObjectKind,
@@ -167,12 +168,21 @@ function readObject(ctx: WireContext, kind: WireObjectKind, json: unknown): Wire
   };
 }
 
-/** The members to ask for. Those of a campaign and an ad set hold amounts, so the currency counts. */
+/** Campaigns and ad sets hold amounts, so for them the currency counts; an ad holds none. */
+function checkAmounts(ctx: WireContext, kind: WireObjectKind): void {
+  if (kind !== 'ad') checkDigits(ctx);
+}
+
+/** The members to ask for. */
 function fieldsOf(ctx: WireContext, kind: WireObjectKind): string {
   const { fields } = shapeOf(kind);
-  if (kind !== 'ad') checkDigits(ctx);
+  checkAmounts(ctx, kind);
   return fields;
 }
+
+/** A wrong currency is never the reason why an ad cannot be read. */
+const judged = <T>(ctx: WireContext, kind: WireObjectKind, answer: WireAnswer<T>): WireAnswer<T> =>
+  kind === 'ad' ? answer : unlessWrongCurrency(ctx, answer);
 
 /** The address of a list: on the parent, else on the account. */
 function listPath(ctx: WireContext, kind: WireObjectKind, parentId: string | null): string {
@@ -190,9 +200,11 @@ export const listObjects: WireOperations['listObjects'] = {
       ...pageQuery(input),
     }),
   parse: (ctx, { kind, cursor }, response) =>
-    unlessWrongCurrency(
+    judged(
       ctx,
+      kind,
       readAnswer(response, (json) => {
+        checkAmounts(ctx, kind);
         const { items, nextCursor } = readPage(json, cursor);
         return { items: items.map((item) => readObject(ctx, kind, item)), nextCursor };
       }),
@@ -203,8 +215,9 @@ export const getObject: WireOperations['getObject'] = {
   effect: 'read',
   build: (ctx, { kind, id }) => getRequest(`/${digits(id)}`, { fields: fieldsOf(ctx, kind) }),
   parse: (ctx, { kind }, response) =>
-    unlessWrongCurrency(
+    judged(
       ctx,
+      kind,
       readOrAbsent(response, (json) => readObject(ctx, kind, json)),
     ),
 };
@@ -228,10 +241,12 @@ export const findByMarker: WireOperations['findByMarker'] = {
     });
   },
   parse: (ctx, { kind, marker, cursor }, response) =>
-    unlessWrongCurrency(
+    judged(
       ctx,
+      kind,
       readAnswer(response, (json) => {
         checkMarker(marker);
+        checkAmounts(ctx, kind);
         const { items, nextCursor } = readPage(json, cursor);
         const found = items
           .map((item) => readObject(ctx, kind, item))

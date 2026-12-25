@@ -243,6 +243,44 @@ describe('marker', () => {
   });
 });
 
+describe('currencies', () => {
+  const odd = [
+    { ...ctx, currency: 'QQQ' },
+    { ...ctx, currency: 'BGN' },
+    { ...ctx, currencyDigits: 0 },
+  ];
+  const page = { parentId: null, cursor: null };
+  const lists = (context: WireContext, kind: WireObjectKind, data: unknown[]) => [
+    listObjects.parse(context, { kind, ...page }, respond({ data })),
+    findByMarker.parse(context, { kind, marker: MARKER, ...page }, respond({ data })),
+  ];
+
+  it('objects-currency: a list of campaigns or ad sets is refused, an empty one too', () => {
+    for (const context of odd) {
+      for (const kind of ['campaign', 'ad_group'] as const) {
+        const answers = [[], [object()]].flatMap((data) => lists(context, kind, data));
+        for (const answer of [...answers, parse(kind, {}, context)]) {
+          expect(errorOf(answer)).toMatchObject({ class: 'invalid', code: 'bad_currency' });
+        }
+      }
+    }
+  });
+
+  it('objects-currency: an ad holds no amount: it is read, and a broken one is not the currency', () => {
+    for (const context of odd) {
+      expect(() => listObjects.build(context, { kind: 'ad', ...page })).not.toThrow();
+      expect(read('ad', {}, context).dailyMinor).toBeNull();
+      const broken = object({ status: undefined });
+      for (const answer of [
+        ...lists(context, 'ad', [broken]),
+        parse('ad', { status: undefined }, context),
+      ]) {
+        expect(errorOf(answer)).toMatchObject(unreadable);
+      }
+    }
+  });
+});
+
 it('sturdy: 5,000 broken answers never make parse throw', () => {
   const full = object({
     daily_budget: '100',
