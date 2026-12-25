@@ -7,7 +7,7 @@ stands. You write documents only.
 
 ## Read
 
-- the track's section in docs/DECISIONS.md; autobuild/reports/TIMPVHS04c.md and TIMPVHS07.md (`Known limits:`), TIMPVHS07.md also `Findings:`, TIMPVHS07b.md, TIMPVHS08.md;
+- the track's section in docs/DECISIONS.md; autobuild/reports/TIMPVHS04c.md and TIMPVHS07.md (`Known limits:`), TIMPVHS07.md also `Findings:`, TIMPVHS07b.md, TIMPVHS08.md with its three corrections in TIMPVHS08.review.md (the review counts), the `.review.md` of S04c and S07;
   autobuild/reviews/TIMPVH-fable-review.md. Older reports only for a gap
 - packages/server/src/connectors/account.ts, registry.ts, oauth/store.ts, oauth/callback.ts (names and signatures as built)
 - docs/HOWTO.md "Add a connector", "Add a connector with OAuth"; docs/ARCHITECTURE.md "OAuth connections (track TOAU)"; docs/THREAT_MODEL.md row "OAuth client
@@ -26,7 +26,7 @@ whole truth, add one after it that names this track. No code, test, tool or othe
 ## Interfaces
 
 - **HOWTO**, new section `## Add a connector whose host belongs to the customer`: when `choices`, when `label` (with `seconds`); what `defineConnector` refuses; `{oauth}`;
-  `client: 'connection'`; `platformSecrets`: 8 to 200 printable ASCII characters, and never beside a secret a person types other than the connection's own client; `tokenBody`; `defaultLifetimeSeconds`: name it when a vendor may leave the lifetime out, with the shortest time a customer can set there, and for whom it is wrong; `sources`; that `build` encodes every input, and the rule on `{{` and `{secret:`, cursors included; which cases to copy.
+  `client: 'connection'`; `platformSecrets`: its form exactly as `cleanable` and `oneHoldsAnother` in registry.ts have it now (S04c's review and S07 added refusals), only fixed hosts written as full names or `choices` (S07b), no typed text straight before a placeholder, and never beside a secret a person types other than the connection's own client; `tokenBody`; `defaultLifetimeSeconds`: name it when a vendor may leave the lifetime out, with the shortest time a customer can set there, and for whom it is wrong; `sources`; that `build` encodes every input, and the rule on `{{` and `{secret:`, cursors included; which cases to copy.
   One short example with a made-up vendor. After point 6 of "Add a connector with OAuth" one added sentence that points here.
 - **ARCHITECTURE**, new section `## Hosts and clients that belong to a customer (track TIMPVH)`: the path from setting to policy; where the host is checked at start,
   finish, storing, refresh and revoke; what drops a token; who sees which value; the table of answers for a row that no longer fits.
@@ -53,7 +53,7 @@ whole truth, add one after it that names this track. No code, test, tool or othe
   TIMPVH-vendor-facts.md (Salesforce's name rules and revoke address, Pipedrive's rule for company domains, ServiceTitan's status codes, Jobber) are checked by that vendor's
   track before its connector is written; no code of this track rests on them. TIMPVH-T1 to TIMPVH-T4 (the vendors' terms) stand under 12.TIMP-1 since S07:
   leave them as they are and repeat nothing of them.
-- **From the reviews of S03:** docs/ARCHITECTURE.md says `platform.oauth_states` holds one sealed box; there are two now, correct that sentence. Known limit, finding F1 of the independent review, accepted in S07b: a state without the
+- **From the reviews of S03:** docs/ARCHITECTURE.md says `platform.oauth_states` holds one sealed box; there are two now: add a sentence after that one (no line of another track goes). Known limit, finding F1 of the independent review, accepted in S07b: a state without the
   second box is still taken for fixed hosts (it was for the deploy). THREAT_MODEL and the track's section name it, what it leaves open, and how it is ended after the release.
   Take the wording from "After the repairs" in autobuild/reviews/TIMPVH-fable-review.md, which corrects S07b's DECISIONS line in two points (a `- TIMPVHS09:` line says so): (1) a stripped state whose plain `connection_id` a writer of the table points at another fixed-host connection of the tenant passes too, with nothing
   made again; with the same connector the tokens then land in a connection the person did not start from. (2) `created_at` from `oauth_state_take` does not end it, since that writer writes that column too; what ends it is `withState` of `oauth-golden.test.ts` sealing the second box and `targetFits` refusing `null`. The head comment of
