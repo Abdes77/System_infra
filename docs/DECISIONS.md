@@ -11226,3 +11226,8 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP14S03: "Add" of a list of panels is off as soon as no panel of the place is left to add, not only when none is registered: an empty row would make the settings invalid.
 - TIP14S03: the stand-in of a block without anything to show stands beside `BlockBoundary` in `BlockView`, which draws nothing in just that case: the same picture, and the `return` that tracks TUI01 and TUI05 also change keeps its lines.
 - TIP14S03: with the focus outside the strip, the tab strip of `module_panels` is mounted anew when its first tab opens: Radix has no other way to forget a tab stop, and the next Tab then goes to the open tab.
+
+## TIP14S04: the block on the pages of `crm` (25 December 2026)
+
+- TIP14S04: `module_panels` keeps 16 px from the block before it (`not-first:mt-4`): a slot leaves no space between its blocks, and in the browser the tabs touched the "Edit" button of the detail block. The space belongs to the block, so a page without panels has none.
+- TIP14S04: in e2e/a11y/client.spec.ts `device.copy` of acme is switched off in `afterAll` and no longer in the test of "Data on devices": the last test asks nothing of acme for longer than the server keeps a tenant's features, so the switch is seen at once. A new test of acme goes before the device test.

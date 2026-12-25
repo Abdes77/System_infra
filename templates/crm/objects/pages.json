@@ -476,6 +476,18 @@
                     }
                   }
                 }
+              },
+              {
+                "id": "0190f200-0000-7000-8000-000000500506",
+                "type": "module_panels",
+                "v": 1,
+                "settings": {
+                  "on": "customer",
+                  "typeId": "0190f200-0000-7000-8000-000000000101",
+                  "recordId": {
+                    "var": "page.item"
+                  }
+                }
               }
             ],
             "contacts": [
@@ -962,6 +974,18 @@
                     }
                   }
                 }
+              },
+              {
+                "id": "0190f200-0000-7000-8000-000000500906",
+                "type": "module_panels",
+                "v": 1,
+                "settings": {
+                  "on": "person",
+                  "typeId": "0190f200-0000-7000-8000-000000000102",
+                  "recordId": {
+                    "var": "page.item"
+                  }
+                }
               }
             ],
             "deals": [
@@ -1441,6 +1465,18 @@
                         "field": "id"
                       }
                     }
+                  }
+                }
+              },
+              {
+                "id": "0190f200-0000-7000-8000-000000500d05",
+                "type": "module_panels",
+                "v": 1,
+                "settings": {
+                  "on": "sale",
+                  "typeId": "0190f200-0000-7000-8000-000000000103",
+                  "recordId": {
+                    "var": "page.item"
                   }
                 }
               }

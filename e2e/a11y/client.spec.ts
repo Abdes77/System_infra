@@ -80,9 +80,106 @@ test('a record form in a drawer, and a record detail page', async ({ page }) => 
 
   const companyType = config.recordTypes.find((t) => t.key === 'company');
   const rows = (await call(page, ACME, 'records.list', { typeId: companyType?.id })).data.rows;
+  const panelCode: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('module_panels/Component')) panelCode.push(request.url());
+  });
   await page.goto(pageUrl(config, 'company_detail', `?item=${rows[0].id}`));
   await expect(page.locator('[data-slot="detail-block"]').first()).toBeVisible();
   await scanBoth(page, 'record detail page');
+  // No module has a panel: the block on this page leaves no element and loads no code.
+  await expect(page.locator('[data-slot="module-panels-block"]')).toHaveCount(0);
+  expect(panelCode).toEqual([]);
+});
+
+/**
+ * Panels for the place `customer`, added to the module that registers them (the browser suites run
+ * on Vite's dev server, where it is one file). `window.__panelLoads` counts the loads of each.
+ */
+const SAMPLE_PANELS = `
+;(() => {
+  const loads = (window.__panelLoads = {});
+  const sample = (key, order, label, { needs, failsOnce = false } = {}) => {
+    let fail = failsOnce;
+    loads[key] = 0;
+    registerRecordPanel({ on: 'customer', key, order, needs, feature: 'core',
+      labelKey: 'records:module_panels.settings.' + label,
+      Component: async () => {
+        loads[key] += 1;
+        if (fail) { fail = false; throw new Error('sample'); }
+        return { default: () => 'Sample ' + key };
+      } });
+  };
+  sample('first', 10, 'on');
+  sample('second', 20, 'order');
+  sample('third', 30, 'hidden', { failsOnce: true });
+  sample('absent', 40, 'typeId', { needs: { fields: ['no_such_field'] } });
+})();
+`;
+
+test('panels of modules on a record page', async ({ page }) => {
+  await signIn(page, 'admin@acme.test', ACME);
+  const config = await configOf(page);
+  const companyType = config.recordTypes.find((t) => t.key === 'company');
+  const rows = (await call(page, ACME, 'records.list', { typeId: companyType?.id })).data.rows;
+  await page.route('**/packages/blocks/src/panels.ts*', async (route) => {
+    const url = new URL(route.request().url());
+    url.hostname = '127.0.0.1'; // *.localhost does not resolve in Node
+    const original = await route.fetch({ url: url.href });
+    await route.fulfill({
+      contentType: 'text/javascript',
+      body: `${await original.text()}\n${SAMPLE_PANELS}`,
+    });
+  });
+  await page.goto(pageUrl(config, 'company_detail', `?item=${rows[0].id}`));
+
+  const block = page.locator('[data-slot="module-panels-block"]');
+  const tab = (name: string) => block.getByRole('tab', { name, exact: true });
+  const panel = block.getByRole('tabpanel');
+  const loads = () =>
+    page.evaluate(() => (window as unknown as { __panelLoads: unknown }).__panelLoads);
+
+  // The panel that needs a field nobody has is not there; only the open one was loaded.
+  await expect(panel).toHaveText('Sample first');
+  await expect(block.getByRole('tab')).toHaveText([
+    'Place',
+    'Order of the panels',
+    'Hidden panels',
+  ]);
+  expect(await loads()).toEqual({ first: 1, second: 0, third: 0, absent: 0 });
+  // The tabs stand clear of the buttons of the detail block above them.
+  const above = await page.locator('[data-slot="detail-block"]').boundingBox();
+  const below = await block.boundingBox();
+  expect((below?.y ?? 0) - (above?.y ?? 0) - (above?.height ?? 0)).toBeGreaterThanOrEqual(16);
+
+  // The arrow key opens the next panel; the Tab key reaches it, though nothing in it takes focus.
+  await tab('Place').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Order of the panels')).toBeFocused();
+  await expect(panel).toHaveText('Sample second');
+  expect(await loads()).toEqual({ first: 1, second: 1, third: 0, absent: 0 });
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeFocused();
+
+  // A panel that fails says so in its own tab; "Try again" repairs it and keeps the focus there.
+  await tab('Hidden panels').click();
+  await expect(panel.getByRole('alert')).toHaveText('This part could not be shown.');
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  await expect(panel).toHaveText('Sample third');
+  await expect(panel).toBeFocused();
+  expect(await loads()).toEqual({ first: 1, second: 1, third: 2, absent: 0 });
+  await scanBoth(page, 'panels of modules on a record page');
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(panel).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth - clientWidth;
+      }),
+    )
+    .toBe(0);
 });
 
 test('billing and members', async ({ page }) => {
@@ -137,18 +234,24 @@ test("the builder's page editor, roles editor and version history", async ({ pag
   await scanBoth(page, 'version history');
 });
 
+// Switched off after the last test, which asks nothing of acme for longer than the server keeps a
+// tenant's features (30 s): the switch then shows at once. No test of acme comes after this one.
+let deviceCopyOn = false;
+test.afterAll(async () => {
+  if (!deviceCopyOn) return;
+  test.setTimeout(120_000);
+  await setDeviceCopy([DEVICE_HOST], false);
+});
+
 test('the settings page "Data on devices"', async ({ page }) => {
   test.setTimeout(180_000);
+  deviceCopyOn = true;
   await setDeviceCopy([DEVICE_HOST], true);
-  try {
-    await signIn(page, 'admin@acme.test', ACME);
-    await page.goto(`http://${ACME}/settings/device`);
-    await expect(page.getByRole('heading', { name: 'Data on devices', level: 1 })).toBeVisible();
-    await expect(page.getByRole('radio', { name: 'Keep nothing on devices' })).toBeVisible();
-    await scanBoth(page, 'data on devices');
-  } finally {
-    await setDeviceCopy([DEVICE_HOST], false);
-  }
+  await signIn(page, 'admin@acme.test', ACME);
+  await page.goto(`http://${ACME}/settings/device`);
+  await expect(page.getByRole('heading', { name: 'Data on devices', level: 1 })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Keep nothing on devices' })).toBeVisible();
+  await scanBoth(page, 'data on devices');
 });
 
 test('a read-only workspace with its banner, and the payment page of a shut one', async ({

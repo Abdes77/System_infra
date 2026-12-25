@@ -147,7 +147,12 @@ function PanelTabs({
   // Also while the address names a panel that may still come: a block without a tab is no block.
   if (shown.length === 0) return null;
   return (
-    <section data-slot="module-panels-block" data-block-id={id} className="min-w-0">
+    <section
+      data-slot="module-panels-block"
+      data-block-id={id}
+      // A slot leaves no space between its blocks.
+      className="min-w-0 not-first:mt-4"
+    >
       {/* Without an open tab the first one takes the focus, and must not open by that. */}
       <Tabs
         value={activeKey ?? ''}
