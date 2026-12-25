@@ -220,6 +220,7 @@ export async function sendBillingNotice(
         platform: true,
         tenantId,
         idempotencyKey: billingNoticeMailKey(tenantId, notice.key, recipient.userId),
+        sameKeyMeansSent: true,
       });
     } catch (error) {
       failures.push(error);

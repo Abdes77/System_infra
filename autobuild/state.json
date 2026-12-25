@@ -4,7 +4,16 @@
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB6S04a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7e7ce9e5414b6ed95d43624732a46118480c78e1",
+    "issued": false,
+    "issued_at": "2026-12-25T02:49:28Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB6S01a": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TAB6S04a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB6S02": {
       "status": "todo",
@@ -104,5 +113,5 @@
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
   "runner_started_at": "2026-12-25T00:31:33Z",
-  "reason": "S11 gets one more item before S04a is issued"
+  "reason": "S11 and S05b take up the reading of S03a before S02 is issued"
 }

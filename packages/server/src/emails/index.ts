@@ -81,7 +81,7 @@ import {
 export { plausibleAddress } from '../email/sender.ts';
 export { SECURITY_NOTICE_KINDS } from './security-notice.tsx';
 export { serviceCreditText } from './service-credit.tsx';
-export { catalogText, emailText, type TextCatalog } from './text.ts';
+export { catalogText, emailText, type TextCatalog, type Words } from './text.ts';
 export type {
   BillingNoticeEmailProps,
   BillingNoticeMailKind,

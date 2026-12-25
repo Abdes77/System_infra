@@ -1,5 +1,6 @@
 // The fake email provider (design part 9, 4.4): one inbox file per message, a repeated
-// idempotency key writing nothing (and exactly one message after a send killed midway), stateless
+// idempotency key writing nothing (and exactly one message after a send killed midway), a key that
+// comes again with another message refused as Resend refuses it, stateless
 // domains answered from EMAIL_FAKE_VERIFIED, and delivery events signed and verified in the Svix scheme with the public test secret only in
 // the fake.
 import { mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -65,6 +66,13 @@ const message = (over: Partial<ProviderMessage> = {}): ProviderMessage => ({
   ...over,
 });
 
+/** The refusal of a key that was used with another message, as Resend gives it. */
+const usedOtherwise = {
+  name: 'EmailProviderError',
+  status: 409,
+  reason: 'invalid_idempotent_request',
+};
+
 const messageFiles = async () => (await readdir(dir)).filter((n) => n.endsWith('.json'));
 
 describe('send', () => {
@@ -108,8 +116,13 @@ describe('send', () => {
   it('answers the first provider id for a repeated key and writes no second file', async () => {
     const first = await fakeEmailProvider().send(message());
     // Another instance, as after a crash and a retry in a new process.
-    const again = await fakeEmailProvider().send(message({ subject: 'Hello again' }));
+    const again = await fakeEmailProvider().send(message());
     expect(again.providerId).toBe(first.providerId);
+    expect(await messageFiles()).toHaveLength(1);
+    // With another subject it is another message: refused, and nothing is written.
+    await expect(
+      fakeEmailProvider().send(message({ subject: 'Hello again' })),
+    ).rejects.toMatchObject(usedOtherwise);
     expect(await messageFiles()).toHaveLength(1);
     const other = await fakeEmailProvider().send(message({ idempotencyKey: 'key-b' }));
     expect(other.providerId).not.toBe(first.providerId);
@@ -135,16 +148,18 @@ describe('send', () => {
     expect(await messageFiles()).toHaveLength(0);
 
     // The retry, in a new process: exactly one message, the one the dead send claimed.
-    const retries = await Promise.all(
+    // Another subject is refused, and the dead send's message is put back all the same.
+    const retries = await Promise.allSettled(
       Array.from({ length: 3 }, () =>
         fakeEmailProvider().send(message({ idempotencyKey: 'key-killed', subject: 'Retry' })),
       ),
     );
-    expect(retries.map((r) => r.providerId)).toEqual([
-      first.providerId,
-      first.providerId,
-      first.providerId,
-    ]);
+    expect(retries).toEqual(
+      Array.from({ length: 3 }, () => ({
+        status: 'rejected',
+        reason: expect.objectContaining(usedOtherwise),
+      })),
+    );
     expect(await messageFiles()).toEqual([name]);
     const inbox = await readFakeInbox('someone@example.test');
     expect(inbox.map((m) => [m.id, m.subject])).toEqual([[first.providerId, 'Hello']]);

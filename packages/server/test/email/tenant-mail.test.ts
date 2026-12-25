@@ -543,7 +543,8 @@ describe('two sends of one key at once', () => {
   it('one provider message, one row, the same answer, emails_sent once', async () => {
     const to = address();
     const usage = usageSpy();
-    const idempotencyKey = `job:${newId()}`;
+    // A job's key is an id: it is the message's id and tag too, so both sends are one payload.
+    const idempotencyKey = newId();
     const message = { ...content(to), tenant: external(a.tenantId), idempotencyKey };
     const [first, second] = await Promise.all([
       sendEmail(message, { usage }),
@@ -557,6 +558,37 @@ describe('two sends of one key at once', () => {
     );
     expect(rows).toEqual([expect.objectContaining({ id: first.messageId, status: 'sent' })]);
     expect(await outboxOf(a.tenantId, first.messageId as string)).toHaveLength(1);
+    expect(usage).toHaveBeenCalledTimes(1);
+  });
+
+  it('with a key that is no id: one provider message and row; the other call is told to retry, and then answers it', async () => {
+    // Each call has a message id of its own in the tag `erp_message`, so to the provider the second
+    // is another payload under the key: 409, unless the first one's row was there before.
+    const to = address();
+    const usage = usageSpy();
+    const idempotencyKey = `job:${newId()}`;
+    const message = { ...content(to), tenant: external(a.tenantId), idempotencyKey };
+    const both = await Promise.allSettled([
+      sendEmail(message, { usage }),
+      sendEmail(message, { usage }),
+    ]);
+    const answers = both.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const refusals = both.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
+    expect(answers.length).toBeGreaterThanOrEqual(1);
+    for (const refusal of refusals) {
+      expect(refusal).toBeInstanceOf(EmailSendError);
+      expect(refusal).toMatchObject({ transient: true, code: 'provider_409' });
+    }
+    // The retry, like every other answer, is that of the one message sent.
+    answers.push(await sendEmail(message, { usage }));
+    const [sent] = answers;
+    expect(sent?.status).toBe('sent');
+    for (const answer of answers) expect(answer).toEqual(sent);
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    const rows = (await messageRows(a.tenantId)).filter(
+      (r) => r.idempotency_key === idempotencyKey,
+    );
+    expect(rows).toEqual([expect.objectContaining({ id: sent?.messageId, status: 'sent' })]);
     expect(usage).toHaveBeenCalledTimes(1);
   });
 

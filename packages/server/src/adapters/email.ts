@@ -10,7 +10,13 @@ import { join } from 'node:path';
 import { newId } from '@erp/db/id';
 import { sendTenantMail } from '../email/tenant-mail.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
-import { type EmailAttachment, EmailProviderError, emailProvider } from './email-provider.ts';
+import {
+  type EmailAttachment,
+  EmailProviderError,
+  emailProvider,
+  KEY_STILL_RUNNING,
+  KEY_USED_OTHERWISE,
+} from './email-provider.ts';
 import { scrubError } from './scrub.ts';
 
 export type { EmailAttachment };
@@ -42,7 +48,20 @@ export type EmailMessage = EmailContent & {
   idempotencyKey?: string;
   /** The tenant the message is counted for as `emails_sent`; never sent to the provider. */
   tenantId?: string;
-} & ({ platform: true; tenant?: never } | { tenant: TenantMail; platform?: never });
+} & (
+    | {
+        platform: true;
+        tenant?: never;
+        /**
+         * The key names the notice and the reader, so a mail that went out under it is this one,
+         * whatever its words: a provider's "this key was used with another message" then counts as
+         * a repeat, not as a failure. Never for a key that names no reader (`alert:<id>:<index>`,
+         * `lifecycle-notice:<operation>`): there it can be another person who would hear nothing.
+         */
+        sameKeyMeansSent?: true;
+      }
+    | { tenant: TenantMail; platform?: never; sameKeyMeansSent?: never }
+  );
 
 export type EmailResult =
   /** `messageId` is null for platform mail (it has no log row). */
@@ -50,8 +69,9 @@ export type EmailResult =
   | { status: 'held' | 'suppressed' | 'limited' | 'paused' | 'invalid'; messageId: string };
 
 /**
- * A send that failed. `transient` (the provider was not reached, or answered 429 or 5xx) means
- * "retry with the same idempotency key"; otherwise the provider refused the message for good.
+ * A send that failed. `transient` (the provider was not reached, answered 429 or 5xx, or still
+ * runs the first request of the key) means "retry with the same idempotency key"; otherwise the
+ * provider refused the message for good.
  */
 export class EmailSendError extends Error {
   constructor(
@@ -130,7 +150,10 @@ export async function countSent(tenantId: string, write: UsageWriter): Promise<v
   }
 }
 
-/** Sends from EMAIL_FROM with no tags; the provider's id, and whether it was a repeat of the key. */
+/**
+ * Sends from EMAIL_FROM with no tags; the provider's id, and whether it was a repeat of the key.
+ * A key the provider holds with another message is a repeat for `sameKeyMeansSent` only.
+ */
 async function deliver(
   message: EmailMessage,
 ): Promise<{ providerId: string | null; repeated: boolean }> {
@@ -149,7 +172,16 @@ async function deliver(
     });
     return { providerId, repeated: repeated === true };
   } catch (error) {
-    throw sendError(error);
+    const failure = sendError(error);
+    if (error instanceof EmailProviderError && error.status === 409) {
+      if (error.reason === KEY_USED_OTHERWISE && message.sameKeyMeansSent) {
+        return { providerId: null, repeated: true };
+      }
+      if (error.reason === KEY_STILL_RUNNING) {
+        throw new EmailSendError(failure.message, true, failure.code, { cause: error });
+      }
+    }
+    throw failure;
   }
 }
 

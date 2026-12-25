@@ -4,9 +4,13 @@
 // Texts come from the catalog namespace `billingMail`. No price, amount or card data is in them.
 // The link leads to the billing page on the workspace's host; a closed workspace, or one without
 // a host that resolves to it, gets the mail without a link and a text that says so.
+//
+// `words` (part 43) lays other texts over the six of the mail's kind (subject, preview, heading,
+// intro, deadline, action) and over nothing else: the button, the lines about the link and the
+// sentence that says why somebody gets the mail are always the catalog's.
 import { Button, Text } from 'react-email';
 import { EmailLayout, mutedStyle, textStyle } from './layout.tsx';
-import { emailText } from './text.ts';
+import { emailText, type Words } from './text.ts';
 
 export type BillingNoticeMailKind =
   | 'payment_failed'
@@ -28,6 +32,8 @@ export interface BillingNoticeEmailProps {
    */
   date?: Date | null | undefined;
   lang?: string;
+  /** Words laid over the catalog (part 43). */
+  words?: Words | undefined;
 }
 
 /** The parts every kind has; the subject and the sentence with the date are read by kind below. */
@@ -68,15 +74,15 @@ function textOf(props: BillingNoticeEmailProps, part: Part): string {
   const v = values(props);
   switch (props.kind) {
     case 'payment_failed':
-      return emailText(`billingMail.payment_failed.${part}`, lang, v);
+      return emailText(`billingMail.payment_failed.${part}`, lang, v, props.words);
     case 'trial_ending':
-      return emailText(`billingMail.trial_ending.${part}`, lang, v);
+      return emailText(`billingMail.trial_ending.${part}`, lang, v, props.words);
     case 'restricted':
-      return emailText(`billingMail.restricted.${part}`, lang, v);
+      return emailText(`billingMail.restricted.${part}`, lang, v, props.words);
     case 'shut':
-      return emailText(`billingMail.shut.${part}`, lang, v);
+      return emailText(`billingMail.shut.${part}`, lang, v, props.words);
     case 'closed':
-      return emailText(`billingMail.closed.${part}`, lang, v);
+      return emailText(`billingMail.closed.${part}`, lang, v, props.words);
   }
 }
 
@@ -89,10 +95,12 @@ function deadlineOf(props: BillingNoticeEmailProps): string | null {
   const lang = props.lang ?? 'en';
   const v = values(props);
   if (props.kind === 'payment_failed') {
-    return emailText('billingMail.payment_failed.deadline', lang, v);
+    return emailText('billingMail.payment_failed.deadline', lang, v, props.words);
   }
-  if (props.kind === 'trial_ending') return emailText('billingMail.trial_ending.deadline', lang, v);
-  if (props.kind === 'restricted') return emailText('billingMail.restricted.deadline', lang, v);
+  if (props.kind === 'trial_ending')
+    return emailText('billingMail.trial_ending.deadline', lang, v, props.words);
+  if (props.kind === 'restricted')
+    return emailText('billingMail.restricted.deadline', lang, v, props.words);
   return null;
 }
 
@@ -137,14 +145,14 @@ export function billingNoticeSubject(props: BillingNoticeEmailProps): string {
   const v = values(props);
   switch (props.kind) {
     case 'payment_failed':
-      return emailText('billingMail.payment_failed.subject', lang, v);
+      return emailText('billingMail.payment_failed.subject', lang, v, props.words);
     case 'trial_ending':
-      return emailText('billingMail.trial_ending.subject', lang, v);
+      return emailText('billingMail.trial_ending.subject', lang, v, props.words);
     case 'restricted':
-      return emailText('billingMail.restricted.subject', lang, v);
+      return emailText('billingMail.restricted.subject', lang, v, props.words);
     case 'shut':
-      return emailText('billingMail.shut.subject', lang, v);
+      return emailText('billingMail.shut.subject', lang, v, props.words);
     case 'closed':
-      return emailText('billingMail.closed.subject', lang, v);
+      return emailText('billingMail.closed.subject', lang, v, props.words);
   }
 }

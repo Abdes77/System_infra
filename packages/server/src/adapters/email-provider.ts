@@ -5,11 +5,15 @@
 // Svix scheme (design 2.30): `svix-id`, `svix-timestamp` and `svix-signature` holding
 // `v1,<base64 HMAC-SHA256 of "<id>.<timestamp>.<body>">` values, with 5 minutes of tolerance.
 //
+// A provider keeps an idempotency key for a day. The same message under it again is a repeat;
+// another message under it is refused with 409 `invalid_idempotent_request` by both drivers.
+//
 // Nothing here logs: a key, a message body or an address never reaches the console, and an
-// error carries the provider's status only.
+// error carries the provider's status and, for a 409, the name of its error only.
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { SVIX_HEADERS, secretKey, signWebhook, verifySignature } from '../webhooks/sign.ts';
 
 export interface EmailAttachment {
@@ -48,7 +52,8 @@ export interface EmailProvider {
   /**
    * `providerId` is null when the provider answered without an id. `repeated` is true when the
    * provider is known to have sent nothing because it already holds the message of this key (the
-   * fake; Resend answers a repeat as it answered the first call and never sets it).
+   * fake; Resend answers a repeat as it answered the first call and never sets it). A key that
+   * comes again with another message throws `EmailProviderError` 409 `KEY_USED_OTHERWISE`.
    */
   send(m: ProviderMessage): Promise<{ providerId: string | null; repeated?: boolean }>;
   createDomain(
@@ -66,11 +71,20 @@ export interface EmailProvider {
   parseEvent(body: string): { providerId: string; status: ProviderEventStatus } | null;
 }
 
-/** A failed provider call: the message names the provider's status, never a body or a key. */
+/** Resend's error name (409) for a key that was used with another message. */
+export const KEY_USED_OTHERWISE = 'invalid_idempotent_request';
+/** Resend's error name (409) for a key whose first request is still running. */
+export const KEY_STILL_RUNNING = 'concurrent_idempotent_requests';
+
+/**
+ * A failed provider call: the message names the provider's status, never a body or a key.
+ * `reason` is the provider's own name of the error, given for a 409 only.
+ */
 export class EmailProviderError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly reason?: string,
   ) {
     super(message);
     this.name = 'EmailProviderError';
@@ -200,6 +214,15 @@ function domainRecords(records: unknown, domain: string | undefined): ProviderDo
   return out;
 }
 
+const ERROR_NAME = /^[a-z_]{1,60}$/;
+
+/** The error name in the body of a refusal; undefined without a readable one. */
+async function errorName(response: Response): Promise<string | undefined> {
+  const body = (await response.json().catch(() => null)) as { name?: unknown } | null;
+  const name = body?.name;
+  return typeof name === 'string' && ERROR_NAME.test(name) ? name : undefined;
+}
+
 /** The Resend driver. Every non-ok answer throws `EmailProviderError` with the status. */
 export function resendEmailProvider(options: ResendProviderOptions): EmailProvider {
   const base = (options.baseUrl ?? RESEND_URL).replace(/\/+$/, '');
@@ -224,8 +247,13 @@ export function resendEmailProvider(options: ResendProviderOptions): EmailProvid
       return null;
     }
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw new EmailProviderError(`email: Resend answered ${response.status}`, response.status);
+      const reason = response.status === 409 ? await errorName(response) : undefined;
+      if (response.status !== 409) await response.body?.cancel().catch(() => {});
+      throw new EmailProviderError(
+        `email: Resend answered ${response.status}`,
+        response.status,
+        reason,
+      );
     }
     const json = (await response.json().catch(() => null)) as unknown;
     return json && typeof json === 'object' ? (json as Record<string, unknown>) : {};
@@ -397,6 +425,29 @@ async function place(file: string, dir: string, name: string): Promise<void> {
   }
 }
 
+/** A message as the fake stores it: the inbox file, and the marker of its key. */
+interface StoredMessage {
+  id: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  sentAt: string;
+  from: string;
+  replyTo: string | null;
+  /** The attachments' file names. */
+  attachments: string[];
+  tags: Record<string, string>;
+}
+
+/** Whether two stored messages say the same; `id` and `sentAt` differ at every try. */
+function samePayload(a: Partial<StoredMessage>, b: StoredMessage): boolean {
+  const payload = ({ from, to, subject, html, text, replyTo, attachments, tags }: typeof a) =>
+    // As JSON holds it, so that a tag without a value counts as the absent one it was stored as.
+    JSON.parse(JSON.stringify({ from, to, subject, html, text, replyTo, attachments, tags }));
+  return isDeepStrictEqual(payload(a), payload(b));
+}
+
 /**
  * Claims an idempotency key for the whole message in `temporary`, crash-safe: the marker of the
  * key is the message itself, hard-linked into place, which fails when the marker exists, so two
@@ -404,9 +455,16 @@ async function place(file: string, dir: string, name: string): Promise<void> {
  * id, once that send's message is in the inbox: a process killed between its claim and its rename
  * left the marker with its message, and the marker is linked into the inbox under the name it
  * alone decides (an existing file stays). Whatever moment a send dies at, the key ends with
- * exactly one message, also when retries race.
+ * exactly one message, also when retries race. When `message` is not the one the marker holds, the
+ * claim is refused as Resend refuses it (409 `KEY_USED_OTHERWISE`), after the earlier message was
+ * put back.
  */
-async function claimKey(dir: string, key: string, temporary: string): Promise<string | null> {
+async function claimKey(
+  dir: string,
+  key: string,
+  temporary: string,
+  message: StoredMessage,
+): Promise<string | null> {
   const keys = join(dir, KEY_DIR);
   await mkdir(keys, { recursive: true });
   await pruneKeys(keys);
@@ -418,15 +476,18 @@ async function claimKey(dir: string, key: string, temporary: string): Promise<st
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
   const content = (await readFile(file, 'utf8')).trim();
-  let earlier: { id?: unknown; sentAt?: unknown };
+  let earlier: Partial<StoredMessage>;
   try {
-    earlier = JSON.parse(content) as { id?: unknown; sentAt?: unknown };
+    earlier = JSON.parse(content) as Partial<StoredMessage>;
   } catch {
     // A marker of an older fake, holding the provider id alone: no message to put back.
     return content || null;
   }
   if (typeof earlier?.id !== 'string' || typeof earlier.sentAt !== 'string') return content || null;
   await place(file, dir, messageName(earlier.id, earlier.sentAt));
+  if (!samePayload(earlier, message)) {
+    throw new EmailProviderError('email: the fake provider answered 409', 409, KEY_USED_OTHERWISE);
+  }
   return earlier.id;
 }
 
@@ -441,7 +502,7 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
       const dir = inboxDir();
       await mkdir(dir, { recursive: true });
       const id = randomUUID();
-      const stored = {
+      const stored: StoredMessage = {
         id,
         to: m.to,
         subject: m.subject,
@@ -462,7 +523,7 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
       if (m.idempotencyKey) {
         let earlier: string | null;
         try {
-          earlier = await claimKey(dir, m.idempotencyKey, temporary);
+          earlier = await claimKey(dir, m.idempotencyKey, temporary, stored);
         } catch (error) {
           await rm(temporary, { force: true });
           throw error;
