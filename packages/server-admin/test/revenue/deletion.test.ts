@@ -523,4 +523,53 @@ describe('the baseline of a revenue goal', () => {
     expect(await kept()).toEqual([{ at, people: 1 }]);
     expect(await ask()).toEqual(before);
   }, 30_000);
+
+  // `deleteTenant` passes no clock, so the rule of the 180 days is that of the real day. The baseline
+  // is asked as of 80 days ago: what other files sign up lies later, or before all of its days.
+  it('two companies of one person of the last 180 days, deleted one after the other', async () => {
+    const today = Date.now();
+    const daysAgo = (days: number) => new Date(today - days * DAY);
+    const asOf = () => baselineOf(KIND.key, 'pro', { now: daysAgo(80), goal: GOAL });
+    const signedUpAt = async (at: Date, userId?: string) => {
+      const made = await closed('canceled');
+      await sql(
+        `update platform.signups set created_at = $2::timestamptz,
+                user_id = coalesce($3::uuid, user_id)
+          where tenant_id = $1::uuid`,
+        [made.tenantId, at.toISOString(), userId ?? null],
+      );
+      return made;
+    };
+    const [first, later] = [daysAgo(150), daysAgo(140)];
+    // Somebody before all these days: the signups per day are then always divided by 180.
+    const anchor = await signedUpAt(daysAgo(300));
+    const one = await signedUpAt(first);
+    const two = await signedUpAt(later, one.userId);
+    const kept = () =>
+      sql(
+        `select signed_up_at as at, people from platform.deleted_signups
+          where signed_up_at = any($1::timestamptz[]) order by signed_up_at`,
+        [[first.toISOString(), later.toISOString()]],
+      );
+    try {
+      const before = await asOf();
+      expect(before).toMatchObject({ n: 1, mean: 0, unitsPerDay: 1 / 180 });
+      await deleteTenant(one.tenantId);
+      // Still counted by the signup of the other company.
+      expect(await kept()).toEqual([{ at: first, people: 0 }]);
+      expect(await asOf()).toEqual(before);
+      await deleteTenant(two.tenantId);
+      expect(await kept()).toEqual([
+        { at: first, people: 0 },
+        { at: later, people: 1 },
+      ]);
+      expect(await asOf()).toEqual(before);
+    } finally {
+      await sql(
+        'delete from platform.deleted_signups where signed_up_at = any($1::timestamptz[])',
+        [[first.toISOString(), later.toISOString()]],
+      );
+      await sql('delete from platform.signups where tenant_id = $1::uuid', [anchor.tenantId]);
+    }
+  }, 30_000);
 });

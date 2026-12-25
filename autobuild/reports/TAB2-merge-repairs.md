@@ -77,3 +77,13 @@ The migration's comment changed twice before it was final. Only the local databa
 - `keepDeletedSignups`: the rule `least(at, 180 days ago)`, and that the lock is taken last.
 - The two choices under finding 1 that keep a time for the first signup.
 - No frozen file changed; `pnpm contract:record` has nothing to record.
+
+## After the second review
+
+The three low findings of `TAB2-merge-repairs.review.md`. Tests, documents and comments only; nothing committed.
+
+1. `isolation/experiment-figures.test.ts`, attack 3: the totals of both ids in other tests are also held equal before and after. With a planted change of B's row of another test inside the case it was red (`n` 3 to 4); the plant is removed.
+2. Part 43, the runbook, ARCHITECTURE and the comments in `lifecycle/delete.ts` and `db/schema/platform.ts` now say that `platform.deleted_signups` holds no id, name or address, that staff rights can join a row to the certificate and audit row by the transaction number, so it is not anonymous in the strict sense, and that the newest of the old rows stays. The limit is accepted in `docs/DECISIONS.md`. Migration 4314 is unchanged, so its comment still says the old.
+3. `revenue/deletion.test.ts`: "two companies of one person of the last 180 days", both through `deleteTenant`; the person counts once and the baseline, asked as of 80 days ago, is the same throughout.
+
+Last runs: `verify.mjs --only typecheck`, `--only lint`, `--only check` 0 each; `pnpm test` of `experiment-figures.test.ts`, `server-admin/test/revenue` and `experiments/baseline.test.ts` 0: 6 files, 109 tests.

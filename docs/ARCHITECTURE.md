@@ -7349,7 +7349,9 @@ daily reading does.
 `4314`). The baseline of a revenue goal (`baselineOf`) is made of everybody who signed up in the last 180
 days, and an unpaid trial is deleted about two months after its signup. So the transaction of
 `deleteTenant` that removes the signups keeps the time of each in `platform.deleted_signups`
-(`signed_up_at`, `people`), without an id of a person or a company and without an address. `people` counts
+(`signed_up_at`, `people`). It holds no id, name or address; whoever has staff rights on the database
+could still join a row to the deletion's certificate and audit row through the transaction number the
+database keeps beside each row (`xmin`), so it is not anonymous in the strict sense. `people` counts
 those whom no other signup and no row of `platform.revenue_entries` still counts; it is 0 for the others,
 whose row only keeps the first signup known, since which the signups per day are counted. The baseline takes
 each of them as a value of 0, within the same days, order and limit as the others. An advisory lock makes two

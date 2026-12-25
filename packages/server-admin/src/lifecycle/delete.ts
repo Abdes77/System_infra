@@ -257,8 +257,11 @@ export async function deleteTenant(
     // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
     await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
-    // When the people of its signups signed up, without an id (TAB2, migration 4314): after the
-    // entries above, which say who is remembered as somebody who paid, and last, for it takes a lock.
+    // When the people of its signups signed up (TAB2, migration 4314): after the entries above,
+    // which say who is remembered as somebody who paid, and last, for it takes a lock. The row holds
+    // no id, name or address, but it is written in this transaction like the certificate and the
+    // audit row: with staff rights on the database the transaction number (`xmin`) joins them, so it
+    // is not anonymous in the strict sense. Rows older than 180 days are cleared, but the newest.
     await keepDeletedSignups(
       tx,
       signups.flatMap(({ userId, at }) => (userId === null ? [] : [{ userId, at }])),

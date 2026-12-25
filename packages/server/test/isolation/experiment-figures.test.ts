@@ -587,6 +587,16 @@ describe('attack 3, totals handed in for the platform', () => {
     await platformTest({ id });
     const put = (source: string, seq: number, rows: Handed[]) =>
       putPlatform({ testId: id, source, seq, rows });
+    // The totals of both ids in other tests, which the fingerprint holds in the same entry.
+    const ofOtherTests = () =>
+      sql(
+        `select to_jsonb(x) as total from platform.experiment_totals x
+          where x.source = any($1::text[]) and x.test_id <> $2::uuid
+          order by x.test_id, x.goal, x.stage, x.version, x.source`,
+        [[a, b], id],
+      );
+    const others = await ofOtherTests();
+    expect(others).not.toEqual([]);
     const before = await Promise.all([w.a, w.b].map(fingerprint));
     await put(a, 5, [booked('a', 10, 1)]);
     await put(b, 1, [booked('a', 20, 2), booked('b', 30, 3)]);
@@ -609,6 +619,7 @@ describe('attack 3, totals handed in for the platform', () => {
         `what of ${t.sentinel} changed`,
       ).toEqual(['platform.experiment_totals']);
     }
+    expect(await ofOtherTests()).toEqual(others);
   });
 
   it('TAB2 attack 3: a tenant’s test is not found by the platform, nor the platform’s by a tenant', async () => {

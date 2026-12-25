@@ -240,8 +240,11 @@ export const revenueEntries = platformSchema.table(
 );
 
 /**
- * When the people of deleted signups signed up (migration 4314), without an id of a person or a
- * company; `people` of each moment count nowhere else. Written and read by staff processes only.
+ * When the people of deleted signups signed up (migration 4314); `people` of each moment count
+ * nowhere else. Written and read by staff processes only. It holds no id, name or address, but is
+ * not anonymous in the strict sense: with staff rights on the database a row can be joined to the
+ * deletion's certificate and audit row by the transaction number (`xmin`) the database keeps beside
+ * each row. Rows older than 180 days are cleared, except the newest of them, which stays.
  */
 export const deletedSignups = platformSchema.table(
   'deleted_signups',
