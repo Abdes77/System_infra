@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016RdqYjSRo2FkdS5eJXyPPu",
   "lean": true,
   "current": {
     "id": "TAS8S11r",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "c9055b6fdc860f263a85458b5e893eb02c851c84",
-    "issued": true,
-    "issued_at": "2026-12-25T00:15:39Z"
+    "issued": false,
+    "issued_at": "2026-12-25T00:15:39Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAS8S01": {
@@ -235,5 +237,6 @@
     "log": null,
     "at": "2026-12-23T06:59:56Z"
   },
-  "taken_over_at": "2026-12-24T23:15:05Z"
+  "taken_over_at": "2026-12-24T23:15:05Z",
+  "reason": "merge of main between the build and the review of TAS8S11r"
 }

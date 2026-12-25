@@ -2,27 +2,29 @@ STATUS: DONE
 
 # TAS8S11r: independent review of the whole track (builder, chain F, 25 December 2026)
 
-Base: `45452db58` with `main` at `b069e2035`. The working tree is not committed by me. The state of the first pass is in `autobuild/reports/TAS8S11r.notes.md`.
+Base: `45452db58` with `main` at `b069e2035`. The coordinator committed the tree, not I. The state along the way is in `autobuild/reports/TAS8S11r.notes.md`.
 
 ## Done when
 
 | Item | Command | Proof |
 | --- | --- | --- |
 | Findings closed | `node tools/checks/findings.mjs --closed TAS8S11r`, `--schema`, `--report` | exit 0 each: "every finding of TAS8S11r is closed by its test"; "docs/security/findings.json, docs/security/findings.lock.json and docs/THREAT_MODEL.md agree"; "docs/BUILD_REPORT.md tells what docs/security/findings.json says" |
-| Tests | `pnpm test packages/server/test/assistant packages/server/test/isolation/assistant.test.ts packages/server/test/request-path packages/server-admin/test/assistant-switch.test.ts`, run together with `test/procedures/assistant.test.ts`, `packages/api-contract-admin`, `test/inbox/ai` and `test/webhooks` | exit 0: 78 files, 2215 tests passed |
-| KPI | `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate` after the last repair | exit 0: KTAS8F p95 1.22 ms over 50 queries; KAS2 0 of 12000 differ; KAS1 8432 of 8432, 295 procedures in 16 cells |
+| Tests | `pnpm test packages/server/test/assistant packages/server/test/isolation/assistant.test.ts packages/server/test/request-path packages/server-admin/test/assistant-switch.test.ts` | exit 0: 44 files, 1532 tests passed, on the final source with nothing beside it |
+| KPI | `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate` after the last repair | exit 0: KTAS8F p95 1.17 ms over 50 queries; KAS2 0 of 12000 differ; KAS1 8432 of 8432, 295 procedures in 16 cells |
 | Phases | `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each; the self-test of the checks: 220 fixtures of 42 checks |
 | K1 self-test (brief, point 3) | `pnpm kpi:k1:selftest --whole`, once, with nothing beside it | exit 0 in 2001 s: "green without a fault, red for each of the four, and for a job without a case". It named no file of this track, so `tools/kpi/k1-selftest.mjs` is unchanged. It ran before the last repairs |
 | Eight points, attack lines | below | |
 | Full run | `pnpm verify`, output in `.tmp/verify-TAS8S11r.log` | the next line |
 
-@@VERIFY@@
+Verify: exit 0 in 3386 s
+
+It started at 05:06 UTC on the final source: 2386 files, 97751 tests passed. After its start only `autobuild/kpi.json`, `docs/KPI_LOG.md` (the KPI measurement) and the notes changed, by the file times of all 14721 files. An earlier full run (03:59 UTC, exit 1, 5 failed) had two cases of `packages/server/test/adapters/tax-provider-stripe-decimals.test.ts` past their time limit beside my own test runs, and three new cases of `resolve.test.ts` that were put in place while it still had the old source loaded. All five are green in the final run.
 
 ## The eight points
 
 1. **`gate.ts` against the old `rpcStage`.** Read line by line against `main`'s `rpc.ts`: the same checks in the same order with the same answers, for sign-in, scope, stage, feature, grant, quota, preview, support and API keys. No finding.
 2. **Rows.** All rule files, with the 70 that the merge brought. Changed: `domains.list` and `portalDomains.list` are `always` (F-54), `me.get` (F-55) and `audit.list` (F-57) are `never`. A test sees that no `read` row changes a table or sends anything but a GET. The nine `write` rows are right and are now also pinned by a test of their own.
-3. **`decide`, `permitCovers`, `readPermit`, names.** This was the weakest place: F-41 to F-44, F-47 to F-49, F-53, F-61, and F-73 to F-81 from a second hostile reading of the first repair. `permit.ts` is written anew: only a message that is, from its first word to its last, one sentence of the table `packages/server/src/assistant/permit-forms.ts` gives a permit, code reads it, and the answer of the model must say the same. The cases of P1 to P9 were written first: 82 of the 113 new cases failed with the old reader, none with the new. `permit.ts` with its table has 792 lines, where the old reader had 1247.
+3. **`decide`, `permitCovers`, `readPermit`, names.** This was the weakest place: F-41 to F-44, F-47 to F-49, F-53, F-61, F-73 to F-81 from a second hostile reading (of the first repair), and F-82 to F-89 from a third (of the closed forms). `permit.ts` is written anew: only a message that is, from its first word to its last, one sentence of the table `packages/server/src/assistant/permit-forms.ts` gives a permit, code reads it, and the answer of the model must say the same. The cases of P1 to P9 were written first: 82 of the 113 new cases failed with the old reader, none with the new. The third reading found no way for the model's answer to steer a save and no second order, condition or negation that gets through; what it found were second meanings nobody looked up, now each a case that failed first. `permit.ts` with its table has 859 lines, where the old reader had 1247.
 4. **`reactsTo`.** F-39, F-40, F-50, F-51, F-56, F-58, and the check (H5, S6, S7).
 5. **`runAction`.** F-45, F-52, F-60, F-67, F-68. The order of refusals and the separate contexts hold.
 6. **Mode and switch.** F-46, F-70, F-71, F-72. Only `jobs.manage` sets the mode; only the user writes their own row.
@@ -34,23 +36,25 @@ Base: `45452db58` with `main` at `b069e2035`. The working tree is not committed 
 - 2: `rule.class === 'never'` in `offeredAction`.
 - 4: `passesGate(ctx, action.meta)` in `packages/server/src/assistant/find.ts`, and on its own the copy `{ ...action.found }`.
 - 10: `rule.class === 'never'` in `offeredAction`.
-- 17: in `packages/server/src/assistant/resolve.ts` the comparison of the names as they look, and on its own `more.length === 0`.
+- 17: in `packages/server/src/assistant/resolve.ts` the comparison `twinOf(each.name) === looks` in `equalTo`, and on its own `more.length === 0` (both run again on the final source, in a copy).
 
 No KAS2 row and no attack case was changed, and none of them asks now where it expected a save: KAS2 does not call `readPermit`, and the control of attack 17 (`set the code of Solo to K7`) is a sentence of the table. KAS2 is met as it stands.
 
 ## The points of the readings
 
-Each repair was undone and its case failed (the entries of `docs/security/findings.json` name file and case).
+The entries of `docs/security/findings.json` name file and case. F-50 to F-72: each repair was undone and its case failed. F-73 to F-81: the cases failed with the old reader, and 21 parts of the new one were undone one by one; 16 made a case fail, one change was no change at all, and four parts (the mark for pasted text, a second typed part, the question mark at the end, Arabic marks on an option) are also covered by another rule, so no case fails without them. For the second typed part a case was added after that. F-82 to F-89: the cases failed with the source before the repair; the single parts were not undone one by one.
 
 | Point | Verdict |
 | --- | --- |
 | permit H1 to H4 | F-50, F-51, F-47, F-52 |
 | permit H5 | the check now reads all of `apps` and `packages` but their tests (rule 11, fixture `apps/client/server/takes.ts`) |
-| permit H6, H7, H8 | F-48, F-49, F-53. Still not found: letters of another alphabet that look the same, and an invisible character inside a word of the other record |
+| permit H6, H7, H8 | F-48, F-49, F-53. Still not found: letters of another alphabet that look the same, and a twin with several invisible characters in one word (one is found since F-86) |
 | permit H9 | built: `takeCovered` in `assistant/decide.ts` checks and takes an entry in one step |
 | permit, second reading: P1 | F-73 (high) |
 | P2, P3, P4 | F-74, F-75, F-76 (medium) |
 | P5, P6, P7, P8, P9 | F-77, F-78, F-79, F-80, F-81 (low) |
+| permit, third reading: H1, H5 and H6, H2 | F-82, F-83, F-84 (medium) |
+| H3, H9 and H11, H7, H4 and H8, H10 | F-85, F-86, F-87, F-88, F-89 (low) |
 | P, plain sentences that asked | 23 English, 19 Swedish, 17 German and 18 Arabic plain sentences are saved, with definite forms, genitives, the Arabic article, verbs without their marks, comma and Arabic digits |
 | rows-1 F1, rows-2 F1 | F-54 |
 | rows-1 F2, F3 | F-55 |
@@ -85,6 +89,7 @@ Each repair was undone and its case failed (the entries of `docs/security/findin
 ## Tests whose expectation changed
 
 - `permit.test.ts`: every case that wanted no permit stands. These wanted a permit and now want none, all to the stricter side: two changes or two fields in one message ("set Acme to Lost, city Oslo", "set Acme and Bosch to Lost", "create company Norr with city Oslo"); a free text or a new name without quotation marks ("set deal Acme note to customer is Lost", "create company Rexroth"); "thanks", "tack" and "please" anywhere but at the start; a colon or a comma inside the order; a number before a full stop; a name typed small without its type; typed text in two parts; pasted text on a line or in a sentence of its own; "drop one change, keep the rest"; a new record with an option and no name. Each has its nearest sentence of the table beside it that is saved. `typedParts` puts its mark directly behind the typed text, without the space.
+- `permit.test.ts`, third reading: `1234.567` is no number any more (three digits behind the sign), and `namesIn` asks for more names.
 - `resolve.test.ts`: the new name in the message stands in quotation marks.
 - `card.test.ts`: an unknown member hides the card, where it had a row before (F-64); the deletion of a deal has a third row (F-62); the forgetful row of a test no longer uses a member the contract does not have.
 - `run.test.ts`: a `CONFLICT` no longer equals the answer over HTTP (F-52); the read "without records" is `people.list`, because `limits.status` is behind a grant (F-67).
@@ -97,7 +102,9 @@ Each repair was undone and its case failed (the entries of `docs/security/findin
 No search for packages: the sentence forms and every repair are specific to this platform (permissions, record store, reactions, cards). Reused: `reportError`, `visible` of the cards for the model's text (moved to `assistant/unseen.ts`), `callAsUser`, the ledger of webhook deliveries, `conflict` `stale` as in the billing policies, `Intl` through `@erp/print/format`.
 
 Deviations:
-- Outside "Owns", each needed by a point the coordinator gave this step: `packages/server/src/webhooks/{reaction,store}.ts` (F-56, F-59), `packages/server/src/api-keys/store.ts` (a read for F-58), `packages/db/src/platform-api.ts` (F-46, in the first pass), the optional `expected` in `packages/api-contract-admin/src/contract.ts` (F-71), a comment in `packages/api-contract/src/contract/assistant.ts`, both `en.json` catalogs and `ar-XB.json`, `docs/HOWTO.md`, `docs/DECISIONS.md`.
+- Outside "Owns", each needed by a point the coordinator gave this step: `findPeople` in `packages/server/src/notifications/people.ts` (F-86), `packages/server/src/webhooks/{reaction,store}.ts` (F-56, F-59), `packages/server/src/api-keys/store.ts` (a read for F-58), `packages/db/src/platform-api.ts` (F-46, in the first pass), the optional `expected` in `packages/api-contract-admin/src/contract.ts` (F-71), a comment in `packages/api-contract/src/contract/assistant.ts`, both `en.json` catalogs and `ar-XB.json`, `docs/HOWTO.md`, `docs/DECISIONS.md`.
+- `permit.ts` keeps the last message it read with a schema object in memory, because `namesIn` and `readPermit` read the same one; it goes with the schema object.
+- The global set-up of the tests ran once more than needed beside the first full run, from a copy of the tree in my scratch folder; it closed stale test tenants only.
 - The permit reads closed forms only (the order of the coordinator, line in `docs/DECISIONS.md`): stricter than D6, which wants every message that holds the pieces literally. D6 of `docs/design/part-46.md` should get a note; a builder does not edit it.
 - Where a permit, a card or a row became stricter than design part 46 or clause 5.7 of `docs/contracts/permissions.md`, the code stands with a line in `docs/DECISIONS.md`; neither document was edited.
 
@@ -114,7 +121,10 @@ For TAS1:
 - Build the parts of a message with `typedParts`, and take permit entries with `takeCovered`.
 - Fill `PermitSchema` with every type and field the user may read, never a hidden one: a field they may not write with `readOnly: true`, `types[].label` with the text field a record is called by, names and option names in the languages of the workspace. Do not change a schema object after it was read: its names are kept.
 - Tell the model of `assistant.permit`: at most one change with one value; the pieces as they stand in the message, without quotation marks; `type` only when the message says one. An answer that says more gives no permit.
-- `namesIn` answers all names the sentence could mean, about ten for an untyped record among three types; `resolveNames` stops at 200.
+- `place` is the record that was open when the user sent the message, not one the assistant opened since; else text in data chooses what "this" is.
+- `types[].names` holds singular names only ("these deals" must not fit). `readOnly` also for a text the store numbers itself (`autoNumber`), or a new record is permitted whose name is dropped. `label` is a text field.
+- `permitCovers` compares stored forms: normalize the planned change first ("+46 70 123 45 67", "Info@Acme.se"), or a permitted change is asked.
+- `namesIn` answers all names the sentence could mean, for units and companies too (`orgUnit`, `legalEntity`). `resolveNames` reads them one after the other and stops at 200: a record named without its type in a workspace with about 60 types or more is always asked. One query for each type with all names would be quicker; build it when the times are measured.
 - **KAS11** (asked although the message names record and values, at most 10 % of 40 live cases) counts sentences "as D6 wants". Most free sentences now ask on purpose. Either the 40 cases are sentences of the table, or the goal is set anew; it cannot be met with free ones.
 - The help text of the switch should show two or three sentences of the table, and that a text stands in quotation marks.
 - `confirmed` binds to the input, not to what the card showed. Draw the card again at the confirmation and compare a digest of its rows; rows without a version (`members.setRoles`, `workflows.start`) need it most.
@@ -132,4 +142,4 @@ Plan changes needed:
 - TAS1: the notes above. `PermitSchema`, `cardOf` and the grounds of rows behind a grant changed since its brief was written.
 - TAS8S12r: the runbook text for S1; the classes of `domains.list`, `portalDomains.list`, `me.get` and `audit.list`; the optional `expected`.
 - TAS1 and KAS11: see the note above; D6 describes a wider permit than the code gives.
-- No hole of the permit is left open that I know of. Left to the user on purpose: a sentence of the table that is quoted from somebody by typing it, without a mark or a word that says so, is an order. Left on purpose: S1, S9, the return of the feature (S4), the count of linked records (R3), the look-alike letters (H8).
+- Holes of the permit that are left: the look-alike letters and the twin with several invisible characters in one word (see H8 above). Left to the user on purpose: a sentence of the table that is quoted from somebody by typing it, without a mark or a word that says so, is an order. Not built, with the reasons above: S1, S9, the return of the feature (S4), the count of linked records (R3).
