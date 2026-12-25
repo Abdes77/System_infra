@@ -1,5 +1,7 @@
 # When chain F's bundle 2 is in `main`: what changes for track TPO1
 
+> **Done on 25 December 2026** against `main` 67c333883b: every point below stands in the briefs. TPO1S09f is not needed, its change is in TPO1S09. TPO1-F3's repair came too. One statement below was wrong: when a LinkedIn token runs out by its date, the mark can come up to 24 and a half hours after the end, not within 24, so TPO1S09d has a rule of its own for it. History from here on.
+
 Read on `origin/claude/chain-f-bundle-2` at 9db7de41e (25 December 2026, 10:23 UTC); neither is in `main` 1d977f9e2. It can still change: read it again after the merge. The repair of TPO1-F3 is **not** in it at this commit. No brief is written for this yet. A step already built by then gets its change as a step of its own or in the next step that owns the file.
 
 ## What the bundle does to a refused renewal

@@ -36,9 +36,10 @@ With the tenant's handle and an actor, writes by `commitChange`; the procedure i
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole takes 80 to 120 minutes here with two test workers (an estimate), and a background command lasts 120 at most.
-  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S06c >> .tmp/verify-TPO1S06c.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S06c.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes until the last line starts with `exit`.
-  **Only a run that was cut off goes on** (time limit, restart, signal): start the same command again. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S06c.md`, alone on its line.
+- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole took 111 minutes here with two test workers (6,673 s), and a background command lasts 120 at most, so **expect it to be cut off once**; that is no failure.
+  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S06c >> .tmp/verify-TPO1S06c.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S06c.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes: `timeout 590 sh -c 'while pgrep -f "[t]po1-verify.mjs TPO1S06c" >/dev/null; do sleep 10; done'; tail -3 .tmp/verify-TPO1S06c.log`.
+  **Only a run that was cut off goes on** (time limit, restart, signal): nothing runs any more and the log does not end with an `exit` line, or ends with `exit 143`. Start the same command again: it goes on with the missing parts, and repeats nothing that is green. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S06c.md`, alone on its line.
+- **When your prompt says that the full verify is shared** (with TPO1S06 and TPO1S06b; `autobuild/RUN.md`, "One full verify for a group"), do not run it. Run the commands this step's gate has, and the tests of every package you touched, and write in the place of its line `Verify: shared, not run by the builder`. The track session runs it once on the commit that holds the whole group, after the reviews, and puts the line in. The reviewer then starts none either. Without that sentence in your prompt you run it yourself, as above.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
@@ -50,7 +51,7 @@ With the tenant's handle and an actor, writes by `commitChange`; the procedure i
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Press twice at every await. Can a start end on a connection another module uses, or delete one a sign-in is on its way to?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 80 to 120 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes about 111 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S06c.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S06c.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -65,4 +66,4 @@ With the tenant's handle and an actor, writes by `commitChange`; the procedure i
 
 ## Out of scope
 
-- Taking an unfinished sign-in away (TPO1S08b), after 7 days by itself (TPO1S09e); the list for people (TPO1S06b).
+- Taking an unfinished sign-in away (TPO1S08b), after 7 days by itself (TPO1S09d); the list for people (TPO1S06b).

@@ -1,8 +1,8 @@
 # Hand-over of track TPO1 (chain F, session_016RdqYifDTcz8omrf4YQ44H)
 
-- **Done and reviewed:** TPO1S01 (the sender in `connectors/send/`), TPO1S02 (5801, more vendors), TPO1S03 (5802, 5803, 5808, the feature keys), TPO1S04 (5800, 5805, 5806), TPO1S04b (5804, the ceiling of costs). `main` a6d7bb39b merged on 25 December; the plan has 37 steps and was read against it (`autobuild/PLAN_REVIEW.md`, last paragraphs). `critic-*.md` beside this file are the readings; all their findings are in the briefs.
+- **Done and reviewed:** TPO1S01 (the sender in `connectors/send/`), TPO1S02 (5801, more vendors), TPO1S03 (5802, 5803, 5808, the feature keys), TPO1S04 (5800, 5805, 5806), TPO1S04b (5804, the ceiling of costs), TPO1S05 (three connectors; Google's is `google_social`). `main` 44bf6a0d12 merged on 25 December; the plan has 34 steps in groups that share a full verify (`autobuild/RUN.md`) and was read against it (`autobuild/PLAN_REVIEW.md`, last paragraphs). `critic-*.md` beside this file are the readings; all their findings are in the briefs.
 - **Fable:** only the review of TPO1S18, before the merge (orders 871, 874, 877); everything else on Opus.
-- **From chain F:** its "repairs 21" (TPO1-F3) has to be in `main` before TPO1S18; it was asked on 25 December to pass on three ways to make the browser suite faster (`autobuild/RUN.md`), wanted before TPO1S15.
+- **From chain F:** bundle 2 and repairs 23 and 25 are merged; its repairs 26 (`oauth/{refresh,store,flow}.ts`) come as one more small merge, between two groups.
 - **Next:** `node autobuild/ab.mjs status`, then `resume` when it says paused, then `start`.
 - Before TPO1S20: read `BEFORE` of `autobuild/steps/tpo1-e2e.mjs` again after every merge of `main`.
 - At closing: `node tools/accept/run.mjs --floor --raise` after a passing accept run (CHAIN.md, rule 8).
