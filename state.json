@@ -57,7 +57,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T19:07:21.234Z",
+   "beat": "2026-12-25T19:08:09.193Z",
    "slots": 27,
    "read": 955
   }
@@ -567,6 +567,14 @@
    "chain": "f",
    "deploy": "tenant migration 4600 and platform migration 4601 first, additive; no variable; new keys off",
    "at": "2026-12-25T19:07:21.234Z"
+  },
+  {
+   "pr": 267,
+   "track": "T15D",
+   "branch": "claude/final-build-t15d-f",
+   "chain": "f",
+   "deploy": "tenant migrations 1510 to 1516 before the new build, additive; no variable",
+   "at": "2026-12-25T19:08:09.193Z"
   }
  ],
  "laneHeadSince": "2026-12-25T14:15:04.718Z",
