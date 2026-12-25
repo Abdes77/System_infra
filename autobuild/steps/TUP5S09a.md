@@ -92,3 +92,12 @@ The limit of the self-test is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a w
 - `frozen.mjs --reviewed`: the last record line of docs/contracts/configuration.md is one of `merge of:`; it names no review and needs none.
 - The least counts and the counts of fixtures and checks can have grown by the merge (`knowledge-door` is new): read them in tools/accept/suites.json and tools/checks/index.json on the branch; a smaller number than above is never right.
 - `surface` now also compares with the `main` merged last; `git fetch origin main` first, else it stops and says so.
+
+## After the sixth merge of main (wins over the text above)
+
+`main` 44bf6a0d12 was merged as 51eb6b3d66 after TUP5S10a (dca920f55); TUP5S09 made the first full verify on it.
+
+- **K1 must see 141 tables**, not 138: `main`'s own reading is 140 of 140 (docs/KPI_LOG.md, row `TWS9head`), and this track adds `personal_users`. With 140 the new table was not looked at: `STATUS: BLOCKED`. The entries K1 and K2 of autobuild/kpi.json are `main`'s, and older than its last merges (137 tables), until this step runs.
+- `main` read K1 in 251 s and K2 in 108 s on that state, both "missed on time, complete run passed": the rule for that (section "After the fourth merge") stands. No limit is raised.
+- Least counts now: the browser suite 217, the a11y suite 34 (tools/accept/suites.json). `main` has two checks more, `url-can-parse` and `job-account`: read the counts of the self-test in tools/checks/index.json and tools/checks/fixtures; a smaller number than before is never right.
+- **All five readings of tools/kpi/personal.mjs are stale**: `personal-sweep.ts` (its account) and `tools/kpi/personal/shared.mjs` are among their sources. TUP5S10a read KUP4 alone again (1.9 ms, 20 and 20 statements), before this merge. KUP7, KUP8, KUP13 and QUIET have **never run** with its changed `kpiEnv()` (`NODE_ENV: 'test'`, also for the migration `onDatabase` starts): when one ends without a reading, look there first. KUP13 is the one to look at: the schedules of jobs changed (packages/jobs/src/schedules.ts). For KUP4 (TUP5S10a counted 20 and 20 on `main` d6a2ca746 too), `main` may have changed the number of statements of `config.resolved` and `me.get` once more: red by the number only means both numbers are written down, and the constant is not touched.

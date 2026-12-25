@@ -8,7 +8,8 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiYTuMBQvD7vyTe5LA",
   "requirements": {
@@ -1356,9 +1357,11 @@
       ],
       "checks": [
         "node autobuild/steps/tup5-checks.mjs lines TUP5S09 'Findings:' 'Existing case:' 'Callers:' 'Exports:' 'For the chain session:'",
-        "node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 TUP5S02 TUP5S03 TUP5S04 TUP5S05 TUP5S05a TUP5S06 TUP5S07 TUP5S08 TUP5S08a TUP5S10",
+        "node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 TUP5S02 TUP5S03 TUP5S04 TUP5S05 TUP5S05a TUP5S06 TUP5S07 TUP5S08 TUP5S08a TUP5S10 TUP5S10a",
         "node autobuild/steps/tup5-checks.mjs owed TUP5S09",
         "node autobuild/steps/tup5-checks.mjs surface",
+        "node autobuild/steps/tup5-checks.mjs merges TUP5S09 b60069848",
+        "node tools/checks/frozen.mjs --reviewed",
         "node autobuild/steps/tup5-checks.mjs reviewed TUP5S09",
         {
           "cmd": "node autobuild/steps/tup5-checks.mjs verified TUP5S09",
@@ -1378,6 +1381,14 @@
         },
         {
           "cmd": "pnpm test packages/server/test/personal packages/db/test/personal.test.ts packages/db/test/logs packages/server-admin/test/logs tools/checks/test/personal-tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/shell apps/client/test/personal-settings.test.tsx apps/client/test/api-personal.test.ts apps/client/test/shell-personal.test.tsx apps/client/test/another-user.test.ts apps/admin/test/personal-switch.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/export packages/server/test/jobs/accounts.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/ping.test.ts packages/records/test/owner",
           "timeout_s": 900
         },
         "node autobuild/steps/tup5-checks.mjs cases packages/server/test/personal/attacks.test.ts 'attack 14=1' 'attack 16=2' 'attack two companies=1' 'attack leaver=2'"
