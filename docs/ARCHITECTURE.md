@@ -2389,6 +2389,20 @@ short form of this subsection.
   `totals`, `labels`) and writes (`create` and `update` on the new row, `update` and `remove` on the
   stored row) apply branches as they apply `when`. A record outside the scope is answered as one that
   does not exist: `records.get` gives `null` (status 200) and `records.list` leaves it out.
+- What a link rule asks of the linked record (chain F repair F3). An entry may be `{ field, action }`
+  with `action` `read` or `update` (`BRANCH_ACTIONS` of `@erp/records/model`); without `action` it is
+  `read`, the rule above, unchanged. With `update` the branch holds only when the linked record passes
+  the target type's read rule and its update rule (`targetConditions` in `condition.ts`), so "a line
+  on a parent the person may change" is one rule of the record store and every way in obeys it:
+  create, update, remove, a line moved to another parent (the update is judged on the stored row and
+  on the new row), imports, workflows, the public API. The member is carried by every place that
+  rebuilds a branch (`viaEntries`, `combine`, `checkedRule` in `packages/permissions/src/policy.ts`,
+  `canonicalVia` in `rule-compare.ts`, the publish check of workflows, the schemas of `@erp/config`
+  and `@erp/api-contract`); a branch that asks for `update` is never merged with one that asks for
+  `read`, and an action nobody knows never allows. The only rules that use it are those of the role
+  `sales` for `quote_line` in `templates/crm/objects/roles.json`: the lines of a quote, whose stored
+  total is their sum, follow the quote. The browser gets such a rule as `opaque` (§5.8 of the
+  configuration contract), as it gets every link rule: the server decides.
 - The readers of a policy outside the store treat branches as follows. `intersectPolicies` intersects the
   `when` and the branches of an action (a rule with `via` and no `when` is read as a false `when`).
   `buildServicePolicy` rewrites only a condition that `parseRoleCondition` accepts, and any other allowing
@@ -6019,7 +6033,12 @@ up to 100), the number the bell is to show; the shell already polls `me.get`.
 `recipientAccess(db, tenantId, userId)` (`notifications/recipient.ts`) gives a job the same
 access object a request of that user would have, or null when the person is no longer an active
 member or the tenant is not active. It shares one function with `withAccess` (`accessFor`), so the
-two cannot drift: the rule that decides what a person may read lives once.
+two cannot drift: the rule that decides what a person may read lives once. A job that writes
+records as a person for work a support session left it passes that session's staff member as the
+fifth argument (`staffId`), and a workflow run that acts as the person who started it does the same
+through its principal: the rows then carry `actor_staff_id` beside the person, as the session's own
+requests do. The id is kept where the job reads it (`tenant.imports.started_by_staff`,
+`tenant.workflow_runs.started_by_staff`); it names who was acting and gives no right.
 
 ### 23.6 Jobs
 

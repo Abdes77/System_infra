@@ -169,6 +169,15 @@ over r>)` (the inner alias shadows the outer one only inside the subquery). For 
 l.from_record_id = r.id and l.field_id = $f and l.to_record_id in (<the same subquery>))`.
 Rejected: expanding the target ids into the condition (unbounded), a new expression node.
 
+Since chain F repair F3 (25 December 2026) an entry may say what it asks of the target:
+`{ field, action }` with `action` `read` or `update`. `read` is the rule above and what an entry
+without `action` means, so every rule written before means what it meant. `update` allows the
+records whose target the user may read and update: the subquery carries the target type's read
+condition and its update condition, both without their own branches (still one step). It is for
+the lines of a parent that keeps a total of them: a line may be created, changed, removed or moved
+only on a parent the person may change (CRM template: the lines of a quote for the role `sales`).
+Through a `multiReference` field one such target is enough. Any other action never allows.
+
 **2.10 How link rules combine.** `AccessRule` (records §3.4) gains an optional
 `via?: { field: string; when?: Expr }[]`. `buildAccessPolicy` keeps today's union for roles
 without `via` in `when`; each role whose action has `via` adds one branch `{ field, when }`.

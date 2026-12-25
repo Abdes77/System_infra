@@ -216,7 +216,8 @@ export async function versionOfCommand(
 
 /**
  * Who wrote version `version` of the record: the user id of the write (null for a system or a
- * staff write), or null when the tenant of `db` has no such version. One read of
+ * staff write) and the staff id of it (set for a staff write, and beside the user for a write of
+ * a support session), or null when the tenant of `db` has no such version. One read of
  * `tenant.record_versions` by its primary key, no value of the record (the person a record
  * trigger's run acts as, design part 08 2.35).
  */
@@ -225,16 +226,17 @@ export async function versionActorOf(
   typeId: string,
   recordId: string,
   version: number,
-): Promise<{ userId: string | null } | null> {
+): Promise<{ userId: string | null; staffId: string | null } | null> {
   if (!UUID.test(typeId) || !UUID.test(recordId) || !isVersion(version)) return null;
   return db.read(async (tx) => {
-    const [row] = await tx.query<{ actor_user_id: string | null }>(
-      `select actor_user_id::text as actor_user_id from tenant.record_versions
+    const [row] = await tx.query<{ actor_user_id: string | null; actor_staff_id: string | null }>(
+      `select actor_user_id::text as actor_user_id, actor_staff_id::text as actor_staff_id
+         from tenant.record_versions
        where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
          and version = $4::int`,
       [tx.tenantId, typeId, recordId, version],
     );
-    return row ? { userId: row.actor_user_id ?? null } : null;
+    return row ? { userId: row.actor_user_id ?? null, staffId: row.actor_staff_id ?? null } : null;
   });
 }
 

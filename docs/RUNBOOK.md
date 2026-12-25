@@ -607,6 +607,62 @@ The quote print template is reachable only through the print procedures (`print.
 exist. Giving a customer the feature `print.templates` does not yet give its people a quote PDF in the
 app.
 
+## Release the rule that the lines of a quote follow the quote (chain F repair F3)
+
+The CRM template's role `sales` now holds link rules with `action` (`via: [{ field, action }]`). Code
+from before this release does not know the member, and it does not skip it: it refuses the **whole**
+configuration that holds it (`CONFIG_FORMAT`), the template and every tenant that pins it or saved
+such a role itself. So the change is one-way for readers, and the order of the release matters.
+
+**Releasing, in this order:**
+
+1. `pnpm db:migrate` (the two columns of repair F4; nothing here needs them first).
+2. Deploy the new build of **both** apps, `client` and `admin`, and wait until the production
+   deployment of each is the new one. Do not seed while a deployment of the older build still
+   serves.
+3. Only then `pnpm seed:templates --new-build-serves` (with the two database variables,
+   `docs/HUMAN_TODO.md` 6.2). It publishes the new `crm` version; new customers get it at once.
+   Without `--new-build-serves` the command refuses this version and writes nothing ("refused,
+   nothing was written ... cannot read"): it cannot see which build serves, so the argument is
+   your statement that step 2 is done. Check step 2 before you give it. A version that adds no
+   such member, and the first version of a template, need no argument.
+4. In the staff app open Upgrades, plan for the customers on the older `crm` version and apply. A
+   customer that left the role `sales` alone is offered exactly that one change. A customer that
+   replaced the role is listed as `kept`, `overridden`: it keeps its own, wider rule (its sellers can
+   still put a line on a colleague's quote). Tell those customers; their administrator adds
+   `"via": [{ "field": "<the line's quote field>", "action": "update" }]` to `create`, `update`
+   and `delete` of the quote line in their role, or staff do it with them.
+5. A line whose owner is not the owner of its quote (put there before this release, or left behind
+   by an administrator on a seller's quote) can be changed by neither seller. The customer's
+   administrator corrects or removes it; the owner of the quote then adds it again as their own.
+   Nothing gives a line another owner today (`docs/DECISIONS.md`, review R8, L3).
+
+**Rolling the code back after step 3, in this order** (a roll-back before step 3 needs none of it):
+
+1. Keep the new build serving until the steps below are done.
+2. Tenants first: in Upgrades choose Rollback for every customer upgraded in step 4 (its
+   configuration returns to the `crm` version before), or upgrade it to the version of step 3
+   below once that exists.
+3. Withdraw the seeded version. Template versions only go forward, so "withdraw" is a newer
+   version with the content of before, published **with the new build's command** (the older
+   build's `seed:templates` cannot read the newest version and stops): in a checkout of the new
+   release run `git checkout <the release before> -- templates`, then `pnpm seed:templates`, then
+   `git checkout HEAD -- templates`. New customers and later upgrades then get a document every
+   build reads.
+4. Find the tenants that saved a role with `action` themselves (possible from step 2 of the
+   release on). As the migrator role, which reads every tenant:
+   `select distinct tenant_id from tenant.config_object_revs where jsonb_path_exists(entry, '$.**.via[*].action')`,
+   the same on `tenant.config_draft_entries`, and for tenants still in storage 1
+   `... from tenant.config_versions where jsonb_path_exists(doc, '$.**.via[*].action')` (only the
+   published version and the draft matter). Repair each with its administrator before the code goes
+   back: an entry without `action` asks only that the linked record can be read, which is the wider
+   rule, so decide with them what the rule becomes.
+5. Only then roll the code back (promote the deployment before, for both apps).
+
+What stays afterwards: the tenant's older configuration versions still name the withdrawn template
+version. The older build refuses a Rollback of a tenant to one of them (it fails closed, nothing is
+changed); upgrade such a tenant forward instead.
+
 ## Export and delete a tenant from the admin app
 
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff

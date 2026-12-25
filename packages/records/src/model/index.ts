@@ -4,6 +4,7 @@ export type {
   AccessBranch,
   AccessPolicy,
   AccessRule,
+  BranchAction,
   ChoiceOption,
   ColumnKind,
   FieldClass,
@@ -30,6 +31,7 @@ export type {
   ValuesResult,
 } from '../contract.ts';
 export {
+  BRANCH_ACTIONS,
   BUILT_IN_TAGS,
   FIELD_TAGS_MAX,
   FIELD_TYPE_KEYS,

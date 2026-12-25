@@ -47,6 +47,7 @@ import {
   type AccessBranch,
   type AccessPolicy,
   type AccessRule,
+  BRANCH_ACTIONS,
   effectivePolicy,
   type SchemaView,
 } from '@erp/records/model';
@@ -189,11 +190,18 @@ const canonicalViaOf = (via: unknown): string | null => {
     return JSON.stringify(
       via.map((b: unknown) => {
         if (typeof b !== 'object' || b === null || Array.isArray(b)) throw new Error('branch');
-        if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when'))
+        if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when' && k !== 'action'))
           throw new Error('branch');
-        const { field, when } = b as { field?: unknown; when?: unknown };
+        const { field, when, action } = b as { field?: unknown; when?: unknown; action?: unknown };
         if (typeof field !== 'string') throw new Error('branch');
-        return when === undefined ? { field } : { field, when: parseExpr(when) };
+        if (action !== undefined && !(BRANCH_ACTIONS as readonly unknown[]).includes(action)) {
+          throw new Error('branch');
+        }
+        // What a branch asks of its target is part of it: `read` is the same as none named.
+        const asked = action === undefined || action === 'read' ? {} : { action };
+        return when === undefined
+          ? { field, ...asked }
+          : { field, when: parseExpr(when), ...asked };
       }),
     );
   } catch {

@@ -447,7 +447,12 @@ export const csvProcedures = {
         authorize: async () => {},
         validate: async () => {},
         apply: async (tx) => {
-          await writeImport(tx, prepared, { importId, createdBy: ctx.user.id });
+          await writeImport(tx, prepared, {
+            importId,
+            createdBy: ctx.user.id,
+            // A support session's import: the job writes its rows with the staff id too.
+            staffId: ctx.actor.staffId ?? null,
+          });
           return null;
         },
         // Ids and counts only: the cells are personal data.
