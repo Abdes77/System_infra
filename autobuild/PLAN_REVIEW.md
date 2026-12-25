@@ -189,3 +189,7 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | A foreign container, video or photo in a body, and an id that is in no request, give our own account: S12 allowed neither | S12: three cases by name; the ids in a body join "the token alone is the guard" |
 | "Only with everything `needs` names" was false for an empty list and four other good answers | S12: what each value is made of |
 | The live tool did not say which post gets the comment, nor what a `TypeError` of a builder does | S13: the post of words, the picture; caught, `not_tried`, all is deleted |
+
+| Second reading of S09 to S11, 25 December 2026: 60,000 simulated histories of comments, 60,000 of fields, 60,000 answers of figures | No fault of the package alone; no comment of our own was answered, nothing but a comment hidden, no 0 made up |
+| Removed or hidden before the row, `hidden` null, a comment nobody calls gone, an answer sent twice after a lost reply, a notice without a post, an old read of the fields | Six lines for TPO6 in `docs/DECISIONS.md`; S12 names them |
+| Dropped: `hook` keeps the first place of a doubled `added` | An old test asks for the last; the caller's first rule covers it |
