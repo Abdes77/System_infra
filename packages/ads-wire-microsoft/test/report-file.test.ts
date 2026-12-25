@@ -1,6 +1,16 @@
 // @vitest-environment node
 import { randomBytes } from 'node:crypto';
-import { Gunzip, gzipSync, Inflate, strToU8, Zip, ZipDeflate, zipSync } from 'fflate';
+import { crc32, deflateRawSync, gzipSync as gzipByNode } from 'node:zlib';
+import {
+  Gunzip,
+  gzipSync,
+  Inflate,
+  strToU8,
+  Zip,
+  ZipDeflate,
+  type ZipInputFile,
+  zipSync,
+} from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accountOf } from '../src/account-of.ts';
 import { downloadReport } from '../src/report.ts';
@@ -35,18 +45,36 @@ const unreadable = (field: string | null) => ({
 });
 
 /** As a packer writes that does not know the sizes beforehand: they stand behind the file. */
-function streamedZip(bytes: Uint8Array): Uint8Array {
+function zipOf(write: (packer: Zip) => void): Uint8Array {
   const parts: Uint8Array[] = [];
   const packer = new Zip((error, part) => {
     if (error) throw error;
     parts.push(part);
   });
-  const file = new ZipDeflate('report.csv');
-  packer.add(file);
-  file.push(bytes, true);
+  write(packer);
   packer.end();
   return Uint8Array.from(Buffer.concat(parts));
 }
+
+const streamedZip = (bytes: Uint8Array) =>
+  zipOf((packer) => {
+    const file = new ZipDeflate('report.csv');
+    packer.add(file);
+    file.push(bytes, true);
+  });
+
+/** Packed by Node: fflate takes several times as long for a large file. */
+const zipByNode = (bytes: Uint8Array) =>
+  zipOf((packer) => {
+    const file: ZipInputFile = {
+      filename: 'report.csv',
+      compression: 8,
+      size: bytes.length,
+      crc: crc32(bytes),
+    };
+    packer.add(file);
+    file.ondata?.(null, deflateRawSync(bytes), true);
+  });
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -78,9 +106,11 @@ function countOutput(kind: typeof Inflate | typeof Gunzip) {
 
 describe('a file that grows too large', () => {
   const zeros = new Uint8Array(65 * 1024 * 1024);
+  // Once for all cases, outside their time: packing is not what they prove.
+  const packed = zipByNode(zeros);
+  const packedGzip = gzipByNode(zeros);
 
   it('is left while unpacking: a zip', () => {
-    const packed = zipSync({ 'report.csv': zeros });
     expect(packed.length).toBeLessThan(100_000);
     const given = countOutput(Inflate);
     expect(readReportFile(packed, CTX, INPUT)).toMatchObject({
@@ -93,16 +123,14 @@ describe('a file that grows too large', () => {
   });
 
   it('is left while unpacking: a GZip', () => {
-    const packed = gzipSync(zeros);
     const given = countOutput(Gunzip);
-    expect(gunzipLimited(packed, MAX_UNPACKED_BYTES)).toBe('too_large');
+    expect(gunzipLimited(packedGzip, MAX_UNPACKED_BYTES)).toBe('too_large');
     expect(given.bytes).toBeGreaterThan(MAX_UNPACKED_BYTES);
     expect(given.bytes).toBeLessThanOrEqual(MAX_UNPACKED_BYTES + given.largest);
     expect(given.largest).toBeLessThanOrEqual(5 * 1024 * 1024);
   });
 
   it('stops far before the end of a much larger one', () => {
-    const packed = zipSync({ 'report.csv': zeros });
     const given = countOutput(Inflate);
     expect(unzipSingle(packed, 1000)).toBe('too_large');
     expect(given.bytes).toBe(given.largest);
@@ -110,8 +138,8 @@ describe('a file that grows too large', () => {
 
   it('has exactly the limit, or one byte more', () => {
     const bytes = randomBytes(10_000);
-    const packed = [zipSync({ a: bytes }), zipSync({ a: [bytes, { level: 0 }] })];
-    for (const file of packed) {
+    const files = [zipSync({ a: bytes }), zipSync({ a: [bytes, { level: 0 }] })];
+    for (const file of files) {
       expect(unzipSingle(file, 10_000)).toEqual(Uint8Array.from(bytes));
       expect(unzipSingle(file, 9_999)).toBe('too_large');
     }
