@@ -88,6 +88,39 @@ describe.each([1, 2] as const)('storage %i', (storage) => {
     expect(seen).toEqual([1, 2]);
   });
 
+  it('the turn is per tenant: a tenant whose save waits keeps no other tenant waiting', async () => {
+    const [t, other] = [await fresh(), await fresh()];
+    const [entered, leave] = [gate(), gate()];
+    const holder = holding(t.db, async () => {
+      entered.open();
+      await leave.opened;
+    });
+    await entered.opened;
+    let saved = false;
+    const saving = save(t).then(() => {
+      saved = true;
+    });
+    await sleep(300);
+    try {
+      // The other tenant's save asks for the exclusive turn, its write for the shared one.
+      const others = (async () => {
+        const draft = await save(other);
+        await publish(other.db, userActor, {
+          baseVersion: draft.baseVersion,
+          expectedRev: draft.rev,
+        });
+        await holding(other.db, async () => {});
+        return 'done';
+      })();
+      others.catch(() => {});
+      expect(await Promise.race([others, sleep(3_000).then(() => 'waits')])).toBe('done');
+      expect(saved).toBe(false);
+    } finally {
+      leave.open();
+      await Promise.all([holder, saving]);
+    }
+  });
+
   it('a configuration write that waits goes before the next write that wants the version', async () => {
     const t = await fresh();
     await save(t);
