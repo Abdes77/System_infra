@@ -27,19 +27,27 @@ export interface CameraView {
   canChange: boolean;
 }
 
-/** The time as the camera uses it. */
+/** The time as the camera uses it. The two clocks differ in what they do not notice. */
 export interface CameraTime {
+  /** The clock on the wall: it goes on while a device sleeps, and it can be set to another time. */
   now(): number;
+  /** Goes on evenly whatever the other is set to, but can stand still while a device sleeps. */
+  steady(): number;
   /** Calls `act` once after `ms`; gives the function that takes it back. */
   after(ms: number, act: () => void): () => void;
 }
 
 export interface CameraOptions {
   video: HTMLVideoElement;
-  /** Opens the reader of the frames; a rejection means that no way of reading is left. */
-  openDetector(): Promise<CodeDetector>;
-  /** What one frame holds, with the time the frame was taken. It must not throw. */
+  /**
+   * Opens the reader of the frames; a rejection means that no way of reading is left. `signal`
+   * says that the camera was let go while it was being opened.
+   */
+  openDetector(signal: AbortSignal): Promise<CodeDetector>;
+  /** What one frame holds, with the time the frame was taken by the steady clock. It must not throw. */
   onCodes(codes: FoundCode[], at: number): void;
+  /** The picture stood still for a while: frames from before and after confirm nothing together. */
+  onBreak?(): void;
   onView(view: CameraView): void;
   time?: CameraTime;
   /** null: a browser without cameras. Default: the browser's own. */
@@ -61,23 +69,44 @@ export interface Camera {
 
 interface Run {
   stream?: MediaStream;
+  track?: MediaStreamTrack;
   detector?: CodeDetector;
+  /** Aborted when the run is over. */
+  over: AbortController;
   /** The number of the next frame. */
   attempt: number;
-  endsAt: number;
+  /** How many frames in a row the browser refused. */
+  refused: number;
+  /** Whether the video has a picture that was not read yet; null: this browser does not say. */
+  fresh: boolean | null;
+  /** When the last frame was taken, by the steady clock. */
+  takenAt: number;
+  /** How often the picture stood still. */
+  breaks: number;
+  /** A wish for the light waits for its answer. */
+  lightWaits: boolean;
+  /** The end by either clock. */
+  endsAt: { now: number; steady: number };
   dropLimit?: () => void;
   dropTick?: () => void;
+  dropMuted?: () => void;
   /** Take the listeners off again. */
   undo: (() => void)[];
 }
 
 const LIMIT_MS = 60_000;
 const FRAME_MS = 150;
+// Chosen, not measured: a call or another program can take the picture away for so long.
+const MUTED_MS = 2_000;
+/** After so many refused frames in a row it is no longer a camera that is only starting. */
+const MOST_REFUSED = 10;
+/** `HAVE_CURRENT_DATA` of a video. */
+const HAS_PICTURE = 2;
 const OFF: CameraView = { state: 'off', ready: false, torch: null, canChange: false };
 
-// `Date.now`, not `performance.now`: the latter can stand still while a device sleeps.
-const TIME: CameraTime = {
+export const TIME: CameraTime = {
   now: () => Date.now(),
+  steady: () => performance.now(),
   after(ms, act) {
     const timer = setTimeout(act, ms);
     return () => clearTimeout(timer);
@@ -85,7 +114,7 @@ const TIME: CameraTime = {
 };
 
 export function createCamera(options: CameraOptions): Camera {
-  const { video, openDetector, onCodes, onView, time = TIME } = options;
+  const { video, openDetector, onCodes, onBreak, onView, time = TIME } = options;
   const page = options.document ?? document;
   let run: Run | null = null;
   let view = OFF;
@@ -107,7 +136,9 @@ export function createCamera(options: CameraOptions): Camera {
     video.srcObject = null;
     last.dropLimit?.();
     last.dropTick?.();
+    last.dropMuted?.();
     for (const undo of last.undo) undo();
+    last.over.abort();
     last.detector?.close();
   }
 
@@ -115,6 +146,13 @@ export function createCamera(options: CameraOptions): Camera {
     if (!run) return;
     release();
     tell({ ...OFF, state });
+  }
+
+  const isHidden = () => page.visibilityState === 'hidden';
+
+  /** The camera gives nothing any more. A hidden page is the better reason: it often is the cause. */
+  function stopped() {
+    letGo(isHidden() ? 'hidden' : 'stopped');
   }
 
   function listen(me: Run, target: EventTarget, type: string, act: () => void) {
@@ -125,13 +163,21 @@ export function createCamera(options: CameraOptions): Camera {
   function extend() {
     if (!run) return;
     run.dropLimit?.();
-    run.endsAt = time.now() + LIMIT_MS;
+    run.endsAt = { now: time.now() + LIMIT_MS, steady: time.steady() + LIMIT_MS };
     run.dropLimit = time.after(LIMIT_MS, () => letGo('ended'));
   }
+
+  /** Besides the timer, which is late on a device that slept. */
+  const isOver = ({ endsAt }: Run) => time.now() >= endsAt.now || time.steady() >= endsAt.steady;
 
   function start(deviceId?: string) {
     release();
     chosen = deviceId;
+    // It may have been hidden before anybody listened.
+    if (isHidden()) {
+      tell({ ...OFF, state: 'hidden' });
+      return;
+    }
     // Without https a browser has no `mediaDevices`, whatever its types say.
     const devices: MediaDevices | null | undefined =
       options.mediaDevices === undefined ? navigator.mediaDevices : options.mediaDevices;
@@ -139,16 +185,26 @@ export function createCamera(options: CameraOptions): Camera {
       tell({ ...OFF, state: 'noCamera' });
       return;
     }
-    const me: Run = { attempt: 0, endsAt: 0, undo: [] };
+    const me: Run = {
+      over: new AbortController(),
+      attempt: 0,
+      refused: 0,
+      fresh: null,
+      takenAt: Number.NEGATIVE_INFINITY,
+      breaks: 0,
+      lightWaits: false,
+      endsAt: { now: 0, steady: 0 },
+      undo: [],
+    };
     run = me;
     listen(me, page, 'visibilitychange', () => {
-      if (page.visibilityState === 'hidden') letGo('hidden');
+      if (isHidden()) letGo('hidden');
     });
     listen(me, page.defaultView ?? window, 'pagehide', () => letGo('hidden'));
     extend();
     tell({ ...OFF, state: 'opening', canChange: cameras.length > 1 });
 
-    openDetector().then(
+    openDetector(me.over.signal).then(
       (detector) => {
         if (run !== me) {
           detector.close();
@@ -172,58 +228,113 @@ export function createCamera(options: CameraOptions): Camera {
         return show(me, stream, devices);
       })
       .catch((error: unknown) => {
-        if (run === me) letGo(problemOf(error));
+        if (run === me) letGo(problemOf(error, deviceId));
       });
   }
 
   async function show(me: Run, stream: MediaStream, devices: MediaDevices) {
-    for (const track of stream.getTracks()) listen(me, track, 'ended', () => letGo('stopped'));
-    const track = stream.getVideoTracks()[0];
-    if (!track || track.readyState === 'ended') {
-      letGo('stopped');
+    if (isHidden()) {
+      letGo('hidden');
       return;
     }
+    for (const track of stream.getTracks()) listen(me, track, 'ended', stopped);
+    const track = stream.getVideoTracks()[0];
+    if (!track || track.readyState === 'ended') {
+      stopped();
+      return;
+    }
+    me.track = track;
+    listen(me, track, 'mute', () => holdOn(me));
+    listen(me, track, 'unmute', () => {
+      me.dropMuted?.();
+      me.dropMuted = undefined;
+    });
+    if (track.muted) holdOn(me);
     video.srcObject = stream;
+    watchPictures(me);
     try {
       await video.play();
     } catch {
-      // Not by `problemOf`: a refused start of the picture is no refused camera.
+      // Not by `problemOf`: a refused start of the picture is no refused camera. It is also refused
+      // when `release` takes the picture away, and then the run is over.
       if (run === me) letGo('failed');
       return;
     }
     if (run !== me) return;
+    // Once more: it may have ended while the picture was starting.
+    if (hasEnded(track)) {
+      stopped();
+      return;
+    }
     chosen = track.getSettings?.().deviceId ?? chosen;
-    tell({ state: 'on', torch: hasTorch(track) ? false : null });
+    tell({ state: 'on', torch: hasTorch(track) ? isLit(track, false) : null });
     void look(me);
     void listCameras(me, devices);
     void watchPermission(me);
   }
 
+  /** A muted track stands still without an end: the same picture would confirm itself. */
+  function holdOn(me: Run) {
+    me.breaks += 1;
+    onBreak?.();
+    me.dropMuted ??= time.after(MUTED_MS, stopped);
+  }
+
+  /** A stream can also stand still without a word, and `currentTime` runs on all the same. */
+  function watchPictures(me: Run) {
+    if (typeof video.requestVideoFrameCallback !== 'function') return;
+    me.fresh = false;
+    let asked = 0;
+    const ask = () => {
+      asked = video.requestVideoFrameCallback((_now, { presentationTime }) => {
+        // A picture is told of a little after it is shown: this one may have been read already.
+        if (!(presentationTime <= me.takenAt)) me.fresh = true;
+        ask();
+      });
+    };
+    ask();
+    me.undo.push(() => video.cancelVideoFrameCallback(asked));
+  }
+
   /** One frame after the other, never two at a time. */
   async function look(me: Run) {
-    const at = time.now();
-    // Besides the timer, which is late on a device that slept.
-    if (at >= me.endsAt) {
+    if (isOver(me)) {
       letGo('ended');
       return;
     }
-    if (me.detector) await readFrame(me, me.detector, at);
+    const at = time.steady();
+    if (me.detector && hasNewPicture(me)) await readFrame(me, me.detector, at);
     if (run !== me) return;
-    me.dropTick = time.after(Math.max(0, at + FRAME_MS - time.now()), () => void look(me));
+    me.dropTick = time.after(Math.max(0, at + FRAME_MS - time.steady()), () => void look(me));
+  }
+
+  function hasNewPicture(me: Run) {
+    const isThere = video.readyState >= HAS_PICTURE && video.videoWidth > 0;
+    return isThere && !me.track?.muted && me.fresh !== false;
   }
 
   async function readFrame(me: Run, detector: CodeDetector, at: number) {
+    const { breaks, fresh } = me;
     let frame: ImageBitmap;
     try {
-      frame = await createImageBitmap(video);
+      // Before the picture is taken: one that comes from now on is a new one.
+      if (fresh) me.fresh = false;
+      me.takenAt = time.steady();
+      const part = shownPart(video);
+      frame = await (part ? createImageBitmap(video, ...part) : createImageBitmap(video));
     } catch {
-      // The camera has given no picture yet.
+      // The video's fault, not the reader's: the next beat tries again.
+      if (run !== me) return;
+      if (fresh) me.fresh = true;
+      me.refused += 1;
+      if (me.refused === MOST_REFUSED) letGo('failed');
       return;
     }
-    if (run !== me) {
+    if (run !== me || me.breaks !== breaks) {
       frame.close();
       return;
     }
+    me.refused = 0;
     let codes: FoundCode[];
     try {
       codes = await detector.detect(frame, { kind: 'camera', attempt: me.attempt++ });
@@ -234,8 +345,8 @@ export function createCamera(options: CameraOptions): Camera {
     }
     if (run !== me) return;
     // The device may have slept while the frame was read: a code from before does not go on counting.
-    if (time.now() >= me.endsAt) letGo('ended');
-    else if (codes.length > 0) onCodes(codes, at);
+    if (isOver(me)) letGo('ended');
+    else if (codes.length > 0 && me.breaks === breaks) onCodes(codes, at);
   }
 
   async function listCameras(me: Run, devices: MediaDevices) {
@@ -269,17 +380,22 @@ export function createCamera(options: CameraOptions): Camera {
 
   function setTorch(on: boolean) {
     const me = run;
-    const track = me?.stream?.getVideoTracks()[0];
-    if (!track || view.torch === null) return;
+    const track = me?.track;
+    const before = view.torch;
+    // One wish at a time: two answers could come in the other order.
+    if (!me || !track || before === null || me.lightWaits) return;
+    me.lightWaits = true;
     // `torch` is not in the types of TypeScript.
     const light = { advanced: [{ torch: on } as MediaTrackConstraintSet] };
+    const answered = (wished: boolean) => {
+      if (run !== me) return;
+      me.lightWaits = false;
+      tell({ torch: isLit(track, wished) });
+    };
+    // A wish that cannot be met is not always refused: the browser may pass over it.
     new Promise<void>((answer) => answer(track.applyConstraints(light))).then(
-      () => {
-        if (run === me) tell({ torch: on });
-      },
-      () => {
-        // Refused: the light and its button stay as they were.
-      },
+      () => answered(on),
+      () => answered(before),
     );
   }
 
@@ -298,20 +414,47 @@ function stopTracks(stream: MediaStream) {
   for (const track of stream.getTracks()) track.stop();
 }
 
+/** As a function: TypeScript takes what it saw before a wait for what is true after it. */
+const hasEnded = (track: MediaStreamTrack) => track.readyState === 'ended';
+
+/** Whether the camera has a light. Some browsers name each value it can have. */
 function hasTorch(track: MediaStreamTrack): boolean {
   const able = track.getCapabilities?.() as { torch?: unknown } | undefined;
-  return able?.torch === true;
+  return able?.torch === true || (Array.isArray(able?.torch) && able.torch.includes(true));
 }
 
-/** Only the name of the error is looked at; its message goes nowhere. */
-function problemOf(error: unknown): CameraProblem {
+/** Whether the light is on, as the camera says; `otherwise` where it does not say. */
+function isLit(track: MediaStreamTrack, otherwise: boolean): boolean {
+  const { torch } = (track.getSettings?.() ?? {}) as { torch?: unknown };
+  return typeof torch === 'boolean' ? torch : otherwise;
+}
+
+/**
+ * The part of the picture that is seen: `object-fit: cover` cuts off what does not fit, and a code
+ * nobody sees must not be read. Null when the video has no size on the page.
+ */
+function shownPart(video: HTMLVideoElement): [number, number, number, number] | null {
+  const { videoWidth, videoHeight, clientWidth, clientHeight } = video;
+  if (clientWidth === 0 || clientHeight === 0) return null;
+  const scale = Math.max(clientWidth / videoWidth, clientHeight / videoHeight);
+  const width = Math.min(videoWidth, Math.max(1, Math.round(clientWidth / scale)));
+  const height = Math.min(videoHeight, Math.max(1, Math.round(clientHeight / scale)));
+  const start = Math.floor((videoWidth - width) / 2);
+  return [start, Math.floor((videoHeight - height) / 2), width, height];
+}
+
+/**
+ * Only the name of the error is looked at; its message goes nowhere. A chosen camera that is gone
+ * is no device without cameras: turning on again asks for any.
+ */
+function problemOf(error: unknown, deviceId?: string): CameraProblem {
   switch ((error as { name?: unknown } | null)?.name) {
     case 'NotAllowedError':
     case 'SecurityError':
       return 'notAllowed';
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return 'noCamera';
+      return deviceId ? 'stopped' : 'noCamera';
     case 'NotReadableError':
       return 'busy';
     default:

@@ -338,3 +338,37 @@ describe('a scene that lies still', () => {
     }
   });
 });
+
+describe('a code that lies still counts once while it is in view', () => {
+  const FRAMES = 40;
+  it.each<[CodeFormat, number]>([
+    ['pdf417', 0],
+    ['pdf417', 20],
+    ['code_128', 0],
+    ['code_128', 47],
+    ['ean_13', 0],
+    ['data_matrix', 0],
+  ])('%s turned by %i degrees', (format, turn) => {
+    const small = { module: 3, width: 480, height: 480 };
+    const picture = drawCode({ ...entryOf(format), ...small, turn });
+    const decode = createDecoder();
+    // The same picture and the same attempt give the same answer, so each is read once.
+    const read = new Map<number, FoundCode[]>();
+    const answerOf = (attempt: number) => {
+      const codes = read.get(attempt) ?? decode(picture, [format], { kind: 'camera', attempt });
+      read.set(attempt, codes);
+      return codes;
+    };
+    for (const beat of [150, 250, 400, 700]) {
+      const [turns, confirm] = [createTurns(), createConfirm()];
+      const counted: string[] = [];
+      for (let frame = 0; frame < FRAMES; frame += 1) {
+        const codes = answerOf(turns.next());
+        turns.read(codes);
+        const code = confirm(codes, frame * beat);
+        if (code) counted.push(code.text);
+      }
+      expect(counted, `${beat} ms a frame`).toEqual([CODES[format].text]);
+    }
+  });
+});

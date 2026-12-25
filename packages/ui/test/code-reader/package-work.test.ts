@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Answer } from '../../src/components/code-reader/package/messages.ts';
 import { createTurns } from '../../src/components/code-reader/package/turns.ts';
 import { createWork } from '../../src/components/code-reader/package/work.ts';
-import type { DetectOptions } from '../../src/components/code-reader/types.ts';
+import type { DetectOptions, FoundCode } from '../../src/components/code-reader/types.ts';
 import { drawCode } from './support/pictures.ts';
 import {
   PretendBitmap,
@@ -111,22 +111,41 @@ describe('the work of the worker', () => {
 describe('the attempt of a camera frame', () => {
   const LINES = [{ text: '20123451', format: 'ean_8' as const }];
 
-  it('goes on by one, and once more the same way after a bar code of lines', () => {
+  const SQUARE = [{ text: 'SN-1', format: 'qr' as const }];
+
+  /** The attempts of as many frames as there are answers. */
+  function attemptsFor(...answers: FoundCode[][]) {
     const turns = createTurns();
-    const attempts: number[] = [];
-    for (const codes of [[], LINES, [], LINES, LINES, LINES, [], []]) {
-      attempts.push(turns.next());
+    return answers.map((codes) => {
+      const attempt = turns.next();
       turns.read(codes);
-    }
-    //                       read  again      read  again  read  again
-    expect(attempts).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+      return attempt;
+    });
+  }
+
+  it('goes on by one, and once more the same way after a bar code of lines', () => {
+    //                          read   again        read   again  known
+    expect(attemptsFor([], LINES, LINES, [], LINES, [], LINES)).toEqual([0, 1, 1, 2, 1, 3, 1]);
+    // The second look reads nothing: the next time it is seen it gets one again.
+    expect(attemptsFor(LINES, [], [], LINES, LINES, [], LINES)).toEqual([0, 0, 1, 0, 0, 2, 0]);
   });
 
-  it('does not wait at a code that corrects its own errors', () => {
-    const turns = createTurns();
-    turns.next();
-    turns.read([{ text: 'SN-1', format: 'qr' }]);
-    expect(turns.next()).toBe(1);
+  it('does not wait at a code that corrects its own errors, and comes back to it', () => {
+    expect(attemptsFor([], SQUARE, [], SQUARE, [], SQUARE, [])).toEqual([0, 1, 2, 1, 3, 1, 4]);
+  });
+
+  it('keeps the attempt that read something last', () => {
+    expect(attemptsFor(SQUARE, [], SQUARE, SQUARE, [], SQUARE)).toEqual([0, 1, 0, 2, 3, 2]);
+  });
+
+  it('gives it up when it read nothing four times in a row', () => {
+    const nothing = new Array<FoundCode[]>(10).fill([]);
+    expect(attemptsFor(SQUARE, ...nothing)).toEqual([0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 6]);
+    // Not in a row: the count begins anew.
+    const three = [[], [], [], [], [], []];
+    expect(attemptsFor(SQUARE, ...three, [], SQUARE, ...three, [], [])).toEqual([
+      0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0,
+    ]);
   });
 
   it('begins at 0 in the worker, whatever the page has counted', () => {

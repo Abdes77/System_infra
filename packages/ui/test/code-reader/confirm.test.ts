@@ -66,14 +66,14 @@ describe('when a code that stays in view counts again', () => {
     expect(run([0, A], [150, A], [1700, A], [1850, A])).toEqual([null, 'SN-1', null, 'SN-1']);
   });
 
-  it('after another one counted, not after one wrong reading', () => {
+  it('not because another one counted, nor after one wrong reading', () => {
     expect(run([0, A], [150, A], [300, B], [450, B], [600, A], [750, A])).toEqual([
       null,
       'SN-1',
       null,
       'SN-2',
       null,
-      'SN-1',
+      null,
     ]);
     expect(run([0, A], [150, A], [300, B], [450, A], [600, A])).toEqual([
       null,
@@ -82,5 +82,154 @@ describe('when a code that stays in view counts again', () => {
       null,
       null,
     ]);
+  });
+});
+
+describe('several codes in view', () => {
+  const [P, Q] = [code('P', 'qr'), code('Q', 'qr')];
+
+  it.each<[string, FoundCode[][], (string | null)[]]>([
+    ['A · B · A', [[A], [B], [A]], [null, null, null]],
+    ['A · B · A · A', [[A], [B], [A], [A]], [null, null, null, 'SN-1']],
+    [
+      'A · A · B · B · A · A',
+      [[A], [A], [B], [B], [A], [A]],
+      [null, 'SN-1', null, 'SN-2', null, null],
+    ],
+    [
+      'A · B · A · B · A · B',
+      [[A], [B], [A], [B], [A], [B]],
+      [null, null, null, null, 'SN-1', 'SN-2'],
+    ],
+    [
+      'A B · B A · A B',
+      [
+        [A, B],
+        [B, A],
+        [A, B],
+      ],
+      [null, 'SN-2', 'SN-1'],
+    ],
+  ])('%s', (_name, frames, counts) => {
+    expect(run(...frames.map((codes, i) => [i * 150, ...codes] as [number, FoundCode]))).toEqual(
+      counts,
+    );
+  });
+
+  it('Q · P · Q · P: each once in 400 frames', () => {
+    const frames = Array.from({ length: 400 }, (_, i) => [i * 150, i % 2 ? P : Q] as const);
+    expect(run(...frames.map(([at, one]) => [at, one] as [number, FoundCode]))).toEqual([
+      'Q',
+      'P',
+      ...new Array(398).fill(null),
+    ]);
+  });
+
+  it('two bar codes in changing order: each once in 400 frames', () => {
+    const counts = run(
+      ...Array.from(
+        { length: 400 },
+        (_, i) => [i * 150, ...(i % 2 ? [A, B] : [B, A])] as [number, FoundCode, FoundCode],
+      ),
+    );
+    expect(counts.filter(Boolean).sort()).toEqual(['SN-1', 'SN-2']);
+  });
+
+  it('a code that is in one frame twice was read once', () => {
+    expect(run([0, A, A, A], [2000, A, A], [2150, A])).toEqual([null, null, 'SN-1']);
+    expect(run([0, A, A], [150, B], [300, A])).toEqual([null, null, null]);
+  });
+
+  it('one that was ready while another counted does so at its next reading', () => {
+    expect(run([0, A, B], [150, A, B], [300, code('C')], [1600, B])).toEqual([
+      null,
+      'SN-1',
+      null,
+      'SN-2',
+    ]);
+    expect(run([0, P, Q], [150, P, Q], [300, P, Q])).toEqual(['P', 'Q', null]);
+  });
+
+  it('two single readings with another between, or more than 1.5 s apart, are nothing', () => {
+    const wrong = code('00216098', 'ean_8');
+    expect(run([0, wrong], [150, A], [300, wrong])).toEqual([null, null, null]);
+    expect(run([0, wrong], [1501, wrong])).toEqual([null, null]);
+    // Three, but the first one is too long ago.
+    expect(run([0, wrong], [700, A], [800, wrong], [1400, B], [1501, wrong])).toEqual(
+      new Array(5).fill(null),
+    );
+  });
+
+  it('forgets what confirms nothing any more, but not what has counted', () => {
+    const confirm = createConfirm();
+    expect([confirm([A], 0), confirm([A], 150)]).toEqual([null, A]);
+    expect(confirm([B], 300)).toBeNull();
+    confirm.forget();
+    expect(confirm([B], 450)).toBeNull();
+    expect(confirm([A], 600)).toBeNull();
+    expect(confirm([A], 750)).toBeNull();
+  });
+});
+
+/** The rule of TIP10S02, for one code alone in view: two readings within 1.5 s. */
+function ruleOfS02() {
+  let last: number | null = null;
+  let counted: number | null = null;
+  return (at: number) => {
+    const again = last !== null && at - last <= 1500;
+    last = at;
+    if (counted !== null && at - counted < 1500) {
+      counted = at;
+      return false;
+    }
+    if (!again) return false;
+    counted = at;
+    return true;
+  };
+}
+
+/** Numbers from 0 to 1, the same for the same seed (mulberry32). */
+function randomFrom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), state | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+describe('a wrong bar code among right ones', () => {
+  it('never counts sooner for what else is in view, in 2,000 scenes', () => {
+    const F = code('00216098', 'ean_8');
+    const others = [A, B, code('Q', 'qr')];
+    const random = randomFrom(20261225);
+    let counted = 0;
+    for (let scene = 0; scene < 2000; scene += 1) {
+      const confirm = createConfirm();
+      const alone = ruleOfS02();
+      let [at, before, here, there] = [0, Number.NEGATIVE_INFINITY, 0, 0];
+      for (let frame = 0; frame < 12; frame += 1) {
+        at += 50 + Math.floor(random() * 701);
+        const codes = [F, ...others]
+          .filter(() => random() < 0.4)
+          .map((one) => ({ one, place: random() }))
+          .sort((a, b) => a.place - b.place)
+          .map(({ one }) => one);
+        const holds = codes.includes(F);
+        if (holds && alone(at)) there += 1;
+        if (confirm(codes, at) === F) {
+          here += 1;
+          expect(holds).toBe(true);
+          expect(at - before).toBeLessThanOrEqual(1500);
+          // Its first, second ... time comes no sooner than with all others taken away.
+          expect(here).toBeLessThanOrEqual(there);
+        }
+        if (holds) before = at;
+      }
+      counted += here;
+    }
+    // It does count now and then, or nothing was tried here.
+    expect(counted).toBeGreaterThan(100);
   });
 });

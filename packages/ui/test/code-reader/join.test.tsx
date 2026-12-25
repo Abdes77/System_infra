@@ -6,7 +6,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import catalog from '../../../i18n/locales/en.json';
 import { CodeReader } from '../../src/components/code-reader/index.ts';
-import { PretendDevices, PretendStream, PretendTrack } from './pretend-camera.ts';
+import {
+  expectNothingLeft,
+  PretendDevices,
+  PretendStream,
+  PretendTrack,
+  pretendVideoElements,
+  watch,
+} from './pretend-camera.ts';
 import { type PretendBitmaps, PretendWorker, pretendBrowser } from './support/pretend-worker.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,6 +37,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  watch();
   written = vi.fn<() => void>();
   for (const method of CONSOLE) vi.spyOn(console, method).mockImplementation(written);
   onCode = vi.fn();
@@ -57,14 +65,7 @@ beforeEach(() => {
   devices = new PretendDevices();
   mediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, get: () => devices });
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {});
-  let source: unknown = null;
-  vi.spyOn(HTMLMediaElement.prototype, 'srcObject', 'get').mockImplementation(
-    () => source as MediaStream,
-  );
-  vi.spyOn(HTMLMediaElement.prototype, 'srcObject', 'set').mockImplementation((next) => {
-    source = next;
-  });
+  pretendVideoElements();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -72,7 +73,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
-  await pass(0);
+  await pass(100);
+  const timers = vi.getTimerCount();
   host.remove();
   if (mediaDevices) Object.defineProperty(navigator, 'mediaDevices', mediaDevices);
   else Reflect.deleteProperty(navigator, 'mediaDevices');
@@ -80,6 +82,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   expect(written).not.toHaveBeenCalled();
+  expect(timers).toBe(0);
+  await expectNothingLeft();
 });
 
 const pass = (ms: number) =>

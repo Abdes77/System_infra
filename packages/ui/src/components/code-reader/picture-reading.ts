@@ -1,7 +1,7 @@
 // The reading of a chosen picture, one at a time. What ends it (closing, unmounting, another
 // picture, the camera, a typed code) takes its token away: a late answer goes nowhere.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { openDetector } from './open-detector.ts';
+import { openDetector, WAYS } from './open-detector.ts';
 import { readPicture } from './picture.ts';
 import { refusalOf } from './refused.ts';
 import type { PictureState } from './ScanDialog.tsx';
@@ -13,6 +13,8 @@ export type PictureAnswer =
   | { ok: false; problem: Exclude<PictureState, 'readingPicture'> };
 
 interface Run {
+  /** Aborted when nobody wants the answer any more: also a way that is only being opened ends. */
+  over: AbortController;
   detector?: CodeDetector;
 }
 
@@ -30,6 +32,7 @@ function createReading() {
   function cancel() {
     const last = run;
     run = null;
+    last?.over.abort();
     last?.detector?.close();
   }
 
@@ -39,12 +42,12 @@ function createReading() {
     answer: (result: PictureAnswer) => void,
   ) {
     cancel();
-    const mine: Run = {};
+    const mine: Run = { over: new AbortController() };
     run = mine;
     let result: PictureAnswer;
     try {
-      const detector = await openDetector(formats);
-      // It gave no handle before now: one that is not wanted any more is closed here.
+      const detector = await openDetector(formats, WAYS, { signal: mine.over.signal });
+      // Opened and given up in the same moment.
       if (run !== mine) {
         detector.close();
         return;

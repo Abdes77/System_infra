@@ -17,7 +17,7 @@ import {
 import { CodeField } from './CodeField.tsx';
 import { type Camera, type CameraView, createCamera } from './camera.ts';
 import { createConfirm } from './confirm.ts';
-import { openDetector } from './open-detector.ts';
+import { openDetector, WAYS } from './open-detector.ts';
 import { PictureButton } from './PictureButton.tsx';
 import { usePictureReading } from './picture-reading.ts';
 import { createRefusals } from './refused.ts';
@@ -145,7 +145,9 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
     camera.current?.start();
   }
 
-  const openReader = useEffectEvent(() => openDetector(formats));
+  const openReader = useEffectEvent((signal: AbortSignal) =>
+    openDetector(formats, WAYS, { signal }),
+  );
   const takeRead = useEffectEvent((code: FoundCode) => take(code.text, code.format));
   const sayRead = useEffectEvent(say);
   const clearSaid = useEffectEvent(clear);
@@ -158,7 +160,8 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
     const refusals = createRefusals();
     const mine = createCamera({
       video: video.current,
-      openDetector: () => openReader(),
+      openDetector: (signal) => openReader(signal),
+      onBreak: () => confirm.forget(),
       onCodes(codes, at) {
         const refusal = refusals.judge(codes, at);
         const code = confirm(codes, at);

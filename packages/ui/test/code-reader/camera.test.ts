@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type Camera,
   type CameraOptions,
   type CameraView,
   createCamera,
@@ -7,61 +8,64 @@ import {
 import type { CodeDetector, FoundCode } from '../../src/components/code-reader/types.ts';
 import {
   Counted,
+  expectNothingLeft,
   PretendDetector,
   PretendDevices,
-  PretendFrame,
+  type PretendFrames,
+  PretendPage,
   PretendStream,
   PretendTime,
   PretendTrack,
+  PretendVideo,
+  pretendFrames,
   settle,
+  watch,
+  watchConsole,
 } from './pretend-camera.ts';
 
 const CODE: FoundCode = { text: 'SN-1', format: 'qr' };
 
-class PretendPage extends Counted {
-  visibilityState = 'visible';
-  defaultView = new Counted();
-}
-
 let time: PretendTime;
 let devices: PretendDevices;
 let page: PretendPage;
-let video: { srcObject: unknown; play: ReturnType<typeof vi.fn<() => Promise<void>>> };
+let video: PretendVideo;
 let detector: PretendDetector;
-let frames: PretendFrame[];
+let frames: PretendFrames;
 let views: CameraView[];
 let onCodes: ReturnType<typeof vi.fn<CameraOptions['onCodes']>>;
 let permission: Counted & { state?: string };
 let track: PretendTrack;
+let cameras: Camera[];
 
 beforeEach(() => {
+  watch();
+  watchConsole();
+  cameras = [];
   time = new PretendTime();
   devices = new PretendDevices();
   page = new PretendPage();
-  video = { srcObject: null, play: vi.fn(async () => {}) };
+  video = new PretendVideo();
   detector = new PretendDetector();
-  frames = [];
   views = [];
   onCodes = vi.fn();
   permission = Object.assign(new Counted(), { state: 'granted' });
   track = new PretendTrack('back');
-  vi.stubGlobal('createImageBitmap', async () => {
-    const frame = new PretendFrame();
-    frames.push(frame);
-    return frame;
-  });
+  frames = pretendFrames();
   vi.spyOn(navigator.permissions, 'query').mockImplementation(
     async () => permission as unknown as PermissionStatus,
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  for (const camera of cameras) camera.letGo();
+  await settle();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  await expectNothingLeft();
 });
 
 function make(more: Partial<CameraOptions> = {}) {
-  return createCamera({
+  const camera = createCamera({
     video: video as unknown as HTMLVideoElement,
     openDetector: async () => detector,
     onCodes,
@@ -71,6 +75,8 @@ function make(more: Partial<CameraOptions> = {}) {
     document: page as unknown as Document,
     ...more,
   });
+  cameras.push(camera);
+  return camera;
 }
 
 /** An open camera with the picture on. */
@@ -189,27 +195,20 @@ describe('the camera, opening', () => {
 
 describe('the camera, looking', () => {
   it('gives one frame at a time to the reader, about every 150 ms, numbered from 0', async () => {
-    let answer: (codes: FoundCode[]) => void = () => {};
-    const detect = vi.spyOn(detector, 'detect').mockImplementation(async (frame) => {
-      const codes = await new Promise<FoundCode[]>((resolve) => {
-        answer = resolve;
-      });
-      frame.close();
-      return codes;
-    });
+    detector.held = true;
     await opened();
-    expect(detect).toHaveBeenCalledTimes(1);
+    expect(detector.frames).toHaveLength(1);
     await time.pass(1000);
-    expect(detect).toHaveBeenCalledTimes(1);
-    answer([]);
+    expect(detector.frames).toHaveLength(1);
+    detector.answer();
     await time.pass(0);
-    expect(detect).toHaveBeenCalledTimes(2);
-    answer([CODE]);
+    expect(detector.frames).toHaveLength(2);
+    detector.answer([CODE]);
     await time.pass(149);
-    expect(detect).toHaveBeenCalledTimes(2);
+    expect(detector.frames).toHaveLength(2);
     await time.pass(1);
-    expect(detect).toHaveBeenCalledTimes(3);
-    expect(detect.mock.calls.map(([, options]) => options)).toEqual([
+    expect(detector.frames).toHaveLength(3);
+    expect(detector.options).toEqual([
       { kind: 'camera', attempt: 0 },
       { kind: 'camera', attempt: 1 },
       { kind: 'camera', attempt: 2 },
@@ -228,14 +227,12 @@ describe('the camera, looking', () => {
     });
     expect(view().ready).toBe(false);
     await time.pass(600);
-    expect(frames).toHaveLength(0);
-    vi.stubGlobal('createImageBitmap', async () => {
-      throw new DOMException('SECRET', 'InvalidStateError');
-    });
+    expect(frames.made).toHaveLength(0);
+    frames.refuse = true;
     give(detector);
     await time.pass(600);
     expect(view()).toMatchObject({ state: 'on', ready: true });
-    vi.stubGlobal('createImageBitmap', async () => new PretendFrame());
+    frames.refuse = false;
     await time.pass(150);
     expect(detector.options[0]).toEqual({ kind: 'camera', attempt: 0 });
   });
@@ -255,7 +252,7 @@ describe('the camera, looking', () => {
     await time.pass(150);
     expect(view().state).toBe('readerFailed');
     expectAllGone(track);
-    expect(frames.map((frame) => frame.closed)).toEqual([1, 1]);
+    expect(frames.made.map((frame) => frame.closed)).toEqual([1, 1]);
   });
 });
 
@@ -290,55 +287,39 @@ describe('the camera, off in the same call', () => {
   });
 
   it('when a frame or an answer of the reader is still on its way', async () => {
-    let answer: (codes: FoundCode[]) => void = () => {};
-    const detect = vi.spyOn(detector, 'detect').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-    );
+    detector.held = true;
+    // As a reader that does not know that nobody waits any more.
+    detector.failsWhenClosed = false;
     let camera = await opened();
     camera.letGo();
-    answer([CODE]);
+    detector.answer([CODE]);
     await settle();
     expect(onCodes).not.toHaveBeenCalled();
     expectAllGone(track);
 
     // A reader that is closed under its work rejects: the frame is closed, nothing is said.
     detector = new PretendDetector();
-    let fail: (error: Error) => void = () => {};
-    vi.spyOn(detector, 'detect').mockImplementation(
-      () =>
-        new Promise((_, reject) => {
-          fail = reject;
-        }),
-    );
+    detector.held = true;
     track = new PretendTrack('back');
     camera = await opened();
     camera.letGo();
-    fail(new Error('closed'));
     await settle();
-    expect(frames.at(-1)?.closed).toBe(1);
+    expect(frames.made.at(-1)?.closed).toBe(1);
     expect(view().state).toBe('off');
 
     detector = new PretendDetector();
-    let bring: (frame: PretendFrame) => void = () => {};
-    vi.stubGlobal(
-      'createImageBitmap',
-      () =>
-        new Promise((resolve) => {
-          bring = resolve;
-        }),
-    );
+    let bring: () => void = () => {};
+    frames.wait = new Promise((resolve) => {
+      bring = resolve;
+    });
     track = new PretendTrack('back');
     camera = await opened();
     camera.letGo();
-    const late = new PretendFrame();
-    bring(late);
+    bring();
     await settle();
-    expect(late.closed).toBe(1);
+    expect(frames.made).toHaveLength(3);
+    expect(frames.made.at(-1)?.closed).toBe(1);
     expect(detector.frames).toHaveLength(0);
-    expect(detect).toHaveBeenCalledTimes(1);
   });
 
   it('when the page is hidden, by either event; coming back does not start it', async () => {
@@ -371,7 +352,7 @@ describe('the camera, off in the same call', () => {
   });
 
   it('after 60 s by the timer, while the reader does not answer', async () => {
-    vi.spyOn(detector, 'detect').mockImplementation(() => new Promise(() => {}));
+    detector.held = true;
     await opened();
     await time.pass(59_999);
     expect(track.stops).toBe(0);
@@ -394,17 +375,10 @@ describe('the camera, off in the same call', () => {
   });
 
   it('after 60 s by the clock, when the reader answers first on a device that slept', async () => {
-    let answer: (codes: FoundCode[]) => void = () => {};
-    vi.spyOn(detector, 'detect').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-    );
+    detector.held = true;
     await opened();
-    // Asleep: the clock goes on and no timer rings.
-    time.clock += 3_600_000;
-    answer([CODE]);
+    time.sleep(3_600_000);
+    detector.answer([CODE]);
     await settle();
     expect(onCodes).not.toHaveBeenCalled();
     expectAllGone(track);
@@ -477,13 +451,7 @@ describe('the camera, an answer that comes too late', () => {
   it('after 60 s', () => expectLateAnswersIgnored(() => time.pass(60_000)));
 
   it('stops the picture that starts after closing, and closes a late reader', async () => {
-    let begin: () => void = () => {};
-    video.play.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          begin = resolve;
-        }),
-    );
+    video.held = true;
     let give: (reader: CodeDetector) => void = () => {};
     const camera = make({
       openDetector: () =>
@@ -495,7 +463,7 @@ describe('the camera, an answer that comes too late', () => {
     devices.last.answer(new PretendStream(track));
     await settle();
     camera.letGo();
-    begin();
+    video.begin();
     give(detector);
     await settle();
     expect(view().state).toBe('off');

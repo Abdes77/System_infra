@@ -2,38 +2,85 @@
 import { acceptCode } from './text.ts';
 import type { CodeFormat, FoundCode } from './types.ts';
 
-/** How long a reading is remembered. */
+/** How long a reading is remembered. Chosen, not measured. */
 const WINDOW_MS = 1500;
 
 /** They correct their own errors. A bar code read once from a tilted frame can be a wrong one. */
 const SURE: ReadonlySet<CodeFormat> = new Set(['qr', 'data_matrix', 'pdf417']);
 
-interface Reading extends FoundCode {
+/** What is remembered of one code, until it was not read for 1.5 s. */
+interface Memory {
+  /** The time and the number of the last frame that had it. */
   at: number;
+  frame: number;
+  /** The time of the reading before that one. */
+  before: number;
+  /** It may count; only one code of a frame does, so another one waits for its next reading. */
+  ready: boolean;
+  counted: boolean;
 }
 
-const same = (a: FoundCode, b: FoundCode) => a.text === b.text && a.format === b.format;
+export interface Confirm {
+  /** Give it what a frame holds and the time the frame was taken. */
+  (codes: readonly FoundCode[], at: number): FoundCode | null;
+  /**
+   * The readings until now confirm nothing any more. A code that counted is still known: it may be
+   * in view the whole time and must not count twice.
+   */
+  forget(): void;
+}
 
 /**
- * Judges the frames of one opened dialog, in their order: give it what a frame holds and the time
- * the frame was taken, and it answers the code that counts now, or null. A code that stays in view
- * counts once, until it was not read for 1.5 s or another one counted.
+ * Judges the frames of one opened dialog, in their order, and answers the code that counts now, or
+ * null. Each code has a memory of its own, so that several in view do not hide each other:
+ *
+ * - A bar code counts when the frame before had it too. When another code was read in between, one
+ *   of the two can be a wrong reading, and it takes a third reading within 1.5 s.
+ * - A code that stays in view counts once, until it was not read for 1.5 s.
+ * - A frame gives one code: the first that is ready.
+ *
+ * A frame without a code that can be used is no frame here: it stands between nothing.
  */
-export function createConfirm(): (codes: readonly FoundCode[], at: number) => FoundCode | null {
-  let last: Reading | null = null;
-  let counted: Reading | null = null;
+export function createConfirm(): Confirm {
+  const known = new Map<string, Memory>();
+  let frame = 0;
 
-  return (codes, at) => {
-    const code = codes.find((one) => acceptCode(one.text).ok);
-    if (!code) return null;
-    const again = last !== null && same(last, code) && at - last.at <= WINDOW_MS;
-    last = { ...code, at };
-    if (counted && same(counted, code) && at - counted.at < WINDOW_MS) {
-      counted.at = at;
-      return null;
+  /** Notes a reading. A code that is in the frame twice was read once. */
+  function note(code: FoundCode, at: number): Memory {
+    const key = `${code.format} ${code.text}`;
+    const old = known.get(key);
+    if (old?.frame === frame) return old;
+    const again = old !== undefined && (old.frame === frame - 1 || at - old.before <= WINDOW_MS);
+    const now: Memory = {
+      at,
+      frame,
+      before: old?.at ?? Number.NEGATIVE_INFINITY,
+      ready: again || old?.ready === true || SURE.has(code.format),
+      counted: old?.counted ?? false,
+    };
+    known.set(key, now);
+    return now;
+  }
+
+  const judge = (codes: readonly FoundCode[], at: number) => {
+    const usable = codes.filter((one) => acceptCode(one.text).ok);
+    if (usable.length === 0) return null;
+    frame += 1;
+    for (const [key, { at: last, counted }] of known) {
+      const age = at - last;
+      if (counted ? age >= WINDOW_MS : age > WINDOW_MS) known.delete(key);
     }
-    if (!again && !SURE.has(code.format)) return null;
-    counted = { ...code, at };
-    return code;
+    let counts: FoundCode | null = null;
+    for (const code of usable) {
+      const memory = note(code, at);
+      if (counts || memory.counted || !memory.ready) continue;
+      memory.counted = true;
+      counts = code;
+    }
+    return counts;
   };
+  const forget = () => {
+    for (const [key, { counted }] of known) if (!counted) known.delete(key);
+  };
+  return Object.assign(judge, { forget });
 }

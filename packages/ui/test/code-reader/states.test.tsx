@@ -6,8 +6,22 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import arabic from '../../../i18n/locales/ar-XB.json';
 import catalog from '../../../i18n/locales/en.json';
 import { CodeReader } from '../../src/components/code-reader/index.ts';
-import type { FoundCode, OpenDetector } from '../../src/components/code-reader/types.ts';
-import { PretendDetector, PretendDevices, PretendStream, PretendTrack } from './pretend-camera.ts';
+import type { OpeningOptions } from '../../src/components/code-reader/open-detector.ts';
+import type {
+  CodeFormat,
+  FoundCode,
+  OpenDetector,
+} from '../../src/components/code-reader/types.ts';
+import {
+  expectNothingLeft,
+  PretendDetector,
+  PretendDevices,
+  PretendStream,
+  PretendTrack,
+  pretendFrames,
+  pretendVideoElements,
+  watch,
+} from './pretend-camera.ts';
 
 /** The ways the reader of this file goes: stand-ins, given to the real `openDetector`. */
 const stand = vi.hoisted(() => ({ ways: [] as unknown[] }));
@@ -15,8 +29,8 @@ vi.mock('../../src/components/code-reader/open-detector.ts', async (original) =>
   const real = await original<typeof import('../../src/components/code-reader/open-detector.ts')>();
   return {
     ...real,
-    openDetector: (formats: Parameters<OpenDetector>[0]) =>
-      real.openDetector(formats, stand.ways as OpenDetector[]),
+    openDetector: (formats: readonly CodeFormat[], _ways: unknown, options: OpeningOptions) =>
+      real.openDetector(formats, stand.ways as OpenDetector[], options),
   };
 });
 
@@ -62,24 +76,18 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  watch();
   lang = 'en';
   written = vi.fn<() => void>();
   for (const method of CONSOLE) vi.spyOn(console, method).mockImplementation(written);
   onCode = vi.fn();
   reported = vi.fn();
   vi.stubGlobal('reportError', reported);
-  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
+  pretendFrames();
   devices = new PretendDevices();
   mediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, get: () => devices });
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {});
-  let source: unknown = null;
-  vi.spyOn(HTMLMediaElement.prototype, 'srcObject', 'get').mockImplementation(
-    () => source as MediaStream,
-  );
-  vi.spyOn(HTMLMediaElement.prototype, 'srcObject', 'set').mockImplementation((next) => {
-    source = next;
-  });
+  pretendVideoElements();
   visibility = 'visible';
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
   detector = new PretendDetector();
@@ -93,7 +101,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
-  await pass(0);
+  await pass(100);
+  const timers = vi.getTimerCount();
   host.remove();
   if (mediaDevices) Object.defineProperty(navigator, 'mediaDevices', mediaDevices);
   else Reflect.deleteProperty(navigator, 'mediaDevices');
@@ -102,6 +111,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   // In every case of this file: neither the reader nor React wrote anything.
   expect(written).not.toHaveBeenCalled();
+  expect(timers).toBe(0);
+  await expectNothingLeft();
 });
 
 function render(node: ReactNode) {

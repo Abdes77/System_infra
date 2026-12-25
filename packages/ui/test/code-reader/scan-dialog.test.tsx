@@ -4,13 +4,22 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import catalog from '../../../i18n/locales/en.json';
 import { CodeReader } from '../../src/components/code-reader/index.ts';
-import type { FoundCode, OpenDetector } from '../../src/components/code-reader/types.ts';
+import type { OpeningOptions } from '../../src/components/code-reader/open-detector.ts';
+import type {
+  CodeFormat,
+  FoundCode,
+  OpenDetector,
+} from '../../src/components/code-reader/types.ts';
 import {
+  expectNothingLeft,
   PretendDetector,
   PretendDevices,
-  PretendFrame,
+  type PretendFrames,
   PretendStream,
   PretendTrack,
+  pretendFrames,
+  pretendVideoElements,
+  watch,
 } from './pretend-camera.ts';
 
 /** The ways the reader of this file goes: stand-ins, given to the real `openDetector`. */
@@ -19,8 +28,8 @@ vi.mock('../../src/components/code-reader/open-detector.ts', async (original) =>
   const real = await original<typeof import('../../src/components/code-reader/open-detector.ts')>();
   return {
     ...real,
-    openDetector: (formats: Parameters<OpenDetector>[0]) =>
-      real.openDetector(formats, stand.ways as OpenDetector[]),
+    openDetector: (formats: readonly CodeFormat[], _ways: unknown, options: OpeningOptions) =>
+      real.openDetector(formats, stand.ways as OpenDetector[], options),
   };
 });
 
@@ -40,7 +49,7 @@ let reported: ReturnType<typeof vi.fn<(error: unknown) => void>>;
 let devices: PretendDevices;
 let detector: PretendDetector;
 let track: PretendTrack;
-let frames: PretendFrame[];
+let frames: PretendFrames;
 let visibility: DocumentVisibilityState;
 let mediaDevices: PropertyDescriptor | undefined;
 
@@ -50,29 +59,17 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  watch();
   written = vi.fn<() => void>();
   for (const method of CONSOLE) vi.spyOn(console, method).mockImplementation(written);
   onCode = vi.fn();
   reported = vi.fn();
   vi.stubGlobal('reportError', reported);
-  frames = [];
-  vi.stubGlobal('createImageBitmap', async () => {
-    const frame = new PretendFrame();
-    frames.push(frame);
-    return frame;
-  });
+  frames = pretendFrames();
   devices = new PretendDevices();
   mediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, get: () => devices });
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {});
-  // The one of happy-dom takes only a real stream.
-  let source: unknown = null;
-  vi.spyOn(HTMLMediaElement.prototype, 'srcObject', 'get').mockImplementation(
-    () => source as MediaStream,
-  );
-  vi.spyOn(HTMLMediaElement.prototype, 'srcObject', 'set').mockImplementation((next) => {
-    source = next;
-  });
+  pretendVideoElements();
   visibility = 'visible';
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
   detector = new PretendDetector();
@@ -85,7 +82,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
-  await pass(0);
+  await pass(100);
+  const timers = vi.getTimerCount();
   host.remove();
   if (mediaDevices) Object.defineProperty(navigator, 'mediaDevices', mediaDevices);
   else Reflect.deleteProperty(navigator, 'mediaDevices');
@@ -94,6 +92,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
   // In every case of this file: neither the reader nor React wrote anything.
   expect(written).not.toHaveBeenCalled();
+  expect(timers).toBe(0);
+  await expectNothingLeft();
 });
 
 function render(node: ReactNode) {
@@ -468,9 +468,188 @@ describe('a second way of reading', () => {
     await openCamera();
     expect(inside()).toBe(texts.readerFailed);
     expect(track.stops).toBe(1);
-    expect(frames.map((frame) => frame.closed)).toEqual([1]);
+    expect(frames.made.map((frame) => frame.closed)).toEqual([1]);
     expect(button(texts.again)).toBeTruthy();
     await typeInDialog('SN-3');
     expect(onCode.mock.calls).toEqual([['SN-3', 'typed']]);
+  });
+});
+
+/** The reader needs `beat` ms for each frame, and every frame holds `codes`. */
+function readsEvery(beat: number, codes: FoundCode[]) {
+  detector.held = true;
+  const detect = detector.detect.bind(detector);
+  const close = detector.close.bind(detector);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  vi.spyOn(detector, 'detect').mockImplementation((frame, options) => {
+    timer = setTimeout(() => detector.answer(codes), beat);
+    return detect(frame, options);
+  });
+  vi.spyOn(detector, 'close').mockImplementation(() => {
+    clearTimeout(timer);
+    close();
+  });
+}
+
+describe('the rare cases of the dialog', () => {
+  it('3: a reading before closing and one after opening again are no two readings', async () => {
+    detector = new PretendDetector([BAR]);
+    await openCamera();
+    await press(catalog.common.close);
+    await pass(0);
+    detector = new PretendDetector([BAR]);
+    track = new PretendTrack('back');
+    await press(texts.scan);
+    await answer();
+    await pass(300);
+    expect(detector.options[0]).toEqual({ kind: 'camera', attempt: 0 });
+    expect(onCode).not.toHaveBeenCalled();
+    detector.next.push([BAR], [BAR]);
+    await pass(300);
+    expect(onCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('10: a reading before the picture stood still and one after it are no two', async () => {
+    detector = new PretendDetector([BAR]);
+    await openCamera();
+    act(() => track.mute(true));
+    await pass(500);
+    detector.next.push([BAR]);
+    act(() => track.mute(false));
+    await pass(300);
+    expect(onCode).not.toHaveBeenCalled();
+    detector.next.push([BAR]);
+    await pass(150);
+    expect(onCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('10: a code that counted and stays in view does not count twice for it', async () => {
+    detector = new PretendDetector(...Array.from({ length: 40 }, () => [BAR]));
+    await openCamera(true);
+    await pass(300);
+    act(() => track.mute(true));
+    await pass(1_000);
+    act(() => track.mute(false));
+    await pass(2_000);
+    expect(detector.frames.length).toBeGreaterThan(10);
+    expect(onCode).toHaveBeenCalledTimes(1);
+  });
+
+  it('10: a camera that stays muted is off, and can be turned on again', async () => {
+    await openCamera();
+    act(() => track.mute(true));
+    await pass(2_000);
+    expect(track.stops).toBe(1);
+    expect(inside()).toBe(texts.stopped);
+    expect(button(texts.again)).toBeTruthy();
+    await typeInDialog('SN-3');
+    expect(onCode.mock.calls).toEqual([['SN-3', 'typed']]);
+  });
+
+  it('12: the permission is taken away: the sentence, and the field works', async () => {
+    await openCamera();
+    act(() => track.end());
+    expect(inside()).toBe(texts.stopped);
+    await typeInDialog('SN-3');
+    expect(onCode.mock.calls).toEqual([['SN-3', 'typed']]);
+  });
+
+  it('13: a chosen camera that is gone leaves the button that asks for any', async () => {
+    devices.names = ['back', 'front'];
+    await openCamera();
+    await press(texts.changeCamera);
+    await act(async () => devices.last.refuse('OverconstrainedError'));
+    expect(inside()).toBe(texts.stopped);
+    await press(texts.again);
+    expect(devices.last.constraints).toMatchObject({
+      video: { facingMode: { ideal: 'environment' } },
+    });
+  });
+
+  it('17: closed while its first way opens, the dialog opens no other', async () => {
+    const second = vi.fn(async () => new PretendDetector());
+    let come: (names: null) => void = () => {};
+    stand.ways = [
+      () =>
+        new Promise((resolve) => {
+          come = resolve;
+        }),
+      second,
+    ];
+    await openCamera();
+    expect(inside()).toBe(texts.preparing);
+    await press(catalog.common.close);
+    await pass(100);
+    // Not even its limit of 25 s is left.
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => come(null));
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('18: an answer after unmounting: no code, nothing said', async () => {
+    detector.held = true;
+    detector.failsWhenClosed = false;
+    await openCamera();
+    act(() => root.render(null));
+    detector.answer([QR]);
+    await pass(100);
+    expect(onCode).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it.each<[string, FoundCode[][], string[]]>([
+    ['two QR codes read in turn', [[QR], [{ ...QR, text: 'other' }]], [QR.text, 'other']],
+    [
+      'two bar codes in changing order',
+      [
+        [BAR, { ...BAR, text: 'SN-2' }],
+        [{ ...BAR, text: 'SN-2' }, BAR],
+      ],
+      ['SN-2', 'SN-1'],
+    ],
+  ])('38: continuous, %s: each once, off 60 s after the last', async (_, turns, texts_) => {
+    detector.next.push(...Array.from({ length: 900 }, (_, i) => turns[i % 2] ?? []));
+    await openCamera(true);
+    await pass(1_000);
+    expect(onCode.mock.calls.map(([text]) => text)).toEqual(texts_);
+    await pass(58_000);
+    expect(track.stops).toBe(0);
+    await pass(2_000);
+    expect(track.stops).toBe(1);
+    expect(inside()).toBe(texts.ended);
+    expect(detector.frames.length).toBeGreaterThan(390);
+    expect(onCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('39: the frame is what the page shows of the picture', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(240);
+    await openCamera();
+    expect(frames.parts[0]).toEqual([160, 0, 960, 720]);
+  });
+
+  it.each<[string, number, FoundCode, boolean]>([
+    ['a bar code at 1.4 s a frame counts', 1_400, BAR, true],
+    ['a bar code at 2 s a frame does not', 2_000, BAR, false],
+    ['a QR code at 2 s a frame counts', 2_000, QR, true],
+  ])('41: a slow reader: %s', async (_name, beat, code, counts) => {
+    readsEvery(beat, [code]);
+    await openCamera();
+    await pass(20_000);
+    expect(onCode).toHaveBeenCalledTimes(counts ? 1 : 0);
+    expect(track.stops).toBe(counts ? 1 : 0);
+  });
+
+  it('41: a slow reader: the field works, and the camera is off after 60 s', async () => {
+    readsEvery(2_000, [BAR]);
+    await openCamera(true);
+    await pass(10_000);
+    await typeInDialog('SN-5');
+    expect(onCode.mock.calls).toEqual([['SN-5', 'typed']]);
+    await pass(59_000);
+    expect(track.stops).toBe(0);
+    await pass(1_000);
+    expect(track.stops).toBe(1);
+    expect(onCode).toHaveBeenCalledTimes(1);
   });
 });
