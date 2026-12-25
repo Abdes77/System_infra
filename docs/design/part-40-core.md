@@ -9,7 +9,7 @@ settings design", branch `claude/part-40-design-settings`) at `e8772893`, and `d
 ("the documents design", branch `claude/part-40-design-documents`) at `dcec5295` (its
 review); section 10 says
 how they meet. Reviewed independently: `docs/design/part-40-core-review.md`. Specs:
-`autobuild/specs/TIMPS1/SPEC.md`, `TIMPS2/SPEC.md`, `TIMPS/SPEC.md`.
+`autobuild/archive/TIMPS1/SPEC.md`, `autobuild/specs/TIMPS2/SPEC.md`, `autobuild/specs/TIMPS/SPEC.md`.
 
 Words. *Staging*: the tables that hold the rows of a source before they are records. *Object*: one
 table of the source (a sheet, a CSV file). *Run*: one piece of work of a project done by jobs.
