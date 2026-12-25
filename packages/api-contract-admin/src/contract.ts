@@ -438,6 +438,22 @@ const upgradeFailure = z.object({
   message: z.string(),
   issues: z.array(issue).optional(),
 });
+/**
+ * What an upgrade or a rollback says and does not refuse (configuration.md §10.7, TUI04S01e):
+ * `role_condition_hidden`, a workflow's service role whose own condition for `action` on `typeId`
+ * names `fieldId`, which the write makes hidden from that role. Ids only; `reaches` are the hidden
+ * fields it reads. A result has `notices` only when there are some.
+ */
+export const upgradeNoticeSchema = z.object({
+  code: z.string(),
+  workflowId: z.string(),
+  roleId: z.string(),
+  typeId: z.string(),
+  action: z.string(),
+  fieldId: z.string(),
+  reaches: z.array(z.object({ typeId: z.string(), fieldId: z.string() })),
+});
+const upgradeNotices = z.array(upgradeNoticeSchema).optional();
 /** The change list of one tenant; `issues` are what would refuse the upgrade for it. */
 export const upgradePlanResultSchema = z.union([
   z.object({
@@ -449,6 +465,7 @@ export const upgradePlanResultSchema = z.union([
     issues: z.array(issue),
     hasDraft: z.boolean(),
     draftIssues: z.array(issue),
+    notices: upgradeNotices,
   }),
   upgradeFailure,
 ]);
@@ -460,6 +477,7 @@ export const upgradeApplyResultSchema = z.union([
     from: pin,
     to: pin,
     items: z.array(changeItemSchema),
+    notices: upgradeNotices,
   }),
   upgradeFailure,
 ]);
@@ -474,6 +492,7 @@ export const upgradeCandidateSchema = z.object({
 export type ChangeItem = z.infer<typeof changeItemSchema>;
 export type MergeUnit = z.infer<typeof mergeUnitSchema>;
 export type UpgradeChoicesInput = z.infer<typeof upgradeChoicesSchema>;
+export type UpgradeNotice = z.infer<typeof upgradeNoticeSchema>;
 export type UpgradePlanResult = z.infer<typeof upgradePlanResultSchema>;
 export type UpgradeApplyResult = z.infer<typeof upgradeApplyResultSchema>;
 export type UpgradeCandidate = z.infer<typeof upgradeCandidateSchema>;
@@ -493,7 +512,14 @@ const upgrades = {
   /** Undoes the newest upgrade of one tenant: a new version with the pins and document from before. */
   rollback: adminProcedure('upgrades.run')
     .input(tenantId)
-    .output(z.object({ tenantId: z.string(), version: z.number().int(), pins: z.array(pin) })),
+    .output(
+      z.object({
+        tenantId: z.string(),
+        version: z.number().int(),
+        pins: z.array(pin),
+        notices: upgradeNotices,
+      }),
+    ),
 };
 
 /**
@@ -1862,6 +1888,8 @@ export const rolloutTargetSchema = z.object({
     })
     .nullable(),
   issues: z.array(issue),
+  /** Of the upgrade as planned, once written of that write, once rolled back of the rollback. */
+  notices: upgradeNotices,
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   appliedAt: z.string().nullable(),
@@ -1871,6 +1899,10 @@ export const rolloutRollbackResultSchema = z.object({
   refused: z.array(z.object({ tenantId: z.string(), code: z.string() })),
   /** Applied targets matching the filter this call did not take: call again. */
   left: z.number().int(),
+  /** What the rollback says of tenants it rolled back; only when there is some. */
+  notices: z
+    .array(z.object({ tenantId: z.string(), notices: z.array(upgradeNoticeSchema) }))
+    .optional(),
 });
 export type RolloutEntry = z.infer<typeof rolloutSchema>;
 export type RolloutDetail = z.infer<typeof rolloutDetailSchema>;

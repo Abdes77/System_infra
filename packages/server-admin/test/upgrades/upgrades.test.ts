@@ -15,6 +15,8 @@
 // cover anything of a workflow the tenant changed in its trigger or a step (judged whole as the
 // tenant's, its trigger's record type included: the review of TUI04S01c), nor a body that was
 // switched off (TUI04S01c).
+// TUI04S01e: one after which a service role's own condition reaches what is hidden from the role is
+// written, and `plan`, `apply` and `rollback` say so (`notices`).
 // TUI04S01d: an upgrade or a rollback that changes only the schema is refused for what it gives a
 // workflow it leaves unchanged; a tenant without such a workflow is upgraded and rolled back.
 import { effectiveConfig, planUpgrade } from '@erp/config';
@@ -32,7 +34,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { upgradeCurrentOf } from '../../src/config/index.ts';
-import { createRollout, planRolloutPage } from '../../src/fleet/rollouts/index.ts';
+import { createRollout, planRolloutPage, runRolloutTick } from '../../src/fleet/rollouts/index.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
 const app = staffApp();
@@ -1108,8 +1110,11 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
   // TUI04S01d (third look). A condition of a service role reads fields the role cannot see, so one on
   // a computed field over a hidden field picks the tickets by the hidden value.
   const SECRET = add(newId(), 'field', 'secret', field(T.type, 'Secret', 20));
-  const totalOver = (formula: string) =>
-    add(newId(), 'field', 'total', { ...field(T.type, 'Total', 30), computed: { formula } });
+  const totalBody = (formula: string) => ({
+    ...field(T.type, 'Total', 30),
+    computed: { formula },
+  });
+  const totalOver = (formula: string) => add(newId(), 'field', 'total', totalBody(formula));
   /** The service role, which never sees the secret: it reads every ticket, or those `total` picks. */
   const pickingRole = (total?: string) => {
     const when = { v: 1, root: { op: 'eq', left: { field: total }, right: { value: 'x' } } };
@@ -1190,6 +1195,173 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
         data: { issues: picksHidden(T.tw, total.object.id) },
       });
       expect(await stateOf(db)).toEqual(stateBefore);
+    }
+  });
+
+  // TUI04S01e. The role keeps its condition; the version makes the field it names read the secret.
+  /** Version 1 has the service role read the tickets whose total is "x", over `was`; 2 over `now`. */
+  const totalMoves = async (was: string, now: string) => {
+    const total = totalOver(was);
+    const totalId = total.object.id;
+    const templateId = await template([
+      withRole(pickingRole(totalId), total),
+      [{ op: 'update', id: totalId, body: totalBody(now) }],
+    ]);
+    return { templateId, totalId };
+  };
+  // The whole notice: `apps/admin/test/upgrade-notices.test.tsx` shows one of this shape.
+  const picksByHidden = (workflowId: string, fieldId: string) => ({
+    code: 'role_condition_hidden',
+    workflowId,
+    roleId: T.svc,
+    typeId: T.type,
+    action: 'read',
+    fieldId,
+    reaches: [{ typeId: T.type, fieldId: SECRET.object.id }],
+  });
+
+  it('TUI04S01e plan and apply: an upgrade that makes a service role’s own condition reach what is hidden from the role is written and says so; over what the role sees it says nothing', async () => {
+    for (const formula of ['secret', 'name & "!"']) {
+      const { templateId, totalId } = await totalMoves('name', formula);
+      const flow = newId();
+      const { tenantId, db } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+      const notices = formula === 'secret' ? [picksByHidden(flow, totalId)] : undefined;
+
+      const target = { templateId, version: 2 };
+      const planned = await staffCall('upgrades.plan', { tenantIds: [tenantId], target });
+      expect(planned.status, JSON.stringify(planned.data)).toBe(200);
+      const [plan] = (planned.data as { results: Record<string, unknown>[] }).results;
+      expect(plan).toMatchObject({ tenantId, ok: true, issues: [] });
+      expect(plan?.notices).toEqual(notices);
+      expect(await getPublished(db)).toMatchObject({ version: 2 });
+
+      const [result] = await apply(templateId, [tenantId]);
+      expect(result).toMatchObject({ tenantId, ok: true, version: 3 });
+      expect(result?.notices).toEqual(notices);
+      expect(Object.hasOwn(result ?? {}, 'notices')).toBe(notices !== undefined);
+      expect(await getPublished(db)).toMatchObject({ version: 3, pins: [target] });
+    }
+  });
+
+  it('TUI04S01e rollback: the way back to a version in which the condition reached what is hidden from the role is written and says so; over what the role sees it says nothing', async () => {
+    for (const formula of ['secret', 'name & "!"']) {
+      const { templateId, totalId } = await totalMoves(formula, 'name');
+      const flow = newId();
+      const { tenantId, db } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+      const [upgraded] = await apply(templateId, [tenantId]);
+      expect(upgraded).toMatchObject({ ok: true, version: 3 });
+      expect(Object.hasOwn(upgraded ?? {}, 'notices')).toBe(false);
+
+      const back = await staffCall('upgrades.rollback', { tenantId });
+      expect(back.status, JSON.stringify(back.data)).toBe(200);
+      const pins = [{ templateId, version: 1 }];
+      expect(back.data).toEqual({
+        tenantId,
+        version: 4,
+        pins,
+        ...(formula === 'secret' ? { notices: [picksByHidden(flow, totalId)] } : {}),
+      });
+      expect(await getPublished(db)).toMatchObject({ version: 4, pins });
+    }
+  });
+
+  it('TUI04S01e plan: an upgrade the workflow checks refuse is not said to go through, though another condition of the role would ask for a look', async () => {
+    const total = totalOver('name');
+    const totalId = total.object.id;
+    const when = { v: 1, root: { op: 'eq', left: { field: totalId }, right: { value: 'x' } } };
+    const picks = { allow: true, when };
+    const picking = (read: unknown) =>
+      roleBody('Service', {
+        [T.type]: { read, update: picks, fields: { [SECRET.object.id]: 'hidden' } },
+      });
+    const templateId = await template([
+      withRole(picking(all), total),
+      [
+        { op: 'update', id: T.svc, body: picking(picks) },
+        { op: 'update', id: totalId, body: totalBody('secret') },
+      ],
+    ]);
+    const flow = newId();
+    const { tenantId, db } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+    const stateBefore = await stateOf(db);
+    const target = { templateId, version: 2 };
+    const planned = await staffCall('upgrades.plan', { tenantIds: [tenantId], target });
+    const [plan] = (planned.data as { results: Record<string, unknown>[] }).results;
+    expect(plan).toMatchObject({ tenantId, ok: true });
+    expect(Object.hasOwn(plan ?? {}, 'notices')).toBe(false);
+    const [result] = await apply(templateId, [tenantId]);
+    expect(result).toMatchObject({ ok: false, code: 'VALIDATION' });
+    expect(result?.issues).toEqual(picksHidden(flow, totalId));
+    expect(await stateOf(db)).toEqual(stateBefore);
+  });
+
+  it('TUI04S01e rollout: the target says so when planned and once applied, the rollback when the way back does it; a target without it has no such member', async () => {
+    const platform = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    for (const [was, now] of [
+      ['name', 'secret'],
+      ['secret', 'name'],
+    ] as const) {
+      const { templateId, totalId } = await totalMoves(was, now);
+      const flow = newId();
+      const { tenantId } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+      const made = await staffCall('rollouts.create', {
+        templateId,
+        version: 2,
+        selector: { tenantIds: [tenantId] },
+        observeMinutes: 0,
+      });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      const rolloutId = (made.data as { id: string }).id;
+      const tick = async () => {
+        const summary = await runRolloutTick({
+          budgetMs: 60_000,
+          clock: () => 0,
+          cursorPrefix: 'tui04s01e_',
+          rolloutIds: [rolloutId],
+          deps: { alert: { env: {} }, queueOf: null },
+        });
+        expect(summary.errors).toEqual([]);
+      };
+      const target = async () => {
+        const found = await staffCall('rollouts.targets', { rolloutId });
+        expect(found.status, JSON.stringify(found.data)).toBe(200);
+        return (found.data as { items: Record<string, unknown>[] }).items[0] ?? {};
+      };
+      const notices = [picksByHidden(flow, totalId)];
+      const counts = { added: 0, changed: 1, removed: 0, kept: 0, merged: 0 };
+      try {
+        await tick();
+        const planned = await target();
+        expect(planned).toMatchObject({ state: 'planned', issues: [], summary: counts });
+        expect(planned.summary).toEqual(counts);
+        expect(planned.notices).toEqual(now === 'secret' ? notices : undefined);
+
+        const started = await staffCall('rollouts.start', { rolloutId });
+        expect(started.status, JSON.stringify(started.data)).toBe(200);
+        await tick();
+        const applied = await target();
+        expect(applied).toMatchObject({ state: 'applied', issues: [] });
+        expect(applied.summary).toEqual(counts);
+        expect(applied.notices).toEqual(now === 'secret' ? notices : undefined);
+
+        const back = await staffCall('rollouts.rollback', { rolloutId });
+        expect(back.status, JSON.stringify(back.data)).toBe(200);
+        expect(back.data).toEqual({
+          rolledBack: 1,
+          refused: [],
+          left: 0,
+          ...(was === 'secret' ? { notices: [{ tenantId, notices }] } : {}),
+        });
+        const undone = await target();
+        expect(undone).toMatchObject({ state: 'rolled_back', summary: counts });
+        expect(undone.notices).toEqual(was === 'secret' ? notices : undefined);
+      } finally {
+        const of = [rolloutId];
+        await platform('delete from platform.rollout_targets where rollout_id = $1::uuid', of);
+        await platform('delete from platform.rollouts where id = $1::uuid', of);
+        await platform('delete from platform.job_cursors where name like $1', ['tui04s01e_%']);
+      }
     }
   });
 

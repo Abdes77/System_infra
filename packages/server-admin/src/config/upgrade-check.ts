@@ -14,7 +14,9 @@
 // what the new schema gives it and the old one did not, and a workflow of staff's alone for what the
 // tenant's own part of the schema gives it; and one the write changes as well, run as the triggering
 // user, for what a computed or numbered field it goes on reading newly shows (the review of
-// TUI04S01d). Built on the publish check's helpers (`@erp/server`, `publish-check.ts`). Pure: no
+// TUI04S01d). `roleConditionNotices` (TUI04S01e) stands beside the refusals and refuses nothing: it
+// says where a role's own condition starts to pick a run's records by a value the role cannot see.
+// Built on the publish check's helpers (`@erp/server`, `publish-check.ts`). Pure: no
 // I/O; the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -27,7 +29,14 @@ import {
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
-import { buildAccessPolicy, type CoverIssue, coverIssues, grantsOf } from '@erp/permissions';
+import {
+  buildAccessPolicy,
+  type CoverIssue,
+  coverIssues,
+  grantsOf,
+  RULE_ACTIONS,
+  type RuleAction,
+} from '@erp/permissions';
 import { parseExpr } from '@erp/records/expr';
 import { plansOf } from '@erp/records/formula/server';
 import {
@@ -37,6 +46,7 @@ import {
   type SchemaView,
 } from '@erp/records/model';
 import {
+  conditionFields,
   conditionIssues,
   entryIds,
   exprFieldsOf,
@@ -648,4 +658,127 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
     issues.push({ path: 'objects', code: 'too_many_active', message: WORKFLOWS_ACTIVE_KEY });
   }
   return issues;
+}
+
+/** The code of a `RoleConditionNotice`. */
+export const ROLE_CONDITION_HIDDEN = 'role_condition_hidden';
+
+/**
+ * TUI04S01e: after the write, a workflow's service role picks its records by a value it cannot see
+ * itself: its own condition for `action` on `typeId` names `fieldId`, which is hidden from it.
+ * Ids only, of the configuration: no value and no name.
+ */
+export interface RoleConditionNotice {
+  code: typeof ROLE_CONDITION_HIDDEN;
+  workflowId: string;
+  roleId: string;
+  typeId: string;
+  action: RuleAction;
+  /** The field the condition names. */
+  fieldId: string;
+  /** The hidden fields it reaches, at any depth: `fieldId` itself, or what its formula reads. */
+  reaches: { typeId: string; fieldId: string }[];
+}
+
+type ConditionAt = Pick<RoleConditionNotice, 'typeId' | 'action' | 'fieldId'>;
+const conditionKey = (c: ConditionAt): string => JSON.stringify([c.typeId, c.action, c.fieldId]);
+
+/**
+ * Where the conditions of `role` (its `when`, its branches and theirs, for each of the four
+ * actions) name a field that is hidden from the role itself as the store applies its policy on
+ * `schema`, the schema of the stack the role is live in; by type, action and field.
+ */
+function hiddenConditions(role: LiveRole, schema: SchemaView): ConditionAt[] {
+  const holder = holderOf(role, () => schema);
+  const hidden = hiddenFor(seenIn(holder, schema));
+  const found: ConditionAt[] = [];
+  for (const [typeId, entry] of Object.entries(holder.policy.types)) {
+    for (const action of RULE_ACTIONS) {
+      const rule = entry[action];
+      // A condition `parseExpr` refuses allows nothing: `buildAccessPolicy` made it so already.
+      if (!rule.allow || rule.when === undefined) continue;
+      for (const fieldId of conditionFields(rule.when, rule.via)) {
+        if (hidden(typeId, fieldId)) found.push({ typeId, action, fieldId });
+      }
+    }
+  }
+  return found;
+}
+
+/** The conditions `workflowUpgradeIssues` refuses a workflow for (`conditionIssues`), by its path. */
+function refusedConditions(issues: readonly ConfigIssue[], path: string): Set<string> {
+  const refused = new Set<string>();
+  for (const issue of issues) {
+    if (issue.path !== path || issue.code !== 'run_as_exceeds') continue;
+    for (const found of JSON.parse(issue.message ?? '[]') as Partial<CoverIssue>[]) {
+      const { kind, typeId, action, fieldId } = found;
+      if (kind !== 'hidden' || !typeId || !action || !fieldId) continue;
+      refused.add(conditionKey({ typeId, action, fieldId }));
+    }
+  }
+  return refused;
+}
+
+/**
+ * What an upgrade or a rollback should say and does not refuse (TUI04S01e; configuration.md
+ * §10.7): each live, enabled workflow of `after` that runs as a role, whoever wrote the workflow or
+ * the role, whose role's own condition names a field hidden from that same role in the schema of
+ * `after`, and did not before: the role as it was, in the schema of `before`, had no condition for
+ * that action on that field, or saw the field. So a run starts to pick its records by a value its
+ * role cannot see, because a computed or numbered field came to read it or the role got the
+ * condition. A condition `issues` (`workflowUpgradeIssues` of the same input) refuses is not told
+ * twice. Workflows in the order of `effectiveConfig(after)`, then by type, action and field.
+ */
+export function roleConditionNotices(
+  input: WorkflowUpgradeInput,
+  issues: readonly ConfigIssue[] = workflowUpgradeIssues(input),
+): RoleConditionNotice[] {
+  const next = effectiveConfig(input.after);
+  const roles = byId(next, 'role');
+  const schema = toSchemaView(next);
+  const shown = shownBy(schema);
+  let was: { roles: Map<string, LiveRole>; schema: SchemaView } | undefined;
+  const before = () => {
+    if (was === undefined) {
+      const prev = effectiveConfig(input.before);
+      was = { roles: byId(prev, 'role'), schema: toSchemaView(prev) };
+    }
+    return was;
+  };
+  const reachesOf = (role: LiveRole, { typeId, fieldId }: ConditionAt): FieldAt[] => {
+    // On the policy as built: what the role hides itself, not the computed fields over it.
+    const hidden = hiddenFor(holderOf(role, () => schema));
+    return [{ typeId, fieldId }, ...shown({ typeId, fieldId })]
+      .filter((f) => hidden(f.typeId, f.fieldId))
+      .map((f) => ({ typeId: f.typeId, fieldId: f.fieldId }));
+  };
+  const ofRole = new Map<string, Omit<RoleConditionNotice, 'workflowId'>[]>();
+  const newlyHidden = (roleId: string): Omit<RoleConditionNotice, 'workflowId'>[] => {
+    const known = ofRole.get(roleId);
+    if (known !== undefined) return known;
+    const role = roles.get(roleId);
+    const now = role === undefined ? [] : hiddenConditions(role, schema);
+    let found: Omit<RoleConditionNotice, 'workflowId'>[] = [];
+    if (role !== undefined && now.length > 0) {
+      const old = before().roles.get(roleId);
+      const already = new Set(
+        old === undefined ? [] : hiddenConditions(old, before().schema).map(conditionKey),
+      );
+      found = now
+        .filter((c) => !already.has(conditionKey(c)))
+        .map((c) => ({ code: ROLE_CONDITION_HIDDEN, roleId, ...c, reaches: reachesOf(role, c) }));
+    }
+    ofRole.set(roleId, found);
+    return found;
+  };
+
+  const notices: RoleConditionNotice[] = [];
+  for (const w of next.objects) {
+    if (w.kind !== 'workflow' || w.body.enabled !== true || w.body.runAs?.kind !== 'role') continue;
+    const refused = refusedConditions(issues, `objects.${w.id}`);
+    for (const notice of newlyHidden(w.body.runAs.roleId)) {
+      if (!refused.has(conditionKey(notice))) notices.push({ workflowId: w.id, ...notice });
+    }
+  }
+  return notices;
 }

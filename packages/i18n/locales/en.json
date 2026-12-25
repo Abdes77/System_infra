@@ -1895,6 +1895,26 @@
         "instead": "Do this instead: publish a new version of the template that takes the bad change back, then upgrade this tenant to it."
       }
     },
+    "upgradeNotices": {
+      "planned": "The upgrade can be made, but these conditions need a look:",
+      "upgraded": "The upgrade went through, but these conditions need a look:",
+      "rolledBack": "The rollback went through, but these conditions need a look:",
+      "code": {
+        "role_condition_hidden": "The workflow \"{{workflow}}\" runs as the role \"{{role}}\". A condition of this role ({{action}}) uses the field \"{{field}}\", and with this version that field shows something the role may not see. The workflow then picks records by a hidden value.",
+        "other": "The workflow \"{{workflow}}\", which runs as the role \"{{role}}\", needs a look (field \"{{field}}\")."
+      },
+      "action": {
+        "read": "which records it sees",
+        "create": "which records it may create",
+        "update": "which records it may change",
+        "delete": "which records it may delete",
+        "other": "another right"
+      },
+      "todo": {
+        "role_condition_hidden": "What to do: change the condition of the role, or let the role see what the field shows. Until then the workflow stays on.",
+        "other": "What to do: open the workflow and its role and check them. Until then the workflow stays on."
+      }
+    },
     "configTab": {
       "forbidden": "Your role may not edit the configuration of a tenant.",
       "recordsRefused": "The preview of a tenant's configuration shows no records.",

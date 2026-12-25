@@ -6,8 +6,9 @@ Chain D's account is cut off about 05:45 UTC on 25 December until 29 December, 2
 ## Where the track is
 
 - **Closed and reviewed (9 of 27):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b.
-- **Under way: S01e** (a notice at an upgrade when a role's own condition starts to reach a hidden field). Its brief is `autobuild/steps/TUI04S01e.md`. If `autobuild/reports/TUI04S01e.md` is missing, the build is unfinished: what stands in the tree is not reviewed; read it, then let the step be built to its end.
-- **The next three:** S01e (build, then an independent review: rights code), S05 (the step tree), S06 (step forms). No pull request exists.
+- **Under way: S01e** (a notice at an upgrade when a role's own condition starts to reach a hidden field). **Built, not reviewed, not closed** (`autobuild/reports/TUI04S01e.md`). Proven on the final code: the step's tests (670 passed), typecheck, lint, check. The full verify was started at 04:47 UTC on 25 December; its result is in `autobuild/handoff/TUI04/S01e-verify.txt` (no such file: it did not end, run it again).
+  **To go on:** `node autobuild/ab.mjs status` still has S01e in its build. Run `node autobuild/steps/tui04-checks.mjs run TUI04S01e verify` (detached, nothing beside it), put the line `Verify: exit 0` into the report in place of "Full verify: not run yet", then `ab.mjs gate --wait 540`, then `next` prints the review: independent, it has not seen the work. After it K1 `--gate`, because rights code changed.
+- **The next three:** S01e (full verify, then an independent review: rights code), S05 (the step tree), S06 (step forms). No pull request exists.
 
 ## Verified, and on what
 
@@ -23,6 +24,7 @@ Chain D's account is cut off about 05:45 UTC on 25 December until 29 December, 2
 - K1 `--gate` again after S01e. The browser suites at S10, S16 and S18.
 - **For TUI05 (chain D):** `workflows.check` does not say which fields are hidden from the person, so the list of names in a formula offers them all; the check refuses a hidden one when it is used. S03b's point "a name hidden there is not offered" is not met until that answer carries it. And `packages/ui/src/formula-editor/FormulaEditor.tsx` does not scroll the chosen suggestion into sight; `FormulaInput` does it from outside, other callers were not looked at.
 - Decided by the chain session: the notice of S01e has no known place for a workspace's admin; when S01e finds none, S09b shows it with the workflow's problems.
+- **Older gaps S01e's builder names, for the chain session:** an admin who cannot see a hidden field and only renames a workflow sees no problem in the editor and is refused at publish (S09b should show it); `upgrades.plan` does not return the workflow issues `upgrades.apply` refuses with; webhooks and API keys act on a role's conditions too and an upgrade says nothing about them.
 - **Foreign commits carried:** none but main's merges. **HUMAN_TODO:** TUI04-1.
 - **Deploy line so far:** `Deploy: no new variable, no migration, no new secret; all workflows.* keys stay off.`
 

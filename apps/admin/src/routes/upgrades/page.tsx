@@ -20,6 +20,7 @@ import { api, meQuery } from '../../api';
 import { templatesQuery, templateVersionsQuery } from '../templates/queries';
 import { ChangeList } from './change-list';
 import { candidatesQuery } from './queries';
+import { UpgradeNotices } from './upgrade-notices';
 
 const SELECT =
   'h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -111,6 +112,7 @@ export function UpgradesPage() {
   }
 
   const ready = (plans ?? []).filter((p) => p.ok && p.issues.length === 0).map((p) => p.tenantId);
+  const canEdit = me.data?.permissions.includes('config.edit') ?? false;
   const applying = apply.isPending;
   const finished = progress !== null && progress.done === progress.total && !applying;
   const toggle = (id: string, on: boolean) => {
@@ -258,6 +260,7 @@ export function UpgradesPage() {
                 </p>
               )}
               {results[p.tenantId] ? <Result result={results[p.tenantId]} /> : null}
+              <Notices plan={p} result={results[p.tenantId]} canEdit={canEdit} />
             </section>
           ))}
           <div className="flex flex-wrap items-center gap-3">
@@ -279,6 +282,28 @@ export function UpgradesPage() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** What the upgrade says of the tenant: before it, that of its plan; once made, its own. */
+function Notices({
+  plan,
+  result,
+  canEdit,
+}: {
+  plan: UpgradePlanResult;
+  result: UpgradeApplyResult | undefined;
+  canEdit: boolean;
+}) {
+  const from = result ?? plan;
+  if (!from.ok || (!result && plan.ok && plan.issues.length > 0)) return null;
+  return (
+    <UpgradeNotices
+      tenantId={plan.tenantId}
+      notices={from.notices}
+      about={result ? 'upgraded' : 'planned'}
+      canEdit={canEdit}
+    />
   );
 }
 

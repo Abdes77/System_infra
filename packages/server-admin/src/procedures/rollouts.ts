@@ -9,6 +9,7 @@
 // names, subdomains, versions, counts and codes, never record data.
 import { ConfigConflictError } from '@erp/config';
 import { type Actor, authDb, ValidationError } from '@erp/db';
+import { withNotices } from '../config/upgrade.ts';
 import {
   cancelRollout,
   createRollout,
@@ -21,6 +22,7 @@ import {
   resumeRollout,
   rollbackRollout,
   rolloutOf,
+  type StoredTargetSummary,
   startRollout,
   type TargetState,
 } from '../fleet/rollouts/index.ts';
@@ -230,7 +232,7 @@ type TargetRow = {
   wave: number | null;
   state: TargetState;
   from_version: number | null;
-  summary: RolloutTargetSummary | string | null;
+  summary: StoredTargetSummary | string | null;
   issues: unknown[] | string | null;
   error_code: string | null;
   error_message: string | null;
@@ -239,6 +241,18 @@ type TargetRow = {
 
 const jsonOf = <T>(value: T | string | null): T | null =>
   typeof value === 'string' ? (JSON.parse(value) as T) : value;
+
+/**
+ * The counts and the notices a target's `summary` holds. A `failed` target was not upgraded, so
+ * those it was planned with say nothing of it.
+ */
+function summaryParts(r: TargetRow) {
+  const { notices = [], ...counts } = jsonOf(r.summary) ?? {};
+  return {
+    summary: Object.keys(counts).length > 0 ? (counts as RolloutTargetSummary) : null,
+    ...withNotices(r.state === 'failed' ? [] : notices),
+  };
+}
 
 export const rolloutsTargets = impl.rollouts.targets.handler(async ({ input, errors }) => {
   const cursor = input.cursor === undefined ? null : targetCursor(input.cursor);
@@ -286,7 +300,7 @@ export const rolloutsTargets = impl.rollouts.targets.handler(async ({ input, err
       wave: r.wave === null ? null : Number(r.wave),
       state: r.state,
       fromVersion: r.from_version === null ? null : Number(r.from_version),
-      summary: jsonOf(r.summary),
+      ...summaryParts(r),
       issues: (jsonOf(r.issues) ?? []) as { path: string; code: string; message?: string }[],
       errorCode: r.error_code,
       errorMessage: r.error_message,

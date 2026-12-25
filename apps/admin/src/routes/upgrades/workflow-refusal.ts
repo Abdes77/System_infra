@@ -45,12 +45,17 @@ export const refusalTextKey = (code: string): string =>
 
 type Stack = Parameters<typeof effectiveConfig>[0];
 
-/** The names (language maps) of the workflows of a tenant's configuration, by id. */
-export function workflowNamesOf(found: unknown): Map<string, Record<string, string>> {
+/** The kinds of objects these screens name: what a notice of an upgrade points at. */
+const NAMED = ['workflow', 'role', 'field'] as const;
+
+/** The names (language maps) of the workflows, roles and fields of a tenant's configuration, by id. */
+export function objectNamesOf(found: unknown): Map<string, Record<string, string>> {
   const { draft, layers } = found as { draft: { doc: Stack['doc'] }; layers: Stack['layers'] };
   return new Map(
     effectiveConfig({ layers, doc: draft.doc }).objects.flatMap((o) =>
-      o.kind === 'workflow' ? [[o.id, o.body.name] as const] : [],
+      (NAMED as readonly string[]).includes(o.kind)
+        ? [[o.id, (o.body as { name: Record<string, string> }).name] as const]
+        : [],
     ),
   );
 }

@@ -142,6 +142,7 @@ export {
   workflowLimitsOf,
 } from './workflows/limits.ts';
 export {
+  conditionFields,
   conditionIssues,
   entryIds,
   fieldsOf as exprFieldsOf,

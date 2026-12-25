@@ -1,7 +1,8 @@
 // The rollback of a tenant's newest template upgrade, in the configuration tab of the tenant. The
 // API writes a new version with the pins and the document from before the upgrade. When the
 // tenant's workflow checks refuse the way back, the screen says which workflow, why, and what to do
-// instead (TUI04S01d).
+// instead (TUI04S01d). What the rollback says and does not refuse stands under it (TUI04S01e).
+import type { UpgradeNotice } from '@erp/api-contract-admin';
 import { text, useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -16,16 +17,17 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorCode } from '../../api';
+import { UpgradeNotices } from './upgrade-notices';
 import {
+  objectNamesOf,
   refusalTextKey,
   type WorkflowRefusal,
-  workflowNamesOf,
   workflowRefusals,
 } from './workflow-refusal';
 
-type Names = ReturnType<typeof workflowNamesOf>;
+type Names = ReturnType<typeof objectNamesOf>;
 type Notice =
-  | { kind: 'done' | 'failed'; text: string }
+  | { kind: 'done' | 'failed'; text: string; notices?: UpgradeNotice[] }
   | { kind: 'refused'; refusals: WorkflowRefusal[]; names: Names };
 
 /** `canEdit`: the staff member may read the tenant's configuration, which holds the names. */
@@ -39,7 +41,7 @@ export function RollbackUpgrade({ tenantId, canEdit }: { tenantId: string; canEd
   const readNames = async (): Promise<Names> => {
     if (!canEdit) return new Map();
     try {
-      return workflowNamesOf(await api.tenantConfig.draftGet({ tenantId }));
+      return objectNamesOf(await api.tenantConfig.draftGet({ tenantId }));
     } catch {
       return new Map();
     }
@@ -49,7 +51,11 @@ export function RollbackUpgrade({ tenantId, canEdit }: { tenantId: string; canEd
     mutationFn: () => api.upgrades.rollback({ tenantId }),
     onSuccess: async (done) => {
       setOpen(false);
-      setNotice({ kind: 'done', text: t('rollback.done', { version: done.version }) });
+      setNotice({
+        kind: 'done',
+        text: t('rollback.done', { version: done.version }),
+        ...(done.notices ? { notices: done.notices } : {}),
+      });
       await queryClient.invalidateQueries({ queryKey: ['tenants'] });
       await queryClient.invalidateQueries({ queryKey: ['upgrades'] });
     },
@@ -103,6 +109,14 @@ export function RollbackUpgrade({ tenantId, canEdit }: { tenantId: string; canEd
         >
           {notice.text}
         </p>
+      ) : null}
+      {notice?.kind === 'done' ? (
+        <UpgradeNotices
+          tenantId={tenantId}
+          notices={notice.notices}
+          about="rolledBack"
+          canEdit={canEdit}
+        />
       ) : null}
     </div>
   );

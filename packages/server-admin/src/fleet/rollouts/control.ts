@@ -16,6 +16,7 @@ import {
   type TenantOpener,
   UpgradeRollbackIssuesError,
 } from '../../config/upgrade.ts';
+import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
 import { mapLimit } from '../health.ts';
 import {
   OPEN_ROLLOUT_STATES,
@@ -27,6 +28,7 @@ import {
   RolloutNotFoundError,
   rolloutConflict,
   rolloutOf,
+  summaryWithNotices,
 } from './plan.ts';
 import { releaseRollout } from './tick.ts';
 
@@ -213,11 +215,19 @@ export interface RollbackRefusal {
   code: string;
 }
 
+/** What a rollback says of a tenant it rolled back (`roleConditionNotices`, TUI04S01e). */
+export interface RollbackNotice {
+  tenantId: string;
+  notices: RoleConditionNotice[];
+}
+
 export interface RollbackRolloutResult {
   rolledBack: number;
   refused: RollbackRefusal[];
   /** Applied targets matching the filter that this call did not take (more than the maximum). */
   left: number;
+  /** Only when a tenant has some; each stands on its target too. */
+  notices?: RollbackNotice[];
 }
 
 /** The codes a refusal names as they are; anything else is `ERROR`. */
@@ -313,26 +323,30 @@ export async function rollbackRollout(
     const outcomes = await mapLimit(targets, ROLLOUT_CONCURRENCY, async (target) => {
       const tenantId = target.tenant_id;
       if (target.config_version === null) return { tenantId, code: 'not_upgraded' };
+      let notices: RoleConditionNotice[];
       try {
-        await rollbackUpgrade(tenantId, actor, {
+        ({ notices = [] } = await rollbackUpgrade(tenantId, actor, {
           expectVersion: Number(target.config_version),
           ...(opts.open ? { open: opts.open } : {}),
-        });
+        }));
       } catch (error) {
         return { tenantId, code: refusalCode(error) };
       }
       await db.query(
-        `update platform.rollout_targets set state = 'rolled_back'
+        `update platform.rollout_targets set state = 'rolled_back',
+               summary = ${summaryWithNotices('$3')}
           where rollout_id = $1::uuid and tenant_id = $2::uuid and state = 'applied'`,
-        [rolloutId, tenantId],
+        [rolloutId, tenantId, JSON.stringify(notices)],
       );
-      return null;
+      return { tenantId, notices };
     });
-    const refused = outcomes.filter((o): o is RollbackRefusal => o !== null);
+    const refused = outcomes.filter((o): o is RollbackRefusal => 'code' in o);
+    const told = outcomes.flatMap((o) => ('code' in o || o.notices.length === 0 ? [] : [o]));
     return {
       rolledBack: outcomes.length - refused.length,
       refused,
       left: Math.max(0, Number(counted?.n ?? 0) - targets.length),
+      ...(told.length > 0 ? { notices: told } : {}),
     };
   } finally {
     await releaseRollout(rolloutId, holder);

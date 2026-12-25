@@ -22,6 +22,7 @@
 import { getPublished, listVersions } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, type SqlRunner } from '@erp/db';
 import { applyUpgrade, type UpgradeOutcome } from '../../config/upgrade.ts';
+import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
 import { raiseAlert } from '../alerts.ts';
 import { mapLimit } from '../health.ts';
 import { dayOf } from '../tick.ts';
@@ -35,6 +36,7 @@ import {
   type RolloutCursor,
   type RolloutState,
   rolloutOf,
+  summaryWithNotices,
 } from './plan.ts';
 
 /** The most of an outcome's message a `failed` target keeps. */
@@ -134,7 +136,7 @@ update platform.rollout_targets t
        errors_at_apply = coalesce((select sum(u.value) from platform.usage_daily u
                                     where u.tenant_id = t.tenant_id and u.metric = 'api_errors'
                                       and u.day = $6::date), 0)::bigint,
-       error_code = null, error_message = null
+       error_code = null, error_message = null, summary = ${summaryWithNotices('$7')}
  where t.rollout_id = $1::uuid and t.tenant_id = $3::uuid and t.state = 'applying' and ${HELD}
 returning 1`;
 
@@ -211,12 +213,17 @@ export async function upgradeWrittenOf(
   return published && pinned ? published.version : null;
 }
 
-/** Marks the target `applied`; true when this holder wrote it. */
+/**
+ * Marks the target `applied`; true when this holder wrote it. `notices` are those of the upgrade;
+ * left out when another writer or a cut-off tick wrote it: the target keeps those it was planned
+ * with.
+ */
 async function markApplied(
   aim: Aim,
   tenantId: string,
   version: number,
   ctx: WaveContext,
+  notices?: readonly RoleConditionNotice[],
 ): Promise<boolean> {
   const rows = await db().query(MARK_APPLIED_SQL, [
     aim.rolloutId,
@@ -225,6 +232,7 @@ async function markApplied(
     version,
     ctx.now.toISOString(),
     dayOf(ctx.now),
+    notices === undefined ? null : JSON.stringify(notices),
   ]);
   return rows.length > 0;
 }
@@ -280,7 +288,8 @@ async function applyTarget(
   )) as (UpgradeOutcome | undefined)[];
   if (!outcome) throw new Error('rollout: the upgrade gave no outcome');
   if (outcome.ok) {
-    if (await markApplied(aim, target.tenantId, outcome.version, ctx)) report.applied++;
+    const { version, notices = [] } = outcome;
+    if (await markApplied(aim, target.tenantId, version, ctx, notices)) report.applied++;
     return;
   }
   // Not upgraded by this call: another writer may have (a CONFLICT), or nobody did.

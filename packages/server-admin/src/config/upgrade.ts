@@ -6,6 +6,8 @@
 // before it (§7.15). Before `commitVersion` the plan's stack is checked against the published one
 // by `workflowUpgradeIssues` (T08ES18b, F-21): a tenant-held workflow the upgrade changes runs as
 // no more than it did, and no more workflows are live than the tenant's `workflows.active`.
+// Beside the outcome, never among its issues, stand the `notices` (`roleConditionNotices`, TUI04S01e):
+// a service role whose own condition the write makes pick records by a value the role cannot see.
 // `rollbackUpgrade` undoes the newest upgrade of one tenant (shared by `upgrades.rollback` and the
 // rollback of a rollout, T11ES02b).
 import {
@@ -32,11 +34,22 @@ import {
 } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
 import { workflowsActiveOf } from '@erp/server';
-import { workflowUpgradeIssues } from './upgrade-check.ts';
+import {
+  type RoleConditionNotice,
+  roleConditionNotices,
+  type WorkflowUpgradeInput,
+  workflowUpgradeIssues,
+} from './upgrade-check.ts';
 
-/** The result for one tenant; a failed tenant wrote nothing. */
+/** The result for one tenant; a failed tenant wrote nothing. `notices` only when there are some. */
 export type UpgradeOutcome =
-  | { tenantId: string; ok: true; version: number; plan: UpgradePlan }
+  | {
+      tenantId: string;
+      ok: true;
+      version: number;
+      plan: UpgradePlan;
+      notices?: RoleConditionNotice[];
+    }
   | { tenantId: string; ok: false; code: string; message: string; issues?: ConfigIssue[] };
 
 /** Opens one tenant's database for `planTenantUpgrade`, `applyUpgrade` and `rollbackUpgrade`. */
@@ -146,7 +159,16 @@ export interface TenantUpgradePlan {
    * plan has no issues of its own (as `applyUpgrade` checks them), else empty.
    */
   workflowIssues: ConfigIssue[];
+  /**
+   * `roleConditionNotices` of the same stacks (TUI04S01e): said, never a reason to refuse; empty
+   * when the upgrade is refused.
+   */
+  notices: RoleConditionNotice[];
 }
+
+/** The member `notices` of a result: only when there are some, so any other stays as it was. */
+export const withNotices = (notices: RoleConditionNotice[]): { notices?: RoleConditionNotice[] } =>
+  notices.length > 0 ? { notices } : {};
 
 /** What `planTenantUpgrade` may be given beside the tenant and the target. */
 export interface PlanTenantUpgradeOptions {
@@ -173,15 +195,20 @@ export async function planTenantUpgrade(
   const db = await (options.open ?? openTenant)(tenantId);
   const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
   const plan = planUpgrade(current, target, options.choices);
-  if (plan.issues.length > 0) return { current, version, hasDraft, plan, workflowIssues: [] };
+  if (plan.issues.length > 0) {
+    return { current, version, hasDraft, plan, workflowIssues: [], notices: [] };
+  }
   const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
   const layers = current.layers.map((l, n) => (n === pinned ? target : l));
-  const workflowIssues = workflowUpgradeIssues({
+  const input: WorkflowUpgradeInput = {
     before: { layers: current.layers, doc: current.doc },
     after: { layers, doc: plan.doc },
     activeLimit: await workflowsActiveOfTenant(tenantId),
-  });
-  return { current, version, hasDraft, plan, workflowIssues };
+  };
+  const workflowIssues = workflowUpgradeIssues(input);
+  // An upgrade the checks refuse is not made, so there is nothing to say of it.
+  const notices = workflowIssues.length > 0 ? [] : roleConditionNotices(input, workflowIssues);
+  return { current, version, hasDraft, plan, workflowIssues, notices };
 }
 
 /**
@@ -197,7 +224,7 @@ async function upgradeOne(
 ): Promise<UpgradeOutcome> {
   // One database for the reads and the write: the staff API's opener wrote its row before this.
   const db = await open(tenantId);
-  const { version, plan, workflowIssues } = await planTenantUpgrade(tenantId, target, {
+  const { version, plan, workflowIssues, notices } = await planTenantUpgrade(tenantId, target, {
     choices,
     open: () => db,
   });
@@ -213,7 +240,7 @@ async function upgradeOne(
     pins: plan.pins,
     doc: plan.doc,
   });
-  return { tenantId, ok: true, version: info.version, plan };
+  return { tenantId, ok: true, version: info.version, plan, ...withNotices(notices) };
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -277,12 +304,17 @@ export class UpgradeRollbackIssuesError extends ValidationError {}
 /**
  * The check `rollbackUpgrade` gives the store (§7.15, T08ES18b): `workflowUpgradeIssues` on the
  * published stack and the target version's, read under the store's lock; any issue refuses the
- * rollback, and nothing is written.
+ * rollback, and nothing is written. `tell` gets the notices of a rollback nothing refuses.
  */
-function upgradeRollbackCheck(activeLimit: number): PublishCheck {
+function upgradeRollbackCheck(
+  activeLimit: number,
+  tell: (notices: RoleConditionNotice[]) => void,
+): PublishCheck {
   return async ({ before, after }) => {
-    const issues = workflowUpgradeIssues({ before, after, activeLimit });
+    const input: WorkflowUpgradeInput = { before, after, activeLimit };
+    const issues = workflowUpgradeIssues(input);
     if (issues.length > 0) throw new UpgradeRollbackIssuesError(issues);
+    tell(roleConditionNotices(input, issues));
   };
 }
 
@@ -299,13 +331,14 @@ export interface RollbackUpgradeOptions {
  * version before it (§7.15), checked under the store's lock by `workflowUpgradeIssues`. Only while
  * nothing was written after it: a newest version that is no upgrade, or not `expectVersion` when
  * given, is refused `not_upgraded` (a later publish or rollback would be lost with it); a tenant
- * without configuration is `not_provisioned`. Shared by `upgrades.rollback` and `rollbackRollout`.
+ * without configuration is `not_provisioned`. The answer has `notices` when the way back makes a
+ * service role's own condition reach what is hidden from it (`roleConditionNotices`). Shared by `upgrades.rollback` and `rollbackRollout`.
  */
 export async function rollbackUpgrade(
   tenantId: string,
   actor: Actor,
   opts: RollbackUpgradeOptions = {},
-): Promise<VersionInfo> {
+): Promise<VersionInfo & { notices?: RoleConditionNotice[] }> {
   const db = await (opts.open ?? openTenant)(tenantId);
   const versions = await listVersions(db);
   const newest = versions[0];
@@ -318,9 +351,12 @@ export async function rollbackUpgrade(
   ) {
     throw notUpgraded();
   }
-  const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId));
+  let notices: RoleConditionNotice[] = [];
+  const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId), (found) => {
+    notices = found;
+  });
   try {
-    return await rollback(
+    const info = await rollback(
       db,
       actor,
       {
@@ -331,6 +367,7 @@ export async function rollbackUpgrade(
       },
       check,
     );
+    return { ...info, ...withNotices(notices) };
   } catch (error) {
     if (error instanceof ConfigConflictError && error.reason === 'stale_base') throw notUpgraded();
     throw error;

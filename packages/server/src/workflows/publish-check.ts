@@ -184,7 +184,7 @@ const canonicalOf = (when: unknown): string | null => {
  * The fields a rule's condition reads (design part 12, 2.10): those of `when`, and of each branch
  * its field and the fields of its `when`; each once, ascending.
  */
-function conditionFields(when: Expr, via: AccessBranch[] | undefined): string[] {
+export function conditionFields(when: Expr, via: AccessBranch[] | undefined): string[] {
   const out = new Set(fieldsOf(parseExpr(when)));
   for (const branch of via ?? []) {
     out.add(branch.field);

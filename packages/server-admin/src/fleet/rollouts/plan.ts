@@ -23,7 +23,8 @@ import { getPublished } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { STAFF_FEATURE } from '@erp/server';
-import { planTenantUpgrade, type TenantUpgradePlan } from '../../config/upgrade.ts';
+import { planTenantUpgrade, type TenantUpgradePlan, withNotices } from '../../config/upgrade.ts';
+import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
 import { mapLimit } from '../health.ts';
 import { fleetErrorCode } from '../tick.ts';
 
@@ -368,13 +369,31 @@ export interface RolloutTargetSummary {
   merged: number;
 }
 
+/**
+ * What `rollout_targets.summary` holds: the counts and, only when the upgrade or the rollback
+ * written last has some, its notices (`roleConditionNotices`, TUI04S01e).
+ */
+export type StoredTargetSummary = Partial<RolloutTargetSummary> & {
+  notices?: RoleConditionNotice[];
+};
+
+/**
+ * The SQL of `summary` with the notices of the parameter `param` (JSON text) in place of those it
+ * holds: an empty list leaves none, null (nobody knows) keeps them.
+ */
+export const summaryWithNotices = (param: string): string => `case
+         when ${param}::text is null then summary
+         when ${param}::text = '[]' then summary - 'notices'
+         else coalesce(summary, '{}'::jsonb) || jsonb_build_object('notices', ${param}::text::jsonb)
+       end`;
+
 /** What one candidate comes to; `null` is no row (the tenant does not pin the template). */
 interface Outcome {
   tenant_id: string;
   state: 'planned' | 'blocked' | 'skipped';
   wave: number | null;
   from_version: number | null;
-  summary: RolloutTargetSummary | null;
+  summary: StoredTargetSummary | null;
   issues: unknown[] | null;
   error_code: string | null;
 }
@@ -456,7 +475,7 @@ async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Out
     if (issues.length > 0) return row(tenantId, 'blocked', { from_version: from, issues });
     return row(tenantId, 'planned', {
       from_version: from,
-      summary: summaryOf(planned.plan.items),
+      summary: { ...summaryOf(planned.plan.items), ...withNotices(planned.notices) },
       wave: runtime.features.includes(STAFF_FEATURE) ? 0 : null,
     });
   } catch (error) {

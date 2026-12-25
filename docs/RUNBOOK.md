@@ -2248,7 +2248,8 @@ minute.
    needs the version.
 4. **Read the preview report.** `rollouts.targets` (`rolloutId`, filters `state` and `wave`, paged
    by `cursor`). `planned` customers show the counts of added, changed, removed, kept and merged
-   objects. `blocked` customers show the issues or an error code; they are never upgraded, so
+   objects, and `notices` when a role's condition needs a look ("An upgrade that asks for a look at
+   a role's condition" below; the customer is upgraded all the same). `blocked` customers show the issues or an error code; they are never upgraded, so
    decide what to do about each (`upgrades.plan` shows their change list). `skipped` customers are
    already at the version or closed. Customers not on the template are not listed. The plan reads
    health snapshots that are up to 15 minutes old: a customer whose template version changed just
@@ -2304,7 +2305,8 @@ data restore.
 2. `rollouts.rollback` with `rolloutId`, and optionally `wave` (1 or higher) or `tenantIds`;
    without a filter it takes every applied customer. Tenant number one (wave 0) is taken with
    `tenantIds` or without a filter; `wave: 0` is refused.
-3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`. One call takes at most
+3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`, and `notices` for a rolled
+   back customer with a role's condition that needs a look (below). One call takes at most
    100 customers: call again while `left` is above 0. Refused customers stay `applied` and are
    taken again first by the next call, so when many are refused, name the others with `tenantIds`
    or a wave. `CONFLICT` `rollout_busy` means another rollback or the tick holds the rollout: wait
@@ -2348,6 +2350,31 @@ again gives the same answer. Instead:
 3. Upgrade that customer to it (`upgrades.apply`, or "Upgrades" in the console). An upgrade is
    checked the same way: when it is refused as well, the new version still takes back what the
    issues name.
+
+**An upgrade that asks for a look at a role's condition.** The upgrade or the rollback went through
+(or, in a plan, can go through), nothing was switched off and nothing is refused, but one workflow
+of that customer now picks its records by a value its own role may not see. It happens when the
+condition of the role ("reads the tickets whose total is x") uses a computed field or a number, and
+the version makes that field read a field that is hidden from the role, or gives the role such a
+condition. Who sees what the workflow does can then learn the hidden value. The console says it
+under the change list, under the result of the upgrade and under "Roll back the last upgrade";
+`upgrades.plan`, `upgrades.apply`, `upgrades.rollback`, `rollouts.targets` and `rollouts.rollback`
+answer it as `notices`. Rollouts have no screen yet, so read their `notices` in the answer.
+
+1. Read the notice, code `role_condition_hidden`: `workflowId`, `roleId`, and the condition by
+   record type (`typeId`), `action` and field (`fieldId`). `reaches` holds the ids of the hidden
+   fields that field reads. The console shows names, or ids when your role may not read the
+   configuration.
+2. Decide which of the two is right:
+   - The role should not depend on the hidden value: change the condition of the role to a field it
+     may see. When the template holds the role, publish a new version of the template and upgrade
+     the customer; when the customer holds it, agree it with their admin.
+   - The role may know the value: let the role see the hidden field.
+3. Was the new formula of the field the mistake? Publish a new version of the template that takes it
+   back, then upgrade the customer to it.
+4. The notice is given once, by the write that causes it: a later upgrade does not repeat it. In a
+   rollout it stays on the customer's target (`rollouts.targets`). The workflow editor does not say
+   it either.
 
 ## Legal entities and the default entity (track T14E)
 
