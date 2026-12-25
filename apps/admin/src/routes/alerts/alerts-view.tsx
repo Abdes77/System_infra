@@ -1,11 +1,12 @@
-// What `/alerts` draws: the filters, the alerts with the one that is open, and the isolation check
-// with its last runs. Everything comes by props (QU19.20): this file and what it imports know
-// neither the staff API nor the router, so that it can become the block `console.alerts`.
+// What `/alerts` draws: the tabs of open and closed alerts with a choice of severity, the alerts with
+// the one that is open, and the isolation check with its last runs. Everything comes by props
+// (QU19.20): this file and what it imports know neither the staff API nor the router, so that it
+// can become the block `console.alerts`.
 import type { AlertEntry, IsolationCheckEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
-import { Badge, Button, cn, inAppHref } from '@erp/ui';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { BillingAlert, billingRule } from '../../views/care/billing-alert';
+import { Badge, Button, cn, inAppHref, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { BillingAlert, billingRule, closedByStaff } from '../../views/care/billing-alert';
 import { ConfirmCare } from '../../views/care/confirm';
 import { LoadMore, useKeepFocus } from '../../views/care/keep-focus';
 import { EmptyBox, PageState } from '../../views/page-parts';
@@ -71,6 +72,26 @@ export interface AlertsViewProps {
 const STATES = ['open', 'resolved', 'all'] as const;
 const SEVERITIES = ['critical', 'warning', 'info'] as const;
 
+/**
+ * The rules whose words this page knows to be whole: their texts name what their params hold. An
+ * alert of any other rule is shown with its code and its params too, so that nothing of it is lost.
+ */
+const KNOWN_RULES: ReadonlySet<string> = new Set([
+  'tenant_bad',
+  'worker_down',
+  'jobs_failing',
+  'isolation_defect',
+  'credits_pending',
+  'finder_canary_missing',
+  'ads_wrong_account',
+  'rollout_paused',
+  'lifecycle_failed',
+  'archive_refused',
+  'partitions_short',
+  'default_rows',
+  'deletion_due',
+]);
+
 /** Which staff permission a place needs; its name stands in the sentence for those without it. */
 const NEEDS = {
   customer: 'tenants.read',
@@ -97,95 +118,106 @@ export function AlertsView(props: AlertsViewProps) {
           {t('alerts.readOnly', { permission: t('permissions.alerts.manage.label') })}
         </p>
       )}
-      <div className="flex flex-wrap gap-x-6 gap-y-3">
-        <Pills
-          label={t('alerts.filter.state')}
-          options={STATES.map((state) => ({ value: state, text: t(`alerts.state.${state}`) }))}
-          value={filter.state}
-          onChoose={(state) => onFilter({ ...filter, state })}
-        />
-        <Pills
-          label={t('alerts.filter.severity')}
-          options={[
-            { value: null, text: t('alerts.severity.any') },
-            ...SEVERITIES.map((severity) => ({
-              value: severity,
-              text: t(`alerts.severity.${severity}`),
-            })),
-          ]}
-          value={filter.severity}
-          onChoose={(severity) => onFilter({ ...filter, severity })}
-        />
-      </div>
-      <Linked state={linked} onLookAgain={props.onLookAgain} />
-      <PageState
-        query={list}
-        loading={t('alerts.loading')}
-        failed={t('alerts.failed')}
-        empty={(items) =>
-          items.length > 0
-            ? null
-            : filtered
-              ? {
-                  title: t('alerts.empty.filtered'),
-                  text: t('alerts.empty.filteredText'),
-                  action: {
-                    label: t('alerts.empty.showOpen'),
-                    onSelect: () => onFilter({ state: 'open', severity: null }),
-                  },
-                }
-              : { title: t('alerts.empty.open'), text: t('alerts.empty.openText') }
-        }
+      <Tabs
+        value={filter.state}
+        onValueChange={(value) => {
+          const state = STATES.find((known) => known === value);
+          if (state) onFilter({ ...filter, state });
+        }}
+        className="gap-5"
       >
-        {(items) => (
-          <>
-            <Stale read={list} />
-            <div className="xl:overflow-hidden xl:rounded-xl xl:border xl:bg-card">
-              {/* Each value carries its label for a screen reader and on a narrow window. */}
-              <div
-                aria-hidden="true"
-                className={cn(
-                  COLUMNS,
-                  'hidden bg-background py-2.5 text-xs font-bold tracking-wider text-muted-foreground uppercase xl:grid',
-                )}
-              >
-                <span>{t('alerts.column.alert')}</span>
-                <span>{t('alerts.column.about')}</span>
-                <span>{t('alerts.column.seen')}</span>
-                <span>{t('alerts.column.state')}</span>
-              </div>
-              <ul
-                ref={rows}
-                aria-label={t('alerts.listLabel')}
-                className="m-0 flex list-none flex-col gap-3 p-0 xl:gap-0"
-              >
-                {items.map((item) => (
-                  <AlertRow
-                    key={item.alert.id}
-                    item={item}
-                    open={item.alert.id === openId}
-                    takeFocus={item.alert.id === openId && !clicked.has(item.alert.id)}
-                    onToggle={(open) => {
-                      setClicked((before) => new Set(before).add(item.alert.id));
-                      props.onOpen(open ? item.alert.id : null);
-                    }}
-                    mayManage={mayManage}
-                    acknowledging={props.acknowledging}
-                    onAcknowledge={() => props.onAcknowledge(item.alert.id)}
-                    onNavigate={props.onNavigate}
-                  />
-                ))}
-              </ul>
-            </div>
-          </>
-        )}
-      </PageState>
-      <LoadMore
-        more={list.data ? more : null}
-        label={t('alerts.more')}
-        failed={t('alerts.moreFailed')}
-        rows={rows}
-      />
+        <TabsList aria-label={t('alerts.filter.state')} className="max-md:h-auto!">
+          {STATES.map((state) => (
+            <TabsTrigger key={state} value={state} className="px-4">
+              {t(`alerts.state.${state}`)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {/* One panel for the tab that is open: the list below it stays the same part of the page. */}
+        <TabsContent value={filter.state} className="flex min-w-0 flex-col gap-5">
+          <Pills
+            label={t('alerts.filter.severity')}
+            options={[
+              { value: null, text: t('alerts.severity.any') },
+              ...SEVERITIES.map((severity) => ({
+                value: severity,
+                text: t(`alerts.severity.${severity}`),
+              })),
+            ]}
+            value={filter.severity}
+            onChoose={(severity) => onFilter({ ...filter, severity })}
+          />
+          <Linked state={linked} onLookAgain={props.onLookAgain} />
+          <PageState
+            query={list}
+            loading={t('alerts.loading')}
+            failed={t('alerts.failed')}
+            empty={(items) =>
+              items.length > 0
+                ? null
+                : filtered
+                  ? {
+                      title: t('alerts.empty.filtered'),
+                      text: t('alerts.empty.filteredText'),
+                      action: {
+                        label: t('alerts.empty.showOpen'),
+                        onSelect: () => onFilter({ state: 'open', severity: null }),
+                      },
+                    }
+                  : { title: t('alerts.empty.open'), text: t('alerts.empty.openText') }
+            }
+          >
+            {(items) => (
+              <>
+                <Stale read={list} />
+                <div className="xl:overflow-hidden xl:rounded-xl xl:border xl:bg-card">
+                  {/* Each value carries its label for a screen reader and on a narrow window. */}
+                  <div
+                    aria-hidden="true"
+                    className={cn(
+                      COLUMNS,
+                      'hidden bg-background py-2.5 text-xs font-bold tracking-wider text-muted-foreground uppercase xl:grid',
+                    )}
+                  >
+                    <span>{t('alerts.column.alert')}</span>
+                    <span>{t('alerts.column.about')}</span>
+                    <span>{t('alerts.column.seen')}</span>
+                    <span>{t('alerts.column.state')}</span>
+                  </div>
+                  <ul
+                    ref={rows}
+                    aria-label={t('alerts.listLabel')}
+                    className="m-0 flex list-none flex-col gap-3 p-0 xl:gap-0"
+                  >
+                    {items.map((item) => (
+                      <AlertRow
+                        key={item.alert.id}
+                        item={item}
+                        open={item.alert.id === openId}
+                        takeFocus={item.alert.id === openId && !clicked.has(item.alert.id)}
+                        onToggle={(open) => {
+                          setClicked((before) => new Set(before).add(item.alert.id));
+                          props.onOpen(open ? item.alert.id : null);
+                        }}
+                        mayManage={mayManage}
+                        acknowledging={props.acknowledging}
+                        onAcknowledge={() => props.onAcknowledge(item.alert.id)}
+                        onNavigate={props.onNavigate}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
+          </PageState>
+          <LoadMore
+            more={list.data ? more : null}
+            label={t('alerts.more')}
+            failed={t('alerts.moreFailed')}
+            rows={rows}
+          />
+        </TabsContent>
+      </Tabs>
       <Checks checks={props.checks} run={props.run} mayManage={mayManage} />
     </div>
   );
@@ -356,7 +388,9 @@ function AlertRow({
               ? customer
               : billing === 'billing_unprovisioned'
                 ? t('alerts.about.signup')
-                : t(`alerts.about.${alert.subjectKind}`, { id: alert.subjectId ?? '' })}
+                : billing === 'billing_unmatched'
+                  ? t('alerts.about.payment')
+                  : t(`alerts.about.${alert.subjectKind}`, { id: alert.subjectId ?? '' })}
           </span>
         </Cell>
         <Cell label={t('alerts.column.seen')}>
@@ -371,6 +405,11 @@ function AlertRow({
               ? t('alerts.isOpen')
               : t('alerts.resolvedAt', { time: when(alert.resolvedAt) })}
           </span>
+          {alert.resolvedAt === null ? null : (
+            <span data-slot="closed-by">
+              {t(closedByStaff(alert) ? 'alerts.closedBy.staff' : 'alerts.closedBy.system')}
+            </span>
+          )}
           <span data-slot="acknowledged" className="text-muted-foreground">
             {alert.acknowledgedAt === null
               ? t('alerts.nobody')
@@ -388,6 +427,12 @@ function AlertRow({
           ) : (
             <p className="m-0 max-w-prose text-sm break-words whitespace-pre-line">{alert.body}</p>
           )}
+          {billing || KNOWN_RULES.has(alert.rule) ? null : <Details alert={alert} />}
+          {closedByStaff(alert) ? (
+            <p data-slot="closed-by-staff" className="m-0 max-w-prose text-sm wrap-anywhere">
+              {t('alerts.closedByStaff', { entry: `alert:${alert.id}` })}
+            </p>
+          ) : null}
           {place ? <Place place={place} customer={customer} onNavigate={onNavigate} /> : null}
           {offered ? (
             <>
@@ -408,6 +453,33 @@ function AlertRow({
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** The code and the params of an alert as they came. */
+function Details({ alert }: { alert: AlertEntry }) {
+  const { t } = useTranslation('admin');
+  const rows: [string, string | number][] = Object.entries(alert.params);
+  return (
+    <div data-slot="alert-details" className="flex w-full min-w-0 flex-col gap-2 text-sm">
+      <p className="m-0 max-w-prose text-muted-foreground">{t('alerts.details.intro')}</p>
+      <dl className="m-0 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+        <dt className="text-muted-foreground">{t('alerts.details.code')}</dt>
+        <dd className="m-0 break-all">
+          <code dir="ltr">{alert.code}</code>
+        </dd>
+        {rows.map(([name, value]) => (
+          <Fragment key={name}>
+            <dt className="text-muted-foreground wrap-anywhere">
+              <code dir="ltr">{name}</code>
+            </dt>
+            <dd className="m-0 break-all">
+              <code dir="ltr">{value}</code>
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -566,7 +638,7 @@ function Checks({
       <ConfirmCare
         open={run.asking}
         title={t('alerts.check.askTitle')}
-        subject={t('alerts.check.askText')}
+        subject={t('alerts.check.askAbout')}
         confirm={t('alerts.check.askConfirm')}
         busy={run.busy}
         problem={run.problem}

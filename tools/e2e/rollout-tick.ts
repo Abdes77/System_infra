@@ -2,6 +2,10 @@
 // no fleet work (`FLEET_TICKS=off` in `.env.e2e`), so nothing plans the waves or upgrades a customer.
 //
 //   node --env-file=.env.e2e --import tsx tools/e2e/rollout-tick.ts <rolloutId>
+//   node --env-file=.env.e2e --import tsx tools/e2e/rollout-tick.ts -     reads the id from stdin
+//
+// With `-` the process loads its code first (some seconds) and then waits for the id, so that a
+// browser test can start it before its upgrade is made. The 20 s begin with the id.
 //
 // Runs `runRolloutTick`, as the staff worker does, again and again for this one upgrade, with a
 // cursor of its own, until the upgrade is no longer open (exit 0) or 20 s are over (exit 1). In
@@ -9,6 +13,7 @@
 // refuses every database but `erp_e2e` before it opens a connection. The row its cursor leaves in
 // `platform.job_cursors` goes with `removeRollouts` of `e2e/db.ts`.
 import { realpathSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { type Env, loadDbEnv } from '../../packages/db/src/env.ts';
@@ -24,6 +29,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Why this upgrade cannot be ticked with this environment, or null. Never names a URL. */
 export function refusal(rolloutId: string | undefined, env: Env): string | null {
   if (!rolloutId || !UUID.test(rolloutId)) return 'give the id of one upgrade in waves';
+  return databaseRefusal(env);
+}
+
+/** The part of `refusal` that is known before the id is. */
+function databaseRefusal(env: Env): string | null {
   try {
     const admin = loadDbEnv('admin', env);
     // The check after a wave also asks the queue, when its URL is set.
@@ -41,15 +51,27 @@ export function refusal(rolloutId: string | undefined, env: Env): string | null 
   }
 }
 
-async function main(rolloutId: string | undefined): Promise<number> {
-  const refused = refusal(rolloutId, process.env);
+/** Works on the upgrade `given`, or with `-` on the one that `readId` names; the exit code. */
+export async function main(
+  given: string | undefined,
+  env: Env = process.env,
+  readId: () => Promise<string> = () => text(process.stdin),
+): Promise<number> {
+  const waits = given === '-';
+  const early = waits ? databaseRefusal(env) : refusal(given, env);
+  if (early !== null) {
+    console.error(`rollout-tick: ${early}`);
+    return 1;
+  }
+  // Loaded after the check, and only what the tick needs. It opens no connection yet.
+  const { authDb } = await import('../../packages/db/src/index.ts');
+  const { runRolloutTick } = await import('../../packages/server-admin/src/fleet/rollouts/tick.ts');
+  const rolloutId = waits ? (await readId()).trim() : given;
+  const refused = refusal(rolloutId, env);
   if (refused !== null || !rolloutId) {
     console.error(`rollout-tick: ${refused}`);
     return 1;
   }
-  // Loaded after the check, and only what the tick needs.
-  const { authDb } = await import('../../packages/db/src/index.ts');
-  const { runRolloutTick } = await import('../../packages/server-admin/src/fleet/rollouts/tick.ts');
   const started = performance.now();
   let state = 'unknown';
   for (let ticks = 1; ; ticks++) {

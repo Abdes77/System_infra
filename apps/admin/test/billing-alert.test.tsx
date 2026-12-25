@@ -1,4 +1,4 @@
-// The alerts about payments that TUI08 raises (fields as of 24 December 2026, 04:28), as staff see
+// The alerts about payments that TUI08 raises (four rules, fields as of 25 December 2026), as staff see
 // them on `/alerts` and on the customer's health tab: what happened, what to do, the ids to copy.
 // By each page's address against the faked staff API.
 import type { AlertEntry } from '@erp/api-contract-admin';
@@ -88,37 +88,179 @@ const unprovisioned = (params: Record<string, string> = {}, more: Partial<AlertE
     ...more,
   });
 
+const unmatched = (params: Record<string, string> = {}, more: Partial<AlertEntry> = {}) =>
+  alertOf('billing_unmatched', {
+    key: 'billing_unmatched:cs_1',
+    subjectKind: 'platform',
+    subjectId: 'signup-1',
+    params: {
+      sessionId: 'cs_1',
+      signupId: 'signup-1',
+      subscriptionId: 'sub_2',
+      invoiceId: 'in_7',
+      reason: 'other_reference',
+      ...params,
+    },
+    ...more,
+  });
+
 const slot = (name: string) => document.querySelector(`[data-slot="${name}"]`)?.textContent ?? '';
-const b = (key: string, values: Record<string, unknown> = {}) =>
-  tx(`alerts.billing.${key}`, values);
-/** What staff do with a known invoice, until somebody has taken the alert on. */
-const refundFirst = `${b('refund', { invoice: 'in_7' })} ${b('thenAcknowledge')}`;
+/** A text of the page by its key; a key that is not in the catalog fails. */
+const b = (key: string, values: Record<string, unknown> = {}) => {
+  const text = tx(`alerts.billing.${key}`, values);
+  expect(text, key).not.toContain('alerts.billing.');
+  return text;
+};
+const ack = () => b('thenAcknowledge');
+const refund = (which: string) => b(`refund.${which}`, { invoice: 'in_7' });
+const goesOn = () => b('goesOn', { subscription: 'sub_2' });
 const draw = async (alert: AlertEntry) => {
   await page?.unmount();
   page = await mount(<BillingAlert alert={alert} />);
 };
+const CLOSED = { resolvedAt: AT };
+/** As the server marks an alert that a person closed. */
+const byStaff = (alert: AlertEntry): AlertEntry => ({
+  ...alert,
+  resolvedAt: AT,
+  params: { ...alert.params, resolvedBy: 'staff' },
+});
 
-describe('an alert about a payment', () => {
-  it.each(['not_cancelled_yet', 'cancelled', 'kept'])(
-    'of a second subscription says what to do in the state "%s"',
-    async (state) => {
-      await draw(duplicate({ state }));
-      expect(slot('billing-what')).toBe(
-        `${b('billing_duplicate.cause.second_checkout')} ${b(`state.${state}`)}`,
-      );
-      expect(slot('billing-next')).toBe(state === 'kept' ? b('nothingToDo') : refundFirst);
+describe('a second subscription', () => {
+  it('that is cancelled: the money is not returned by itself, staff refund by hand', async () => {
+    await draw(duplicate());
+    expect(slot('billing-what')).toBe(
+      `${b('billing_duplicate.cause.second_checkout')} ${b('state.cancelled')}`,
+    );
+    expect(slot('billing-what')).toContain('The money is not returned by itself');
+    expect(slot('billing-next')).toBe(`${refund('second')} ${ack()}`);
+    expect(slot('billing-next')).toContain('Refund invoice in_7 at Stripe by hand');
+    expect(slot('billing-stays')).toBe('');
+  });
+
+  it('that was paid late: first the period of the invoice, then perhaps a refund by hand', async () => {
+    const late = { code: 'billing_duplicate_late' };
+    await draw(duplicate({ kind: 'late_payment' }, late));
+    expect(slot('billing-what')).toBe(
+      `${b('billing_duplicate.cause.late_payment')} ${b('state.cancelled')}`,
+    );
+    expect(slot('billing-next')).toBe(`${refund('late')} ${ack()}`);
+    expect(slot('billing-next')).toMatch(
+      /which period.*at Stripe by hand only if nothing was owed/,
+    );
+    // The code says it too, for a row without the kind.
+    const { kind: _, ...params } = duplicate().params;
+    await draw(duplicate({}, { ...late, params }));
+    expect(slot('billing-next')).toBe(`${refund('late')} ${ack()}`);
+  });
+
+  it.each(['second_checkout', 'late_payment'])(
+    'that is not cancelled yet (%s): cancel the right one, and nobody can close the alert',
+    async (kind) => {
+      await draw(duplicate({ kind, state: 'not_cancelled_yet' }));
+      expect(slot('billing-what')).toContain(b('state.not_cancelled_yet'));
+      const which = kind === 'late_payment' ? 'late' : 'second';
+      expect(slot('billing-next')).toBe(`${b('cancelFirst')} ${refund(which)} ${ack()}`);
+      expect(slot('billing-next')).toContain('never the one that stays');
+      expect(slot('billing-stays')).toBe(b('stays.not_cancelled_yet'));
+      expect(slot('billing-stays')).toContain('it stays open and can only be acknowledged');
     },
   );
 
-  it('that staff cancel by hand in Stripe says that it stays open', async () => {
-    const stays = 'it stays open and can only be acknowledged';
-    await draw(duplicate({ state: 'not_cancelled_yet' }));
-    expect(slot('billing-what')).toContain(stays);
-    await draw(duplicate({ state: 'cancelled' }));
-    expect(slot('billing-what')).not.toContain(stays);
+  it('that became the subscription of the customer needs nothing', async () => {
+    await draw(duplicate({ state: 'kept' }, CLOSED));
+    expect(slot('billing-what')).toContain(b('state.kept'));
+    expect(slot('billing-next')).toBe(b('nothingToDo'));
   });
 
-  it('shows an unknown state and an unknown reason as they are', async () => {
+  it.each(['second_checkout', 'late_payment'])(
+    'says "refund by hand" whenever it is cancelled (%s), open or closed, with an invoice or not',
+    async (kind) => {
+      for (const invoiceId of ['in_7', 'none']) {
+        const alert = duplicate({ kind, invoiceId });
+        for (const drawn of [alert, { ...alert, acknowledgedAt: AT }, byStaff(alert)]) {
+          await draw(drawn);
+          expect(slot('billing-alert')).toMatch(/at Stripe by hand/);
+          expect(slot('billing-alert')).toContain('not returned by itself');
+        }
+      }
+    },
+  );
+});
+
+describe('a payment without its workspace', () => {
+  const REFUND_ALL: [string, AlertEntry][] = [
+    ['billing_unattached.workspace_closed', unattached()],
+    ['billing_unattached.other_customer', unattached({ reason: 'other_customer' })],
+    [
+      'billing_unattached.customer_of_another_workspace',
+      unattached({ reason: 'customer_of_another_workspace' }),
+    ],
+    ['billing_unprovisioned.address_taken', unprovisioned()],
+    ['billing_unmatched.unknown_signup', unmatched({ reason: 'unknown_signup' })],
+    ['billing_unmatched.other_subscription', unmatched({ reason: 'other_subscription' })],
+    ['billing_unmatched.other_purchase', unmatched({ reason: 'other_purchase' })],
+  ];
+
+  it.each(REFUND_ALL)('says what happened and what to do: %s', async (name, alert) => {
+    const [rule, reason] = name.split('.');
+    await draw(alert);
+    expect(slot('billing-what')).toBe(`${b(`${rule}.cause.${reason}`)} ${goesOn()}`);
+    expect(slot('billing-next')).toBe(`${b(`${rule}.next.${reason}`)} ${refund('every')} ${ack()}`);
+    expect(slot('billing-next')).toMatch(/cancel the subscription/i);
+    expect(slot('billing-stays')).toBe('');
+
+    await draw(byStaff(alert));
+    expect(slot('billing-what')).toBe(b(`${rule}.cause.${reason}`));
+    expect(slot('billing-next')).toBe(b('closedByStaff'));
+    await draw({ ...alert, ...CLOSED });
+    expect(slot('billing-next')).toBe(b('nothingToDo'));
+  });
+
+  it('that a payment link brought is not refunded before somebody looked what it was for', async () => {
+    await draw(unmatched());
+    expect(slot('billing-what')).toBe(
+      `${b('billing_unmatched.cause.other_reference')} ${goesOn()}`,
+    );
+    expect(slot('billing-next')).toBe(`${b('billing_unmatched.next.other_reference')} ${ack()}`);
+    expect(slot('billing-next')).toContain('cancel nothing and refund nothing');
+  });
+
+  it('whose workspace staff deleted comes without a signup, and says so in words', async () => {
+    await draw(unmatched({ signupId: 'none' }, { subjectId: null }));
+    expect(slot('billing-what')).toBe(
+      `${b('billing_unmatched.cause.workspace_deleted')} ${goesOn()}`,
+    );
+    expect(slot('billing-next')).toBe(
+      `${b('billing_unmatched.next.workspace_deleted')} ${refund('every')} ${ack()}`,
+    );
+    expect(document.querySelector('[data-id="signupId"] dd')?.textContent).toBe(b('notKnown'));
+    expect(document.querySelectorAll('[data-id="signupId"] button')).toHaveLength(0);
+    expect(document.body.textContent).not.toMatch(/\bnone\b/);
+  });
+
+  it('that is still being tried: no refund yet, and nobody can close the alert', async () => {
+    await draw(unprovisioned({ reason: 'failed' }));
+    expect(slot('billing-what')).toBe(b('billing_unprovisioned.cause.failed'));
+    expect(slot('billing-next')).toBe(`${b('billing_unprovisioned.next.failed')} ${ack()}`);
+    expect(slot('billing-next')).toMatch(/^Wait a day and refund nothing before that/);
+    expect(slot('billing-stays')).toBe(b('stays.failed'));
+    await draw(unprovisioned({ reason: 'failed' }, CLOSED));
+    expect(slot('billing-next')).toBe(b('nothingToDo'));
+    expect(slot('billing-stays')).toBe('');
+  });
+
+  it('does not claim that a subscription goes on that nobody knows', async () => {
+    await draw(unmatched({ reason: 'unknown_signup', subscriptionId: 'none' }));
+    expect(slot('billing-what')).toBe(b('billing_unmatched.cause.unknown_signup'));
+    expect(document.querySelector('[data-id="subscriptionId"] dd')?.textContent).toBe(
+      b('notKnown'),
+    );
+  });
+});
+
+describe('an alert about a payment', () => {
+  it('shows an unknown state and an unknown reason as they came, and orders no refund', async () => {
     await draw(duplicate({ state: 'brand_new', kind: 'other_way' }));
     expect(slot('billing-what')).toBe(
       [
@@ -128,58 +270,66 @@ describe('an alert about a payment', () => {
       ].join(' '),
     );
     expect(slot('billing-what')).toContain('brand_new');
-    expect(slot('billing-next')).toBe(refundFirst);
-    await draw(unattached({ reason: 'sold' }));
-    expect(slot('billing-what')).toBe(
-      `${b('billing_unattached.cause.other')} ${b('unknownCause', { cause: 'sold' })}`,
-    );
-    // An alert without the field at all is no empty row either.
+    expect(slot('billing-next')).toBe(`${refund('decide')} ${ack()}`);
+    await draw(duplicate({ state: 'brand_new' }));
+    expect(slot('billing-next')).toBe(`${refund('decide')} ${ack()}`);
+    await draw(duplicate({ kind: 'other_way' }));
+    expect(slot('billing-next')).toBe(`${refund('decide')} ${ack()}`);
+    expect(slot('billing-alert')).toContain('at Stripe by hand');
+
+    for (const [rule, alert] of [
+      ['billing_unattached', unattached({ reason: 'sold' })],
+      ['billing_unprovisioned', unprovisioned({ reason: 'sold' })],
+      ['billing_unmatched', unmatched({ reason: 'sold' })],
+    ] as const) {
+      await draw(alert);
+      expect(slot('billing-what')).toBe(
+        `${b(`${rule}.cause.other`)} ${b('unknownCause', { cause: 'sold' })}`,
+      );
+      expect(slot('billing-next')).toBe(`${b(`${rule}.next.other`)} ${ack()}`);
+      expect(slot('billing-next')).toMatch(/decide there whether/i);
+    }
+    // An alert without the fields at all is no empty row either.
     await draw({ ...duplicate(), params: {} });
     expect(slot('billing-what')).toContain(b('state.other', { state: '?' }));
+    expect(document.querySelectorAll('[data-id] dd')).toHaveLength(3);
   });
 
   it.each([
-    ['late_payment', duplicate({ kind: 'late_payment' }), 'billing_duplicate'],
-    ['workspace_closed', unattached(), 'billing_unattached'],
-    ['other_customer', unattached({ reason: 'other_customer' }), 'billing_unattached'],
+    ['a second subscription', duplicate({ invoiceId: 'none' }), 'second'],
+    ['a late payment', duplicate({ invoiceId: 'none', kind: 'late_payment' }), 'late'],
+    ['a payment without a workspace', unattached({ invoiceId: 'none' }), 'every'],
+    ['a paid signup', unprovisioned({ invoiceId: 'none' }), 'every'],
     [
-      'customer_of_another_workspace',
-      unattached({ reason: 'customer_of_another_workspace' }),
-      'billing_unattached',
+      'a payment that fits nothing',
+      unmatched({ invoiceId: 'none', reason: 'other_purchase' }),
+      'every',
     ],
-    ['address_taken', unprovisioned(), 'billing_unprovisioned'],
-    ['failed', unprovisioned({ reason: 'failed' }), 'billing_unprovisioned'],
-  ])('has its own sentence for "%s"', async (cause, alert, rule) => {
+    ['an unknown state', duplicate({ invoiceId: 'none', state: 'new' }), 'decide'],
+  ])('of %s never calls "none" an invoice', async (_, alert, which) => {
     await draw(alert);
-    expect(slot('billing-what')).toContain(b(`${rule}.cause.${cause}`));
-    if (rule !== 'billing_duplicate') {
-      expect(slot('billing-next')).toBe(`${b(`${rule}.next`)} ${refundFirst}`);
-    }
-  });
-
-  it.each([
-    ['a second subscription', duplicate({ invoiceId: 'none' })],
-    ['a payment without a workspace', unattached({ invoiceId: 'none' })],
-    ['a paid signup', unprovisioned({ invoiceId: 'none' })],
-  ])('of %s never calls "none" an invoice', async (_, alert) => {
-    await draw(alert);
-    expect(slot('billing-next')).toContain(b('refundUnknown'));
+    expect(slot('billing-next')).toContain(b(`refundUnknown.${which}`));
     expect(document.body.textContent).not.toMatch(/\bnone\b/);
     expect(document.querySelector('[data-id="invoiceId"] dd')?.textContent).toBe(b('notKnown'));
     expect(document.querySelectorAll('[data-id="invoiceId"] button')).toHaveLength(0);
   });
 
+  it('says that the workspace is not known, and is silent about one that has its link', async () => {
+    const workspace = () => document.querySelector('[data-id="workspace"] dd')?.textContent;
+    await draw(unattached({ tenantId: 'none' }, { subjectId: 'none' }));
+    expect(workspace()).toBe(b('notKnown'));
+    await draw(unattached());
+    expect(workspace()).toBeUndefined();
+  });
+
   it('does not ask to acknowledge what somebody has acknowledged', async () => {
     const taken = { acknowledgedAt: AT, acknowledgedBy: 'staff-2' };
     await draw(duplicate({}, taken));
-    expect(slot('billing-next')).toBe(b('refund', { invoice: 'in_7' }));
+    expect(slot('billing-next')).toBe(refund('second'));
     await draw(unattached({ invoiceId: 'none' }, taken));
-    expect(slot('billing-next')).toBe(`${b('billing_unattached.next')} ${b('refundUnknown')}`);
-  });
-
-  it('asks for nothing more once it is resolved', async () => {
-    await draw(unprovisioned({}, { resolvedAt: AT }));
-    expect(slot('billing-next')).toBe(b('nothingToDo'));
+    expect(slot('billing-next')).toBe(
+      `${b('billing_unattached.next.workspace_closed')} ${b('refundUnknown.every')}`,
+    );
   });
 
   it('copies each id by mouse and by keyboard, and says so to a screen reader', async () => {
@@ -252,7 +402,7 @@ describe('on the alerts page', () => {
 
   it('leads to the customer, offers only to acknowledge, and says that the alert stays open', async () => {
     const { row } = await open(duplicate());
-    expect(row.textContent).toContain(b('refund', { invoice: 'in_7' }));
+    expect(row.textContent).toContain(refund('second'));
     // The words of the page stand for the server's, which would name an invoice "none".
     expect(row.textContent).not.toContain('The text of the server');
     expect(hrefs(row)).toEqual(['/tenants/t1?tab=health']);
@@ -262,15 +412,75 @@ describe('on the alerts page', () => {
     expect(document.getElementById(described as string)?.textContent).toBe(b('acknowledgeMeans'));
   });
 
-  it('has no link for a paid signup, which has no customer yet', async () => {
-    const { row } = await open(unprovisioned());
+  it.each([
+    ['a paid signup', unprovisioned(), 'alerts.about.signup'],
+    ['a payment that fits no signup', unmatched(), 'alerts.about.payment'],
+  ])(
+    'has no link for %s: no page shows a signup, its id can be copied',
+    async (_, alert, about) => {
+      const { row } = await open(alert);
+      expect(hrefs(row)).toEqual([]);
+      expect(row.textContent).toContain(tx(about));
+      const signup = row.querySelector('[data-id="signupId"]') as HTMLElement;
+      expect(signup.querySelector('code')?.textContent).toBe('signup-1');
+      expect(signup.querySelectorAll('button')).toHaveLength(1);
+    },
+  );
+
+  it('makes no link of a workspace that is called "none", and asks nobody for its name', async () => {
+    const { staff, row } = await open(unattached({ tenantId: 'none' }, { subjectId: 'none' }));
     expect(hrefs(row)).toEqual([]);
-    expect(row.textContent).toContain(tx('alerts.about.signup'));
+    expect(row.textContent).not.toMatch(/\bnone\b/);
+    expect(staff.count('tenants.get') + staff.count('tenants.list')).toBe(0);
   });
+
+  it.each([
+    ['cancelled', duplicate()],
+    ['not_cancelled_yet', duplicate({ state: 'not_cancelled_yet' })],
+    ['workspace_closed', unattached()],
+    ['address_taken', unprovisioned()],
+    ['failed', unprovisioned({ reason: 'failed' })],
+    ['other_reference', unmatched()],
+  ])(
+    'offers "Acknowledge" and no way to close it while the staff API has none: %s',
+    async (_, alert) => {
+      // Also when the server already says that a person could.
+      const { row } = await open(Object.assign({}, alert, { resolvable: true }));
+      const names = [...row.querySelectorAll('button')].map((el) => el.textContent);
+      expect(names.slice(1).filter((name) => name !== b('copy'))).toEqual([
+        tx('alerts.acknowledge'),
+      ]);
+    },
+  );
+
+  it.each([
+    ['a second subscription', duplicate()],
+    ['a payment without a workspace', unattached()],
+    ['a paid signup', unprovisioned()],
+    ['a payment that fits no signup', unmatched()],
+  ])(
+    'says of %s who closed it: staff, with the way to the log, or the system',
+    async (_, alert) => {
+      const { row } = await open(byStaff(alert));
+      const by = (el: HTMLElement) => el.querySelector('[data-slot="closed-by"]')?.textContent;
+      const log = (el: HTMLElement) =>
+        el.querySelector('[data-slot="closed-by-staff"]')?.textContent;
+      expect(row.textContent).toContain(
+        tx('alerts.resolvedAt', { time: 'Dec 23, 2026, 10:00:00 AM' }),
+      );
+      expect(by(row)).toBe(tx('alerts.closedBy.staff'));
+      expect(log(row)).toBe(tx('alerts.closedByStaff', { entry: 'alert:b1' }));
+      expect(buttonsIn(row, tx('alerts.acknowledge'))).toHaveLength(0);
+      await page?.unmount();
+      const again = await open({ ...alert, ...CLOSED });
+      expect(by(again.row)).toBe(tx('alerts.closedBy.system'));
+      expect(log(again.row)).toBeUndefined();
+    },
+  );
 
   it('says what to do also to a reader who may not acknowledge', async () => {
     const { row } = await open(unattached(), ['fleet.read']);
-    expect(row.textContent).toContain(b('billing_unattached.next'));
+    expect(row.textContent).toContain(b('billing_unattached.next.workspace_closed'));
     expect(buttonsIn(row, tx('alerts.acknowledge'))).toHaveLength(0);
   });
 });
@@ -325,7 +535,7 @@ describe('on the health tab of the customer', () => {
     });
     expect(staff.inputs('alerts.list')).toEqual([{ tenantId: 't1', state: 'open', limit: 100 }]);
     expect(part()?.querySelectorAll('[data-alert]')).toHaveLength(1);
-    expect(part()?.textContent).toContain(b('refund', { invoice: 'in_7' }));
+    expect(part()?.textContent).toContain(refund('second'));
     // It is acknowledged on the alerts page, and nothing here refunds.
     expect(buttonsIn(document.body, tx('alerts.acknowledge'))).toHaveLength(0);
     await click(part()?.querySelector('a') as HTMLElement);

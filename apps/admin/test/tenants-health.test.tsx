@@ -194,7 +194,8 @@ describe('the figures above the list', () => {
       expect(host.querySelectorAll('tr[data-tenant]')).toHaveLength(ROWS.length);
       expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
       expect(host.querySelector('[role="alert"]')?.textContent).toContain(tx('figures.failed'));
-      expect(staff.count('fleet.overview')).toBe(0);
+      // The one reading is that of the number beside "Alerts" in the menu.
+      expect(staff.count('fleet.overview')).toBe(1);
       // Only the page as a whole can ask for the new code; its filters stand in the address.
       await click(button(host, tx('pageParts.retry')));
       expect(reload).toHaveBeenCalledTimes(1);

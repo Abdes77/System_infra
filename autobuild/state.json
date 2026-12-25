@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "01LiNewz6SAXkVcwAirbDaoF",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI19S14b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "2dc71d3eed18b3bf31d3da5179b02e8b317f4c90",
+    "issued": false,
+    "issued_at": "2026-12-25T08:59:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI19S01": {
       "status": "done",
@@ -148,7 +157,7 @@
     },
     "TUI19S14b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     }
   },
   "known": [
@@ -175,7 +184,15 @@
     "TUI19S15",
     "TUI19S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_014D4RCvHoKY9C8uxq77AEyB",
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-25T06:47:00Z"
+  "taken_over_at": "2026-12-25T06:47:00Z",
+  "last_failure": {
+    "id": "TUI19S14b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/tui19-checks.mjs seconds 52 .tmp/TUI19S14b-browser.json e2e/a11y/staff-care.spec.ts\" exited with code 1 (twice in a row). Last output:\n57.1 s  staff look after customers\nBrowser seconds: 57.1 (at most 52)\ntui19-checks: the browser tests take too long",
+    "log": "autobuild/logs/TUI19S14b.build.1.log",
+    "at": "2026-12-25T08:59:35Z"
+  }
 }

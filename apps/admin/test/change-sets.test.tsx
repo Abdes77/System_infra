@@ -654,7 +654,7 @@ describe('applying', () => {
     const { staff } = await openSet();
     await previewOf('CRM', 'Fresh', 'Desk');
     await askApply(2);
-    expect(dialog().textContent).toContain(tx('changeSets.one.askText'));
+    expect(dialog().textContent).toContain(tx('changeSets.one.askAbout'));
     expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       'CRM',
       'Desk',

@@ -2450,6 +2450,8 @@
     },
     "alerts": {
       "nav": "Alerts",
+      "navOpen_one": "Alerts, {{count}} open",
+      "navOpen_other": "Alerts, {{count}} open",
       "title": "Alerts",
       "intro": "What on the platform needs attention, and where it is settled. Times are in UTC.",
       "readOnly": "You can read this page. Acknowledging an alert and running the isolation check take the permission “{{permission}}”.",
@@ -2459,7 +2461,7 @@
       },
       "state": {
         "open": "Open",
-        "resolved": "Resolved",
+        "resolved": "Closed",
         "all": "All"
       },
       "severity": {
@@ -2491,12 +2493,22 @@
         "tenant": "A customer",
         "rollout": "An upgrade in waves",
         "operation": "Work on the platform",
-        "signup": "A paid signup"
+        "signup": "A paid signup",
+        "payment": "A payment"
       },
       "lastSeen": "Last {{time}}",
       "firstSeen": "First {{time}}",
       "isOpen": "Open",
-      "resolvedAt": "Resolved {{time}}",
+      "resolvedAt": "Closed {{time}}",
+      "closedBy": {
+        "staff": "By staff",
+        "system": "By the system: its cause is gone"
+      },
+      "closedByStaff": "Staff closed this alert by hand. Who it was, and their note, stand in the staff audit log under {{entry}}. This console has no page for that log.",
+      "details": {
+        "intro": "This page has no words of its own for this kind of alert. This is what came with it:",
+        "code": "Code"
+      },
       "nobody": "Not acknowledged",
       "acknowledgedBy": "Acknowledged by {{who}}, {{time}}",
       "who": {
@@ -2557,7 +2569,7 @@
         "details": "Show what was found",
         "notChecked": "Could not be checked ({{code}})",
         "askTitle": "Run the isolation check now?",
-        "askText": "It reads the rules of every database that keep customers apart. It changes nothing at a customer. If it finds a defect, it raises an alert.",
+        "askAbout": "It reads the rules of every database that keep customers apart. It changes nothing at a customer. If it finds a defect, it raises an alert.",
         "askConfirm": "Run the check",
         "running": "The check is running. This can take a moment.",
         "failed": "The check could not be run. Try again.",
@@ -2568,14 +2580,14 @@
         "unknown": "The alert could not be acknowledged. Try again.",
         "forbidden": "Your role may not acknowledge alerts.",
         "not_found": "This alert no longer exists.",
-        "alert_resolved": "This alert was resolved in the meantime. The list shows the newest state.",
+        "alert_resolved": "This alert was closed in the meantime. The list shows the newest state.",
         "isolation_running": "An isolation check is already running. Its result comes into the list below by itself."
       },
       "billing": {
         "billing_duplicate": {
           "cause": {
             "second_checkout": "This customer paid for a second subscription in a second checkout.",
-            "late_payment": "A checkout of this customer was paid late, when another subscription had already begun.",
+            "late_payment": "This customer paid late for an old subscription that had ended, while another one is in use.",
             "other": "This customer paid for a second subscription."
           }
         },
@@ -2586,33 +2598,80 @@
             "customer_of_another_workspace": "Somebody pays for this workspace, but their Stripe customer belongs to another workspace: they have nothing for their money.",
             "other": "Somebody pays and has nothing for their money."
           },
-          "next": "Find the payer in Stripe by the subscription. The platform does not cancel it: cancel it in Stripe, or give the payer what they paid for."
+          "next": {
+            "workspace_closed": "Cancel the subscription in Stripe.",
+            "other_customer": "See in Stripe who paid, then cancel the subscription there.",
+            "customer_of_another_workspace": "See in Stripe who paid and which workspace they meant, then cancel the subscription there.",
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand."
+          }
         },
         "billing_unprovisioned": {
           "cause": {
-            "address_taken": "A signup was paid, but its workspace could not be made because its address is taken.",
-            "failed": "A signup was paid, but making its workspace failed.",
+            "address_taken": "A signup was paid, but its workspace could not be made: another workspace has the address that was chosen, so trying again does not help.",
+            "failed": "A signup was paid, but making its workspace failed. The platform tries it again by itself for three days.",
             "other": "A signup was paid, but it has no workspace."
           },
-          "next": "Make the workspace for the payer, or cancel the subscription in Stripe. The alert closes by itself once the workspace exists."
+          "next": {
+            "address_taken": "Cancel the subscription in Stripe. The payer can sign up again with another address.",
+            "failed": "Wait a day and refund nothing before that. If the workspace is still not made then, have the cause found in the server's log. If it cannot be made, cancel the subscription in Stripe, refund every paid invoice there by hand and write to the payer.",
+            "other": "See in Stripe who paid, and look whether their workspace exists. If it does not: decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand."
+          }
+        },
+        "billing_unmatched": {
+          "cause": {
+            "other_reference": "Somebody paid on a payment page that our signup did not make, for example through a payment link. Nothing was made for the payment.",
+            "workspace_deleted": "Somebody paid, but no signup belongs to the payment. Most likely staff deleted the workspace while its payment page was open. Nothing was made for the payment.",
+            "unknown_signup": "Somebody paid for a signup that does not exist. Nothing was made for the payment.",
+            "other_subscription": "Somebody paid, but the subscription names another signup than the payment page. Nothing was made for the payment.",
+            "other_purchase": "Somebody paid for another price or another number of seats than their signup chose. Nothing was made for the payment.",
+            "other": "Somebody paid, but the payment does not fit a signup. Nothing was made for it."
+          },
+          "next": {
+            "other_reference": "See in Stripe who paid and for what. If they properly bought something else from us, cancel nothing and refund nothing. If not, cancel the subscription there, refund every paid invoice by hand and write to the payer: they can sign up again.",
+            "workspace_deleted": "See in Stripe who paid, then cancel the subscription there.",
+            "unknown_signup": "See in Stripe who paid and look whether they have signed up again. Cancel the subscription of this payment there.",
+            "other_subscription": "See in Stripe who paid and look whether they have their workspace. Cancel the subscription of this payment there.",
+            "other_purchase": "See in Stripe who paid and look whether they have signed up again. Cancel the subscription of this payment there. The payer can sign up again.",
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand."
+          }
         },
         "unknownCause": "Reason: {{cause}}.",
+        "goesOn": "Nobody but staff ends the subscription {{subscription}}: it goes on charging.",
         "state": {
-          "not_cancelled_yet": "The second subscription is not cancelled yet and can be charged again. Look in Stripe whether it still runs, and cancel it there if it does. The platform does not close this alert when it is cancelled there by hand: it stays open and can only be acknowledged.",
-          "cancelled": "The second subscription was cancelled.",
-          "kept": "The first subscription had ended, so the second one is now the customer's subscription.",
+          "not_cancelled_yet": "The extra subscription is not cancelled yet and can be charged again. The platform tries again by itself to cancel it.",
+          "cancelled": "The extra subscription was cancelled and charges nothing more. The money is not returned by itself: a refund is made at Stripe by hand.",
+          "kept": "The other subscription had ended, so the extra one is now the customer's subscription.",
           "other": "State: {{state}}. Look at both subscriptions in Stripe first."
         },
-        "refund": "Decide whether to refund invoice {{invoice}}. A refund is made in Stripe, not here.",
-        "refundUnknown": "No invoice of this payment is known. Look in Stripe what was paid, and decide there whether to refund it.",
+        "cancelFirst": "If it is still not cancelled after a day, cancel the extra subscription in Stripe, never the one that stays.",
+        "refund": {
+          "second": "Refund invoice {{invoice}} at Stripe by hand and write to the payer: nobody has told them.",
+          "late": "See in Stripe which period invoice {{invoice}} is for. Refund it at Stripe by hand only if nothing was owed for that period, and write to the payer: nobody has told them.",
+          "every": "Refund every paid invoice of this subscription at Stripe by hand, not only {{invoice}}, and write to the payer.",
+          "decide": "Then decide there whether to refund invoice {{invoice}}: a refund is made at Stripe by hand."
+        },
+        "refundUnknown": {
+          "second": "No invoice of this payment is known. Look in Stripe what was paid for the extra subscription, refund it at Stripe by hand and write to the payer: nobody has told them.",
+          "late": "No invoice of this payment is known. Look in Stripe what was paid for the extra subscription and for which period. Refund it at Stripe by hand only if nothing was owed for that period, and write to the payer: nobody has told them.",
+          "every": "No invoice of this payment is known. Look in Stripe what was paid, refund every paid invoice at Stripe by hand and write to the payer.",
+          "decide": "No invoice of this payment is known. Look in Stripe what was paid, and decide there whether to refund it: a refund is made at Stripe by hand."
+        },
         "thenAcknowledge": "Then acknowledge this alert.",
-        "nothingToDo": "There is nothing left to do.",
+        "nothingToDo": "There is nothing left to do at this alert.",
+        "closedByStaff": "Staff closed this alert. What was returned to the payer stands in Stripe.",
+        "stays": {
+          "not_cancelled_yet": "Nobody can close this alert by hand while the subscription is not reported as cancelled, also not after cancelling it in Stripe: it stays open and can only be acknowledged.",
+          "failed": "Nobody can close this alert by hand: it closes by itself once the workspace is made. Until then, also after a refund, it stays open and can only be acknowledged."
+        },
         "acknowledgeMeans": "Tells the others that you look after it. The alert stays open, also after a refund.",
         "id": {
+          "workspace": "Workspace",
           "keptSubscriptionId": "Subscription that stays",
-          "duplicateSubscriptionId": "Second subscription",
+          "duplicateSubscriptionId": "Extra subscription",
           "subscriptionId": "Subscription",
-          "invoiceId": "Invoice"
+          "invoiceId": "Invoice",
+          "sessionId": "Payment page",
+          "signupId": "Signup"
         },
         "notKnown": "Not known",
         "copy": "Copy",
@@ -3254,7 +3313,7 @@
         "apply_one": "Apply to {{count}} template",
         "apply_other": "Apply to {{count}} templates",
         "askTitle": "Apply “{{name}}”?",
-        "askText": "This publishes a new version of these templates. No customer changes until you start the waves.",
+        "askAbout": "This publishes a new version of these templates. No customer changes until you start the waves.",
         "askTemplates": "Templates",
         "askConfirm": "Publish new versions",
         "refused": {

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { findings } from './a11y/scan';
 import { ADMIN } from './admin/helpers';
@@ -100,10 +101,25 @@ async function standsStill(page: Page): Promise<void> {
   expect(missing, 'what the page still waited for').toBe('');
 }
 
+/**
+ * What `findings` of a11y/scan.ts finds, in less time. That one brings the results of axe together
+ * in a second, empty page, for the sake of frames from other sites. A page without frames needs
+ * none: the same rules run on all of it in one go. A page with a frame, and one on which something
+ * failed, is read by `findings` itself, whose words are the ones that are shown.
+ */
+async function findingsOf(page: Page): Promise<string[]> {
+  if (page.frames().length > 1) return findings(page);
+  const { violations } = await new AxeBuilder({ page }).setLegacyMode().analyze();
+  const failing = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  if (failing.length === 0) return [];
+  const said = await findings(page);
+  return said.length > 0 ? said : failing.map((v) => `[${v.impact}] ${v.id}: ${v.help}`);
+}
+
 /** `scan` of a11y/scan.ts, as strict and as soft, with the wait for a page that stands still. */
 async function read(page: Page, label: string): Promise<void> {
   await standsStill(page);
-  const found = await findings(page);
+  const found = await findingsOf(page);
   expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
 }
 
@@ -245,9 +261,38 @@ export async function closeCustomer(page: Page, tenantId: string): Promise<void>
 
 const TICK = join(import.meta.dirname, '..', 'tools', 'e2e', 'rollout-tick.ts');
 
-/** The server's work on one upgrade in waves, until it is over; the browser's stack does none. */
-export async function tickRollout(rolloutId: string): Promise<void> {
-  await promisify(execFile)(process.execPath, ['--import', 'tsx', TICK, rolloutId]);
+/** The server's work on one upgrade in waves, in a process of its own that waits for its id. */
+export interface RolloutTicker {
+  /** Works on this upgrade until it is over; rejects with the words of the process if it fails. */
+  run: (rolloutId: string) => Promise<void>;
+  /** Ends a process that never got an id, and waits for one that did. Never rejects. */
+  stop: () => Promise<void>;
+}
+
+/**
+ * Starts what works on an upgrade in waves; the browser's stack does no such work. The process
+ * needs some seconds to load, so it is started before the upgrade is made.
+ */
+export function startRolloutTicker(): RolloutTicker {
+  const ended = promisify(execFile)(process.execPath, ['--import', 'tsx', TICK, '-']);
+  // Handled from the start: a rejection that nobody waits for closes the browser.
+  const over = ended.then(
+    () => undefined,
+    () => undefined,
+  );
+  const input = ended.child.stdin;
+  // A process that is gone cannot be written to; why it is gone is what `ended` says.
+  input?.on('error', () => undefined);
+  return {
+    run: async (rolloutId) => {
+      input?.end(rolloutId);
+      await ended;
+    },
+    stop: async () => {
+      input?.end();
+      await over;
+    },
+  };
 }
 
 /** Waits until the server has planned an upgrade in waves, without waiting for a page to read it. */

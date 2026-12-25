@@ -7,7 +7,7 @@ import { AppShell, BrandWordmark, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { meQuery, signOut } from '../api';
-import { careNav } from './care/nav';
+import { careNav, useOpenAlerts } from './care/nav';
 
 export function StaffShell() {
   const { t, i18n } = useTranslation('admin');
@@ -15,6 +15,7 @@ export function StaffShell() {
   // The layout of the design pack `Root` applies (the platform default); a new pack changes it in place.
   const { layout, sidebarVariant } = useDesign();
   const me = useQuery(meQuery());
+  const openAlerts = useOpenAlerts(me.data?.permissions ?? []);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (!me.data) return null;
   const canManageStaff = me.data.permissions.includes('staff.manage');
@@ -70,11 +71,12 @@ export function StaffShell() {
             ...(me.data.permissions.includes('tenants.read')
               ? [{ key: 'design', label: t('design'), href: '/design', active: section('/design') }]
               : []),
-            ...careNav.flatMap(({ to, labelKey, permission }) =>
-              me.data.permissions.includes(permission)
-                ? [{ key: to, label: t(labelKey), href: to, active: section(to) }]
-                : [],
-            ),
+            ...careNav.flatMap(({ to, labelKey, countKey, permission }) => {
+              if (!me.data.permissions.includes(permission)) return [];
+              const label =
+                countKey && openAlerts > 0 ? t(countKey, { count: openAlerts }) : t(labelKey);
+              return [{ key: to, label, href: to, active: section(to) }];
+            }),
             ...(me.data.permissions.includes('jobs.read')
               ? [
                   {

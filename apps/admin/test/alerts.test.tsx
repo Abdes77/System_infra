@@ -2,7 +2,7 @@
 // with its filters, the alert of a mail's link, who acknowledged, the isolation check, the states
 // of QU19.13 and what each permission allows.
 import { readFileSync } from 'node:fs';
-import type { AlertEntry, IsolationCheckEntry } from '@erp/api-contract-admin';
+import type { AlertEntry, FleetOverview, IsolationCheckEntry } from '@erp/api-contract-admin';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { careNav } from '../src/views/care/nav';
@@ -162,6 +162,15 @@ const pick = (group: string, name: string) => {
   return button(set as HTMLElement, name);
 };
 
+const tab = (name: string): HTMLElement => {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (el) => el.textContent === name,
+  );
+  if (!found) throw new Error(`no tab ${name}`);
+  return found;
+};
+const selected = () => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+
 describe('the list of alerts', () => {
   const all = [
     alertOf('a1', { severity: 'critical' }),
@@ -190,14 +199,16 @@ describe('the list of alerts', () => {
 
   it('filters by state and severity, and keeps the choice in the address', async () => {
     const { staff, router } = await open('/alerts', all);
-    await click(pick(tx('alerts.filter.state'), tx('alerts.state.resolved')));
+    expect(selected()).toBe('Open');
+    await click(tab('Closed'));
+    expect(selected()).toBe('Closed');
     expect(drawn()).toEqual(['a3']);
     expect(row('a3').textContent).toContain(
       tx('alerts.resolvedAt', { time: 'Dec 22, 2026, 10:00:00 AM' }),
     );
     expect(router.state.location.search).toEqual({ state: 'resolved' });
 
-    await click(pick(tx('alerts.filter.state'), tx('alerts.state.all')));
+    await click(tab(tx('alerts.state.all')));
     expect(drawn()).toEqual(['a1', 'a2', 'a3']);
     await click(pick(tx('alerts.filter.severity'), tx('alerts.severity.info')));
     expect(drawn()).toEqual(['a3']);
@@ -209,6 +220,23 @@ describe('the list of alerts', () => {
     });
     const chosen = pick(tx('alerts.filter.severity'), tx('alerts.severity.info'));
     expect(chosen.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('opens the tab of the address, and changes it from the keyboard with the focus on the tab', async () => {
+    const { staff, router } = await open('/alerts?state=resolved', all);
+    expect(selected()).toBe('Closed');
+    expect(drawn()).toEqual(['a3']);
+    expect(staff.inputs('alerts.list')).toEqual([{ state: 'resolved', limit: 50 }]);
+    expect(row('a3').querySelector('[data-slot="closed-by"]')?.textContent).toBe(
+      tx('alerts.closedBy.system'),
+    );
+    await tabTo(tab('Closed'));
+    await press('ArrowLeft');
+    expect(selected()).toBe('Open');
+    expect(document.activeElement).toBe(tab('Open'));
+    expect(router.state.location.search).toEqual({});
+    expect(drawn()).toEqual(['a1', 'a2']);
+    expect(document.querySelectorAll('[data-slot="closed-by"]')).toHaveLength(0);
   });
 
   it('reads the filters from the address, and takes an unknown value for none', async () => {
@@ -390,6 +418,58 @@ describe('the alert of a link', () => {
       tx('alerts.resolvedAt', { time: 'Dec 23, 2026, 11:00:00 AM' }),
     );
     expect(document.activeElement).toBe(toggle('wanted'));
+  });
+});
+
+describe('an alert of a rule this page does not know', () => {
+  const later = (more: Partial<AlertEntry> = {}) =>
+    alertOf('n1', {
+      rule: 'later_rule',
+      code: 'later_code',
+      params: { state: 'brand_new', invoiceId: 'none', open: 3 },
+      ...more,
+    });
+  const details = () => {
+    const part = row('n1').querySelector('[data-slot="alert-details"]');
+    return part && [...part.querySelectorAll('dt, dd')].map((el) => el.textContent);
+  };
+
+  it.each([
+    ['open', '/alerts?id=n1', {}],
+    ['closed', '/alerts?state=resolved&id=n1', { resolvedAt: '2026-12-22T10:00:00.000Z' }],
+  ])(
+    'is shown with the text of the server, its code and what came with it: %s',
+    async (_, address, more) => {
+      await open(address, [alertOf('a1', more), later(more)]);
+      expect(drawn()).toEqual(['a1', 'n1']);
+      expect(toggle('n1').textContent).toContain('Title n1');
+      expect(row('n1').textContent).toContain('Body n1');
+      expect(details()).toEqual([
+        tx('alerts.details.code'),
+        'later_code',
+        'state',
+        'brand_new',
+        'invoiceId',
+        'none',
+        'open',
+        '3',
+      ]);
+      expect(hrefs(row('n1'))).toEqual([]);
+    },
+  );
+
+  it('leads to its customer, but nowhere when the server knew none', async () => {
+    const about = (subjectId: string) => later({ subjectKind: 'tenant', subjectId });
+    await open('/alerts?id=n1', [about('t9')], { 'tenants.get': { id: 't9', name: 'Initech' } });
+    expect(hrefs(row('n1'))).toEqual(['/tenants/t9?tab=health']);
+    await page?.unmount();
+    await open('/alerts?id=n1', [about('none')]);
+    expect(hrefs(row('n1'))).toEqual([]);
+  });
+
+  it('is not said of a rule the page knows', async () => {
+    await open('/alerts?id=a1', [alertOf('a1')]);
+    expect(row('a1').querySelector('[data-slot="alert-details"]')).toBeNull();
   });
 });
 
@@ -654,7 +734,7 @@ describe('the isolation check', () => {
     const { staff } = await open('/alerts', []);
     await click(RUN());
     expect(staff.count('isolation.run')).toBe(0);
-    expect(dialog().textContent).toContain(tx('alerts.check.askText'));
+    expect(dialog().textContent).toContain(tx('alerts.check.askAbout'));
     staff.answers['isolation.run'] = () => {
       staff.answers['isolation.checks'] = { items: [checkOf('new')], nextCursor: null };
       return checkOf('new');
@@ -666,6 +746,18 @@ describe('the isolation check', () => {
     expect(toastText()).toBe(tx('alerts.check.ranWell', { found }));
     expect(document.querySelector('[data-check="new"]')?.textContent).toContain(found);
     expect(document.activeElement).toBe(RUN());
+  });
+
+  it('sends one call for two clicks in one turn', async () => {
+    const { staff } = await open('/alerts', [], { 'isolation.run': checkOf('new') });
+    await click(RUN());
+    const yes = YES();
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    await settle();
+    expect(staff.count('isolation.run')).toBe(1);
   });
 
   it('sends nothing when the question is answered with Cancel', async () => {
@@ -839,5 +931,100 @@ describe('the menu entry', () => {
 
   it('holds no word by which browser tests find another entry', () => {
     for (const { labelKey } of careNav) expect(tx(labelKey)).not.toMatch(/upgrades|operations/i);
+  });
+});
+
+describe('the number beside the menu entry', () => {
+  const label = () =>
+    document.querySelector('[data-slot="sidebar"] a[href="/alerts"]')?.textContent;
+  const figures = (critical: number, warning = 0, info = 0): FleetOverview => ({
+    states: { ok: 1, watch: 0, bad: 0, unknown: 0 },
+    oldestRefresh: null,
+    openAlerts: { critical, warning, info },
+    lastIsolationCheck: null,
+  });
+  /** A page of the console that has nothing to do with alerts. */
+  const elsewhere = async (overview: unknown, permissions = ['tenants.read', 'fleet.read']) => {
+    const staff = staffApi(
+      { 'fleet.overview': overview, 'connectorTypes.list': { types: [] } },
+      permissions,
+    );
+    page = await renderStaff('/connectors');
+    await settle();
+    return staff;
+  };
+
+  it('counts the open alerts of every severity, on every page, and is read out with its name', async () => {
+    const staff = await elsewhere(figures(1, 1, 1));
+    expect(label()).toBe('Alerts, 3 open');
+    expect(staff.count('fleet.overview')).toBe(1);
+    expect(staff.count('alerts.list')).toBe(0);
+    await page?.unmount();
+    await elsewhere(figures(1));
+    expect(label()).toBe('Alerts, 1 open');
+  });
+
+  it('is not there for 0 and after a failed reading', async () => {
+    await elsewhere(figures(0));
+    expect(label()).toBe('Alerts');
+    await page?.unmount();
+    await elsewhere(refusal('INTERNAL_SERVER_ERROR'));
+    expect(label()).toBe('Alerts');
+  });
+
+  it('is waited for by nothing: the menu and the page stand before it', async () => {
+    const held = gate();
+    await elsewhere(after(held, figures(2)));
+    expect(label()).toBe('Alerts');
+    expect(document.querySelector('[data-slot="sidebar"] a[href="/tenants"]')).not.toBeNull();
+    await held.open();
+    expect(label()).toBe('Alerts, 2 open');
+  });
+
+  it('asks nothing for a role without fleet.read', async () => {
+    const staff = await elsewhere(figures(3), ['tenants.read', 'alerts.manage']);
+    expect(label()).toBeUndefined();
+    expect(document.querySelector('[data-slot="sidebar"]')?.textContent).not.toContain('open');
+    expect(staff.count('fleet.overview')).toBe(0);
+  });
+
+  it('is read again every 60 s, not in a hidden window, and goes with a failed reading', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const staff = await elsewhere(figures(1));
+    const pass = async (ms: number) => {
+      await act(async () => vi.advanceTimersByTime(ms));
+      await settle();
+    };
+    await pass(59_000);
+    expect(staff.count('fleet.overview')).toBe(1);
+    staff.answers['fleet.overview'] = figures(5);
+    await pass(1_000);
+    expect(staff.count('fleet.overview')).toBe(2);
+    expect(label()).toBe('Alerts, 5 open');
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      await pass(180_000);
+      expect(staff.count('fleet.overview')).toBe(2);
+    } finally {
+      hidden.mockRestore();
+    }
+    staff.answers['fleet.overview'] = refusal('INTERNAL_SERVER_ERROR');
+    await pass(60_000);
+    expect(staff.count('fleet.overview')).toBe(3);
+    expect(label()).toBe('Alerts');
+  });
+
+  it('is counted anew when a colleague turns out to have closed the alert', async () => {
+    const { staff } = await open('/alerts?id=a1', [alertOf('a1')], {
+      'fleet.overview': figures(1),
+    });
+    expect(label()).toBe('Alerts, 1 open');
+    staff.answers['alerts.acknowledge'] = () => {
+      staff.answers['fleet.overview'] = figures(0);
+      staff.answers['alerts.list'] = NONE;
+      return refusal('CONFLICT', { reason: 'alert_resolved' });
+    };
+    await click(button(row('a1'), tx('alerts.acknowledge')));
+    expect(label()).toBe('Alerts');
   });
 });

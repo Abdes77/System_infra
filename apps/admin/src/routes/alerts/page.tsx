@@ -9,6 +9,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
+import { customerOf } from '../../views/care/billing-alert';
+import { overviewQuery } from '../../views/care/nav';
 import { type AlertsSearch, validateAlertsSearch } from '../../views/care/routes';
 import { conflictReason, issueText, StaffPage, useMay } from '../../views/page-parts';
 import { Toast, type ToastMessage } from '../operations/toast';
@@ -34,10 +36,6 @@ export function AlertsPage() {
   );
 }
 
-/** The customer an alert is about, or null. */
-const customerOf = (alert: AlertEntry | null | undefined): string | null =>
-  alert?.subjectKind === 'tenant' ? alert.subjectId : null;
-
 /** The place that settles an alert: by its rule, for a rule this page does not know by its subject. */
 function placeOf(alert: AlertEntry): { kind: AlertPlace['kind']; href: string } | null {
   const { rule, subjectKind, subjectId, params } = alert;
@@ -48,7 +46,8 @@ function placeOf(alert: AlertEntry): { kind: AlertPlace['kind']; href: string } 
     return { kind: 'credits', href: `/credits/${encodeURIComponent(String(params.month ?? ''))}` };
   }
   if (rule === 'isolation_defect') return { kind: 'isolation', href: '#isolation-checks' };
-  if (subjectId === null) return null;
+  // The server writes `none` for an id it does not know: no place has that name.
+  if (subjectId === null || subjectId === '' || subjectId === 'none') return null;
   const id = encodeURIComponent(subjectId);
   if (subjectKind === 'tenant') return { kind: 'customer', href: `/tenants/${id}?tab=health` };
   if (subjectKind === 'rollout') return { kind: 'waves', href: `/upgrades/waves/${id}` };
@@ -103,13 +102,19 @@ function Alerts() {
     openId === null || openInList || !list.data ? null : one.data === undefined ? kept : one.data;
   const alerts = beside ? [beside, ...listed] : listed;
 
+  const opened = openInList ?? beside;
+  const customerOfOpen = opened ? customerOf(opened) : null;
   const nameOf = useCustomerNames(
     alerts.some((alert) => customerOf(alert) !== null),
-    customerOf(openInList ?? beside),
+    customerOfOpen,
   );
   const staffName = useStaffName(alerts.map((alert) => alert.acknowledgedBy));
 
   const checks = useQuery(checksQuery());
+
+  /** The number beside the menu entry; nothing on the page waits for it. */
+  const recount = () =>
+    void client.invalidateQueries({ queryKey: overviewQuery().queryKey, exact: true });
 
   const acknowledging = useRef(false);
   const acknowledge = useMutation({
@@ -117,10 +122,12 @@ function Alerts() {
     onSuccess: () => say('ok', t('alerts.acknowledged')),
     onError: (error) => say('error', t(issueText('alerts', error).problem ?? [])),
     // Until the list is read again the row still offers its button: a click there sends nothing.
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: ALERTS_KEY }).finally(() => {
+    onSettled: () => {
+      recount();
+      return client.invalidateQueries({ queryKey: ALERTS_KEY }).finally(() => {
         acknowledging.current = false;
-      }),
+      });
+    },
   });
 
   const found = useCheckText();
@@ -135,11 +142,13 @@ function Alerts() {
       );
     },
     // A check that found a defect has raised its alert.
-    onSettled: () =>
-      Promise.all([
+    onSettled: () => {
+      recount();
+      return Promise.all([
         client.invalidateQueries({ queryKey: CHECKS_KEY }),
         client.invalidateQueries({ queryKey: ALERTS_KEY }),
-      ]),
+      ]);
+    },
   });
   const runProblem =
     run.error === null

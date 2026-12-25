@@ -202,7 +202,7 @@ function Detail({
       <ConfirmCare
         open={asking.open}
         title={t('changeSets.one.askTitle', { name: set?.name ?? '' })}
-        subject={t('changeSets.one.askText')}
+        subject={t('changeSets.one.askAbout')}
         confirm={t('changeSets.one.askConfirm')}
         busy={apply.isPending}
         problem={applyProblem}

@@ -3,7 +3,7 @@
 // `fleet.read`, and loads it lazily, so none of it is in the first load. `figures-view.tsx` draws.
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { api } from '../../../api';
+import { overviewQuery } from '../nav';
 import { type FigureLinks, FiguresView } from './figures-view';
 
 const LINKS: FigureLinks = {
@@ -19,10 +19,8 @@ const LINKS: FigureLinks = {
 
 export function FleetFigures() {
   const router = useRouter();
-  const overview = useQuery({
-    queryKey: ['fleet', 'overview'],
-    queryFn: () => api.fleet.overview(),
-  });
+  // The same answer as the number beside "Alerts" in the menu, so it is asked for once.
+  const overview = useQuery(overviewQuery());
   return (
     <div data-care-page="care-page:figures">
       <FiguresView

@@ -1,8 +1,8 @@
 // `tools/e2e/rollout-tick.ts` works on the browser tests' database only, and on one upgrade only.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { newId } from '../../packages/db/src/id.ts';
 import { envFile } from '../dev/lib.mjs';
-import { DATABASE, refusal } from '../e2e/rollout-tick.ts';
+import { DATABASE, main, refusal } from '../e2e/rollout-tick.ts';
 
 const e2e: Record<string, string | undefined> = envFile('e2e');
 const id = newId();
@@ -38,6 +38,21 @@ describe('the upgrade tick of the browser tests', () => {
     expect(refusal(id, { ...e2e, ADMIN_TENANT_DATABASE_URL: 'no address' })).toBe(none);
     for (const wrong of [undefined, '', 'all', `${id},${newId()}`]) {
       expect(refusal(wrong, e2e)).toBe('give the id of one upgrade in waves');
+    }
+  });
+
+  it('that waits for its id refuses another database before it asks for the id', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const readId = vi.fn(async () => id);
+    try {
+      const env = other('ADMIN_PLATFORM_DATABASE_URL', 'erp_test');
+      expect(await main('-', env, readId)).toBe(1);
+      expect(said.mock.calls).toEqual([
+        [`rollout-tick: this works on the database ${DATABASE} only`],
+      ]);
+      expect(readId).not.toHaveBeenCalled();
+    } finally {
+      said.mockRestore();
     }
   });
 });

@@ -14,8 +14,8 @@ import {
   planned,
   restoreStateOf,
   scanned,
+  startRolloutTicker,
   tabTo,
-  tickRollout,
   typedAs,
   versionOf,
 } from '../care-pages';
@@ -81,6 +81,9 @@ test('staff look after customers', async ({ page }) => {
       if (made) await closeCustomer(page, made.tenantId);
     });
     const [own] = await Promise.all([making, test.step('alerts', alerts)]);
+    // Loads beside the change sets, and has its id as soon as the upgrade in waves is made.
+    const ticker = startRolloutTicker();
+    undo.push(() => ticker.stop());
 
     const change = `Priority of a repair ${own.subdomain.slice(-6)}`;
     await test.step('change set: made in its form', async () => {
@@ -173,7 +176,7 @@ test('staff look after customers', async ({ page }) => {
     });
 
     // From here on the server's work runs from outside, first the planning.
-    const ticked = tickRollout(rolloutId);
+    const ticked = ticker.run(rolloutId);
     // It ends before its upgrade is taken away, also after a failure on the way. Handled from the
     // start: a rejection that nobody waits for closes the browser before anything is taken away.
     const over = ticked.catch(() => undefined);
