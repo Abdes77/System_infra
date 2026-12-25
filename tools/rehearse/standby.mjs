@@ -12,7 +12,7 @@
 //  3. `A.kill()` while the load still runs (the load then stops); `runSwitch --disaster --confirm main --driver local` over the targets `client` and
 //     `admin` of tools/standby/targets.json: the driver `local` re-points this process's CLIENT_* and
 //     ADMIN_* URLs at B (`@erp/db` keeps one pool per URL), stage `after` runs its default commands
-//     (`pnpm jobs:rebuild`, `pnpm feed:reset -- --all`) against B, stage `health` asks `/api/health` of the in-process client and staff APIs. KSB2: the
+//     (`pnpm jobs:rebuild`, `pnpm jobs:rebuild --staff`, `pnpm feed:reset -- --all`) against B, stage `health` asks `/api/health` of the in-process client and staff APIs. KSB2: the
 //     scripted stages' time from the state file; sign-in and the known record on B; acknowledged
 //     creations missing on B, older or newer than the switch's `dataUpTo` (none older may be lost).
 //  4. `A.restart()`; `standby:cleanup --old-primary main`; `standby:init --rebuild` with A the standby
@@ -583,8 +583,8 @@ async function run(ctx) {
     const afterRan = disaster.state.stages.find((s) => s.id === 'after')?.result ?? {};
     const epochsB = await feedEpochs(b);
     check(
-      'stage after ran pnpm jobs:rebuild and pnpm feed:reset against B',
-      Object.values(afterRan).filter((r) => r.result === 'ran').length === 2 && epochsB.min === 2,
+      'stage after ran pnpm jobs:rebuild, pnpm jobs:rebuild --staff and pnpm feed:reset against B',
+      Object.values(afterRan).filter((r) => r.result === 'ran').length === 3 && epochsB.min === 2,
       `${Object.entries(afterRan).map(([entry, r]) => `${entry}: ${r.result}`)}; feed epoch ${epochsB.min} of ${epochsB.tenants} tenant(s)`,
     );
     check(

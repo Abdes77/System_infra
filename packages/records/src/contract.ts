@@ -1,7 +1,7 @@
 // Types, tables and error classes of docs/contracts/records.md. The document is the specification;
 // this file is its TypeScript form. Implementing steps may add members, never rename or remove
 // one. Safe for the browser: it imports types only.
-import type { Actor, TenantDb, ValidationIssue } from '@erp/db';
+import type { Actor, TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
 
 // ---------- field types (records.md §2) ----------
 
@@ -253,12 +253,20 @@ export interface SchemaView {
  * One link-rule branch (design part 12, 2.9, 2.10): the records whose target through `field` (a
  * `reference` or `multiReference` field of the type) the same policy lets the caller read, by the
  * target type's `read` condition without its own branches, and on which `when` (absent: always)
- * holds.
+ * holds. With `action: 'update'` the target must be one the caller may update too: its `read`
+ * and its `update` condition both hold on it, as the store asks for an update (a line is allowed
+ * through a parent the caller may change). An absent `action` and `'read'` mean the same; any
+ * other value never allows.
  */
 export interface AccessBranch {
   field: string;
   when?: Expr;
+  action?: BranchAction;
 }
+/** The actions a link-rule branch may name. */
+export const BRANCH_ACTIONS = ['read', 'update'] as const;
+/** What a link-rule branch asks of its target: that the caller may read it, or update it. */
+export type BranchAction = (typeof BRANCH_ACTIONS)[number];
 export interface AccessRule {
   allow: boolean;
   /** With `allow: true`: only for the records on which it is true (or a branch of `via` holds). */
@@ -673,6 +681,13 @@ export interface RecordStoreDeps {
   actor: Actor;
   /** The clock behind the variable `now`; default `() => new Date()`. */
   now?: () => Date;
+  /**
+   * Runs first in the transaction of `create`, `update`, `remove` and the hand-over of a record
+   * (§6.17), not of `recompute`, before anything is locked or claimed; what it throws refuses the
+   * write and reaches the caller, and nothing is written. For a caller that must know, in the write
+   * itself, that what this store was built from still holds (`records.importCsv`).
+   */
+  beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
   /**
    * The creator's primary org unit, for `orgUnitDefault: 'creator'` (§6.8): an id, `null` when
    * the user has none, absent when the caller did not load it (the store then reads it).

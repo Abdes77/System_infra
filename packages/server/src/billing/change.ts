@@ -20,6 +20,8 @@ import {
   type ChangePreview,
   type ProrationBehavior,
   previewChange,
+  sameInterval,
+  seatItem,
   stripeClient,
   updateSubscription,
 } from './stripe.ts';
@@ -35,6 +37,7 @@ export type PlanChangeRefusal =
         | 'plan_not_available'
         | 'seats_out_of_range'
         | 'no_price'
+        | 'metered_interval'
         | 'invalid_proration_date';
     }
   | { kind: 'seat_limit'; used: number; limit: number };
@@ -48,7 +51,7 @@ export class PlanChangeError extends Error {
   }
 }
 
-/** The tenant's current subscription at Stripe, with its one item and its customer. */
+/** The tenant's current subscription at Stripe, with its seat item and its customer. */
 export interface CurrentSubscription {
   subscription: Stripe.Subscription;
   item: Stripe.SubscriptionItem;
@@ -75,15 +78,14 @@ export async function currentSubscription(
   const stripe = deps.stripe ?? stripeClient();
   const listed = await stripe.subscriptions.list({ customer: customerId, limit: 100 });
   const live = listed.data
-    .filter((sub) => seated(sub.status) && sub.items.data.length > 0)
+    .filter((sub) => seated(sub.status) && seatItem(sub) !== undefined)
     .sort(
-      (a, b) =>
-        (b.items.data[0]?.current_period_start ?? 0) - (a.items.data[0]?.current_period_start ?? 0),
+      (a, b) => (seatItem(b)?.current_period_start ?? 0) - (seatItem(a)?.current_period_start ?? 0),
     );
   for (const subscription of live) {
     if (idOf(subscription.customer) !== customerId) continue;
     const row = await findSubscription(subscription.id, deps.db);
-    const item = subscription.items.data[0];
+    const item = seatItem(subscription);
     if (row?.tenantId === tenantId && item) return { subscription, item, customerId };
   }
   return null;
@@ -129,6 +131,14 @@ export async function checkPlanChange(
   if (seats < used) return refuse({ kind: 'seat_limit', used, limit: seats });
   const price = await priceObjectOf(deps.stripe ?? stripeClient(), plan.key);
   if (!price) return refuse({ kind: 'validation', path: 'planKey', code: 'no_price' });
+  // From a monthly plan to a yearly one, say, while a metered item stays behind: its interval would
+  // no longer be the seats', which `ensureMeteredItem` refuses to make. Staff change both items.
+  const stays = current.subscription.items.data.some(
+    (i) => i.price.recurring?.usage_type === 'metered' && !sameInterval(i.price, price),
+  );
+  if (stays && !sameInterval(current.item.price, price)) {
+    return refuse({ kind: 'validation', path: 'planKey', code: 'metered_interval' });
+  }
   return { current, plan, price, seats };
 }
 

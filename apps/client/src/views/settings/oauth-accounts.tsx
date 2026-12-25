@@ -73,6 +73,8 @@ const REFUSED_CODES: ReadonlySet<string> = new Set([
   'oauth_unauthorized_client',
   'oauth_unsupported_grant_type',
   'oauth_vendor_error',
+  // The vendor refused every renewal for a day, with a code that says nothing we know.
+  'oauth_refresh_refused',
 ]);
 
 /** The codes of the outgoing-call gate (`EgressErrorCode`): all one text. */

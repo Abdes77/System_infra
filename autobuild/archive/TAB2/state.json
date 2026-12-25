@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T07:34:31Z",
+  "runner": "01LiNewyvz9P7YM3da4md37Z",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAB2S01a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:55:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:32:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:45:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:18:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB2S05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:52:39Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB2S05c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:26:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S05d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:55:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S05e": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:25:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S10b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:54:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:46:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:16:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:12:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAB2S04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:14:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAB2S06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:53:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:39:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:18:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:06:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S04c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:03:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:43:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:44:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:53:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB2S10c": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T01:08:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:57:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:42:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB2S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:21:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB2S06c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:24:10Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB2S11b": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/experiments packages/server-admin/test/fleet packages/db/test/experiments-tables.test.ts packages/db/test/experiments-functions.test.ts"
+      ],
+      "done_at": "2026-12-24T06:34:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TAB2S01a",
+    "TAB2S02a",
+    "TAB2S10a",
+    "TAB2S05a",
+    "TAB2S05b",
+    "TAB2S05c",
+    "TAB2S05d",
+    "TAB2S05e",
+    "TAB2S10b",
+    "TAB2S06c",
+    "TAB2S01b",
+    "TAB2S02b",
+    "TAB2S06a",
+    "TAB2S04a",
+    "TAB2S06b",
+    "TAB2S03a",
+    "TAB2S03b",
+    "TAB2S04b",
+    "TAB2S04c",
+    "TAB2S07a",
+    "TAB2S07b",
+    "TAB2S08",
+    "TAB2S10c",
+    "TAB2S09",
+    "TAB2S11",
+    "TAB2S11b",
+    "TAB2S12"
+  ],
+  "watchdog": "trig_01AX3SubBRBr6kYx1pvRCodh",
+  "runner_started_at": "2026-12-23T07:34:35Z",
+  "taken_over_at": "2026-12-24T21:18:40Z",
+  "finished_at": "2026-12-25T02:21:59Z"
+}

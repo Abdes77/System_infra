@@ -5,7 +5,7 @@ import { lastIdOf, risen, writeCursor } from './cursor.ts';
 import { quoted, select } from './gaql.ts';
 import { digits } from './ids.ts';
 import { operation } from './operation.ts';
-import { digitsAt, type JsonObject, listAt, objectAt, onlyAt, textAt } from './read.ts';
+import { digitsAt, objectAt, onlyAt, rowsOf, textAt } from './read.ts';
 import { mutate, search } from './request.ts';
 import type { WireOperations } from './wire.ts';
 
@@ -31,9 +31,9 @@ export const listConversions: NonNullable<WireOperations['listConversions']> = o
     });
     return search(ctx, query);
   },
-  read(_ctx, { cursor }, json) {
+  read(ctx, { cursor }, json) {
     let last = lastIdOf(cursor, STAGE);
-    const items = (listAt(json, 'results') as JsonObject[]).map((row) => {
+    const items = rowsOf(ctx.accountId, json).map((row) => {
       const action = objectAt(row, 'conversionAction');
       last = risen(digitsAt(action, 'id'), last);
       return { id: last, name: textAt(action, 'name') };

@@ -909,6 +909,8 @@ registration's entity exists and is not archived (`unknown_entity`); its VAT num
 filled by the runtime's provider through the procedures above and `finance.tax.codes.list`. Blocks
 (each with feature `invoicing.core`, lazily loaded):
 
+> **Overruled on 25 December 2026** (order 935 of the board, `docs/REQUIREMENTS.md` section 4.2): the blocks named for this module below, their "settings: none" and the new member of `BlockHooks` are not built. `docs/design/part-60.md`, section 11, says what is built instead: the general blocks `lines`, `summary` and `list` on the views and operations this module registers.
+
 - `invoicing.lines` (settings: none; the page's record is the invoice): an editable table of the
   lines through the record hooks (add, change, reorder by `position`, remove), product picker that
   fills description, price, unit, tax code and supply; a tax-code select; each line's net computed

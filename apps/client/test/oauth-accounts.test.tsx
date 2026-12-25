@@ -326,6 +326,7 @@ describe('the state of an account', () => {
     ].map((code) => [code, words.reason[code]]),
     ['oauth_invalid_grant', words.reason.refused],
     ['oauth_vendor_error', words.reason.refused],
+    ['oauth_refresh_refused', words.reason.refused],
     ['timeout', words.reason.unreachable],
     ['host_blocked', words.reason.unreachable],
     ['something_new', general],

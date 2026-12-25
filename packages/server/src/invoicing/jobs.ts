@@ -17,6 +17,9 @@ export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
     name: INVOICING_RECALC_JOB,
     queue: 'automation',
     feature: 'invoicing.core',
+    // It only keeps a draft's derived amounts true to its lines, as the formula jobs do: it asks
+    // nobody outside, sends nothing and never posts, so it goes on for an account that does not pay.
+    account: 'records',
     handler: (ctx) => recalcInvoices(ctx, options),
   });
   onEvent('record.*', job);

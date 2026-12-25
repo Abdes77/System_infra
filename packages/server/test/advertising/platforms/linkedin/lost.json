@@ -1,0 +1,11 @@
+{
+  "findByMarker": ["items[].finalUrl"],
+  "getAccount": ["managerId", "timeZone", "cap"],
+  "listAccounts": ["items[].managerId", "items[].timeZone", "items[].cap"],
+  "listIdentities": ["items[].name"],
+  "listLeads": ["items[].campaignId", "items[].clickId"],
+  "listObjects": ["items[].finalUrl"],
+  "manager.findAccounts": ["items[].managerId", "items[].timeZone", "items[].cap"],
+  "readFigures": ["nextCursor"],
+  "setEndDay": ["id"]
+}
