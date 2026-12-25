@@ -7331,6 +7331,188 @@ The full `pnpm verify` of T15KS09b exited 0 in 2602 s (84,208 tests passed, 62 s
 
 **Deploy:** a merge to `main` applies tenant migrations `1500`, `1501` and `1502` (additive) to the hosted database (the `migrate` job of `.github/workflows/ci.yml`) before the `deploy` job. No variable is needed: with `VIES_SOURCE` unset a hosted environment asks VIES. No online step and no start-up check.
 
+## Final build, track TIMPL1
+
+Track TIMPL1 (branch `claude/final-build-timpl1`, Q40.660 to Q40.670) built the shelf of learned import
+profiles: the closed format of a profile, two platform tables, four functions a workspace's server may call,
+the staff permission `intake.profiles` and the eight staff procedures `staff.intakeProfiles.*`. A workspace
+offers how the columns of a file map to fields, staff publish the offer as a profile that names no workspace,
+and any workspace may then read it. Nothing changes for people using the app: nothing calls the functions
+until track TIMPL, and there is no screen. Described in `docs/ARCHITECTURE.md`, "The shelf of learned import
+profiles (track TIMPL1)", and in the runbook, "Review an offered profile (track TIMPL1)".
+
+Deploy: five additive platform migrations (4030, 4031, 4032, 4033, 4034), no variable, no step by hand
+
+`4032` and `4034` each build an index outside a transaction (`create index concurrently if not exists`). If such a build
+breaks off, the migrator itself drops the invalid index and builds it again when it runs the next time.
+
+| Step | Title | Built on | Status |
+| --- | --- | --- | --- |
+| TIMPL1S01 | The format | Sonnet, medium | done |
+| TIMPL1S02 | Attack cases first | Opus, high | done at attempt 2: `main` was merged after the step had been issued, which the guard read as changed protected files; the tests are those of attempt 1 |
+| TIMPL1S03 | Tables and functions | Opus, high | done |
+| TIMPL1S04 | Staff permission and procedures | Opus, high | done |
+| TIMPL1S05 | Leaving and restoring | Sonnet, medium | done |
+| TIMPL1S06 | Harden: independent review | Opus, high | done |
+| TIMPL1S07 | Acceptance and documents | Opus, high (planned: Sonnet, medium) | attempt 1 failed by the orchestrator's own change to a check file after the step had been issued, and no builder ran; attempt 2, this section, on Opus at high by the owner's rule for a second attempt |
+
+Every step from S01 to S06 was reviewed by another agent on Opus at high. No Fable ran; the second look at S06 is in
+`autobuild/FABLE_OWED.md`.
+
+| Command (TIMPL1S07, 23 December 2026, on the merge of main 21abb65dc) | Result |
+| --- | --- |
+| `pnpm test packages/server/test/intake/learned/format.test.ts packages/server-admin/test/intake-profiles/publish-check.test.ts` | exit 0, 2 files and 70 tests passed |
+| `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | exit 0 each |
+| `K4_STEP=TIMPL1S07 pnpm kpi:k4 --gate` | first run exit 1 (one request failed), second run exit 0; run again by the step's gate and by its review on 24 December, exit 0 both times |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed; the track changed none |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` | no deleted file |
+| `pnpm accept:run --only verify,check:selftest --strict` | exit 1 twice: `verify` ran out of its 1,000 s (1001.3 s, then 1001.1 s on a rebuilt test database); `check:selftest` passed both times (43.2 s and 41.6 s, 191 fixtures of 37 checks) |
+| `pnpm verify`, run to its end because of that (`autobuild/CHAIN_C.md`, difference 5) | exit 0 in 1,886.1 s: 1,885 test files (1,858 passed, 27 skipped, 0 failed), 76,353 tests (76,303 passed, 50 skipped, 0 failed) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP54, no value fits the format, the shape | every text of the schema is a header, a key, a signature, a table id or of a fixed list; 5,000 seeded wrong bodies all refused by the schema and by `publish` | 5,000 of 5,000 refused by `readLearnedBody` and 5,000 of 5,000 by `checkPublish`, the function `publish` calls (seed 40, 42 kinds); of one body of each kind, 40 refused by the procedure `publish` itself and 2 by the table, which cannot hold them | met |
+| K1 tenant isolation | 0 leaks | 0 leaks, 3,063 cases; tenant tables 106 of 106, procedures 250 of 250, jobs 54 of 54 | met |
+| K2 permissions | 100 % | 19,052 of 19,052 matrix cases | met |
+| K4 upgrade under load | 0 failed requests of at least 5,000, no job lost or run twice | first run 1 failed of 5,104 (missed), second run 0 failed of 5,106; 1,531 job events in each, 0 lost, 0 twice; `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` and `4032_intake_profile_offers_profile_idx.sql` were held back and applied under load in both; two later runs on 24 December 0 failed of 5,109 and of 5,116 | met on the second run; the failed request was a read of `me` that the rehearsal's proxy answered with 502 (`ECONNRESET` from build B) about 31 s after the migrations, as seen in T06C and TINB2S13; cause not traced |
+
+**What the reviews found.** The independent review (TIMPL1S06) found no way for one workspace to read, change or
+delete another's offers and none to publish without the permission. It repaired eight low findings with
+tests: headers with letters nobody sees or digits of other scripts, entries of an offer's own list in
+another spelling, names of profiles with invisible signs or a phone number, the unused name of a joining
+offer, no limit on the number of offers (`4031`), and a withdrawal that read the whole table while it
+held the lock (`4032`). Its own review repaired one more: a phone number beside a year in the name of a profile.
+
+**What failed or was run again.**
+
+- TIMPL1S04: work on the step was broken off by a pause and went on in a new container. Its first full `pnpm verify` failed in one
+  of 64,557 tests, `packages/server/test/isolation/cross-cutting.test.ts` (workspace B's branding came without its logo). The
+  file alone and every full run since passed. TIMPL1S06 read the test and names a likely cause, a workspace kept for two
+  seconds by its hostname while the test sets the logo; it was not reproduced and nothing was changed.
+- The review of TIMPL1S04: `pnpm test packages/server-admin packages/api-contract-admin` failed once in two tests of
+  `packages/server-admin/test/fleet/alert-rules.test.ts` and passed when run again, with no change in between. It is a race known from
+  other tracks and is not repaired.
+- TIMPL1S07: the first run of K4 missed (table above). The acceptance run of `verify` was stopped at its limit twice. Only the last lines of
+  the second stopped run are kept, so it is not known whether a test had failed in either before the limit; the full run after them had
+  no failed test.
+
+**What stays open** (`docs/THREAT_MODEL.md`, row `CF-8 (TIMPL1S06)`, seven points). A header of ordinary words, a
+person's name for example, passes the format, and only the staff member who confirms it stops it. A signature is 64
+characters staff cannot check, so a workspace's server that is made to lie could hide a text there. A workspace that
+offers the very text of a published profile keeps it published after the first one withdraws. SQL as `erp_client` can take the
+shelf's lock by its number and hold up withdrawals, for as long as its transaction is open. A page of 50 offers of 64 KB each, sent on purpose, keeps the
+staff server busy for some seconds (calculated, not measured). A workspace that offered a profile itself can tell that some
+other workspace offered the same system. A phone number in digits of another script passes in a name.
+
+Licences: nothing was copied and no package was added; `@erp/server` now depends on `@erp/intake` of this repository.
+
+Not verified: no offer was ever made from a real import plan (track TIMPL makes them), and all offers of the tests
+are made up. No staff member has reviewed one, and there is no screen. No migration was run on a hosted database.
+Whether a deleted text is also gone from backups and from dead rows in PostgreSQL's files was not examined.
+`pnpm test:e2e` was not run in this step (the closing below ran it). GitHub's checks run on the pull request. The Fable review of S06 is
+owed.
+
+**Closing, 24 December 2026, on the merge of main 0f71ee659.** `pnpm verify`: the first run stopped after 6.9 s at `pnpm lint`, because the
+tests removed `node_modules/.vitest-cache` while lint was reading it (a race in the tooling, not repaired here); the second run
+exit 0 in 2,106.3 s (77,839 tests passed, 51 skipped, 0 failed). `pnpm test:e2e`: 190 passed (35.7 min), 0 failed. K1: 0 leaks, 3,070 cases. K2: 19,063 of
+19,063. The two `--reviewed` checks passed. No file deleted but the track's spec folder, which is in the archive. K4 was not measured again on this merge.
+
+**Repairs after a second independent reading (TIMPL1R1, 24 December 2026).** The reading found no way for one workspace to
+read, change or withdraw another's offers. Repaired, each with a test:
+
+- Deleting a workspace now withdraws each offer it had published, by the function a workspace's own withdrawal uses, before it deletes them. Before,
+  the profile stayed published with the text of a customer who was gone, and nobody could remove it.
+- `4032` has the words the migrator looks for, so a half-built index needs no step by hand.
+- A withdrawal and a deletion wait at most 5 seconds for the row of the workspace while everybody else waits for the shelf; then
+  `SHELF_BUSY` (`tenants.delete`: `CONFLICT` `shelf_busy`), and the same call may be made again (`4033`). A withdrawal has then changed
+  nothing. A deletion asks before it cancels or removes anything; when the row is held only at its end, the records are gone already, so it tries
+  its last part three times before it is refused, and running it again finishes it.
+  Changed by the merges of main b069e2035 and 3ba862cac (`docs/DECISIONS.md`): a deletion and a withdrawal lock the row of the workspace first and the
+  shelf after it, so nobody asks for the row of a workspace while holding the shelf. A deletion no longer asks first and no longer repeats its last part itself. It
+  waits 1 second for the shelf, `tenants.delete` answers `deleted: false`, and the lifecycle tick tries the last part again, five times in all.
+  Checked: on 748f300e4 (main fccd63fb6) `pnpm verify` exit 0 in 3,064 s, 110,788 passed, 63 skipped; K1 `--gate` 0 leaks in 3,884 cases. On a
+  plain merge of 3ba862cac the lock cases are red (8 of 18, "deadlock detected"). 13 planted faults, 9 of the track and 4 of the independent
+  reviewer, are red; the reviewer ran the lock cases 20 times, all green.
+- A search by signature finds nothing when it is asked with more than 20 signatures or with one that is none (`4033`).
+- The staff list of offers reads a page by an index (`4034`). Its order named the text of the id, which no index held; it now names the
+  column, and the order is the same.
+
+Full `pnpm verify` after the last change of code: exit 0 in 2,027.5 s, 1,905 test files passed and 28 skipped, 77,858 tests passed, 51
+skipped, 0 failed. K1: 0 leaks, 3,070 cases. The two `--reviewed` checks passed. `pnpm accept:run --only verify` ran out of its 1,000 s again (1001.1 s), and
+`docs/acceptance/suites.json` says so; the limit was not raised. These runs used a private PostgreSQL 16 of this step, not the machine's own (the
+decisions of TIMPL1R1 say why). `main` was not merged in this step, and K2, K4 and `pnpm test:e2e` were not run again.
+
+Its independent review added the repeated last part of a deletion and two test cases, and ran on the machine's own PostgreSQL after its last
+change of code: `pnpm verify` exit 0 in 2,153.1 s, 1,905 test files passed and 28 skipped, 77,860 tests passed, 51 skipped, 0 failed. K1: 0 leaks,
+3,071 cases. The two `--reviewed` checks passed. After it, on the reviewed code: K2 19,063 of 19,063; K4 0 failed of 5,111 requests, 0 jobs lost or run twice, with
+`4030` to `4034` applied under load; the browser specs that delete a workspace (`e2e/admin/export-delete.spec.ts`, `e2e/admin/tenants-list.spec.ts`), 5 passed.
+`accept:run` and the whole of `pnpm test:e2e` were not run again.
+
+Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).
+
+## Final build, track TIMPU1
+
+The package `@erp/intake-docs` was built: it reads a PDF, a Word file, an e-mail, pasted HTML or text and a photo
+or scan, exactly where code can, and draws pages for a model that later tracks bring (`docs/ARCHITECTURE.md`,
+"Reading documents (track TIMPU1)"). No screen, procedure, migration, variable or feature key.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPU1S01 | Package and packages chosen | done |
+| TIMPU1S01B | The reading process: entry, parent's side, a runner for tests | done |
+| TIMPU1S02 | The made-up documents | blocked; taken over by S02a and S02B |
+| TIMPU1S02a | The made-up documents, taken over | done |
+| TIMPU1S02B | The documents of the group `text` | done |
+| TIMPU1S03 | Scans, photos, handwriting; the counting | done |
+| TIMPU1S04 | The contract of a reader, the kind of a document, pasted text | done |
+| TIMPU1S04B | HTML, and what of it a person can see | done |
+| TIMPU1S05 | E-mail | done |
+| TIMPU1S06 | Word | done |
+| TIMPU1S07 | PDF: opening, and what a person can see | done |
+| TIMPU1S07B | PDF lines and columns | done |
+| TIMPU1S08 | PDF tables | done |
+| TIMPU1S09 | Pictures: drawing, bands, crops, turning | done |
+| TIMPU1S10 | Every place leads back to its value | done |
+| TIMPU1S11 | Limits and hostile files | done |
+| TIMPU1S11B | 1,000 damaged files | blocked; taken over by S11Ba |
+| TIMPU1S11Ba | 1,000 damaged files | done |
+| TIMPU1S12 | Harden: independent review | done, review passed |
+| TIMPU1S14 | The runner for production and the one allowed file | done, review passed |
+| TIMPU1S15 | The process ends by itself; memory; what a taken-over one reaches | done, review passed |
+| TIMPU1S16 | Text hidden by combined selectors, three notices | done, review passed |
+| TIMPU1S17 | Attack on the closed doors, the clock and the pictures | done, review passed |
+| TIMPU1S18 | Two claims shown again | done, review passed |
+| TIMPU1S19 | What the owner is told about the reading process | done, review passed |
+| TIMPU1S13 | Acceptance and documents | this section |
+
+**TIMPU1S14 and the owner's decision.** On 22 December 2026 the owner answered "Allow the one file": one named file
+(`packages/intake-docs/src/process/host.ts`) in the two process-spawning checks, with an independent review. The
+description he answered was too strong, so D12 is asked anew since 24 December 2026 (12.TIMP-11). The decision
+switched nothing on, and `intake.documents` stays off until the reader outside the server has passed its trial
+(`docs/design/part-40.md`, section 15).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TIMPU1S13, its own log) | exit 0 in 2696.9 s: 2,357 test files and 96,034 tests passed, 34 files and 63 tests skipped |
+| `node autobuild/steps/timpu1-checks.mjs tests TIMPU1S13` | exit 0: test time slow 29.1 s of 50 s, other 53.3 s of 75 s for 29 files, 1,555 tests; 57.8 s with default workers |
+| `timpu1-checks.mjs guard`, `final`, `report`; `tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each (the report of TIMPU1S13) |
+
+| KPI | Target | Reading |
+| --- | --- | --- |
+| KIMP31 exact reading | 0 wrong cells in found tables; at least 90 % of clean tables whole; 100 % of places lead to the value | 0 wrong cells in 12 found tables; 11 of 11 clean tables whole (100 %); 1912 of 1912 places |
+| KIMP32 attacks | each ends as expected; 0 exceptions; none over 5 s a page or 512 MB; host never held over 1 s | 41 of 41; 0 exceptions; slowest page 2597 ms; peak 400 MB; host held at most 14 ms |
+| KIMP32 damaged | the same, among 1,000 damaged files | 1000 of 1000; 0 exceptions; slowest page 610 ms; peak 253 MB; host held at most 28 ms |
+| Speed | reported | start 91 ms; lines 0.90 ms a page; drawing 121 ms a page |
+
+The documents are made up by the track itself, so the readings say what the code does with them.
+
+Not verified: real scans and photos; handwriting is a font; PDF producers other than Chromium and LibreOffice; the
+runner on the hosted functions, whether they let a process start and `/proc` be read included; the hosted build;
+whether the reading process can be taken over through the canvas or Node at all.
+
+What changes for people using the app: nothing yet.
+
 ## Final build, track TUI17
 
 Track TUI17 built the screens a person uses for the unified inbox and for meetings. `docs/ARCHITECTURE.md`,

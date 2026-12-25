@@ -83,3 +83,41 @@ Two slips of mine: `tools/checks/run.mjs --help` started the whole check run ins
 - The inside of the parts, by order. Repairs 6 was read as a diff of its source, not of all its tests.
 - No whole suite, browser test, K1, K2 or restore rehearsal.
 - F1 was not shown end to end with two real restores and a stale save.
+
+## Second reading: the repair of F1 (ec56f2b4a) and dbf084aa4
+
+
+# Second reading: ec56f2b4a and dbf084aa4
+
+## Verdict: sound
+
+F1 and F2 are settled. No new finding that must be repaired. Together with the first report (`TUI17-bundle.review.md`), nothing I found in the joins stops the merge.
+
+## F1: settled
+
+`removeRegistration` now writes `version: row.version` beside the identity and the days (`packages/server/src/finance/registrations.ts`). `row` is the row read again under the tenant's entity lock, so it is the last version. It is a JSON number, which is what `liveVersions` asks for, so the exact version is counted, also after an earlier restore. This is the change I tried in the first reading, where my throwaway test turned green.
+
+Entries written before this commit name no version; the count of entries still serves them, with the old weakness after a restore. `finance.tax` is off everywhere, so there should be none.
+
+## F2: settled
+
+The comment in `versions.ts`, `docs/DECISIONS.md` and `docs/HOWTO.md` now say the same.
+
+## The changed tests
+
+- `record-version.test.ts`: stronger. The registration is no longer an exception: like the other tables it is raised by 2 with no audit entry, then removed by the product. It has one entry and version 3, so counting entries gives 1 and the expected 4 is reached only through the named version. Without the new member this case must turn red (by reading).
+- `registrations.test.ts`: stronger. The exact list of members has one more, `version: 4`; none was taken away.
+- `swap-support.ts` (dbf084aa4): not weaker. Only rows the snapshot lacks are taken out, and each must be of pack `zz` with every content column at its default and no `updated_by`; a filled row fails. `version` and `updated_at` are not compared there; the version is held by `record-version.test.ts`.
+
+## Who sees the new member
+
+Nobody who should not. The rows have the kind `tax_registration`, whose set in `MONEY_SHOWN` is empty. `shownChanges` answers only members under `changes`; `version` stands beside it, so a reader without `customize` gets `{}`. `audit.list` and the export both go through `auditDetails`. A reader with `customize` reads the version in `finance.tax.registrations.list` anyway. The event of the removal is unchanged.
+Low, optional: the case in `packages/server/test/procedures/audit.test.ts` holds create and update rows, no removal. The cut goes by kind, not by action, so the removal takes the same path.
+
+## Records
+
+`docs/DECISIONS.md` says the repair was "not read again by them". That was true when written; it is now read. The same line says rightly that no test makes two real restores with a removal between them; that stays open, low.
+
+## Checks
+
+Typecheck of `packages/server` and `packages/server-admin`: no errors. Biome on the changed code and the restore tests: clean. No test was run in this reading, as asked: the changed tests all need the database, so their result must come from the coordinator's run.
