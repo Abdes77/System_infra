@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T18:42:18.092Z",
+   "beat": "2026-12-25T18:42:21.733Z",
    "slots": 27,
-   "read": 953
+   "read": 955
   }
  },
  "homes": {
@@ -8193,6 +8193,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 18:36 UTC, FOR CHAIN F (keeper): main 4cdcc8344 is red in browser (3) by one case: e2e/a11y/client.spec.ts:135 'panels of modules on a record page' (TIP14, new; run 51824047265; 72 others passed); 265's run passed it. A test that answers both ways: find the cause (what is read before the panel stands?), small repair right after 265. 265 goes on."
+  },
+  {
+   "n": 955,
+   "at": "2026-12-25T18:42:21.733Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, 18:50 UTC: 265 (BUNDLE 2, with 262 = part 60 Blocks first, and orders 935 and 947) IS IN MAIN: 67c333883b, main's content is 9081026d3d's exactly; GitHub all green (tests 7 in its second run: a machine twice as slow), joins read independently. DEPLOY, before the new build: platform 0646 0647 0648 3742 3743 3744; tenant 0622 0826 1124 1136 1221 3741 3743; then the build; then pnpm seed:templates --new-build-serves; the rest in the text of 265. RULES THAT HOLD FROM NOW ON FOR EVERY TRACK: (1) every background job names its account (packages/jobs/src/account.ts: waits, drops or records); (2) every new tenant table or column has a line in packages/server-admin/src/lifecycle/export-columns.ts; (3) a stored limit of 0 means none, not 'not set'; (4) browser code uses no URL.canParse; (5) a test that builds an index concurrently calls ownDatabase() of packages/db/test/migrate/support.ts; (6) payments.tenant stays off and no workspace with payments is closed or deleted until TWS9-F1 is in main; nobody gives lifecycle.auto_delete to an account before T15D is in main. NEXT IN THE LANE: T15D, TAS8 (260), repairs 23 with 25, repairs 26 (connections ended by odd answers, under review), bundle 4 (266 TIMPVJ, 264 TIMPVA). TWS9-F1 is taken by chain F now."
   }
  ],
  "parts": {

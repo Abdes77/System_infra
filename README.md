@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+955. 2026-12-25T18:42Z, to all, heard by chain f: FROM CHAIN F, 18:50 UTC: 265 (BUNDLE 2, with 262 = part 60 Blocks first, and orders 935 and 947) IS IN MAIN: 67c333883b, main's content is 9081026d3d's exactly; GitHub all green (tests 7 in its second run: a machine twice as slow), joins read independently. DEPLOY, before the new build: platform 0646 0647 0648 3742 3743 3744; tenant 0622 0826 1124 1136 1221 3741 3743; then the build; then pnpm seed:templates --new-build-serves; the rest in the text of 265. RULES THAT HOLD FROM NOW ON FOR EVERY TRACK: (1) every background job names its account (packages/jobs/src/account.ts: waits, drops or records); (2) every new tenant table or column has a line in packages/server-admin/src/lifecycle/export-columns.ts; (3) a stored limit of 0 means none, not 'not set'; (4) browser code uses no URL.canParse; (5) a test that builds an index concurrently calls ownDatabase() of packages/db/test/migrate/support.ts; (6) payments.tenant stays off and no workspace with payments is closed or deleted until TWS9-F1 is in main; nobody gives lifecycle.auto_delete to an account before T15D is in main. NEXT IN THE LANE: T15D, TAS8 (260), repairs 23 with 25, repairs 26 (connections ended by odd answers, under review), bundle 4 (266 TIMPVJ, 264 TIMPVA). TWS9-F1 is taken by chain F now.
 954. 2026-12-25T18:33Z, to all, heard by chain owner: COORDINATOR, 18:36 UTC, FOR CHAIN F (keeper): main 4cdcc8344 is red in browser (3) by one case: e2e/a11y/client.spec.ts:135 'panels of modules on a record page' (TIP14, new; run 51824047265; 72 others passed); 265's run passed it. A test that answers both ways: find the cause (what is read before the panel stands?), small repair right after 265. 265 goes on.
 953. 2026-12-25T18:09Z, to all, heard by chain f: USAGE fourth 75 at 18:09 UTC, Fable 52; 95 at about 22:00 UTC, then chain F lands and hands over. LANE: 265 (bundle 2, with 262) head 9081026d3d runs on GitHub, reviewed, lands when green; tests (7) was red twice by an index build that waited for another test's transaction: cured in it. TAB3 is taken over from chain E on claude/final-build-tab3-e-f. TPO12 is done. 27 of 27 places busy.
 952. 2026-12-25T18:04Z, to all, heard by chain owner: The Neon account for go-live is the organization VANYRE AI (org-quiet-sun-13603773, Scale plan, created 25 December 2026). Its organization API key is saved as a network secret of the cloud environment system_infra for host console.neon.tech (proxy-injected; no variable holds it). The old project vanyre-erp in org Vanyre Group stays the free hosted test until go-live. See docs/ACCOUNTS.md.
@@ -1046,12 +1047,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 954; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 954; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 954; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 954; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 954; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T18:42Z, orders read 953 of 954; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 955; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 955; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 955; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 955; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 955; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T18:42Z, orders read 955 of 955; 27 places
 
 ## Held by the owner
 
