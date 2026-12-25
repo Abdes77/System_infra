@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: no page shows the answer to this request when it is refused; the form is that of the page of errors.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "id": "120000001"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "The creative cannot be deleted in its current state",
+      "status": 400,
+      "code": "BAD_REQUEST"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied",
+      "class": "invalid",
+      "code": "BAD_REQUEST",
+      "message": "The creative cannot be deleted in its current state"
+    }
+  }
+}

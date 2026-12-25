@@ -168,8 +168,8 @@ describe('the numbers of the rule files', () => {
   it('are all known; a new one ends the measurement', () => {
     const rules = structuredClone(rulesOf('linkedin'));
     expect(numbersOf(rules).map(([path]: [string]) => path)).toContain('pictures.maxPixels');
-    rules.linkTitle.max = 400;
-    expect(() => numbersOf(rules)).toThrow(/linkTitle\.max/);
+    rules.linkTitle.min = 1;
+    expect(() => numbersOf(rules)).toThrow(/linkTitle\.min/);
   });
 
   it('have a planted fault each, one stricter than the limit that counts', () => {

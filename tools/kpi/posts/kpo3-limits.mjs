@@ -173,6 +173,25 @@ export const LIMITS = {
       r.title.max = n - 1;
     },
   },
+  'linkTitle.max': {
+    of: (r) => r.linkTitle?.max ?? null,
+    build(next, kase, network, at) {
+      const rules = rulesOf(network);
+      // Only where the link has a field of its own does its title go out.
+      const form = pick(
+        next,
+        formsOf(rules).filter((one) => rules.link[one] === 'field'),
+      );
+      const files = addFiles(next, kase, rules, form, 2);
+      const more = { script: pick(next, SCRIPT_NAMES) };
+      const linkTitle = exactText(next, rules.linkTitle.max + at, 'utf16', more);
+      addChannel(next, kase, network, { files, link: pick(next, LINKS), linkTitle });
+    },
+    has: ({ plan }) => (plan.link?.title ? [plan.link.title.length] : []),
+    stricter: (r, n) => {
+      r.linkTitle.max = n - 1;
+    },
+  },
   'pictures.max': {
     of: (r) => r.pictures?.max ?? null,
     build(next, kase, network, at) {

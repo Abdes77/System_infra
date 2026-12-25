@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { rulesOf } from '../../src/rules/index.ts';
 import type { Network, PostForm } from '../../src/rules.ts';
-import { type WireStage, wireCases } from '../../src/stand-in/contract.ts';
+import { type FieldsEntry, type WireStage, wireCases } from '../../src/stand-in/contract.ts';
 import {
   createPretendedNetwork,
   type PretendedOptions,
@@ -20,6 +20,7 @@ import type {
   WireRequest,
   WireResponse,
 } from '../../src/wire.ts';
+import { metaBeside } from '../walk/beside.ts';
 import { ACCOUNT, planOf } from './sample.ts';
 
 const IDS = ['page-1', 'page-2', 'page-3'];
@@ -262,7 +263,7 @@ describe('a wire that never names a second page', () => {
   });
 });
 
-/** Comments with the fields our app is notified of, which no pretended network has. */
+/** Comments with the fields our app is notified of, which no pretended network has. In a form of our own. */
 function withFields(comments: CommentWire, errorOf: PostWire['errorOf']) {
   const request = (): WireRequest => ({
     method: 'GET',
@@ -272,14 +273,155 @@ function withFields(comments: CommentWire, errorOf: PostWire['errorOf']) {
   });
   const fields: NonNullable<CommentWire['fields']> = {
     request,
-    write: request,
-    read: (r) => {
-      const error = errorOf(r) ?? { class: 'unclear', code: 'unreadable', retryAfterMs: null };
-      return { ok: false, error };
+    write: (_account, names) => ({ ...request(), method: 'POST', body: JSON.stringify(names) }),
+    read(r, appId, account) {
+      const unclear = { class: 'unclear', code: 'unreadable', retryAfterMs: null } as const;
+      const error = errorOf(r);
+      if (error) return { ok: false, error };
+      const apps = appsIn(r);
+      if (apps === null) return { ok: false, error: unclear };
+      const ours = apps.filter((one) => one.id === appId);
+      const own = [account.externalId, account.parentExternalId];
+      const those = ours.length > 0 ? ours : apps.filter((one) => own.includes(one.id));
+      const isSaid = those.every(
+        (one) => one.fields !== null && (ours.length > 0 || one.fields.length > 0),
+      );
+      if (!isSaid) return { ok: false, error: unclear };
+      return { ok: true, value: [...new Set(those.flatMap((one) => one.fields ?? []))] };
     },
   };
   return { ...comments, fields };
 }
+function appsIn(r: WireResponse): FieldsEntry[] | null {
+  try {
+    return JSON.parse(new TextDecoder().decode(r.body)).apps ?? null;
+  } catch {
+    return null;
+  }
+}
+
+describe('a wire that loses fields the network notifies of', () => {
+  const name = 'text: no field the network notifies of is lost';
+  const { comments, errorOf } = pretendedWire('facebook');
+  if (!comments) throw new Error('none');
+  const right = withFields(comments, errorOf);
+  type Fields = typeof right.fields;
+  const fieldsSaid = (apps: readonly FieldsEntry[]): WireResponse => ({
+    status: 200,
+    headers: {},
+    body: new TextEncoder().encode(JSON.stringify({ apps })),
+  });
+  const staged = (change: Partial<Fields> = {}, more: Partial<WireStage> = { fieldsSaid }) =>
+    stageOf('facebook', { comments: { ...right, fields: { ...right.fields, ...change } } }, more);
+  const unclear = {
+    ok: false,
+    error: { class: 'unclear', code: 'unreadable', retryAfterMs: null },
+  } as const;
+
+  /** Written with two parameters, as before TPO9S11: it compiles, and is found. */
+  const byAppAlone: Fields['read'] = (r, appId) => ({
+    ok: true,
+    value: (appsIn(r) ?? []).find((one) => one.id === appId)?.fields ?? [],
+  });
+  const firstOnly: Fields['read'] = (r, appId, account) => {
+    const seen = new Set<string>();
+    const apps = (appsIn(r) ?? []).filter((one) => !seen.has(one.id) && seen.add(one.id));
+    return right.fields.read(fieldsSaid(apps), appId, account);
+  };
+  const noneForUnsaid: Fields['read'] = (r, appId, account) => {
+    const said = right.fields.read(r, appId, account);
+    return said.ok ? said : { ok: true, value: [] };
+  };
+  const unclearForNone: Fields['read'] = (r, appId, account) => {
+    const said = right.fields.read(r, appId, account);
+    return said.ok && said.value.length === 0 ? unclear : said;
+  };
+  const unclearForEmpty: Fields['read'] = (r, appId, account) =>
+    appsIn(r)?.length === 0 ? unclear : right.fields.read(r, appId, account);
+  const unclearForOwnEmpty: Fields['read'] = (r, appId, account) =>
+    appsIn(r)?.some((one) => one.id === appId && one.fields?.length === 0)
+      ? unclear
+      : right.fields.read(r, appId, account);
+  const unclearForOthers: Fields['read'] = (r, appId, account) =>
+    appsIn(r)?.some((one) => one.fields === null) ? unclear : right.fields.read(r, appId, account);
+  const allOfThem: Fields['read'] = (r) => ({
+    ok: true,
+    value: (appsIn(r) ?? []).flatMap((one) => one.fields ?? []),
+  });
+
+  it.each<[string, Partial<Fields>, RegExp]>([
+    ['that knows its app alone', { read: byAppAlone }, /^our app without its fields/],
+    ['that reads the first entry only', { read: firstOnly }, /^two entries with the id/],
+    ['that takes fields not said for none', { read: noneForUnsaid }, /^our app without its/],
+    ['that never says none', { read: unclearForNone }, /^another app alone/],
+    ['that takes an empty list for no answer', { read: unclearForEmpty }, /^no entry/],
+    [
+      'that waits when our app has no field',
+      { read: unclearForOwnEmpty },
+      /^our app with an empty/,
+    ],
+    ['that waits for what others leave out', { read: unclearForOthers }, /^another app without/],
+    ['that tells those of every app', { read: allOfThem }, /^our app: /],
+    [
+      'whose write keeps the last name only',
+      { write: (account, names) => right.fields.write(account, names.slice(-1)) },
+      /^the next write does not hold leadgen/,
+    ],
+  ])('%s', (_name, change, why) => {
+    expect(verdict(staged(), name)).toBeNull();
+    expect(verdict(staged(change), name)).toMatch(why);
+  });
+
+  it('that takes the id of the account for nobody', () => {
+    const read: Fields['read'] = (r, appId, account) =>
+      right.fields.read(r, appId, { ...account, externalId: 'x', parentExternalId: null });
+    expect(verdict(staged({ read }), name)).toMatch(/^the id page-1/);
+  });
+
+  it('is none of the sample of Meta, and is one once that ignores the account', () => {
+    const { fields } = metaBeside.comments;
+    if (!fields) throw new Error('none');
+    const inMetasForm = (apps: readonly FieldsEntry[]): WireResponse => {
+      const data = apps.map((one) =>
+        one.fields === null ? { id: one.id } : { id: one.id, subscribed_fields: one.fields },
+      );
+      return { status: 200, headers: {}, body: new TextEncoder().encode(JSON.stringify({ data })) };
+    };
+    const ignores: Fields['read'] = (r, appId, account) =>
+      fields.read(r, appId, { ...account, externalId: 'x', parentExternalId: null });
+    const more = { fieldsSaid: inMetasForm };
+    expect(verdict(staged(fields, more), name)).toBeNull();
+    expect(verdict(staged({ ...fields, read: ignores }, more), name)).toMatch(/^the id page-1/);
+  });
+
+  it('that overlooks the id of the account behind it', () => {
+    const plan = (form: PostForm) => {
+      const made = planOf('facebook', form);
+      return { ...made, account: { ...made.account, parentExternalId: 'page-9' } };
+    };
+    const read: Fields['read'] = (r, appId, account) =>
+      right.fields.read(r, appId, { ...account, parentExternalId: null });
+    expect(verdict(staged({}, { fieldsSaid, plan }), name)).toBeNull();
+    expect(verdict(staged({ read }, { fieldsSaid, plan }), name)).toMatch(/^the id page-9/);
+  });
+
+  it('is asked only where the stage can write such an answer', () => {
+    const names = (stage: () => WireStage) => wireCases(stage).map((one) => one.name);
+    expect(names(staged())).toContain(name);
+    expect(names(staged({}, {}))).not.toContain(name);
+    expect(names(stageOf('facebook', {}, { fieldsSaid }))).not.toContain(name);
+  });
+
+  it('is handed the account in every case', () => {
+    const accountsSeen = new Set<unknown>();
+    const read: Fields['read'] = (r, appId, account) => {
+      accountsSeen.add(account?.externalId);
+      return right.fields.read(r, appId, account);
+    };
+    for (const one of wireCases(staged({ read }))) if (one.name.startsWith('text: ')) one.run();
+    expect([...accountsSeen]).toEqual(['page-1']);
+  });
+});
 
 describe('a wire that puts into a code what is none of ours', () => {
   const sending = 'text: no code holds a token or a word of the answer';
@@ -362,8 +504,8 @@ describe('a wire that puts into a code what is none of ours', () => {
     if (!comments) throw new Error('none');
     const right = withFields(comments, errorOf);
     const { fields } = right;
-    const read: typeof fields.read = (r, appId) => {
-      const said = fields.read(r, appId);
+    const read: typeof fields.read = (r, appId, account) => {
+      const said = fields.read(r, appId, account);
       const code = isCode(inBody(r));
       return said.ok || code === null ? said : { ok: false, error: { ...said.error, code } };
     };
@@ -455,10 +597,10 @@ describe('a wire that believes a 4xx it cannot read', () => {
     if (!comments) throw new Error('none');
     const right = withFields(comments, errorOf);
     const { fields } = right;
-    const read: typeof fields.read = (r, appId) =>
+    const read: typeof fields.read = (r, appId, account) =>
       r.status === 404
         ? { ok: false, error: { class: 'not_found', code: 'by_status', retryAfterMs: null } }
-        : fields.read(r, appId);
+        : fields.read(r, appId, account);
     expect(verdict(stageOf('facebook', { comments: right }), beside)).toBeNull();
     const change = { comments: { ...right, fields: { ...fields, read } } };
     expect(verdict(stageOf('facebook', change), beside)).toMatch(/^fields, status 404/);

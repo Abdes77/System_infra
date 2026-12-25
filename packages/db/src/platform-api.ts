@@ -32,12 +32,17 @@ import type {
   Json,
   JsonObject,
   ListedDomain,
+  MeterClaim,
+  MeterDue,
+  MeterMetric,
   OAuthState,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
   RecordTypeMoveReport,
   RecordTypeMoveRequests,
+  RevenueEntry,
+  RevenueWorkspace,
   Row,
   ScriptConnection,
   SigninSession,
@@ -82,6 +87,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'INVALID_METER',
   'NO_DATABASE',
   'DATABASE_IN_USE',
   'DATABASE_NOT_ACTIVE',
@@ -527,6 +533,70 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
     },
+    async meter_open() {
+      await rows('select platform_api.meter_open()', []);
+    },
+    async meter_due(limit, after = null) {
+      const list = await rows(
+        `select tenant_id, metric, month::text as month, used::text as used,
+                allowance::text as allowance, owed::text as owed, reported::text as reported,
+                pending::text as pending, plan_key, live, item_known, customer_id, subscription_id
+           from platform_api.meter_due($1::int, $2::uuid)`,
+        [limit, after],
+      );
+      return list.map(
+        (r): MeterDue => ({
+          tenantId: r.tenant_id as string,
+          metric: r.metric as MeterMetric,
+          month: r.month as string,
+          used: Number(r.used),
+          allowance: r.allowance === null ? null : Number(r.allowance),
+          owed: Number(r.owed),
+          reported: Number(r.reported),
+          pending: r.pending === null ? null : Number(r.pending),
+          planKey: r.plan_key as string,
+          live: r.live as boolean,
+          itemKnown: r.item_known as boolean,
+          customerId: r.customer_id as string,
+          subscriptionId: r.subscription_id as string,
+        }),
+      );
+    },
+    async meter_subscribed(tenantId) {
+      const r = await first('select platform_api.meter_subscribed($1::uuid) as subscribed', [
+        tenantId,
+      ]);
+      return r?.subscribed === true;
+    },
+    async meter_item_noted(tenantId, metric, month, itemFor) {
+      await rows(
+        'select platform_api.meter_item_noted($1::uuid, $2::text, $3::text::date, $4::text)',
+        [tenantId, metric, month, itemFor],
+      );
+    },
+    async meter_claim(tenantId, metric, month, total, customerId) {
+      const r = await first(
+        `select reported::text as reported, pending::text as pending, customer_id, stale,
+                other_customer
+           from platform_api.meter_claim($1::uuid, $2::text, $3::text::date, $4::text::int8, $5::text)`,
+        [tenantId, metric, month, total, customerId],
+      );
+      if (!r) return null;
+      const claim: MeterClaim = {
+        reported: Number(r.reported),
+        pending: r.pending === null ? null : Number(r.pending),
+        customerId: r.customer_id as string | null,
+        stale: r.stale as boolean,
+        otherCustomer: r.other_customer as boolean,
+      };
+      return claim;
+    },
+    async meter_reported(tenantId, metric, month, reported) {
+      await rows(
+        'select platform_api.meter_reported($1::uuid, $2::text, $3::text::date, $4::text::int8)',
+        [tenantId, metric, month, reported],
+      );
+    },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
         templateId,
@@ -605,6 +675,56 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async revenue_put(entries) {
+      const batch = entries.map((e) => ({
+        source: e.source,
+        source_id: e.sourceId,
+        line: e.line,
+        invoice: e.invoice,
+        subscription: e.subscription,
+        amount_minor: e.amountMinor,
+        currency: e.currency,
+        paid_at: e.paidAt,
+        period_from: e.periodFrom,
+        period_to: e.periodTo,
+      }));
+      const r = (await first('select * from platform_api.revenue_put($1::text::jsonb)', [
+        jsonText(batch),
+      ])) as Row;
+      return { added: r.added as number, unknown: r.unknown as number };
+    },
+    async revenue_of(userIds, tenantIds) {
+      const result = await rows('select * from platform_api.revenue_of($1::uuid[], $2::uuid[])', [
+        [...userIds],
+        [...tenantIds],
+      ]);
+      return result.map((r): RevenueEntry => {
+        const signedUpAt = r.signed_up_at as Date | null;
+        return {
+          source: r.source as RevenueEntry['source'],
+          tenantId: r.tenant_id as string | null,
+          userId: r.user_id as string | null,
+          signedUpAt: signedUpAt === null ? null : iso(signedUpAt),
+          // A bigint arrives as text; `revenue_put` lets in only what a number holds exactly.
+          amountMinor: Number(r.amount_minor),
+          currency: r.currency as string,
+          paidAt: iso(r.paid_at as Date),
+          periodFrom: iso(r.period_from as Date),
+          periodTo: iso(r.period_to as Date),
+        };
+      });
+    },
+    async revenue_workspaces_of(userIds) {
+      const result = await rows('select * from platform_api.revenue_workspaces_of($1::uuid[])', [
+        [...userIds],
+      ]);
+      return result.map(
+        (r): RevenueWorkspace => ({
+          userId: r.user_id as string,
+          signedUpAt: iso(r.signed_up_at as Date),
+        }),
+      );
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [

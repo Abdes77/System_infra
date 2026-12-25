@@ -89,6 +89,11 @@ const PAIRS: Readonly<Record<string, Pair>> = {
     pictureOf(w, { alt: 'a'.repeat(n + 1) }),
     'alt_too_long',
   ],
+  'linkTitle.max': (w, n) => {
+    const titled = (title: string) =>
+      planOf(w, 'text', { link: { url: 'https://ours.example.com/a', title } });
+    return [titled('a'.repeat(n)), titled('a'.repeat(n + 1)), 'link_title_too_long'];
+  },
   'video.secondsFrom': (w, n) => [
     videoOf(w, { seconds: n }),
     videoOf(w, { seconds: n - 0.1 }),
@@ -159,7 +164,8 @@ const NUMBERS: Readonly<Record<Network, Readonly<Record<string, number>>>> = {
     'text.max': 3_000,
     'pictures.max': 10,
     'pictures.maxPixels': 36_152_319,
-    'pictures.altMax': 4_086,
+    'linkTitle.max': 399,
+    'pictures.altMax': 4_085,
     'video.secondsFrom': 3,
     'video.secondsTo': 1_800,
     'video.parts.least': 1,

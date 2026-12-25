@@ -292,7 +292,7 @@ function numbersOf(
   }
 }
 
-/** Phone numbers (definition 6 of autobuild/steps/TPO9-DEFINITIONS.md). */
+/** Phone numbers (definition 6 of autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md). */
 export function phonesIn(text: string): Found[] {
   const masked = new Uint8Array(text.length);
   for (const { from, to } of addressesIn(text)) masked.fill(1, from, to);

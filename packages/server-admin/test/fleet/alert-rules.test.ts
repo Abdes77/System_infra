@@ -247,6 +247,13 @@ describe('the rules', () => {
       ],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
       [
+        'experiment_figures_missing',
+        'warning',
+        'platform',
+        3600,
+        { test: 'uuid', count: 'count', percent: 'number' },
+      ],
+      [
         'ads_wrong_account',
         'critical',
         'tenant',
@@ -406,7 +413,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 8 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 9 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

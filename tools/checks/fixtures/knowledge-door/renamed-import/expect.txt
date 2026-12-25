@@ -1,0 +1,1 @@
+packages/server/src/inbox/reply.ts:2: names retrieveKnowledge of the knowledge folder; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")
