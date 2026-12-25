@@ -56,6 +56,8 @@ Say in the report where each case of design 5.4 is proven.
 
 `kpi:k1` and `kpi:k2` were near their limits before this track, and `kpi:k1` is regularly over its own on main; K1 and K2 run with one worker more than the CPUs, and K2 without isolation between files (`tools/kpi/workers.ts`, `tools/kpi/k2.vitest.config.ts`), so builds, syncs and waits belong in hooks, not in cases (common file, section 2 item 7). One tenant and one build of the rollups for the whole matrix; one export per person and page, shared by its cases. Aim: 10 s for the matrix, 10 s for the isolation file. Write both, and the full times of `pnpm kpi:k1` and `pnpm kpi:k2`, under `Suite times:`.
 
+A `pnpm kpi:k1` that is red only in packages/server/test/isolation/lifecycle.test.ts, "no lifecycle procedure answers a record value" (`queued` for `running`), has the known cause TS9C-R7 in autobuild/FINDINGS.md: it is the keeper's. Do not repair it or touch the test; record it in the report and run once more.
+
 ## Done when
 
 - `pnpm test packages/permissions/test/matrix/part-32-reports.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/server/test/isolation/part-32-reports.test.ts packages/server/test/isolation/reports.test.ts` passes (while you work: the gate runs them inside `kpi:k1` and `kpi:k2`)
