@@ -1,5 +1,11 @@
 {
   "slack": {
     "testMessage": "Test message from your workspace: this Slack connection works."
+  },
+  "microsoft_contacts": {
+    "objects": {
+      "contacts": "Contacts",
+      "contact_groups": "Distribution lists"
+    }
   }
 }

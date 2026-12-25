@@ -1,6 +1,6 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 02:05 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
+State of 25 December 2026, 02:20 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -15,15 +15,15 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
 
 ## Half done
 
-- **TIMPVMS11** is being built. It is closed when `autobuild/archive/TIMPVM/reports/TIMPVMS11.md` and `TIMPVMS11.review.md` are
-  both on this branch. If the first is not there, build it anew from its brief.
+- **Review of TIMPVMS11** (texts, sign-in test, `NOTICES.md` here; built, gate green). It is closed when
+  `autobuild/archive/TIMPVM/reports/TIMPVMS11.review.md` is on this branch. If it is not, review the commit "TIMPVMS11: ..." anew.
 
 ## Next three things
 
 The steps run by hand, without `ab.mjs`: builder, gate of the brief, commit, push; reviewer who did not see it, gate, commit,
 push. Briefs: `autobuild/archive/TIMPVM/steps/`.
 
-1. TIMPVMS11: a text for every notice code in both locales, one sign-in from start to finish, `NOTICES.md` here for TIMPVW.
+1. The review of TIMPVMS11.
 2. TIMPVMS12: documents (no key for customers before TIMPVH, the end of a client secret, one shared app, THREAT_MODEL).
 3. Closing: merge a newer main if needed; prune; `pnpm verify` alone; `pnpm test:e2e`; `pnpm kpi:k1 --gate`;
    `pnpm kpi:k6 --gate` with the growth of the shell split between this track and main; `frozen --reviewed` and

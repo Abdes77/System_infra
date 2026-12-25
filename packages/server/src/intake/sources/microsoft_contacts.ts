@@ -41,6 +41,7 @@
 // No `waitMs`: no header of Microsoft is known that says how much of a limit is left. A 429 is left
 // to the runner.
 import type { Json, JsonObject } from '@erp/config';
+import { connectorText } from '../../connectors/text.ts';
 import { isoTime } from './cells.ts';
 import {
   type CallOutcome,
@@ -828,9 +829,10 @@ async function readGroups(ctx: SourceContext, q: ReadQuery): Promise<Result<Sour
 
 // ---------- the source ----------
 
-const object = (key: string, label: string, changes: SourceObject['changes']): SourceObject => ({
+/** A screen has the same label in its own language: `connectors.microsoft_contacts.objects.<key>`. */
+const object = (key: string, changes: SourceObject['changes']): SourceObject => ({
   key,
-  label,
+  label: connectorText(`microsoft_contacts.objects.${key}`),
   idField: 'id',
   count: null,
   changes,
@@ -876,11 +878,11 @@ export const microsoftContacts = defineIntakeSource({
     // A personal account may not have groups at all.
     const groups = await ctx.call('import_groups', {});
     if (!groups.ok && !NO_GROUPS.has(groups.code)) return groups;
-    const contacts = object(CONTACTS, 'Contacts', 'mark');
+    const contacts = object(CONTACTS, 'mark');
     // The lists other than rows have no way to hand on a wait (`Paged` has no `waitMs`).
     return good(
       groups.ok
-        ? { items: [contacts, object(GROUPS, 'Distribution lists', 'full')], cursor: null }
+        ? { items: [contacts, object(GROUPS, 'full')], cursor: null }
         : { items: [contacts], cursor: null, notices: [groupNotice('groups_not_given')] },
     );
   },

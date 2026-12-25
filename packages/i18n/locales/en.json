@@ -2691,7 +2691,25 @@
           "skip": "Rows to skip",
           "group": "Group id"
         }
+      },
+      "objects": {
+        "contacts": "Contacts",
+        "contact_groups": "Distribution lists"
       }
+    },
+    "importNotices": {
+      "default_folder_unknown": "We could not tell which Outlook folder is the main one for contacts, so contacts in the folders inside it may be missing.",
+      "too_many_folders": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folders are missing.",
+      "too_many_folders_one": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folder are missing.",
+      "changes_not_kept": "The next update will read all contacts again instead of only the changed ones, so it will take longer.",
+      "folder_gone": "At least one contact folder was deleted in Outlook while we were reading, so contacts from it may be missing.",
+      "internal_address": "{{count}} contacts have an address that only works inside a company's own mail system, so it was not used as their email address.",
+      "internal_address_one": "{{count}} contact has an address that only works inside a company's own mail system, so it was not used as their email address.",
+      "groups_not_given": "Outlook did not give us the distribution lists of this account, so only the contacts can be imported.",
+      "group_gone": "{{count}} distribution lists were deleted in Outlook while we were reading and are not included.",
+      "group_gone_one": "{{count}} distribution list was deleted in Outlook while we were reading and is not included.",
+      "members_cut": "{{count}} distribution lists have more members than Outlook gave us, so some of their members are missing.",
+      "members_cut_one": "{{count}} distribution list has more members than Outlook gave us, so some of its members are missing."
     },
     "menu": "Connections",
     "title": "Connections",
