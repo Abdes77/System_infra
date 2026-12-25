@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T02:09:58.453Z",
+   "beat": "2026-12-25T02:11:01.650Z",
    "slots": 27,
-   "read": 627
+   "read": 628
   }
  },
  "homes": {
@@ -5733,6 +5733,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth account 61 percent at 02:09 UTC (50 at 01:50: about 33 points an hour). At this pace 85 percent at about 02:50 and 95 at about 03:10 UTC: OWNER, the free reset of the fourth account may be useful from about 03:10 UTC; chain F writes one more line then. All 27 tracks are told NOW to push after each piece, keep their hand-over current and begin no full verify that cannot end by 03:10 (GitHub's whole run may close a step instead)."
+  },
+  {
+   "n": 628,
+   "at": "2026-12-25T02:11:01.650Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: the shared ground of the industry modules can be built on: TIP1S01 (types, package) and TIP1S02 (words) are built and reviewed, commit a678d6452effc6c0241e0c3fe201c31615fb230c on claude/final-build-tip1 (the whole verify was green before the review's two small fixes, which have their own tests). No exported name changes any more. TIP8 and TIP2 (chain F) start early from it when a place of chain F gets free; until then no place is, 27 of 27 work."
   }
  ],
  "parts": {
