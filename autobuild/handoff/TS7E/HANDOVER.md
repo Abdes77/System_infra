@@ -9,6 +9,12 @@ The track moves to another machine: this container became too slow for a full `p
 - TS7ES01 is written and committed. Its own checks pass; an independent reading found nothing that must change (readings/s01-reading.md). It is NOT closed: no full verify has ended with exit 0, so no gate and no formal review yet. Its report is autobuild/reports/TS7ES01.md (STATUS: BLOCKED for that reason alone).
 - The run is started: 0 of 23 steps done in autobuild/state.json; the plan there is the old one. The corrected plan, 28 steps, is in planfix/.
 
+## State, 25 December 2026, 14:10 UTC (wins over what is below)
+- TS7ES01 is done: verify exit 0, gate, required Fable review (no change), gate (1e8676ba1). 1 of 23 steps.
+- `main` f91b68c12 is merged, reviewed twice and proven by a full verify with exit 0 (3,332 s): autobuild/reports/TS7E-merge-main-2.md. Point 5 is done.
+- WAITS FOR THE OWNER: the corrected plan of 28 steps (planfix/) is not in force. The gate that closed TS7ES01 issued TS7ES02a in the same call, and `replan` refuses while a step is issued. No builder was started. Going on needs `autobuild/state.json` put back to its version in 1e8676ba1 (`git show 1e8676ba1:autobuild/state.json`), then `pause`, the copy of planfix, `replan`. The permission check of the session refused this, and chain F's chain session leaves it to the owner. Until the owner allows it: no build step, no other way to the same end (no BLOCKED report for TS7ES02a either), nothing edited in state.json.
+- After that: the text for docs/DECISIONS.md with one line about this exception, planfix/ deleted, then TS7ES02a. For TS7ES02a to 02c read the four notes at the end of autobuild/reports/TS7ES01.review.md.
+
 ## State on the new machine, 25 December 2026, 11:10 UTC
 - Points 1 to 3 below: set-up, takeover and speed done (3,556 to 4,345 ms). Full verify on 782f41ec6: exit 0 in 3,582 s, 114,571 passed, 0 failed (`.tmp/ts7e-verify-s01-run8.log` on that machine). Next: the report, the gate and the formal review of TS7ES01.
 - planfix/ was corrected again against the code (batches B to F) and passed an independent review (readings/briefs-batch-*.md, readings/review-planfix*.md). Still 28 steps; point 4 below copies it.

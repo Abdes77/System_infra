@@ -1,4 +1,8 @@
-STATUS: BLOCKED
+STATUS: DONE
+
+Verify: exit 0 (df8001be5, 25 December 2026, 13:10 UTC, nothing beside it, fresh erp_test: 3,332 s; typecheck 109.7 s, lint 25.5 s, check 110.7 s; 2,693 test files passed, 34 skipped; 115,417 tests passed, 0 failed, 63 skipped)
+
+Added by the orchestrator after that run: what is written below about a missing full verify was true until then. Both reviews are in: TS7E-merge-main-2.review.md (CHANGES, repaired) and TS7E-merge-main-2b.review.md (PASS). Not run: `pnpm test:e2e`, KPIs, acceptance suites.
 # main (f91b68c12) merged into TS7E
 
 The merge is made and proven by parts (below). Both independent reviews are in: the first (`TS7E-merge-main-2.review.md`) asked for changes, which are made (last section), and the second (`TS7E-merge-main-2b.review.md`) passed them, the changed region guard included. Only a full `pnpm verify` is missing, which this step was told not to run. Not pushed.
