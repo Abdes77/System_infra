@@ -2,8 +2,9 @@
 // (docs/design/part-38.md §2.10 to §2.12, §10; track TRST1):
 // - `registerRestoreGuard(name, check)`: a guard that may refuse a run at the check phase (T11F
 //   adds "an open deletion or export");
-// - `registerRestoreReplay({ name, run })`: a hook the swap runs inside its transaction after the
-//   rows are loaded and the built-in steps `config.republish`, `records.imports.stop` and
+// - `registerRestoreReplay({ name, before?, run })`: a hook of the swap's transaction. `before`
+//   reads what is in force before the rows are replaced; `run` comes after the rows are loaded and
+//   the built-in steps `records.versions.raise`, `config.republish`, `records.imports.stop` and
 //   `records.totals.rebuild` have run (T12I registers `privacy.erasures`);
 // - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
 // - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
@@ -52,10 +53,23 @@ export interface RestoreReplayContext {
   at: Date;
 }
 
-export interface RestoreReplayHook {
+export interface RestoreReplayHook<Before = unknown> {
   name: string;
-  /** Runs inside the swap's transaction; a throw rolls the whole swap back. */
-  run(tx: TenantWriteTx, ctx: RestoreReplayContext): Promise<void>;
+  /**
+   * Runs inside the swap's transaction before any row is replaced, with no other write of the
+   * tenant under way; it only reads. A hook that must keep what was in force (the stricter of now
+   * and then) reads it here, from the live rows. Never from the times or ids of audit rows: they
+   * are given before the commit, so they do not say which change came last, nor whether one that
+   * began before the restore point is in the snapshot (docs/DECISIONS.md KR3-9, KR3-11).
+   */
+  before?(tx: TenantWriteTx, ctx: RestoreReplayContext): Promise<Before>;
+  /**
+   * Runs after the rows are replaced, given the answer of `before`; a throw rolls the whole swap
+   * back. It writes through `tx` only: another write of the tenant would wait for the swap.
+   * Both steps may be called again for one run (a swap rolled back is tried again), so neither has
+   * an effect outside `tx`.
+   */
+  run(tx: TenantWriteTx, ctx: RestoreReplayContext, before: Before): Promise<void>;
 }
 
 /** What an excluded-users provider is given: the tenant's live data, read only. */
@@ -88,8 +102,14 @@ export const IMPORTS_STOP = 'records.imports.stop';
  * built from the restored records. Its name cannot be registered.
  */
 export const TOTALS_REBUILD = 'records.totals.rebuild';
+/**
+ * The replay step built into the swap (versions.ts): every replaced row that carries a version a
+ * client can hold gets one above all the tenant ever had. Its name cannot be registered.
+ */
+export const VERSIONS_RAISE = 'records.versions.raise';
 /** The names of the swap's built-in replay steps, in the order the swap runs them. */
 export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([
+  VERSIONS_RAISE,
   CONFIG_REPUBLISH,
   IMPORTS_STOP,
   TOTALS_REBUILD,
@@ -126,16 +146,18 @@ export function registerRestoreGuard(name: string, check: RestoreGuardCheck): ()
 }
 
 /** Adds a replay hook of the swap; a name is registered once. */
-export function registerRestoreReplay(hook: RestoreReplayHook): () => void {
+export function registerRestoreReplay<Before>(hook: RestoreReplayHook<Before>): () => void {
   const key = checkName('registerRestoreReplay', hook?.name);
   if (typeof hook.run !== 'function')
     throw new TypeError('registerRestoreReplay: run is a function');
+  if (hook.before !== undefined && typeof hook.before !== 'function')
+    throw new TypeError('registerRestoreReplay: before is a function');
   if (replays.has(key) || BUILT_IN_REPLAYS.has(key)) {
     throw new Error(`registerRestoreReplay: "${key}" is already registered`);
   }
-  replays.set(key, hook);
+  replays.set(key, hook as RestoreReplayHook);
   return () => {
-    if (replays.get(key) === hook) replays.delete(key);
+    if (replays.get(key) === (hook as RestoreReplayHook)) replays.delete(key);
   };
 }
 

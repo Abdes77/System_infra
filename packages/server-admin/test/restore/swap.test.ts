@@ -9,7 +9,8 @@
 // - T: a cancel during staging, then a swap over a tiny transaction limit (`needs_command`) and its
 //   resume without a limit;
 // - R: a run stopped after every step (between staging pages, after the swap's commit before the
-//   run row was written, at the start of `finishing`, after its pointers);
+//   run row was written, at the start of `finishing`, after its pointers); then a second worker in
+//   the swap of another run of it;
 // - Q: Q38.16, a source failing with a URL and the reason; then its records moving to the split
 //   table after the check (`records_copying` at the swap);
 // - U: its record layout changed to another settled one after the check (`changed_since:
@@ -29,6 +30,7 @@ import {
 } from '@erp/config/server';
 import {
   type Actor,
+  type Change,
   commitChange,
   getTenantDb,
   type JsonObject,
@@ -71,6 +73,7 @@ import {
 } from '../../src/restore/engine.ts';
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import { type RestoreSource, RestoreSourceError } from '../../src/restore/source.ts';
+import { LOCK_WRITERS } from '../../src/restore/versions.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -83,6 +86,7 @@ import {
   backendOf,
   type Compare,
   captureOf,
+  expectRaised,
   fillTables,
   liveRows,
   onTenant,
@@ -91,8 +95,11 @@ import {
   snapshotRows,
   stagePages,
   stateDiff,
+  takeEmptySettings,
   targetOf,
   tenantState,
+  VERSIONED,
+  versionsOf,
   waiterOf,
 } from './swap-support.ts';
 
@@ -278,6 +285,9 @@ const actorOf = (tenant: RestoreTestTenant): Actor => ({
 function restoreCompare(newVersion: number): Record<string, Compare> {
   const out: Record<string, Compare> = {};
   for (const table of RESTORE_TABLES) out[table] = {};
+  // The built-in step `records.versions.raise` gives these rows a version of its own
+  // (`expectRaised`); every other column is the snapshot's.
+  for (const table of VERSIONED) out[table] = { leaveOut: ['version'] };
   out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
   out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
   // The built-in step `records.imports.stop` fails every import the snapshot holds `queued` or
@@ -293,6 +303,8 @@ async function expectRestored(tenantId: string, newVersion: number): Promise<voi
   const compare = restoreCompare(newVersion);
   const live = await liveRows(tenantId, compare);
   const snap = await snapshotRows(tenantId, await captureOf(tenantId, captures), compare);
+  // Every tenant here got one more setting after the capture.
+  expect(await takeEmptySettings(tenantId, live, snap)).toHaveLength(1);
   for (const table of RESTORE_TABLES) expect([table, live[table]]).toEqual([table, snap[table]]);
 }
 
@@ -595,6 +607,7 @@ describe('A real run of A', () => {
     'KR2: replaces A’s restore tables by the snapshot’s in one swap, the kept rows stay',
     async () => {
       keepBefore = await tenantState(a.tenantId);
+      const versionsBefore = await versionsOf(a.tenantId);
       const off = registerRestoreReplay({
         name: 'test.swap.looks',
         run: async (tx, ctx) => {
@@ -625,6 +638,7 @@ describe('A real run of A', () => {
       const config = (await appliedEntries(a.tenantId, run.id))[0] as JsonObject;
       const version = Number((config.config as JsonObject).version);
       await expectRestored(a.tenantId, version);
+      await expectRaised(a.tenantId, config, versionsBefore);
 
       // The kept tables: every row there before is unchanged (events set aside got their
       // `processed_at`), the rows written after the capture among them.
@@ -1060,6 +1074,7 @@ describe('the built-in import step', () => {
     expect(details).toHaveLength(1);
     const detail = details[0]?.detail as JsonObject;
     expect(detail.replays).toEqual([
+      'records.versions.raise',
       'config.republish',
       'records.imports.stop',
       'records.totals.rebuild',
@@ -1463,7 +1478,7 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
 });
 
 describe('TSCH2S07b: bookings written while the swap of S runs', () => {
-  const SCHEDULE = { schedule_holds: {}, schedule_settings: {} };
+  const SCHEDULE = { schedule_holds: {}, schedule_settings: { leaveOut: ['version'] } };
   let preview: string | undefined;
 
   /** A real run of S (all of them of one dry run), taken to its swap. */
@@ -1595,10 +1610,10 @@ describe('TSCH2S07b: bookings written while the swap of S runs', () => {
       } finally {
         off();
       }
-      // The settings row it waited for is gone: it fails closed, and a retry meets the restored
-      // hold.
+      // It waited before it read anything (the swap holds the tenant's records lock, KR3-6), so it
+      // meets the restored hold, as a retry does.
       expect(await booking).toEqual([
-        { status: 'rejected', reason: expect.objectContaining({ code: 'schedule_not_bound' }) },
+        { status: 'fulfilled', value: { refused: 'schedule_slot_taken' } },
       ]);
       expect(await book()).toEqual({ refused: 'schedule_slot_taken' });
       await expectScheduleRestored();
@@ -1651,9 +1666,9 @@ describe('TSCH2S07b: bookings written while the swap of S runs', () => {
         await Promise.allSettled([blocker, swap, booking]);
       }
       expect((await swap)?.state).toBe('finishing');
-      // The settings row it waited for is gone: it fails closed, and nothing of it is left.
+      // It is judged on the restored holds (KR3-6), and nothing of it is left.
       expect(await booking).toEqual([
-        { status: 'rejected', reason: expect.objectContaining({ code: 'schedule_not_bound' }) },
+        { status: 'fulfilled', value: { refused: 'schedule_slot_taken' } },
       ]);
       await expectScheduleRestored();
       await finish(runId);
@@ -1676,6 +1691,270 @@ describe('TSCH2S07b: bookings written while the swap of S runs', () => {
       expect(swapped.state).toBe('finishing');
       await expectScheduleRestored();
       await finish(runId);
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('two workers in the swap of one run', () => {
+  it(
+    'the second stops while the first is about to take the records lock: no deadlock, the run not failed',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      // The first worker, stopped between the two locks of the swap: it holds the run's and, as
+      // every write, the tenant's records lock shared.
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let ready = () => {};
+      const holding = new Promise<void>((resolve) => {
+        ready = resolve;
+      });
+      const first = commitChange(getTenantDb(r.tenantId, 'admin'), {
+        actor: actorOf(r),
+        action: 'swaptest.first',
+        object: { kind: 'test', id: runId },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+            `tenant_restore:${runId}`,
+          ]);
+          ready();
+          await released;
+          // Granted only because the second worker has gone.
+          await tx.query(LOCK_WRITERS, [r.tenantId]);
+          return null;
+        },
+        audit: () => ({}),
+        events: () => [{ topic: 'swaptest.first', payload: {} }],
+      });
+      first.catch(() => {});
+      try {
+        await Promise.race([holding, first]);
+        await expect(step(runId)).rejects.toMatchObject({ code: 'swap_running' });
+      } finally {
+        release();
+      }
+      await first;
+      const waiting = (await loadRestoreRun(runId)) as RestoreRun;
+      expect([waiting.state, waiting.errorCode, waiting.swappedAt]).toEqual([
+        'swapping',
+        null,
+        null,
+      ]);
+      const done = await runToEnd(runId);
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+      expect(await appliedEntries(r.tenantId, runId)).toHaveLength(1);
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('a write of the tenant under way when the swap wants the records lock', () => {
+  it(
+    'one that saves again inside itself, as an event handler does, goes on, and the swap follows',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const db = getTenantDb(r.tenantId);
+      const write = (name: string, apply: Change<null>['apply']) =>
+        commitChange(db, {
+          actor: actorOf(r),
+          action: `swaptest.${name}`,
+          object: { kind: 'test', id: runId },
+          authorize: async () => {},
+          validate: async () => {},
+          apply,
+          audit: () => ({}),
+          events: () => [{ topic: `swaptest.${name}`, payload: {} }],
+        });
+      let ready = (_pid: number) => {};
+      const pid = new Promise<number>((resolve) => {
+        ready = resolve;
+      });
+      let go = () => {};
+      const waited = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      const outer = write('outer', async (tx) => {
+        ready(await backendOf((text, params) => tx.query(text, params ?? [])));
+        await waited;
+        await write('inner', async () => null);
+        return null;
+      });
+      outer.catch(() => {});
+      const holder = await Promise.race([pid, outer.then(() => 0)]);
+      const swap = runToEnd(runId);
+      swap.catch(() => {});
+      try {
+        await Promise.race([waiterOf(r.tenantId, holder), swap]);
+      } finally {
+        go();
+      }
+      await outer;
+      const done = await swap;
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'one that does not end: the run stays `swapping` with `swap_busy` and ends when resumed',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      await withConn('migrator', await targetOf(r.tenantId), async (conn) => {
+        const key = `erp.records:${r.tenantId}`;
+        await conn.query('select pg_advisory_lock_shared(hashtextextended($1, 0))', [key]);
+        try {
+          await expect(step(runId)).rejects.toMatchObject({ code: 'swap_busy' });
+        } finally {
+          await conn.query('select pg_advisory_unlock_shared(hashtextextended($1, 0))', [key]);
+        }
+      });
+      const waiting = (await loadRestoreRun(runId)) as RestoreRun;
+      expect([waiting.state, waiting.errorCode]).toEqual(['swapping', null]);
+      const done = await runToEnd(runId);
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'a lock a hook is not granted ends the run at once; hooks wait without the short limit',
+    async () => {
+      const runId = await realRun(r);
+      const limits: unknown[] = [];
+      const off = registerRestoreReplay({
+        name: 'swaptest.lock',
+        run: async (tx, ctx) => {
+          if (ctx.tenantId !== r.tenantId) return;
+          const [row] = await tx.query("select current_setting('lock_timeout') as v");
+          limits.push(row?.v);
+          throw Object.assign(new Error('lock not available'), { code: '55P03' });
+        },
+      });
+      try {
+        const run = await runToEnd(runId);
+        expect(run.state).toBe('failed');
+      } finally {
+        off();
+      }
+      expect(limits).toEqual(['0']);
+      expect(await appliedEntries(r.tenantId, runId)).toEqual([]);
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('a transaction that changes two records, one before and one after the swap comes', () => {
+  /** Two new live records of R, by id, in the table its layout reads. */
+  const pairOf = async () => {
+    const db = getTenantDb(r.tenantId, 'admin');
+    const split = await db.read(async (tx) => tx.storage.records === 'split');
+    const table = split ? 'tenant.records_v2' : 'tenant.records';
+    const ids = [newId(), newId()] as const;
+    await onTenant(r.tenantId, async (q) => {
+      for (const id of ids) {
+        await q(
+          `insert into ${table} (tenant_id, id, type_id, data, version)
+           values ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb, 1)`,
+          [r.tenantId, id, A.type],
+        );
+      }
+    });
+    return { table, ids };
+  };
+  const change = (table: string) =>
+    `update ${table} set updated_at = now() where tenant_id = $1::uuid and id = $2::uuid`;
+
+  it.each([
+    ['in the order of their ids', false],
+    ['in the opposite order', true],
+  ])(
+    'a save, %s: the swap waits before it touches a row, both succeed',
+    async (_order, turned) => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const { table, ids } = await pairOf();
+      const [one, two] = turned ? [ids[1], ids[0]] : ids;
+      let ready = (_pid: number) => {};
+      const pid = new Promise<number>((resolve) => {
+        ready = resolve;
+      });
+      let go = () => {};
+      const waited = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      const save = commitChange(getTenantDb(r.tenantId), {
+        actor: actorOf(r),
+        action: 'swaptest.two',
+        object: { kind: 'test', id: runId },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          const first = await tx.query(`${change(table)} returning id`, [r.tenantId, one]);
+          ready(await backendOf((text, params) => tx.query(text, params ?? [])));
+          await waited;
+          const second = await tx.query(`${change(table)} returning id`, [r.tenantId, two]);
+          return first.length + second.length;
+        },
+        audit: () => ({}),
+        events: () => [{ topic: 'swaptest.two', payload: {} }],
+      });
+      save.catch(() => {});
+      const holder = await Promise.race([pid, save.then(() => 0)]);
+      const swap = runToEnd(runId);
+      swap.catch(() => {});
+      let waiting: Awaited<ReturnType<typeof waiterOf>> | undefined;
+      try {
+        waiting = await waiterOf(r.tenantId, holder);
+      } finally {
+        go();
+      }
+      expect(await save).toBe(2);
+      const done = await swap;
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+      // It waited for the records lock, not for a row: it had replaced nothing.
+      expect(waiting?.written).toEqual([]);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'a tool of the migrator, which takes no records lock: a deadlock ends one try of the swap, not the run',
+    async () => {
+      const runId = await realRun(r);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const { table, ids } = await pairOf();
+      // The swap's tries, seen by a hook that runs under its lock before a row is replaced.
+      let tries = 0;
+      const off = registerRestoreReplay({
+        name: 'swaptest.tries',
+        before: async (_tx, ctx) => {
+          if (ctx.tenantId === r.tenantId) tries += 1;
+        },
+        run: async () => {},
+      });
+      try {
+        let swap: Promise<RestoreRun> | undefined;
+        // It holds the later record; the swap has deleted the earlier one when it meets it.
+        await onTenant(r.tenantId, async (q) => {
+          await q(change(table), [r.tenantId, ids[1]]);
+          swap = runToEnd(runId);
+          swap.catch(() => {});
+          await waiterOf(r.tenantId, await backendOf(q));
+          await q(change(table), [r.tenantId, ids[0]]);
+        });
+        const done = await swap;
+        expect([done?.state, done?.errorCode, tries]).toEqual(['done', null, 2]);
+      } finally {
+        off();
+      }
+      expect(await appliedEntries(r.tenantId, runId)).toHaveLength(1);
     },
     RUN_CASE_MS,
   );

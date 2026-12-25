@@ -2956,7 +2956,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
 | `inbox.whatsapp.templates` (feature `inbox.whatsapp`, grant `customize`) | `list`, `sync` (TINB2S10: `list` answers a WhatsApp channel's rows of `tenant.inbox_wa_templates` by name and language; `sync` queues the job `inbox.whatsapp.templates.sync` for the channel, `{ queued: true }`, at most 10 an hour per channel through `countRequest`, `rate_limited`; an id that is no WhatsApp channel of the caller's tenant is `NOT_FOUND`) |
 | `inbox.widget` (feature `inbox.widget`, grant `customize`) | `rotateKey` (TINB2S10: `{ id, expectedVersion }`; `rotateWidgetKey` gives the widget channel a new signing secret and revokes every session in one change; the public key stays; answers the channel summary, never the secret; `CONFLICT`, `NOT_FOUND` for an id that is no widget channel of the caller's tenant) |
-| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`) |
+| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign`, `replyOptions` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`; `replyOptions` (TUI17S01, `packages/server/src/inbox/reply-options.ts`) is a read of what the caller can answer with: `maySend` from the create right on messages, the window from `windowVerdict` with its end only for a caller who may read the customer's last message (no read right on messages: never; a read right with a condition: only when the caller's own store returns that message with its `sent_at`), the AI's state from the threads' holds, and the approved WhatsApp templates of the conversation's own channel, at most 200, only for a caller who may send) |
 | `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
 | `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
 | `inbox.ai.settings` (feature `inbox.ai.reply`, grant `customize`) | `get`, `set` (TINB3S08, design part 36 §5: `get` answers `{ settings, version, issues }` through `readAiSettings`, the defaults with the AI off and the issues for a stored value that no longer parses; `set` takes `{ expectedVersion, settings }`, refuses what `parseAiSettings` refuses as `VALIDATION` with the path under `settings`, a stale version as `CONFLICT`, and writes the row in one `commitChange` whose audit names the changed sections, never a value; the version is the inbox settings row's) |
@@ -3564,22 +3564,52 @@ never `failed` after its swap. `cancelRun` works until `staging` ends (`not_canc
 first page it clears the stages of the tenant's ended runs. The swap is one `commitChange` on the
 tenant's database as `erp_admin` with the staff member as actor (action
 `tenant.restore.applied`, `swap.ts`). In one transaction it: takes a lock of the run and stops if
-the run's applied entry already exists (a swap never runs twice); reads the live configuration
-version; calls `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`); runs the built-in replay step
-`config.republish` (the restored published configuration becomes a new version above the greatest
+the run's applied entry already exists (a swap never runs twice); takes the tenant's records lock
+exclusively (`LOCK_WRITERS`, the lock every write of an app role holds shared: writes under way
+commit first and are rewound, later ones wait for the swap); reads the live configuration version,
+the greatest `version` per table and what the replay hooks ask for in their step `before`; calls
+`tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`); runs the built-in replay step
+`records.versions.raise` (`versions.ts`: every row of a swapped table with a column `version`
+outside its key gets one version, one above the greatest live before the swap, the greatest
+restored and the greatest an earlier swap gave, so no save based on a version read before the
+restore or its undo is accepted; the entry names it per table under `versions`, no history row is
+written; a settings row with a fixed key that the snapshot does not have stays in its empty form, so
+its versions keep counting, `EMPTY_FORMS`); runs the built-in replay step `config.republish` (the restored published configuration becomes a new version above the greatest
 live one, so configuration version numbers, which caches key on, never go back); sets aside the
-tenant's unprocessed outbox events written after `at` (`processed_at = now()`, staff jobs
+tenant's unprocessed outbox events made after the restore point (`processed_at = now()`, staff jobs
 `job.staff.*` excepted; counts by topic and up to 10,000 ids go into the report); runs the
 registered replay hooks; and writes the audit entry with the per-table counts and `undoAt` (the
-second before the swap began). A throw anywhere rolls all of it back. After the commit the `auth`
+second before the swap had the records lock). A throw anywhere rolls all of it back. The restore
+point is the state of the snapshot, every change that had committed by then: a change that began
+before `at` and committed after it is undone whole. An event or an invitation is therefore after
+the point when its time is after `at` or the snapshot does not hold it (`point.ts`; the preview
+asks the same). After the commit the `auth`
 phase narrows the tenant's sign-in rows (members added after `at` removed, roles lowered, never
-widened unless `restoreRemovedAccess`; invitations after `at` deleted; every session of the
+widened unless `restoreRemovedAccess`; invitations made after the point deleted; every session of the
 tenant deleted; erased users and deleted accounts never re-added) in one platform transaction, and
 the `finishing` phase calls `rebuildPointers` of `@erp/jobs` for the roles `client` and `admin`,
 closes the snapshot and writes the closing audit rows. When the swap runs into the transaction
 limit it is rolled back, the stage stays and the state is `needs_command`: staff run
 `pnpm tenant:restore resume --run <id> --staff <email>`, which sets `TENANT_TX_LIMIT_MS=0` for its
 own process.
+
+**The order of the swap's locks** (docs/DECISIONS.md KR3-13; also at the head of `swap.ts`). Whoever
+adds a lock to the swap gives it a place here; nothing takes a row lock before the fourth.
+
+1. As every write of an app role, `commitChange` takes the hosting lock and the tenant's records lock
+   (`erp.records:<tenant>`) shared.
+2. The run's own lock, only tried.
+3. The place of part 54's lock `erp.restore:<tenant>`, taken whole (it comes with that part).
+4. The tenant's records lock exclusively, 500 ms at a time.
+5. The rows of the tables marked `lockBeforeSwap`, and any other rows a step locks before the swap.
+6. The replaced rows, then the lock of the stored totals with the events set aside.
+
+Every write of an app role (`client`, `admin`: the API, jobs, imports, event handlers, staff) takes
+the records lock before its first row, so none holds a row when the swap has the lock, and no two of
+them and the swap can wait for each other in a circle, in whatever order they change their rows. A
+write of the migrator takes no records lock (the online steps and tools that fill or convert tenant
+rows): it can meet the swap in a deadlock. PostgreSQL then ends one of the two; the swap is rolled
+back whole and tried again (KR3-20).
 
 **`RestoreSource`** (`source.ts`; chosen by `RESTORE_SOURCE`): `window()` (the earliest moment the
 host can restore to), `open({ runId, at, databaseIds })` (makes the snapshot; answers a `ref` of
@@ -6169,7 +6199,8 @@ when it has a deadline); then `pg_advisory_xact_lock_shared(hashtextextended('er
 tenant_id, 0))`; then the state, so a state committed while the write waited for the lock is the
 one it sees. The online step and `pnpm db:storage revert` take the same key exclusively; writers
 of that tenant wait meanwhile, within their statement timeout (SQLSTATE `57014`) or their
-deadline (`TransactionTimeoutError`). Reads take no lock and read the state in their second
+deadline (`TransactionTimeoutError`). The API answers either as `TENANT_BUSY` (`isWriteHeldUp`:
+nothing of the write had run). Reads take no lock and read the state in their second
 statement. Migrator transactions take no shared lock and have no limits.
 
 ### 3. The triggers on the old tables
@@ -6669,6 +6700,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 | `inbox.test.receive` | `inbox.test` | admin | `{ channelId, from, text }` -> `{ messageId }` |
 | `inbox.conversations.list` | `inbox.core` | member | `{ filter?, sort?, cursor?, limit?, scope? }` -> `{ items, nextCursor }` |
 | `inbox.conversations.get` | `inbox.core` | member | `{ id }` -> conversation item |
+| `inbox.conversations.replyOptions` (TUI17S01) | `inbox.core` | member | `{ id }` -> `{ maySend, window: { state, closesAt }, ai: { state, pausedUntil?, mode? } \| null, templates: { name, language, body, positional, params, header?, footer?, buttons? }[], templatesCut, templatesUnbound }`; `mode`, and `pausedUntil` of a paused one, only to who reads every message with its author (`pausedUntil`: and its time) |
 | `inbox.conversations.setStatus` | `inbox.core` | member | `{ id, expectedVersion, status }` -> conversation item |
 | `inbox.conversations.assign` | `inbox.core` | member | `{ id, expectedVersion, userId \| null }` -> conversation item |
 | `inbox.messages.list` | `inbox.core` | member | `{ conversationId, cursor?, limit? }` -> `{ items, nextCursor }` |
@@ -7079,7 +7111,7 @@ for 500 equal totals requests. The isolation side is measured by K1 and the perm
 
 Track TINB3 lets the inbox answer customers with an AI model and lets members take a conversation over and give it back. Spec: `autobuild/SPEC.md` QINB.40 to QINB.53; design `docs/design/part-36.md` D12 to D14 and section 5. It extends the TINB inbox ("Unified inbox (track TINB)") and builds on main's pieces instead of a second copy: the AI SDK adapter `runModelSteps`, the daily AI counter of `ai.ask`, `queueOutbound`, the job worker's retry-after, the notifications. The `docs/DECISIONS.md` lines "TINB3 (15 December 2026)" record each "reuse existing X instead of port". The section 10 rows of the procedures (`inbox.ai.settings`, `inbox.conversations`, `inbox.messages`) are written already; this section adds prose only. The screens are not built (`autobuild/UI_DEFERRED.md`, "Track TINB3").
 
-**The turn.** One turn is one AI SDK `generateText` with the turn's three tools and at most six steps (`INBOX_MAX_STEPS`), run through `runModelSteps` of `packages/server/src/adapters/model.ts`; there is no own agent loop. `inboxModelTurn` (`packages/server/src/inbox/ai/model.ts`) counts the turn before the model is asked, on the counter `ai-requests:<tenant>:<UTC day>` of `ai.ask` (`countDaily` and `DEFAULT_DAILY_REQUESTS` of `packages/server/src/ai-limit.ts`, limit `limits.aiRequests` from the tenant runtime), so the two features share one daily allowance; past it the turn throws `InboxAiLimitError` (code `ai_limit`) and the model is not asked. Each turn that reached the model writes one `ai_requests` and its tokens as `ai_tokens` usage, also on failure. It is never called inside a transaction. The three tools (`packages/server/src/inbox/ai/tools/definitions.ts`) are `end_conversation`, `handoff_to_human` and `mark_not_a_fit`; each maps to an action the reply commit applies. `turnTools(actions, extra)` accepts an `extra` tool set that cannot replace a kept tool.
+**The turn.** One turn is one AI SDK `generateText` with the turn's three tools and at most six steps (`INBOX_MAX_STEPS`), run through `runModelSteps` of `packages/server/src/adapters/model.ts`; there is no own agent loop. `inboxModelTurn` (`packages/server/src/inbox/ai/model.ts`) counts the turn before the model is asked, on the counter `ai-requests:<tenant>:<UTC day>` of `ai.ask` (`countDaily` and `DEFAULT_DAILY_REQUESTS` of `packages/server/src/ai-limit.ts`, limit `limits.aiRequests` from the tenant runtime), so the two features share one daily allowance; before it `refuseAiCall` asks the AI tokens of the month (`ai.tokens_month`); past either the turn throws `InboxAiLimitError` (code `ai_limit`, `period` `day` or `month`) and the model is not asked. Each turn that reached the model writes one `ai_requests` and its tokens as `ai_tokens` usage, also on failure. It is never called inside a transaction. The three tools (`packages/server/src/inbox/ai/tools/definitions.ts`) are `end_conversation`, `handoff_to_human` and `mark_not_a_fit`; each maps to an action the reply commit applies. `turnTools(actions, extra)` accepts an `extra` tool set that cannot replace a kept tool.
 
 **The prompt.** `inbox/ai/prompt/` (ported, `THIRD_PARTY.md`) builds the system prompt from the tenant's AI settings (persona, hours, prices, topics to avoid, handoff rules, playbook), the situation and the hints. The customer's text is data: it goes only into the conversation messages, never into the system prompt, and the injection cases of `packages/server/test/inbox/ai/injection.test.ts` prove that an instruction in a message does not change the rules. The lead's context (its other conversations and fields) is read through `inboxRecords` and `leadTimeline`, so hidden fields stay hidden.
 
@@ -7789,7 +7821,7 @@ Track TKNW (design part 37) keeps what a business states about itself as short f
 
 **Tables (tenant, migrations 3700 to 3702).** `knowledge_sources` (one website per workspace; `status` idle, queued, crawling, ready or failed; `last_error_code` holds crawl codes only), `knowledge_items` (the facts; `origin` manual, website or import; a stored `search` column with a GIN index) and `knowledge_crawl_pages` (the frontier and each page's `state`: queued, read, unchanged, disallowed, off_site, failed; its `content_hash` and `error_code`). Each starts its key with `tenant_id`, is protected with `tenant_fn.protect` and is `restore` in `TENANT_TABLES`.
 
-**Flow.** `knowledge.sources.add` and `knowledge.sources.crawl` queue the job `knowledge.crawl` (topic `job.knowledge.crawl { sourceId }`, feature `knowledge.crawl`). The job runs `crawlSlice` in slices: each slice reads at most 8 pages within about 14 s and 16 MiB, then asks to run again (`again`), the cursor being the page rows. Every request goes through the gate with `sitePolicy(siteOf(url))` (https only, the site's host and its `www.` twin, redirects not followed by the gate: the crawl follows up to 3 hops itself, so robots.txt and the policy are checked on every hop). A host whose robots.txt cannot be read ends the run `failed`. A page that changed writes the event `knowledge.page.changed { sourceId, urlHash, contentHash, url, title, description, text }`, which the job `knowledge.extract` takes, one page each. The extraction checks the billing stage (`restricted` or `shut` marks the page `knowledge_spend_paused`) and the daily AI allowance (`limits.aiRequests` or `DEFAULT_DAILY_REQUESTS`, counted with `countDaily`; over it `knowledge_ai_limit`), then makes one `askForFacts` turn with `askModel` and the forced tool `record_facts`. The answer passes `verifyFacts` (a fact's quote must be on the page; money figures must be on the page; no instruction text), then `storeWebsiteFacts` writes it to `knowledge_items` in one change with the audit row and the events `knowledge.item.changed` and `knowledge.page.extracted`. A fact a person edited or archived is never changed by a crawl; a tenant holds at most 80 active website facts and 500 active facts in all. A run that fails marks the page `knowledge_extract_failed` (on the last attempt, before the model call); the page's problems stay on the page row, the source keeps the crawl's.
+**Flow.** `knowledge.sources.add` and `knowledge.sources.crawl` queue the job `knowledge.crawl` (topic `job.knowledge.crawl { sourceId }`, feature `knowledge.crawl`). The job runs `crawlSlice` in slices: each slice reads at most 8 pages within about 14 s and 16 MiB, then asks to run again (`again`), the cursor being the page rows. Every request goes through the gate with `sitePolicy(siteOf(url))` (https only, the site's host and its `www.` twin, redirects not followed by the gate: the crawl follows up to 3 hops itself, so robots.txt and the policy are checked on every hop). A host whose robots.txt cannot be read ends the run `failed`. A page that changed writes the event `knowledge.page.changed { sourceId, urlHash, contentHash, url, title, description, text }`, which the job `knowledge.extract` takes, one page each. The extraction checks the billing stage (`restricted` or `shut` marks the page `knowledge_spend_paused`) and the AI allowance (`refuseAiCall`: the tokens of the month, over them `knowledge_ai_month_limit`; the requests of the day, `limits.aiRequests` or `DEFAULT_DAILY_REQUESTS`, over them `knowledge_ai_limit`), then makes one `askForFacts` turn with `askModel` and the forced tool `record_facts`. The answer passes `verifyFacts` (a fact's quote must be on the page; money figures must be on the page; no instruction text), then `storeWebsiteFacts` writes it to `knowledge_items` in one change with the audit row and the events `knowledge.item.changed` and `knowledge.page.extracted`. A fact a person edited or archived is never changed by a crawl; a tenant holds at most 80 active website facts and 500 active facts in all. A run that fails marks the page `knowledge_extract_failed` (on the last attempt, before the allowance is asked); the page's problems stay on the page row, the source keeps the crawl's.
 
 On robots.txt, precisely: only the start host's robots.txt that cannot be read (a server error: `robots_unavailable`; a call the gate refused: the gate's code) ends the run `failed` with that code on the source; one on the `www.` twin fails only the twin's pages, with the code on their rows.
 
@@ -8840,7 +8872,7 @@ tenants; see `docs/BUILD_REPORT.md`, "Final build, track T11E".
 
 **The runner.** `packages/server/src/workflows/steps/ai.ts` (`defineStepRunner('ai', …)`) renders the instruction as the run's principal (`renderTemplate`): a placeholder naming a field hidden from the principal no longer plans, so the step ends `definition_stale` before any model call and the field never reaches the model. Then, in order: the readiness test `textModelReady` through `aiStepHooks.ready` (no model on the tenant's route: `ai_unavailable_route`; the stand-in counts as not ready), the input cap (`too_large`), the daily allowance (`countDaily`, the counter of `ai.ask` and the inbox; past it `ai_daily_limit`), then `askAiStep` once. A `ModelUnavailableError` with reason `route` is `ai_unavailable_route`. Each attempt that called the model writes its usage in a `finally`: `ai_requests` 1 and the tokens through `countModelUsage` with task `workflow.step`; a retried attempt counts again. The call is cancelled with the job's signal, and on the job's last attempt also after `LAST_ATTEMPT_MS` (15 s, equal to the job's `LAST_ATTEMPT_RUNNER_MS`; a test holds the two equal). `ai` is in `WRITING_STEP_TYPES`, so its run waits `paused` while billing is `restricted` or `shut`. The result is `vars[saveAs] = { answer }` and the step output `{ answer, model, tokens }`; the runner writes nothing itself. `workflows.runGet` shows `{}` for an `ai` step (`reducedOutput` has no `ai` case): the answer is not shown there. The codes are in `packages/server/src/workflows/codes.ts` with catalog texts in `packages/i18n/locales`.
 
-**Part 6's quota.** Not called yet. `packages/server/src/workflows/steps/ai.ts` is the site a later track adds to `QUOTA_SITES` with `checkQuota('ai.tokens_month')`, after the daily allowance and before `askAiStep`, so a refused quota makes no call and writes no usage.
+**Part 6's quota.** Asked since the keeper's repairs 6, before the daily allowance: `refuseAiCall` of `packages/server/src/ai/allowance.ts`, the one question of every job that asks a model for a tenant (this step, the inbox reply, the knowledge extraction). The month used up is `ai_monthly_limit`: no call, no usage, no retry, no request of the day counted. `writeAiUsage` of the same file writes what a call spent and adds it to this process's reading of the quota. `QUOTA_SITES` lists procedures only, so the step is not in it. The quota is measured, not reserved (design part 6, 2.12): calls already under way when the limit is reached end and are counted; the first one asked after their usage is written is refused, in the same process at once, in another within 60 seconds.
 
 **The evaluation.** The cases of the task are in `packages/server/test/ai-eval/cases/workflow-step/` (`stepCaseSchema`, nine cases: quality and injection), run by the same set as `chat`: `pnpm ai:eval --task workflow.step`. The stand-in checks the code (the same `askAiStep` as the runner); the live run is a line of `docs/HUMAN_TODO.md`.
 
@@ -11810,6 +11842,126 @@ text in pictures by code.
 **For a server that will use it:** `pdfjs-dist`'s data folders, the platform binary of `@napi-rs/canvas` and the
 entry file (with `src/`, `package.json` and the dependencies as files, because the child runs `entry.ts` with plain
 Node) must be deployed beside the bundle.
+
+## Inbox, conversation and meetings screens (track TUI17)
+
+### The blocks and the page
+
+| Piece | What it is | Where |
+| --- | --- | --- |
+| Block `inboxLeads` (feature `inbox.core`) | the leads by latest message, with filters for channel, assignee of the lead and unread; a row fires `open` | `packages/blocks/src/blocks/inboxLeads` |
+| Block `inboxConversation` (`inbox.core`) | one lead: every message on every channel, the reply, templates, files, the AI's state and drafts, assignee and state, "Book a meeting" | `packages/blocks/src/blocks/inboxConversation` |
+| Block `meetings` (`schedule.core`) | the coming meetings and the booking of one, or one booking (`bookingId`) | `packages/blocks/src/blocks/meetings` |
+| Page `/settings/scheduling` (feature `schedule.core`, grant `customize`) | meeting hours and rules, "Set up meetings", Calendly | `apps/client/src/views/settings/scheduling.tsx`, `scheduling/` |
+
+The CRM template has the pages `inbox`, `conversation` (parameter `item`, the lead), `meetings` (the block above
+the block `calendar` over `schedule_booking`, `allowMove` false) and `meeting` (one booking, opened as a drawer
+from the calendar), and the menu entries "Inbox" and "Meetings", for its three roles
+(`templates/crm/objects/pages.json`). The route of the settings page stands in `apps/client/src/router.tsx`; no
+menu entry leads to it yet (asked of the shell's track), and the block `meetings` links it for a member with
+`customize`.
+
+### Data: `BlockRuntime.inbox` and `meetings`
+
+Blocks get the data through `useInbox()` (`packages/blocks/src/inbox.ts`) and `useMeetings()`
+(`meetings.ts`), over the optional members `inbox` and `meetings` of `BlockRuntime`. The runtime fills them in
+`packages/runtime/src/data/inbox.ts` and `meetings.ts`; the work is in chunks of their own under `data/inbox`,
+`data/meetings` and `data/live`. They are absent without `inbox.core` or `schedule.core`; the AI calls are
+absent without `inbox.ai.reply`, files without `files.attachments`.
+
+The one new procedure is `inbox.conversations.replyOptions` (`packages/server/src/inbox/reply-options.ts`,
+`inbox.core`, a read without a grant). It answers, for a conversation the caller may read (else `NOT_FOUND`):
+
+- `maySend`: the right to create messages at the level of the type; a rule with a condition is decided by
+  `send`.
+  Without a thread it is false, with window `none`, `ai` null and no templates.
+- `window`: `none`, `open` or `closed` by the same rule `send` uses; `closesAt` only for a caller who may read
+  the message it is counted from.
+- `ai` (null without `inbox.ai.reply`): `on`, `paused` or `off`; `pausedUntil` and `mode` (`draft`, `auto`)
+  only for a caller whose role reads who wrote a message (and, for the end, when it was sent).
+  That means every message: a read right with a condition is not enough.
+- `templates`, `templatesCut`, `templatesUnbound`: only with `maySend`, for WhatsApp with `inbox.whatsapp`; the
+  approved ones of that conversation's own channel, at most 200, without those that need a value outside the
+  body. No channel id, external id, rejection reason or category leaves the server.
+  The 200 counts the rows read; a template whose positions are not 1 to n is left out too.
+
+`ai.state` says `on` for a thread that is not held and whose channel has a reply mode while the AI is switched
+on. It does not look at whether the lead is closed, the channel inactive or the customer opted out.
+
+### What is read when (KU17.1)
+
+Nothing of this is under the `records` keys (which are copied to the device). The inbox's keys are
+`['inbox', tenantId, userId, ...]` (`data/inbox/keys.ts`): every one holds the user id, so what one member read
+is never drawn for the next.
+
+| Read | When |
+| --- | --- |
+| Newest page of the list, of the open timeline, the coming meetings | every 30 s without the change feed (2 reads a minute); every 60 s with it (1 a minute), and on a change the feed names, once more 5 s later; 0 in a hidden tab, once on its return (`data/live/newest-page.ts`) |
+| The same while an outgoing message on screen is `staged`, `queued` or `sending` | every 3 s for at most 60 s |
+| Older pages, the conversations, the lead, `replyOptions` | on opening, after the member's own change, and when the newest page or the feed shows a change |
+| Older pages, besides | when the member asks for more, and down to the depth shown when the list has to start anew |
+| `replyOptions`, besides | just after the end of a hold of the AI, then every 60 s while the hold still stands |
+| The free times | while the booking drawer is open, 31 days at a time; again after a booking, a cancel or a refusal that says a time is gone |
+| The business's time zone (`schedule.slots` for one day) | once, then kept; again on the next opening after a failed call |
+| One booking | on opening, after an own change and when the feed names it |
+| Files of a message | only when its field is not empty; while one is `scanning`, again after 5, 10, 20, 40, 80, 120, 150 and 180 s |
+
+The delivery state and the unread count are not record fields, so the feed does not report them: hence the 60 s.
+Without the feed, a colleague's assignment or takeover is seen with the next message.
+
+### One id per unchanged input
+
+`send` and `schedule.book` take a `commandId`, and a known one answers the first attempt whatever the new input
+says. So the id is kept only to repeat the same input after **no answer**; any answered refusal and any change of
+the input makes a new one (`data/live/attempts.ts`). A refusal is one of `VALIDATION`, `FORBIDDEN`, `NOT_FOUND`,
+`CONFLICT`, `UNAUTHENTICATED`, `SIGNIN_REQUIRED`, `TENANT_LOCKED`, `TENANT_READ_ONLY`, `RATE_LIMITED`,
+`QUOTA_EXCEEDED`, `NETWORK_NOT_ALLOWED`, `REFRESH_REQUIRED`. Everything else (a 5xx, `TENANT_BUSY`, an unknown
+code, no HTTP answer) counts as no answer. A repeat of a message that is refused is taken as "not sent" only
+when the timeline was read and could have shown it.
+After `NOT_FOUND` it stays unknown (`data/inbox/sending.ts`), and a booking counts as not made only after a
+refusal the server gives once it has looked for the id (`saysNotBooked`, `data/meetings/access.ts`). One gap is
+left: a first call that still runs on the server while its repeat is refused (`autobuild/FINDINGS.md`,
+TUI17-close-20).
+
+### What is kept in memory, and when it goes
+
+One store per query client, by tenant, user and name (`data/live/memory.ts`), never the browser's storage: the
+filters and depth of the list; per lead the typed text, the chosen conversation, a template and its values, an
+edited AI draft and the attempts without an answer; booking forms and their pressed ids. New rights leave it. It
+goes with a reload or a closed tab, or with `clearRuntimeCache()`, which the apps call only when the server
+speaks against the device copy (`apps/client/src/offline.ts`); sign-out does not call it. While unsent text or an
+unanswered attempt is kept, leaving the tab asks first (`data/live/leaving.ts`).
+
+At sign-out it goes all the same: the store belongs to the query client, and the shell lets that go when it
+closes (`holdRuntimeClient`, `apps/client/src/page-data.ts`). The attempt that makes the tab ask is that of a
+message, also while it is being sent; of a booking it is the typed text of the form.
+
+### Fields, places for posts, files
+
+- **Fields by key.** A block finds record fields by their key (`keyedType`), not by id. The keys it cannot do
+  without are `REQUIRED_FIELD_KEYS`; when one is hidden or missing it shows one sentence, and other missing
+  fields are left out.
+- **Places for posts on channels (TPO6).** The slot `subject` of `inboxConversation` stands above the messages
+  and takes no room while empty. The event `conversation` gives `{ id, channelKind }` of the conversation chosen
+  in "Answer on"; the template's page sets it to the page variable `conversation`.
+  `replyNoticeKey(channelKind)` (`inboxConversation/reply-notice.ts`) gives the catalog key of a sentence above
+  the reply box; today null for every kind.
+- **Files and signed links.** A message's files are listed and their state shown (being checked, blocked,
+  failed). The signed link is asked for when a picture comes into view or the member presses, and "Open" and
+  "Download" go to it in a new tab, never by a fetch. A picture that does not load is shown as a file with
+  "Open". Sending a file is not in the API.
+
+### Read ahead of a hover
+
+A block may name in `BlockDefinition.ahead` a read that is no record (`inbox.leads`, `inbox`,
+`meetings.upcoming`); the data layer offers it by name (`packages/runtime/src/data/ahead.ts`), and the one call
+in `nav/prefetch.ts` starts it when a menu link is hovered or focused, beside the block's chunk and declared
+data. It is never started by the warm-up after the start, on a device that cannot hover (`(hover: none)`), for a
+hidden page or block, or for a feature that is off.
+
+The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
+(`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
+than 10 s is not asked for again.
 
 ## Posted documents (track T15D)
 

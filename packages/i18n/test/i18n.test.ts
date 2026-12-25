@@ -41,6 +41,8 @@ describe('catalogs', () => {
       'offline',
       'assistantFiles',
       'money',
+      'inbox',
+      'meetings',
     ]);
   });
   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {
