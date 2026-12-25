@@ -2,32 +2,30 @@
 
 Branch `claude/final-build-tui10-d` (chain D's copy; chain A's branch is not touched). All work pushed.
 
-## Where it stands (25 December 2026, 04:45 UTC)
+## Where it stands (25 December 2026, 05:10 UTC)
 
-- Closed and reviewed: S01 to S07, S06a, S06b, S06c, S06d: **11 of 24**.
-- **Under way: S08 (My files, `/outputs`).** Built, gated and pushed (`38067436c`): full verify exit 0 in 2478 s; a real
-  download and attach worked in the running app. Its independent review (Opus) runs since 04:05 UTC and has repaired the
-  page; its changes, **unfinished, not gated**, are `TUI10S08.patch` beside this file (`git apply` on this branch). Its full verify
-  began at about 04:40; the result, when it came in time, is `TUI10S08.verify.txt` here. If the log
-  `Test Files`/`exit 0` is not there, run it again. The review report is `autobuild/reports/TUI10S08.review.md`, if it was written.
-- **Main fccd63fb6 is merged** (`a349ef219`), reviewed with S06d (`0069897a6`): full verify exit 0 in 2575 s, 111,334
-  passed, 63 skipped; K2 `--gate` 100 % (23,988).
-- K1 `--gate` ran on the merge `a349ef219`, before S06d's review and S08 (both the browser's side only): exit 0 in 248 s, 0
+- Closed and reviewed: S01 to S08, S06a, S06b, S06c, S06d: **12 of 24**. Nothing is half done; the loop is paused.
+- S08 (My files, `/outputs`) reviewed: `be1b2a2d7`, full verify exit 0 in 2875 s, 111,383 passed, 63 skipped. Its review's new
+  texts and "Try again" button have not been seen in a browser.
+- **Main fccd63fb6 is merged** (`a349ef219`), reviewed with S06d (`0069897a6`); K2 `--gate` there 100 % (23,988).
+- K1 `--gate` ran on `a349ef219`, before S06d's review and S08 (both the browser's side only): exit 0 in 248 s, 0
   leaks, 3835 cases, 130 of 130 tables, 306 of 306 procedures, 69 of 69 jobs.
 - The branch carries no commit of another unmerged track.
 
 ## Next three
 
-1. Finish S08's review: apply the patch if the tree is new, `review-verify`, the report, `ab.mjs gate`.
-2. Between two steps: merge main (`f4948a84c` or later, pull request 225). Order 705: the cursor of a time sort carries
-   microseconds and an old one is refused with `invalid_cursor`; import `utcText` (packages/records/src/store/get.ts) and
-   `afterSql` (store/cursor.ts), drop own copies. Then typecheck, lint, check, K1 `--gate`, a full verify.
-3. S09 (builder menu "New page"), then S10 (document preview of the draft); S11 to S20 as in `plan.json`.
+1. While paused: merge main (`f4948a84c` or later, pull request 225), if not done above. Order 705: the cursor of a time sort
+   carries microseconds and an old one is refused with `invalid_cursor`; import `utcText` (packages/records/src/store/get.ts) and
+   `afterSql` (store/cursor.ts), drop own copies. Then typecheck, lint, check, K1 `--gate`, a full verify (the next step's serves).
+2. `node autobuild/ab.mjs resume`, `next`: S09 (builder menu "New page").
+3. S10 (document preview of the draft); then S11 to S20 as in `plan.json`.
 
 ## Owed
 
-- S08's review; K1 after the next merge; the browser suites (not run since the merge of main); one review on the stronger
-  model for the files of a `Rights changed:` line in S17 or S18, with S06d's files.
+- The browser suites (not run since the merge of main); one review on the stronger model for the files of a
+  `Rights changed:` line in S17 or S18, with S06d's files.
+- Into S18's brief, two low findings of S08's review: the two minutes of re-reading also run while the tab is hidden, so a file
+  can keep "Being made"; a file that expires while the page is open still shows "Ready".
 
 ## To go on
 
