@@ -1,12 +1,22 @@
 // The daily usage sweep: seats and records per tenant, once a day, within a budget.
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { insertRawRecord, sampleSchema } from '@erp/records/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
+import type { ScanResult } from '../../src/adapters/scan.ts';
 import type { Budget } from '../../src/cron.ts';
+import {
+  FILES_SCAN_JOB,
+  FILES_SWEEP_JOB,
+  scanUpload,
+  sweepFiles,
+} from '../../src/jobs/file-jobs.ts';
 import { seedTenant } from '../../src/testing.ts';
-import { sweepUsage, usageSweepJob } from '../../src/usage-sweep.ts';
+import { measureTenantUsage, sweepUsage, usageSweepJob } from '../../src/usage-sweep.ts';
+import { contextOf, fileRow, fileState, hasBytes, inTenant } from '../files/jobs-support.ts';
+import { useLocalStore } from '../files/support.ts';
 
 const schema = sampleSchema();
 const jsonType = schema.types.find((t) => t.storage === 'json');
@@ -132,5 +142,47 @@ describe('the usage sweep', () => {
         )[0],
     );
     expect(rows.n).toBe(3);
+  });
+
+  it('counts a file nobody can check once, from the scan to the removal of its bytes', async () => {
+    const t = await createTestTenant();
+    try {
+      const db = getTenantDb(t.tenantId);
+      useLocalStore();
+      const store = objectStore() as ObjectStore;
+      const stored = async () => {
+        const measured = await measureTenantUsage(t.tenantId, { ...options, now: () => at });
+        expect((await usage(t.tenantId)).storage_bytes).toBe(measured.storageBytes);
+        return measured.storageBytes;
+      };
+      // 10 bytes each: one a record holds, one that failed for another reason.
+      const fileId = await fileRow(t, store, { status: 'scanning', attached: true });
+      await fileRow(t, store, { status: 'failed', attached: true });
+      expect(await stored()).toBe(10);
+      const scan = async (): Promise<ScanResult> => ({ verdict: 'pending', detail: 'UNSUPPORTED' });
+      await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId }), { scan });
+      expect(await fileState(t, fileId)).toMatchObject({ status: 'failed', deleted: false });
+      expect(await stored()).toBe(10);
+      // A result that arrives later changes nothing, in the file and in the sum.
+      await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId }), {
+        scan: async () => ({ verdict: 'clean' }),
+      });
+      expect(await stored()).toBe(10);
+      // The record let go of it: it counts until the sweep has removed its bytes.
+      await inTenant(
+        t,
+        `update tenant.file_objects set created_at = now() - interval '40 days',
+                detached_at = now() - interval '31 days' where id = $1::uuid`,
+        [fileId],
+      );
+      expect(await stored()).toBe(10);
+      await sweepFiles(contextOf(FILES_SWEEP_JOB, db, undefined), { store: () => store });
+      expect(await fileState(t, fileId)).toMatchObject({ deleted: true });
+      expect(await hasBytes(store, t, fileId)).toBe(false);
+      expect(await stored()).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+      await purgeTenant(t.tenantId);
+    }
   });
 });

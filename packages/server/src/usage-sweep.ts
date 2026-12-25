@@ -10,6 +10,7 @@ import { createRecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { countSeats } from './auth/members.ts';
 import type { Budget, CronJob } from './cron.ts';
+import { KEEPS_BYTES } from './files/stored.ts';
 
 export const USAGE_SWEEP_CURSOR = 'usage.sweep';
 const PAGE = 100;
@@ -70,12 +71,12 @@ async function countRecords(tenantId: string, schema: SchemaView): Promise<numbe
   return total;
 }
 
-/** The bytes the tenant stores: live file rows whose upload finished and did not fail. */
+/** The bytes the tenant stores: file rows that keep their bytes and whose upload finished. */
 async function storageBytes(tenantId: string): Promise<number> {
   const [row] = await getTenantDb(tenantId).read((tx) =>
     tx.query<{ bytes: string | number }>(
       `select coalesce(sum(size), 0)::bigint as bytes from tenant.file_objects
-        where tenant_id = $1::uuid and deleted_at is null and status not in ('uploading', 'failed')`,
+        where tenant_id = $1::uuid and ${KEEPS_BYTES} and status <> 'uploading'`,
       [tx.tenantId],
     ),
   );
