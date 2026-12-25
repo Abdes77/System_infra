@@ -7579,3 +7579,10 @@ What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repai
 `autobuild/reports/keeper-repairs-7.md`.
 
 Deploy: no migration, no variable, no start-up check, no online step.
+
+## Keeper's repairs 8: main and repairs 7 joined, and tests that count (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 8"; the state:
+`autobuild/handoff/KEEPER8/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
