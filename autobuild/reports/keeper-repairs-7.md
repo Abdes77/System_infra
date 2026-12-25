@@ -88,4 +88,4 @@ Both pass the gate (150 ms, 350 kB). Not slower; the difference between two runs
 - `pnpm check`, `pnpm lint`, `pnpm typecheck`: ok; frozen ok (54 files), e2e-gate ok (0 exceptions).
 - packages/runtime, packages/blocks and apps/client: 161 files, 2,560 tests, all green.
 - One whole `pnpm verify` (50 minutes): exit 1, 110,762 tests green, 63 skipped, ONE red: `packages/server/test/intake/ai-map-request.test.ts:610`, a limit of one second read from the clock (1,158 ms on the full machine); alone green 3 of 3. Not our file; K7-F6. No other known red showed.
-- `pnpm test:e2e` whole: running since 04:39 UTC.
+- `pnpm test:e2e` whole (5bc778d14): 209 of 209 green, ended 05:14 UTC.

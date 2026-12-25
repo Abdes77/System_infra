@@ -43,7 +43,7 @@ Item 6 needs only `ownCache` of `cache.ts`, which main has:
 | 5bc778d14 | `pnpm check`, `pnpm lint`, `pnpm typecheck`, frozen (54 files), e2e-gate (0 exceptions) | ok |
 | 5bc778d14 | packages/runtime, packages/blocks, apps/client | 161 files, 2,560 tests, green |
 | 5bc778d14 | one whole `pnpm verify`, 50 minutes | EXIT 1: 110,762 green, 63 skipped, 1 red (below) |
-| 5bc778d14 | whole `pnpm test:e2e`, 209 tests | RUNNING since 04:39 UTC; 123 done at 05:03, 0 red; if this line still says so, the end was not recorded |
+| 5bc778d14 | whole `pnpm test:e2e`, 209 tests | 209 of 209 green, ended 05:14 UTC |
 | d42643fdfc | `packages/server/test/isolation/lifecycle.test.ts`, its package's `tsc`, biome on the file, frozen | 17 of 17, three times; ok |
 | 3a0be8f90 | K6 with `--gate`, twice, against main fccd63fb6 twice | 63.6 and 83.5 ms (before: 102.3 and 80.4), shell 322.0 kB (before: 320.8): passes, not slower |
 
@@ -54,6 +54,8 @@ After 5bc778d14 only documents and one line (with its comment) of item 3's test 
 ## NOT VERIFIED (word for word from the ready report, sent 05:03 UTC)
 
 "a verify that exits 0; the rest of the browser suites; K1 (no server code touched); item 4 with the real calendar block."
+
+Since then the browser suites have ended, all green (table above); the other three points stand.
 
 ## Late edits that no independent review saw
 
