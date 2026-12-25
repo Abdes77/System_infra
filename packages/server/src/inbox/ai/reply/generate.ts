@@ -458,7 +458,7 @@ export interface TurnRun {
  * one model turn with the kept tools and the providers', then the guard: `no_reply` is `silent`;
  * `after_hours_message` the after-hours message; a failed guard hands over with its codes (in `auto`
  * mode with the catalog's notice to the customer), after what the turn's tools did is taken back;
- * past the daily limit `limit`, the messages left unanswered. Any other failure of the model call, and
+ * past the day's or the month's AI allowance `limit`, the messages left unanswered. Any other failure of the model call, and
  * an unexpected one of a provider's tool, is thrown. `reach`: the job's connection and the features of
  * the runtime row the run read.
  *
@@ -468,7 +468,7 @@ export interface TurnRun {
  * without one the result is the fixed one and nothing the model wrote or called is used, so the turn
  * gets no tool of a provider, which would act before that is known. The fixed
  * result also stands when it was asked about these messages before (`run.asked`), and when it cannot
- * be asked: past the daily limit or on a failure of the last attempt, where the messages stay
+ * be asked: past the AI allowance or on a failure of the last attempt, where the messages stay
  * unanswered and `cannotAnswer` says why (the job adds the safety notice, `cannot-answer.ts`). An
  * emergency never ends without a word to the customer in `auto` mode: without a text of the model it
  * gets the handover's notice too.

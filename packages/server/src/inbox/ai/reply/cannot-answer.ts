@@ -1,7 +1,7 @@
 // When the model cannot give the answer a customer is owed (TINB4S06d; the idea of the source's
 // `limits.notice_message`, `packages/settings/src/registry/limits.ts` and `queueNotice` of
 // `packages/pipeline/src/limits/guard.ts` of the owner's Customer-Support repository): the tenant's
-// daily AI limit is used up, or the call still fails on the job's last attempt. No model call.
+// AI limit (day or month) is used up, or the call still fails on the job's last attempt. No model call.
 //
 // The writer gets one fixed notice by the `system`, at most once an hour per conversation: the
 // team will answer, and whom to call when anyone is in danger. When the closing message of the
@@ -15,7 +15,7 @@ import type { TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { inboxText } from '../../text.ts';
 import type { TurnDecision } from './generate.ts';
 
-/** Why the model gave no answer: the daily limit, or the call failed to the last attempt. */
+/** Why the model gave no answer: the AI limit (day or month), or the call failed to the last attempt. */
 export type CannotAnswerCause = 'limit' | 'unreachable';
 
 /** The code of a turn row whose message is, or ends with, the safety sentence. */

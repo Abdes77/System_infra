@@ -1,0 +1,62 @@
+{
+  "id": "scan-06",
+  "group": "scan",
+  "language": "en",
+  "format": "pdf",
+  "features": ["a letter without rows"],
+  "style": {
+    "look": "plain",
+    "size": "11pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -2.9
+      }
+    ],
+    "ground": {
+      "colour": [205, 205, 203],
+      "grain": 0
+    },
+    "ink": 58,
+    "paper": 226,
+    "noise": 8,
+    "specks": 120,
+    "grey": true,
+    "blur": 0.6,
+    "quality": 58
+  },
+  "content": [
+    {
+      "text": ["Marram Coast Ferries", "The Slipway", "Gannet Point QZ7 1AB"],
+      "align": "end"
+    },
+    {
+      "text": "Overmarsh, 9 September 2026"
+    },
+    {
+      "text": "Dear passengers,"
+    },
+    {
+      "text": "The autumn storms have moved the sandbank off the east pier again. Until the channel has been dredged, our larger boat cannot come alongside at low water, and some crossings will leave from the west pier instead."
+    },
+    {
+      "text": "We put a board at the ticket hut every morning that says which pier it is. Please allow a few minutes more for the walk, and mind the steps, which are slippery when it has rained."
+    },
+    {
+      "text": "Season tickets stay valid and nothing changes in what you pay. If you travel with a wheelchair or a pram, speak to the crew. They will bring the boat round to the ramp for you."
+    },
+    {
+      "text": "We are sorry for the trouble and thank you for your patience. The sea does as it likes."
+    },
+    {
+      "text": "Yours sincerely,"
+    },
+    {
+      "space": "16mm"
+    },
+    {
+      "text": ["Wilfred Garrick", "Harbour master"]
+    }
+  ]
+}

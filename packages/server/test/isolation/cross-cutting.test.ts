@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { PlatformApiError, platformApi, resolveTenant, type SigninProof } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   AUTH_ALLOWED,
@@ -55,6 +55,7 @@ import {
   writeNetworkPolicy,
 } from '../network/support.ts';
 import { callAs } from './api.ts';
+import { casesEnded, it } from './cases.ts';
 import { tenantProcedures } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
@@ -73,6 +74,12 @@ beforeAll(async () => {
   w = await createWorld(app);
   before = await fingerprint(w.b);
 }, 180_000);
+
+// A case that ran out of time runs on until its `finally`: `signin: 12` holds tenant A on a required
+// second factor for so long, and a session the next case makes on A is refused (403 for 200).
+afterEach(async () => {
+  await casesEnded();
+}, 60_000);
 
 afterAll(() => {
   // Each case restores what it set; this only guards against a case that threw midway.
@@ -115,6 +122,31 @@ const get = (host: string, path: string, cookie?: string) =>
   );
 
 describe('cross-cutting attacks', () => {
+  it('cross-cutting: requests to A, answered or refused, are counted for A and never for B', async () => {
+    // The fingerprint leaves the request counters out, because a request to B's host counts. No
+    // request goes to B here, so every row of B is compared.
+    const rowsOf = (tenantId: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select day::text as day, metric, value::text as value from platform.usage_daily
+            where tenant_id = $1::uuid order by day, metric`,
+          [tenantId],
+        ),
+      );
+    const callsOf = async () =>
+      (await rowsOf(w.a.ids.tenantId))
+        .filter((r) => r.metric === 'api_calls')
+        .reduce((sum, r) => sum + Number(r.value), 0);
+    const [was, calls] = [await rowsOf(w.b.ids.tenantId), await callsOf()];
+    const list = { typeId: w.shared.sharedTypeId };
+    expect((await callAs(app, asA(), 'records.list', list)).status).toBe(200);
+    expect((await callAs(app, { host: w.a.ids.host, cookie: '' }, 'me.get')).status).toBe(401);
+    const ofB = await callAs(app, asA(), 'signin.sessionsEnd', { userId: w.b.ids.memberId });
+    expect(ofB.status).toBe(404);
+    expect(await callsOf(), "control: A's own count").toBe(calls + 3);
+    expect(await rowsOf(w.b.ids.tenantId)).toEqual(was);
+  });
+
   it('cross-cutting: the preview parameter in production mode does not move a request to B', async () => {
     // An app of its own: the shared one may still hold a host of the world from before its logo was
     // written (`HOST_CACHE_MS`, 2 s), and two answers here straddled the end of that time now and then.
@@ -739,8 +771,9 @@ describe('cross-cutting attacks', () => {
   });
 
   it('signin: 3. signin.sessionsEnd on A with the id of a person who is only in B: NOT_FOUND, and their session on B still works', async () => {
-    const start = await fingerprint(w.b);
+    // B's own sign-in, whose mail counts for B, comes before the comparison starts.
     const onB = await signInAs(w.b.memberEmail, w.b.ids.host);
+    const start = await fingerprint(w.b);
     const answer = await callAs(app, asA(), 'signin.sessionsEnd', { userId: w.b.ids.memberId });
     expect(answer.status, JSON.stringify(answer.data)).toBe(404);
     expect(leaksOf(answer.data, w.b, [w.b.ids.memberId])).toEqual([]);
@@ -798,12 +831,13 @@ describe('cross-cutting attacks', () => {
   });
 
   it("signin: 5. after A tightens its policy, a member's session on A answers 401 and the same person's session on B still works", async () => {
+    // The sign-in on B, whose mail counts for B, comes before the comparison starts.
+    const onB = await signInAs(w.dual.email, w.b.ids.host);
     const start = await fingerprint(w.b);
     // A fresh sign-in of A's owner: setting the policy needs one no older than 15 minutes.
     const owner = await signInAs(w.a.ownerEmail, w.a.ids.host);
     const asOwner = { host: w.a.ids.host, cookie: owner.cookie };
     const onA = await signInAs(w.dual.email, w.a.ids.host);
-    const onB = await signInAs(w.dual.email, w.b.ids.host);
     // The dual member signed in on A two hours ago.
     await withConn('migrator', 'platform', (c) =>
       c.query(
@@ -948,6 +982,25 @@ describe('cross-cutting attacks', () => {
     );
   const ofScope = (scope: string) =>
     tenantProcedures.filter((p) => (p.meta as { scope?: string }).scope === scope);
+  /**
+   * Calls every procedure of `list` once with the session, at most eight at a time, and answers
+   * all of them in order. One after another the calls of one case came to 4 of its 5 seconds,
+   * most of it waiting for the database. A call turned away by a limit (429) is none of the
+   * statuses the cases ask for.
+   */
+  const callEach = async (session: Parameters<typeof callAs>[1], list: { path: string }[]) => {
+    const answers: { path: string; answer: Awaited<ReturnType<typeof callAs>> }[] = [];
+    for (let i = 0; i < list.length; i += 8) {
+      const some = list.slice(i, i + 8);
+      answers.push(
+        ...(await Promise.all(
+          some.map(async ({ path }) => ({ path, answer: await callAs(app, session, path) })),
+        )),
+      );
+    }
+    expect(answers.map(({ path }) => path)).toEqual(list.map(({ path }) => path));
+    return answers;
+  };
 
   it('signin: 11. a session without a second factor whose user has an authenticator: 401 on every tenant and app procedure and on /organization/accept-invitation', async () => {
     const start = await fingerprint(w.b);
@@ -970,12 +1023,10 @@ describe('cross-cutting attacks', () => {
     const appScope = ofScope('app');
     expect(tenantScope.length).toBeGreaterThan(20);
     expect(appScope.length).toBeGreaterThan(0);
-    for (const { path } of tenantScope) {
-      const answer = await callAs(app, asPersonOnA, path);
+    for (const { path, answer } of await callEach(asPersonOnA, tenantScope)) {
       expect(answer.status, path).toBe(401);
     }
-    for (const { path } of appScope) {
-      const answer = await callAs(app, asPersonOnApp, path);
+    for (const { path, answer } of await callEach(asPersonOnApp, appScope)) {
       expect(answer.status, path).toBe(401);
     }
     const accept = await acceptOnA(invited, onA.cookie);
@@ -1005,8 +1056,7 @@ describe('cross-cutting attacks', () => {
       );
       expect(row).toMatchObject({ pending: 'second-factor', methods: ['email-code'] });
       const asMember = { host: w.a.ids.host, cookie: onA.cookie };
-      for (const { path } of ofScope('tenant')) {
-        const answer = await callAs(app, asMember, path);
+      for (const { path, answer } of await callEach(asMember, ofScope('tenant'))) {
         expect(answer.status, path).toBe(403);
         expect(answer.data, path).toMatchObject({
           code: 'SIGNIN_REQUIRED',
@@ -1051,6 +1101,8 @@ describe('cross-cutting attacks: the network allow-list', () => {
     forgetNetworkPolicy(tenantId);
   };
   afterEach(async () => {
+    // Before the file's own hook: a case that timed out could set a list again after this.
+    await casesEnded();
     await noRow(w.a.ids.tenantId);
     await noRow(w.b.ids.tenantId);
   });

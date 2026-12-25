@@ -1,0 +1,30 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page speaks of one report in the zip. A second file is never passed over.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF4C7r6vfQAAALAAAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2RYq7DsIwDEX3fkZmWjlpEGJETN14/UAUDLJoHkpIv5/YCx58z7066kEBL1goPdVOnbxPLX4X5rML2dE7SrlnjJxLyAVrpRQrKyv5j0CKGxaZr82t9CJk+4YbxoZqUAbMYQQ9gu3zEeQ06H+ZpWgz7aGnBf4zT3YS7hrD8ANQSwMEFAAAAAgAAGAkXgLuvq99AAAAsAAAABUAAAAzMDAwMDAwMDAwMDAwMDkwMi5jc3ZFirsOwjAMRfd+RmZaOWkQYkRM3Xj9QBQMsmgeSki/n9gLHnzPvTrqQQEvWCg91U6dvE8tfhfmswvZ0TtKuWeMnEvIBWulFCsrK/mPQIobFpmvza30ImT7hhvGhmpQBsxhBD2C7fMR5DTof5mlaDPtoacF/jNPdhLuGsPwA1BLAQIUABQAAAAIAABgJF4C7r6vfQAAALAAAAAVAAAAAAAAAAAAAAAAAAAAAAAzMDAwMDAwMDAwMDAwMDkwMS5jc3ZQSwECFAAUAAAACAAAYCReAu6+r30AAACwAAAAFQAAAAAAAAAAAAAAAACwAAAAMzAwMDAwMDAwMDAwMDA5MDIuY3N2UEsFBgAAAAACAAIAhgAAAGABAAAAAA=="
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "report_unreadable",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

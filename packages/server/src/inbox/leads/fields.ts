@@ -519,8 +519,8 @@ export interface ExtractedLeadFacts {
 /**
  * The facts the customer stated in `history`: one model turn of one step that must call
  * `record_lead_facts`, then the checks. Of two facts of one key the one stated later wins, as
- * `mergeFields` weighs them. Never called inside a transaction. `InboxAiLimitError` past the daily
- * limit and any failure of the model pass up; `LeadFactsMissingError` when it recorded nothing
+ * `mergeFields` weighs them. Never called inside a transaction. `InboxAiLimitError` past the AI
+ * limit (day or month) and any failure of the model pass up; `LeadFactsMissingError` when it recorded nothing
  * usable, so that a cut-off answer is never taken for a customer who said nothing.
  */
 export async function extractLeadFacts(input: {

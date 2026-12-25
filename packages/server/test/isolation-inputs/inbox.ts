@@ -134,6 +134,7 @@ export const procedures: ProcedureInputs = {
   },
   'inbox.conversations.list': { input: () => ({}), swap: {} },
   'inbox.conversations.get': byConversation(),
+  'inbox.conversations.replyOptions': byConversation(),
   'inbox.conversations.setStatus': byConversation((t) => ({
     expectedVersion: t.inboxConversationVersion,
     status: 'pending',

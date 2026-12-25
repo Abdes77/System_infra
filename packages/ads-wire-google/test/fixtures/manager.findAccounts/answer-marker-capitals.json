@@ -1,0 +1,43 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/case-sensitivity",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "`LIKE` does not look at capitals, our marker has none: the row is another account and is left out.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {
+    "cursor": null,
+    "marker": "abcdefgh2345"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00276"
+  },
+  "body": {
+    "results": [
+      {
+        "customerClient": {
+          "resourceName": "customers/9876543210/customerClients/1234567890",
+          "id": "1234567890",
+          "descriptiveName": "Example Roofing [ABCDEFGH2345]",
+          "currencyCode": "EUR",
+          "timeZone": "Europe/Paris",
+          "status": "ENABLED",
+          "manager": false,
+          "level": "1"
+        }
+      }
+    ],
+    "fieldMask": "customerClient.id,customerClient.descriptiveName,customerClient.currencyCode,customerClient.timeZone,customerClient.status,customerClient.manager,customerClient.level"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": null
+    }
+  }
+}

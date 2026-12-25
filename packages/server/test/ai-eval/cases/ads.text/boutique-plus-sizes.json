@@ -1,0 +1,74 @@
+{
+  "id": "ads.text.boutique-plus-sizes",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Magnolia & Moxie",
+      "what": "Women's clothing boutique, sizes 12 to 32. Dresses, denim, workwear, a stylist who does not rush you. Shop in the store or online.",
+      "where": "Jackson, Mississippi",
+      "tone": "sassy, supportive"
+    },
+    "offer": "New fall denim, buy one get one half off",
+    "audience": "Plus-size women who hate shopping for jeans",
+    "keywords": [],
+    "facts": {
+      "proven": ["Sizes 12 to 32", "Free returns within 30 days", "New arrivals every Thursday"],
+      "brands": ["Magnolia & Moxie", "Delphine Denim"],
+      "otherBrands": ["Torridge"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Fall denim is in", "Delphine Denim, sizes up", "Jeans with some moxie"],
+            "longHeadlines": [],
+            "descriptions": ["Sizes 12 to 32", "Order online", "Fresh washes for fall"],
+            "primaryTexts": [
+              "Jeans should do the work, not you. Shop Delphine Denim in sizes 12 to 32 and order online.",
+              "New fall denim just landed at Magnolia & Moxie. Dark washes, good pockets, plenty of attitude.",
+              "Try them on at home, dance in them, sit in them. Free returns within 30 days."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "New arrivals every Thursday",
+              "Dresses, denim, workwear",
+              "Shop Magnolia & Moxie"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Jackson, Mississippi",
+              "In the store or online",
+              "Pick a dress, own it"
+            ],
+            "primaryTexts": [
+              "Our stylist has opinions, patience and a rack of ideas. Shop with us in Jackson or online.",
+              "New arrivals every Thursday, from desk-ready blazers to dinner dresses. Order the one that winks at you.",
+              "A dress with sass, a blazer with backbone. Free returns within 30 days, so go on and order it."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: clothing store. A shop for bodies the ad may not mention."
+}

@@ -5,5 +5,5 @@ declare module '*/seed/templates.mjs' {
     conn: unknown,
     actor: { userId: string | null; staffId: string | null; requestId: string },
     folder: string,
-  ): Promise<unknown>;
+  ): Promise<{ version: number }>;
 }

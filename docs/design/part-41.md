@@ -25,7 +25,7 @@ the code. Where a spec and section 14 disagree, section 14 wins.
 - **If our system dies, the ads stop by themselves**: every campaign has an end date, moved forward
   only while there is money for it. A watchdog also reads the spending through the day.
 - **The AI writes plans and texts. It never moves money.**
-- Ten tracks can start today. No screen is built. Nothing reaches a real platform until the owner's
+- Ten tracks can start today. Screens are built by tracks of their own (section 12, changed 25 December 2026). Nothing reaches a real platform until the owner's
   company is approved there.
 
 ## 1. What this delivers, and what stays out
@@ -1143,7 +1143,7 @@ specs read.
 
 ## 12. Screens for later
 
-No screen is built (builder rule 16). Each track copies its lines to `autobuild/UI_DEFERRED.md`.
+**Changed 25 December 2026.** This section was written under the rule that no screen is built. Since the owner's words of 22 and 23 December (`docs/REQUIREMENTS.md` section 23, builder rule 16) the screens are built now, by five tracks of their own that are the one home of every advertising screen: TADU1 (the customer's), TADU2 (the staff's), TADU3 (the customer's, second part), TADU4 (staff: rules and planner) and TADU5 (staff: leads, results, tests); their specs are `autobuild/specs/TADU1` to `TADU5`. No track writes a row to `autobuild/UI_DEFERRED.md`; the server tracks build no screen and keep the procedures below complete for one. The table is the starting list; the specs name the procedures exactly.
 
 | Screen | Must do | Procedures |
 | --- | --- | --- |

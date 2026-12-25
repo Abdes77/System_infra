@@ -24,7 +24,7 @@
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
 //      else and throws (the queue retries); the last attempt records `failed` and hands over
 //      (after hours: gives the result the business set).
-// TINB4S06d: when the model could not answer (the daily limit; the call failed on the last
+// TINB4S06d: when the model could not answer (the AI limit of the day or the month; the call failed on the last
 // attempt) the writer gets the fixed safety notice, at most once an hour per conversation
 // (`cannot-answer.ts`), staff are told why the message stands unanswered (`inbox.unanswered`), and
 // the messages stay unanswered for a later run. Staff are told too of the messages of a writer who

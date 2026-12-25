@@ -1,0 +1,65 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/cookbook",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The last page. A removed campaign keeps its spending; Google leaves it out only when a query asks for that. The status is shown here to make the case visible; the figures do not depend on it.",
+  "context": {},
+  "input": {
+    "level": "campaign",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": {
+      "$cursor": {
+        "stage": "campaign",
+        "token": "ExamplePageToken0002"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00200"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH",
+          "status": "REMOVED"
+        },
+        "metrics": {
+          "costMicros": "7770000",
+          "impressions": "300",
+          "clicks": "12",
+          "conversions": 0,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-02"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.status,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-02",
+          "level": "campaign",
+          "id": "111~777~S",
+          "spendMinor": 777,
+          "impressions": 300,
+          "clicks": 12,
+          "leads": 0,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

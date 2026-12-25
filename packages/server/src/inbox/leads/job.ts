@@ -23,7 +23,7 @@
 //     merged, whose record no assessment may write, ends the run here, without a turn;
 //   6 the history and one model turn, no transaction open; the rules; the keys; the lead record. Past the
 //     tenant's AI tokens of the month (`ai.tokens_month`) or its AI requests of the day the model is not
-//     asked, and the turn is `limit`;
+//     asked (`refuseAiCall`, which the turn asks once, and nobody here), and the turn is `limit`;
 //   7 one change ends the run: the turn row (never text) and the request answered.
 //
 // Emails nobody proved. Anybody can send one in V's name, so on V's lead they give nothing. Before
@@ -47,7 +47,6 @@ import type { JobContext, JobResult } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { type AiRoute, stepsModelReady } from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
-import { AI_TOKENS_MONTH, quotaRefusal } from '../../limits/quota.ts';
 import {
   NOT_A_FIT_CATEGORIES,
   type NotAFitCategory,
@@ -126,7 +125,7 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
       await endRun(ctx, words, claim, null);
       return;
     }
-    await assess(ctx, { records, binding, route, limits: runtime.limits, words, claim });
+    await assess(ctx, { records, binding, route, words, claim });
   } catch (error) {
     // The queue's failure is what the caller sees; the request stays open for whoever waits.
     if (ctx.lastAttempt) await noteFailure(ctx, words, claim, error).catch(() => {});
@@ -390,8 +389,6 @@ interface Run {
   records: InboxRecords;
   binding: LeadBinding;
   route: AiRoute;
-  /** The tenant's limits, of the runtime row the run read. */
-  limits: Readonly<Record<string, number>>;
   words: Words;
   claim: Claim;
 }
@@ -420,11 +417,6 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   let found = NO_WORDS;
   try {
     if (history.some((item) => item.author === 'customer' && item.text.trim() !== '')) {
-      const quota = { tenantId: ctx.tenantId, limits: run.limits };
-      if (await quotaRefusal(quota, AI_TOKENS_MONTH.key)) {
-        await endRun(ctx, words, claim, { outcome: 'limit', errorCode: 'ai_tokens_month' });
-        return;
-      }
       found = await extractLeadFacts({
         tenantId: ctx.tenantId,
         history,
@@ -436,7 +428,10 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
     }
   } catch (error) {
     if (!(error instanceof InboxAiLimitError)) throw error;
-    await endRun(ctx, words, claim, { outcome: 'limit', errorCode: error.code });
+    await endRun(ctx, words, claim, {
+      outcome: 'limit',
+      errorCode: error.period === 'month' ? 'ai_tokens_month' : error.code,
+    });
     return;
   }
   ctx.signal.throwIfAborted();

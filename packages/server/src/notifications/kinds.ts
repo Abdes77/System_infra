@@ -214,8 +214,8 @@ const unansweredCause = (subject: unknown): string | undefined => {
 };
 
 /**
- * A customer's message stands unanswered and why (TINB4S06d): the tenant's daily AI limit is used
- * up, the AI could not be reached to the reply job's last attempt, or the writer opted out of the
+ * A customer's message stands unanswered and why (TINB4S06d): the tenant's AI limit (day or month)
+ * is used up, the AI could not be reached to the reply job's last attempt, or the writer opted out of the
  * AI's answers. Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
  * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
  * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of

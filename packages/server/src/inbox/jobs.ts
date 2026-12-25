@@ -79,7 +79,12 @@ export function registerInboxJobs(): void {
       feature: 'inbox.core',
       handler: (ctx) => sweepInbox(ctx, { featuresOf: tenantFeatures }),
     });
-    defineSchedule({ name: INBOX_SWEEP_JOB, job: sweep, everySeconds: SWEEP_EVERY_SECONDS });
+    defineSchedule({
+      name: INBOX_SWEEP_JOB,
+      job: sweep,
+      everySeconds: SWEEP_EVERY_SECONDS,
+      mayWait: true,
+    });
   }
   if (!jobByName(INBOX_ROUTES_RECONCILE_JOB)) {
     const reconcile = defineJob({
