@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:54:46Z",
   "runner": "016RdqYiekRyqCdXyACGjXB7",
   "lean": true,
@@ -156,5 +156,6 @@
     "TPO11S13"
   ],
   "watchdog": "trig_012a5FLAVjoJsxBMN12ko5vA",
-  "runner_started_at": "2026-12-24T23:54:49Z"
+  "runner_started_at": "2026-12-24T23:54:49Z",
+  "reason": "boundary after TPO11S10: three additions to the brief of S12a, one question for the live check"
 }
