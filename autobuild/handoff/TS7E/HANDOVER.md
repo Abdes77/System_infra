@@ -5,6 +5,7 @@ The track moves to another machine: this container became too slow for a full `p
 ## Done
 - TS7B's reviewed head b0c04a8bf is merged in and reviewed (autobuild/reports/TS7E-merge-ts7b.md, .review.md).
 - `main` 8a8fd3a7b is merged in (1e510a2c65) and independently reviewed: PASS (autobuild/reports/TS7E-merge-main-1.md, .review.md).
+- Two changes after that review have not been seen by a reviewer: fb1edec915 (one export-delete case of TS7B split into three) and the swap in 80e664de5e that makes `check:selftest` an acceptance extra. The review of the next merge of `main` takes them in. Core stands at 12,590 of 12,600 s, so TS7ES12 has 10 s of room.
 - TS7ES01 is written and committed. Its own checks pass; an independent reading found nothing that must change (readings/s01-reading.md). It is NOT closed: no full verify has ended with exit 0, so no gate and no formal review yet. Its report is autobuild/reports/TS7ES01.md (STATUS: BLOCKED for that reason alone).
 - The run is started: 0 of 23 steps done in autobuild/state.json; the plan there is the old one. The corrected plan, 28 steps, is in planfix/.
 
