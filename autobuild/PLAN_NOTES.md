@@ -57,9 +57,10 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
 8. **`readDsaDefaults`** takes an answer only with the `id` of its account; the spec names no such check.
 
 9. **Accounts we pay for show ads in the United States only** (a rule of the chain session, board orders 484, 517 and 529; the spec allows every place). Reason: the location fee, below. Creating a campaign or an ad set and starting one is refused with `place_not_allowed` before any request, by the places of the plan and again by Meta's own place data after the search. A circle needs its
-   centre in a coarse box of the 48 states, Alaska or Hawaii and at most 100 km. Connected accounts are not touched. Q41.1547 (payor, beneficiary) is built in full, for connected rows and for the day the rule is lifted: its 25 managed cases of `order.json` run with `managedPlaces` `any`. **Starting** is added here to "create and change": a campaign from before the rule would spend too. One constant
+   centre in a coarse box of the 48 states, Alaska or Hawaii and at most 80 km (the kernel's and the wire's limit). The boxes let Toronto, Montréal, Vancouver, Monterrey, Nassau and others pass (S04c lists them); accepted as "coarse". Connected accounts are not touched. Q41.1547 (payor, beneficiary) is built in full, for connected rows and for the day the rule is lifted: its 25 managed cases of `order.json` run with `managedPlaces` `any`. **Starting** is added here to "create and change": a campaign from before the rule would spend too; so are a higher budget and a later end day. What pauses, removes, cuts or ends is never asked for places, also when nobody knows the plan. One constant
    (`MANAGED_PLACES`) holds the rule; the binding is not registered without it (S08). It lowers the danger and does not end it: Meta also reaches people elsewhere.
 10. **An unknown currency is never an amount** (orders 477, 502, 508): stricter than Q41.710 as built, where the wire let one pass. S04e.
+11. **One minor unit less where Meta counts finer than we do** (PKR; the chain session's strict line). Q41.1548 asks for spent plus the share; what we read as spent is rounded up, so up to 0.99 rupee more would be left. S04d takes one rupee off; the least share is two rupees there; `pkr_share_1` of `cap.json` is corrected.
 
 ## The location fee
 
@@ -68,8 +69,8 @@ Türkiye 5 % through 31 December 2026, then 2.5 %, United Kingdom 2 %. It goes b
 
 **Not confirmed, two facts:** (1) whether `amount_spent` and the daily figures hold the fee; (2) how VAT on top is reckoned (on the ads, or on ads and fee). No tool can ask: both show on a bill only. TADF2-9 of `docs/HUMAN_TODO.md` (written by S04e). S16 prints the spending by country beside the account's figures.
 
-**Whose work.** TADS holds one dated table of rates per platform, and `shareLeft` and the funds hold back the highest rate of the plan's countries (orders 494 and 517). Looked for on 25 December 2026 in the briefs and code of `claude/final-build-tads`, `-tads-c`, `-tadm`, `-tady`: nothing yet. S05a ends BLOCKED when it is missing. The binding reckons nothing; the wire gives it
-`metaAds.readSpendByCountry` and `splitByCountry` (S04f), in the shape of TikTok's track (`claude/final-build-tadt2`, 81d2c7e0a, TADT2S02b). Two places are stricter than there: a code ISO leaves free (ZZ, XK) counts as unknown, and `differs` leaves out what rounding explains; both are for the chain session, if the five shall be alike to the letter.
+**Whose work.** TADS holds one dated table of rates per platform, and `shareLeft` and the funds hold back the **dearest rate of the table, whatever the plan names**: by the plan's countries it would be 0 % for every managed plan (100.00 left is a limit of 95.23 more). Orders 494 and 517 say "of the plan's countries"; the chain session corrected that on 25 December 2026. While surcharges are our cost, the fee stays out of the customer's `bookSpend`. Looked for on 25 December 2026 in the briefs and code of `claude/final-build-tads`, `-tads-c`, `-tadm`, `-tady`: nothing yet. S05a ends BLOCKED when it is missing. The binding reckons nothing; the wire gives it
+`metaAds.readSpendByCountry` and `splitByCountry` (S04f), in the shape of TikTok's track (`claude/final-build-tadt2`, 13b1a1a93, TADT2S02b). `known` is false in every row until `country_served` is confirmed by a bill (`COUNTRY_IS_SERVED`, TADF2-10). Two places differ from there: for the day the constant is true, `known` comes from the list of ISO 3166-1, not from two letters; and `differs` leaves out what rounding explains.
 
 ## Does not fit
 
@@ -127,9 +128,10 @@ For the chain session to pass on; nothing here was sent by this agent. TADS as r
 
 **TADS, new on 25 December 2026** (numbered on after 12)
 
-13. New: the location fee held back, and its table of rates (above; orders 494 and 517).
+13. New: the table of rates, and its **dearest** rate held back at Meta whatever the plan names (above; orders 494 and 517); the fee booked as our cost while the default stands.
 14. New: an account in a currency `@erp/money` does not know is refused when it is connected or made; `currencyDigits` comes from `@erp/money` alone.
 15. New: `owned` answers by kind and id (order 510).
+16. New: a second runner's change of one day gets a key of its own. `changeKey` (`packages/ads/src/change.ts`) hashes account, `{ kind: 'runner', day }` and the action, so a second `set_account_cap` with the same `moreMinor`, or a second start of one campaign (TADSS23b allows four a day), is the first one again and is never written. The basis `test` has a counter in its id; `runner` has none. S07 needs it for "50.00, 0.40, 50.00 left on one day".
 
 **TADR**, before its S02 and S06 freeze the frame (S04b's report brings the final list)
 

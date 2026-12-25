@@ -20,7 +20,7 @@ The documents say how the binding works, what is unproven and what staff do; eve
 
 ## Settled
 
-- Lines are added; what other tracks wrote stays. `docs/HUMAN_TODO.md`: TADF2-1 to TADF2-7, in the spec's words, beside TADF2-8 and TADF2-9, which stand there.
+- Lines are added; what other tracks wrote stays. `docs/HUMAN_TODO.md`: TADF2-1 to TADF2-7, in the spec's words, beside TADF2-8 to TADF2-10, which stand there.
 - `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` and `docs/BUILD_REPORT.md` say: accounts we pay for show ads in the United States only, why (Meta's location fee, with its page and the day), who lifts it (the chain session, once the table of rates of TADS is in `main`) and in which one place (`MANAGED_PLACES`); that `readSpendByCountry` exists and is not proven against Meta; and what the wire does with an unknown currency.
 - `docs/RUNBOOK.md`: Meta refuses; a new account and Page (our system user's rights, the monthly reset); the limit failed (`cap_failed`); a legal name is missing; how many tenants the pace carries, with and without bells.
 - `capacity/defaults.ts` gets the number KAD30 measured, never the estimate.

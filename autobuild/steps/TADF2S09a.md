@@ -24,8 +24,8 @@ Brief to be corrected from TADF2S05a.
 
 ## Settled
 
-- **Places of a managed row** (board orders 484, 517 and 529): `refusePlanned` stays the first question, as S08 put it. New: `refuseFound` over the places **as the wire gets them**, after `findTargets` and directly before `createCampaign`; `place_not_allowed` when Meta's own place data names another country. No change that only lowers, ends or pauses is ever held by it. The cases
-  `create_campaign.managed_*` and `set_status.start_managed_abroad` say it; a list of the kinds of change that carry places, compared with the kernel's type, fails when a new kind appears.
+- **Places of a managed row** (board orders 484, 517 and 529): `raisesSpending` and `refusePlanned` stay the first questions, as S08 put them. New: `refuseFound` over the places **as the wire gets them**, after `findTargets` and directly before `createCampaign`; `place_not_allowed` when Meta's own place data names another country. No change that only lowers, ends or pauses is ever held by it, with a plan abroad or none; a higher budget and a later end day are. The end days come from the rows of the mirror, not from `fromDay` of the change. The cases
+  `create_campaign.managed_*`, `set_status.*_managed_*`, `set_budget.*_managed_*` and `set_end_day.*_managed_*` say it. The test that runs `order.json` fills in the United States where a case leaves the places out, as `FACTS` says, and hands over null as unknown; a list of the kinds of change that carry places, compared with the kernel's type, fails when a new kind appears.
 - What `checkPlan` lets pass and the wire would throw on (an amount that rounds to 0 in TWD, CRC, BHD or JOD; an ad with a form and a phone) is refused with a code before anything is sent; which code: `TADF2S05a`, point 15.
 - This step's kinds: `create_campaign`, `create_ad`, `create_lead_form`, `set_status` (without the check of the limit), `set_budget`, `set_end_day`, and the refusals of keywords. `create_ad_group`, `set_bid` (S09b) and `set_account_cap` (S10) stay
   with `defaultStep`, as S08 left them; nothing is live meanwhile, and `OPEN` names their cases. The place rule holds for them already.

@@ -115,7 +115,7 @@
     },
     {
       "id": "B4",
-      "name": "Meta's planted faults: the twelve of B4 and two of ours",
+      "name": "Meta's planted faults: the twelve of B4 and three of ours",
       "target": "each found",
       "how": "node tools/kpi/ads-bindings.mjs --platform meta --plant all --gate",
       "step": "TADF2S13"
@@ -660,7 +660,7 @@
         "node autobuild/steps/tadf2-checks.mjs report TADF2S04f 'Rule 14:' 'Not confirmed:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S04f",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/ads-wire-meta/test/by-country.test.ts packages/ads-wire-meta/test/conformance.test.ts packages/server/test/advertising/platforms/meta/fields.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/ads-wire-meta/test/by-country.test.ts packages/ads-wire-meta/test/conformance.test.ts packages/server/test/advertising/platforms/meta/fields.test.ts packages/server/test/advertising/platforms/meta/by-country.test.ts",
         "pnpm test packages/ads-wire-meta",
         "pnpm test packages/server/test/advertising/platforms/meta",
         {
@@ -690,7 +690,9 @@
         "packages/server/test/advertising/platforms/meta/cases/errors.json",
         "packages/ads-wire-meta/src/money.ts",
         "packages/ads-wire-meta/src/tables.ts",
-        "packages/ads-wire-meta/src/vendor"
+        "packages/ads-wire-meta/src/vendor/currencies.json",
+        "packages/ads-wire-meta/src/vendor/locales.json",
+        "packages/ads-wire-meta/src/vendor/timezones.json"
       ],
       "skip_verify": true
     },
@@ -831,10 +833,10 @@
         "node autobuild/steps/tadf2-checks.mjs free",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S04d",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S04d 'Rule 14:' 'Provides:' 'Free half:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04d 'Rule 14:' 'Provides:' 'Cases corrected:' 'Free half:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S04d",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts",
         "pnpm test packages/server/test/advertising/platforms/meta",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -856,7 +858,16 @@
       "protect": [
         "autobuild/steps/tadf2-checks.mjs",
         "autobuild/specs",
-        "packages/server/test/advertising/platforms/meta/cases",
+        "packages/server/test/advertising/platforms/meta/cases/order.json",
+        "packages/server/test/advertising/platforms/meta/cases/order.ts",
+        "packages/server/test/advertising/platforms/meta/cases/countries.json",
+        "packages/server/test/advertising/platforms/meta/cases/names.json",
+        "packages/server/test/advertising/platforms/meta/cases/errors.json",
+        "packages/server/test/advertising/platforms/meta/cases/errors.ts",
+        "packages/server/test/advertising/platforms/meta/cases/attacks.json",
+        "packages/server/test/advertising/platforms/meta/cases/attacks.ts",
+        "packages/server/test/advertising/platforms/meta/cases/raising.json",
+        "packages/server/test/advertising/platforms/meta/cases/judgments.ts",
         "packages/server/test/advertising/platforms/meta/fields.json",
         "packages/ads-wire-meta"
       ],

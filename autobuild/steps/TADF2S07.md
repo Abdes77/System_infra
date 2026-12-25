@@ -38,7 +38,9 @@ At Meta no managed campaign starts without a working limit on its account, only 
 - **What is cancelled.** A newer cap cancels older ones that were not sent; one older than 24 hours is cancelled, **with the alarm `cap_failed`**, because 17/1885172 (class `quota`) is only ever tried again by the core and never ends as `failed` by the binding. Never cancelled: one in `sending` or `unknown`, and one whose journal holds the step `cap`: its looks
   back, up to 15 minutes, must end. The new one waits for it.
 - The cases (test names with their expected state) are written before the code. A pause, a lower budget and a nearer end day never wait for a cap.
-- `shareLeft` is taken as the core gives it, with the location fee held back (TADF2S05a, point 10); nothing is reckoned here. What TADF2S05a, point 15 gives this step of TADK's points stands in its corrected brief: a limit that is refused as a cut becomes a pause; a start sent later than 60 minutes after its verdict is judged anew, the wait for a limit included.
+- `shareLeft` is taken as the core gives it, with the dearest location fee held back (TADF2S05a, point 10); nothing is reckoned here.
+- **"One whole unit" in this brief is `leastShareMinor` of `P/cap.ts`:** one whole unit, in PKR two rupees. The pause and the refusal of the binding go by the same number, else a limit is proposed and refused again and again while the campaigns run on.
+- **A second limit on one day needs a key of its own.** A runner's change has the key of account, day and action, so the second one with the same `moreMinor` is the first one again and is never written; the paused account would wait for the next day. S07 uses what TADF2S05a, point 9 names (ask 16) and invents no key: `BLOCKED` when there is none. The same holds for a second start of one campaign on one day. What TADF2S05a, point 15 gives this step of TADK's points stands in its corrected brief: a limit that is refused as a cut becomes a pause; a start sent later than 60 minutes after its verdict is judged anew, the wait for a limit included.
 - The rows are locked in the core's order; no request while a transaction is open.
 
 ## Done when
@@ -49,8 +51,8 @@ At Meta no managed campaign starts without a working limit on its account, only 
 - the count starts anew on the 1st: the daily job reads the account first and sets a lower cap; over 30 days with money every day at most 8 requests that set a cap leave in a day, repeats after a lost answer apart (Meta allows 10)
 - **0.40 left, a campaign running, an old limit of 500.00:** no request that sets a limit leaves, the pause is the first request of the account and is confirmed, a start that is waiting stays waiting, a launch adds one that waits. Then the share is 1.00: the limit is sent (spent plus 1.00), and only after it is applied the judged start. The same with 0 left, step for step; with 0.99 and with
   1.00 left; when the share falls between proposing and sending; when the pause fails twice; a campaign paused for `funds` as well; a campaign a person paused stays paused; two workers; Google and Microsoft as before
-- `pnpm test packages/server/test/advertising` passes; `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` run in full
-- `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S07` pass
+- **50.00, 0.40 and 50.00 left on one day:** the first limit, the pause, then a **second** limit with the same `moreMinor` that is written, sent and applied, and the judged start on the same day; the fourth such turn waits for the daily job; the same wish written twice at the same moment is still one change. PKR: 1 rupee left pauses and proposes nothing, 2 rupees ask for 1
+- `pnpm test packages/server/test/advertising` passes; `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` run in full; `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S07` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Lines in files of other tracks:`
 
