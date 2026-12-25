@@ -32,6 +32,21 @@ const NOT_CODES = new Set([
   // The member `code` of an answer and a column of `tenant.imports`.
   'code',
   'type_id',
+  // What a vendor's token address answers (`connectors/oauth/refresh.ts`): compared there and kept
+  // in the row, never answered; the caller hears `oauth_refresh_failed`, `_paused` or `_unavailable`.
+  'oauth_invalid_grant',
+  'oauth_refresh_refused',
+  'oauth_interaction_required',
+  'oauth_consent_required',
+  'oauth_invalid_client',
+  'oauth_unauthorized_client',
+  'oauth_invalid_request',
+  'oauth_invalid_scope',
+  'oauth_unsupported_grant_type',
+  'oauth_temporarily_unavailable',
+  'oauth_server_error',
+  'http_401',
+  'http_408',
   // The kind of object of an audit row.
   'import_schedule',
 ]);

@@ -515,9 +515,8 @@ async function versionedNow(ctx: PhaseContext, q: Query, records: string): Promi
   );
 }
 
-async function prepare(ctx: PhaseContext): Promise<Prepared> {
+async function prepare(ctx: PhaseContext, db: TenantDb): Promise<Prepared> {
   const run = ctx.run;
-  const db = getTenantDb(run.tenantId, 'admin');
   const snapshot = await ctx.snapshotTenant();
   const kept = await keepAccessPoint(ctx);
   const review = await reviewPoint(snapshot);
@@ -809,7 +808,7 @@ export const swappingPhase: RestorePhase = async (ctx) => {
   let detail: JsonObject;
   let ids: string[];
   try {
-    const outcome = await swapOnce(db, ctx, await prepare(ctx));
+    const outcome = await swapOnce(db, ctx, await prepare(ctx, db));
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {
