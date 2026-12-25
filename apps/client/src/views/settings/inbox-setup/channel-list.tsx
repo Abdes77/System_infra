@@ -1,6 +1,7 @@
 // The channels of the workspace (QU18.2): name, kind, state in words, the last good contact, the
 // last error in words, the AI mode, and the actions. A table from 768 px, cards below it. A
 // channel whose kind the plan no longer has is listed without actions.
+import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import {
   Badge,
@@ -29,7 +30,6 @@ import {
 import { CHANNEL_KINDS, type Channel, form, isInPlan, kindWord } from './kinds';
 import { VerifyState } from './mailbox/VerifyState';
 import { NewToken } from './meta/NewToken';
-import { HEAD } from './parts/looks';
 import { AS_LOADED, inboxSettingsQuery } from './parts/queries';
 import { QueryState } from './parts/query-state';
 import { isReadOnly, ReadOnlyNote } from './parts/read-only';
@@ -307,14 +307,14 @@ export function ChannelList({ me }: { me: PageMe }) {
         <Table aria-labelledby={`${base}-title`} className="min-w-180">
           <TableHeader>
             <TableRow>
-              <TableHead className={HEAD}>{t('list.name')}</TableHead>
-              <TableHead className={HEAD}>{t('list.kind')}</TableHead>
-              <TableHead className={HEAD}>{t('list.stateHead')}</TableHead>
-              <TableHead className={HEAD}>{t('list.lastOk')}</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS}>{t('list.name')}</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS}>{t('list.kind')}</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS}>{t('list.stateHead')}</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS}>{t('list.lastOk')}</TableHead>
               {me.features.includes('inbox.ai.reply') ? (
-                <TableHead className={HEAD}>{t('list.ai')}</TableHead>
+                <TableHead className={TABLE_HEAD_CLASS}>{t('list.ai')}</TableHead>
               ) : null}
-              <TableHead className={HEAD}>{t('list.actionsHead')}</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS}>{t('list.actionsHead')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>{rows}</TableBody>

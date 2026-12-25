@@ -3,7 +3,7 @@
 // knowledge page, and the open chat on the page of another site. See e2e/a11y/scan.ts.
 import { snippetOf } from '../../apps/client/src/views/settings/inbox-setup/website/snippet';
 import { archiveFacts, askWith, boundInbox, removeAll, removeChannels } from '../channel-cleanup';
-import { unique } from '../helpers';
+import { call, unique } from '../helpers';
 import { ACME, expect, expectNoSidewaysScroll, test } from '../inbox-session';
 import { findings, scan } from './scan';
 
@@ -61,13 +61,26 @@ test('channels, website chat drawer, AI replies, knowledge and the open chat', a
   const save = page.getByRole('button', { name: 'Save' });
   await expect(save).toBeInViewport({ ratio: 1 });
   // Nothing of the app lies over it (it is off while nothing is changed, so it takes no press).
-  const onTop = await save.evaluate((button) => {
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-  });
-  expect(onTop).toBe(true);
+  const onTop = () =>
+    save.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+  expect(await onTop()).toBe(true);
   await expectNoSidewaysScroll(page);
   await scan(page, 'AI replies, phone');
+  if (wide) await page.setViewportSize(wide);
+
+  // The same with the app's bottom bar, which is drawn only once the window is a phone's.
+  const me = (await call(page, ACME, 'me.get')).data as Record<string, unknown>;
+  me.navigation = { desktop: 'side', mobile: 'bottom' };
+  await page.route('**/api/rpc/me/get', (route) => route.fulfill({ json: { json: me } }));
+  await page.reload();
+  await expect(save).toBeVisible();
+  await page.setViewportSize(PHONE);
+  await expect(page.locator('[data-slot="bottom-nav-area"]')).toBeVisible();
+  await expect.poll(onTop).toBe(true);
+  await page.unroute('**/api/rpc/me/get');
   if (wide) await page.setViewportSize(wide);
 
   await pages.getByRole('link', { name: 'Knowledge' }).click();

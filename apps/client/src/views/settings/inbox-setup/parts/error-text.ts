@@ -4,7 +4,7 @@
 // `channels:errorsAt.<path with _ for .>.<code>` (`errorsAt.settings_imapPort.invalid_setting`).
 import { useTranslation } from '@erp/i18n';
 import { errorCode } from '../../../../api';
-import { issuesOf } from '../../connections';
+import { issuesOf } from '../../parts/problem';
 
 /** One thing the server refused: its code and, for an issue of a form, the input's path. */
 export interface Refusal {

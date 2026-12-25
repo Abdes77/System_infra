@@ -1,6 +1,7 @@
 // The message templates of a WhatsApp channel, as Meta last answered them, in a drawer. "Sync
 // now" only queues the reading at Meta, so the list is read again after 5, 15 and 30 seconds
 // while the page is visible, until a template is newer than every one read before the press.
+import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import {
   Badge,
@@ -25,7 +26,6 @@ import type { PageMe } from '../../../../page-chunk';
 import type { Channel } from '../kinds';
 import { ActionButton } from '../parts/action-button';
 import { FailedCall } from '../parts/failed-call';
-import { HEAD } from '../parts/looks';
 import { INBOX_KEY } from '../parts/queries';
 import { QueryState } from '../parts/query-state';
 import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
@@ -192,11 +192,11 @@ function List({ items, labelledBy }: { items: Template[]; labelledBy: string }) 
       <Table aria-labelledby={labelledBy} className="min-w-180">
         <TableHeader>
           <TableRow>
-            <TableHead className={HEAD}>{t('templates.name')}</TableHead>
-            <TableHead className={HEAD}>{t('templates.language')}</TableHead>
-            <TableHead className={HEAD}>{t('templates.categoryHead')}</TableHead>
-            <TableHead className={HEAD}>{t('templates.statusHead')}</TableHead>
-            <TableHead className={HEAD}>{t('templates.textHead')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('templates.name')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('templates.language')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('templates.categoryHead')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('templates.statusHead')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('templates.textHead')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

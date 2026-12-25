@@ -23,7 +23,6 @@ import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { api, queryClient } from '../../../../api';
 import type { PageMe } from '../../../../page-chunk';
 import { loadFresh } from '../../../../page-data';
-import { useBottomBarHeight } from '../../parts/bottom-bar';
 import { channelsQuery } from '../channel-actions';
 import { mayOpen } from '../parts/access';
 import { ActionButton } from '../parts/action-button';
@@ -54,6 +53,7 @@ import {
   withEdit,
 } from './form';
 import { TABS, type TabId, tabOfPath } from './tabs';
+import { useBarOffset } from './use-bar-offset';
 
 const aiSettingsQuery = () => ({
   queryKey: [...INBOX_KEY, 'ai-settings'],
@@ -175,7 +175,7 @@ function AiSettingsForm({
   // What was sent last: a refusal stands at its field until that field is changed.
   const [sent, setSent] = useState<AiForm | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  const bottom = useBottomBarHeight();
+  const bottom = useBarOffset();
 
   const saving = useSend({
     mutationFn: (input: { expectedVersion: number; settings: AiSettings }) =>
