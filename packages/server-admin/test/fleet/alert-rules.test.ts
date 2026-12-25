@@ -241,6 +241,18 @@ describe('the rules', () => {
       ['ads_deposit_unclear', 'critical', 'tenant', 300, { taskId: 'uuid', tenantId: 'uuid' }],
       ['ads_account_twice', 'warning', 'tenant', 300, { taskId: 'uuid', tenantId: 'uuid' }],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
+      ['finder_canary_missing', 'warning', 'platform', 3600, {}],
+      [
+        'ads_wrong_account',
+        'critical',
+        'tenant',
+        300,
+        {
+          tenantId: 'uuid',
+          platform: ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'],
+          count: 'count',
+        },
+      ],
     ]);
   });
 
@@ -390,7 +402,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 8 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 10 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

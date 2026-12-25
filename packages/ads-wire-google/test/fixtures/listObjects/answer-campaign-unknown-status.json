@@ -1,0 +1,61 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A status newer than v26 is read as `active`, so that the guard counts the campaign.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00031"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/119",
+          "id": "119",
+          "campaignBudget": "customers/1234567890/campaignBudgets/785",
+          "advertisingChannelType": "SEARCH",
+          "name": "New status",
+          "status": "UNKNOWN"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/785",
+          "amountMicros": "50000000",
+          "period": "DAILY",
+          "explicitlyShared": false,
+          "referenceCount": "1"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "119~785~S",
+          "parentId": null,
+          "name": "New status",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 5000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

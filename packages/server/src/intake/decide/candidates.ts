@@ -18,6 +18,9 @@ interface Crowd extends Named {
 /** In place of a row: several rows reach the record. */
 const SEVERAL = -1;
 
+/** What the keys of a row nobody has say. */
+const NOTHING: readonly Named[] = [];
+
 /**
  * For every row, in the order of the rows, the record it may be, or that a person must decide.
  *
@@ -45,13 +48,17 @@ export function matchRows({ rows, holders, taken }: MatchInput): Map<number, Row
   // second row only, however many rows have the key.
   const crowds = holders.map(() => new Map<string, Crowd>());
 
-  /** What the key says to the row, or `null`: nobody has it, or only records with a link. */
-  const ask = (field: number, key: string, row: number): Named | null => {
+  /**
+   * What the key says to the row, or `null`: nobody has it, only records with a link, or `known`
+   * alone, the first record that an earlier key of the row named.
+   */
+  const ask = (field: number, key: string, row: number, known: string | undefined) => {
     const list = holders[field]?.get(key);
-    const [only] = list ?? [];
+    const only = list?.[0];
     if (list === undefined || only === undefined) return null;
     if (list.length === 1) {
-      if (taken.has(only)) return null;
+      // Nothing new: that record is free, reached by the row already and in what it will be told.
+      if (only === known || taken.has(only)) return null;
       reach(only, row);
       return { free: [only], unclear: false };
     }
@@ -75,14 +82,14 @@ export function matchRows({ rows, holders, taken }: MatchInput): Map<number, Row
   // Every row is asked before one is answered: whether a record is reached by several rows is
   // known only then. `by` is the first field that names a free record.
   const said = rows.map(({ keys }, row) => {
-    const says: Named[] = [];
+    let says = NOTHING;
     let by = 0;
     for (let field = 0; field < keys.length; field++) {
       const key = keys[field];
-      const named = typeof key === 'string' ? ask(field, key, row) : null;
+      const named = typeof key === 'string' ? ask(field, key, row, says[0]?.free[0]) : null;
       if (!named) continue;
       if (says.length === 0) by = field;
-      says.push(named);
+      says = says.length === 0 ? [named] : [...says, named];
     }
     return { by, says };
   });
