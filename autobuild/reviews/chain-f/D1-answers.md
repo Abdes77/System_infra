@@ -32,5 +32,6 @@
 | `marginAllowed`, `openAgreedCase` (parts 53, 49) | Taken over: asked with the buyer, else shown as "for a private buyer in this country"; `origin_differs` | TSAL2 Q52.210; TSHO15 Q56.1507, 1510; design 52, 5.4, 6.3; design 56, 12 |
 
 | Said by the reviewer of parts 49 and 53 | Taken over: lower of price and line, command id of an advance, `account` at every job, owners of the combined-invoice pair | design 52, 5.4 (A50-52-4, A53-52-1, A53-52-3), 6.11; design 56, 5; TSAL0 Q52.022; TSAL10 Q52.1006, S05; TWRK2S09b |
+| Said by chain C's reader: the limit per seller | True: the gate looked at one amount at a time. Two requests of one private person cannot be added up, because the platform does not know they are the same | TSHO7 Q56.714; TSHO15 Q56.1511, S02; design 56, D34 |
 
 Steps: part 52 stays at 242, part 56 has 232 (TSHO5 22). New migrations in use: 5212 (TSAL0), 5231 (TSAL17).
