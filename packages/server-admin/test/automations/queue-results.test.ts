@@ -203,6 +203,41 @@ describe('the hourly pass', () => {
     expect(ids()).toHaveLength(2);
   });
 
+  it('touches each database that got a job once, so that a sleeping one wakes, and no other', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tenants = [];
+    for (let i = 0; i < 4; i++) tenants.push((await createTestTenant()).tenantId);
+    const [one, two, refused] = tenants as [string, string, string, string];
+    const [awake, broken] = [`d${newId()}`, `d${newId()}`];
+    // Which database a tenant has is read from the platform; here two of the four are moved.
+    const db: QueueResultsDeps['db'] = {
+      query: async (text, params) => {
+        const rows = await withConn('admin', 'platform', (c) => c.query(text, params));
+        const of: Record<string, string> = { [one]: awake, [two]: awake, [refused]: broken };
+        return rows.map((r) =>
+          'database_id' in r ? { ...r, database_id: of[String(r.id)] ?? r.database_id } : r,
+        ) as never;
+      },
+    };
+    await addTotals([one, two, refused]);
+    const events: string[] = [];
+    const { tick } = pass(tenants, {
+      db,
+      queueOf: async (id) => ({
+        send: async () => {
+          if (id === broken) throw Object.assign(new Error('a text'), { code: 'ECONNREFUSED' });
+          events.push(`sent ${id}`);
+          return newId();
+        },
+      }),
+      touch: async (id) => {
+        events.push(`touched ${id}`);
+      },
+    });
+    expect(await tick(0)).toEqual({ queued: 2, failed: 1 });
+    expect(events).toEqual([`sent ${awake}`, `sent ${awake}`, `touched ${awake}`]);
+  });
+
   it('does nothing without the dispatch URL', async () => {
     const { tenantId } = await createTestTenant();
     await addTotals([tenantId]);

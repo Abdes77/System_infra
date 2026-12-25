@@ -92,6 +92,7 @@ import {
 import { cookieOf, unique } from '../contract/support.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+import { asTableOwner, changed, createWorld, fingerprint } from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),
@@ -505,6 +506,39 @@ describe('K1 automations: the client role', () => {
 });
 
 // ---------- 2 ----------
+
+describe('K1 automations: the fingerprint of a tenant', () => {
+  it('holds a row of the units, the totals and the switches, and a change or removal of any is seen', async () => {
+    const { b: target } = await createWorld(testApp());
+    const { tenantId } = target.ids;
+    const key = 'isolation.world';
+    const units = (text: string) => asTableOwner(tenantId, text, [tenantId, key]);
+    const rows = (text: string) => platform(text, [tenantId, key]);
+    const at = 'where tenant_id = $1::uuid and key = $2';
+    let before = await fingerprint(target);
+    const seen = async () => {
+      const after = await fingerprint(target);
+      const names = changed(before, after);
+      before = after;
+      return names;
+    };
+    expect(await seen()).toEqual([]);
+    await units(`update tenant.automation_units set runs = runs + 1 ${at}`);
+    expect(await seen()).toEqual(['tenant.automation_units']);
+    await rows(`update platform.automation_totals set seq = seq + 1 ${at}`);
+    expect(await seen()).toEqual(['platform.automation_totals']);
+    await rows(`update platform.automation_switches set base = true ${at}`);
+    expect(await seen()).toEqual(['platform.automation_switches']);
+    await units(`delete from tenant.automation_units ${at}`);
+    await rows(`delete from platform.automation_totals ${at}`);
+    await rows(`delete from platform.automation_switches ${at}`);
+    expect((await seen()).sort()).toEqual([
+      'platform.automation_switches',
+      'platform.automation_totals',
+      'tenant.automation_units',
+    ]);
+  }, 180_000);
+});
 
 describe('K1 automations: a run of A', () => {
   it("TSI1 attack 2: withVersion with the unit of B's page writes A's row only, and B's facts and figures are not read", async () => {

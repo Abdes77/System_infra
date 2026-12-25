@@ -1303,6 +1303,15 @@ async function buildTenant(
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
   );
 
+  // What a version of an automation did for the tenant (track TSI1): the row its totals above count,
+  // so that a change or a removal of another tenant's units is seen, not only a new one.
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.automation_units (tenant_id, key, unit, number, runs)
+     values ($1::uuid, 'isolation.world', $2, 1, 1)`,
+    [seeded.tenantId, sentinel],
+  );
+
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
     kind: 'system.test',

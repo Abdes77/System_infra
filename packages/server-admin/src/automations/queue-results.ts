@@ -7,7 +7,11 @@
 // last page was claimed. A page is claimed before it is sent and the position moves after it, so a
 // process that dies in between leaves its page to the next minute: a tenant may be queued twice
 // then (the queue keeps one waiting job per tenant, and a second run finds nothing), never missed.
-import { authDb } from '@erp/db';
+//
+// The jobs are the client worker's, whose lane of a dedicated database may sleep, and `send` is no
+// write that touches: so each database that got one is touched (`touchDatabase`, which does nothing
+// for a shared one). Without it the job would lie there for up to an hour.
+import { authDb, touchDatabase } from '@erp/db';
 import { dispatchConfigured, type Queue, type QueueJobData } from '@erp/db/queue';
 import { AUTOMATIONS_RESULTS_JOB } from '@erp/server';
 import { fleetErrorCode } from '../fleet/budget.ts';
@@ -22,6 +26,8 @@ const PASS_EVERY_MS = 3_600_000;
 export interface QueueResultsDeps extends CursorDbOption {
   /** Default: the staff process's one opener. */
   queueOf?: (databaseId: string) => Promise<Pick<Queue, 'send'>>;
+  /** Default: `touchDatabase`, which logs its own failure and never rejects. */
+  touch?: (databaseId: string) => Promise<void>;
 }
 
 interface PassState extends Record<string, unknown> {
@@ -88,6 +94,7 @@ export async function queueResults(
   );
   const queueOf = deps.queueOf ?? jobsQueueOf;
   const unreachable = new Set<string>();
+  const reached = new Set<string>();
   let { after } = page;
   let sent = 0;
   for (const { id: tenantId, database_id: databaseId } of tenants) {
@@ -103,12 +110,15 @@ export async function queueResults(
     try {
       await (await queueOf(databaseId)).send('bulk', data);
       counts.queued += 1;
+      reached.add(databaseId);
     } catch (error) {
       counts.failed += 1;
       unreachable.add(databaseId);
       console.error(`automations.results: not queued ${fleetErrorCode(error)}`);
     }
   }
+  // Not waited for: the tick has other parts.
+  for (const databaseId of reached) void (deps.touch ?? touchDatabase)(databaseId);
   const done = sent === tenants.length && tenants.length < RESULTS_PAGE;
   // Another process may have claimed the page again when this one took more than a minute.
   await updateCursor<PassState>(
