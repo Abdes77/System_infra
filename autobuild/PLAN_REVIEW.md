@@ -125,3 +125,6 @@ chain session's ruling under order 327. The suite stays recorded as not met on t
 
 The build tool refuses a changed check while a step is in progress, so S16 is closed as blocked and goes on as S16a, S17 as S17a (as TUI17's S20a and S21a). All
 their checks are the same but K1's. Nothing is asked of the owner: the line the tool wrote to `docs/HUMAN_TODO.md` is taken out.
+
+K2's check of S16a (25 December): run to its end like K1's, by the same ruling (K1 and K2 only). Any other suite that misses on time keeps its check and is told to
+the chain session first.
