@@ -357,6 +357,9 @@ describe('cells', () => {
     expect(read('jobs', { client: 'c1' }).client).toBe('c1');
     expect(read('visits', { assignedUsers: [{ id: 'u' }] }).assignedUsers).toBe('[{"id":"u"}]');
     expect(read('invoices', { jobs: { nodes: 'x' } }).jobs).toBe('x');
+    expect(read('invoices', { jobs: { edges: [] } }).jobs).toBe('{"edges":[]}');
+    expect(read('jobs', { client: { uid: 7 } }).client).toBe('{"uid":7}');
+    expect(read('jobs', { client: { id: null } }).client).toBeNull();
     const fields = saved('clients', ['AREA', [{ id: 'a', name: 'Yard' }]]);
     const odd = { __typename: 'CustomFieldArea', label: 'Yard', valueArea: 7 };
     expect(custom(fields, { customFields: [odd] })).toEqual({ Yard_length: '7', Yard_width: '7' });
@@ -529,6 +532,12 @@ describe('lists', () => {
     expect(noticesOf('invoices', standardFields('invoices'), rows)).toEqual([
       { code: 'list_cut', object: 'invoices', column: 'jobs', count: 2 },
     ]);
+    // Jobber writes null for an entry the app may not read.
+    const hidden = { ...rows[0], jobs: list([null, { id: null }, { id: 'j' }]) } as JsonObject;
+    expect(read('invoices', hidden).jobs).toBe('j');
+    expect(noticesOf('invoices', standardFields('invoices'), [hidden])).toEqual([
+      { code: 'list_cut', object: 'invoices', column: 'jobs', count: 1 },
+    ]);
     const clients = [{ tags: list([{ label: 'a' }], true) }];
     expect(noticesOf('clients', standardFields('clients'), clients)).toEqual([
       { code: 'list_cut', object: 'clients', column: 'tags', count: 1 },
@@ -618,6 +627,20 @@ describe('custom fields', () => {
     ]);
   });
 
+  it('counts an area of which only one side was saved', () => {
+    const many = Array.from({ length: 499 - standardFields('clients').length }, (_, i) => ({
+      id: `d${i}`,
+      name: `Field ${i}`,
+    }));
+    const cut = saved('clients', ['TEXT', many], ['AREA', [{ id: 'a', name: 'Yard' }]]);
+    expect(cut.at(-1)?.key).toBe('a_length');
+    const yard = { customFields: [area('Yard', 12, 8)] };
+    expect(custom(cut, yard).Yard_length).toBe('12');
+    expect(noticesOf('clients', cut, [yard])).toEqual([
+      { code: 'custom_value_unplaced', object: 'clients', count: 1 },
+    ]);
+  });
+
   it('fills a definition that was listed twice, which is one definition', () => {
     const twice = saved(
       'jobs',
@@ -693,6 +716,11 @@ describe('notices', () => {
     ]);
     const one = { ...none, assignedUsers: { nodes: [{ id: 'u' }] } };
     expect(noticesOf('visits', fields, [empty, one])).toEqual([]);
+    const hidden = { ...none, assignedUsers: { nodes: [null] } } as JsonObject;
+    expect(noticesOf('visits', fields, [hidden])).toEqual([
+      { code: 'list_cut', object: 'visits', column: 'assignedUsers', count: 1 },
+      { code: 'assigned_users_unseen', object: 'visits', column: 'assignedUsers', count: 1 },
+    ]);
     expect(noticesOf('visits', fields, [])).toEqual([]);
   });
 
@@ -715,6 +743,15 @@ describe('notices', () => {
     ]);
     expect(JSON.stringify(notices)).not.toContain('Secret');
     for (const notice of notices) expect(notice).not.toHaveProperty('column');
+  });
+
+  it('counts a custom value that is null or lacks its member, but not an empty one', () => {
+    const fields = saved('clients', ['TEXT', [{ id: 't', name: 'T' }]]);
+    const lacking = { __typename: 'CustomFieldText', label: 'T' };
+    const rows = [{ customFields: [null, text('T', null)] }, { customFields: [lacking] }];
+    expect(noticesOf('clients', fields, rows)).toEqual([
+      { code: 'custom_value_not_read', object: 'clients', count: 2 },
+    ]);
   });
 
   it('counts a value of a kind nobody knows and custom values that are no list', () => {

@@ -359,23 +359,32 @@ function at(row: unknown, path: readonly string[]): unknown {
   return value;
 }
 
-/** A nested list as text: what it holds, and whether something of it was left out. */
-function nested(value: unknown, list: 'ids' | 'labels'): { cell: Cell; left: boolean } {
-  if (!isObject(value)) return { cell: cellIn(value), left: false };
+/**
+ * A nested list as text: what it holds, whether something that is there was left out (`left`), and
+ * whether an entry gave nothing (`blank`): Jobber writes `null` for one the app may not read.
+ */
+function nested(
+  value: unknown,
+  list: 'ids' | 'labels',
+): { cell: Cell; left: boolean; blank: boolean } {
+  if (!isObject(value)) return { cell: cellIn(value), left: false, blank: false };
   const next = own(own(value, 'pageInfo'), 'hasNextPage');
   let left = next !== undefined && next !== null && next !== false;
   const nodes = own(value, 'nodes');
-  if (!Array.isArray(nodes)) return { cell: cellIn(nodes), left };
+  // An object that is no list at all is written as its text.
+  if (nodes === undefined) return { cell: cellIn(value), left, blank: false };
+  if (!Array.isArray(nodes)) return { cell: cellIn(nodes), left, blank: false };
+  let blank = false;
   const texts: string[] = [];
   for (const node of nodes) {
     const member = isObject(node) ? own(node, list === 'ids' ? 'id' : 'label') : node;
     const text = cellIn(member);
-    if (text === null) continue;
-    if (list === 'labels') texts.push(text.replaceAll('|', '/'));
+    if (text === null) blank = true;
+    else if (list === 'labels') texts.push(text.replaceAll('|', '/'));
     else if (text.includes('|')) left = true;
     else texts.push(text);
   }
-  return { cell: texts.join('|') || null, left };
+  return { cell: texts.join('|') || null, left, blank };
 }
 
 /** The value marked as primary, else the first item that has one. */
@@ -397,6 +406,10 @@ function standardCell({ field, path, list, item = '' }: Column, row: unknown): C
   if (list === 'all') return Array.isArray(value) && value.length === 0 ? null : cellIn(value);
   if (list !== undefined) return nested(value, list).cell;
   if (field.type === 'dateTime') return isoTime(value) ?? cellIn(value);
+  // A link (or `email { raw }`) without the member asked for: its text, since no column shows it.
+  if (value === undefined && path.length > 1 && path[0] === field.key) {
+    return cellIn(own(row, field.key));
+  }
   return cellIn(value);
 }
 
@@ -547,7 +560,6 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
     const found: { value: JsonObject; targets: [Part, Target][]; lost: boolean }[] = [];
     const claims = new Map<Target, number>();
     for (const value of values as readonly unknown[]) {
-      if (value === null) continue;
       const kind = TYPENAMES.get(own(value, '__typename'));
       if (!isObject(value) || kind === undefined || kind === 'LINK') {
         placed.notRead += 1;
@@ -558,17 +570,18 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
       for (const part of KINDS.get(kind) ?? []) {
         const unit = kind === 'NUMERIC' ? own(value, 'unit') : null;
         const target = slots.get(part.slot)?.get(labelOf(own(value, 'label'), unit, part.side));
-        if (target === undefined) continue;
-        if (target.two) lost = true;
+        // Also when only one side of an area was saved (`joinFields` keeps 500 fields).
+        if (target === undefined || target.two) lost = true;
         else {
           targets.push([part, target]);
           claims.set(target, (claims.get(target) ?? 0) + 1);
         }
       }
-      found.push({ value, targets, lost: lost || targets.length === 0 });
+      found.push({ value, targets, lost });
     }
     for (const { value, targets, lost } of found) {
       let unplaced = lost;
+      let missing = false;
       for (const [part, target] of targets) {
         // Two values for one field: which of them it holds cannot be told.
         if (claims.get(target) !== 1) {
@@ -576,6 +589,7 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
           continue;
         }
         const member = at(value, part.path);
+        if (member === undefined) missing = true;
         let cell = cellIn(member);
         if (part.type === 'choice' && cell !== null) {
           if (hasOption(target.options, cell)) cell = choiceCell(member, target.options);
@@ -584,6 +598,7 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
         placed.cells.push([target, cell]);
       }
       if (unplaced) placed.unplaced += 1;
+      else if (missing) placed.notRead += 1;
     }
     return placed;
   };
@@ -651,8 +666,8 @@ export function noticesOf(
   let named = false;
   for (const row of rows) {
     for (const { field, path, list } of lists) {
-      const { cell, left } = nested(at(row, path), list as 'ids' | 'labels');
-      if (left) count('list_cut', 1, field.key);
+      const { cell, left, blank } = nested(at(row, path), list as 'ids' | 'labels');
+      if (left || blank) count('list_cut', 1, field.key);
       if (field.key === 'assignedUsers' && (cell !== null || left)) named = true;
     }
     for (const one of choices) {
