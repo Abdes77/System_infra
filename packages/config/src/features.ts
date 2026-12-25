@@ -464,6 +464,11 @@ export const FEATURES = [
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
   {
+    key: 'lifecycle.auto_delete',
+    description:
+      'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
+  },
+  {
     key: 'posts.core',
     description:
       "Posting on a workspace's own channels: connect them, write, publish; works only with connectors.core and connectors.oauth; off unless granted",
@@ -508,3 +513,10 @@ export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
 export function isFeatureKey(value: unknown): value is FeatureKey {
   return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
 }
+
+/** Keys that are the platform's own switches: no answer to a customer names them. */
+export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
+
+/** `features` as a customer may read them. */
+export const customerFeatures = (features: readonly string[]): string[] =>
+  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));

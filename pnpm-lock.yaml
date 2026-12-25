@@ -585,9 +585,15 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../../packages/money
       '@erp/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../../packages/records
       '@erp/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
