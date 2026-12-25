@@ -29,7 +29,8 @@
 // - The links name `$skiptoken` and `$deltatoken`, and the lists of folders and groups go on by
 //   `$skip` or `$skiptoken`: any other form is `bad_answer`, never a silent end.
 // - The status of `syncStateNotFound`: it is handed on as it is; the source reads it (`cursor_expired`).
-// - `MailboxNotEnabledForRESTAPI` is a 404: another status gives the general code for it.
+// - `MailboxNotEnabledForRESTAPI` is a 404: another status gives the general code for it. A person who
+//   is gone is a 404 as well, so the source believes none by itself.
 // Left to the source, since rows pass here as they are:
 // - Whether the top list names the default folder and its subfolders; what `parentFolderId` is there,
 //   and whether it has the same form as a folder's id; whether the default folder answers under its
@@ -60,7 +61,8 @@ const API = `https://${MICROSOFT_GRAPH_HOST}${VERSION}`;
 const BEARER = 'Bearer {{secret:oauthAccessToken}}';
 /** Ids that stay the same when a person is moved to another folder. */
 const IMMUTABLE = 'IdType="ImmutableId"';
-const POLICY = { timeoutMs: 6_000, maxResponseBytes: 4_194_304 };
+/** A page of the source may make three calls, which together may take 12 s. */
+const POLICY = { timeoutMs: 4_000, maxResponseBytes: 4_194_304 };
 
 /** Every member the source reads of a person; each request for people sends this text. */
 export const PEOPLE_SELECT =

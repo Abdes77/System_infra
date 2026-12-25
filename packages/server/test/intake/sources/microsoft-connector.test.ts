@@ -91,7 +91,7 @@ const probe: IntakeSource = {
   kind: 'address_book',
   operations: IMPORTS,
   params: [],
-  pace: { minIntervalMs: 0, pageSize: 100, maxCalls: 1, timeoutMs: 6_000 },
+  pace: { minIntervalMs: 0, pageSize: 100, maxCalls: 1, timeoutMs: 4_000 },
   async account(ctx) {
     said = await ctx.call(...asks);
     return said.ok ? { ok: true, value: { id: null, label: null } } : said;
@@ -1086,8 +1086,31 @@ describe('secrets', () => {
       for (const [operation, input] of ALL) seen.push(await call(operation, input));
     };
     await run(null);
-    await run(faults.echo(microsoftFake, values));
-    expect(textOf(seen)).toContain('[secret]');
+    // In every text of every answer; the refresh token in the escapes of JSON, which only the
+    // cleaning of the parsed answer finds.
+    const [access = '', refresh = ''] = values;
+    const hex = (letter: string) => letter.charCodeAt(0).toString(16).padStart(4, '0');
+    const escapes = [...refresh].map((letter) => `\\u${hex(letter)}`).join('');
+    const echo: Fault = async (_req, real) => {
+      const reply = await real();
+      if ('hang' in reply) return reply;
+      const text = JSON.stringify(
+        JSON.parse(String(reply.body), (key, value: Json) =>
+          typeof value === 'string' && !key.startsWith('@')
+            ? `${value} ${access} ${encodeURIComponent(access)} ${refresh} @@`
+            : value,
+        ),
+      );
+      return { ...reply, body: text.replaceAll('@@', escapes) };
+    };
+    s.fault = echo;
+    for (const [operation, input] of ALL) {
+      const answer = await call(operation, input);
+      seen.push(answer);
+      // The echo came as far as the data of this very operation, and was cleaned there.
+      const marks = textOf(answer.ok ? answer.output : null).split('[secret]').length - 1;
+      expect(marks, operation).toBeGreaterThanOrEqual(4);
+    }
     for (const value of values) {
       await run(faults.edit(microsoftFake, { next: value }));
       await run(says({ error: { code: 'x', message: `bad token ${value}` } }, 400));
@@ -1150,7 +1173,7 @@ describe('no request but GET', () => {
         expect(Object.keys(request).sort()).toEqual(['headers', 'method', 'policy', 'url']);
         expect(request.method).toBe('GET');
         expect(request.url.startsWith(`${API}/me`)).toBe(true);
-        expect(request.policy).toEqual({ timeoutMs: 6_000, maxResponseBytes: 4_194_304 });
+        expect(request.policy).toEqual({ timeoutMs: 4_000, maxResponseBytes: 4_194_304 });
         built += 1;
       }
     }

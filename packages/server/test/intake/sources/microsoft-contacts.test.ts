@@ -114,7 +114,7 @@ async function read({ s, open }: Started, options: Options = {}): Promise<Read> 
     const rows = typeof size === 'number' ? size : size(out.pages);
     const q = { object, fields, cursor, since, size: rows };
     const answer = await s.page(open, q);
-    expect(s.handed.length - asked).toBeLessThanOrEqual(2);
+    expect(s.handed.length - asked).toBeLessThanOrEqual(microsoftContacts.pace.maxCalls);
     if (!answer.ok) return { ...out, code: answer.code };
     const { page } = answer.value;
     out.pages += 1;
@@ -537,16 +537,6 @@ describe('sizes', () => {
     expect(distinct(r)).toBe(ALL);
   });
 
-  it('a folder without a token: no start for changes, said once', async () => {
-    const t = await start();
-    t.world.noToken(KUNDER_ID);
-    const r = await read(t);
-    expect(r.code).toBeNull();
-    expect(distinct(r)).toBe(ALL - 45);
-    expect(codes(r)).toEqual([['changes_not_kept', 1]]);
-    expect(JSON.parse(r.mark as string)).toEqual({ v: 1, none: true });
-  });
-
   it('tokens too long to keep: all rows, and no start for changes', async () => {
     const t = await start();
     t.world.longTokens(8_000);
@@ -690,18 +680,48 @@ describe('lists of folders', () => {
 describe('empty answers', () => {
   const HOME_DELTA = `/me/contactFolders/${HOME_ID}/contacts/delta`;
 
-  it.each([204, 304])('a %i at the first request of a list: no rows of it', async (status) => {
+  it.each([204, 304])(
+    'a %i at the first request of a list is no list: bad_answer',
+    async (status) => {
+      const t = await start();
+      for (const path of [
+        HOME_DELTA,
+        '/me/contactFolders',
+        `/me/contactFolders/${HOME_ID}/childFolders`,
+        `/me/contactFolders/${KUNDER_ID}/childFolders`,
+        `/me/contactFolders/${KUNDER_ID}/contacts/delta`,
+      ]) {
+        t.s.fault = only(path, faults.empty(status));
+        expect([path, (await read(t)).code]).toEqual([path, 'bad_answer']);
+      }
+      t.s.fault = only('/me/distributionLists', faults.empty(status));
+      const groups = await read(t, { object: 'contact_groups' });
+      expect(groups).toMatchObject({ code: 'bad_answer', rows: [], pages: 0 });
+    },
+  );
+
+  it.each([204, 304])('a mailbox that answers nothing but %i is an empty one', async (status) => {
     const t = await start();
-    t.s.fault = only(HOME_DELTA, faults.empty(status));
-    const people = await read(t);
-    expect(people.code).toBeNull();
-    expect(distinct(people)).toBe(ALL - 320);
-    expect(codes(people)).toEqual([['changes_not_kept', 1]]);
-    t.s.fault = only('/me/contactFolders', faults.empty(status));
+    t.s.fault = faults.empty(status);
+    const r = await read(t);
+    expect(r).toMatchObject({ code: null, rows: [], deleted: [] });
+    // It is said that nothing is known of it, and no read of changes can start from here.
+    expect(codes(r)).toEqual([
+      ['default_folder_unknown', 1],
+      ['changes_not_kept', 1],
+    ]);
+    // One person in the first answer, and the empty ones after it are no longer believed.
+    t.s.fault = at((path) => path !== '/v1.0/me/contacts', faults.empty(status));
+    expect((await read(t)).code).toBe('bad_answer');
+  });
+
+  it('a list of folders or groups without rows and without a link is an empty list', async () => {
+    const t = await start();
+    t.s.fault = only('/me/contactFolders', value([]));
     const folders = await read(t);
     expect(folders.code).toBeNull();
     expect(folderCells(folders)).toEqual({ '': 320, Privat: 18 });
-    t.s.fault = only('/me/distributionLists', faults.empty(status));
+    t.s.fault = only('/me/distributionLists', value([]));
     const groups = await read(t, { object: 'contact_groups' });
     expect(groups).toMatchObject({ code: null, rows: [], pages: 1 });
   });
@@ -733,8 +753,6 @@ const rowsOfRead = (r: Read) =>
   Object.fromEntries(r.rows.map(({ id, cells }) => [id, cells.folder]));
 const sorted = (all: Iterable<string>) => [...all].sort();
 const markOfRead = (r: Read) => JSON.parse(r.mark as string);
-const tokenFor = (r: Read, folder: string) =>
-  markOfRead(r).folders.find(([id]: [string]) => id === folder)?.[1];
 const pageSizes = (requests: StartedSource['requests']) =>
   requests.flatMap((q) => {
     const size = /maxpagesize=(\d+)/.exec(String(q.headers.prefer))?.[1];
@@ -788,26 +806,23 @@ describe('changes', () => {
     expect(markOfRead(r)).toEqual(markOfRead(whole));
   });
 
-  it('an empty answer to a token means nothing changed, and keeps the token', async () => {
+  it('an empty answer to a token is bad_answer, not "nothing changed"', async () => {
     const t = await start();
     const whole = await read(t);
     t.world.change('contacts');
     t.world.emptyChanges(HOME_ID);
     const first = await read(t, { mark: whole.mark });
-    expect(first.code).toBeNull();
-    expect(sorted(first.deleted)).toEqual([KUNDER_PERSON_ID(10)]);
-    expect(rowsOfRead(first)).not.toHaveProperty(NEW_IDS.home);
-    expect(markOfRead(first).token).toBe(markOfRead(whole).token);
-    const second = await read(t, { mark: first.mark });
-    expect(rowsOfRead(second)).toEqual({ [HAND_IDS[3] as string]: null, [NEW_IDS.home]: null });
-    expect(second.deleted).toEqual([DEFAULT_ID(50)]);
+    expect(first).toMatchObject({ code: 'bad_answer', rows: [], deleted: [], mark: null });
     for (const status of [204, 304]) {
       t.s.fault = at((_path, url) => url.includes('deltatoken'), faults.empty(status));
-      const none = await read(t, { mark: second.mark });
-      expect(none).toMatchObject({ code: null, rows: [], notices: [] });
-      expect(markOfRead(none)).toEqual(markOfRead(second));
-      expect(tokenFor(none, KUNDER_ID)).toBe(tokenFor(second, KUNDER_ID));
+      const none = await read(t, { mark: whole.mark });
+      expect(none).toMatchObject({ code: 'bad_answer', rows: [], deleted: [], mark: null });
     }
+    // Nothing is lost: the old mark still gives every change.
+    t.s.fault = null;
+    const second = await read(t, { mark: whole.mark });
+    expect(second.rows).toHaveLength(5);
+    expect(sorted(second.deleted)).toEqual(sorted(CHANGE_DELETED));
   });
 
   it('rows that are not whole are looked up and come whole', async () => {
@@ -1014,7 +1029,7 @@ describe('lookups', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it('60 removed at once, some of them moved: two at a time, then the mark', async () => {
+  it('60 removed at once, some of them moved: one deletion a page, then the mark', async () => {
     const t = await start();
     const whole = await read(t);
     const gone = Array.from({ length: 40 }, (_, i) => DEFAULT_ID(i + 1));
@@ -1035,7 +1050,7 @@ describe('lookups', () => {
     expect(new Set(ids(r))).toEqual(new Set(movedTo));
     expect(marks).toBe(1);
     expect(r.mark).not.toBeNull();
-    expect(Math.max(...perPage)).toBeLessThanOrEqual(2);
+    expect(Math.max(...perPage)).toBe(1);
   });
 
   it('a queue over its limit is too_large, and smaller pages read on', async () => {

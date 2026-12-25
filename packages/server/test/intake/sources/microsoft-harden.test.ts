@@ -1,6 +1,6 @@
 // The Outlook source and its connector read as an attacker would (TIMPVMS07): by someone who chooses
 // folder names, texts, ids and whole answers of Microsoft, and who may get nothing but wrong text
-// into a table. The rows H1 to H14 are those of the step's report. Three ways to ask: through the
+// into a table. The rows H1 to H14 are those of the step's report, H15 and H16 those of TIMPVMS10. Three ways to ask: through the
 // real gate against the made-up mailbox of fakes/microsoft.ts, through the runner, and the source by
 // itself against answers written here, for what no mailbox would say.
 import { readFileSync } from 'node:fs';
@@ -307,7 +307,7 @@ async function drain(
     const before = out.asked.length;
     const q = { object, fields: fieldsOf(object), params: {}, size: 100, since, cursor };
     const answer = await microsoftContacts.read(ctx, q);
-    expect(out.asked.length - before).toBeLessThanOrEqual(2);
+    expect(out.asked.length - before).toBeLessThanOrEqual(microsoftContacts.pace.maxCalls);
     if (!answer.ok) return { ...out, code: answer.code };
     const page = answer.value;
     out.pages += 1;
@@ -1031,8 +1031,8 @@ describe('H5 trees and reads without end', () => {
     }
     // The pages around the old limit handed on whom they found gone, and no row.
     expect(pages.slice(0, 2).map((page) => [page.ids.length, page.deleted?.length])).toEqual([
-      [0, 2],
-      [0, 2],
+      [0, 1],
+      [0, 1],
     ]);
     expect(end).toMatchObject({ state: 'done' });
   });
@@ -1503,44 +1503,29 @@ describe('H8 nothing is lost without a word', () => {
       const empty = faults.empty(status);
       const t = await start();
       const calm = await read(t);
-      const everyone = sorted(ids(calm));
-      // The first request: a list without rows, and what it held is said to be not kept or unknown.
-      for (const [path, lost, said] of [
-        ['/me/contacts', 0, []],
-        [HOME_DELTA, 320, ['changes_not_kept']],
-        ['/me/contactFolders', 87, []],
-        [`/me/contactFolders/${KUNDER_ID}/childFolders`, 12, []],
-        [`/me/contactFolders/${KUNDER_ID}/contacts/delta`, 45, ['changes_not_kept']],
-      ] as const) {
+      // The question for the default folder is no list of the read: its people name it as well.
+      t.s.fault = only('/me/contacts', empty);
+      const unnamed = await read(t);
+      expect([unnamed.code, codes(unnamed), ids(unnamed).length]).toEqual([
+        null,
+        [],
+        ids(calm).length,
+      ]);
+      // An empty body is no list, at the first request of one either: what it holds would be lost.
+      for (const path of [
+        HOME_DELTA,
+        '/me/contactFolders',
+        `/me/contactFolders/${KUNDER_ID}/childFolders`,
+        `/me/contactFolders/${KUNDER_ID}/contacts/delta`,
+      ]) {
         t.s.fault = only(path, empty);
-        const r = await read(t);
-        expect([path, r.code, codes(r)]).toEqual([path, null, [...said]]);
-        expect(ids(r)).toHaveLength(everyone.length - lost);
-        if (r.mark?.includes('"none"')) continue;
-        // Folders that were not found are new to the next read of changes, which brings them.
-        t.s.fault = null;
-        const next = await read(t, { mark: r.mark });
-        expect(new Set([...ids(r), ...ids(next)]).size).toBe(everyone.length);
-      }
-      // The same in a read of changes: the folders of the mark that are not named are missed.
-      for (const path of ['/me/contactFolders', `/me/contactFolders/${KUNDER_ID}/childFolders`]) {
-        t.s.fault = only(path, empty);
-        const r = await read(t, { mark: calm.mark });
-        expect(r).toMatchObject({ code: 'cursor_expired', rows: [], deleted: [] });
+        for (const mark of [null, calm.mark]) {
+          const r = await read(t, { mark });
+          expect([path, r.code, r.mark, r.deleted]).toEqual([path, 'bad_answer', null, []]);
+        }
       }
       t.s.fault = only('/me/distributionLists', empty);
-      expect(await read(t, { object: 'contact_groups' })).toMatchObject({ code: null, rows: [] });
-
-      // With a token of changes: nothing changed, and the token stays.
-      const world = worldOf(t);
-      world.deleteRow('contacts', DEFAULT_ID(9));
-      world.deleteRow('contacts', KUNDER_PERSON_ID(9));
-      t.s.fault = when((_path, url) => url.includes('deltatoken'), empty);
-      const quiet = await read(t, { mark: calm.mark });
-      expect([quiet.code, quiet.mark, quiet.deleted]).toEqual([null, calm.mark, []]);
-      t.s.fault = null;
-      const later = await read(t, { mark: quiet.mark });
-      expect(sorted(later.deleted)).toEqual(sorted([DEFAULT_ID(9), KUNDER_PERSON_ID(9)]));
+      expect((await read(t, { object: 'contact_groups' })).code).toBe('bad_answer');
 
       // With a token or a number of a list: its rest would be lost.
       for (const lists of ['skip', 'token'] as const) {
@@ -1834,7 +1819,85 @@ describe('H10 sign-in', () => {
 
 // ---------- H11 ----------
 
+/** A text in the escapes of JSON: the same to a parser, another one to a search of the bytes. */
+const escaped = (text: string) =>
+  [...Array(text.length).keys()]
+    .map((i) => `\\u${text.charCodeAt(i).toString(16).padStart(4, '0')}`)
+    .join('');
+
 describe('H11 secrets', () => {
+  /**
+   * The planted values in every text of an answer, the address of the account and a name of each
+   * group in their list among them, in every form the gate cleans. The refresh token also stands
+   * there in escapes, which only the cleaning of the parsed answer finds. (The access token in
+   * escapes is a known limit of every connector: docs/THREAT_MODEL.md, "The token".)
+   */
+  function echoing(t: Started): Fault {
+    const { oauthAccessToken = '', oauthRefreshToken = '' } = t.s.planted;
+    const freeText = [...microsoftFake.freeText, 'mail', 'userPrincipalName'];
+    const mark = '@@escaped@@';
+    const echo = faults.echo({ ...microsoftFake, freeText }, [
+      oauthAccessToken,
+      oauthRefreshToken,
+      mark,
+    ]);
+    return async (req, real) => {
+      const reply = await echo(req, async () => {
+        const answer = await real();
+        if ('hang' in answer || req.path !== '/v1.0/me/distributionLists') return answer;
+        const { value, ...body } = JSON.parse(String(answer.body)) as { value: JsonObject[] };
+        return json({ ...body, value: value.map((row) => ({ ...row, displayName: 'x' })) });
+      });
+      if ('hang' in reply) return reply;
+      return { ...reply, body: String(reply.body).replaceAll(mark, escaped(oauthRefreshToken)) };
+    };
+  }
+  const marksIn = (value: unknown) => textOf(value).split('[secret]').length - 1;
+
+  it('at each question the echo comes to the source as data, and it comes there cleaned', async () => {
+    const t = await start();
+    small(t);
+    t.s.fault = echoing(t);
+    /** What the source was told and what it answered. */
+    const asked = async (ask: () => Promise<unknown>) => {
+      const from = t.s.outcomes.length;
+      const answer = await ask();
+      const told = t.s.outcomes.slice(from);
+      expect(told.every((outcome) => outcome.ok)).toBe(true);
+      for (const [name, value] of Object.entries(t.s.planted)) {
+        expect(foundIn(textOf([told, answer]), formsOf(name, value))).toEqual([]);
+      }
+      return { told, answer };
+    };
+    // Four forms of each of the two values, and the escapes.
+    const all = 9;
+    const account = await asked(() => askSource(t.open, 'account', {}));
+    expect(marksIn(account.told)).toBeGreaterThanOrEqual(all);
+    expect(marksIn(account.answer)).toBeGreaterThanOrEqual(all);
+    // The answers to these two hold constant names only: of `objects` what the source was told
+    // counts, and for `fields` nobody is asked.
+    const objects = await asked(() => askSource(t.open, 'objects', { cursor: null, params: {} }));
+    expect(marksIn(objects.told)).toBeGreaterThanOrEqual(all);
+    expect(marksIn(objects.answer)).toBe(0);
+    for (const object of ['contacts', 'contact_groups']) {
+      const requests = t.s.handed.length;
+      const q = { object, cursor: null, params: {} };
+      const fields = await asked(() => askSource(t.open, 'fields', q));
+      expect([fields.told, t.s.handed.length]).toEqual([[], requests]);
+      const pages: ReadPage[] = [];
+      const page = await asked(() =>
+        read(t, { object, after: (_n, one) => void pages.push(one) }).then((r) => {
+          expect(r.code).toBeNull();
+          return pages;
+        }),
+      );
+      expect(marksIn(page.told)).toBeGreaterThanOrEqual(all);
+      const withRows = pages.filter(({ page: { ids: found } }) => found.length > 0);
+      expect(withRows.length).toBeGreaterThan(2);
+      for (const one of withRows) expect(marksIn(one)).toBeGreaterThanOrEqual(all);
+    }
+  });
+
   it('no token of the sign-in is in a page, notice, cursor, mark, code, record or log line', async () => {
     const t = await start();
     listen();
@@ -1859,8 +1922,7 @@ describe('H11 secrets', () => {
     small(t);
     const mark = (await read(t)).mark;
     worldOf(t).movePerson(DEFAULT_ID(1), NORR_ID);
-    const echo = faults.echo(microsoftFake, values);
-    for (const from of [null, mark]) await all(echo, from);
+    for (const from of [null, mark]) await all(echoing(t), from);
     expect(textOf(seen)).toContain('[secret]');
     for (const value of values) {
       const token = encodeURIComponent(value);
@@ -2091,10 +2153,6 @@ describe('H13 tenant and feature', () => {
 
 describe('H14 text of the customer', () => {
   const LEAST = 7;
-  const escaped = (text: string) =>
-    [...Array(text.length).keys()]
-      .map((i) => `\\u${text.charCodeAt(i).toString(16).padStart(4, '0')}`)
-      .join('');
   /** Each text in every form; short pieces are found by chance in any token. */
   const needlesOf = (texts: Iterable<string>): Needle[] => {
     const out = new Map<string, Needle>();
@@ -2166,4 +2224,342 @@ describe('H14 text of the customer', () => {
       expect(foundIn(`${kept[0]}${form}`, needles).length, form).toBeGreaterThan(0);
     }
   });
+});
+
+// ---------- H15 ----------
+
+describe('H15 a mailbox that answers 404 for a while', () => {
+  const NOT_THERE = { error: { code: 'MailboxNotEnabledForRESTAPI', message: VENDOR_TEXT } };
+  const dead = says(NOT_THERE, 404);
+  /** The requests from number `from` (0) on get no answer but 404, `length` of them. */
+  const outage = (from: number, length: number): Fault => {
+    let n = -1;
+    return (req, real) => {
+      n += 1;
+      return n >= from && n < from + length ? dead(req, real) : real();
+    };
+  };
+  const personPath = (id: string) => `/me/contacts/${id}`;
+
+  /** People who left, moved, came, and one in a new folder; who is in the mailbox then. */
+  function changed(world: MicrosoftWorld, mailbox: Map<string, string>): Set<string> {
+    const gone = [KUNDER_PERSON_ID(1), NORR_PERSON_ID(1), PRIVAT_PERSON_ID(3)];
+    for (const id of gone.slice(0, 2)) world.deleteRow('contacts', id);
+    world.binPerson(gone[2] as string);
+    for (const id of gone) mailbox.delete(id);
+    const [folder = '', below = ''] = world.addFolders(2, KUNDER_ID, { chain: true });
+    for (const [id, to] of [
+      [KUNDER_PERSON_ID(2), LEVERANTORER_ID],
+      [LEVERANTOR_PERSON_ID(1), folder],
+      [NORR_PERSON_ID(2), below],
+      [PRIVAT_PERSON_ID(1), HOME_ID],
+      [PRIVAT_PERSON_ID(2), HOME_ID],
+    ] as const) {
+      world.movePerson(id, to);
+      mailbox.set(id, to);
+    }
+    return new Set(gone);
+  }
+
+  it.each<[string, MicrosoftWorldOptions, boolean, number[]]>([
+    ['the default folder known', {}, false, [1, 2, 7]],
+    ['the default folder empty at first and not listed', { defaultListed: false }, true, [1, 4]],
+  ])(
+    '%s: from every request on, for one request or more, nobody who lives is named or missing',
+    async (_name, options, empty, lengths) => {
+      const t = await start(options);
+      const world = small(t, options);
+      const before = smallMailbox();
+      if (empty) {
+        world.emptyDefault();
+        without(before, HOME_ID);
+      }
+      const mark = (await read(t)).mark as string;
+      const { folders } = JSON.parse(mark) as { folders: [string, string][] };
+      const marked = folders.map(([id]) => id);
+      const now = new Map(before);
+      const gone = changed(world, now);
+      for (const during of ['whole', 'changes'] as const) {
+        const from = during === 'whole' ? null : mark;
+        const first = t.s.requests.length;
+        t.s.fault = null;
+        expect((await slices(t, { mark: from })).end.state).toBe('done');
+        const paths = t.s.requests.slice(first).map((q) => decodeURIComponent(q.path));
+        expect(paths.length).toBeGreaterThan(during === 'whole' ? 20 : 30);
+        let done = 0;
+        for (const [n, path] of paths.entries()) {
+          for (const length of lengths) {
+            t.s.fault = outage(n, length);
+            const { end, pages } = await slices(t, { mark: from });
+            const where = { during, n, path, length };
+            const named = pages.flatMap((page) => page.deleted ?? []);
+            expect({ ...where, named: named.filter((id) => !gone.has(id)) }).toEqual({
+              ...where,
+              named: [],
+            });
+            if (end.state === 'stopped') {
+              expect(['not_found', 'cursor_expired']).toContain(end.code);
+              // A person is asked for again, and so is a folder whose people no mark holds, until
+              // a lookup handed on one of them: the read goes on.
+              const [, folder, below] =
+                /\/contactFolders\/([^/]+)(\/childFolders)?/.exec(path) ?? [];
+              const known = [HOME_ID, ...(from === null ? [] : marked)];
+              const isNew = folder !== undefined && !known.includes(folder);
+              const goesOn =
+                /\/me\/contacts\/(?!delta)/.test(path) ||
+                (isNew && (from === null || below !== undefined));
+              expect({ ...where, goesOn }).toEqual({ ...where, goesOn: false });
+              continue;
+            }
+            done += 1;
+            const table = new Set(during === 'whole' ? [] : before.keys());
+            for (const page of pages) {
+              for (const id of page.ids) table.add(id);
+              for (const id of page.deleted ?? []) table.delete(id);
+            }
+            const said = pages.flatMap((page) => page.notices ?? []).map(({ code }) => code);
+            expect({ ...where, said, table: sorted(table) }).toEqual({
+              ...where,
+              said: said.filter((code) => code === 'default_folder_unknown'),
+              table: sorted(now.keys()),
+            });
+          }
+        }
+        expect(done).toBeGreaterThan(20);
+      }
+    },
+    600_000,
+  );
+
+  it('the folders above the listed ones are asked for again too, so nobody below is missing', async () => {
+    const t = await start({ defaultListed: false });
+    small(t, { defaultListed: false }).emptyDefault();
+    const calm = await slices(t);
+    const everyone = sorted(calm.pages.flatMap((page) => page.ids));
+    expect(everyone).toContain(PRIVAT_PERSON_ID(1));
+    const above = `/v1.0/me/contactFolders/${ROOT_ID}/childFolders`;
+    const asked = t.s.requests.findIndex((q) => decodeURIComponent(q.path) === above);
+    expect(asked).toBeGreaterThan(0);
+    for (const length of [1, 2, 7]) {
+      t.s.fault = outage(asked, length);
+      const { end, pages } = await slices(t);
+      expect([end.state, sorted(pages.flatMap((page) => page.ids))]).toEqual(['done', everyone]);
+    }
+  });
+
+  it('a folder that answers again is read on as if nothing had been, page by page of two people', async () => {
+    const t = await start();
+    const world = small(t);
+    const everyone = sorted(smallMailbox().keys());
+    const mark = (await read(t)).mark as string;
+    const [folder = ''] = world.addFolders(1);
+    for (const n of [1, 2, 3]) world.movePerson(KUNDER_PERSON_ID(n), folder);
+    for (const from of [null, mark]) {
+      t.s.fault = null;
+      const first = t.s.requests.length;
+      expect((await read(t, { size: 2, mark: from })).code).toBeNull();
+      const asked = t.s.requests.slice(first);
+      const paths = asked.map((q) => decodeURIComponent(q.path));
+      // Requests about a folder no mark holds and of whom nobody was handed on: none with a token or
+      // right after one, and in the read of changes those for its children and, in a lookup, its name.
+      const spots = asked.flatMap((q, n) => {
+        const path = paths[n] ?? '';
+        if (!path.includes('/contactFolders/') || q.url.includes('token=')) return [];
+        if (from === null) {
+          return path.includes(HOME_ID) || asked[n - 1]?.url.includes('skiptoken=') ? [] : [n];
+        }
+        const ours = path.endsWith(`${folder}/childFolders`) || path.endsWith(folder);
+        return ours && !/\/contacts\/delta$/.test(paths[n - 1] ?? '') ? [n] : [];
+      });
+      expect(spots.length).toBeGreaterThan(3);
+      for (const n of spots) {
+        t.s.fault = outage(n, 1);
+        const table = new Map<string, string | null>();
+        if (from !== null) for (const id of everyone) table.set(id, null);
+        const r = await read(t, { size: 2, mark: from, table });
+        const where = { from, n, path: paths[n] };
+        expect({ ...where, code: r.code, said: codes(r), table: sorted(table.keys()) }).toEqual({
+          ...where,
+          code: null,
+          said: [],
+          table: everyone,
+        });
+      }
+    }
+  });
+
+  it('no group is missing after it either', async () => {
+    const t = await start();
+    for (let n = 1; n <= 3; n += 1) {
+      for (const length of [1, 2, 7]) {
+        t.s.fault = outage(n, length);
+        const { end, pages } = await slices(t, { object: 'contact_groups' });
+        expect(end.state).toBe('done');
+        expect(pages.flatMap((page) => page.ids)).toEqual(Object.values(GROUP_IDS));
+        expect(pages.flatMap((page) => page.notices ?? [])).toEqual([]);
+      }
+    }
+  });
+
+  it('while nobody in it answers: nobody is deleted, no read ends as whole, the place stays', async () => {
+    const t = await start();
+    const world = small(t);
+    const mark = (await read(t)).mark as string;
+    world.deleteRow('contacts', DEFAULT_ID(1));
+    // `/me` and the pages of people still answer: only the person and the mailbox do not.
+    t.s.fault = when(
+      (path) => path === `/v1.0${personPath(DEFAULT_ID(1))}` || path === '/v1.0/me/contacts',
+      dead,
+    );
+    const r = await read(t, { mark });
+    expect(r).toMatchObject({ code: 'unavailable', deleted: [], mark: null });
+    const cursor = r.cursors.at(-1) as string;
+    expect(JSON.parse(cursor)).toMatchObject({ q: [DEFAULT_ID(1)] });
+    // The runner asks for the same page for a day, and then stops.
+    const { end, pages } = await slices(t, { mark, state: underWay(cursor, 0) });
+    expect(end).toMatchObject({
+      state: 'stopped',
+      code: 'unavailable',
+      read: { cursor, done: false, mark: null },
+    });
+    expect(pages).toEqual([]);
+    // Alive again, it goes on from there.
+    t.s.fault = null;
+    const rest = await read(t, { mark, cursor });
+    expect(rest).toMatchObject({ code: null, deleted: [DEFAULT_ID(1)] });
+  });
+
+  it.each<[string, Fault, string]>([
+    ['is a 403', faults.status(403), 'not_allowed'],
+    ['is a 429', faults.status(429), 'rate_limited'],
+    ['is a 503', faults.status(503), 'unavailable'],
+    ['is an empty 204', faults.empty(204), 'bad_answer'],
+    ['has no list', says({}), 'bad_answer'],
+    ['names another default folder', list([{ id: 'x', parentFolderId: 'y' }]), 'cursor_expired'],
+  ])('when the answer of the mailbox %s, nobody is deleted', async (_what, proof, code) => {
+    const t = await start();
+    const world = small(t);
+    const mark = (await read(t)).mark as string;
+    world.deleteRow('contacts', DEFAULT_ID(1));
+    t.s.fault = only('/me/contacts', proof);
+    expect(await read(t, { mark })).toMatchObject({ code, deleted: [], mark: null });
+  });
+
+  it('an address book that is empty by now, its default folder never known: all are deleted', async () => {
+    const t = await start();
+    const world = small(t, { defaultListed: false });
+    world.emptyDefault();
+    const table = new Map<string, string | null>();
+    const mark = (await read(t, { table })).mark as string;
+    expect(JSON.parse(mark)).toMatchObject({ home: null });
+    for (const id of table.keys()) world.deleteRow('contacts', id);
+    const gone = table.size;
+    const r = await read(t, { mark, table });
+    expect([r.code, r.deleted.length, table.size]).toEqual([null, gone, 0]);
+  });
+
+  it('a deletion takes three requests: the person, the mailbox, the person', async () => {
+    const t = await start();
+    const mark = (await read(t)).mark as string;
+    const gone = Array.from({ length: 40 }, (_, i) => DEFAULT_ID(i + 1));
+    const count = async () => {
+      const from = t.s.requests.length;
+      expect((await read(t, { mark })).code).toBeNull();
+      return t.s.requests.length - from;
+    };
+    const calm = await count();
+    for (const id of gone) worldOf(t).deleteRow('contacts', id);
+    // 40 removed rows are two pages of the folder in place of one.
+    expect((await count()) - calm).toBe(3 * gone.length + 1);
+  });
+
+  it('a cursor that calls a folder gone where none can be is cursor_expired', async () => {
+    const t = await start();
+    const place = { v: 1, home: HOME_ID, token: 'd', folders: [[KUNDER_ID, null]] };
+    for (const more of [
+      { s: 'top', gone: KUNDER_ID },
+      { s: 'end', gone: KUNDER_ID },
+      { s: 'rest', n: 1, p: 'x', gone: KUNDER_ID },
+      { s: 'rest', n: 1, gone: 'a/b' },
+      { s: 'end', q: [], gone: KUNDER_ID },
+    ]) {
+      const r = await read(t, { cursor: JSON.stringify({ ...place, ...more }) });
+      expect(r).toMatchObject({ code: 'cursor_expired', pages: 0 });
+    }
+    expect(t.s.handed).toEqual([]);
+  });
+});
+
+// ---------- H16 ----------
+
+describe('H16 answers without content', () => {
+  const body = (text: string, status = 200): Fault => {
+    return () => ({ status, headers: { 'content-type': 'application/json' }, body: text });
+  };
+  const EMPTY_LIST = 'a list without rows and without a link';
+  const NOTHING: [string, Fault][] = [
+    ['an empty object', body('{}')],
+    [EMPTY_LIST, body('{"value":[]}')],
+    ['no list', body('{"@odata.context":"x"}')],
+    ['no list but a link', body(JSON.stringify(deltaLink()))],
+    ['an empty body', body('')],
+    ['an empty 204', faults.empty(204)],
+    ['an empty 304', faults.empty(304)],
+  ];
+
+  it.each(NOTHING)(
+    '%s, at every request of every read: never the end of a read',
+    async (what, nothing) => {
+      const t = await start();
+      const world = small(t);
+      const mark = (await read(t)).mark as string;
+      world.deleteRow('contacts', KUNDER_PERSON_ID(1));
+      world.movePerson(KUNDER_PERSON_ID(2), LEVERANTORER_ID);
+      world.movePerson(NORR_PERSON_ID(1), HOME_ID);
+      for (const [object, from] of [
+        ['contacts', null],
+        ['contacts', mark],
+        ['contact_groups', null],
+      ] as const) {
+        t.s.fault = null;
+        const first = t.s.requests.length;
+        expect((await read(t, { object, mark: from })).code).toBeNull();
+        const paths = t.s.requests.slice(first).map((q) => decodeURIComponent(q.path));
+        for (const [n, path] of paths.entries()) {
+          let at = -1;
+          t.s.fault = (req, real) => {
+            at += 1;
+            return at === n ? nothing(req, real) : real();
+          };
+          const r = await read(t, { object, mark: from });
+          const where = { object, changes: from !== null, n, path };
+          expect({
+            ...where,
+            deleted: r.deleted.filter((id) => id !== KUNDER_PERSON_ID(1)),
+          }).toEqual({ ...where, deleted: [] });
+          // A list of folders or groups may have no rows, and its last page has no link; an address
+          // book may have nobody in it.
+          const mayBeEmpty = /\/(contactFolders|childFolders|distributionLists|contacts)$/.test(
+            path,
+          );
+          // The question for the default folder of a whole read: not answered, its people tell it.
+          const asks = path === '/v1.0/me/contacts' && from === null;
+          if ((what === EMPTY_LIST && mayBeEmpty) || (asks && /an empty [23]/.test(what))) {
+            // A folder of the mark that is not named is missed.
+            expect([null, 'cursor_expired'], JSON.stringify(where)).toContain(r.code);
+            if (from === null) expect({ ...where, code: r.code }).toEqual({ ...where, code: null });
+            continue;
+          }
+          // Whoever answers when asked again was there: the page is asked for once more, later.
+          const again = /\/me\/contacts\/|Lists\//.test(path) && path === paths[n - 2];
+          expect({ ...where, code: r.code, mark: r.mark }).toEqual({
+            ...where,
+            code: again && !/an empty [b23]/.test(what) ? 'unavailable' : 'bad_answer',
+            mark: null,
+          });
+        }
+      }
+    },
+    240_000,
+  );
 });

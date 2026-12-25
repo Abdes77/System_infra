@@ -288,6 +288,8 @@ const contactsPlace = z
     lost: z.literal(true).optional(),
     /** A lookup handed on a person of a folder that is still to be read and that no mark holds. */
     ahead: z.literal(true).optional(),
+    /** The folder that answered 404 on the page before, while the mailbox answered. */
+    gone: ID.optional(),
   })
   .refine(({ s, n, home, folders, up, w }) => {
     if (w !== undefined && (s !== 'sub' || up === undefined || w > folders.length)) return false;
@@ -302,7 +304,14 @@ const contactsPlace = z
     if (p === undefined) return true;
     // The people of a folder go on by a token only.
     return s !== 'end' && (typeof p === 'string' || s === 'top' || s === 'sub');
-  });
+  })
+  // Only a folder that is asked for from its start, or for a person's sake, may be found gone.
+  .refine(
+    ({ s, p, q, gone }) =>
+      gone === undefined ||
+      (q !== undefined && q.length > 0) ||
+      (p === undefined && (s === 'sub' || s === 'rest')),
+  );
 
 const groupPlace = z
   .strictObject({
@@ -426,7 +435,7 @@ function upAfter({ up, folders, home }: Place, after: number): number | undefine
 
 /** The place without what belongs to the step that is finished. */
 function at(place: Place, s: Place['s'], n?: number): Place {
-  const { n: _n, p: _p, last: _last, ...kept } = place;
+  const { n: _n, p: _p, last: _last, gone: _gone, ...kept } = place;
   return { ...kept, s, ...(n !== undefined && { n }) };
 }
 

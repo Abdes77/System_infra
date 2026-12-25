@@ -11241,7 +11241,7 @@ the connector file.
   `login.microsoftonline.com/common/oauth2/v2.0`, `prompt=select_account`, the client secret in the body, no revoke
   address. Variables `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`.
 - Three scopes: `Contacts.Read`, `User.Read`, `offline_access`.
-- Every operation is a GET to a path written in the file, with every input checked; policy 6,000 ms and 4,194,304
+- Every operation is a GET to a path written in the file, with every input checked; policy 4,000 ms and 4,194,304
   bytes. Operations: `import_home` (one person of the default folder, for that folder's id), `import_page` (a page of
   a folder's delta), `import_person`, `import_folders` and `import_folder`, `import_groups` and `import_group`,
   `import_account`, and `current_user` (the same request, for the connection test, which counts status 200 only).
@@ -11255,10 +11255,11 @@ the connector file.
 
 ### The source
 
-`connectors: ['microsoft_contacts']`, one call in 100 ms, 100 rows a page, at most two calls a page, one after the
-other. Two objects: `contacts` (changes by a mark) and `contact_groups` (read whole each time). `account` is the id of
-`/me`, labelled by the address or name; an answer without an id is `bad_answer`. When the question for groups is
-refused (400, 403 and 404 among others), `objects` leaves them out with a notice.
+`connectors: ['microsoft_contacts']`, one call in 100 ms, 100 rows a page, at most three calls a page (4 s each, 12 s
+together, the most a page may take), one after the other. Two objects: `contacts` (changes by a mark) and
+`contact_groups` (read whole each time). `account` is the id of `/me`, labelled by the address or name; an answer
+without an id is `bad_answer`. When the question for groups is refused (400, 403 and 404 among others), `objects` leaves
+them out with a notice.
 
 **A whole read** goes:
 
@@ -11275,19 +11276,41 @@ then the default folder, then the others, each with its token; a new folder is r
 
 **Everyone reported as removed is looked up before it is believed**, and so is a row that lacks a member asked for.
 Microsoft is taken to say of a moved person what it says of a deleted one, and the tokens of the folders are of
-different moments. While ids wait, a page only looks people up (`import_person`, two calls at most): found in the
-default folder or a listed one is a row; answered 404, or found in another folder, is `deleted`; while the default
-folder is unknown, a person who answers is a row. When the person's folder answers 404 to the question for its name, the
-person is `deleted` with the notice `folder_gone`, or, for a folder of the mark, the read is `cursor_expired`.
+different moments. While ids wait, a page only looks people up (`import_person`, three calls at most): found in the
+default folder or a listed one is a row; found in another folder is `deleted`, and so is a 404 that is proven (below);
+while the default folder is unknown, a person who answers is a row. When the person's folder answers 404 to the question
+for its name, and that is proven, the person is `deleted` with the notice `folder_gone`; for a folder of the mark, the
+read is `cursor_expired`.
+
+**A 404 alone is never believed.** Microsoft also answers 404 when the mailbox is moving, has lost its licence or is not
+there. What answers 404 is gone only when, after that and on the same page, the mailbox itself answered 200, and the
+thing asked for is then a 404 once more. One outage, whatever request it starts at and however long it lasts, cannot give
+that order; with the proof alone, a mailbox that comes back between the two requests would.
+
+- The proof is `import_home` (`GET /me/contacts`, one person). `/me` would not do: it reads the directory, not the
+  mailbox. The name of the default folder would need its id; `import_home` also holds while that is unknown, and an
+  empty address book answers it with an empty list. When the person it names is in another default folder than that of
+  the read, another mailbox answers (after a new sign-in): `cursor_expired`.
+- A proof that is not 200 is that answer's failure, and a 404 of the proof is `unavailable`: the page hands on nothing,
+  the cursor stays, and the runner asks for the same page again for a day and then stops. So nobody is deleted and the
+  read is not `done`. `not_found` would stop at once although the mailbox may only be moving.
+- A person, and a group, is asked for again on the same page. If it is there then, the mailbox has just come back: also
+  `unavailable`, and the page is asked for again later. For a folder no call is left: the place notes it (`gone`), and the
+  next page asks for it again, with a second proof. This holds for its people, its children and its name, and for the
+  folders above the listed ones.
+- A person who answers 200 in a folder outside the address book needs no proof: the mailbox answered for that person.
+  Nothing Microsoft reports as `@removed` is handed on without a lookup.
+- A deletion costs three calls: 1,000 true deletions take 3,000 (1,000 before the repair), on 1,000 pages (500 before),
+  at least 5 minutes at 100 ms apart, besides the 40 pages of the folder that report them.
 
 ### Cursor and mark
 
 For contacts, one cursor holds where the read stands, every folder with its token of changes, and the ids still to look
 up. One mark, given at the end, holds the default folder's id, its token and the pair of id and token of every other
 folder. Both say (`me`) when the default folder's token came from `/me/contacts/delta`: it goes back there only, also
-when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it.
-Both hold ids, numbers, codes, fixed words and Microsoft's tokens only, **never a text of the customer** (a folder's
-name is asked for again each time).
+when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it. The
+place also holds the folder whose 404 is to be asked for once more (`gone`). Both hold ids, numbers, codes, fixed words
+and Microsoft's tokens only, **never a text of the customer** (a folder's name is asked for again each time).
 
 Bounds: 200 folders besides the default one and 40,000 characters of their list (more is `too_many_folders`); 5
 folders above; 10,000 characters of ids to look up (more is `too_large`: the runner asks for smaller pages, and stops
@@ -11304,15 +11327,15 @@ changes answers `cursor_expired` before any request.
 | A folder of the mark is removed, or answers 404 | the whole read of changes is `cursor_expired`: Microsoft names nobody who was in it |
 | A folder is renamed | the cell `folder` has the new name for people who changed; the others keep the old name until the next whole read |
 | A new folder | read whole, also in a read of changes |
-| A folder not in the mark disappears during a read | the notice `folder_gone`; `cursor_expired` instead when people of it were already handed on |
+| A folder not in the mark disappears during a read | the notice `folder_gone`, once two 404 and the mailbox between them prove it; `cursor_expired` instead when people of it were already handed on |
 | A person is moved | removed in the old folder and a row in the new one; the lookup decides, so the person comes as a row |
 | The lost state of a token (410, or another 4xx except 401, 403, 408, 429 on a call with a token) | `cursor_expired` |
 
 ### Groups
 
 The list of groups gives ids; each group is one page, asked for with its members (`$expand=members`). A group that
-answers 404 is the notice `group_gone`; a list of members that goes on is not followed: notice `members_cut`. Groups
-are read whole each time and no read names a deleted group.
+answers 404, proven as above, is the notice `group_gone`; a list of members that goes on is not followed: notice
+`members_cut`. Groups are read whole each time and no read names a deleted group.
 
 ### Cells
 
@@ -11356,16 +11379,46 @@ The codes are TIMPV1's; here they mean:
 | `bad_answer`, `refused` | Microsoft answered something we do not accept; report it |
 | `connection_off` | the connection or the feature is switched off |
 
+### Answers without content
+
+Microsoft ends every page of people with a link (the next page, or the token of the next read of changes). An answer to
+such a request without one is `bad_answer`, and so is every empty body, an empty 204 or 304 after a token of changes
+too: it never means that nothing changed. Lists of folders and groups end without a link by the rules of OData, so
+`value: []` alone is an empty list there, and an empty address book for `import_home`; an empty 204 or 304 is no list and
+is `bad_answer` there too. For one person, folder or group an answer without the member that is needed (every member of a
+person, the folder's `displayName`, the group's `id`) is `bad_answer`.
+
+Two exceptions, neither of which hides anything: an empty 204 or 304 to the question for the default folder leaves that
+folder unknown until its people name it; and a mailbox that has given nothing but empty 204 or 304 answers from its first
+request on is read as an empty one (the kit's case `empty-body` asks for that), with the notices
+`default_folder_unknown` and `changes_not_kept`.
+
+### Members of a contact that are never read
+
+From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/microsoft-graph-types` 2.43.1 (v1.0):
+
+- **Not asked for:** `changeKey`; `photo`; `extensions`, `singleValueExtendedProperties` and
+  `multiValueExtendedProperties` (among them the fields a company or a program added itself). Not in those types but
+  named by the vendor note: `primaryEmailAddress`; from memory `secondaryEmailAddress` and `tertiaryEmailAddress` go
+  with it, and Microsoft's beta version, which is not read, also has `websites`, `weddingAnniversary`, `gender`,
+  `isFavorite`, `flag` and the kinds of phones, e-mail and postal addresses.
+- **Dropped from an answer:** `@odata.etag` and every member that was not asked for; in `emailAddresses` everything but
+  `name` and `address`; in the three postal addresses everything but `street`, `city`, `state`, `postalCode` and
+  `countryOrRegion`; the hour of `birthday` and a year below 2 or from 4500 on. Values of another kind than expected
+  (a number for a text) become empty cells.
+
 ### Known limits
 
 - A person moved during a whole read can be a row twice (the later one is right) or be missing until the next read of
   changes. A person moved into a folder made after the walk is `deleted` until the next read of changes.
 - While the default folder is unknown, a person moved to Deleted Items stays.
-- A lookup takes every 404 as "deleted": if the whole mailbox starts to answer 404 during a read of changes, the
-  people waiting to be looked up are named as deleted before the read stops.
-- The runner counts a page that has only `deleted` as empty (`run.ts`), so more than 6,000 such pages in a row end a
-  read of changes in `bad_answer`. A whole read is the way out.
-- An empty 204 or 304 to the first request of a list of folders is a list without rows, and no notice says so.
+- A mailbox that goes away and comes back twice, exactly at both questions for one person and not at the proof between
+  them, would still name that person as deleted.
+- A 404 at the first request, the top list of folders or the default folder of a whole read is `not_found` and stops at
+  once; one for a folder of the mark, or on a call with a token, is `cursor_expired`: read anew. Nobody is deleted by
+  either.
+- `value: []` for a list of folders that does have folders cannot be told from an empty one: folders of the mark are
+  missed (`cursor_expired`), new ones come with the next read of changes.
 - `too_many_folders` counts the folders of the page on which the limit was reached, not those never listed.
 - A group is stored under the id in its own answer.
 - No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
@@ -11377,4 +11430,7 @@ Of a row and a deletion of one id in one run **the later one counts** (the delet
 Q40.340 of its spec says that the row wins, which would keep a person who was deleted during the read. The lists other
 than rows give no wait (`Paged` has no `waitMs`), so TIMPVW paces them itself. A cursor does not say whether it belongs
 to a whole read or to one of changes: keep `since` the same for one read. Do not remove people for good before the
-read is done.
+read is done. **The caller keeps the account's id (the answer of `account`) beside the mark and compares it before EVERY
+read**, not only at the start of a project: neither the source nor the kit can. A mark does not say whose mailbox it is,
+and a new sign-in on the same connection may choose another account; the default folder's id gives a second mailbox away
+only when something answers 404 in between.
