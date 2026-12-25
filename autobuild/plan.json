@@ -1,0 +1,1347 @@
+{
+  "version": 1,
+  "project": "erp-final-TAB6",
+  "branch": "claude/final-build-tab6",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYmToSwgCt2bQoawSat",
+  "notes": {
+    "session": "The track session reads autobuild/steps/TAB6-session.md at every check-in and after every compaction. It holds the stop before TAB6S10, the further readings on Fable, and what may be edited when.",
+    "no_model_names": "No other model identifier than the text of commit_trailer may stand in anything that is pushed.",
+    "early_start": "TAB6S01a to TAB6S11 need nothing of TAB2 or TAB3 and are built on main alone. TAB6S10 merges the needs; every step after it depends on it.",
+    "before_TAB6S10": "After TAB6S11 (integrate) ab.mjs issues nothing. `node autobuild/steps/tab6-needs.mjs remote`: exit 1: `ab.mjs pause`, ask again at each check-in; exit 0: resume, next.",
+    "gates": "autobuild/COORDINATION.md section 7: a step that changes product code runs one full `pnpm verify` to its end, alone, and reports `Verify: exit 0 in <n> s`; the gate checks that record (tab6-checks.mjs verified) and runs typecheck, lint and check. TAB6S01a, S01b and S07 change tests and tools only and are covered by the full run of the next step.",
+    "fable": "`models` has no fable, so no attempt, retry, third review or rescue reaches it. Reviews are opus at high. The session adds one read-only reading on Fable at high after TAB6S02, S05a, S10 and S05b while the week’s usage is under 70 %; else a line in autobuild/FABLE_OWED.md. TAB6S11 and TAB6S12 repair what they find."
+  },
+  "requirements": {
+    "Q43.601": "Groups: the texts of one mail tested together, two groups, and what may never be in one; the staff procedure that lists them",
+    "Q43.602": "The kind text: company as unit, winner goal revenue in the 30 days after the mail, shown goal paid, act send",
+    "Q43.603": "Versions that are never edited and the words in use; English always; a company whose language is missing in any version takes no part, decided before the draw",
+    "Q43.604": "What a text may be: marks, lengths, no link, address, number, amount or percent sign, no hidden characters; words the staff forbid",
+    "Q43.605": "Laying words over in emailText and the mails; without them nothing changes, byte for byte",
+    "Q43.606": "Sending: asked once per run, the same words on a second run, never late or lost because of a test",
+    "Q43.607": "Applying moves the pointer to the words in use, undoing moves it back; the built-in text is the first version of every group",
+    "Q43.608": "Proposals: what a model gets and what its answer must be",
+    "KTB13": "0 of 1,000 generated versions and mails wrong, doubled or lost with killed jobs",
+    "MAILS": "Mails without a test are byte for byte the same before and after this track",
+    "SCREEN": "The staff page for writing another wording and seeing the tests of texts (docs/REQUIREMENTS.md section 23)"
+  },
+  "kpis": [
+    {
+      "id": "KTB13",
+      "name": "Generated versions and mails with a mark lost or added, a changed link, another key changed, a mail doubled or lost with a killed job",
+      "target": "0 of 1,000",
+      "how": "node tools/kpi/experiments.mjs --only KTB13 --gate",
+      "step": "TAB6S08a"
+    },
+    {
+      "id": "KTB13-faults",
+      "name": "Planted faults that KTB13 finds",
+      "target": "all of them",
+      "how": "node tools/kpi/experiments.mjs --only KTB13 --fault all",
+      "step": "TAB6S07"
+    },
+    {
+      "id": "MAILS",
+      "name": "Mails without a test before and after this track",
+      "target": "byte for byte the same",
+      "how": "pnpm test packages/server/test/experiments/text-cases (golden mails recorded on main), and every other text with and without the new argument (packages/server/test/email/words-over.test.ts)",
+      "step": "TAB6S08a"
+    },
+    {
+      "id": "KB3",
+      "name": "Billing notices with killed workers",
+      "target": "as before: 0 lost, 0 doubled",
+      "how": "pnpm kpi:billing --gate",
+      "step": "TAB6S08a"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0, as before",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAB6S08a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "What main alone can hold: rules of a text, mails, tables, procedures, the page"
+    },
+    {
+      "id": "M2",
+      "title": "With the engine: the needs merged, the kind, sending, proposals"
+    },
+    {
+      "id": "M3",
+      "title": "Proof: KTB13, last repairs, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S01a",
+      "title": "Cases first: 72 texts with their answers, forbidden words, and the billing mails as they are",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The answers decide what may reach a customer’s inbox and freeze the mails before anything changes, so they are written at opus high and judged by an opus that did not see the work.",
+      "depends_on": [],
+      "covers": [
+        "Q43.603",
+        "Q43.604",
+        "Q43.605",
+        "MAILS"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/src",
+        "packages/server-admin/src"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in packages/server/test/experiments/text-cases/cases.ts packages/server/test/experiments/text-cases/golden-mails.json; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-cases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -q '^## Final build, track TAB6' docs/DECISIONS.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S01a 'Settled details:' 'Golden:' 'Cases:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S03a",
+      "title": "Groups, the check of a text, facts and limits",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure file after a written rule with 72 frozen answers is sonnet at medium; opus at high reviews it because it stands between a model’s words and a customer.",
+      "depends_on": [
+        "TAB6S01a"
+      ],
+      "covers": [
+        "Q43.601",
+        "Q43.603",
+        "Q43.604"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in packages/server/test/experiments/text-rules.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-rules.test.ts packages/server/test/experiments/text-cases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S03a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S03a 'Verify:' 'Rule 14:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S04a",
+      "title": "Laying words over in the mails, and a key that was used with other words",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every mail of the platform goes through these two places and a mistake doubles or loses mails, so opus at high as in the spec’s outline, with an independent opus review; the golden mails are frozen.",
+      "depends_on": [
+        "TAB6S03a"
+      ],
+      "covers": [
+        "Q43.605",
+        "Q43.606",
+        "MAILS"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/server/src/emails/locales",
+        "packages/server/src/email/tenant-mail.ts"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in packages/server/test/email/words-over.test.ts packages/server/test/email/repeated-key.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-cases packages/server/test/email packages/server/test/billing packages/server-admin/test/fleet packages/server-admin/test/lifecycle",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:billing --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S04a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S04a 'Verify:' 'KB3:' 'Not verified:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S02",
+      "title": "Tables of the texts and the function texts_in_use",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A migration with a security definer function for the client role and one word in a frozen contract test: opus at high; opus at high that did not see the work reviews it, and the session adds one read-only reading on Fable (TAB6-session.md, point 4; COORDINATION.md section 13, point 1).",
+      "depends_on": [],
+      "covers": [
+        "Q43.603"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "tools/contract-baseline.json"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in packages/db/migrations/platform/4350_text_versions.sql packages/db/test/text-tables.test.ts packages/server/test/isolation/text-versions.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/text-versions.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test/text-tables.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm check:migrations && pnpm check:frozen",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S02",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S02 'Verify:' 'Frozen:' 'Deploy:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": null,
+      "id": "TAB6S05a",
+      "title": "Putting words into use and taking them back; the staff procedures of the groups",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Locks and writes in a given transaction and a procedure over two packages are opus at high; its own tests judge it here, and the review of TAB6S11 reads it whole before anything waits on it.",
+      "depends_on": [
+        "TAB6S02",
+        "TAB6S03a"
+      ],
+      "covers": [
+        "Q43.601",
+        "Q43.603",
+        "Q43.607"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/db/migrations/platform/4350_text_versions.sql"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in packages/server-admin/test/experiments/texts.test.ts packages/server-admin/test/experiments/texts-procedures.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/tenant-access",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/experiments-imports.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S05a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S05a 'Verify:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S09a",
+      "title": "The staff page \"Tests of texts\"",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page in one app after a written brief with its tests named is sonnet at medium, as the pages of track TUI08; opus at high reviews what staff see.",
+      "depends_on": [
+        "TAB6S05a"
+      ],
+      "covers": [
+        "Q43.601",
+        "Q43.604",
+        "SCREEN"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/db/migrations/platform/4350_text_versions.sql",
+        "packages/server/src",
+        "packages/server-admin/src"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in apps/admin/test/text-tests.test.tsx e2e/admin/text-tests.spec.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test --project browser apps/admin",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab6-checks.mjs browser 15 e2e/admin/text-tests.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S09a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S09a 'Verify:' 'Browser time:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S11",
+      "title": "The first milestone put together, on main alone",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Puts six steps together, repairs across packages and ends the part that can be built without TAB2 and TAB3: opus at high; its opus review is the independent one of the whole milestone and of TAB6S05a.",
+      "depends_on": [
+        "TAB6S01a",
+        "TAB6S02",
+        "TAB6S03a",
+        "TAB6S04a",
+        "TAB6S05a",
+        "TAB6S09a"
+      ],
+      "covers": [
+        "Q43.601",
+        "Q43.603",
+        "Q43.604",
+        "Q43.605",
+        "Q43.607"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/db/migrations/platform/4350_text_versions.sql",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract"
+      ],
+      "checks": [
+        {
+          "cmd": "for f in packages/server/test/experiments/text-seams.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/db/test/text-tables.test.ts packages/server/test/isolation/text-versions.test.ts packages/server/test/email packages/server/test/billing",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S11",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S11 'Verify:' 'Fable:' 'Repaired:' 'Plan changes needed:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S10",
+      "title": "Merge the needs: TAB2 and TAB3 (only when `node autobuild/steps/tab6-needs.mjs remote` exits 0; else pause, TAB6-session.md)",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joining two reviewed tracks in the isolation lists, platform functions and staff access needs judgment at every conflict: opus at high; an independent opus reviews what the join decided, and the session adds one read-only reading on Fable of rights and conflicts (TAB6-session.md, point 4).",
+      "depends_on": [
+        "TAB6S11"
+      ],
+      "covers": [
+        "Q43.602",
+        "Q43.606",
+        "Q43.607"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/experiments/tab6-together.test.ts packages/server/test/experiments/text-cases/golden-mails.json; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive')\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm check:migrations && node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db packages/experiments packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/api-contract-admin",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/restore packages/server-admin/test/lifecycle packages/server-admin/test/fleet packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/tenant-access packages/server-admin/test/coverage.test.ts packages/server/test/billing packages/server/test/email",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S10",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S10 'Verify:' 'Merged:' 'Conflicts:' 'K1:' 'Deploy:' 'Plan changes needed:'",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        "autobuild/SPEC.md",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "packages/server/test/experiments/text-cases/cases.ts",
+        "packages/server/test/experiments/text-cases/cases.test.ts",
+        "packages/server/test/experiments/text-cases/golden.ts",
+        "packages/server/test/experiments/text-cases/golden.test.ts",
+        "packages/db/migrations/platform/4350_text_versions.sql"
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S05b",
+      "title": "The kind \"text\", registered with its way into use, and its goals for the staff",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Ties the limits, revenue figures and the way back of two tracks together over two packages: opus at high; opus at high that did not see it reviews it, with the new procedure over what companies paid; the session adds one read-only reading on Fable of the limits and the way back (guards of part 43).",
+      "depends_on": [
+        "TAB6S10"
+      ],
+      "covers": [
+        "Q43.602",
+        "Q43.604",
+        "Q43.607"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/db/migrations/platform/4350_text_versions.sql"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/experiments/text-kind.test.ts packages/server-admin/test/experiments/text-life.test.ts packages/server-admin/test/experiments/text-goals.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/jobs/registry.test.ts packages/server/test/billing",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/tenant-access packages/server-admin/test/gate packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/overrides/no-record-data.test.ts packages/api-contract-admin",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/experiments-imports.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S05b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S05b 'Verify:' 'K2:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S01b",
+      "title": "Ten stories of sending, told before the job asks",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The stories are the specification of a job that must never lose or double a mail, with processes that die: opus at high, and an opus review that looks for the wrong job they let through.",
+      "depends_on": [
+        "TAB6S05b"
+      ],
+      "covers": [
+        "Q43.603",
+        "Q43.606"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/db/migrations/platform/4350_text_versions.sql",
+        "packages/server/src",
+        "packages/server-admin/src"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/experiments/text-stories/stories.ts packages/server/test/experiments/text-stories/kit.ts packages/server/test/experiments/text-stories/reference-home.ts packages/server/test/experiments/text-stories/reference.test.ts packages/server/test/experiments/text-stories/wrong-homes.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-stories",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S01b 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S04b",
+      "title": "The job asks which words to send",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A job that may die at any line, two engines and a time limit are concurrency: opus at high, with an independent opus review; the stories are frozen.",
+      "depends_on": [
+        "TAB6S01b"
+      ],
+      "covers": [
+        "Q43.603",
+        "Q43.606"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/server/test/experiments/text-stories/stories.ts",
+        "packages/server/test/experiments/text-stories/kit.ts",
+        "packages/server/test/experiments/text-stories/reference-home.ts",
+        "packages/server/test/experiments/text-stories/reference.test.ts",
+        "packages/server/test/experiments/text-stories/wrong-homes.test.ts",
+        "packages/db/migrations/platform/4350_text_versions.sql"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/experiments/text-stories/job.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-stories packages/server/test/experiments/text-cases packages/server/test/billing packages/server/test/email",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/experiments.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:billing --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/checks/experiments-imports.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S04b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S04b 'Verify:' 'KB3:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": null,
+      "id": "TAB6S06",
+      "title": "What the AI may propose for a text",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One small file in one package with its tests named, called by nobody until TAB4: sonnet at medium, judged by its own tests; the opus review of TAB6S09b reads its one file for what a model is told.",
+      "depends_on": [
+        "TAB6S05b"
+      ],
+      "covers": [
+        "Q43.608"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/server/src/experiments/kinds.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/server/test/experiments/text-stories/stories.ts",
+        "packages/server/test/experiments/text-stories/kit.ts",
+        "packages/server/test/experiments/text-stories/reference-home.ts",
+        "packages/server/test/experiments/text-stories/reference.test.ts",
+        "packages/server/test/experiments/text-stories/wrong-homes.test.ts",
+        "packages/db/migrations/platform/4350_text_versions.sql"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server/test/experiments/text-propose.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments/text-propose.test.ts packages/server/test/experiments/text-kind.test.ts packages/server/test/experiments/text-rules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S06",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S06 'Verify:' 'For TAB4:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S09b",
+      "title": "The page meets the engine: goals, reasons, and the whole way in the browser",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A few sentences and the whole way through the engine on a page that was reviewed, after a written brief: sonnet at medium; opus at high reviews what staff are told, and reads TAB6S06 with it.",
+      "depends_on": [
+        "TAB6S05b"
+      ],
+      "covers": [
+        "Q43.601",
+        "Q43.602",
+        "SCREEN"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/server/test/experiments/text-stories/stories.ts",
+        "packages/server/test/experiments/text-stories/kit.ts",
+        "packages/server/test/experiments/text-stories/reference-home.ts",
+        "packages/server/test/experiments/text-stories/reference.test.ts",
+        "packages/server/test/experiments/text-stories/wrong-homes.test.ts",
+        "packages/db/migrations/platform/4350_text_versions.sql",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test --project browser apps/admin/test/text-tests.test.tsx",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab6-checks.mjs browser 25 e2e/admin/text-tests.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S09b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S09b 'Verify:' 'Browser time:' 'Settled details:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S07",
+      "title": "KTB13: 1,000 generated versions and mails, with jobs killed on the way",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "A measurement with killed processes whose judge must not share code with what it judges: opus at high, and an opus review that asks which wrong mail it would miss.",
+      "depends_on": [
+        "TAB6S04b"
+      ],
+      "covers": [
+        "KTB13",
+        "Q43.604",
+        "Q43.605",
+        "Q43.606"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/server/test/experiments/text-stories/stories.ts",
+        "packages/server/test/experiments/text-stories/kit.ts",
+        "packages/server/test/experiments/text-stories/reference-home.ts",
+        "packages/server/test/experiments/text-stories/reference.test.ts",
+        "packages/server/test/experiments/text-stories/wrong-homes.test.ts",
+        "packages/db/migrations/platform/4350_text_versions.sql"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/texts.test.ts tools/kpi/test/experiments.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB6S07 node tools/kpi/experiments.mjs --only KTB13 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB13 --fault all",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S07 'KTB13:' 'Rule 14:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "id": "TAB6S12",
+      "title": "Repair what the last readings found",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Findings on the merge, rights, limits and the way back are repaired across packages before the track is measured: opus at high, and an opus review that takes every finding itself.",
+      "depends_on": [
+        "TAB6S05b",
+        "TAB6S07"
+      ],
+      "covers": [
+        "Q43.602",
+        "Q43.604",
+        "Q43.606",
+        "Q43.607"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages/server/test/experiments/text-cases",
+        "packages/server/test/experiments/text-stories/stories.ts",
+        "packages/server/test/experiments/text-stories/kit.ts",
+        "packages/server/test/experiments/text-stories/reference-home.ts",
+        "packages/server/test/experiments/text-stories/reference.test.ts",
+        "packages/server/test/experiments/text-stories/wrong-homes.test.ts",
+        "packages/db/migrations/platform/4350_text_versions.sql",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/config/test/contract"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/email packages/server/test/billing packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/experiments.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB6S12 node tools/kpi/experiments.mjs --only KTB13 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed && node tools/checks/findings.mjs --report",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S12",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S12 'Verify:' 'Fable:' 'Repaired:' 'Not repaired:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": null,
+      "id": "TAB6S08a",
+      "title": "Acceptance: every KPI and one full pnpm verify on the final code",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and copies readings with every code path protected, so sonnet at medium; the gate runs the KPIs again and checks the record of the full verify.",
+      "depends_on": [
+        "TAB6S07",
+        "TAB6S06",
+        "TAB6S09b",
+        "TAB6S12"
+      ],
+      "covers": [
+        "Q43.601",
+        "Q43.602",
+        "Q43.603",
+        "Q43.604",
+        "Q43.605",
+        "Q43.606",
+        "Q43.607",
+        "Q43.608",
+        "KTB13",
+        "MAILS",
+        "SCREEN"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "docs/contracts"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab6-needs.mjs tree",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB6S08a node tools/kpi/experiments.mjs --only KTB13 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiments.mjs --only KTB13 --fault all",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:billing --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test/text-tables.test.ts packages/server-admin/test/experiments/texts.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed & a=$!; node tools/checks/e2e-gate.mjs --reviewed & b=$!; node tools/checks/findings.mjs --report & d=$!; pnpm check:licences & e=$!; r=0; for p in $a $b $d $e; do wait $p || r=1; done; exit $r",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/text-tests.spec.ts e2e/nonpayment.spec.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive')\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs verified TAB6S08a",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs report TAB6S08a 'Verify:' 'Mails:' 'KTB13:' 'KB3:' 'K1:' 'K2:' 'K4:' 'A11y:' 'Not verified:' 'Deploy:'",
+          "timeout_s": 60
+        }
+      ]
+    },
+    {
+      "skip_verify": true,
+      "review": null,
+      "id": "TAB6S08b",
+      "title": "Documents: how texts are tested, and how to make another mail testable",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Prescribed sections from reports and final code: sonnet at medium; the gate checks the headings, the document checks and that no code changed.",
+      "depends_on": [
+        "TAB6S08a"
+      ],
+      "covers": [
+        "Q43.601",
+        "Q43.606",
+        "Q43.607"
+      ],
+      "protect": [
+        "autobuild/ab.mjs",
+        "autobuild/coord.mjs",
+        "autobuild/RULES.md",
+        "autobuild/ORCHESTRATOR.md",
+        "autobuild/PLANNING.md",
+        "autobuild/kit",
+        "autobuild/steps/tab6-needs.mjs",
+        "autobuild/steps/tab6-checks.mjs",
+        "tools/accept/suites.json",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "autobuild/UI_DEFERRED.md"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^## Tests of everything: the texts the platform sends (track TAB6)' docs/ARCHITECTURE.md && grep -q '^## Make a mail testable' docs/HOWTO.md && grep -q '^## Final build, track TAB6' docs/BUILD_REPORT.md && grep -q '^## Final build, track TAB6' docs/DECISIONS.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/checks",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tab6-checks.mjs phases",
+          "timeout_s": 900
+        }
+      ]
+    }
+  ]
+}

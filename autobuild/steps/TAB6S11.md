@@ -1,0 +1,46 @@
+# TAB6S11 · The first milestone put together, on `main` alone
+
+## Outcome
+
+Everything TAB6 built before the merge of the needs works together on `main`, was read by somebody who did not build it, and the briefs that wait for TAB2 and TAB3 fit what was really built. After this step the build stops until the needs are there (TAB6-session.md), perhaps for days: nothing half done may lie here.
+
+## Read
+
+- autobuild/steps/TAB6-common.md; the reports TAB6S01a, S03a, S04a, S02, S05a, S09a and their reviews (`Settled details:`, `Plan changes needed:`, `Flaky:`, `Not verified:`)
+- `.tmp/fable/TAB6S02.md` and `.tmp/fable/TAB6S05a.md`, **if they are there**: further readings of the tables and function, and of the limits, the check and the way back (S03a and S05a)
+- the briefs TAB6S10, S05b, S01b, S04b, S06, S09b, S07 (only to compare names)
+
+## Owns
+
+- packages/server/test/experiments/text-seams.test.ts (new); repairs in every file that TAB6S01a to S09a made or changed, with a case beside each; autobuild/reports/{TAB6S02,TAB6S05a}.fable.md; docs/DECISIONS.md
+
+## Do not change
+
+- packages/server/test/experiments/text-cases/** (a wrong answer there: `Plan changes needed:`), 4350_text_versions.sql once it is applied (a repair is 4351), the briefs and plan.json
+
+## What to do
+
+1. **The seams**, in `text-seams.test.ts`, on the real modules and the test database: a wording goes through `experiments.texts.check`, into use with `textApply.apply` in a transaction, is read by `texts_in_use()` in the client role and `textInUse`, is laid over by `billingNoticeMessage`, and comes back with `undo` to the golden mail; `ref`, `builtIn` and content are the same at each place (canonical JSON, after the way through `jsonb`); a content of 16,384 bytes fits the table; the two groups never mix.
+2. **The further readings**: for every finding that says MUST and shows how it goes wrong, repair it with a case that failed before; one that does not hold gets its reason in the report. Copy each file unchanged to autobuild/reports/<step>.fable.md. A file that is not there: say so in the report, line `Fable:`, with the line of autobuild/FABLE_OWED.md that stands for it.
+3. **The later briefs**: compare every name, signature and file of TAB6's own code that they quote with the code. Differences go under `Plan changes needed:`, one line each: brief, what it says, what is true. Nothing to change: `Plan changes needed: none`.
+4. Look at the diff of the milestone as a whole (`git diff <commit before TAB6S01a> -- packages apps e2e tools`): two ways of doing one thing, code nobody calls and nobody will, a text without a catalog key.
+
+## Done when
+
+- `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/db/test/text-tables.test.ts packages/server/test/isolation/text-versions.test.ts packages/server/test/email packages/server/test/billing` passes
+- `node tools/checks/frozen.mjs --reviewed` exits 0
+- `node autobuild/steps/tab6-checks.mjs phases` exits 0; one full `pnpm verify` ends with exit 0 (TAB6-common.md)
+- the report has `Verify:`, `Fable:`, `Repaired:`, `Plan changes needed:` and `Settled details:`
+
+## For the reviewer
+
+This is the independent review of the **whole of milestone M1**, and the only one of TAB6S05a. Your prompt names the diff of this step; read besides it `git show` of each commit that `git log --format='%h %s' -E --grep='^TAB6S(01a|02|03a|04a|05a|09a): '` names, S05a first and in full:
+
+- packages/server-admin/src/experiments/texts.ts, packages/server/src/experiments/kinds/text-in-use.ts, procedures/experiments-texts.ts and its entries in procedures/index.ts, audit.ts (`READ_ONLY_PROCEDURES`), the group `experiments.texts` of the admin contract, the line in tools/checks/experiments-imports.mjs, and each test list that grew.
+- Is each procedure refused without `experiments.read`? Does either write anything, or say anything of a company?
+- After every order of two applies, an undo and a transaction that breaks: is what is in use exactly one of the wordings asked for, and `before` right? Can a wording with a fault, or of the other group, get into use?
+- Is a lock held while something waits for a second connection?
+
+## Out of scope
+
+- Anything of TAB2 or TAB3; new behaviour.
