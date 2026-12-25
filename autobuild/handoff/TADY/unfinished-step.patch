@@ -1,4 +1,4 @@
-# Unfinished work of a running step, saved 2026-12-25T08:22:04Z; base a9d26018adbde2f460bbe15376813acdb1d473fc. Not checked: it may hold a fault planted on purpose. Apply with: git apply --index <this file>
+# Unfinished work of a running step, saved 2026-12-25T08:34:07Z; base a9d26018adbde2f460bbe15376813acdb1d473fc. Not checked: it may hold a fault planted on purpose. Apply with: git apply --index <this file>
 diff --git a/autobuild/kpi.json b/autobuild/kpi.json
 index 7cbc78651..e41bc5d76 100644
 --- a/autobuild/kpi.json
