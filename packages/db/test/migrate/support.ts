@@ -1,13 +1,37 @@
 // Helpers of the migration tests: a temporary migrations folder and scratch schemas, so a test
-// never touches the bookkeeping tables of the real `meta` schema.
+// never touches the bookkeeping tables of the real `meta` schema. A file whose cases build an index
+// concurrently calls `ownDatabase()`: such a build waits for every transaction of its database that
+// has an older snapshot, so in the shared one it waits for whatever another file holds open.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
-import { localDbEnv } from '../../src/env.ts';
+import { afterAll, beforeAll } from 'vitest';
+import { type Env, localDbEnv } from '../../src/env.ts';
+import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
 
-export const url = localDbEnv('test').MIGRATOR_PLATFORM_DATABASE_URL ?? '';
+let env: Env = localDbEnv('test');
+
+/** The environment for `migrate`: the shared test database, or the file's own (`ownDatabase`). */
+export const dbEnv = (): Env => env;
+/** The migrator's URL of that database. */
+export const dbUrl = (): string => env.MIGRATOR_PLATFORM_DATABASE_URL ?? '';
+
+/**
+ * Gives the test file that calls it, at its top level, a migrated database of its own, dropped
+ * after the file: `scratch`, `holdTableLock`, `dbEnv` and `dbUrl` then work there.
+ */
+export function ownDatabase(): void {
+  const databases = scratchDatabases('erp_migrate_');
+  beforeAll(async () => {
+    env = (await databases.createMigrated()).env;
+  }, SCRATCH_TIMEOUT_MS);
+  // The files of one worker share this module.
+  afterAll(() => {
+    env = localDbEnv('test');
+  });
+}
 
 export function scratch(): {
   dir: string;
@@ -19,7 +43,7 @@ export function scratch(): {
 } {
   const tag = randomBytes(4).toString('hex');
   const dir = mkdtempSync(join(tmpdir(), 'erp-migrate-'));
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(dbUrl(), { max: 1, onnotice: () => {} });
   const meta = `meta_t_${tag}`;
   const schema = `t_${tag}`;
   return {
@@ -45,7 +69,7 @@ export async function holdTableLock(
   table: string,
   mode: 'access exclusive' | 'row exclusive' = 'access exclusive',
 ): Promise<{ release(): Promise<void> }> {
-  const other = postgres(url, { max: 1, onnotice: () => {} });
+  const other = postgres(dbUrl(), { max: 1, onnotice: () => {} });
   let free: () => void = () => {};
   const held = new Promise<void>((r) => {
     free = r;

@@ -1,4 +1,6 @@
+import postgres from 'postgres';
 import { afterEach, describe, expect, it } from 'vitest';
+import { localDbEnv } from '../../src/env.ts';
 import {
   databaseName,
   MigrationChangedError,
@@ -6,7 +8,9 @@ import {
   PoolerUrlError,
   readMigrationFiles,
 } from '../../src/migrate.ts';
-import { cutHolder, holdTableLock, scratch, url } from './support.ts';
+import { cutHolder, dbEnv, dbUrl, holdTableLock, ownDatabase, scratch } from './support.ts';
+
+ownDatabase();
 
 const quiet = () => {};
 let current: ReturnType<typeof scratch> | undefined;
@@ -20,13 +24,13 @@ afterEach(async () => {
 });
 
 const options = (s: ReturnType<typeof scratch>) => ({
-  target: 'test',
+  env: dbEnv(),
   migrationsDir: s.dir,
   schema: s.meta,
   log: quiet,
   retryPauseMs: 50,
-  // The files of a scratch folder alone: the generated phase would act on every tenant of `test`
-  // (a test runs it only for its own tenants, packages/db/test/generated/apply.test.ts).
+  // The files of a scratch folder alone: the generated phase is tested
+  // with tenants of its own (packages/db/test/generated/apply.test.ts).
   generated: 'skip' as const,
 });
 
@@ -126,7 +130,7 @@ describe('db:migrate', () => {
     await new Promise((r) => setTimeout(r, 700));
     expect(ended).toBe(false);
     expect(lines).toEqual([
-      `migrate: ${databaseName(url)}: another run holds the migration lock; waiting for it`,
+      `migrate: ${databaseName(dbUrl())}: another run holds the migration lock; waiting for it`,
     ]);
     await s.sql.unsafe(`select pg_advisory_unlock(${lock})`);
     expect((await run).applied).toHaveLength(1);
@@ -283,6 +287,25 @@ describe('db:migrate', () => {
       `select indexname from pg_indexes where schemaname = '${s.schema}'`,
     );
     expect(idx.map((r) => r.indexname)).toContain('t_a');
+  });
+
+  it('builds an index while another test holds a transaction open in the shared test database', async () => {
+    const shared = postgres(localDbEnv('test').MIGRATOR_PLATFORM_DATABASE_URL ?? '', { max: 1 });
+    try {
+      // A snapshot older than the build, kept as long as the transaction is open.
+      await shared.unsafe('begin isolation level repeatable read').simple();
+      await shared.unsafe('select 1');
+      const s = make();
+      s.write('platform', '0001_schema.sql', 'create schema $S; create table $S.t (a text);');
+      s.write(
+        'platform',
+        '0002_index.sql',
+        '-- erp:no-transaction\ncreate index concurrently if not exists t_a on $S.t (a);\n',
+      );
+      expect((await migrate(options(s))).applied).toHaveLength(2);
+    } finally {
+      await shared.end({ timeout: 5 });
+    }
   });
 
   it('builds an index again that a lock timeout left invalid, instead of recording it (T09FS05)', async () => {
@@ -444,8 +467,8 @@ describe('the admin role in the bookkeeping schema (tenancy §1.7)', () => {
   });
 
   it('holds the same in the schema meta of the test database', async () => {
-    const s = make();
-    const rows = await s.sql.unsafe(META_GRANTS, ['meta']);
+    const shared = postgres(localDbEnv('test').MIGRATOR_PLATFORM_DATABASE_URL ?? '', { max: 1 });
+    const rows = await shared.unsafe(META_GRANTS, ['meta']).finally(() => shared.end());
     expect(rows.map((r) => r.line)).toEqual(ADMIN_READS);
   });
 });

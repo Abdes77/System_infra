@@ -14,6 +14,7 @@ import {
   enter,
   field,
   GLOBEX,
+  inside,
   keyOf,
   leaveHalfEnrolled,
   newMember,
@@ -84,7 +85,7 @@ test('globex requires an authenticator: set up, codes kept, on to the wanted pag
   await signInOnPage(page, GLOBEX, email);
   await expect(view(page, 'code')).toBeVisible();
   await enter(page, totpCode(secret));
-  await expect(page).toHaveURL(`http://${GLOBEX}/`);
+  await inside(page, GLOBEX);
 });
 
 test('Back inside the app is refused until the codes are saved', async ({ page }) => {
@@ -97,7 +98,7 @@ test('Back inside the app is refused until the codes are saved', async ({ page }
   expect(await codesOf(page)).toHaveLength(10);
   await page.getByLabel('I have saved these codes').click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page).toHaveURL(`http://${GLOBEX}/`);
+  await inside(page, GLOBEX);
 });
 
 test('the answer to the first code is lost: the codes are shown all the same', async ({ page }) => {
@@ -127,7 +128,7 @@ test('the answer to the first code is lost: the codes are shown all the same', a
   await signInOnPage(page, GLOBEX, email);
   await page.getByRole('button', { name: 'Use a backup code' }).click();
   await enter(page, codes[3] as string);
-  await expect(page).toHaveURL(`http://${GLOBEX}/`);
+  await inside(page, GLOBEX);
 });
 
 test('the workspace picker leads to the sign-in page of a workspace that requires it', async ({
@@ -158,7 +159,7 @@ test('a challenge on acme: wrong code, then a backup code that works once', asyn
   await page.getByRole('button', { name: 'Use a backup code' }).click();
   // Typed without its hyphen.
   await enter(page, backup.replace('-', ''));
-  await expect(page).toHaveURL(`http://${ACME}/`);
+  await inside(page, ACME);
   expect((await call(page, ACME, 'me.get')).status).toBe(200);
 
   await page.context().clearCookies();
@@ -168,7 +169,7 @@ test('a challenge on acme: wrong code, then a backup code that works once', asyn
   await expect(problem(page)).toContainText('That backup code was not accepted');
   await page.getByRole('button', { name: 'Use the authenticator app' }).click();
   await enter(page, totpCode(secret));
-  await expect(page).toHaveURL(`http://${ACME}/`);
+  await inside(page, ACME);
 });
 
 test('five wrong codes, and the sixth ends the sign-in; a new one works', async ({ page }) => {
@@ -194,7 +195,7 @@ test('five wrong codes, and the sixth ends the sign-in; a new one works', async 
   await page.getByRole('button', { name: 'Sign in again' }).click();
   await signInOnPage(page, ACME, email);
   await enter(page, totpCode(secret));
-  await expect(page).toHaveURL(`http://${ACME}/`);
+  await inside(page, ACME);
 });
 
 test('a person with a password is asked for it before the QR code', async ({ page }) => {
@@ -221,5 +222,5 @@ test('an authenticator that was never confirmed: only a backup code lets in', as
   await enter(page, totpCode(secret));
   await expect(view(page, 'backup')).toContainText('was not finished');
   await enter(page, codes[0] as string);
-  await expect(page).toHaveURL(`http://${ACME}/`);
+  await inside(page, ACME);
 });
