@@ -57,6 +57,16 @@ export function StaffShell() {
               active: section('/upgrades'),
             },
             { key: 'email', label: t('email.nav'), href: '/email', active: section('/email') },
+            ...(me.data.permissions.includes('experiments.read')
+              ? [
+                  {
+                    key: 'text-tests',
+                    label: t('textTests.nav'),
+                    href: '/text-tests',
+                    active: section('/text-tests'),
+                  },
+                ]
+              : []),
             {
               key: 'connectors',
               label: t('connectors'),

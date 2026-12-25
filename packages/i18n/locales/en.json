@@ -2364,6 +2364,116 @@
         "topbar": "Top bar"
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "textTests": {
+      "nav": "Tests of texts",
+      "title": "Tests of texts",
+      "intro": "Try another wording of a mail the platform sends. Half of the companies get the new words and half the current ones, and the better wording is found.",
+      "forbidden": "Your role cannot see the tests of texts.",
+      "failed": "The tests could not be loaded.",
+      "retry": "Try again",
+      "empty": "No mail has been tested yet.",
+      "new": "New test",
+      "more": "Show more",
+      "listLabel": "Tests",
+      "mail": "Mail",
+      "started": "Started",
+      "ended": "Ended",
+      "never": "Not yet",
+      "endedWith": "{{date}}: {{outcome}}",
+      "loadAgain": "Load again",
+      "groups": {
+        "mail": {
+          "trial_ending": "Trial ends soon",
+          "payment_failed": "Payment failed"
+        }
+      },
+      "parts": {
+        "subject": "Subject",
+        "preview": "Preview line",
+        "heading": "Heading",
+        "intro": "First paragraph",
+        "deadline": "Deadline",
+        "action": "What to do"
+      },
+      "state": {
+        "draft": "Draft, not started",
+        "running": "Running",
+        "waits": "Waiting for a decision",
+        "watching": "Being watched after the change",
+        "ended": "Ended"
+      },
+      "outcome": {
+        "applied": "the new wording is in use",
+        "returned": "the earlier wording was put back",
+        "no_better": "the new wording was not better",
+        "no_difference": "no difference found",
+        "undecided": "no clear answer",
+        "broken": "ended because something broke",
+        "declined": "the change was declined",
+        "stopped": "stopped"
+      },
+      "form": {
+        "intro": "Write new words beside the ones you want to change. A field left empty stays as it is. Names in double braces are filled in when the mail is sent.",
+        "loadFailed": "The mails could not be loaded.",
+        "now": "Sent now",
+        "newWords": "New words: {{part}}",
+        "keep": "Keep {{marks}}",
+        "counter": "{{n}} of {{max}} characters",
+        "name": "Name of the test",
+        "defaultName": "{{mail}}, {{date}}",
+        "nameWrong": "Give the test a name.",
+        "save": "Save as draft",
+        "saveHelp": "Change at least one field to save. Nothing is sent until you start the test."
+      },
+      "faults": {
+        "text_shape": "This wording cannot be read. Cancel and open the form again.",
+        "text_group": "These words do not belong to this mail. Cancel and open the form again.",
+        "text_key": "The words in use hold a text that is not part of this mail.",
+        "text_english": "English words are needed.",
+        "text_language": "This language is not known.",
+        "text_marks": "Keep the names in double braces exactly as shown, and use no other braces.",
+        "text_length": "This is too short or too long. A subject takes 5 to 120 characters, another text 10 to 600.",
+        "text_link": "Links and web addresses are not allowed. The mail has its own button.",
+        "text_address": "Email addresses are not allowed.",
+        "text_phone": "Telephone numbers and other long numbers are not allowed.",
+        "text_money": "Prices and amounts of money are not allowed.",
+        "text_percent": "Percentages are not allowed.",
+        "text_characters": "Use plain text: no < or >, and no hidden characters.",
+        "text_size": "The whole wording is too long.",
+        "text_ref": "This wording does not match its check sum. Cancel and open the form again.",
+        "other": "Not allowed (code {{code}}).",
+        "inLanguage": "Language {{lang}}: {{text}}"
+      },
+      "start": {
+        "button": "Start {{name}}",
+        "title": "Start {{name}}?",
+        "description": "Half of the companies get the new wording until one is shown to be better.",
+        "confirm": "Start"
+      },
+      "stop": {
+        "button": "Stop {{name}}",
+        "title": "Stop {{name}}?",
+        "description": "The test ends and cannot be started again.",
+        "confirm": "Stop",
+        "reason": "Why is it stopped?",
+        "reasonHelp": "Write 3 to 500 characters."
+      },
+      "notice": {
+        "saved": "Saved as a draft. Nothing changes until you start it.",
+        "started": "The test is running.",
+        "stopped": "The test is stopped."
+      },
+      "refusal": {
+        "forbidden": "Your role does not allow this.",
+        "failed": "This did not work. Try again.",
+        "no_guard": "This test cannot start: the limits that protect these mails are not in place yet.",
+        "switched_off": "This test cannot start: testing is switched off.",
+        "changed_since": "The test, or the words in use, changed since this page was loaded. Load again. If it still cannot start, make a new test.",
+        "subject_busy": "Another test of this mail is running. Stop it first, or wait for it to end.",
+        "text_words_never": "The new wording holds a word or phrase that staff have forbidden.",
+        "other": "The server refused this (code {{code}})."
+      }
     }
   },
   "emails": {

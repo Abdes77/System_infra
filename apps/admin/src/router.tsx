@@ -1,6 +1,7 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
 // `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/text-tests` are the tests of the wordings of the platform's mails.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import {
@@ -24,6 +25,8 @@ import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
 import { templateQuery, templateVersionsQuery } from './routes/templates/queries';
+import { TextTestsPage } from './routes/text-tests/page';
+import { loadTextTests } from './routes/text-tests/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
 import { LoginPage } from './views/login';
@@ -234,6 +237,14 @@ const creditsMonthRoute = createRoute({
   },
 });
 
+const textTestsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/text-tests',
+  gcTime: 0,
+  loader: () => loadTextTests(),
+  component: TextTestsPage,
+});
+
 const staffRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/staff',
@@ -284,6 +295,7 @@ export const router = createRouter({
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,
+      textTestsRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
     ]),
   ]),
