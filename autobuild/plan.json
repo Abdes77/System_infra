@@ -791,6 +791,71 @@
       ]
     },
     {
+      "id": "TSI1S12a",
+      "title": "A content is checked once",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The check before a version acts, made cheaper without making it weaker: S12 found KSI5 on its limit; a guard of part 44, so the review is Fable's.",
+      "depends_on": [
+        "TSI1S12"
+      ],
+      "covers": [
+        "Q44.203",
+        "Q44.204"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '15885e6f7f3bcf1b58152ceba8bc0d4db52687e3ff75c7fd814b2ee8bf9f1385  autobuild/steps/tsi1-checks.mjs' | sha256sum --check --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/tsi1-checks.mjs fixtures",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tsi1-checks.mjs tests packages/automations/test packages/server/test/automations packages/server-admin/test/automations",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/automations-server.mjs --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/automations-kernel.mjs --gate-known",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "git diff --exit-code HEAD -- tools/kpi autobuild/kpi.json docs/KPI_LOG.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tsi1-checks.mjs static",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tsi1-checks.mjs verified TSI1S12a",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi1-checks.mjs",
+        "packages/server/test/automations/knowledge-extract-requests.json",
+        "packages/server/test/automations/knowledge-extract-requests.test.ts",
+        "packages/server/test/automations/request-text.ts",
+        "packages/db/migrations/platform/4400_automations.sql",
+        "packages/db/migrations/platform/4401_automation_api.sql",
+        "packages/db/migrations/tenant/4402_automation_units.sql",
+        "tools/kpi"
+      ]
+    },
+    {
       "id": "TSI1S10a",
       "title": "The page Automations",
       "milestone": "M4",
@@ -975,7 +1040,8 @@
         "TSI1S09",
         "TSI1S10c",
         "TSI1S11",
-        "TSI1S12"
+        "TSI1S12",
+        "TSI1S12a"
       ],
       "covers": [
         "Q44.201",

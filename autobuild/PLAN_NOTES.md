@@ -4,7 +4,7 @@ For the orchestrator. Design: `docs/design/part-44.md`. The decisions P1 to P26 
 
 ## Actions you must take
 
-1. **Reviews on Fable** are S08's and S10's, and S11's when it repaired product code (action 3); nothing else. Before each: the account's Fable usage of the week. Under 70 % (13 % on 23 December 2026): start it as printed. At 70 % or more: start it on `opus`, `high`, with a line in `autobuild/FABLE_OWED.md` (track, step, commits).
+1. **Reviews on Fable** are S08's, S10's and S12a's (the check before a version acts), and S11's when it repaired product code (action 3); nothing else. Before each: the account's Fable usage of the week. Under 70 % (13 % on 23 December 2026): start it as printed. At 70 % or more: start it on `opus`, `high`, with a line in `autobuild/FABLE_OWED.md` (track, step, commits).
 2. **Models that `ab.mjs` prints wrongly.** It raises tiers by its own ladder; section 13 of COORDINATION wins. Change only `model` and `effort` of the printed agent:
    - A **build** never runs on `fable`: the third attempt of an Opus step, the fourth of any step and every `retry` print it. Start them on `opus`, `high`.
    - The **second attempt** of a Sonnet step (S02, S09, S10a, S10b, S10c, S13, S14) is printed on `sonnet`. Start it on `opus`, `high` ("one that failed once"). Exception: the first attempt failed only on time or on the environment (a check that timed out, a server that did not start), not on the work: then as printed.
@@ -24,7 +24,7 @@ For the orchestrator. Design: `docs/design/part-44.md`. The decisions P1 to P26 
 ## How the run goes
 
 - S01 is done: `autobuild/steps/FACTS.md`. The page parts of TUI08 and TUI19 (442d25f13) are merged.
-- **Order**: S02, S03, S04, S05, S06, S08, S07, S09, S10, S11, S12, S10a, S10b, S10c, S13, S14. S08 before S07: Review F of the engine comes while little rests on it, and S07 needs a real `results`. S11 and S12 before the pages: a hole or a number that misses its target is found while S03 and S06 can still be repaired.
+- **Order**: S02, S03, S04, S05, S06, S08, S07, S09, S10, S11, S12, S12a, S10a, S10b, S10c, S13, S14. S08 before S07: Review F of the engine comes while little rests on it, and S07 needs a real `results`. S11 and S12 before the pages: a hole or a number that misses its target is found while S03 and S06 can still be repaired.
 - **Gates** (`autobuild/CHAIN_C.md`, difference 8): every step has `skip_verify`. The first check pins `tsi1-checks.mjs` by its hash, because `protect` holds for builders only; `fixtures` compares the recorded requests with the last commit of S02, also after reviews. `static` runs `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`, the last beside the first two (93 s). `verified` asks for the stamp of one full `pnpm verify`
   on exactly this code: in S03 to S08, S10, S11, S10a, S10b, S13, and in S10c when product code changed. After a review the builder's stamp stands for the commit it built; what the reviewer changed is covered by the step's checks (S08's gate runs the tests of S03 to S05 as well) and by S13's full run.
 - **Deviations from the house rules, on purpose**: no full run in S02 (tests only), S09 (the check, its list and its test run in its own gate; S10 follows with a full run), S12 (tools only) and S14 (documents). S13's gate does not run `pnpm verify` again, because `ab.mjs` would stop it at 1,000 s; it asks for S13's own direct run of the same code. K1 likewise (240 s).

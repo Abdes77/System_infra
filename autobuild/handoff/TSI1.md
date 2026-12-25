@@ -5,9 +5,10 @@ Chain A began the track; chain E continues it on a copy (chain session `session_
 
 ## Where it stands
 
-- Done, reviewed, pushed: S02 to S10 (S08 and S10 reviewed on Fable; S10's review also read the tenant isolation of S07). 9 of 16.
-- Next: S11 (isolation attacks), S12 (measuring), S10a, S10b, S10c (the pages), then `main` is merged once (PLAN_NOTES, action 4), S13 (acceptance), S14 (documents).
-- Fable: only S11's review, and only when its report names repaired product code (action 3), under 70 % of the account's usage; it stood at 62 % on 25 December 06:49 UTC.
+- Done, reviewed, pushed: S02 to S12 (S08 and S10 reviewed on Fable; S10's review also read the tenant isolation of S07). 11 of 17.
+- **KSI5-pick is missed** by the code of S12 (finding TSI1-S12-F1); the gate that closed S12 was green by luck. S12a repairs the cause.
+- Next: S12a (a content is checked once), S10a, S10b, S10c (the pages), then `main` is merged once (PLAN_NOTES, action 4), S13 (acceptance), S14 (documents).
+- Fable: S11's review ran on Opus (the meter stood at 72 %) and is owed (`autobuild/FABLE_OWED.md`); S12a's review is Fable's under 70 %, else Opus and owed. The chain session wants them done before the track ships.
 
 ## Traps
 
