@@ -248,12 +248,16 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     if (!state) return;
     const feature = featureOf(step.type);
     const needed = ['workflows.core', ...(feature ? [feature] : [])];
-    if (!needed.every((key) => state.features.includes(key))) return fail('feature_off');
     const stage = state.billing.stage;
-    if (WRITING_STEP_TYPES.has(step.type) && (stage === 'restricted' || stage === 'shut')) {
+    const cannotWrite = stage === 'restricted' || stage === 'shut';
+    const featuresOn = needed.every((key) => state.features.includes(key));
+    // A read-only tenant may have lost the features to its billing policy (`readonly_features`):
+    // that is a wait until the company pays, never the final `feature_off` (review I, the trap).
+    if (cannotWrite && (WRITING_STEP_TYPES.has(step.type) || !featuresOn)) {
       await pause(ctx, run, stepRun);
       return { again: { afterSeconds: PAUSE_SECONDS } };
     }
+    if (!featuresOn) return fail('feature_off');
     if (run.stepsDone >= STEP_LIMIT) return fail('step_limit');
     const principal = await principalFor(ctx.db, run, stepRun.id);
     const runner = runnerOf(step.type);
