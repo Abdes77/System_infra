@@ -7783,3 +7783,10 @@ of part 59 (`autobuild/UI_DEFERRED.md`). The jobs that answer requests are track
 
 **Deploy:** platform migration `3310_record_type_moves_staff_permissions.sql`; no variable, no
 start-up check.
+
+## Keeper's repairs 13: staff and the feature key at a rollback, and tests that fail by chance (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Repair TUI02-F3" and "Keeper's
+repairs 13"; the state: `autobuild/handoff/KEEPER13/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
