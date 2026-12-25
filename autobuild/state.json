@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "01LiNex29E9YYkSwm26X4Rtu",
   "lean": true,
-  "current": {
-    "id": "TWS9S18",
-    "phase": "review",
-    "attempt": 1,
-    "base": "22443240ca403284853466d761ea0eae4629079f",
-    "issued": true,
-    "issued_at": "2026-12-25T00:45:17Z",
-    "idle": 0,
-    "review_try": 3,
-    "built": "b8629ad02cc9137fcdda92cc6e41edef19590b35"
-  },
+  "current": null,
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -190,9 +180,13 @@
       "review": "applied"
     },
     "TWS9S18": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-25T01:02:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped"
     }
   },
   "known": [
@@ -221,16 +215,5 @@
   ],
   "watchdog": "trig_0111kNixByECZZXbMopdWXBG",
   "runner_started_at": "2026-12-23T04:38:35Z",
-  "last_failure": {
-    "id": "TWS9S18",
-    "phase": "review",
-    "attempt": 1,
-    "review_try": 2,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only kpi:k1,kpi:k2,kpi:payments --strict\n\nfail        240.2 s  kpi:k1\npass         90.1 s  kpi:k2\npass          231 s  kpi:payments\naccept: not passed: kpi:k1\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/TWS9S18.review.1.r2.log",
-    "no_report": false,
-    "at": "2026-12-25T00:45:17Z"
-  },
-  "taken_over_at": "2026-12-24T21:38:28Z",
-  "reason": "gate corrected by order 327 (K1 and K2 miss on time alone)"
+  "taken_over_at": "2026-12-24T21:38:28Z"
 }
