@@ -641,6 +641,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
 5. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
 6. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
+7. Pull request 224, Part 41: catalog entries and specs of the advertising screens (TADU1 to TADU5); documents and catalog only, no code, chain e. Deploy: Nothing
 
 ## Who builds what
 
@@ -739,7 +740,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 628; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T01:36Z, orders read 591 of 628; 12 places
 - d: last heard from 2026-12-25T02:05Z, orders read 623 of 628; 14 places
-- e: last heard from 2026-12-25T02:09Z, orders read 626 of 628; 26 places
+- e: last heard from 2026-12-25T02:12Z, orders read 626 of 628; 26 places
 - f: last heard from 2026-12-25T02:11Z, orders read 628 of 628; 27 places
 
 ## Held by the owner
