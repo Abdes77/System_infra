@@ -47,7 +47,7 @@ async function requireRoom(
   tenantId: string,
   address: () => Promise<string | null>,
   auth: ClientAuth | undefined,
-): Promise<SeatsAsked> {
+): Promise<SeatsAsked | undefined> {
   // Read now, not from the request path's cache.
   const state = await runtimeReader().get(tenantId);
   if (!state) throw noSeat();
