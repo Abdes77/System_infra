@@ -270,8 +270,8 @@ alone, on databases made anew.
 ## Replan of 25 December 2026
 
 Made on paper against `main` at `fccd63fb6` (TADK, TADH, the five wires, `@erp/ads-text`) and this branch at `b302a2a51`; the merged tree itself was
-not read. Kernel questions were answered by running `@erp/ads` of `main` in a scratch folder. 17 of 76 steps are done, 59 are open: the 51 of before
-and eight new ones (02c, 04b, 07c, 10d, 22d, 25a; in round two 02d and 07d); none dropped. No done step, its brief or its entry in plan.json was changed. No check, test, sample
+not read. Kernel questions were answered by running `@erp/ads` of `main` in a scratch folder. 17 of 77 steps were done, 60 open: the 51 of before
+and nine new ones (02c, 04b, 07c, 10d, 22d, 25a; in round two 02d and 07d; in round four 13c); none dropped. No done step, its brief or its entry in plan.json was changed. No check, test, sample
 size or review of the old plan was removed; what changed there: TADSS01 lost its comparison by hand (made here) and got three test runs and K1 instead;
 01 and 05d no longer owe a second look on Fable (their subject is not in section 13 of COORDINATION.md).
 
@@ -412,6 +412,9 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 | TADG | `linkBilling` is no operation of the wire | TADG2's, before a first cap | - |
 | TADM 1, 2 | remove a campaign of an account that is left, again after a failure | 15b | `removeLeaving`; contract section 12 |
 | TADM 3 | a raised cap counts as raising, a lowered one as lowering | 13b, 15c, 07d | `capEffect`, `effectOfChange`; not in the kernel (contract section 13) |
+| TADM, on demand | a balance is asked for when a start needs it | 07d, 13c, 15c | `registerBalance(platform, { read, refresh })`; `balanceRead` wakes what waits |
+| TADR 09 | what a cap does while its units are not confirmed | 07d, 13b, 15c | `registerCapUnits`, `capEffect`: null is held by the claim itself |
+| TADF2, cap cases 1 to 5 | contract section 12 of round four | 07b, 10c, 13b, 20b, 22b | `capTraits`, `CapReading`; cases by name in `cap-day.test.ts` |
 | TADM 4, 5 | a need of a request; links by registration; platforms without an account | 07d; forms 25a | `registerNeedLinks`; `registerPlatformStates` |
 | TADM 6 | the sweep in every stage, with lines of others | 24a | `registerSweep` |
 | Chain F (order 652) | which jobs must run in a locked workspace | contract section 8; 24b, 31 | eight names; `every-stage.test.ts` |
@@ -475,8 +478,7 @@ C41-1 (may prepaid money pay a platform's country fee or tax; default no) **is t
 
 ### Order, and what may run side by side
 
-The next ten: **01, 25a, 02d, 02c, 07b, 07d, 07c, 10d, 02b, 15b**; then 13, 04b, 13b, 05d, 12b, 09a, 09c (04b moved before 13b in round three: the counter of a cap and `port_owed` are its columns). 25a, 02d and 02c come first because they can land on `main` alone (contract section 16). With 15b the interfaces are closed that most tracks wait for: forms 25a, "lowers" 02d, binding 07b, the
-money's view, the claim's checks and the needs 07d, fees 07c, `owned` and `wireContext` 10d, journal 15b; then guard input 13, the columns 04b, `shareLeft` and the cap 13b, budget and quote 12b, steps 09a and 09c (TADR).
+The next ten: **01, 25a, 02d, 02c, 07b, 07d, 10d, 04b, 05d, 15b**; then 02b, 13, 12b. **07c, 08a, 08c, 08b, 09a, 09c stand behind them and are built by a second session on a branch of its own after 07b: `autobuild/LANE_2.md`**. Without a second session the order holds as well. After the join: 13b, 13c, 09b, 10b, 10c â€¦
 The tool keeps one current step; "may run side by side" means prepared in a lane of its own (a worktree with its own database, as chain C did), each still with its own full run, alone, in turn. No two of a row share a file but the lists of contract section 5, `locks.test.ts`, `linear.test.ts`, the attack
 cases, `isolation-jobs/advertising-tads.ts` and `jobs.ts` among them: the second of a pair runs those again after joining.
 
@@ -496,7 +498,7 @@ cases, `isolation-jobs/advertising-tads.ts` and `jobs.ts` among them: the second
 
 ### Reviews on `fable`/`high`
 
-42 open steps: 02d, 04b, 07c, 07d, 09a, 09b, 09c, 10b, 10c, 10d, 11b, 11c, 12b, 13, 13b, 14, 14b, 15b, 15c, 15d, 16, 16b, 17, 17b, 18b, 19c, 19d, 20a, 20b, 21, 22b, 22c, 22d, 23, 23b, 24a, 24b, 25c, 26a, 26b, 28 and 31: the steps that owed a
+43 open steps: 02d, 04b, 07c, 07d, 13c, 09a, 09b, 09c, 10b, 10c, 10d, 11b, 11c, 12b, 13, 13b, 14, 14b, 15b, 15c, 15d, 16, 16b, 17, 17b, 18b, 19c, 19d, 20a, 20b, 21, 22b, 22c, 22d, 23, 23b, 24a, 24b, 25c, 26a, 26b, 28 and 31: the steps that owed a
 second look before, and the six new ones that hold money or isolation. 14 and 22d stay (every step that books, reserves, caps or **reads** money); 09a stays because it decides that a pause whose answer was lost never counts as done. On `opus`/`high`: 01, 02b, 02c, 05d, 07b, 08a, 08b, 08c, 18a, 18c, 25a, 27, 29a, 29b, 30; of these 18c, 29a, 29b and 30 name what they changed on the money path (contract section 2).
 33 and 32 have none, as before. `plan.models` has `fable` now, because the tool refuses a review on a model it does not list; the retry ladder could then name it for a **builder** at a third or fourth attempt: start that one on `opus`/`high`.
 The commit trailer of plan.json names the session that runs the track now.
@@ -583,6 +585,23 @@ Section 12 is written anew, not patched. Three ideas replace the exceptions: the
 keeps its key, the live counter. The critic's, in minutes (`nr3.mjs`): 5,881 runs with refunds and stops, 7,609 without, one minute each. Without refunds nothing above the money; with refunds at most 11 minutes; no account still shut at the end. Changed in the critic's: its judgement (rules 2, 3, 6), the stop at the claim (`cancelled`), the end of `cap_full`, a refused cap again after 60
 minutes, the run after a reading asks for all accounts, and its list of events, which got refunds and stops back; its measures of "over", "shut" and "repeat" are untouched, and one was added: the same without leaving paused accounts out, up to 21 hours, which is a cap that stands high while its campaigns are paused. Two notes remain there and are meant: a cap the platform refused leaves the account shut for 60
 minutes to the next try, and a step from 5 % that was written and not sent is cancelled when the wanted amount has changed.
+
+### Round four (P1 to P11, 25 December 2026)
+
+| Point | Verdict |
+| --- | --- |
+| P1, P3 | taken: 07d (`registerBalance` with `read` and `refresh`, `askedAt`), **13c, a step of its own because 15c was full** (`protectionOf`, `RAISE_READING_MINUTES`, `balanceRead`), 15c (held, `refresh` in the same transaction) |
+| P2 (1) the counter falls after our limit | taken: contract 12, 5: a step whose limit is lower than the one that stands there now always leaves, a second one of the same change too, and for another counter. The sentence of 5cad60ddc ("nothing is sent before a complete reading") held a lowering too: it now holds raises alone. 10c, 13b |
+| P2 (2) the newest reading | taken: every judgement stands on the newest complete reading, the claim's too; the reading is due when the counter begins anew by itself. 07b, 15c, 22b |
+| P2 (3) no limit there | taken: `withoutLimit` is a fact of the binding; "leaves 0" was wrong where none means endless. No start before the cap is applied and works (`worksAfterMinutes`); a refused start waits. 07b, 13b, 16b |
+| P2 (4) figures behind the counter | right, and it was a fault of round three: its proof took the figures as read after the counter, not as late. Taken: spent is the higher of the figures and base + counter. 07b (`figuresLagMinutes`), 13b, 22b |
+| P2 (5) below the least limit | taken: `leastLimitMinor`; contract 12, 7: pause at once, nothing written, nothing tried again. 13b, 20b |
+| P4 | taken: contract 8, 24b (`jobs-account.test.ts`), a line in each step that defines a job, 31, 33 |
+| P5, P6, P9, P10 | contract 1 and 4; 32; 15c (the two nulls) |
+| P7, P8 | taken: contract 13; 07b (`RawLimit`, `capTraits.raw`), 07d (`registerCapUnits`), 13b (`capEffect`, `compareRaw`), 15c (held), 10c and 17 (both raw texts on the change's row, so no further column). Equal values are null and end in the pause at once, never in waiting for ever |
+| P11 | `autobuild/LANE_2.md`, `autobuild/steps/lane.mjs` |
+
+**The models have not been run on the rule of round four yet** (the machine was held by a gate). What round three reports was run on the rule of round three and assumed figures that are never late, which case P2 (4) shows to be wrong. Until this paragraph is replaced by readings, TADSS13b, 15c and 20b are not built.
 
 ### Warnings of `validate`, answered
 

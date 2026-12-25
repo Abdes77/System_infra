@@ -18,7 +18,7 @@ The track is proven as a whole, with every reading beside its target, ready for 
 ## Owns
 
 
-- docs/BUILD_REPORT.md (readings), what the measurements write: autobuild/kpi.json, docs/KPI_LOG.md, docs/acceptance/suites.json;
+- docs/BUILD_REPORT.md (readings), what the measurements write: autobuild/kpi.json, docs/KPI_LOG.md, docs/acceptance/suites.json (what the runs write themselves, no new suite);
   THIRD_PARTY.md if a file was copied without a row
 
 ## Do not change
@@ -37,6 +37,7 @@ The track is proven as a whole, with every reading beside its target, ready for 
 - The full `pnpm verify` to its end is your `save` run; it stands in for `pnpm accept:run --only verify`, which is stopped at 1,000
   s. The gate runs `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. A line in docs/DECISIONS.md
   says so.
+- **Our suites are not in the acceptance core** (order 764: it is full; `tools/accept/suites.json` and docs/acceptance/suites.json get no suite of ours): KAD2, KAD3, KAD11, KAD12 and the track's tests stand in docs/BUILD_REPORT.md with their own commands and readings as "not in the acceptance run yet".
 - The report has `Deploy:`: "nothing new runs until a feature key is on and the platform's variables are set; migrations 4110 to
   4119 run; no variable is needed to start", `Deleted files: none`, `Fable owed:` (the steps), `For the chain session:`, and `Not met:` ("none", or the tax before a charge: contract section 14, TADSS33).
 

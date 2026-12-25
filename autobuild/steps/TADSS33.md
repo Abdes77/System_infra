@@ -65,6 +65,7 @@ Who works on the next tracks, runs the system or must decide something finds it 
 - While this step is written, `proof KAD1 TADSS32`, `proof KAD2 TADSS32` and `proof KAD3 TADSS32` run one after another in the background, never beside `phases.mjs`; TADSS32 takes the records while the hash is the same.
 
 **The money port's kit** (chain session, 25 December 2026): the report has a line `Money port:` that says for each of the six cases of `funds-view-kit.ts` by whom it was proven: our stand-in, or TADY's real ledger; and that managed charging is closed in code (`no_money_port`) until a filler is registered.
+- The hand-over (docs/BUILD_REPORT.md, our section) has the value `account` of each job (contract section 8), and names no steps of an attack on a fault that is not repaired in `main`.
 
 ## Done when
 

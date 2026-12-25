@@ -75,12 +75,10 @@ a lower one is in force at once.
   same state give the same refusal, or the same media, fee and total before tax; every table and the calls of the fake are compared
   before and after a quote: nothing changed, nothing charged; a quote while a claim holds every lock answers at once; tax null stays
   null and never becomes 0; a managed part of 0 is `none` with zeros without any port; a managed part without a port, or with a port that cannot quote, is null and named in `notKnown`
-- **no money port, no money** (contract section 14): `fundsView()` null and a managed part above 0: `start`'s decision, `budget.set` and an attempt without a person answer `no_money_port`, the wish is stored, neither port is called; connected accounts alone: not refused. Planted fault: the refusal taken out turns a test red
-- **the kit for any filler of the port**: `packages/server/test/advertising/funds-view-kit.ts`, `fundsViewCases(make)`, which knows nothing of the filler but `FundsViewPort` and a handle that declines a card, moves the clock and counts charges. Its cases: (1) quote and open charge charge nothing;
+- **no money port, no money** (contract section 14): `fundsView()` null and a managed part above 0: `start`'s decision, `budget.set` and an attempt without a person answer `no_money_port`, the wish is stored, neither port is called; connected accounts alone: not refused. Planted fault: the refusal taken out turns a test red; **the kit for any filler of the port**: `packages/server/test/advertising/funds-view-kit.ts`, `fundsViewCases(make)`, which knows nothing of the filler but `FundsViewPort` and a handle that declines a card, moves the clock and counts charges. Its cases: (1) quote and open charge charge nothing;
   (2) a total above the agreed one: nothing charged; (3) first charge declined, staff stop, next try: no charge leaves; (4) `start` and `stop` crossing in both orders: the stop wins and the refund day stands; (5) a lower budget told late is taken, nothing charged; (6) a renewal above the agreed total: not charged, need `confirm_total`.
   Our stand-in passes all six, and a stand-in with each fault planted fails exactly its case. TADY runs the same file against its real ledger
-- the hint after a budget in force, a lower one and an ended one
-- with a fake share port: the port for the funds is asked for the same amount as without; the limits fill only the rest
+- the hint after a budget in force, a lower one and an ended one; with a fake share port: the port for the funds is asked for the same amount as without; the limits fill only the rest
 - `budget.test.ts` with a fake port: every error; paid at once, paid later by event, never paid; the port throws after the money
   moved; raise and lower in one second; no managed account: the port is never called; a job as actor: refused; stopped between the
   port and the commit (a fault seam), then settled

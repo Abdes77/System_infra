@@ -38,6 +38,7 @@ a month what it brought.
 - No amount in an event; amounts in the text of a notification only from the report.
 - **`advertising.stopped` names the feature `core`**: `notify` creates nothing for a kind whose feature the tenant lacks, and this
   one must tell of a lost feature. Its text has the reasons `unpaid` and `feature_off`; its `dedupeKey` is the instant of the stop.
+- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
 
 ## Done when
 

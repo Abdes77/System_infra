@@ -1713,7 +1713,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/funds-view-port.test.ts packages/server/test/advertising/needs.test.ts packages/server/test/advertising/changes/checks.test.ts packages/server/test/advertising/report",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/funds-view-port.test.ts packages/server/test/advertising/needs.test.ts packages/server/test/advertising/changes/checks.test.ts packages/server/test/advertising/limits/cap-units.test.ts packages/server/test/advertising/limits/balance.test.ts packages/server/test/advertising/report",
      "timeout_s": 1200
     },
     {
@@ -1734,67 +1734,6 @@
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07d",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "fable",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS07c",
-   "title": "The table of the platforms' fees, and spending by country",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Pure functions that decide how much of our own money a platform may bill beyond the money received; read on fable because a wrong rate or rounding is a loss nobody sees.",
-   "depends_on": [
-    "TADSS02a",
-    "TADSS07b"
-   ],
-   "covers": [
-    "Q41.1164",
-    "Q41.1173"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/platform-fees",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS07c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS07c 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS07c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07c",
      "timeout_s": 120
     },
     {
@@ -1872,186 +1811,6 @@
     "autobuild/steps/tads-checks.mjs",
     "autobuild/steps/phases.mjs",
     "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS02b",
-   "title": "[needs TADK] Expected guard inputs, by hand",
-   "milestone": "M2",
-   "kind": "test",
-   "model": "opus",
-   "effort": "high",
-   "why": "What the guard is given decides whether it protects anybody; expected inputs worked out by hand by an agent that will not write the builder are the only independent check.",
-   "depends_on": [
-    "TADSS01"
-   ],
-   "covers": [
-    "Q41.1135"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/fixtures/guard-input.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS02b 'Rule 14:' 'Provides:' 'Worked out:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS02b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS15b",
-   "title": "[needs TADK] Writing changes into the journal, and the stop",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "The one entrance for plans, policies and staff: a key or id believed from outside would spend for another tenant, so opus and an independent review.",
-   "depends_on": [
-    "TADSS02d",
-    "TADSS07b",
-    "TADSS11a",
-    "TADSS15a"
-   ],
-   "covers": [
-    "Q41.1141",
-    "Q41.1150",
-    "Q41.1159"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/write.test.ts packages/server/test/advertising/changes/propose.test.ts packages/server/test/advertising/changes/stop-in.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS15b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS15b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS15b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS15b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "fable",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS13",
-   "title": "[needs TADK] What the guard is given",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "One missing row here and the guard approves what it should refuse; the expected answers exist (TADSS02b), and the reviewer writes states of their own.",
-   "depends_on": [
-    "TADSS02b",
-    "TADSS04",
-    "TADSS07b",
-    "TADSS12a"
-   ],
-   "covers": [
-    "Q41.1135"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts packages/server/test/advertising/fixtures/guard-input.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS13",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS13 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS13",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS13",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "fable",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs",
-    "packages/server/test/advertising/fixtures/guard-input",
-    "packages/server/test/advertising/fixtures/guard-input.ts",
-    "packages/server/test/advertising/fixtures/guard-input.test.ts"
    ]
   },
   {
@@ -2134,68 +1893,6 @@
    ]
   },
   {
-   "id": "TADSS13b",
-   "title": "What advertising needs, what is left for an account, and its cap",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Two figures other parts decide with: the share of lead finding and the hard limit of an account; both only read, neither may ever be too high.",
-   "depends_on": [
-    "TADSS04b",
-    "TADSS07c",
-    "TADSS13",
-    "TADSS15a"
-   ],
-   "covers": [
-    "Q41.1135"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/ads-needs.test.ts packages/server/test/advertising/limits/share-left.test.ts packages/server/test/advertising/limits/cap.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS13b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS13b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS13b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS13b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "fable",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
    "id": "TADSS05d",
    "title": "[needs TADH] Alarms",
    "milestone": "M2",
@@ -2253,6 +1950,186 @@
     "autobuild/steps/tads-checks.mjs",
     "autobuild/steps/phases.mjs",
     "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS15b",
+   "title": "[needs TADK] Writing changes into the journal, and the stop",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The one entrance for plans, policies and staff: a key or id believed from outside would spend for another tenant, so opus and an independent review.",
+   "depends_on": [
+    "TADSS02d",
+    "TADSS07b",
+    "TADSS11a",
+    "TADSS15a"
+   ],
+   "covers": [
+    "Q41.1141",
+    "Q41.1150",
+    "Q41.1159"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/write.test.ts packages/server/test/advertising/changes/propose.test.ts packages/server/test/advertising/changes/stop-in.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS15b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS15b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS15b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS15b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS02b",
+   "title": "[needs TADK] Expected guard inputs, by hand",
+   "milestone": "M2",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "What the guard is given decides whether it protects anybody; expected inputs worked out by hand by an agent that will not write the builder are the only independent check.",
+   "depends_on": [
+    "TADSS01"
+   ],
+   "covers": [
+    "Q41.1135"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/fixtures/guard-input.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS02b 'Rule 14:' 'Provides:' 'Worked out:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS02b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS13",
+   "title": "[needs TADK] What the guard is given",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "One missing row here and the guard approves what it should refuse; the expected answers exist (TADSS02b), and the reviewer writes states of their own.",
+   "depends_on": [
+    "TADSS02b",
+    "TADSS04",
+    "TADSS07b",
+    "TADSS12a"
+   ],
+   "covers": [
+    "Q41.1135"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts packages/server/test/advertising/fixtures/guard-input.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS13",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS13 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS13",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS13",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs",
+    "packages/server/test/advertising/fixtures/guard-input",
+    "packages/server/test/advertising/fixtures/guard-input.ts",
+    "packages/server/test/advertising/fixtures/guard-input.test.ts"
    ]
   },
   {
@@ -2322,18 +2199,20 @@
    ]
   },
   {
-   "id": "TADSS09a",
-   "title": "[needs TADK and TADH] Steps of a change",
+   "id": "TADSS07c",
+   "title": "The table of the platforms' fees, and spending by country",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "It decides which request may raise spending and that it comes last; an error here cannot be seen from outside, so opus, cases first, and an independent review.",
+   "why": "Pure functions that decide how much of our own money a platform may bill beyond the money received; read on fable because a wrong rate or rounding is a loss nobody sees.",
    "depends_on": [
+    "TADSS02a",
     "TADSS07b"
    ],
    "covers": [
-    "Q41.1104"
+    "Q41.1164",
+    "Q41.1173"
    ],
    "checks": [
     {
@@ -2341,11 +2220,11 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/steps.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/platform-fees",
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS09a",
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS07c",
      "timeout_s": 120
     },
     {
@@ -2353,74 +2232,15 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS09a 'Rule 14:' 'Provides:'",
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS07c 'Rule 14:' 'Provides:'",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS09a",
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS07c",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS09a",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "fable",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS09c",
-   "title": "[needs TADK and TADH] What raises, and what may follow",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "The one rule that keeps a half-made campaign from spending, and its one exception; a hole here is money, so opus, cases first, and an independent review.",
-   "depends_on": [
-    "TADSS09a"
-   ],
-   "covers": [
-    "Q41.1104"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/order-of-steps.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS09c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS09c 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS09c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS09c",
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07c",
      "timeout_s": 120
     },
     {
@@ -2596,6 +2416,248 @@
    ],
    "review": {
     "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS09a",
+   "title": "[needs TADK and TADH] Steps of a change",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides which request may raise spending and that it comes last; an error here cannot be seen from outside, so opus, cases first, and an independent review.",
+   "depends_on": [
+    "TADSS07b"
+   ],
+   "covers": [
+    "Q41.1104"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/steps.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS09a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS09a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS09a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS09a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS09c",
+   "title": "[needs TADK and TADH] What raises, and what may follow",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The one rule that keeps a half-made campaign from spending, and its one exception; a hole here is money, so opus, cases first, and an independent review.",
+   "depends_on": [
+    "TADSS09a"
+   ],
+   "covers": [
+    "Q41.1104"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/order-of-steps.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS09c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS09c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS09c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS09c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS13b",
+   "title": "What advertising needs, what is left for an account, and its cap",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two figures other parts decide with: the share of lead finding and the hard limit of an account; both only read, neither may ever be too high.",
+   "depends_on": [
+    "TADSS04b",
+    "TADSS07c",
+    "TADSS13",
+    "TADSS15a"
+   ],
+   "covers": [
+    "Q41.1135"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/ads-needs.test.ts packages/server/test/advertising/limits/share-left.test.ts packages/server/test/advertising/limits/cap.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS13b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS13b 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS13b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS13b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS13c",
+   "title": "Which protection a managed account has",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides whether money may start at all, so the review is on the strongest model; one pure rule and its facts.",
+   "depends_on": [
+    "TADSS07d",
+    "TADSS13b",
+    "TADSS15a"
+   ],
+   "covers": [
+    "Q41.1135",
+    "Q41.1164"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/protection.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS13c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS13c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS13c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS13c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
     "effort": "high"
    },
    "skip_verify": true,
@@ -3110,6 +3172,7 @@
     "TADSS07d",
     "TADSS12b",
     "TADSS13b",
+    "TADSS13c",
     "TADSS15d"
    ],
    "covers": [
@@ -3123,7 +3186,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts packages/server/test/advertising/changes/exposure.test.ts packages/server/test/advertising/limits/protection.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts packages/server/test/advertising/changes/exposure.test.ts",
      "timeout_s": 1200
     },
     {
@@ -4296,7 +4359,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts packages/server/test/advertising/watch/stages.test.ts packages/server/test/advertising/watch/every-stage.test.ts packages/server-admin/test/advertising/lifecycle.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts packages/server/test/advertising/watch/stages.test.ts packages/server/test/advertising/watch/every-stage.test.ts packages/server/test/advertising/jobs-account.test.ts packages/server-admin/test/advertising/lifecycle.test.ts",
      "timeout_s": 1200
     },
     {
@@ -4345,6 +4408,7 @@
    "why": "The only door for a tenant's people: grants, admins, stages and answers that must hold nothing foreign; the permission oracle is written first.",
    "depends_on": [
     "TADSS07d",
+    "TADSS13c",
     "TADSS18c",
     "TADSS23b",
     "TADSS25a",
@@ -4414,6 +4478,7 @@
    "effort": "high",
    "why": "A new staff right, the router and the procedures that stop a tenant or set its limits; the matrix rows come first and an independent review checks right against right.",
    "depends_on": [
+    "TADSS13c",
     "TADSS22d",
     "TADSS24b",
     "TADSS25a",

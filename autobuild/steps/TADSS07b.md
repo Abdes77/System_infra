@@ -86,8 +86,11 @@ kernel.
   of the same shape fit it as they are.
 - **`ApplyFacts.effect: SpendEffect | null`** of `@erp/ads` (contract section 13); **`ApplyFacts.foundPlaces`** (section 15). `FactPlace.label` is the platform's stored answer too. `loadFacts` fills `campaign` with `targeting.places` as the plan has them, `account`, `effect`, `places` and
   `foundPlaces` **before the first `nextStep`** (TADSS09b, 16): the comment of each member says so.
-- **The cap** (contract sections 12 and 15): `AdsBinding.capCounter?(ctx, facts): ApplyStep`, a read whose `keep` gives `{ counterMinor: number; limitMinor: number | null; counterId: string }`; `ApplyFacts.cap?: { counterMinor: number; counterAt: string; counterId: string } | null` (of the reading the change was worked out from); `ApplyStep.limitMinor?: number`, which every changing
-  step of `set_account_cap` must give. Start-up throws for `capAvailable` without `capCounter`. `AdsBinding.billedUnitMinor?(currency: string): number`.
+- **The cap** (contract sections 12, 13 and 15). `interface CapReading { counterId: string; counterMinor: number; limitMinor: number | null; raw: RawLimit | null }`, `interface RawLimit { value: string; field: string; objectId: string }` (the text as the platform wrote it, the name of its field, the object it stands in); `limitMinor` null: no limit stands there.
+  `AdsBinding.capCounter?(ctx, facts): ApplyStep`, a read whose `keep` gives a `CapReading`. `AdsBinding.capTraits?: { withoutLimit: 'endless' | 'nothing'; figuresLagMinutes: number; worksAfterMinutes: number; leastLimitMinor(currency: string): number; restartsAt?(now: string, timeZone: string): string | null; raw(ctx, limitMinor: number, facts): RawLimit | null }`, all pure: how far our figures may be behind the
+  counter, how long after a cap the one before may still be at work, the least limit that can be written (below it nothing is written), the next instant at which the counter begins anew by itself, and what a step for this limit would write.
+  `ApplyFacts.cap?: (CapReading & { counterAt: string }) | null`: **of the newest complete reading at this claim**. `ApplyStep.limitMinor?: number`, which every changing step of `set_account_cap` must give. Start-up throws for `capAvailable` without `capCounter` or `capTraits`, and for a lag or a delay outside 0 to 1,440. `AdsBinding.billedUnitMinor?(currency: string): number`.
+- `refuse(code, field?, { waits?: 'funds' })`: with `waits` the change waits with that reason and does not end (a check before a start that finds no cap at work yet).
 - `readBack` of a step holds for `after: 'repeat'` too: a pause is confirmed with it when it is given (LinkedIn's `readState`).
 - **Registering and the seam for tests**: contract section 15, `markWrapped`, `bareOf`, `registerAdsBinding` that throws `bare_binding`, `setAdsBindingForTests`. The entry `{ binding, live, raising, isUsPlace, start?, hardLimit? }` is TADR's type, in TADR's file.
 - `text-lengths.test.ts` is the test of Q41.1197, word for word: all pairs that `@erp/ads` and `@erp/ads-text` both have are equal (26 today), the first rule of a field counts; it lists the three second rules by name, so that a fourth shows.
@@ -106,7 +109,7 @@ kernel.
 ## Done when
 
 - `leads.subscription`: a binding without it registers; the type has no answer that subscribes without `seen` (a type test)
-- a binding with `capAvailable` and without `capCounter` throws at start-up; and: a planted bare registration throws `bare_binding`, and so does a second one of a platform; `wrapped-only.test.ts` finds a planted call outside `platforms/`; `seams.test.ts`: the seam works with `APP_ENV=test`, throws in a child process with `APP_ENV=production`, and no file
+- a binding with `capAvailable` and without `capCounter` or `capTraits` throws at start-up; and: a planted bare registration throws `bare_binding`, and so does a second one of a platform; `wrapped-only.test.ts` finds a planted call outside `platforms/`; `seams.test.ts`: the seam works with `APP_ENV=test`, throws in a child process with `APP_ENV=production`, and no file
   below `src/` calls it; `text-lengths.test.ts`; and: type tests: a bare text in `objectIds` does not compile; facts without `account` do not; the operation of TADT2S02b (its types copied
   into the test) fits `countrySpend`; the six declarations of the platform are one set, and a planted seventh in the server fails
 - a binding with every new member and one with none are both accepted; a type test holds the names of all members of Q41.1103 and

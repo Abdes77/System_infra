@@ -47,7 +47,7 @@ Staff can list, save, preview, launch and end a tenant's plans, and list, decide
   nobody has: `NOT_FOUND`, the same answer. It is a read: `READ_ONLY_PROCEDURES`, the matrix, the coverage and the gate tests get its
   row.
 - Who saved, launched, decided or undid is `{ id, name }` by `staffDisplayNames` (TADSS26a).
-- **`changes.list` pages by time**: once the keeper's repairs 5 (pull request 225) are in `main`, `utcText` and `afterSql` are imported from packages/records/src/store (`get.ts`, `cursor.ts`), never copied; an old or broken cursor is refused with `invalid_cursor`. Until then the cursor is the id, and the report says so.
+- **`changes.list` pages by time**: the keeper's repairs 5 are in `main` (f4948a84c) and come here with the next merge: `utcText` and `afterSql` are imported from packages/records/src/store (`get.ts`, `cursor.ts`), never copied; an old or broken cursor is refused with `invalid_cursor`. As long as this checkout lacks them the cursor is the id, and the report says so.
 
 ## Done when
 

@@ -8,7 +8,7 @@ the spec; read the ones your brief names in full, not the whole file.
 
 ## 1. The gate, and what you run
 
-A full `pnpm verify` takes 1,150 to 1,900 s on this container, longer than a gate may (1,000 s;
+A full `pnpm verify` takes about **3,650 s** on this container (TADSS01, 25 December 2026; 1,150 to 1,900 s before), longer than a gate may (1,000 s;
 `autobuild/CHAIN_C.md`, difference 8). So the gate of a step runs the step's own checks, then
 `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for proof of one full run
 that the **builder** made:
@@ -35,6 +35,10 @@ that the **builder** made:
 - **The long proofs** (KAD1, KAD2, KAD3, KAD11, KAD12) run through `node autobuild/steps/tads-checks.mjs proof <name>`, which
   records a run with a hash of all code. On exactly the same code the gate takes the record; after any change it runs again.
 - Never raise a limit, loosen, skip or remove a test, or add a retry or a timeout. A test ends in under 5 s.
+- **Known reds of `main`, not ours** (orders 723 and 764): name the file in the report, weaken nothing, run that file once more alone; the full run still has to end with exit 0. packages/records/test/totals-tenant-parallel; packages/server/test: billing-stage/states, isolation/{resolved-cache (set-up), experiments ("TAB1 attack 6"), schedule ("TSCH2 attack 13"), cross-cutting (sign-in cases
+  11, 12 and "network: 1" at 5,000 ms)}, assistant-files/readers ("none takes over 2 s"), knowledge/profile (line 153); packages/server-admin/test: export-delete, restore/import-schedules (case A10), plans/billing-policies ("edits default"); packages/intake/test/plan-size; packages/ads-text/test/hardening ("100,000 characters within 200 ms"); tools/db/prune-test-tenants at 120 s; KINB9.
+- **The repository is public** (order 685). A fault in sign-in, permissions, isolation or money that is not repaired **in `main`** stands in a pushed report, hand-over or commit only with its number, area, severity and who repairs it. The steps of the attack go to the orchestrator in the final message, and into the report when the repair is in `main`. Our own attack cases of code that is not in `main` are no such fault.
+- `main` is merged again at the closing, not before, unless a step needs it (then the session says so). **No `URL.canParse`** in new code: it answers false for good after about 5,000 calls (order 679); `new URL` in a `try`. `transport/pacing.ts` is not ours to repair. `utcText` comes from packages/records/src/store/get.ts, `afterSql` from cursor.ts beside it, never copied.
 
 **A reviewer never runs the full `pnpm verify`**: it runs the step's own checks and the three `--only` phases. When it
 changed code its report has the line `Changed after the full run:` naming every changed file by full path; the gate then
@@ -85,6 +89,7 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
   tenant's id reads as "not found".
 - **`commitChange`, a claim or a definer function is never called while a request to a platform is open, and no request while
   a transaction is open.**
+- **No suite of ours in the acceptance core** (order 764: it is full): a new suite has its own command and reading and stands in the closing report as "not in the acceptance run yet". **No first caller of `writeAdTexts`** (`ads.text`) in product code before the keeper's monthly AI quota is in `main`.
 - **Use what exists** (builder rules 14 and 15): the brief names it. The report has the line `Rule 14:` with what was used
   or looked for. No new package is expected in this track.
 - Test tenants: `createTestTenant`, `purgeTenant`, `withConn`, `grantTenantFeature` of `@erp/db/testing`; a file cleans
@@ -234,19 +239,21 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
 
 **Our jobs, by name** (for the list of another chain's rule in `runJob`, order 652: in a restricted or shut workspace only jobs on a list run). No job here is refused a run by the billing stage; what it may **do** there is decided inside, by `tenantAllowance` at the claim and by the guard: **nothing raises, spends or answers a customer**.
 
-| Job | Feature | In `restricted`, `shut` | Key off | What it does there |
-| --- | --- | --- | --- | --- |
-| `advertising.pause` | `core` | **must run** | runs | sends and confirms pauses |
-| `advertising.apply` | `core` | **must run** | runs | lets only pauses and removals leave; records, reads back what is in doubt, settles what is half done; a raise, a start, a cap and a lower budget wait |
-| `advertising.watch` | `core` | **must run** | runs | makes the stop, puts pauses back that have no job, tells the money's port what it is owed |
-| `advertising.read-figures` | `core` | **must run** | runs, open days of managed accounts alone | the last days are read, settled and booked; else no refund and no deletion ends |
-| `advertising.end-days` | `core` | **must run** | runs | upkeep alone (exact exposure, old rows, lost routes); no end day, no cap |
-| `advertising.money` | `core` | **must run** | runs | takes TADY's three events; starts nothing |
-| `advertising.read-structure` | `advertising.core` | **must run** | no | once and then every 60 minutes under a stop: finds what somebody switched on again |
-| `advertising.sweep` | `advertising.core` | **must run** | no: the watch does its part | makes due what got lost; the lines of `registerSweep` |
-| `advertising.month` | `advertising.core` | need not | no | the notice of the month |
+| Job | Feature | `account` | In `restricted`, `shut` | Key off | What it does there |
+| --- | --- | --- | --- | --- | --- |
+| `advertising.pause` | `core` | `records` | **must run** | runs | sends and confirms pauses |
+| `advertising.apply` | `core` | `records` | **must run** | runs | lets only pauses and removals leave; records, reads back what is in doubt, settles what is half done; a raise, a start, a cap and a lower budget wait |
+| `advertising.watch` | `core` | `records` | **must run** | runs | makes the stop, puts pauses back that have no job, tells the money's port what it is owed |
+| `advertising.read-figures` | `core` | `records` | **must run** | runs, open days of managed accounts alone | the last days are read, settled and booked; else no refund and no deletion ends |
+| `advertising.end-days` | `core` | `records` | **must run** | runs | upkeep alone (exact exposure, old rows, lost routes); no end day, no cap |
+| `advertising.money` | `core` | `records` | **must run** | runs | takes TADY's three events; starts nothing |
+| `advertising.read-structure` | `advertising.core` | `records` | **must run** | no | once and then every 60 minutes under a stop: finds what somebody switched on again |
+| `advertising.sweep` | `advertising.core` | `records` | **must run** | no: the watch does its part | makes due what got lost; the lines of `registerSweep` |
+| `advertising.month` | `advertising.core` | `waits` | need not | no | the notice of the month |
 
-When the other chain's field has a name, 31 or the closing merge registers the eight with it.
+**`account`** is chain F's field (order 684; `defineJob({ account: 'waits' | 'drops' | 'records' })`, packages/jobs/src/{account,registry}.ts, not in `main` yet): a job that names nothing **waits** in an account that does not pay, and then no pause would leave. Each step that defines one of our jobs writes the value of this table at its `defineJob` as soon as the form is there; until then the value stands here and
+in the hand-over (33). `test/advertising/jobs-account.test.ts` (TADSS24b) reads the registry: every job `advertising.*` must be in this table, and **once the form exists every one must have the value of the table, else the test is red**; as long as it does not exist the test says so by name and passes. **`advertising.apply` and `advertising.money` also start things**, so they ask the stage
+themselves: a start and a raise are refused inside in `restricted` and `shut`, a case for each job.
 
 ## 9. Screens (25 December 2026; replaces the older text here)
 
@@ -297,25 +304,40 @@ is spent bit by bit. That is why TADSS20b compares a new cap with what the prese
 Spending whose country is unknown, `known: false` or not assigned counts at the dearest rate.
 **The guard "United States only" of the bindings stays.** No step here lifts it; that is the chain session's word once this is in `main`.
 
-## 12. Caps, keys and pauses for money (third round, 25 December 2026; one rule, the briefs only point here)
+## 12. Caps, keys and pauses for money (fourth round, 25 December 2026; one rule, the briefs only point here)
 
-**The cap.** `limits/cap.ts` (TADSS13b), pure: `nextCaps(facts)` says what to write, `capMayLeave(facts, accountId, moreMinor)` is asked by the claim, `capEffect(facts, accountId, moreMinor)` says whether it raises. The rule looks at the **state alone**: no run is another kind of run, nothing is remembered between runs.
-- **In the platform's own counter.** With each reading of level `account` the core reads the platform's counter of what the account spent (`capCounter` of the binding) **before** the first page, and stores both when the reading is complete (`ads_accounts.cap_counter_minor`, `cap_counter_at`, 4116). A cap sets the absolute limit
-  **counter of that reading + `moreMinor`**, never "live counter + more": what was spent since is so taken off by itself. The binding says the limit on its step (`limitMinor`) and the core sends nothing above it. A counter that is lower now than at the reading (it started anew): nothing is sent, `figures` made due. The record keeps the limit really set.
-  **A counter has a name** (`counterId`: Microsoft's insertion order, Google's account budget; the account's own id where there is one counter for good), stored beside it (`cap_counter_id`) and with each limit. Another id is **another counter, never money that came back**: a limit is only compared with a counter of the same id, nothing is sent before a complete reading with the new id, and until then the account may still leave the higher of what the old and the new one let out.
-- Words, per managed account whose binding has `capAvailable`: **leaves** = the limit in force less the counter of the newest reading, at least 0; none yet: 0. **may leave** = the highest of: leaves; the same with the limit before, **until a reading that began after a lowering was applied**; the same with the limit of a cap under way. **share** =
-  `shareLeft`. **room** = `mostWithFee` of (money left less what every other account may leave, **with the fee on it**). **smallest** = the platform's smallest daily budget. **want** = the lower of share and room. **The caps fit** when what all accounts may leave, with the fee, is not more than the money left.
+**The cap.** `limits/cap.ts` (TADSS13b), pure: `nextCaps(facts)` says what to write, `capMayLeave(facts, accountId, moreMinor)` is asked by the claim, `capEffect(facts, accountId, moreMinor)` says whether it raises. The rule looks at the **state alone**: no run is another kind of run, nothing is remembered between runs. What differs between platforms is a **fact the binding
+states** (`capTraits`, TADSS07b), never a platform's name here.
+
+*What is known.* Every reading of level `account` first asks the platform for its counter and the limit that stands there (`capCounter`), then for the figures, and is stored as one (`ads_accounts.cap_reading`, 4116). **Every judgement, the claim's too, stands on the newest complete reading**, not on the one a change was written from. The reading is due at the instant at which a counter
+starts anew by itself (`restartsAt`), when the platform has one.
+- **Spent**, for a cap = the higher of our figures and **base + counter**. The figures may be `figuresLagMinutes` behind the counter, so the figures alone would give the same money out twice. `base` is what was spent before this counter began: 0 for an account we opened. **When the counter has stood still for that long, the figures have caught up: base = figures less counter, exactly.**
+- **Another counter** (another `counterId`: Microsoft's insertion order, Google's account budget) **or a lower one** began anew, or was corrected: nobody can tell which. What was spent stays spent: base = the spent of the reading before less the new counter. No raise is worked out before a reading that began `figuresLagMinutes` after it; then base = those figures less the counter as first
+  seen. It is never money that came back.
+- **May leave** = the highest limit that can be at work, less the counter, at least 0. Limits that can be at work: the one of the reading; every one we set, or that is under way, since that reading began; and the one a cap replaced, for `worksAfterMinutes` more. **No limit there** is a fact too: `withoutLimit` `endless` (it may leave everything, so no start leaves before a cap is applied and works; but nothing as long as none of its campaigns may be active, so that a new account does not shut
+  the others; a start is judged as if it were active) or `nothing`.
+- **Money left** = received less all that is spent; **share** = `shareLeft` on that; **room** = `mostWithFee` of (money left less what every other account may leave, **with the fee on it**); **smallest** = the platform's smallest daily budget; **want** = the lower of share and room. **The caps fit** when what all accounts may leave, with the fee, is not more than the money left. **It leaves** (without
+  "may") is the same with the newest applied limit alone.
+- A cap sets **the counter of the reading + `moreMinor`**, never "live counter + more", so that what was spent since is taken off by itself. Written in the platform's unit, rounded down.
+
+*What is done.*
 1. **Under way** is `sending`, `unknown`, or a changing step of it open or recorded, whatever its key (`isCapUnderWay`, corrected by TADSS13b): never cancelled, never judged again, only read back and ended. Its end makes `end_days` due. A cap written and not sent stays while the same amount is wanted; another amount: cancelled, `overtaken`.
-2. **Lower** (share below what it leaves), written with `share`: when the caps do not fit; when another account is shut and has room only then; for a mere difference once a day. It waits for no reading. Lowering ones first.
-3. **Raise** (want above what it leaves, at least the smallest), written with `want`: when the account is shut (leaves less than the smallest); when the money received is another than at the last cap applied or under way; from 5 % on once a day, measured against what it leaves. Its own reading is at most 60 minutes old, else `figures` is made due and the completed
+2. **Lower** (share below what it may leave), written with `share`: when the caps do not fit; when another account is shut and has room only then; for a mere difference once a day. It waits for no reading. Lowering ones first.
+3. **Raise** (want above what it leaves, at least the smallest), written with `want`: when the account is shut (leaves less than the smallest); when the money received is another than at the last cap applied or under way; from 5 % on once a day, measured against what it leaves. Its own reading is at most `RAISE_READING_MINUTES` old, else `figures` is made due and the completed
    reading asks again. The others' readings need no age: an old one makes the sum higher, never lower.
-4. **It leaves only while** it is not above `want` (a lowering one: not above `share`) at the claim; else cancelled, `overtaken`. **While a stop stands nothing is proposed, and one that meets a stop at its claim is `cancelled`, `stopped`, never `refused`**; going on makes `end_days` due first, and no start or raise of a managed account leaves while the caps do not fit (`waiting`, `funds`).
-5. At most 8 caps of an account and day are **sent** (a platform takes 10), at most 4 of them lowering; cancelled ones do not count. One the platform refused may be written once more after 60 minutes, alarm `cap_failed`.
-6. **When no cap can help, a pause does.** The caps do not fit, and the account's lowering cap has no place left, was refused, is in doubt (`unknown`) or is not applied 15 minutes after it was sent: its campaigns are paused if it may leave more than its share, cause `funds`, reason `cap_full`. **That pause ends as soon as the caps fit again, whether or not a cap was applied**; every run asks.
+4. **At the claim** it leaves only while it is not above `want` (a lowering one: not above `share`); else cancelled, `overtaken`. While a stop stands nothing is proposed, and one that meets a stop is `cancelled`, `stopped`, never `refused`; going on makes `end_days` due first. No start and no raise of a managed account leaves while the caps do not fit (`waiting`, `funds`); a start that the binding's own
+   check of the cap refuses waits the same way and does not end.
+5. **At the platform** a raising step leaves only when the live counter is the one of the reading (same id, not lower), and never above counter of the reading + `moreMinor`; else `again`, with `figures` due. **A step whose limit is lower than the one that stands there now, read from the same object, always leaves**: a second one of the same change too, when the counter began anew after the first, and one for
+   another counter. A lowering is never blocked by what is not known.
+6. At most 8 caps of an account and day are **sent** (a platform takes 10), at most 4 of them lowering; cancelled ones do not count. One the platform refused may be written once more after 60 minutes, alarm `cap_failed`.
+7. **When no cap can help, a pause does.** The caps do not fit, and the account may leave more than its share: **at once** when it is known that no lowering cap gets through: no place left, refused, in doubt (`unknown`), held because nobody can say that it lowers (section 13), already the limit that stands there, or below the least limit that can be written (`leastLimitMinor`: at some platforms 0 means "no limit", so
+   none is written and nothing is tried again); else 15 minutes after it was written. Cause `funds`, reason `cap_full`. **That pause ends as soon as the caps fit again, whether or not a cap was applied**; every run asks.
 
-**Which protection a managed account has** (chain session, 25 December 2026; design 4.8 and decision 13 stand: a hard limit is a second net and never replaces the guard). `protectionOf(account)`, one function: `limit_and_guard` (a cap that can be set, or a prepaid balance that can be read), `guard` (**known** to have
+**Which protection a managed account has** (chain session, 25 December 2026; design 4.8 and decision 13 stand: a hard limit is a second net and never replaces the guard). `protectionOf(account)`, one function (TADSS13c): `limit_and_guard` (a cap that can be set, or a prepaid balance that can be read), `guard` (**known** to have
 none: Google and Microsoft with `capAvailable` false, LinkedIn: guard, end days, watchdog, slow start and exposure ceiling, none of which is ever switched off; no cap is proposed) or `unknown`. Unknown is: `capAvailable` throws or gives no answer; the limit in force or its counter cannot be read; a platform with
 the kernel's `hardLimit` `balance` whose balance nobody has said (`registerBalance`, TADSS07d, filled by TADM; not filled is unknown too). **Unknown fails closed**: no start and no raise of a managed account there (`waiting`, `limit_unknown`), pauses and lowerings leave as always. Connected accounts are not asked.
+A balance counts for `RAISE_READING_MINUTES` = **60** from the instant it was asked for: one constant, the same for every reading a raise stands on; older, or from the future, it is null. Because nobody reads a balance every hour, the transaction that holds a change asks for a new one (`refresh`), and the new one wakes the change (`balanceRead`). No change is ever
+refused for the day because of it.
 
 **The key.** `changeKey` holds account, basis and action, so the same action twice on a day needs another `day` text. `runnerBasis(tx, { accountId, action, day, cause })` (TADSS15b) under the
 tenant's lock: of the runner's rows of this account, day, action kind and object it takes **the one with the highest number**. Same action and same cause, and neither `cancelled` nor, for a cap, refused by the platform more than 60 minutes ago: its own text, so the
@@ -337,11 +359,13 @@ The runner makes no create, keyword or bid. Not by day, so nothing to do: `safet
 held back by a key of the same day**; only one that is still open is not written twice. The kernel's list of causes is closed, so what is finer stands in `reason.code`: `last_day` (the plan is over) and
 `no_end_day` never end by themselves; `cap_full` ends when the caps fit.
 
-**What must always hold**, tested over sequences of one day (pay, late figure, refund, stop, go on, stop before sending, changed split, two accounts, a cap in doubt): (1) without a refund no cap lets out more than the money left, at no moment; (2) **after a refund the caps stand above the money until the lowering caps are applied or the campaigns are
-paused, and only then**; (3) an account with room for the smallest daily budget is not shut longer than the next run, but for number 5; (4) no pause for money is withheld, and none outlasts its cause; (5) a repeated run writes nothing. **The bound of (2):** the minutes until the next run, writing, claiming and one request; at most 15 when a cap hangs, then the pause.
-In the critic's minute model the longest was 11 minutes. It is not a bound on a platform that answers nothing: then the pause is tried every minute, alarm `pause_failed`.
+**What must always hold**, tested over sequences of one day (pay, late figure, refund, stop, go on, stop before sending, changed split, two accounts, a cap in doubt, figures behind the counter, a counter that begins anew with the same and with another id, no limit at the platform, a lowering nobody can vouch for): (1) without a refund and without a counter that began anew no cap lets out more than the money
+left, at no moment; (2) after a refund, or after a counter began anew, the caps may stand above the money, **until the lowering caps are applied or the campaigns are paused, and only then**; (3) an account with room for the smallest daily budget is not shut longer than the next run, but for number 6 and for the `figuresLagMinutes` after a new counter; (4) no pause for money is withheld, and none outlasts its cause;
+(5) a repeated run writes nothing.
+**The bounds of (2).** After a refund: the minutes to the next run, writing, claiming and one request; at most 15 when a cap hangs, then the pause. After a counter that began anew: first until somebody sees it (the read after a cap in the same change, `restartsAt`, else the next reading, at most 180 minutes), then the same. What can leave too much in between is what the limit still allows; the guard's
+budgets hold all the while. It is no bound on a platform that answers nothing: then the pause is tried every minute, alarm `pause_failed`.
 
-**Tried by the planner on 25 December 2026**, in two models: an event model of its own (truth, counter and figures apart), 6,000,000 generated days, no violation, twelve planted faults found; the critic's minute model, adapted to this text without loosening what it checks, 13,490 runs of two days with one to three accounts: none without refunds, with refunds the 11 minutes above.
+**Tried:** see autobuild/PLAN_REVIEW.md, "Round four".
 
 ## 13. What raises and what lowers: one answer, the kernel's
 
@@ -359,6 +383,9 @@ anyway (`buildGuardInput`), nothing of the kernel's inside. **Nobody in `package
 - `neither` is **not** raising: no fresh copy, no look of the watchdog and no exposure is asked for it. It is not lowering either: a stop holds it, and without the feature it stays in.
 - **A cap has the server's word, not the kernel's**: `capEffect` (section 12) says `raises` above what the cap in force leaves, or when that is not known, else `lowers`. The kernel cannot say it: `GuardInput` holds no cap in force and the action only `moreMinor`; and an answer of `lowers` there would let the basis `safety` send a cap, against today's verdict. So the kernel
   stays as it is, and **one** server function, `effectOfChange(input, change, capFacts)` in changes/claim.ts, answers `capEffect` for a cap and `spendEffect` for all the rest. A raised cap is held wherever raises are held (checks of the claim, the watchdog's look), a lowered one never.
+- **While a money fact of the platform is not confirmed** (is this amount in cents or in whole units? the live check answers; `registerCapUnits`, TADSS07d, filled by TADR; not filled: not confirmed), our conversion proves nothing. Then `capEffect` says `lowers` only when the platform's own texts prove it: `capTraits.raw` gives the value the step would write, `capCounter` gave the value that stands there, both of
+  **the same field of the same object**, both plain decimal numbers above 0, compared digit by digit and never as floating point, and the one to be written is **smaller**. No value read back, another field or object, 0, a word, or equal values: **`null`, "cannot say"**. The claim holds such a cap (`waiting`, `limit_unknown`), no check of a later track is needed for that, and number 7 pauses at once if money needs
+  it. With confirmed facts the comparison with the limit in force stands. A cap above what it leaves is `raises` in both cases, the first cap where no limit means `endless` is `lowers`, and a pause leaves always.
 - The claim asks `effectOfChange` once, with the input it judges on, and keeps the word: `guard.effect` of the row, and `raising` = `effect === 'raises'`. TADSS10c, 16, 20a and a binding (`facts.effect`) read it there. Before the claim nobody
   knows it: a row is written with `raising` true but for a pause or a removal, which means "not judged yet"; nothing decides on it.
 - **For a binding** (TADR's `asksForPlaces(change, lowers)`): `lowers` is true for `lowers`, false for the other two, null for `facts.effect` null. Null, the strict side, where nobody judged it, and for a `set_end_day` later than the end day of
@@ -418,7 +445,7 @@ in `off` and `stopping` stores the amount as a wish and charges nothing (`not_st
   id, step key, operation, `objectIds`. Proven unreachable twice: no file below `src/` calls them, and a child process with `APP_ENV=production` gets the throw from both.
 - **A lost tie never fails a create, and hides nothing that costs money** (LinkedIn): `fineWhen` with `transient` counts only on a step with `after: 'repeat'` that neither raises nor creates **nor sets a status, a budget, an end day or a cap** (a pause is `repeat` too and must never count as done because its answer
   was lost), and only with `whenFine`, so that staff hear of every tie that is missing.
-- **What we ask of a binding that sets a cap** (Meta, Google, Microsoft): `capCounter`, and the limit `facts.cap.counterMinor + moreMinor`. Meta's plan (Q41.1548, 2 and 4) and Google's (Q41.1535, 5) add `moreMinor` to a **live** counter: with 200.00 received, a reading of 59 minutes ago and 30.00 spent since, that lets out 30.00 too much. The core refuses such a
+- **What we ask of a binding that sets a cap** (Meta, Google, Microsoft): `capCounter`, `capTraits`, and the limit `facts.cap.counterMinor + moreMinor`. Meta's plan (Q41.1548, 2 and 4) and Google's (Q41.1535, 5) add `moreMinor` to a **live** counter: with 200.00 received, a reading of 59 minutes ago and 30.00 spent since, that lets out 30.00 too much. The core refuses such a
   step (`limitMinor`), so nothing is overspent before the bindings follow, but no cap is set either.
 - **Facts of a binding, not lists of platforms**: `billedUnitMinor(currency)`, the smallest amount the platform bills (default 1), by which a value read back may be lower ("equal within one unit downwards": Meta, Google with JOD, TND, RSD).
 - **Fails closed**: a place of kind `platform` whose country nobody can read (`placeFound` answers null) is refused for a managed account.

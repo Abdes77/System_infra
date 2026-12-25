@@ -65,6 +65,7 @@ and a pause that fails is tried until it works.
   first: a cap that a stop cancelled is judged anew, and no start leaves while the caps do not fit. It may be asked for some accounts alone (`start` after a platform's key came back, TADSS19d).
 - A pause is confirmed with the step's own `readBack` when it has one (LinkedIn asks `readState`, because a wrong currency makes its wire refuse `getObject`), else with `getObject`.
 - The seal and the stop hold for a cap too: `watchSpend` and the guard are asked again when it goes on.
+- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
 
 ## Done when
 

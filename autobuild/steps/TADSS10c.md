@@ -59,11 +59,13 @@ never sends a raising request that is not the last.
   `raises` the run looks at `adsNow()`: more than 55 minutes after it, or after any `waitWhen` that ended a run, nothing is sent and the
   change goes back by `again` to the claim, which judges it anew. A video or an approval that takes hours therefore always meets a new
   verdict; the finished steps stay.
-- **A cap**: the core works out `facts.cap.counterMinor + moreMinor` and sends no changing step of a cap whose `limitMinor` is missing or higher (`our_mistake`), nor one whose counter is lower than at the reading (`again`, `figures` made due). The limit set and the counter it rests on are kept in `noted` (contract section 12).
+- **A cap** (contract section 12, 5): the core works out `facts.cap.counterMinor + moreMinor`. A changing step of a cap without `limitMinor` is `our_mistake`. **Is its limit lower than the one that stands there now**, read in this run from the same object (`capCounter`, or none there and `withoutLimit` `endless`), it leaves, whatever the counter says, a second one of the same change too. Else it is a raise: it leaves only with the live
+  counter of the same id and not lower than `facts.cap`, and not above that sum: a lower or another counter is `again` with `figures` due, a higher limit is `our_mistake`. The limit really set, the counter and the raw texts written and read back are kept in `noted`.
+- A refusal with `waits` leads to `waiting` with that reason, asked again when the caps are judged; it is no failure and no alarm.
 
 ## Done when
 
-- a binding that adds `moreMinor` to a live counter: nothing is sent; a counter that started anew: nothing is sent and the figures are due; and: a create waits 61 minutes for its video: the raising step does not leave, the answer is `again`, the finished steps stay; called again with a new claim's instant it leaves; 54 and 56 minutes inside one run (the set clock)
+- a binding that adds `moreMinor` to a live counter: nothing is sent; a counter that began anew before a raise: nothing is sent and the figures are due; one that began anew between the cap and the read after it: the second, lower step of the same change leaves; another `counterId` with a higher limit: the lower one leaves, a raise does not; a start whose check finds no cap at work waits and leaves later; and: a create waits 61 minutes for its video: the raising step does not leave, the answer is `again`, the finished steps stay; called again with a new claim's instant it leaves; 54 and 56 minutes inside one run (the set clock)
 - `apply.test.ts` on all five simulated platforms: every action kind, a crash between any two steps goes on without a repeat, time
   running out
 - `apply-waits.test.ts`: `waitWhen` that ends, `confirm` that says no, then yes, `fineWhen` with its alarm, `carry` lost with the
