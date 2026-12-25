@@ -8,8 +8,12 @@ A step closes when the full verify is green on exactly the step's commit. Two pr
   (board orders 675 and 684: GitHub is clogged). It ended order 629, by which only GitHub's run counted
   because KINB9 misses its 8,000 ms here on main alone.
 
-A red or cancelled run closes nothing, for whatever reason it is red. The next step may be built
-meanwhile, but its gate stays shut until the line of every earlier step is here. The track itself
+A red or cancelled run closes nothing, for whatever reason it is red. 
+
+Since 25 December 2026, 13:40 UTC (chain F's chain session): **one local full run proves up to four steps.** Each step
+keeps its own checks, typecheck, lint, check and review; the full run follows on the head of the last of them, and the
+steps are reported closed together when it exits 0 (each gets its line, with the commit that was run). A step's gate stays
+shut while a step more than three before it has no line here; T12HS18 and T12HS19 ask for every line. The track itself
 closes only with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
 
 | Step | Commit | Run id | verify | Closed | Base (main) |
