@@ -21,7 +21,7 @@ export default function CreateRecord({
   const typeIssues = useIssues(`steps.${step.id}.typeId`);
   const typeChange = useTypeChange(step.values);
   return (
-    <FormBodyProvider body={body}>
+    <FormBodyProvider value={body}>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={id}>{t('steps.createRecord.type')}</Label>
         <RecordTypePicker

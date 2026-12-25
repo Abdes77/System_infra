@@ -17,8 +17,8 @@ const HOURS: Record<Unit, number> = { hours: 1, days: 24 };
 /** The step with a number of hours for what was typed; with none when it is no number. */
 function withHours(step: WaitStep, written: string, unit: Unit): WaitStep {
   const { hours: _hours, until: _until, ...rest } = step;
-  const n = Number(written.trim());
-  return written.trim() === '' || !Number.isFinite(n) ? rest : { ...rest, hours: n * HOURS[unit] };
+  const hours = Number(written.trim()) * HOURS[unit];
+  return written.trim() === '' || !Number.isFinite(hours) ? rest : { ...rest, hours };
 }
 
 export default function Wait({ step, onChange, body }: StepFormProps<WaitStep>) {
@@ -63,7 +63,7 @@ export default function Wait({ step, onChange, body }: StepFormProps<WaitStep>) 
   };
 
   return (
-    <FormBodyProvider body={body}>
+    <FormBodyProvider value={body}>
       <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
         <legend className="mb-1 p-0 text-sm font-semibold">{t('steps.wait.how')}</legend>
         {(['time', 'until'] as const).map((option) => (

@@ -9,6 +9,7 @@ import {
   stepTypes,
   treeIssues,
   type WorkflowBody,
+  type WorkflowIssue,
 } from '@erp/workflow';
 import { useId } from 'react';
 import { ErrorList } from '../../forms/parts.tsx';
@@ -76,8 +77,14 @@ export function SaveAs({ value, onChange, path, optional = false }: SaveAsProps)
   const usedId = useId();
   const stepId = path.split('.')[1] ?? '';
 
-  // The format's own answer comes at once; the server's check may add to it.
-  const issues = [...treeIssues(draft).filter((i) => i.path === path), ...checked];
+  // The format's own answer comes at once; the server's check may add to it. Of two steps with one
+  // name the format blames the later one of the body: the name is taken for this one as well.
+  const takenBy = (issue: WorkflowIssue) =>
+    issue.code === 'name_taken' &&
+    draft.steps.some(
+      (s) => 'saveAs' in s && s.saveAs === value && issue.path === `steps.${s.id}.saveAs`,
+    );
+  const issues = [...treeIssues(draft).filter((i) => i.path === path || takenBy(i)), ...checked];
   const errors = [...new Set(issues.map((i) => issueText(t, i)))];
 
   const stored = editor.body.steps.find((s) => s.id === stepId);

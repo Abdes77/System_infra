@@ -10,6 +10,7 @@ import { RecordTypePicker } from '../../forms/pickers.tsx';
 import { issueText } from '../issue-text.ts';
 import { stepLabels } from '../step-words.ts';
 import { useIssues } from '../use-workflow-check.ts';
+import { useWorkflowEditor } from '../WorkflowEditor.tsx';
 import { FormBodyProvider } from './form-body.ts';
 import type { StepFormProps } from './types.ts';
 import { StepFormula, useTypeChange, ValuesEditor } from './ValuesEditor.tsx';
@@ -28,6 +29,7 @@ function triggerType(body: WorkflowBody, stepId: string): string | undefined {
 
 export default function UpdateRecord({ step, onChange, body }: StepFormProps<UpdateStep>) {
   const { t, i18n } = useTranslation('workflowEditor');
+  const editor = useWorkflowEditor();
   const id = useId();
   const targetIssues = useIssues(`steps.${step.id}.target`);
   const nameIssues = useIssues(`steps.${step.id}.target.name`);
@@ -37,7 +39,8 @@ export default function UpdateRecord({ step, onChange, body }: StepFormProps<Upd
   const kept = useRef<Extract<Target, { kind: 'formula' }> | null>(null);
 
   const started = triggerType(body, step.id);
-  const saved = scopeAt(body, step.id).flatMap((e) =>
+  // Of the saved body: the steps above are the same there, and it has none for a refused copy.
+  const saved = scopeAt(editor.body, step.id).flatMap((e) =>
     e.kind === 'record' && 'from' in e ? [e] : [],
   );
   const labels = saved.length > 0 ? stepLabels(t as never, body, i18n.language) : null;
@@ -61,15 +64,18 @@ export default function UpdateRecord({ step, onChange, body }: StepFormProps<Upd
   ];
   const choose = (kind: Kind) => {
     if (kind === 'trigger') retarget({ kind });
-    else if (kind === 'var') retarget({ kind, name: saved[0]?.name ?? '' });
-    else retarget(kept.current ?? { kind, typeId: typeId ?? '', id: { formula: '' } });
+    else if (kind === 'var') {
+      // One of the type the values are of, when there is one: then nothing has to be dropped.
+      const first = saved.find((e) => e.typeId === typeId) ?? saved[0];
+      retarget({ kind, name: first?.name ?? '' });
+    } else retarget(kept.current ?? { kind, typeId: typeId ?? '', id: { formula: '' } });
   };
   const words = (issues: ReturnType<typeof useIssues>) => [
     ...new Set(issues.map((i) => issueText(t, i))),
   ];
 
   return (
-    <FormBodyProvider body={body}>
+    <FormBodyProvider value={body}>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-kind`}>{t('steps.updateRecord.target')}</Label>
         <select
@@ -96,6 +102,7 @@ export default function UpdateRecord({ step, onChange, body }: StepFormProps<Upd
             className={selectClass}
             value={target.name}
             aria-invalid={nameIssues.length > 0 || undefined}
+            aria-describedby={nameIssues.length > 0 ? `${id}-var-problem` : undefined}
             onChange={(e) => retarget({ kind: 'var', name: e.target.value })}
           >
             {saved.some((e) => e.name === target.name) ? null : (
@@ -112,7 +119,7 @@ export default function UpdateRecord({ step, onChange, body }: StepFormProps<Upd
               </option>
             ))}
           </select>
-          <ErrorList errors={words(nameIssues)} />
+          <ErrorList id={`${id}-var-problem`} errors={words(nameIssues)} />
         </div>
       ) : null}
       {target.kind === 'formula' ? (

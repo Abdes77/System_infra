@@ -28,7 +28,7 @@ import { WorkflowEditorProvider } from '../../src/workflow-editor/WorkflowEditor
 import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 // The formula editor is loaded late; loaded here, a test does not wait for its transform.
 import '@erp/ui/formula-editor';
-import { typeFormula } from './formula.ts';
+import { options as suggestions, typeFormula } from './formula.ts';
 import {
   ALL_FEATURES,
   DEAL,
@@ -64,6 +64,7 @@ const GONE = id(79);
 const S1 = id(81);
 const S2 = id(82);
 const S3 = id(83);
+const S4 = id(84);
 
 const field = (fieldId: string, typeId: string, name: string, more: object = {}) =>
   ({
@@ -265,9 +266,9 @@ describe('Create a record', () => {
   it('shows a loaded step unchanged and keeps members it does not know', async () => {
     const stored = extra({
       ...create,
-      values: { [TITLE]: { formula: '"x"' } },
+      values: { [TITLE]: { formula: '"x"', later: 'kept' } },
       saveAs: 'made',
-    } as Step);
+    } as unknown as Step);
     const form = await show(CreateRecord, bodyOf(stored));
     expect(control<HTMLSelectElement>(form.host, 'Record type').value).toBe(DEAL);
     expect(picker(form.host, 'Field 1').value).toBe(TITLE);
@@ -275,7 +276,10 @@ describe('Create a record', () => {
     expect(control(form.host, 'What later steps can use (optional)').value).toBe('made');
     expect(form.changes).toEqual([]);
     await typeFormula(area(form.host, 'Value for Title'), '"y"');
-    expect(form.now()).toEqual({ ...stored, values: { [TITLE]: { formula: '"y"' } } });
+    expect(form.now()).toEqual({
+      ...stored,
+      values: { [TITLE]: { formula: '"y"', later: 'kept' } },
+    });
   });
 
   it('shows a field that is gone as unknown, keeps its value and removes it when asked', async () => {
@@ -306,10 +310,14 @@ describe('Create a record', () => {
   it('asks before the values of another type are dropped', async () => {
     const stored: Step = { ...create, values: { [TITLE]: { formula: '"x"' } } } as Step;
     const form = await show(CreateRecord, bodyOf(stored));
+    control(form.host, 'Record type').focus();
     await setValue(control(form.host, 'Record type'), CONTACT);
     expect(dialog()?.textContent).toContain('The value of 1 field');
     await click([...(dialog()?.querySelectorAll('button') ?? [])][0]);
+    await settle();
     expect(form.changes).toEqual([]);
+    // The question gives the focus back to the choice that asked.
+    expect(focused()).toBe(control(form.host, 'Record type'));
     await setValue(control(form.host, 'Record type'), CONTACT);
     await click(slot(document.body, 'type-change-confirm'));
     expect(form.now()).toEqual({ ...stored, typeId: CONTACT, values: {} });
@@ -368,6 +376,14 @@ describe('Create a record', () => {
           type: 'updateRecord',
           target: { kind: 'var', name: 'made' },
           values: {},
+          next: S4,
+        },
+        // Only a written text, no use of the name.
+        {
+          id: S4,
+          type: 'updateRecord',
+          target: { kind: 'trigger' },
+          values: { [TITLE]: { formula: '"made"' } },
           next: S3,
         },
         { id: S3, type: 'condition', when: { formula: 'made.title = "made"' } },
@@ -378,6 +394,40 @@ describe('Create a record', () => {
     expect(slot(form.host, 'save-as-used')?.textContent).toBe(
       'Later steps use “made”: Change a record and Condition. Change them too.',
     );
+  });
+});
+
+describe('Create a record after another one', () => {
+  /** S1 saves `made`; the form is of S2. */
+  const made: Step = { ...create, saveAs: 'made', next: S2 } as Step;
+
+  it('offers the names of earlier steps also while something in the step is refused', async () => {
+    const form = await show(CreateRecord, bodyOf(made, [{ ...create, id: S2 } as Step]), {
+      stepId: S2,
+    });
+    await add(form.host);
+    const names = async () => {
+      await typeFormula(area(form.host, 'Value for Title'), 'mad');
+      return suggestions().map((o) => o.textContent);
+    };
+    const before = await names();
+    expect(before.join()).toContain('made');
+    // Not a name of the format: the whole body fails its schema until it is corrected.
+    await setValue(control(form.host, 'What later steps can use (optional)'), 'Old');
+    await typeFormula(area(form.host, 'Value for Title'), '');
+    expect(await names()).toEqual(before);
+  });
+
+  it('says at the field that a name is taken, whichever step the format blames', async () => {
+    const later: Step = { ...create, id: S2, saveAs: 'taken' } as Step;
+    const form = await show(CreateRecord, bodyOf(made, [later]));
+    const input = control(form.host, 'What later steps can use (optional)');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    await setValue(input, 'taken');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(slot(form.host, 'save-as')?.textContent).toContain('This name is already in use.');
+    await setValue(input, 'free');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
   });
 });
 
@@ -423,6 +473,35 @@ describe('Change a record', () => {
     const expected: Step = { ...later, target: { kind: 'var', name: 'made' } } as Step;
     expect(form.now()).toEqual(expected);
     valid(body, expected);
+  });
+
+  it('knows the record an earlier step made also while something in the step is refused', async () => {
+    const made: Step = { ...create, saveAs: 'made', next: S2 } as Step;
+    const later = {
+      ...update,
+      id: S2,
+      target: { kind: 'var', name: 'made' },
+      values: { [TITLE]: { formula: '"x"' } },
+    } as Step;
+    const form = await show(UpdateRecord, bodyOf(made, [later]), { stepId: S2 });
+    await typeFormula(area(form.host, 'Value for Title'), 'x'.repeat(4001));
+    expect(options(control<HTMLSelectElement>(form.host, 'Which record'))).toContain(
+      'A record made by an earlier step',
+    );
+    expect(options(control<HTMLSelectElement>(form.host, 'Which of them'))).toEqual([
+      'made (Create a record)',
+    ]);
+    expect(picker(form.host, 'Field 1').value).toBe(TITLE);
+  });
+
+  it('takes first the earlier record whose type the values were written for', async () => {
+    const other = { ...create, typeId: CONTACT, saveAs: 'person', next: S2 } as Step;
+    const made = { ...create, id: S2, saveAs: 'made', next: S3 } as Step;
+    const later = { ...update, id: S3, values: { [TITLE]: { formula: '"x"' } } } as Step;
+    const form = await show(UpdateRecord, bodyOf(other, [made, later]), { stepId: S3 });
+    await setValue(control(form.host, 'Which record'), 'var');
+    expect(dialog()).toBeNull();
+    expect(form.now()).toEqual({ ...later, target: { kind: 'var', name: 'made' } });
   });
 
   it('takes another record by type and formula, and asks before values are dropped', async () => {
@@ -497,6 +576,14 @@ describe('Wait', () => {
       'Enter a whole number that makes 1 to 8,760 hours (365 days).',
     );
     expect(workflowBodySchema.safeParse(bodyOf(form.now())).success).toBe(false);
+  });
+
+  it('writes no hours for a number of days that is none in hours', async () => {
+    const form = await show(Wait, bodyOf({ ...wait, hours: 48 } as Step));
+    // Finite as days, infinite as hours: no JSON, and the check of the drawer would throw.
+    await setValue(control(form.host, 'Number'), '9'.repeat(308));
+    expect(form.now()).toEqual({ id: S1, type: 'wait' });
+    expect(form.host.textContent).toContain('Enter a whole number');
   });
 
   it('writes a date formula instead of hours, never both', async () => {

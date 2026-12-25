@@ -12,7 +12,7 @@ export default function Condition({
 }: StepFormProps<Extract<Step, { type: 'condition' }>>) {
   const { t } = useTranslation('workflowEditor');
   return (
-    <FormBodyProvider body={body}>
+    <FormBodyProvider value={body}>
       <StepFormula
         label={t('steps.condition.when')}
         hint={t('steps.condition.hint')}
