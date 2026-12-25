@@ -98,6 +98,18 @@ export async function getDraft(db: TenantDb): Promise<DraftView | null> {
 }
 
 /**
+ * `getDraft` without the issues, for a preview (`loadConfigInput`), which draws the draft as it is
+ * and shows none: finding them reads both whole stacks several times more, on every request.
+ */
+export async function getDraftShown(db: TenantDb): Promise<documents.Shown | null> {
+  const loaded = await loadedDraft(db);
+  if (!loaded) return null;
+  return loaded.storage === 2
+    ? rows.rowsShownOf(loaded.state, loaded.published)
+    : documents.shownOf(loaded.state, loaded.published);
+}
+
+/**
  * The open draft as it is stored, its patch entries as patches (storage 2), or null when no
  * draft is open or the tenant has no configuration. For the upgrade and the conversion, which
  * must see what the store holds; never sent to a browser and called by no procedure (the API

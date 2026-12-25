@@ -11,7 +11,12 @@ import {
   type RoleDef,
   type TypeRule,
 } from '@erp/permissions';
-import { changedFieldValues, type SchemaView } from '@erp/records/model';
+import {
+  type AccessPolicy,
+  changedFieldValues,
+  effectivePolicy,
+  type SchemaView,
+} from '@erp/records/model';
 import type { EffectiveConfig } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/stack.ts';
 import { isPortalRole } from './portal.ts';
@@ -152,6 +157,10 @@ function changedConditions(
  * A body that is a portal role's is covered with `linked` (permissions.md §2.14): a link rule of it
  * is held only by an unconditional rule of the publisher.
  *
+ * A condition of such a role that names a field hidden from the publisher is refused as well, unless
+ * they hold it as written; hidden is what their roles hide and what the record store hides with it
+ * (permissions.md §3.10), by the schema of either side.
+ *
  * One issue per refused role, sorted by path.
  *
  * A record type the write itself creates (`newTypeIds`) holds no record of anyone else, and without
@@ -204,6 +213,8 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       return union;
     });
     const heldBefore: RoleDef[] = rolesOf(before, heldRoleIds, schemaBefore);
+    const onBefore = (p: AccessPolicy) => [effectivePolicy(p, schemaBefore())];
+    const onBoth = (p: AccessPolicy) => [...onBefore(p), effectivePolicy(p, schemaAfter())];
     const portalIn = (side: EffectiveConfig): Set<string> =>
       new Set(
         side.objects.flatMap((o) => (o.kind === 'role' && isPortalRole(o.body) ? [o.id] : [])),
@@ -214,15 +225,15 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       const target = expandedRoleDef(after, id, schemaAfter);
       if (changed.has(id)) {
         const prior = expandedRoleDef(before, id, schemaBefore);
-        const linkedBefore = { linked: portalBefore.has(id) };
+        const linkedBefore = { linked: portalBefore.has(id), applied: onBefore };
         if (prior !== undefined && !covers(heldBefore, prior, linkedBefore).ok) return true;
-        const linkedAfter = { linked: portalAfter.has(id) };
+        const linkedAfter = { linked: portalAfter.has(id), applied: onBoth };
         if (target !== undefined && !covers(held, target, linkedAfter).ok) return true;
       }
       return (
         beneath !== null &&
         target !== undefined &&
-        !coversChangedConditions(held, target, beneath).ok
+        !coversChangedConditions(held, target, beneath, { applied: onBoth }).ok
       );
     };
   }

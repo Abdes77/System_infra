@@ -1,0 +1,21 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: the page names 204 below both ways to delete, and not beside this one.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "id": "120000001"
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "120000001"
+    }
+  }
+}

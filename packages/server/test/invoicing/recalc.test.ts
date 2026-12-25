@@ -197,7 +197,9 @@ describe('the job invoicing.recalc', () => {
     registerServerJobs();
     registerInvoicingJobs();
     const job = jobByName(INVOICING_RECALC_JOB);
-    expect(job).toMatchObject({ queue: 'automation', feature: 'invoicing.core' });
+    // It keeps derived amounts true, so it goes on for an account that does not pay.
+    const named = { queue: 'automation', feature: 'invoicing.core', account: 'records' };
+    expect(job).toMatchObject(named);
     expect(registeredJobs().filter((j) => j === job)).toHaveLength(1);
     for (const topic of ['record.created', 'record.updated', 'record.deleted']) {
       expect(subscribersOf(topic), topic).toContain(job);

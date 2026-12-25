@@ -76,6 +76,20 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 - Roles are never hard-coded (section 6). Customizing a role's app uses the same builder, draft, preview, publish and rollback as any other configuration (section 5).
 - On top of the role's app, every user arranges their own (section 21).
 
+### 4.2 Blocks first (added 25 December 2026)
+
+The owner's words, after an audit of what was built: "building everything with highly customizable building blocks so new features don't have to be coded but using a same reusable block everywhere it is needed and customize them through settings". Order 935 of the board; the audit's figures are in `docs/design/part-60.md`.
+
+- **The build's own screens follow the same road as a tenant's admin.** A module's lists, forms, record pages and settings pages are configured pages made of the general blocks. They are not code written for one screen.
+- **The order, before a screen or a part of one is coded:**
+  1. an existing block with its settings, placed on a configured page;
+  2. the existing block with one more setting, added to the block itself so that every screen can use it;
+  3. a new block, only where 1 and 2 cannot do it, and then a general one: named for what it does and never for its module (`lines`, not `invoicing.lines`), with settings for everything that differs between its uses (the record type or source, the columns, the totals, the actions), and offered in the builder;
+  4. a hand-coded page, only for what cannot be a block (the builder itself, signing in, the editors of workflows, formulas and translations, and the like), with its reason written down.
+- **A module's settings are values of the settings registry**, shown by the one block that draws their form. No module gets its own settings table or its own settings form for values the registry can hold.
+- **A module's own data and operations reach the blocks by name.** A module registers the views of its data and the operations a person may run; a page chooses among them in its configuration. Configuration never names a procedure and never carries code.
+- **The screens coded by hand although blocks could make them are counted, and that number may only go down.** A screen that cannot be a block is listed with its reason. The screens coded before this rule are converted (part 60). Nothing that works is dropped: a converted screen keeps its address and does what it did.
+
 ## 5. Versions and rollout
 
 - Draft and publish, preview before deploy, rollback.
@@ -304,7 +318,7 @@ The owner: "An ordinary user can change their own app to display information in 
 ## 23. Screens (9 December, 22 and 23 December 2026)
 
 - **Screens are built now** (owner, 22 December 2026: "use the mockups as reference for the design, and you can build the screens"; asked whether that covers every screen postponed since 9 December: "B"; 23 December 2026: "just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now"). This ends the rule of 9 December 2026 that no new screen is built before a mock-up. Every screen that was put off (`autobuild/UI_DEFERRED.md`, part 59) and every screen of a new part is built with its feature.
-- **The design is his mock-ups**: `autobuild/designs/vanyre/` (shell, navigation, blocks, list, detail, form, sign-in, colours, type). A screen with no matching mock-up is built from the same parts and tokens; nothing new is invented for one screen.
+- **The design is his mock-ups**: `autobuild/designs/vanyre/` (shell, navigation, blocks, list, detail, form, sign-in, colours, type). A screen with no matching mock-up is built from the same parts and tokens; nothing new is invented for one screen. What a screen is made of is section 4.2: existing blocks with their settings first.
 - **He is shown, not asked** ("make sure you ask me questions or explain from time to time how things will be so I can correct"): pictures of the screens that were built are put on a page for him from time to time; nothing waits for his answer, and what he corrects is changed.
 - **Settled as defaults** from the first seven screens he was shown (`https://claude.ai/artifact/EjyEpMS6K9nfapzbAcXVag`); he confirmed them without choosing between the alternatives:
   - After sign-in a user lands on a Today page made of blocks, with the Ask button on it as on every screen; the Assistant item of the menu opens the assistant as a conversation. The home page stays a setting of the role's app (section 4.1) and of the user (section 21).

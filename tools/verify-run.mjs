@@ -54,7 +54,7 @@ export function parseArgs(argv, names = PHASE_NAMES) {
 
 /**
  * The lanes for a machine of `cpus` CPUs. From three CPUs the tests run beside one lane of
- * typecheck, lint and check (the CPU the tests leave free takes it; TVSPS03). On two CPUs or fewer
+ * typecheck, lint and check (the CPUs the tests leave free take it; TVSPS03). On two CPUs or fewer
  * every CPU is taken by the tests and PostgreSQL, so the phases run one after another, the tests
  * last (docs/DECISIONS.md, "TVSP close").
  */

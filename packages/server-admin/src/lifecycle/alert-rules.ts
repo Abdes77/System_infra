@@ -15,6 +15,9 @@
 //                                                 told (no usable address, or the notice does not
 //                                                 go out), so it is not deleted by itself;
 //                                                 never open together with deletion_due
+//   deletion_undone   critical, tenant    3600 s  a deleted tenant stands in the platform database
+//                                                 again (it was put back from a backup); it is
+//                                                 found on the list in the ops store (`deleted.ts`)
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
@@ -37,7 +40,9 @@ import {
 } from '../fleet/alerts.ts';
 import { DELETE_AT_SQL, heldSql } from './auto.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
+import { returnedTenants } from './deleted.ts';
 import { autoDeleteOnSql, removalBegunSql, switchedOffSql } from './operations.ts';
+import { opsStore } from './ops-store.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86_400_000;
@@ -57,6 +62,8 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'stripe_cancel_failed',
   'no_store',
   'cursor_lost',
+  'purge_refused',
+  'rows_left',
   'deletion_running',
   'no_primary_key',
   'too_many_attempts',
@@ -91,6 +98,9 @@ export const LIFECYCLE_FAILED_RULE: AlertRule = defineAlertRule({
       kind: string;
       error_code: string | null;
     }>(
+      // Which came later is asked of created_at: one clock, the database's, and in the order they were
+      // made, as only one of a tenant and kind is open at a time. finished_at is the tick's clock for a
+      // failed one and the database's for a deletion that is done.
       `select o.id::text as id, o.tenant_id::text as tenant_id, o.kind, o.error_code
          from platform.tenant_operations o
         where o.state = 'failed'
@@ -99,8 +109,7 @@ export const LIFECYCLE_FAILED_RULE: AlertRule = defineAlertRule({
           and not exists (
                 select 1 from platform.tenant_operations d
                  where d.tenant_id = o.tenant_id and d.kind = o.kind and d.state = 'done'
-                   and coalesce(d.finished_at, d.created_at)
-                       > coalesce(o.finished_at, o.created_at))
+                   and d.created_at > o.created_at)
         order by o.id`,
       [since.toISOString(), restriction(ctx.tenantIds)],
     );
@@ -295,6 +304,29 @@ export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
   },
 });
 
+export const DELETION_UNDONE_RULE: AlertRule = defineAlertRule({
+  code: 'deletion_undone',
+  severity: 'critical',
+  subjectKind: 'tenant',
+  everySeconds: 3600,
+  params: { tenantId: 'uuid' },
+  async evaluate(ctx) {
+    // Without a store there is no list; nor is any tenant deleted (`no_store`).
+    const store = opsStore();
+    if (!store) return [];
+    const { returned } = await returnedTenants(
+      store,
+      authDb('admin'),
+      restriction(ctx.tenantIds) ?? undefined,
+    );
+    return returned.map(({ tenantId }) => ({
+      key: `deletion_undone:${tenantId}`,
+      subjectId: tenantId,
+      params: { tenantId },
+    }));
+  },
+});
+
 /** The rules of the data lifecycle, in the order the part evaluates them. */
 export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   LIFECYCLE_FAILED_RULE,
@@ -303,4 +335,5 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DEFAULT_ROWS_RULE,
   DELETION_DUE_RULE,
   DELETION_UNTOLD_RULE,
+  DELETION_UNDONE_RULE,
 ]);

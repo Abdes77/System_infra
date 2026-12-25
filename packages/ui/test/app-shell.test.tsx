@@ -122,7 +122,7 @@ it('keeps the shell drawn while its content suspends', async () => {
   expect(host.textContent).toContain('Sam Lee');
   expect(host.querySelector('a[href="/"]')).not.toBeNull();
   expect(host.querySelector('[data-slot="user-menu"]')).not.toBeNull();
-  // The content area: the `<main>` inside the sidebar inset (itself a `<main>`).
+  // The content area: the `<main>` inside the sidebar inset (a `div`: one `main` on the page).
   const main = host.querySelector('[data-slot="sidebar-inset"] main');
   expect(main).not.toBeNull();
   expect(main?.textContent).toBe('');
