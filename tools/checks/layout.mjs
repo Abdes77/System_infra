@@ -47,6 +47,7 @@ const expected = {
     'ledger',
     'ads-text',
     'intake',
+    'ads',
     'ads-wire-linkedin',
     'ads-wire-meta',
     'ads-wire-tiktok',
