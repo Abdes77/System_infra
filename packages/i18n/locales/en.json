@@ -4607,7 +4607,7 @@
         "working": "Ending all chats…",
         "help": "Use this when someone may have got into a chat that is not theirs. The line on your website stays the same.",
         "askTitle": "End all running chats?",
-        "askText": "Every visitor who is chatting now has to start a new chat. What was written stays in your inbox, and the line on your website stays the same.",
+        "askBody": "Every visitor who is chatting now has to start a new chat. What was written stays in your inbox, and the line on your website stays the same.",
         "confirm": "End all chats",
         "done": "All running chats were ended and the secret was renewed. The line on your website stays the same."
       }

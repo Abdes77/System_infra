@@ -424,7 +424,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
         >
           <DialogHeader>
             <DialogTitle>{t('website.renew.askTitle')}</DialogTitle>
-            <DialogDescription>{t('website.renew.askText')}</DialogDescription>
+            <DialogDescription>{t('website.renew.askBody')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <ActionButton variant="outline" onClick={() => setAsking(false)}>

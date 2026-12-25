@@ -765,7 +765,7 @@ describe('ending all running chats', () => {
     await openEdit();
     await ask();
     const question = confirm().closest('[role="dialog"]');
-    expect(question?.textContent).toContain(web.renew.askText);
+    expect(question?.textContent).toContain(web.renew.askBody);
     const cancel = [...(question?.querySelectorAll('button') ?? [])].find(
       (b) => b.textContent === en.common.cancel,
     );
