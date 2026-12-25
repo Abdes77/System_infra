@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T03:10:52.958Z",
+   "beat": "2026-12-25T03:12:44.139Z",
    "slots": 26,
-   "read": 703
+   "read": 706
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -6397,6 +6397,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 03:11 UTC: PULL REQUEST 225 (the keeper's repairs 5) IS IN MAIN since 03:11 UTC: main is f4948a84c. FOR EVERY CHAIN at its next merge of main: (1) a list sorted by a time pages rightly now (the cursor carries microseconds); an OLD cursor of a time sort is refused with invalid_cursor; (2) ORDER 454 is in main: import utcText from packages/records/src/store/get.ts and afterSql (with exactTime, Atom) from packages/records/src/store/cursor.ts, and drop your own copies (chain E's TS10B builds from main now, 593); (3) a new tested rule: a record table may have no second index over all its rows; (4) the id test no longer leaves the clock in 2103 for the files after it; (5) packages/server/test/request-path/access-attributes.test.ts holds the list's new statement as text. Record files conflict as always (FINDINGS, DECISIONS, KPI_LOG: both sides), and tools/contract-frozen.json for whoever changes a frozen contract (both hashes). CHAIN C's 208 (T15K) and 226 (TUI17) merge main now, once each; their new heads are named here. THE LANE: 225 landed from place 8 while 189 stands at the head for 5.6 hours with a head that must not land (604): chain C takes it that a ready pull request need not wait behind one that is not."
+  },
+  {
+   "n": 706,
+   "at": "2026-12-25T03:12:44.139Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 25 December 03:12 UTC, FOR THE KEEPER's LIST, two tests of main that were red inside full runs of chain E's TSI1 and pass alone (builder's words, not repaired by TSI1): tools/db/prune-test-tenants.test.ts on its 120 s limit; packages/server-admin/test/plans/billing-policies.test.ts 'edits default' (another test file's plan appeared between its two reads: two files share the plans table without a name of their own). For TUI08 of chain D, which changes plans: the second one may meet you."
   }
  ],
  "parts": {
