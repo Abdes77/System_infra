@@ -53,7 +53,7 @@ const TESTS = {
   TPO10S10: { 'comments.test.ts': 30, 'account-of.test.ts': 350 },
   TPO10S11: { 'figures.test.ts': 15, 'fields.test.ts': 8 },
   TPO10S12: { 'whole.test.ts': 40, 'broken.test.ts': 10 },
-  TPO10S14: { 'pretended.test.ts': 380 },
+  TPO10S14: { 'pretended.test.ts': 425 },
   TPO10S14b: { 'caller.test.ts': 80 },
 };
 const ORDER = ['TPO10S02', 'TPO10S03', 'TPO10S04', 'TPO10S05', 'TPO10S07', 'TPO10S07b', 'TPO10S08', 'TPO10S08b', 'TPO10S08c', 'TPO10S09', 'TPO10S10', 'TPO10S11', 'TPO10S12', 'TPO10S14', 'TPO10S14b'];
@@ -206,7 +206,7 @@ const modes = {
     if (!/^posts-wire-meta +-> posts\b/m.test(read('docs/ARCHITECTURE.md'))) errors.push('the import list of docs/ARCHITECTURE.md has no line "posts-wire-meta -> posts"');
     if (!read('docs/HUMAN_TODO.md').includes('node tools/posts/live-meta.mjs')) errors.push('docs/HUMAN_TODO.md, 12.TPO-8, does not name `node tools/posts/live-meta.mjs`');
     const report = read('autobuild/reports/TPO10S15.md').split('\n');
-    for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'For TPO1:', 'For TPO2:', 'For TPO6:', 'For TPO9:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
+    for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'For TPO1:', 'For TPO2:', 'For TPO6:', 'For TPO7:', 'For TPO9:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
     for (let n = 1001; n <= 1010; n += 1) {
       const rows = report.filter((x) => x.startsWith('|') && x.includes(`Q58.${n}`));
       const named = rows.flatMap((x) => x.match(/[\w./-]+\.test\.ts\b/g) ?? []);

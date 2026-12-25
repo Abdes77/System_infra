@@ -193,3 +193,9 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | Second reading of S09 to S11, 25 December 2026: 60,000 simulated histories of comments, 60,000 of fields, 60,000 answers of figures | No fault of the package alone; no comment of our own was answered, nothing but a comment hidden, no 0 made up |
 | Removed or hidden before the row, `hidden` null, a comment nobody calls gone, an answer sent twice after a lost reply, a notice without a post, an old read of the fields | Six lines for TPO6 in `docs/DECISIONS.md`; S12 names them |
 | Dropped: `hook` keeps the first place of a doubled `added` | An old test asks for the last; the caller's first rule covers it |
+
+| A reader of S13 to S15 against S12 as built, 25 December 2026 | S13, S14, S14b, S15 and the checks |
+| The shared cases alone are 380, the floor itself | S14: 425 |
+| S15 gathered no `For TPO7:` line; Q58.1008 is departed from too; the wait of a Reel after a sending | S15 and `docs` of the checks |
+| S12's rule for a Reel still worked on had no case with a caller; the grep missed three lines for TPO2 | S14b: a case of 90 seconds, a seventh planted fault |
+| The live tool would have answered `fb_reel_ready` with no | S13: it asks before the first finish |

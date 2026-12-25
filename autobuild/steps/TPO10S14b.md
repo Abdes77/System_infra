@@ -11,7 +11,7 @@ A caller that keeps every rule written for TPO2 sends through the two wires agai
 ## Read
 
 - `autobuild/steps/TPO10-COMMON.md`
-- The caller's rules: `grep -n 'for TPO2' docs/DECISIONS.md` (of TPO9S04 and TPO10S07 to S08c; where two differ, the later one)
+- The caller's rules: `grep -niE '\bfor [^.:]*\bTPO2\b' docs/DECISIONS.md` (of TPO9S04, TPO9S08c, TPO10S07 to S08c, TPO10S12 and those that begin `- TPO10:`; where two differ, the later one)
 - `packages/posts-wire-meta/test/graph/**`, `test/pretended.test.ts`, `test/lost.ts`; `packages/posts/src/wire.ts`; `packages/posts/src/stand-in/sending.ts`
 - `docs/research/posting-meta.md`: single sections, where the small Graph needs a new answer. **Open `src/` only where a test fails, and to plant the faults**
 
@@ -37,6 +37,7 @@ A caller that keeps every rule written for TPO2 sends through the two wires agai
 - **One test for each form and fault**, for Facebook words, pictures, Reel, and Instagram picture, row, Reel: the fault at every call, with a kill after every call (`done` through JSON), with `secondPublish` as told (a Reel's at Facebook is the small Graph's own), and with `listedAfterMs` of 2 minutes; `acts_late` also with 5.5 minutes. **Doubled posts: 0**, counted by `standing(now)` over all accounts: nothing stands on another one. Every end agrees with it: found and there, refused or held and not there, or unsure. Each test names the end it expects (found, refused, held, unsure) as a word and does not work it out from the answers: a caller that ends everything as unsure never contradicts the network.
 - **By hand**, for no shared case falls over it:
   - Reel, and Instagram's three, with `secondPublish: 'doubles'`: the first publishing acts 15 minutes and 1 second after it was sent, the look of minute 15 still says `not_public`, the next call comes 2 seconds later: `prepare` asks the state although `done` holds a `ready`, the answer is `already_public`, no second publishing goes out, one post, found. The same where a person sends again and the publishing acts after the look that comes first;
+  - a Reel with `secondPublish: 'doubles'`: the first finish acts after the look of minute 15, and for 90 seconds Meta says only `processing_phase` `in_progress` beside `publishing_phase` `not_started`, with the upload complete: `readPrepare` answers a wait, no second finish goes out, then `already_public`, one post, found;
   - the same forms, with a container or Reel that never went out: the question for the state, and Instagram's for the limit, is refused once (100 without a subcode, 200) before the second publishing: **`readPrepare` answers `unclear`**, and one post is found;
   - the same forms: the first publishing acts between the last question and the second publishing, which the small Graph answers with 100/33: **`readPublish` answers `unclear`, `unknown`**, no draft is dropped, one post, found by the look;
   - an Instagram Reel that Meta works on for 7 minutes: after the fifth wait it is asked every 15 minutes, one container, one post;
@@ -57,6 +58,7 @@ A caller that keeps every rule written for TPO2 sends through the two wires agai
   | `refused` said for a question after a sending | the answer of `readPrepare` |
   | `not_found` said for a publishing, at both networks | the answer of `readPublish` |
   | `draft_gone` or `refused` said for a Reel being published | two posts, or the end refused beside a post |
+  | "ready" said for a Reel Meta still works on, with `sentAt` set | two posts, the case with 90 seconds |
   | `ours` false for a missing `application` | no suggestion |
   | `ours` true, then null, for a visitor's post | found, then suggested |
 
