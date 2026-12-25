@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "01LiNewyYEAuadggz98x8ksH",
   "lean": true,
-  "current": {
-    "id": "TAB3S09d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "348709e36c291276de595b22129f113d1419b24b",
-    "issued": false,
-    "issued_at": "2026-12-25T02:34:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -184,8 +175,12 @@
       "attempts": 0
     },
     "TAB3S09d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:17:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -219,5 +214,5 @@
   "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-24T21:19:15Z",
-  "reason": "the review of TAB3S09d on the stronger model"
+  "reason": "after the review of TAB3S09d"
 }

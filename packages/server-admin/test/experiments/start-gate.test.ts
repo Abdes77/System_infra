@@ -718,6 +718,89 @@ describe('the amounts that staff sent as confirmed', () => {
     await start(id, sent);
   });
 
+  // The next five are the review's (TAB3S09d): ways to an amount nobody saw that no case held.
+  it('shown again with no code missing, and changed once more: the second look is compared too', async () => {
+    const { kind, id, sent } = await completed();
+    kind.facts.set('new', { price: 650 });
+    const second = (await refusedWith(id, sent)).detail as unknown as Sent;
+    expect(second).toEqual({ codes: [], rev: 1, amounts: amounts(650) });
+    kind.facts.set('new', { price: 600 });
+    const third = { codes: [], rev: 1, amounts: amounts(600) };
+    expect(await refusedWith(id, second)).toEqual({ code: 'changed_since', detail: third });
+    // A value taken away after that look: no codes were confirmed, so the missing one is asked for.
+    await saveList(kind.key, { 'each_floor:EUR': null });
+    const left = { ...third, codes: ['each_floor:EUR'] };
+    expect(await refusedWith(id, third)).toEqual({ code: 'limits_missing', detail: left });
+    expect((await side.read(id)).state).toBe('draft');
+  });
+
+  it('of a draft that was replaced, with a list that is complete: they do not start its new rev', async () => {
+    const { kind, id, sent } = await completed();
+    kind.facts.set('newer', { price: 650 });
+    await side.replace(id, 1, input(kind, 2_000, { versions: [thing('old'), thing('newer')] }));
+    const now = { codes: [], rev: 2, amounts: amounts(650) };
+    // With the rev that was shown it is refused before the gate, and told what there is now.
+    expect(await refusedWith(id, sent)).toEqual({ code: 'changed_since', detail: now });
+    // With the new rev, which nobody was shown, and the amounts of the old draft.
+    expect(await refusedWith(id, { ...sent, rev: 2 })).toEqual({
+      code: 'changed_since',
+      detail: now,
+    });
+    await start(id, now);
+    expect(await side.read(id)).toMatchObject({ state: 'running', waived: [], waivedBy: null });
+  });
+
+  it('of a third version alone are other ones', async () => {
+    const kind = confirms();
+    kind.facts.set('new', { price: 700 });
+    kind.facts.set('third', { price: 800 });
+    const three = {
+      versions: [thing('old'), thing('new'), thing('third')],
+      shares: { a: 8_000, b: 1_000, c: 1_000 },
+    };
+    const id = await side.create(input(kind, 0, three));
+    const sent = (await refusedWith(id)).detail as unknown as Sent;
+    expect(sent.amounts).toEqual({ ...amounts(700), c: amount(800) });
+    await saveList(kind.key, ALL);
+    kind.facts.set('third', { price: 750 });
+    const now = { codes: [], rev: 1, amounts: { ...amounts(700), c: amount(750) } };
+    expect(await refusedWith(id, sent)).toEqual({ code: 'changed_since', detail: now });
+    await start(id, now);
+  });
+
+  it('two confirmations at once, one of amounts that are no more: that one never starts', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { kind, id, sent } = await completed();
+      kind.facts.set('new', { price: 650 });
+      const now = { ...sent, amounts: amounts(650) };
+      const order = round % 2 ? [now, sent] : [sent, now];
+      const ended = await Promise.allSettled(order.map((confirm) => start(id, confirm)));
+      const [old, right] = round % 2 ? [ended[1], ended[0]] : ended;
+      expect(codeOf(right as PromiseSettledResult<unknown>), `round ${round}`).toBe('ok');
+      // Refused by the gate, or it came when the test ran already.
+      expect(['changed_since', 'wrong_state'], `round ${round}`).toContain(
+        codeOf(old as PromiseSettledResult<unknown>),
+      );
+      // One start was written, no more.
+      expect(await side.read(id)).toMatchObject({ state: 'running', rev: 2, waived: [] });
+    }
+  });
+
+  it('cannot be read for a draft of another rev: an error, never a refusal that shows a part of them', async () => {
+    let isAway = false;
+    const kind = confirms({
+      amounts: async (_read, { ref }) => (isAway && ref === 'new' ? null : amount(900)) as never,
+    });
+    const id = await side.create(input(kind));
+    isAway = true;
+    const before = await side.written(id);
+    await expect(start(id, { codes: [], rev: 7 })).rejects.toThrow(/amounts of version b/);
+    expect(await side.written(id)).toEqual(before);
+    isAway = false;
+    const refused = await refusedWith(id, { codes: [], rev: 7 });
+    expect(refused).toMatchObject({ code: 'changed_since', detail: { rev: 1 } });
+  });
+
   it('at once with a save of the last value and a change of the amounts, 50 times in both orders', {
     timeout: 180_000,
   }, async () => {
