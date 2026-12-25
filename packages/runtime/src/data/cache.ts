@@ -631,6 +631,18 @@ export function onOwner(client: QueryClient, listener: () => void): () => void {
 
 const otherUserListeners = new Set<(now: Me) => void>();
 
+/** Every client that is followed, also one whose page is gone: work begun with it may go on. */
+const withOwner = new Set<WeakRef<QueryClient>>();
+
+/** The clients no page listens for any more are left to `now` as well; one of nobody is left alone. */
+function leaveAllTo(now: Me): void {
+  for (const ref of [...withOwner]) {
+    const client = ref.deref();
+    if (client && ownerOf(client)) leaveTo(client, now);
+    if (!client) withOwner.delete(ref);
+  }
+}
+
 /**
  * Calls `listener` in the tick in which ANY client of the page learns from its `me` that somebody
  * else is signed in than before, after that client was emptied; answers the way to stop it. `now`
@@ -666,6 +678,7 @@ export function followOwner(
   tenures.set(client, { owner: owner ?? ownerIn(client.getQueryData(ME_KEY)), count: 0, forget });
   const listeners = new Set<() => void>();
   tenureListeners.set(client, listeners);
+  withOwner.add(new WeakRef(client));
   client.getQueryCache().subscribe(({ type, query }) => {
     if (type !== 'updated' || !isMe(query)) return;
     const now = ownerIn(query.state.data);
@@ -674,7 +687,9 @@ export function followOwner(
     tenures.set(client, { owner: now, count: before ? count + 1 : count, forget });
     if (before) empty(client, forget);
     for (const listener of [...listeners]) listener();
-    if (before) for (const listener of [...otherUserListeners]) listener(now);
+    if (!before) return;
+    for (const listener of [...otherUserListeners]) listener(now);
+    leaveAllTo(now);
   });
 }
 
@@ -718,6 +733,19 @@ export function leaveTo(client: QueryClient, now: Me): void {
   for (const listener of [...(tenureListeners.get(client) ?? [])]) listener();
 }
 
+/** How many sessions ended in this tab. */
+let sessionsEnded = 0;
+
+/**
+ * The session ended in this tab, by signing out or by a refusal: what was begun in it is given up
+ * (`ownCache`), for whoever signs in next may be somebody else, and no `me` names them before their
+ * own page opens. Only when the page goes to the sign-in page: a screen that stays open would find
+ * its own work given up.
+ */
+export function endOwnWork(): void {
+  sessionsEnded += 1;
+}
+
 /** The part of a query client that a change of records reads and writes. */
 export type RecordCache = Pick<
   QueryClient,
@@ -731,17 +759,19 @@ export type RecordCache = Pick<
 
 /** A `RecordCache` for the work of one user (`ownCache`). */
 export type OwnCache = RecordCache & {
-  /** False once `client` belongs to another user. */
+  /** False once `client` belongs to another user, or the session ended in this tab. */
   mine(): boolean;
 };
 
 /**
- * `client` for the user it has now. Once it is another user's, this finds nothing in it and puts
- * nothing into it: an answer, a rollback or a server's row that comes late is the earlier user's.
+ * `client` for the user it has now. Once it is another user's (or the session ended), this finds
+ * nothing in it and puts nothing into it: an answer, a rollback or a server's row that comes late is
+ * the earlier user's.
  */
 export function ownCache(client: QueryClient): OwnCache {
   const tenure = tenureOf(client);
-  const mine = () => tenureOf(client) === tenure;
+  const session = sessionsEnded;
+  const mine = () => tenureOf(client) === tenure && sessionsEnded === session;
   return {
     mine,
     cancelQueries: async (...args) => {

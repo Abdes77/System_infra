@@ -1,6 +1,7 @@
 export {
   clearRuntimeCache,
   createRuntimeQueryClient,
+  endOwnWork,
   FEED_ME_POLL_MS,
   FRESH_MS,
   feedPolling,
@@ -8,6 +9,7 @@ export {
   followOwner,
   followRefusals,
   leaveTo,
+  type OwnCache,
   onOtherUser,
   onRuntimeCacheCleared,
   ownCache,

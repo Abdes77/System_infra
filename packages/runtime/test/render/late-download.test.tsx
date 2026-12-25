@@ -14,7 +14,13 @@ import { z } from 'zod';
 import { CsvTools } from '../../../blocks/src/blocks/list/CsvTools.tsx';
 import { itemType, row, TYPE } from '../../../blocks/test/list/helpers.tsx';
 import { ME_KEY } from '../../src/data/keys.ts';
-import { PageView, type RuntimeApi } from '../../src/index.ts';
+import {
+  createRuntimeQueryClient,
+  endOwnWork,
+  followOwner,
+  PageView,
+  type RuntimeApi,
+} from '../../src/index.ts';
 import { deferred, fakeApi, meOf } from '../data/helpers.tsx';
 import { config, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
 
@@ -39,6 +45,7 @@ const tools: BlockDefinition<z.infer<typeof settings>> = {
       const { csv } = useBlockRuntime('tools');
       const { printPage } = useAction();
       importNow = () => csv?.importCsv({ typeId: TYPE, mode: 'create', dryRun: true, csv: 'x' });
+      exportNow = () => csv?.exportCsv({ typeId: TYPE });
       return (
         <>
           {csv ? (
@@ -59,6 +66,9 @@ const tools: BlockDefinition<z.infer<typeof settings>> = {
 };
 
 let importNow: () => Promise<unknown> | undefined;
+let exportNow: () => Promise<unknown> | undefined;
+/** The files and exports that went out. */
+let sent: string[];
 let app: MountedApp | undefined;
 let learnMe: (me: unknown) => Promise<void>;
 let saved: string[];
@@ -78,6 +88,7 @@ function Client() {
 
 beforeEach(async () => {
   saved = [];
+  sent = [];
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
   vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
@@ -94,8 +105,14 @@ beforeEach(async () => {
     records: {
       ...fake.api.records,
       get: () => record.promise,
-      exportCsv: () => exportCsv.promise,
-      importCsv: () => importCsv.promise,
+      exportCsv: () => {
+        sent.push('export');
+        return exportCsv.promise;
+      },
+      importCsv: () => {
+        sent.push('import');
+        return importCsv.promise;
+      },
     },
   } as unknown as RuntimeApi;
   const registry = createRegistry();
@@ -181,4 +198,47 @@ it('a refusal of what the first person asked for reaches nobody after either', a
   await act(async () => record.reject(refusal));
   await settle();
   expect(warned).not.toHaveBeenCalled();
+});
+
+describe('what the first person began and goes on after somebody else signed in', () => {
+  /** The import and the export as the screen of the first person holds them. */
+  const heldByTheFirst = () => [importNow, exportNow] as const;
+  const goOn = async (held: ReturnType<typeof heldByTheFirst>) => {
+    const asked = held.map((send) => send() as Promise<unknown>);
+    expect(sent).toEqual([]);
+    for (const answer of asked) {
+      await expect(answer).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    }
+  };
+
+  it('is not sent: the runtime learned it itself', async () => {
+    const held = heldByTheFirst();
+    await secondSignsIn();
+    await goOn(held);
+  });
+
+  it('is not sent: the page is gone, and another client of the tab learned it', async () => {
+    const held = heldByTheFirst();
+    const shell = createRuntimeQueryClient();
+    followOwner(shell);
+    shell.setQueryData(ME_KEY, member('u1'));
+    await app?.unmount();
+    app = undefined;
+    shell.setQueryData(ME_KEY, member('u2'));
+    await goOn(held);
+  });
+
+  it('is not sent once the session has ended in this tab, whoever signs in next', async () => {
+    const held = heldByTheFirst();
+    await app?.unmount();
+    app = undefined;
+    endOwnWork();
+    await goOn(held);
+  });
+
+  it('is sent for the person who is still signed in', async () => {
+    void importNow();
+    void exportNow();
+    expect(sent).toEqual(['import', 'export']);
+  });
 });

@@ -1430,12 +1430,19 @@ function MeGate({
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   const hasCsv = features?.includes('records.csv') ?? false;
   const csv = useMemo<CsvTransfer | undefined>(() => {
-    /** The answer, or the refusal, for the user who asked: neither is anything of the next one's. */
-    const own = async <T,>(call: () => Promise<T>): Promise<T> => {
-      const [answer] = await Promise.allSettled([call()]);
+    const mineOnly = (): void => {
       if (!cache.mine()) {
         throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
       }
+    };
+    /**
+     * The call, and its answer or refusal, for the user who asks: a screen of theirs that goes on
+     * after somebody else signed in sends nothing in the next one's name.
+     */
+    const own = async <T,>(call: () => Promise<T>): Promise<T> => {
+      mineOnly();
+      const [answer] = await Promise.allSettled([call()]);
+      mineOnly();
       if (answer.status === 'rejected') throw toDataError(answer.reason);
       return answer.value;
     };
