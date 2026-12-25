@@ -124,13 +124,6 @@ export const invoicingPostInputSchema = z.strictObject({
   expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
 });
 
-export const invoicingCreditInputSchema = z.strictObject({
-  id: idSchema,
-  commandId: z.string().uuid(),
-});
-/** The draft that was made. */
-export const invoicingCreditOutputSchema = z.object({ id: z.string() });
-
 export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
 export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
 export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;

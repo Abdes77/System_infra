@@ -263,11 +263,6 @@ export interface TenantIds {
    */
   invoiceId: string;
   /**
-   * A posted invoice of `entityId` with one line (T15IS09), brought there with plain SQL as the
-   * entity has no country pack; the buyer's name and the line's text carry the sentinel.
-   */
-  postedInvoiceId: string;
-  /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */

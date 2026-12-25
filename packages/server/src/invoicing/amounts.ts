@@ -23,9 +23,6 @@ function sum(values: readonly number[]): bigint {
   return values.reduce((total, value) => total + big(value), 0n);
 }
 
-/** The exact sum of amounts; `RangeError` when it is no safe integer. */
-export const amountSum = (values: readonly number[]): number => safe(sum(values));
-
 const abs = (value: bigint): bigint => (value < 0n ? -value : value);
 
 /** The key of a tax row: one row per category and rate. Rates are compared as written. */

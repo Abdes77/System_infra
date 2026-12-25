@@ -6,8 +6,6 @@ import { procedure } from '../meta.ts';
 import {
   invoicingCalculateInputSchema,
   invoicingCalculationSchema,
-  invoicingCreditInputSchema,
-  invoicingCreditOutputSchema,
   invoicingPostInputSchema,
   invoicingSettingsGetInputSchema,
   invoicingSettingsSchema,
@@ -40,16 +38,6 @@ export const invoicing = {
     post: procedure({ ...core, effect: 'change' })
       .input(invoicingPostInputSchema)
       .output(recordRowSchema),
-    /**
-     * Makes the draft of a credit note of a posted invoice, with all its lines, and answers its id;
-     * it is posted with `documents.post`. Needs the actions `post` and `create` of the invoice's
-     * type and `create` of its lines, also on the copies as written, and sight of all that is copied
-     * (else `FORBIDDEN`). `VALIDATION` at `id`: `not_posted`, `not_creditable` (a credit note) or
-     * `fully_credited`. The same `commandId` sent again answers the same draft.
-     */
-    credit: procedure({ ...core, effect: 'change' })
-      .input(invoicingCreditInputSchema)
-      .output(invoicingCreditOutputSchema),
   },
   settings: {
     /** The defaults at `version` 0 while the entity has none saved. */

@@ -13,7 +13,7 @@ import {
   type TaxCategory,
   toDecimalString,
 } from '@erp/tax';
-import { amountSum, type CreditedRow, creditAmounts } from './amounts.ts';
+import { type CreditedRow, creditAmounts } from './amounts.ts';
 import {
   needsVatCheck,
   type TaxContext,
@@ -27,20 +27,6 @@ import { supplyOf } from './terms.ts';
 /** The most lines a document may have. */
 export const MAX_LINES = 1000;
 const COUNTRY = /^[A-Z]{2}$/;
-const REGIONS = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
-/** Codes the list of regions names beside the countries: unions, zones and ones for tests. */
-const NO_COUNTRY: ReadonlySet<string> = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);
-/**
- * Whether `code` is a country of ISO 3166-1, in its form of today, or `XI`, which the tax rules know.
- * Any other pair of letters would count as a country outside the EU, and the sale as an export
- * without VAT: `EL`, which a Greek VAT number starts with but whose country is `GR`.
- */
-const isCountry = (code: string): boolean =>
-  code === 'XI' ||
-  (COUNTRY.test(code) &&
-    !NO_COUNTRY.has(code) &&
-    REGIONS.of(code) !== undefined &&
-    new Intl.Locale(`und-${code}`).region === code);
 /** What `tax_rate` of a line and `rate` of a tax row can hold: numeric(7,4), never below zero. */
 const STORABLE_RATE = /^\d{1,3}(\.\d{1,4})?$/;
 
@@ -178,10 +164,7 @@ function judgeBuyer(input: InvoiceInput): { buyer: TaxDoc['buyer'] } | { issue: 
   const issue = (path: string, code: string) => ({ issue: { path, code } });
   if (buyer.hidden.country) return issue('buyer_country', 'required');
   const country = buyer.country || null;
-  // The seller's own needs no list: it has a pack, and a sale at home is no export.
-  if (country !== null && country !== entity.country && !isCountry(country)) {
-    return issue('buyer_country', 'invalid_country');
-  }
+  if (country !== null && !COUNTRY.test(country)) return issue('buyer_country', 'invalid_country');
   const hidden = buyer.hidden.vatNumber;
   if (hidden && country !== null && country !== entity.country) {
     return issue('buyer_vat_number', 'buyer_vat_required');
@@ -411,16 +394,10 @@ function decideCredit(input: InvoiceInput, lines: TaxDocLine[]): Decided {
           : { ...exemptionText },
     };
   });
-  // Exact: two large rows beside a discount pass the safe range on the way to a sum that is in it.
-  try {
-    const netTotal = amountSum(breakdown.map((row) => row.taxable));
-    const taxTotal = amountSum(breakdown.map((row) => row.tax));
-    const total = amountSum([netTotal, taxTotal]);
-    answer.amounts = { breakdown, netTotal, taxTotal, total, complete: amounts.complete };
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-    answer.totals.push({ path: 'total', code: 'out_of_range' });
-  }
+  const netTotal = breakdown.reduce((sum, row) => sum + row.taxable, 0);
+  const taxTotal = breakdown.reduce((sum, row) => sum + row.tax, 0);
+  const total = netTotal + taxTotal;
+  answer.amounts = { breakdown, netTotal, taxTotal, total, complete: amounts.complete };
   return answer;
 }
 

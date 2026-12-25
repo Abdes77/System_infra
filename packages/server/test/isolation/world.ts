@@ -57,8 +57,7 @@ import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
-import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
-import { documentWrite, must, OK, postOutcome } from '../../../db/test/documents/support.ts';
+import { insertSql } from '../../../db/test/contract/support.ts';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
@@ -1358,7 +1357,6 @@ async function buildTenant(
     if (res.status !== 200) throw new Error(`world: records.create answered ${res.status}`);
     return (res.data as { id: string }).id;
   };
-<<<<<<< ours
   const invoiceId = await invoiced(INVOICE_TYPE_IDS.invoice, {
     [invoiceFields('legal_entity_id')]: entity.id,
     [invoiceFields('buyer_name')]: `${sentinel} buyer`,
@@ -1369,43 +1367,6 @@ async function buildTenant(
     [lineFields('quantity')]: 1,
     [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
   });
-=======
-  const draftInvoice = async (): Promise<string> => {
-    const id = await invoiced(INVOICE_TYPE_IDS.invoice, {
-      [invoiceFields('legal_entity_id')]: entity.id,
-      [invoiceFields('buyer_name')]: `${sentinel} buyer`,
-    });
-    await invoiced(INVOICE_TYPE_IDS.line, {
-      [lineFields('invoice_id')]: id,
-      [lineFields('description')]: `${sentinel} work`,
-      [lineFields('quantity')]: 1,
-      [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
-    });
-    return id;
-  };
-  const invoiceId = await draftInvoice();
-  // A second one, posted (T15IS09): with SQL, as the entity has no country pack to post it by.
-  const postedInvoiceId = await draftInvoice();
-  await inTenant(
-    'admin',
-    'tenant',
-    seeded.tenantId,
-    async (c) => {
-      await documentWrite(c, true);
-      await must(
-        c,
-        `update tenant.rt_invoice_line
-            set net_amount = 4711, net_amount_currency = $2, tax_category = 'S', tax_rate = 25,
-                posted_tax_code = 'S25'
-          where invoice_id = $1::uuid`,
-        [postedInvoiceId, entity.baseCurrency],
-      );
-      const outcome = await postOutcome(c, postedInvoiceId);
-      if (outcome !== OK) throw new Error(`world: posting the invoice answered ${outcome}`);
-    },
-    true,
-  );
->>>>>>> theirs
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
@@ -1816,7 +1777,6 @@ async function buildTenant(
     entityVersion: entity.version,
     taxRegistrationId,
     invoiceId,
-    postedInvoiceId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1920,7 +1880,6 @@ async function buildTenant(
       ids.entityId,
       ids.taxRegistrationId,
       ids.invoiceId,
-      ids.postedInvoiceId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

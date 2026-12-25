@@ -192,31 +192,6 @@ describe('computeInvoice', () => {
     ]);
   });
 
-  it('takes no code that is no country for one outside the EU, whose buyer pays no VAT', async () => {
-    // `EL` is the prefix of Greek VAT numbers; the others are old, no codes of a country, or nothing.
-    for (const country of ['EL', 'UK', 'EU', 'SU', 'YU', 'AN', 'XX', 'ZZ', 'QQ', 'S', 'SWE']) {
-      for (const vatNumber of [null, 'EL123456783']) {
-        const result = await run([line('a')], { buyer: buyer({ country, vatNumber }) });
-        expect(result, country).toMatchObject({
-          ...noTotals,
-          issues: [{ path: 'buyer_country', code: 'invalid_country' }],
-        });
-      }
-    }
-    // The controls: Greece is in the EU, and these are outside it.
-    const greek = await run([line('a')], {
-      buyer: buyer({ country: 'GR', vatNumber: 'EL123456783' }),
-      vatValid: true,
-    });
-    expect(greek).toMatchObject({ issues: [], lines: [{ category: 'K' }] });
-    for (const country of ['US', 'GB', 'NO', 'CH', 'AX', 'XK', 'TW', 'HK']) {
-      const result = await run([line('a')], { buyer: buyer({ country }) });
-      expect(result, country).toMatchObject({ issues: [], lines: [{ category: 'G', rate: '0' }] });
-    }
-    const irish = await run([line('a')], { buyer: buyer({ country: 'XI' }) });
-    expect(irish.issues).toEqual([]);
-  });
-
   it('counts an empty buyer country as the seller country', async () => {
     for (const country of [null, '']) {
       const result = await run([line('a')], { buyer: buyer({ country }) });
@@ -584,32 +559,6 @@ describe('computeInvoice of a credit note', () => {
       { path: 'lines.f', code: 'unknown_tax_code' },
     ]);
     expect(result.lines[1]).toMatchObject({ net: 20_000, rate: '12' });
-  });
-
-  it('adds amounts at the edge of the safe range to the cent, or says that it cannot', async () => {
-    // Two rows of 65 trillion beside a discount: on the way to the sum they pass 2^53, where a number
-    // holds no odd one.
-    const at = (id: string, unitPrice: number, taxCode: string) =>
-      line(id, { quantity: 1, unitPrice, taxCode });
-    const big = 6_500_000_000_000_001;
-    const sold = [at('a', big, 'S6'), at('b', big - 1, 'S12'), at('c', -big + 2, 'S25')];
-    const invoice = await run(sold);
-    expect(invoice).toMatchObject({ issues: [], netTotal: big + 1, total: 6_045_000_000_000_002 });
-    const { netTotal, taxTotal, total } = invoice;
-    expect(await credit(sold, await posted(sold))).toMatchObject({
-      ...{ netTotal, taxTotal, total, issues: [] },
-    });
-    // A part whose net is past the range, though with its tax it is less than the invoice.
-    const part = [
-      at('a', 9_000_000_000_000_000, 'S6'),
-      at('b', 4_000_000_000_000_000, 'Z'),
-      at('c', -3_900_000_000_000_000, 'S25'),
-    ];
-    const rest = [at('d', 2_000_000_000_000_000, 'S12'), at('e', -2_200_000_000_000_000, 'E')];
-    expect(await credit(part, await posted([...part, ...rest]))).toMatchObject({
-      ...noTotals,
-      issues: [{ path: 'total', code: 'out_of_range' }],
-    });
   });
 
   it('refuses a credit that is not positive', async () => {
