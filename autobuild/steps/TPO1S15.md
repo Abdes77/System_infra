@@ -7,12 +7,12 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 ## Read
 
 - docs/design/part-58.md 14.1, 14.3 screen 1 (rows "Before the first channel", "Connect", "What was found"), 14.4; docs/REQUIREMENTS.md section 23; autobuild/designs/vanyre/ (mock-ups 21 v2, 28)
-- apps/client/src/router.tsx lines 110 to 300 (a page as its own chunk) and apps/client/src/views/settings/connections.tsx lines 1 to 110 (data, not-found page); e2e/connections.spec.ts; e2e/README.md
+- apps/client/src/router.tsx lines 110 to 315 (a page as its own chunk; the nearest model is `/settings/scheduling`, 300 to 315, with `views/settings/scheduling.tsx` and its folder of parts) and apps/client/src/views/settings/connections.tsx lines 1 to 110 (data, not-found page); e2e/connections.spec.ts; e2e/README.md; e2e/inbox-session.ts and e2e/a11y/inbox.spec.ts (`scanTwo`): the cheapest form there is
 - packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks). The browser tests use the seeded workspace `gallery`, where posting is on (TPO1S07c), and switch no feature
 
 ## Owns
 
-- apps/client/src/views/settings/post-channels.tsx and parts in apps/client/src/views/settings/post-channels/; one route in apps/client/src/router.tsx; apps/client/test/post-channels.test.tsx; e2e/posts-channels.spec.ts; e2e/a11y/posts.spec.ts; `posts:` texts it needs
+- apps/client/src/views/settings/post-channels.tsx and parts in apps/client/src/views/settings/post-channels/; one route in apps/client/src/router.tsx; apps/client/test/post-channels.test.tsx; one row in `PAGES` of apps/client/test/page-data-chunks.test.tsx, with the answer it needs; e2e/posts-channels.spec.ts; e2e/a11y/posts.spec.ts; `posts:` texts it needs
 
 ## Do not change
 
@@ -33,9 +33,11 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 - States: loading (skeleton in the shape of the content), empty, error with *Try again*, not connected; `blocked` said once on top (`support`, `stage`) and no button that changes anything.
 - Phone from 360 px in one column, nothing scrolls sideways; all by Tab and Enter; the focus goes into the sheet and back; `start` and `end` only; every text from the catalog;
   tokens only; the page is a chunk of its own (K6).
+- **A save that writes its answer or a rollback into a query cache** does so through `ownCache(queryClient)` of `@erp/runtime`, taken in `onMutate` before anything else (models: `views/settings/members.tsx` line 92, `device.tsx` line 61): an answer that comes after somebody else signed in lands nowhere. A test does that with a held answer.
 - One browser file, one flow: connect, choose, add; once more at 390 px. States go into the component test. The scan covers the page in its states in English and `ar-XB`.
-- **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
-  serve several assertions and both widths where that proves the same; states belong into the component test.
+- **Browser time**: `pnpm test:e2e` has little room: 1,961 s for 199 tests on 24 December 2026 of the 2,400 its suite allows, 13 more tests on `main` since, and one suite differs by 200 s between two containers. This step adds **at most 50 s**, measured: the line `Browser seconds:` in the report. One sign-in for
+  the file (`storageState`), one load of the page for both widths (`setViewportSize`); states belong into the component test. What gives first: each state is scanned twice, desktop in English and phone in `ar-XB`, not four times; then states without a control of their own leave the scan. Never the flow. Each of the two files
+  makes and removes what it needs (GitHub may run them on two machines).
 
 ## Verify on this machine
 
@@ -65,7 +67,7 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 - a member without the right gets the not-found page; a support sign-in sees no button that changes anything
 - each code shows its sentence; `<script>` and an unknown one the general one
 - each state has its component test
-- pictures (desktop, 390 px, `ar-XB`) lie in `.tmp/screens/TPO1S15/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 60)
+- pictures (desktop, 390 px, `ar-XB`) lie in `.tmp/screens/TPO1S15/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 50)
 
 ## Out of scope
 

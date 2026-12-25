@@ -21,7 +21,7 @@ The track's measures are read and written down, and what `autobuild/CHAIN.md` as
 ## What you do
 
 1. `git rev-parse --is-shallow-repository`; if `true`, `git fetch --unshallow origin` (the frozen check looks for old commits).
-2. The readings at the start: `git show $(git merge-base HEAD origin/main):autobuild/kpi.json`, entries K1, K2, K4, K6, under `Before (main):`.
+2. The readings at the start: `git show $(git merge-base HEAD origin/main):autobuild/kpi.json`, entries K1, K2, K4, K6, under `Before (main):`. Beside them, from docs/KPI_LOG.md of the same commit, that `main` and what was merged into it last are over two limits already: K1 to its end 243 to 392 s of 240, K2 83 to 129 s of 100 (24 and 25 December). Only what is above that is this track's.
 3. Every planned review has its report; a missing one is `STATUS: BLOCKED`.
 4. The migrations of the track are 5800 to 5807, no other number.
 5. The files of the track that its spec's "Owns" does not name (`git diff --name-only origin/main...HEAD`; TPO9's come with its merge), each with the step that needed it: `Files beyond the spec:`.

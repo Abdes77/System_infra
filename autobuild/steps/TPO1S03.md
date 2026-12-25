@@ -16,7 +16,7 @@ this track needs exist and are off.
 
 - packages/db/migrations/tenant/5802_post_channels.sql, 5803_oauth_refresh_end.sql; packages/db/src/schema/tenant.ts; packages/db/src/tenant-tables.ts (one line)
 - packages/db/test/tenant-rows.ts, client-role.extras.json (one entry each), packages/db/test/post-channels-table.test.ts; packages/server/test/isolation/world.ts
-- packages/db/test/tenant-tables.test.ts: two pinned counts of the kind `keep`, 64 to 65 and 62 to 63, in the titles too, and one comment line: the table is new, no other count or rule changes (DECISIONS line)
+- packages/db/test/tenant-tables.test.ts: two pinned counts of the kind `keep`, 65 to 66 and 63 to 64 (one more than what you find, should `main` have moved them again), in the titles too, TPO1 at the end of the list of tracks in the first title, and one comment line: the table is new, no other count or rule changes (DECISIONS line)
 - packages/server/src/connectors/uses.ts (one registration) and one added case in packages/server/test/connectors/uses.test.ts: an active, a paused and a removed channel on one connection count 2; no existing case changes; packages/config/src/features.ts and the list in packages/api-contract/test/contract.test.ts
 
 ## Do not change
@@ -32,6 +32,7 @@ this track needs exist and are off.
 `created_by`, `updated_at`. Unique `(tenant_id, network, external_id)`; index `(tenant_id, connection_id)`; `tenant_fn.protect`; kind `keep`.
 
 - `checked_at`, `check_due_at`, `created_*` and `updated_at` are additions to the design's list (DECISIONS line): the check (TPO1S09d) keeps when it last asked apart from when it asks next. One column for both would make a missed question due again at once after a new sign-in.
+- **`version` here is a save lock, and nothing else has to be done for it**: `docs/HOWTO.md`, "Add a tenant table", step 4 asks for entries in `VERSIONED` (packages/server-admin/test/restore/swap-support.ts) and `REMOVALS` (restore/versions.ts) for `restore` tables only. `post_channels` is `keep`: a restore never swaps it, and an entry in the first list would turn the swap's tests red.
 - A check of the table: `active` needs a `connection_id`. No foreign key that deletes a channel with its connection: the channel stays as
   `sign_in_again` (TPO1S08). Use the form the other tables with a `connection_id` have.
 
@@ -74,7 +75,7 @@ other keys of design section 8 come with their tracks.
 - an active channel without a connection, a malformed network or code, and a second row for the same account are refused by the table
 - a new row has `checked_at` and `check_due_at` null, and the two are written apart
 - the eight keys exist, are off and in no plan
-- the use of a connection counts channels that are not removed; `uses.test.ts` has that case and finds the table registered; `tenant-tables.test.ts` passes with 65 and 63
+- the use of a connection counts channels that are not removed; `uses.test.ts` has that case and finds the table registered; `tenant-tables.test.ts` passes with 66 and 64
 
 ## Out of scope
 

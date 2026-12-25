@@ -32,7 +32,7 @@ automatic posting and comments, and pauses a channel.
 - A branch's name is shown to holders of `customize` or `manageMembers` and to who has that unit himself, nobody else (DECISIONS line; `org.unitsList` answers more today).
 - **`set({ channelId, orgUnitIds?, automatic?, commentsWanted?, rev })`**: units of this tenant only; `commentsWanted: true` needs the feature `posts.comments`, which has no
   key before TPO6, so it is refused here; `automatic: false` calls the list `onAutomaticOff` (empty). **`pause({ channelId, paused, rev })`**: going on
-  again asks as `test` does, through answer.ts, since a sign-in can have died while the channel was paused; it changes **this channel only**. Not listed, not allowed or a refused renewal: it stays `paused` and the answer has the reason
+  again asks as `test` does, through answer.ts, since a sign-in can have died while the channel was paused; it asks for this channel's network and changes **this channel only**. Not listed, not allowed or a refused renewal: it stays `paused` and the answer has the reason
   (`sign_in_again`, `permission_missing`). Pausing asks no network. A stale `rev` is `CONFLICT`.
 - `can: { connect, change }` and `blocked` (`stage`, `support`, null): one function from the same rules the procedures use. A support sign-in and a preview get all false
   and `support`. It moves to `posts/can.ts` with TPO2.

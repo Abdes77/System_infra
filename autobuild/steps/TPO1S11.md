@@ -8,7 +8,7 @@ Nothing that costs the owner's company money leaves without a reservation under 
 
 - autobuild/SPEC.md Q58.110; docs/design/part-58.md section 8 "Costs", 14.3 screen 8
 - packages/posts/src/rules.ts around line 142 (`price`), rules/x.json; packages/server/src/posts/transport.ts; 5804 and packages/db/test/post-costs.test.ts
-- packages/server/src/connectors/send/index.ts: `beforeAttempt`, `afterAttempt` (TPO1S01); docs/HOWTO.md, "Add an alert rule"
+- packages/server/src/connectors/send/index.ts: `beforeAttempt`, `afterAttempt` (TPO1S01) and their `purpose` (TPO1S01b); docs/HOWTO.md, "Add an alert rule"
 
 ## Owns
 
@@ -24,7 +24,7 @@ Nothing that costs the owner's company money leaves without a reservation under 
 - **The door reserves, not its callers.** For a network whose `price` is not null, `beforeAttempt` of both doors (after all checks and the slot, right before the request leaves) calls `post_cost_begin`
   with a new id, `afterAttempt` calls `post_cost_end`. **The order in `beforeAttempt`: the channel's row, the reservation, the switch last**, so that no answer of the switch is older than ten seconds when the request leaves. When the switch then says off, nothing leaves, and
   `beforeAttempt` ends the reservation itself with 0: after a refusal the sender calls no `afterAttempt`, so whoever reserved gives it back. **The same when the switch throws or does not answer within its 2 s**: every way out of `beforeAttempt` after a successful `begin` but `null` ends with 0. `afterAttempt` hears `answered`, `lost` or `not_sent` once for each attempt that passed;
-  `lost` holds too many redirects and errors without a code too, and is booked in full. **One reservation per attempt**: each page of a list, the repeat after a 401, `found`, `add` (it asks again), `test`, the check, a look.
+  `lost` holds too many redirects and errors without a code too, and is booked in full. **`purpose` says which attempt it is**: the class of the operation is for `request`; the read of a Page's token (`page_token`) is a `read`, and an answered one never counts as the operation carried out. **One reservation per attempt**: each page of a list, the repeat after a 401, `found`, `add` (it asks again), `test`, the check, a look.
 - The amount is the class of price that `requests.ts` gives the operation (TPO1S07d: `post`, `postWithLink`, `read`; **the higher price whenever it is not certain that no link is in it**); an operation without one is `not_sent`, `cost_unknown`.
 - `begin` answers null, throws or takes over 2 s: `not_sent`, `cost_ceiling`. **A begin whose answer is lost or late may still have booked: the booking stays in full.** That is the safe side: `used` can stand above what was spent, never below it. Nobody guesses an end for it; it shows under "not
   settled" (DECISIONS line). An `end` that raises (the company was deleted meanwhile) counts as booked in full and is not repeated. `end`: the price for `answered`, also with 401; **the full amount for `lost`**, a timeout or a 5xx (no end at all

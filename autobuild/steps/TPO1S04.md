@@ -10,13 +10,15 @@ through one narrow function that never answers for another tenant.
 - docs/design/part-58.md section 4 (5800, 5805), 7.8 "Life spans", section 9 cases 18 and 18b
 - packages/db/migrations/platform/4300_experiments.sql (`experiment_switches`) and 4303_experiments_functions.sql (`experiment_off`, `experiment_index_put`: the tenant's row `for key share`, an unknown one raises); 4101 line 181 (a function only the client may call)
 - docs/HOWTO.md: "Add a table that names a tenant outside schema tenant", "How to add a definer function", "How to change a frozen contract"
-- packages/server-admin/src/restore/outside.ts; packages/server-admin/src/lifecycle/delete.ts lines 165 to 230
+- packages/server-admin/src/restore/outside.ts; packages/server-admin/src/lifecycle/delete.ts lines 223 to 296 (`deleteTenant`) and packages/server-admin/src/tenant-lock.ts (the one lock order)
 
 ## Owns
 
 - packages/db/migrations/platform/5800_post_switches.sql, 5805_post_expiries.sql, 5806_post_networks.sql; packages/db/src/{schema/platform,contract,platform-api}.ts; packages/db/test/post-platform.test.ts
 - packages/server/test/isolation/world.ts: an entry in the fingerprint for each new table with a `tenant_id` (`post_switches`, `post_expiries`), **never `NOT_COMPARED`**: without it `whole()` throws and every isolation suite fails
 - one entry each in: packages/db/test/client-role.extras.json, packages/db/test/contract/platform-api.test.ts, docs/contracts/tenancy.md, packages/server/test/isolation-inputs/platform-api.ts, packages/server/test/isolation/client-functions.test.ts, packages/server-admin/src/restore/outside.ts, packages/server-admin/src/lifecycle/delete.ts, docs/THREAT_MODEL.md
+- `post_network_note` takes no id, so it also joins `ACROSS_TENANTS` in isolation-inputs/platform-api.ts with its reason, the pinned list in packages/server/test/isolation/platform-api.test.ts (after `intake_profiles_by_signature`), and gets a case of its own there: called as `erp_client` in a transaction that is rolled back, it writes `platform.post_networks` alone and changes nothing of B
+- packages/server-admin/test/trials/lock-order.test.ts, 'a deletion that waits for the tenant holds no other row of it': one row each of `post_switches` and `post_expiries` planted (that case sees only tables that hold a row)
 
 ## Do not change
 
@@ -40,8 +42,8 @@ through one narrow function that never answers for another tenant.
   `looked_at` are additions to the design: without them a put that comes while the sweep reads is lost (TPO1S12) (DECISIONS line).
 - **5806 is an addition to the spec**: staff's page says what is configured, and only the client's process knows it; the admin app has
   other variables (`connector-types.ts` says so). One boolean per network, no name of a variable (DECISIONS line).
-- `RESTORE_OUTSIDE`: `post_switches`, `post_expiries`. The deletion of a tenant removes both **after** the tenant's own row, as lines 211 to
-  221 do and for their reason. Staff's role writes the tables directly.
+- `RESTORE_OUTSIDE`: `post_switches`, `post_expiries`. The deletion of a tenant removes both **after** the tenant's own row, beside lines 279 to 288 and
+  for their reason: `lockTenant` at its start (line 237) has waited for a put that was under way and holds off every later one, which then finds no tenant. Staff's role writes the tables directly.
 - The three functions go into the frozen list, tenancy.md, the extras and the isolation inputs with swapped ids; the frozen test compares only
   the names in its list, so a forgotten one would pass. The record line for DECISIONS is made with `pnpm contract:record`.
 - **One clause of the frozen test changes besides the list**: its case "each exists once" expects `erp_admin,erp_client` as `grantees` of every name but two

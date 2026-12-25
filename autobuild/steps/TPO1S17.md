@@ -8,6 +8,7 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 
 - docs/design/part-58.md 14.3 screen 8, 14.1; docs/REQUIREMENTS.md section 23
 - apps/admin/src/routes/credits/page.tsx and queries.ts (form), apps/admin/src/router.tsx lines 215 to 296, apps/admin/src/views/shell.tsx lines 40 to 100 and shell.test.tsx
+- apps/admin/src/staff-session.ts and `setFeature` in apps/admin/src/routes/plans/page.tsx (a save beside another staff member's sign-in)
 - packages/api-contract-admin/src/posts.ts; e2e/admin/credits.spec.ts, e2e/admin/helpers.ts; e2e/a11y/admin.spec.ts
 
 ## Owns
@@ -28,8 +29,9 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
   12,340,000, computed on the digits and not with floating point; 0.0000001 is refused in the field. "No ceiling: nothing that costs money is sent" when there is
   none. Lower than used: a sentence says that everything stops now. The month shown goes along with the change; when it is over, the server answers `CONFLICT`: the page loads the new month, says so and keeps what was typed.
 - `CONFLICT`: says that somebody changed it meanwhile, keeps what was typed. States: loading, error, empty; 360 px; keyboard; tokens; catalog; `ar-XB`.
-- **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
-  serve several assertions and both widths where that proves the same; states belong into the component test.
+- **A save that writes its answer or a rollback into a query cache** has `onMutate: sameSession` and writes only when `isMine()`: an answer that comes after another staff member signed in lands nowhere.
+- **Browser time**: `pnpm test:e2e` has little room: 1,961 s for 199 tests on 24 December 2026 of the 2,400 its suite allows, 13 more tests on `main` since, and one suite differs by 200 s between two containers. This step adds **at most 40 s**, measured: the line `Browser seconds:` in the report. One sign-in and
+  one load of the page serve several assertions; states belong into the component test. What gives first: `support` reads the page in the component test alone, with the matrix of TPO1S10 as the proof of the right; then the conflict goes there. Never the switch and the ceiling.
 
 ## Verify on this machine
 
@@ -55,12 +57,12 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 
 ## Done when
 
-- the browser flow: switch LinkedIn off with a reason after the question that names the number of companies, on again, set a ceiling, meet a conflict; as `support`: everything read, nothing to press
+- the browser flow: switch LinkedIn off with a reason after the question that names the number of companies, on again, set a ceiling, meet a conflict; as `support`: everything read, nothing to press (in the component test where the seconds need it)
 - 12.34 is stored as 12,340,000; 0.0000001, a negative one and a text are refused by the form and by the server
 - the scan of the page has 0 serious findings, English and `ar-XB`
 - a change from a page of last month: the sentence, the new month, the typed amount kept (component test)
 - the shell's test knows the line for `posts.read`
-- pictures lie in `.tmp/screens/TPO1S17/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 60)
+- pictures lie in `.tmp/screens/TPO1S17/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 40)
 
 ## Out of scope
 

@@ -16,7 +16,7 @@ round; and no row with a life span can exist that the sweep does not know of.
 ## Owns
 
 - packages/server/src/posts/expiry.ts (`withExpiry`); packages/server/test/posts/{expiry,expiry-writers}.test.ts
-- packages/server-admin/src/posts/{expire,feature-off}.ts; one name and one line in fleet/tick.ts; one call each in procedures/overrides.ts (`setFeature`, `setPlan`) and plans.ts (`setFeature`); packages/server-admin/test/posts/{expire,feature-off}.test.ts; an addition to test/export-delete/export-delete.test.ts; the lists of parts in test/experiments/tick.test.ts and test/playbooks/work.test.ts (one entry each)
+- packages/server-admin/src/posts/{expire,feature-off}.ts; one name and one line in fleet/tick.ts; one call each in procedures/overrides.ts (`setFeature`, `setPlan`) and plans.ts (`setFeature`); packages/server-admin/test/posts/{expire,feature-off}.test.ts; one new case in test/export-delete/export-delete.test.ts (of its own, not an addition to one: a case has 5 s); the lists of parts in test/experiments/tick.test.ts and test/playbooks/work.test.ts (one entry each)
 
 ## Do not change
 
@@ -52,7 +52,8 @@ committed long before (DECISIONS line, with this reason).
   `due_at` says. It walks the entries in slices with a cursor. The features come from `platform_api.tenant_runtime`, that is **before** the stage of billing: a company in
   `restricted` keeps its rows to their hour. They are read again directly before the emptying (DECISIONS line: an addition to the spec).
 - **`onFeatureOff`** is the quick way: called after the staff transaction has committed, for one company, for a changed plan of one company, and for every company of a plan
-  that lost the feature (in slices; the rest is the sweep's). It cannot undo or fail the staff change.
+  that lost the feature (in slices; the rest is the sweep's). It cannot undo or fail the staff change. The call stands after `changing` and `changingPlan` have returned, never inside their callback: there the company's row (`lockTenant`) or the plan's is still locked.
+- **Lock order** (packages/server-admin/src/tenant-lock.ts): every change of an entry of `post_expiries` is one statement in a transaction of its own that waits for nothing else, so it needs no `lockTenant` and cannot stand in a ring with a deletion. Say so in its comment.
 - **A company that throws, or whose database hangs**: a code is reported, `looked_at` is set, the others of a silent database are passed by in this tick, it comes again. `answerOf` gives up after 5 s: it goes **around each slice and each read, never around the visit**, else a company with much to empty counts as silent.
 - **A company that is being deleted** (`deletionRunning`) is left alone: a row of audit written now would come after the end of what is kept. One whose deletion failed is
   swept again. `TenantNotFoundError` removes the entries only `where not exists` the company.

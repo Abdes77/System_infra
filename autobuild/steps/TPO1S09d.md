@@ -6,35 +6,38 @@ Every sign-in is looked at in its turn, a network that hangs holds up nobody els
 
 ## Read
 
-- autobuild/SPEC.md Q58.107, Q58.108; docs/design/part-58.md 7.3 ("Token")
-- packages/server/src/jobs/connections-oauth-refresh.ts (slices, budget, `again`); docs/HOWTO.md: "Add a job", "Add a schedule"; packages/jobs/src/run.ts lines 55 to 65 (20 s) and 187 to 200 (`again` without a time is at once)
-- packages/server/src/posts/channels/{check,answer,down,tell,remove,list}.ts, posts/seams.ts
+- autobuild/SPEC.md Q58.107; docs/design/part-58.md 7.3 ("Token")
+- packages/server/src/jobs/connections-oauth-refresh.ts (slices, budget, `again`); docs/HOWTO.md: "Add a job", "Add a schedule"; packages/jobs/src/run.ts lines 55 to 65 (20 s), 187 to 200 (`again`) and `runHandler`, registry.ts (`JobContext`, `JobResult`: what `loop` is for), drain.ts lines 28 to 40 and 172 to 192; packages/server/src/routes/cron.ts (`DRAIN_BUDGET_MS`); packages/server/src/jobs/totals-sync.ts lines 1 to 20 (one loop a tenant)
+- packages/server/src/posts/channels/{check,answer,down,tell,list}.ts, posts/seams.ts
 - autobuild/reports/TPO1.proven.md, H-P2
 
 ## Owns
 
+- **`endsAt`, one optional member, in packages/jobs/src/{registry,run}.ts**, with its case in packages/jobs/test/run.test.ts
 - packages/server/src/posts/jobs.ts; one line in jobs/index.ts; packages/server/test/isolation-jobs/posts.ts; in posts/channels/check.ts: `wantCheck`, and the call of `tellEndsSoon` in the change of `checkConnection` that writes an answer
 - the note of 5806 in posts/channels/list.ts, one point in posts/seams.ts; packages/server/test/posts/check-job.test.ts
 
 ## Do not change
 
-- The jobs of other modules; packages/server/src/connectors/**; what TPO1S09 says an answer turns.
+- The jobs of other modules; the rest of packages/jobs (its keys, `again`, the drain); packages/server/src/connectors/**; what TPO1S09 says an answer turns.
 
 ## What to build
 
-- **Job `posts.channels.check`**, feature `posts.core`. **Its period is 10 hours; design 7.3 and the first spec said daily**: a schedule's next run is its claim plus the period, and a claim whose process
-  dies before it sent the jobs is not made again (`claimSchedules`; proven, H-P2), so a daily one would miss 24 hours. With one lost claim the next look comes after at most 22 h (below), which leaves two for second
+- **First `endsAt`** (ms) in `JobContext`: `runHandler` sets it from its `limitMs` when it starts the clock. **The limit is not always 20 s**: while no worker runs, the cron route drains the queue with 12 s in all, and a job may start with 3 s left. A run cut off there counts as failed, loses its `again`, and after five attempts lies in the dead queue.
+- **Job `posts.channels.check`**, feature `posts.core`, queue `bulk` (`automation` has one place a company and carries its workflows). **Its period is 10 hours; design 7.3 and the first spec said daily**: a schedule's next run is its claim plus the period, and a claim whose process
+  dies before it sent the jobs is not made again (`claimSchedules`; proven, H-P2), so a daily one would miss 24 hours. With one lost claim the next look comes after little more than 22 h (below), which leaves almost two for second
   questions; a period of 12 hours would give 26 (DECISIONS line: the period, against the "daily" of design 7.3 and Q58.107, and this reason). A tenant without channels costs one read.
 - **What is due.** `checked_at` is when the question was last **asked**, answered or not (the moment before it was sent). An answer sets `check_due_at` to **2 hours** later, not 9: `add`, `test` and a second question fall between two ticks, and what is not yet due at a tick waits for the one after. The longest gap with one lost claim is two periods plus this delay, 22 hours (a network with a price is an open point for TPO15); **a miss, or a second question not answered, to 1 hour later**;
-  `not_configured`, a switch or a missing feature count as an answer here. Due is a channel whose `check_due_at` is null or over, **or whose connection has a `connected_at` later than `checked_at`**; ordered by `check_due_at`, nulls first. `checkConnection` (TPO1S09) writes both columns after every outcome; the job writes neither. A miss writes nothing else but the note of a page that is not listed.
-- **A fair turn.** One run ends within 20 s: `checkConnection` gets the run's end as `until` and the run's `signal`, and starts a call only when its own time (5 s for a read) and 2 s are left. No transaction is open during a call. The due connections stand in **one lane a vendor, the lanes at the same time**, in the order above: a vendor that hangs holds up its own only, and a connection that was not answered stands behind the others for an hour.
-  `again` without a wait only while due connections are left that this run did not ask; else **read from the rows, not from this run**: at the earliest `check_due_at` that is less than 2 hours after its `checked_at` (a miss or a wanted look, also one of an earlier run), of connections that can be asked; else none.
-- **Whom to tell is read once a run** (tell.ts), before the first question, and only when a channel is `active` or `paused`: read after the last answer it could outlast the run, and nothing would be turned.
+  `not_configured`, `not_built`, a switch or a missing feature count as an answer here. **What is asked is a network of a connection** (TPO1S09), Facebook and Instagram of one sign-in each for itself. It is due with a channel whose `check_due_at` is null or over, **or whose connection has a `connected_at` later than `checked_at`**; ordered by `check_due_at`, nulls first. `checkConnection` (TPO1S09) writes both columns after every outcome; the job writes neither. A miss writes nothing else but the note of a page that is not listed.
+- **A fair turn.** `checkConnection` gets `endsAt` as `until` (absent: 20 s after the start) and the run's `signal`, and starts a call only when its own time (5 s for a read) and 2 s are left. No transaction is open during a call. What is due stands in **one lane a vendor, the lanes at the same time**, in the order above: a vendor that hangs holds up its own only, and what was not answered stands behind the others for an hour. **An error of one stops no other**: it counts as a miss, both columns written in a change of their own, and the run fails only at its end,
+  with a fixed text and the error's class, as connections-oauth-refresh.ts does; the queue's repeat then finds nothing due and goes on with the chain.
+- **One chain a company**: every `again` of a scheduled run has `loop: true` (a plain one takes a new key each time, so while a vendor is down each tick would start one more chain beside the old). Without a wait while something due is left that this run did not ask; **after 60 s when it had no time to ask anything**, else the drain would call it again and again in its last seconds; else **read from the rows, not from this run**: at the earliest
+  `check_due_at` that is less than 2 hours after its `checked_at` (a miss or a wanted look, also one of an earlier run), of connections that can be asked, **but never more than 10 minutes ahead**: a waiting run holds its key, and a tick whose own `again` finds it taken loses it; else none.
+- **A run started by an event** (`wantCheck`) asks only what its event names, when it is due, and answers `again`, always without `loop`, only when it had no time to ask (after 60 s) or **when its network is due within the next minute** (for the rest of the wait: a queue that starts it a moment early would else lose the look). Due later than that: another look has been there, and it ends. A miss there is left to the chain, at the latest from the next tick on.
+- **Whom to tell is read once a run** (tell.ts), before the first question, and handed to each `checkConnection`, and only when a channel is `active` or `paused`: read after the last answer it could outlast the run, and nothing would be turned.
 - **Before it asks**, without a request: every `active` channel whose connection is missing, disabled, without a sign-in or has `refresh_failed_at` is turned through `channelsDown`, looked at again under the locks. No request can ever report these: the sender answers `sign_in_again` before one leaves. **Their connections are not due** until a new sign-in: neither asked nor a reason for `again`, else a dead one would call the job again and again.
 - It notes for each network whether it is configured (`post_network_note`), at most once an hour and process; `list` does the same.
-- **Unused sign-ins** (DECISIONS line): a signed-in connection of a posting connector that no channel names, 7 days after `connected_at`, is taken away by the function behind `remove({ connectionId })` (TPO1S08b): asked again under its lock, secrets gone with it, revoked at the vendor only when no other connection of that vendor is left. Never one of
-  advertising. The one read of a company without channels looks for these too.
-- `tellEndsSoon` (TPO1S08c) is called with each written answer. `wantCheck` queues the job for its time, once a connection, when `test` or the door calls it; inside the job `again` does that.
+- `tellEndsSoon` (TPO1S08c) is called with each written answer. `wantCheck` queues the job for its time (`runAt` is the very `check_due_at` its update gives back, no second clock), once for a network of a connection while one waits, when `test` or the door calls it; inside the job the chain does that.
 - Seam for TPO1S09c in `postSeams`: `checkPeriod`.
 
 ## Verify on this machine
@@ -61,15 +64,14 @@ Every sign-in is looked at in its turn, a network that hangs holds up nobody els
 
 ## Done when
 
-- a sign-in dies one minute after a check and the next claim is lost: told within 24 hours of a moved clock; the same for a channel added two hours after a tick, with the claim after next lost
-- 10 channels that answer after 4 s each: no run is cut off, all are checked, none twice; Meta hangs on the oldest of three connections and LinkedIn and Google answer: both are checked in the first run, Meta's first is asked once an hour and its others have their turn; 500 at once: one question an hour; a dead sign-in whose channels are all `sign_in_again` stands before nine others: asked once, and all nine have their turn
-- two connections of one vendor, both signed in anew an hour ago, and the vendor hangs: each is asked once an hour, and no `again` without a wait follows once both were asked; the first is missed and the second answers in the next run: the first is asked again after an hour; a new sign-in while the question is out: due at once
-- 3,000 members, and the last question of a run finds a dead sign-in: turned and told in that run
+- a sign-in dies one minute after a check and the next claim is lost: told within 24 hours (the rows' times are moved back: Postgres' `now()` cannot be moved); the same for a channel added two hours after a tick, with the claim after next lost
+- 10 channels that answer after 4 s each: no run is cut off, all are checked, none twice; Meta hangs on the oldest of three connections and LinkedIn and Google answer: both are checked in the first run, Meta's first is asked once an hour and its others have their turn; 500 at once: one question an hour; a dead sign-in whose channels are all `sign_in_again` stands before nine others: asked once, and all nine have their turn; one whose `facts` throws stands first: the others are asked, the error's text is in no failure row
+- **`timeLimitMs` 12,000 and a vendor that hangs: `again`, not failed**, and the miss is written; 3,000: nothing asked, one `again` after 60 s; `endsAt` in packages/jobs with and without `timeLimitMs`
+- **a vendor that hangs over five ticks and three `wantCheck`: never more than two waiting jobs of the chain, one again after the next wake, and one question an hour for each network**; a chain that waits, then a tick with more due than one run can ask: the rest is begun within 10 minutes; a wanted look whose job starts one second early: asked, once
+- two connections of one vendor, both signed in anew an hour ago, and the vendor hangs: each is asked once an hour, and no `again` without a wait follows once both were asked; the first is missed and the second answers in the next run: the first is asked again after an hour; a new sign-in while the question is out: due at once; 3,000 members, and the last question of a run finds a dead sign-in: turned and told in that run
 - a renewal refused with 50 minutes left on the access token, then the check: `sign_in_again` stays; an `active` channel written by SQL on a connection that is missing, disabled, without a sign-in, or with `refresh_failed_at`: turned and told by the next check, 0 requests, and no `again` for them
-- unused for 6 days: stays; for 7: connection and box gone, one `/revoke`, with a second Google connection none; an `add` at the same moment: never an active channel without a connection; an unused `meta_ads`: unchanged
-- the end of LinkedIn's sign-in without a refresh token (60 days) is warned of twice
-- opening the list writes the row of 5806, once an hour at most
+- the end of LinkedIn's sign-in without a refresh token (60 days) is warned of twice; opening the list writes the row of 5806, once an hour at most
 
 ## Out of scope
 
-- What an answer turns (TPO1S09); the notices themselves (TPO1S08c); KPO11 (TPO1S09c).
+- What an answer turns (TPO1S09); unused sign-ins (TPO1S09e); the notices themselves (TPO1S08c); KPO11 (TPO1S09c).

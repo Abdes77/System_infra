@@ -33,7 +33,7 @@ The tracks that build on this one, and the owner, find in the documents what is 
 5. **docs/BUILD_REPORT.md**, `## Final build, track TPO1`: steps and results, readings before and after with their verdict, commands, what is not verified.
 6. **docs/DECISIONS.md**: the spec's "Decisions taken by default" and each departure from spec or design no step wrote yet.
 7. **docs/KPI_LOG.md**: a row with step `TPO1S20` for each of K1, K2, K4, K6, KPO11 and KPO15, from autobuild/kpi.json and the gate's log: those checks write no row themselves. K1 over 240 s, K2 over 100 s and the browser suite over
-   2,400 s are written down as over their suite's limit, also when the check passed.
+   2,400 s are written down as over their suite's limit, also when the check passed, each beside `main`'s own reading. For the browser suite over its limit the row names GitHub's job `e2e` on the head of the pull request, which runs it in three parts, as the second proof.
 8. **autobuild/FABLE_OWED.md**: a line for each review of S01, S06b, S07, S10, S11, S14 or S18 that ran on Opus instead, with its commits; none when none did.
 9. **docs/OPEN_QUESTIONS.md**: the question of TPO1S12's report (`posts.core` gone: are the sign-ins deleted?) with its default, no; nothing waits for it.
 

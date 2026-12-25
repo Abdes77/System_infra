@@ -15,12 +15,12 @@ The timeouts of `kpi:k1` and `kpi:k2` (1,800 s), `pnpm verify` (7,200 s; a full 
 ## Other points
 
 - **After each merge of `main`** set `BEFORE` in `autobuild/steps/tpo1-e2e.mjs` to the number of browser tests `main` lists (`E2E_RESET_DONE=1 npx playwright test --list`), or tests could vanish unseen.
-- **Should the browser suite come near its 2,400 s** (1,768 s before this track, up to 60 s for each of S15 to S17), these are faster without dropping an assertion, and belong to other tracks, so ask them: `e2e/org-units.spec.ts` and
+- **Should the browser suite come near its 2,400 s** (1,961 s with 199 tests on `main` on 24 December, 13 more tests since; at most 50, 30 and 40 s for S15, S16 and S17), these are faster without dropping an assertion, and belong to other tracks, so ask them: `e2e/org-units.spec.ts` and
   `e2e/a11y/org-units.spec.ts` on the workspace `basic` (150.7 s, TUI02); `e2e/email-settings.spec.ts` and its scan with `email.domains` seeded in `gallery` (up to 120 s); `e2e/a11y/scan.ts` waiting for animations to end in place of 500 ms a scan.
 - One builder at a time: `ab.mjs` holds one step, and each full `pnpm verify` needs the machine to itself.
 - **TPO1S19b changes nothing.** When it ends `STATUS: BLOCKED`, the wrong change goes back to an agent on Opus at high that repairs it with a test, and a reviewer who saw neither reads that diff before TPO1S20 starts; on Fable when it touches sign-in,
   permissions, isolation or money.
-- Fable reviews: TPO1S01, S06b, S07, S10, S11, S14, S18. Above 70 % of the week's use they run on Opus at high with a line in `autobuild/FABLE_OWED.md`.
+- Fable reviews: TPO1S01, S01b, S06b, S07, S10, S11, S14, S18. Above 70 % of the week's use they run on Opus at high with a line in `autobuild/FABLE_OWED.md`.
 - When a brief names a gap and stops (a missing seam, a wrong price, a finding of a measure), open the step that owns the file again; do not let the measuring step patch it.
 - **The test database grows** with every full run (28 MB fresh, 498 MB after a day) and slows it. Between two steps, with no test running: `dropdb erp_test`, `pnpm db:setup`; the next test run fills it.
 - **Changing the plan between two steps**: `ab.mjs pause` before the last gate of a step, the gate, the change, `validate`, `replan`, `resume`.

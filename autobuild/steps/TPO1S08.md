@@ -30,7 +30,7 @@ When a sign-in goes, every channel on it stops in the same change, in every proc
   null for `paused` and `removed`, where nobody is told. **A sign-in is one for all its channels**: Facebook and
   Instagram share one, so whatever says that it is dead turns every active channel on it in one change; only `pause`, `remove` and a missing account (TPO1S09) turn a single one. **One table of moves**:
   to `sign_in_again` from `active` only; to `paused` from `active` and `sign_in_again`; to `removed` from every other status, and `removed` clears `connection_id`. So a pause while the sign-in is lost holds: nobody's sign-in and no check undoes it. It does
-  `update … where status = any(<from>) returning`, and each move raises `version`; only who turned a channel goes on: the list `onChannelDown` (TPO6 puts the route of the comments there), the audit row, and for `sign_in_again` the
+  `update … where status = any(<from>) returning`, and each move raises `version` (as answer.ts does on the way back to `active`, TPO1S06); only who turned a channel goes on: the list `onChannelDown` (TPO6 puts the route of the comments there), the audit row, and for `sign_in_again` the
   event `posts.channel.lost { channelId, connectionId, reason }` of design section 8, ids and our code only.
 - Posting hangs `channelsDown` with the connection, `sign_in_again` and `why` into `onConnectionDown`. **When the connection is deleted, `connection_id` becomes null in every channel that names it, whatever its status**: else *Sign in again* asks for a connection that is gone.
 - **`registerPosts()`** in `posts/register.ts` does that hanging, once, however often it is called. `registerServerJobs()` and `createApp` both call it: a process that renews or removes a connection

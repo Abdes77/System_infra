@@ -14,6 +14,7 @@ whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 
 ## Owns
 
 - packages/server/test/isolation/posts-channels.test.ts; packages/server-admin/test/posts/attack.test.ts
+- the new isolation file takes `it` and `casesEnded()` from packages/server/test/isolation/cases.ts when its cases share a world and run jobs: a case that runs out of time must not go on writing into the next one's
 - repairs in the track's own files, each with its test, shown line by line in the report
 
 ## Do not change
@@ -39,6 +40,7 @@ whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 
   difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S18.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S18.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S18.md`.
+- A new file in `packages/server/test/isolation` asks for `pnpm kpi:k1:selftest --whole` once (`docs/HOWTO.md`; 20 to 35 minutes, alone, in the background as above): every planted leak must turn the suite red. When it exits 0, write `K1 selftest: exit 0`, alone on its line, into your report.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
 - A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
@@ -61,8 +63,8 @@ the commits. Your report has one line `Q1:` to `Q14:` each, with what you **trie
 - Q6 (S10; 5807, roles.ts, server-admin/src/procedures/posts.ts) What do `posts.read` and `posts.manage` open, and to whom?
 - Q7 (S03, S04, S04b; 5800 to 5806) Row security and the connection of 5802; the definer functions: owner, `search_path`, grants, nulls, another tenant's id.
 - Q8 (S08, S08b; connectors/down.ts, store.ts, revoke.ts) Is there a way a connection dies and a channel stays active, or a removal that ends another module's sign-in? What changed for connectors that have nothing to do with posting?
-  TPO1-F1 to F6 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there.
-- Q9 (S01, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move?
+  TPO1-F1 to F8 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there.
+- Q9 (S01, S01b, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move, but for the five rows "401, then the seal" of S01b? Can a renewal that a send starts still leave under a seal (the others: TPO1-F8)?
 - Q10 (S11, S10, S04b) Can two calls pass the ceiling, or money leave without a reservation?
 - Q11 (S12) Does the sweep reach every company, and nothing but what is due? Can a row exist without its entry?
 - Q12 (S18b) Can a token, an address with a token, or a network's text appear in an answer, log, error or row? Is there a sink the leak test does not read?

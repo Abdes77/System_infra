@@ -33,9 +33,11 @@ An administrator sees the state of each channel in words, signs in again, sets i
 - **Pause** and **branches** with `rev`: on `CONFLICT` the page says that somebody changed it meanwhile, keeps the choice and shows the new state. A branch that no longer
   exists is shown as such; the channel is closed, not open.
 - A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
+- **A save that writes its answer or a rollback into a query cache** does so through `ownCache(queryClient)` of `@erp/runtime`, taken in `onMutate` before anything else (models: `views/settings/members.tsx` line 92, `device.tsx` line 61): an answer that comes after somebody else signed in lands nowhere. A test does that with a held answer.
 - The browser file grows by: lose the sign-in, sign in again, remove, in the same session and page as the flow of TPO1S15.
-- **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
-  serve several assertions and both widths where that proves the same; states belong into the component test.
+- **Browser time**: `pnpm test:e2e` has little room: 1,961 s for 199 tests on 24 December 2026 of the 2,400 its suite allows, 13 more tests on `main` since, and one suite differs by 200 s between two containers. This step adds **at most 30 s**, measured: the line `Browser seconds:` in the report. It goes on in the
+  session and page of TPO1S15; states belong into the component test. **One scan for the states**: the pretended networks give one page with channels in the different states side by side; it is scanned twice, desktop in English and phone in `ar-XB`, and so is the dialog *Remove*. What gives first: *Pause* and the branches
+  are proven in the component test alone. Never the flow.
 
 ## Verify on this machine
 
@@ -63,9 +65,9 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 - the flow connect, choose, add, lose the sign-in, sign in again, remove passes on the desktop and at 390 px
 - a sign-in without the page leaves the channel as it was, with the sentence for it
-- every state has its component test and its scan in English and `ar-XB`, 0 serious findings
+- every state has its component test; the page with the states side by side and the dialog have 0 serious findings, in English and `ar-XB`
 - a support sign-in and a company in `restricted` see no button that changes anything, and why
-- pictures lie in `.tmp/screens/TPO1S16/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 60)
+- pictures lie in `.tmp/screens/TPO1S16/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 30)
 
 ## Out of scope
 

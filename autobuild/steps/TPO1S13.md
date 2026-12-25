@@ -12,7 +12,7 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 
 ## Owns
 
-- packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json, then `pnpm i18n:test-language`
+- packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json (last, after `meetings`), then `pnpm i18n:test-language`; **`'posts'` in `NAMESPACES` of packages/i18n/src/init.ts** and in the pinned list of packages/i18n/test/i18n.test.ts, both after `meetings`. This is the first step that writes texts there; no test notices a namespace missing in `NAMESPACES`, only the screen
 - the question for `customize` in packages/server/src/procedures/connections.ts; packages/server/test/procedures/posts-connections.test.ts
 - packages/server/test/procedures/posts-channels.test.ts; packages/server/test/isolation-inputs/posts.ts; packages/permissions/test/matrix/part-58.test.ts; lists of procedures that tests pin (packages/server/test/billing-stage/matrix.test.ts among them, `docs/HOWTO.md`, "Set `effect` on a new procedure")
 

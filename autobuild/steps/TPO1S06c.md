@@ -23,7 +23,7 @@ A company can start a sign-in for a network or for one channel, never on a conne
 
 With the tenant's handle and an actor, writes by `commitChange`; the procedure is TPO1S13's.
 
-- **`connect({ network })`** makes a connection of the network's connector and starts the sign-in with `back: 'post_channels'`. It takes the starter's own
+- **`connect({ network })`** refuses a network whose state (networks.ts) is not `ready` with that word, before anything is made. Else it makes a connection of the network's connector and starts the sign-in with `back: 'post_channels'`. It takes the starter's own
   connection that never got a token before it makes a new one. The limit of twenty live states a company stays; `connections.start` of other connectors is not changed. With the pretended networks on, the answer's address goes through the
   function of posts/fake/ that TPO1S07c wrote for it; nothing else here knows of them.
 - **At most 5 a network without a channel**, else `unfinished_limit`. **Signed-in ones without a channel count too** (`unfinished`), not only those that never got a token: their tokens live. `createConnection` has a change of its own, so presses at once all pass the first count: **the 5 are counted again under the tenant's lock after the creation**; over the limit this press deletes its own connection in that change and answers `unfinished_limit`. The way out is `remove({ connectionId })` (TPO1S08b).
@@ -60,10 +60,10 @@ With the tenant's handle and an actor, writes by `commitChange`; the procedure i
 
 - `connect({ channelId })` on a reused `meta_ads` connection leaves its box, `connected_by` and version as they were; on a channel whose connection was deleted (the id still in the row, and null): an address, never `NOT_FOUND`
 - S-P7: 30 broken starts by one person leave 1 connection of a network; by six people 5, and the sixth gets `unfinished_limit`; six people at once: 5 connections; five signed-in ones without a channel: the same refusal
-- S-P6: after twenty live states of one member a colleague's `connect` answers `oauth_state_limit` and leaves no connection; another company can start
+- S-P6: after twenty live states of one member a colleague's `connect` answers `oauth_state_limit` and leaves no connection; another company can start; a network `not_built` or `not_configured`: refused with that word, no connection, no state
 - two presses of one person at once with one free state: the one that got the address can finish its sign-in; a gate after press 2 stored its state and before its change, and press 1 is refused there: the connection stays and press 2 gets its address
 - `unfinished` lists signed-in connections of our connectors without a channel only: none of advertising, none that never got a token, none of another company
 
 ## Out of scope
 
-- Taking an unfinished sign-in away (TPO1S08b), after 7 days by itself (TPO1S09d); the list for people (TPO1S06b).
+- Taking an unfinished sign-in away (TPO1S08b), after 7 days by itself (TPO1S09e); the list for people (TPO1S06b).

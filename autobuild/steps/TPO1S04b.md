@@ -51,7 +51,7 @@ Rules, each with its test:
 - Millionths of a US dollar are no tenant's money, so "minor units with a currency code" does not fit: the name of the column holds the unit (DECISIONS line).
 - **End for a company deleted meanwhile raises**: the reservation stays in `used` in full, a cost above it is lost. Say so in the comment of the function: the caller counts it as booked and does not repeat it.
 - **Tests share the ceiling of the whole test database.** The isolation input passes `k1-<tenant id>` as purpose, as those of `ads_manager_*` do, so it touches no real row; every test that sets a ceiling takes the lock of `post-costs-lock.ts` (form: `ads-managers-lock.ts`).
-- `RESTORE_OUTSIDE` and the deletion after the tenant's row: `post_costs`; `post_cost_limits` has no tenant.
+- `RESTORE_OUTSIDE`, and the deletion after the tenant's own row, beside what TPO1S04 put there (`lockTenant` at the start of `deleteTenant` has waited for a begin or end under way): `post_costs`; `post_cost_limits` has no tenant.
 - The frozen test: the two names join the list and the `erp_client` answer of `grantees` that TPO1S04 made; its record line and both reports say so.
 
 ## Verify on this machine

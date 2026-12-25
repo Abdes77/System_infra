@@ -9,16 +9,16 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
 
 - autobuild/SPEC.md Q58.106; docs/design/part-58.md section 6 "Removing for a company that has not paid", 7.2; section 9 cases 1, 3
 - packages/server/src/posts/{requests,accounts,answers,wires,seams}.ts, channels/networks.ts (TPO1S07d); packages/server/src/posts/switches.ts (TPO1S10)
-- packages/server/src/connectors/send/{send,token,seal,page,page-tokens,pacing}.ts; packages/server/src/advertising/transport/index.ts lines 85 to 200 (the order of the checks)
+- packages/server/src/connectors/send/{send,token,seal,page,page-tokens,pacing}.ts with the members of TPO1S01b (`beforeRenewal`, `purpose`, `pageRefused`, `timeoutMs`); packages/server/src/advertising/transport/index.ts lines 85 to 200 (the order of the checks)
 - packages/server/test/advertising/transport/support.ts, packages/server/test/isolation/advertising-transport.test.ts lines 670 to 940
 
 ## Owns
 
-- packages/server/src/posts/transport.ts, packages/server/src/posts/channels/read.ts; one point in posts/seams.ts; two optional members (`pageRefused`, `timeoutMs`) in packages/server/src/connectors/send/{page,send}.ts, those two files only, with their cases in packages/server/test/connectors/send; packages/server/test/posts/{transport.test,support}.ts; the row for `posts/transport.ts` in the scan of TPO1S01
+- packages/server/src/posts/transport.ts, packages/server/src/posts/channels/read.ts; one point in posts/seams.ts; packages/server/test/posts/{transport.test,support}.ts
 
 ## Do not change
 
-- packages/posts/**, connectors/send/** but for those two members (another gap there: report it and take the smallest change; `moved-golden.json` stays as it is and its test passes). What TPO1S07d decided is used, not written again.
+- packages/posts/**, connectors/** (what the door needs there came with TPO1S01b; another gap: report it and take the smallest change; `moved-golden.json` stays as it is and its test passes). What TPO1S07d decided is used, not written again.
 
 ## What to build
 
@@ -29,25 +29,25 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
   **which the design allows only when it looks for a removal** and which can only read; with any other operation it is a `TypeError`: else a job posts for a company in `restricted`.
 - `answered` carries `error`: what the wire's `errorOf` says, passed through `answers.ts`; an `errorOf` that throws is `lost`. Callers use this one, never the wire's own word. What `prepare` and `publish` answer beyond that, and that the door reads them itself, comes with TPO1S07b. `prepare` that answers null (nothing left to prepare): the answer is `ready`, nothing leaves.
 - **Every `answered`, and a `not_sent` with `error`, carries `tokenSince`** (from `afterAttempt`), of `accounts`, `granted` and `facts` too: TPO1S06 writes an answer only for the sign-in it was asked with. Null when the request carried no token.
-- **`not_sent` carries `error` too when the read of the Page's token was refused.** `sendAsPage` gets an optional member `pageRefused(status, code, subcode)`, called where it answers `no_account` or `sign_in_again` from an **answer** of Meta (code and subcode null when there are none); advertising does not give it, so its answers
-  and `moved-golden.json` stay. The door maps it with `pageRefusal` (TPO1S07d); a dead one is the signal `sign_in` with the `tokenSince` of that attempt (from `afterAttempt`). A `not_sent` without `error`, such as `sign_in_again` for a channel's status, never turns anything.
+- **`not_sent` carries `error` too when the read of the Page's token was refused.** The sender says why through `pageRefused(status, code, subcode)` (TPO1S01b). The door maps it with `pageRefusal` (TPO1S07d); a dead one is the signal `sign_in` with the `tokenSince` of that attempt (`afterAttempt` with `purpose: 'page_token'`; that of an `answered` comes from the one with `request`). A `not_sent` without `error`, such as `sign_in_again` for a channel's status, never turns anything.
 
 **The order, before a slot is taken or a box is opened:**
 
-1. **The channel first**, read by the tenant's handle: missing `NOT_FOUND`. **Network, vendor, hosts, price, pace, feature and switch are those of the row** (at `sendForSignIn`: of the named network), never the wire's. The wire is `wireOf(row.network)`, and its `network` must be the same: else `wrong_account` with the alarm. Facebook and Instagram
+1. **The channel first**, read by the tenant's handle: missing `NOT_FOUND`. **A network whose state (networks.ts) is not `ready`** is `not_sent` with that word, `not_configured` or `not_built`, without the alarm, before its wire is compared; so is one whose connection's connector has no client (`gateSecrets` would throw in the middle of the call). **Network, vendor, hosts, price, pace, feature and switch are those of the row** (at `sendForSignIn`: of the named network), never the wire's. The wire is `wireOf(row.network)`, and its `network` must be the same: else `wrong_account` with the alarm. Facebook and Instagram
    share connector and hosts, so without this the switch of the other one would be asked.
 2. Features: `posts.core`, the network's, and those of the connection's connector (a reused `meta_ads` needs `advertising.meta`): `feature_off`.
 3. `isPostingOff(tenant, row.network)`: `switched_off`.
 4. The channel's status: not `active`: the status is the reason. Its connection comes from the row, never from the call.
 5. The seal of the vendor, by `mayLeave` (connectors/send/seal.ts): `platform_stopped`, before any token is read or renewed.
-6. The request, built and checked by TPO1S07d; a **copy** is checked and sent. Whatever it refuses is `wrong_account`: not sent, the alarm (`ads_alarm_note` with the vendor key) and one log line `posts.wrong_account` with our ids only.
+6. The request, built and checked by TPO1S07d; a **copy** is checked and sent. `not_offered` (the wire lacks the operation) is `not_sent`, `not_offered`, without the alarm. Whatever else it refuses is `wrong_account`: not sent, the alarm (`ads_alarm_note` with the vendor key) and one log line `posts.wrong_account` with our ids only.
 7. Hosts: exact, those of the wire **and** of our table. A request with `uploadOf` is refused here (TPO1S07b).
-8. At Meta no request may ask for a token: the rule of `asksForPageToken` and `fields` applies. The Page's token is read only for the row's `external_id` (Facebook) or
+8. **Whose token, and which hosts: the host of the request decides.** At `graph.facebook.com` and `rupload.facebook.com` every request of `sendForChannel` goes through `sendAsPage`, every one of `sendForSignIn` through `sendThrough`, and no request may ask for a token: after `checkRequest` the rule of `asksForPageToken` holds, for `accounts` and `granted` that of
+   `isPlainMetaRead`. At any other host of our table (at Meta only the seam and the fake of TPO1S07c add one) neither rule holds and `sendThrough` sends. `checkRequest` gets the request's own host alone. `Call.hosts` of a `sendAsPage` holds `graph.facebook.com` beside it: the sender reads the Page's token there with the same hosts, and without it the gate's refusal ends as a throw. The Page's token is read only for the row's `external_id` (Facebook) or
    `parent_external_id` (Instagram), `isPageId` checked, kept nowhere.
 9. A network with a price: `not_sent`, `cost_unknown`, until TPO1S11 puts the reservation here.
 
 **Asked again, because minutes can pass** (a renewal, a slot, a 401), never from memory:
-- **Before every renewal**: the door wraps the `TokenSource`: points 2 to 5 before `first()` and before `after()`, so no `/token` request leaves for a paused channel, a switch that is off or a sealed vendor.
+- **Before every renewal**, the first and the one after a 401: the door gives `connectionSource` the member `beforeRenewal` (TPO1S01b) with points 2 to 4, the switch last; the sender asks the seal itself right before it, and both only when a request to `/token` is about to leave. So none leaves for a paused channel, a switch that is off or a sealed vendor. A throw or no answer within 2 s: no renewal, not sent.
 - **In `beforeAttempt`** (TPO1S01), so before each attempt, the repeat and the reading of a Page's token included: the channel's row (`statusOf`: still `active`, the same connection and `external_id`, else `channel_changed`), then **the switch last**; the sender asks the seal itself right before it. A throw or no answer within
   2 s: not sent. For a sign-in without a channel its connection stands for the row. TPO1S11 puts the reservation between the two.
 - Nothing is waited for between the switch's answer and the gate, and the reader counts an answer's age from the start of its read (TPO1S10): so nothing leaves later than ten seconds after a switch was set.
@@ -63,8 +63,8 @@ account. A sign-in without a channel has `post:sign-in:<connection id>`. A 429 f
 **connection's connector**. An unexpected throw gives a fixed text without cause; an `EgressError` is never logged,
 rethrown or stored, only its `code` (its `call.path` holds an address).
 
-**How long a request may take** (DECISIONS line): the door's own table by operation, never an argument of its caller: **5 s for reads** (`accounts`, `granted`, `facts`, `look`, `figures`), the sender's 15 s for everything else, a new operation included. A check has 20 s for several reads, and at 15 s only one could start. `Call` gets an optional `timeoutMs`; left out it is
-15 s as today, so advertising and `moved-golden.json` do not change. It holds for each attempt, and for the read of a Page's token that goes before a read. The door exports the time of an operation for who counts its time (TPO1S09).
+**How long a request may take** (DECISIONS line): the door's own table by operation, never an argument of its caller: **5 s for reads** (`accounts`, `granted`, `facts`, `look`, `figures`), the sender's 15 s for everything else, a new operation included. A check has 20 s for several reads, and at 15 s only one could start. It goes into `Call.timeoutMs` (TPO1S01b).
+It holds for each attempt, and for the read of a Page's token that goes before a read. The door exports the time of an operation for who counts its time (TPO1S09).
 
 The point of `postSeams` here is `statusOf` (reads the channel's row). One company gets 4 calls a second at `meta`, so a test with many calls sets its own `setPaceScopeForTests`.
 
@@ -93,15 +93,15 @@ The point of `postSeams` here is `statusOf` (reads the channel's row). One compa
 
 ## Done when
 
-- a wire of another network planted in the registry, Instagram's under `facebook` and the other way round, one of the two switched off or without its feature: `wrong_account`, one alarm, nothing at the gate; the same through `sendForSignIn`; the switch and the feature asked are the row's
+- through the seam with vendor `meta` and a host of its own: `GET /accounts` and a request for a channel leave, with no read of a Page's token; at `graph.facebook.com` a channel's request has that read before it, a sign-in's has none, and `me/accounts` with `fields` passes
+- a network without a wire: `not_built`; one without a client, also for a reused `meta_ads`: `not_configured`; `facts` on a wire without it: `not_offered`: each time no alarm, no throw, nothing at the gate; a wire of another network planted in the registry, Instagram's under `facebook` and the other way round, one of the two switched off or without its feature: `wrong_account`, one alarm, nothing at the gate; the same through `sendForSignIn`; the switch and the feature asked are the row's
 - what TPO1S07d refuses is `not_sent`/`wrong_account` with one alarm row, no slot, no opened box; another network's host, `host.evil.example`, a host in capitals: the same; a wire that asks `me/accounts` without `fields`, with `access%5Ftoken`, or `fields` twice: nothing is sent; a header twice, `x-http-method-override`, a form as content type: the same, no throw
 - A calls with B's channel or connection id, in capitals, or no id: `NOT_FOUND`, both tenants unchanged; `sendForSignIn` with A's own `google_calendar`, `http` or `meta_messaging` connection, LinkedIn or Google posting on `linkedin_ads`, `google_ads`: refused, no token at the gate; `sendWire` on a `meta_social` connection stays `wrong_account`
-- **the channel is paused, or the switch goes off**: during the renewal, during the wait for a slot, between a 401 and the repeat: 0, 0 and 1 requests of the call at the gate; before a renewal that is due: also 0 at `/token`; a `statusOf` that throws or hangs: nothing is sent
-- a seal, and a token that ends in 3 minutes: 0 requests, `/token` included
-- `'removal'` with `publish`, `prepare` or `edit`: `TypeError`, nothing at the gate; with `remove` it reaches the renewal; a feature taken between the start and the renewal: no renewal
+- **the channel is paused, or the switch goes off**: during the renewal, during the wait for a slot, between a 401 and the repeat: 0, 0 and 1 requests of the call at the gate; before a renewal that is due, and between a 401 and its renewal: also 0 at `/token`; a `statusOf` that throws or hangs: nothing is sent
+- a seal, and a token that ends in 3 minutes: 0 requests, `/token` included; `'removal'` with `publish`, `prepare` or `edit`: `TypeError`, nothing at the gate; with `remove` it reaches the renewal; a feature taken between the start and the renewal: no renewal
 - A's channel gets 429 with a day's `retry-after`: advertising of A and B still sends, and the only hold is `post:<id>`; a 429 on `accounts` leaves other companies' `found` and advertising untouched
-- `accounts`, `granted` and `facts` answered 200, and after a renewal inside the call: `tokenSince` is that of the token that went out; the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves; advertising's answers to the same six are as before
-- a read that hangs ends as `lost` after 5 s, each of the five; `publish` that hangs after 15 s; a time handed in by the caller changes nothing; a `Call` without `timeoutMs` gives the gate 15 s; a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
+- `accounts`, `granted` and `facts` answered 200, and after a renewal inside the call: `tokenSince` is that of the token that went out; the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves
+- a read that hangs ends as `lost` after 5 s, each of the five (at Meta the read of the Page's token before it answers; when that one hangs it is `not_sent`, `paced`, after 5 s); `publish` that hangs after 15 s; a time handed in by the caller changes nothing; a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
 
 ## Out of scope
 

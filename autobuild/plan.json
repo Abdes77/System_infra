@@ -324,7 +324,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/post-platform.test.ts packages/db/test/contract packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/post-platform.test.ts packages/db/test/contract packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/trials/lock-order.test.ts",
           "timeout_s": 900
         },
         {
@@ -591,7 +591,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/switches.test.ts packages/server-admin/test/posts packages/server-admin/test/staff-roles packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/coverage.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/switches.test.ts packages/server-admin/test/posts packages/server-admin/test/staff-roles packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/coverage.test.ts packages/server-admin/test/trials/lock-order.test.ts packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts",
           "timeout_s": 900
         },
         {
@@ -632,6 +632,91 @@
       ]
     },
     {
+      "id": "TPO1S01b",
+      "title": "Repairs in the one sender, before posting uses it",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It changes the code that holds the tokens of every company, advertising's too: a renewal must not leave under a seal, and no caller may widen the gate's policy. Fable reviews because it is the credential path.",
+      "depends_on": [
+        "TPO1S01",
+        "TPO1S02"
+      ],
+      "covers": [
+        "Q58.101",
+        "Q58.106"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/connectors/send/repairs.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=packages/server/test/connectors/send/moved-golden.json; c=$(git log --diff-filter=A --format=%H -1 -- $f); git show $c:$f | node -e \"const a=require('node:assert');const fs=require('node:fs');const o=JSON.parse(fs.readFileSync(0,'utf8'));const n=JSON.parse(fs.readFileSync('$f','utf8'));const doors=['a change at Meta','a read at Meta on the tenant’s share','discovery at Microsoft','our manager at Google','the read of a Page’s token'];for(const d of doors){const r=o['ends, '+d]['401, then the seal'];a.equal(r.sent.length,2);r.sent.pop();r.pace=r.pace.map((x)=>x.replace(/ app 2$/,' app 1'));if(r.share)r.share=r.share.map((x)=>x.replace(/ 2$/,' 1'));}a.deepStrictEqual(n,o)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- TPO1S01b:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/connectors packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/procedures/connections-oauth.test.ts packages/server/test/adapters/max-request-bytes.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S01b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S01b.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S01b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/egress",
+        "packages/db/migrations",
+        "packages/posts",
+        "packages/server/src/posts",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/server/test/connectors/send/moved.test.ts",
+        "packages/server/test/adapters/max-request-bytes.test.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-dialects.test.ts",
+        "packages/server/test/connectors/oauth-tiktok.test.ts",
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts",
+        "packages/server/test/procedures/connections-oauth.test.ts",
+        "packages/server/test/isolation/oauth.test.ts"
+      ]
+    },
+    {
       "id": "TPO1S07d",
       "title": "What a request is, and whose account it names",
       "milestone": "M2",
@@ -641,6 +726,7 @@
       "why": "Pure rules the door rests on: our own reading of the account a request names decides whose page a company posts on. Nothing is sent before S07, whose Fable review takes both together.",
       "depends_on": [
         "TPO1S01",
+        "TPO1S01b",
         "TPO1S02",
         "TPO1S05"
       ],
@@ -703,6 +789,7 @@
       "why": "The one door through which a company's token leaves for a network. Fable reviews because that is tenant isolation, and takes S07d with it.",
       "depends_on": [
         "TPO1S01",
+        "TPO1S01b",
         "TPO1S02",
         "TPO1S03",
         "TPO1S05",
@@ -890,7 +977,8 @@
         "packages/server/test/advertising",
         "packages/server/test/isolation/advertising-transport.test.ts",
         "packages/server/test/connectors/send/moved-golden.json",
-        "packages/server/src/connectors/send"
+        "packages/server/src/connectors/send",
+        "packages/server/src/posts/upload-box.ts"
       ]
     },
     {
@@ -919,7 +1007,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts tools/dev/secrets-env.test.ts",
           "timeout_s": 900
         },
         {
@@ -1448,13 +1536,12 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A job that asks four vendors in turn within 20 seconds; a wrong rule of what is due asks without end or never, and it deletes sign-ins nobody uses.",
+      "why": "A job that asks four vendors in turn within the time its run really has; a wrong rule of what is due asks without end or never.",
       "depends_on": [
         "TPO1S09"
       ],
       "covers": [
-        "Q58.107",
-        "Q58.108"
+        "Q58.107"
       ],
       "checks": [
         {
@@ -1466,8 +1553,8 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
-          "timeout_s": 900
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/jobs/test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 1200
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1512,6 +1599,79 @@
         "packages/server/test/procedures/connections-oauth.test.ts",
         "packages/server/test/isolation/oauth.test.ts",
         "packages/server/src/connectors"
+      ]
+    },
+    {
+      "id": "TPO1S09e",
+      "title": "Unused sign-ins go by themselves",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It deletes sign-ins without a person asking; one wrong condition takes a living one from a channel or from another module.",
+      "depends_on": [
+        "TPO1S09d"
+      ],
+      "covers": [
+        "Q58.108"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/posts/unused.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S09e:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S09e.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S09e.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S09e.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/db/migrations",
+        "packages/server/test/connectors/send/moved-golden.json",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/procedures/connections-oauth.test.ts",
+        "packages/server/test/isolation/oauth.test.ts",
+        "packages/server/src/connectors",
+        "packages/jobs"
       ]
     },
     {
@@ -1809,7 +1969,7 @@
       "depends_on": [
         "TPO1S06b",
         "TPO1S08b",
-        "TPO1S09d",
+        "TPO1S09e",
         "TPO1S11"
       ],
       "covers": [
@@ -1823,6 +1983,10 @@
         },
         {
           "cmd": "grep -q '^- TPO1S13:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q \"'posts'\" packages/i18n/src/init.ts && grep -q \"'posts'\" packages/i18n/test/i18n.test.ts || { echo 'posts is not in NAMESPACES'; exit 1; }",
           "timeout_s": 30
         },
         {
@@ -1886,7 +2050,7 @@
       ],
       "checks": [
         {
-          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S15.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 60 || { echo 'Browser seconds: missing or over 60'; exit 1; }",
+          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S15.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 50 || { echo 'Browser seconds: missing or over 50'; exit 1; }",
           "timeout_s": 30
         },
         {
@@ -1898,7 +2062,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/post-channels.test.tsx packages/i18n",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/post-channels.test.tsx apps/client/test/page-data-chunks.test.tsx packages/i18n",
           "timeout_s": 900
         },
         {
@@ -1959,7 +2123,7 @@
       ],
       "checks": [
         {
-          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S16.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 60 || { echo 'Browser seconds: missing or over 60'; exit 1; }",
+          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S16.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 30 || { echo 'Browser seconds: missing or over 30'; exit 1; }",
           "timeout_s": 30
         },
         {
@@ -2032,7 +2196,7 @@
       ],
       "checks": [
         {
-          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S17.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 60 || { echo 'Browser seconds: missing or over 60'; exit 1; }",
+          "cmd": "n=$(grep -Eo '^Browser seconds: *[0-9]+' autobuild/reports/TPO1S17.md | grep -Eo '[0-9]+$' | tail -1); test -n \"$n\" && test \"$n\" -le 40 || { echo 'Browser seconds: missing or over 40'; exit 1; }",
           "timeout_s": 30
         },
         {
@@ -2232,6 +2396,10 @@
           "timeout_s": 30
         },
         {
+          "cmd": "grep -Eq '^K1 selftest: exit 0' autobuild/reports/TPO1S18.md || { echo 'the report lacks K1 selftest: exit 0'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
           "cmd": "f=autobuild/reports/TPO1S18.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
           "timeout_s": 30
         },
@@ -2325,7 +2493,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
+          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S01b TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S09e TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
           "timeout_s": 30
         },
         {

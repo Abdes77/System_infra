@@ -30,7 +30,7 @@ A company with an advertising sign-in that suffices uses it for posting too, and
   connector, and only when no other channel uses it: a reused advertising connection stays exactly as it is (DECISIONS line). Removing twice answers the same. `removePreview` has places for the
   numbers TPO2 and TPO6 fill.
 - **A sign-in no channel uses does not stay.** `add` that takes a channel off a connection of a posting connector treats the old one as `remove` does, in the same change, both connections locked in the order of their ids before anything else. **After the locks the channel is read again; when it names another connection than the ones locked, the change is given up and begun anew**: else two `add` at once leave a sign-in nobody uses. **`remove({ connectionId })`** takes away a connection of a
-  posting connector that no channel names (`unfinished`, or one that never got a token); one in use is refused, one of advertising is `NOT_FOUND`. TPO1S09d calls the same function for those left 7 days; design 7.3 names no time (DECISIONS line). Without this Google is never asked again: each forgotten sign-in counts as "another connection".
+  posting connector that no channel names (`unfinished`, or one that never got a token); one in use is refused, one of advertising is `NOT_FOUND`. TPO1S09e calls the same function for those left 7 days; design 7.3 names no time (DECISIONS line). Without this Google is never asked again: each forgotten sign-in counts as "another connection".
 - **Neither removal asks for the network's own feature, nor a network but for the revoke** (TPO1S13).
 - **Decided under the lock, revoked after the commit.** Under `for update` of the connection: is it still used? If not, open its token into memory, delete the connection in the same change, commit, and only then ask
   the vendor to revoke. Revoking first, as `connections.remove` does today, would leave a dead sign-in when a second `add` lands in between and the connection is kept. When the process dies
@@ -82,4 +82,4 @@ A company with an advertising sign-in that suffices uses it for posting too, and
 
 ## Out of scope
 
-- Notices (TPO1S08c) and the check (TPO1S09d).
+- Notices (TPO1S08c), the check (TPO1S09d), and taking unused sign-ins away by itself (TPO1S09e).

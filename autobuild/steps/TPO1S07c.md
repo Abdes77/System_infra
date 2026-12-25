@@ -9,14 +9,14 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 
 - autobuild/SPEC.md Q58.114; packages/posts/src/stand-in/{index,network,wire}.ts (options, faults, `save`, `load`, `endToken`-like calls)
 - packages/server/src/adapters/egress.ts (the file fake); packages/server/src/adapters/pdf.ts and push.ts lines 80 to 95 (the rule for "not in production")
-- packages/server/src/advertising/transport/fake.ts (stays a seam of its own); tools/dev/stack.mjs lines 40 to 85, .env.e2e
+- packages/server/src/advertising/transport/fake.ts (stays a seam of its own); tools/dev/stack.mjs lines 40 to 85, .env.e2e; `secretsEnv` in tools/dev/lib.mjs line 46: it alone gives `TENANT_SECRETS_KEYS`, to the client API, the worker and the seed. Set that key nowhere else, and leave the two `env:` lines of stack.mjs as they are (tools/dev/secrets-env.test.ts reads them)
 - what TPO1S05, TPO1S07 and TPO1S14 reported under "Plan changes needed" or open points
 
 ## Owns
 
 - packages/server/src/posts/fake/** ; its one line in posts/wires.ts and where the gate is chosen; .env.e2e, .env.example, tools/dev/stack.mjs (its variables)
 - packages/server/src/posts/channels/networks.ts and posts/upload-box.ts (only what they need to take the fake's hosts and rows); tools/e2e/reset.mjs (one line: it throws the state files away)
-- tools/seed/index.mjs (the overrides of the workspace `gallery`)
+- tools/seed/index.mjs (the overrides of the workspace `gallery`: both JSON texts, lines 539 and 542, the comment above and the log line at 545), and the row of `gallery` in e2e/README.md
 - packages/server/test/posts/fake.test.ts; e2e/posts-networks.ts (new)
 
 ## Do not change
@@ -27,7 +27,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 
 - **On only when** `POSTS_FAKE` is exactly `1`, `APP_ENV` is `development` or `test`, and `VERCEL_ENV` is not `production`; read at each use. A missing or misspelled
   `APP_ENV` therefore refuses. **Refused means off with one error line**, not a process that will not start: nothing of a track may stop a hosted app
-  (`autobuild/COORDINATION.md` section 7) (DECISIONS line). Then the networks say `not_configured` or use the real vendor as if the variable were not there.
+  (`autobuild/COORDINATION.md` section 7) (DECISIONS line). Then the networks say `not_built` (no wire until TPO10 to TPO12, TPO1S07d) or `not_configured`, or use the real vendor, as if the variable were not there.
 - **Sign-in**: `startOAuthFlow` is unchanged and gives the vendor's address. The fake puts, in the answer of the module's own `connect` only, the address of our own callback with
   the same `state` and a pretended code in its place, so the browser comes straight back. The token exchange, renewal and revoke **of connections of the three posting connectors** are answered by the pretended
   vendor behind the gate, with tokens of its own that can be ended. The address does not tell them from `google_ads`, `google_calendar`, `meta_ads` or `linkedin_ads`, and the client can be the same. So the fake answers **only when the code, refresh token or token has its own form**
@@ -41,7 +41,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 - The state survives between the processes of the local stack: one JSON file per network below `.tmp/`, read and written under a lock, thrown away by the reset of
   the browser suite.
 - What browser tests steer (accounts of a person, a page without rights, a dead token, a lost answer) is `e2e/posts-networks.ts` over these JSON files, **no route**:
-  `personMay(network, accounts)`, `endSignIn(network)`, `loseNextAnswer(network)`, `requestsOf(network)`. TPO1S15 and TPO1S16 use these names.
+  `personMay(network, accounts)`, `endSignIn(network)`, `loseNextAnswer(network)`, `requestsOf(network)`. TPO1S15 and TPO1S16 use these names. **Facebook and Instagram share one sign-in**: a token that is ended, by `endSignIn` of either or by a revoke, is dead at both, though each has a file of its own; TPO1S09 asks both, and one that still answered would bring a dead channel back.
 - `.env.e2e` switches it on with invented client ids for the three connectors.
 - **Posting is on in one seeded workspace**: `gallery` gets `posts.core`, `posts.facebook`, `posts.instagram`, `posts.linkedin`, `posts.google_business`, `connectors.core` and `connectors.oauth` by override, beside its `calendar.view`. Else every browser
   test would switch them and wait up to 30 s (`setFeatureOverride` in e2e/db.ts). Run the browser files that use `gallery` once (`grep -rl gallery e2e`) and look at what the new features change on their pages.
@@ -78,7 +78,7 @@ This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-
 - `facts` of a listed account answers for each of the four networks; of one the person has lost it is refused
 - with the fake on, renewal and revoke of a real `google_calendar`, `google_ads`, `meta_ads` connection and of a `google_business` one with a real token reach the inner gate byte for byte; a marked real token on a `meta_social` connection is refused at the pretended network; no mark stands in a file below `.tmp/`
 - `POSTS_FAKE` `0`, `true`, empty: off; with it on, advertising is not `available`
-- a whole sign-in and one request for each of the four networks, with nothing at the real gate (spy)
+- a whole sign-in and one request for each of the four networks, with nothing at the real gate (spy); after `endSignIn('facebook')` Instagram's `accounts` with the same token is refused too
 - the same state is seen by a second process; after `node tools/e2e/reset.mjs` no state file is left
 - the client bundle is clean
 - after the seed `gallery` has the seven features and no other workspace has one of the posting keys; the browser files that use `gallery` pass
