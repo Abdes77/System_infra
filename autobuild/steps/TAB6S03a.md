@@ -9,11 +9,11 @@ One pure file says which texts can be tested together, whether a wording may be 
 - autobuild/steps/TAB6-common.md
 - packages/server/test/experiments/text-cases/cases.ts (the answers you must give) and autobuild/steps/TAB6S01a.md, section "The rule the answers follow": the rule stands there and only there
 - packages/server/src/emails/text.ts; the block `billingMail` of packages/server/src/emails/locales/en.json
-- packages/server/src/experiments/index.ts and kinds.ts (`Facts`, `LimitSpec`); packages/experiment-rules/src (only `checkFacts`, `heldTo`: how `none_of` and a list are compared)
+- packages/server/src/experiments/index.ts and kinds.ts (`Facts`, `LimitSpec`); packages/experiment-rules/src/limits.ts (only `checkFacts` and `holds`: how `none_of` and a list are compared; for the version in use its last argument is `'skip'`, for any other one `{ waived: [] }`)
 
 ## Owns
 
-- packages/server/src/experiments/kinds/text-rules.ts (new); packages/server/src/experiments/index.ts (added exports); packages/server/src/emails/text.ts (the type `Words` and nothing else)
+- packages/server/src/experiments/kinds/text-rules.ts (new); packages/server/src/experiments/index.ts (added exports); packages/server/src/emails/text.ts (the type `Words` and `export const EMAIL_LANGUAGES: readonly string[] = Object.keys(emailCatalogs);`, nothing else)
 - packages/server/test/experiments/text-rules.test.ts (new)
 - packages/server/package.json, the workspace catalog and pnpm-lock.yaml only when you add a package (rule 14)
 
@@ -56,6 +56,8 @@ export const TEXT_LIMITS: readonly LimitSpec[];
   - Look at `tldts` (MIT) and `@microsoft/recognizers-text-number-with-unit` (MIT) before you write more than a few lines of your own; say in `Rule 14:` why you took them or not.
 - "Unless the built-in text has the same one": compared by the found value.
 - **`speaks`** (Q43.603: "A company whose mail language is missing in **any** version of the test does not take part"): the built-in words speak the languages of the email catalogs (`en` today); a changed key speaks the languages of its map. A regional tag falls back to its base language, as `catalogText` does. English as the last resort does not count as speaking.
+- `builtInSum` and `speaks` take the languages from `EMAIL_LANGUAGES`, never from a list of their own.
+- **Types and `checkFacts`**: `text-rules.ts` imports nothing of `@erp/experiment-rules` (the import rules of `main` forbid it; TAB3 brings the dependency). It takes its types from the kind: `import type { TestKind } from '../kinds.ts'; type LimitSpec = TestKind['limits'][number]; type Facts = Awaited<ReturnType<TestKind['facts']>>;`, never `Facts` or `LimitSpec` from kinds.ts, which TAB3 no longer exports there. Only the **test** calls `checkFacts`, by the relative path `../../../experiment-rules/src/index.ts`. No package.json and no import rule changes for it.
 - **`textFacts`** gives:
   - `faults`: the codes of `faultsOfTexts`, each once; `text_ref` when `ref` is not `textVersion`'s (`builtIn` plays no part in it), or `builtIn` is there and is not 64 hex characters; for the act `use` a `ref` that begins with `proposal:` is **no** fault (TAB6-common.md, difference 9: the gate asks again with the true one), for `send` it is; `text_group` when `input` is an object whose `group` is another one than the content's. For anything unreadable `['text_shape']`; it never throws. A `builtIn` of other words is **no** fault: the engine answers `changed_since` for it.
   - `words`, for the act `use` only (`[]` otherwise): of the effective texts of the group (laid over, else built in, every language) every run of 1 to 5 words (`Intl.Segmenter`, `granularity: 'word'`; what stands between them as written, no mark inside), each **as written, in lower case, in upper case and with a capital first letter**; and `forbiddenIn(texts, forbidden)`, the staff's own entries exactly as they wrote them. The second part makes the rule whole, because the engine compares exactly (`none_of`); the first lets the save of a new list be refused at once for the usual spellings, since the save judges what is in use before the new list can be read.
@@ -65,7 +67,7 @@ export const TEXT_LIMITS: readonly LimitSpec[];
 ## Done when
 
 - `pnpm test packages/server/test/experiments/text-rules.test.ts packages/server/test/experiments/text-cases` passes; the test runs all 72 cases against `faultsOfTexts`, unchanged
-- all 14 lists of `WORD_CASES` against `forbiddenIn`, unchanged; and through `checkFacts`: each entry found refuses the act `use` with `text_words_never`
+- all 14 lists of `WORD_CASES` against `forbiddenIn`, unchanged; and for each entry found, `checkFacts(TEXT_LIMITS, <list with this entry under text_words_never>, 'use', { faults: [], words }, { waived: [] })` refuses with `text_words_never`, `words` being those that `textFacts` gives for a content that holds the text. The faults are set to `[]` because these texts are no valid versions and a fault would be answered first
 - further cases: facts and `checkFacts` with `TEXT_LIMITS` for a good version, each fault (the limit that refuses has that fault's code), a wrong `ref`, a `ref` `proposal:<id>` for both acts, no `builtIn`, a foreign group in `input`, the built-in version, another `builtIn`; `builtInSum` changes with one changed word; `speaks` for `en`, `en-GB`, `sv`; hostile contents (getters that throw, `__proto__`, 1 MB, 600 characters made to slow an expression down) never throw and end under 200 ms
 - the built-in words of both groups have no fault themselves
 - `node autobuild/steps/tab6-checks.mjs phases` and `pnpm check:licences` exit 0; one full `pnpm verify` ends with exit 0 (TAB6-common.md)

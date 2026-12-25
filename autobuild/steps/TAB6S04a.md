@@ -16,6 +16,7 @@
 
 - packages/server/src/emails/{text.ts,billing-notice.tsx,index.ts}; packages/server/src/adapters/{email-provider.ts,email.ts}; packages/server/src/jobs/billing-notice.ts (the one new member of its message, nothing else)
 - packages/server/test/email/{words-over.test.ts,repeated-key.test.ts} (new)
+- packages/server/test/email/provider-fake.test.ts: only the two cases that repeat a key with another subject ("answers the first provider id for a repeated key…", "after a kill between claiming a key and writing its message…"). A repeat with the **same** message keeps the expectations of today; one with another subject is refused with 409, `invalid_idempotent_request`, and in the second case the first message is still put back exactly once
 
 ## Do not change
 
@@ -36,7 +37,8 @@ export interface BillingNoticeEmailProps { …; /** Words laid over the catalog 
   - `EmailProviderError` gets an optional `reason`: the error name of the answer when it matches `/^[a-z_]{1,60}$/`, read from the body for a status of 409 only; the message still names the status alone.
   - **Opt-in per message**: `EmailMessage` gets `sameKeyMeansSent?: true`, "the key names the notice and the reader, so a mail that went out under it is this one, whatever its words". Only `billing-notice.ts` sets it. With it `deliver` answers `{ providerId: null, repeated: true }` for `invalid_idempotent_request`: nothing is sent and nothing counted, as with any repeat. **Without it that answer stays the error it is today**, because other keys name no reader: `alert:<id>:<index>` means another person after `ALERT_EMAILS` changed, and `lifecycle-notice:<operation>` after the billing user changed; taken as sent, that person would never hear of it.
   - `concurrent_idempotent_requests` is an `EmailSendError` with `transient: true` for every platform mail; any other 409 stays as it is. Tenant mail is not changed.
-  - **The fake answers as Resend does**: a key that comes again with another payload (from, to, subject, html, text, reply address, attachments, tags) is refused with the same `EmailProviderError` (409, `invalid_idempotent_request`), and the first message stays as it was, put back if a send died before it was in place. The marker already holds the whole first message; compare with it. A marker of an older fake that holds only an id answers the repeat, as today. So stories, KB3 and KTB13 walk this path for real.
+  - **The fake answers as Resend does**: a key that comes again with another payload (from, to, subject, html, text, reply address, names of the attachments, tags) is refused with the same `EmailProviderError` (409, `invalid_idempotent_request`), and the first message stays as it was, put back if a send died before it was in place. The marker holds from, to, subject, html, text, reply address, tags and the **file names** of the attachments: compare exactly these, and add no member to the stored file (provider-fake.test.ts compares it whole). `id` and `sentAt` differ at every try and are not compared. A marker of an older fake that holds only an id answers the repeat, as today. So stories, KB3 and KTB13 walk this path for real.
+  - Tenant mail whose key is no id carries a new `erp_message` tag at each try (tenant-mail.ts ~391), so after a crash between provider and row the fake now refuses its retry, as Resend does. Leave tenant-mail.ts as it is and write this under `Settled details:`.
   - Not known: whether Resend also keeps a key whose first request it refused. Look it up; if it cannot be found out, write it under `Not verified:`.
 
 ## Done when
