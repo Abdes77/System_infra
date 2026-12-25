@@ -306,8 +306,32 @@ async function subscriptionChanged(
 }
 
 /**
+ * How long a run holds an event it began without finishing or releasing it (its process died):
+ * after this the next delivery takes the event over. Longer than a webhook request may take.
+ */
+export const BILLING_EVENT_LEASE_SECONDS = 300;
+
+/**
+ * Another run is working on the same event. The sender must come again: the event is not done,
+ * and answering it as received would end Stripe's repeats while its work can still fail.
+ */
+export class BillingEventBusy extends Error {
+  readonly status = 409;
+  constructor() {
+    super('the event is being processed');
+    this.name = 'BillingEventBusy';
+  }
+}
+
+/**
  * Applies one verified Stripe event. Returns false when nothing was done: an event of another
- * kind, or an id that was processed before.
+ * kind, or an id whose work was finished before.
+ *
+ * An event counts as processed only when its work is done (finding TS7E-F5): the id is taken
+ * with a lease (`billing_event_begin`), marked done after the work and released when the work
+ * throws, so Stripe's repeat does what is left; a repeat beside a running first run throws
+ * `BillingEventBusy`; a run whose process died is taken over after the lease. Every handler
+ * below is therefore safe to run twice and beside itself.
  */
 export async function onBillingEvent(
   event: Stripe.Event,
@@ -315,7 +339,23 @@ export async function onBillingEvent(
 ): Promise<boolean> {
   if (!HANDLED_EVENTS.has(event.type)) return false;
   const api = deps.platform ?? platformApi();
-  if (!(await api.billing_event_once(event.id))) return false;
+  const claim = await api.billing_event_begin(event.id, BILLING_EVENT_LEASE_SECONDS);
+  if (claim === 'done') return false;
+  if (claim === 'busy') throw new BillingEventBusy();
+  try {
+    await applyEvent(api, deps, event);
+  } catch (error) {
+    // Its own failure changes nothing: the lease ends the claim then.
+    await Promise.resolve()
+      .then(() => api.billing_event_release(event.id))
+      .catch(() => {});
+    throw error;
+  }
+  await api.billing_event_done(event.id);
+  return true;
+}
+
+async function applyEvent(api: PlatformApi, deps: BillingDeps, event: Stripe.Event): Promise<void> {
   switch (event.type) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
@@ -332,5 +372,4 @@ export async function onBillingEvent(
       await subscriptionChanged(api, deps, event.data.object);
       break;
   }
-  return true;
 }

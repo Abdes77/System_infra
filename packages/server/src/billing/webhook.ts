@@ -5,16 +5,19 @@
 // is always verified, with STRIPE_WEBHOOK_SECRET (or the stand-in's secret without a key);
 // without a secret every webhook is refused.
 import type Stripe from 'stripe';
-import { onBillingEvent } from './events.ts';
+import { BillingEventBusy, onBillingEvent } from './events.ts';
 import { stripeClient, stripeWebhookSecret } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
 export const STRIPE_WEBHOOK_PATH = '/stripe/webhook';
 
-/** Why a webhook was refused; `status` is the HTTP answer. */
+/**
+ * Why a webhook was refused; `status` is the HTTP answer. 409: another run is working on the
+ * same event (`onBillingEvent`), so the sender must come again: never 200 for work not done.
+ */
 export class WebhookError extends Error {
   constructor(
-    readonly status: 400 | 500,
+    readonly status: 400 | 409 | 500,
     message: string,
   ) {
     super(message);
@@ -46,5 +49,10 @@ export async function receiveWebhook(
   deps: BillingDeps = {},
 ): Promise<{ received: true; processed: boolean }> {
   const event = await verifiedEvent(request, deps);
-  return { received: true, processed: await onBillingEvent(event, deps) };
+  try {
+    return { received: true, processed: await onBillingEvent(event, deps) };
+  } catch (error) {
+    if (error instanceof BillingEventBusy) throw new WebhookError(409, error.message);
+    throw error;
+  }
 }

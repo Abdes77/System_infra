@@ -3,6 +3,7 @@
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BILLING_EVENT_LEASE_SECONDS, onBillingEvent } from '../../src/billing/events.ts';
 import { billingChanges, createCheckout } from '../../src/billing/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import {
@@ -11,6 +12,7 @@ import {
   buildEvent,
   ensureStandardPlan,
   fixture,
+  provisionForTest,
   recorded,
   signature,
   startSignup,
@@ -336,6 +338,231 @@ describe('once-only processing', () => {
     const res = await rig.post(earlier);
     expect([res.status, await res.json()]).toEqual([200, { received: true, processed: false }]);
     expect(await seatsOf(tenantId)).toBe(4);
+  });
+});
+
+// TS7E-F5: an event counts as processed only when its work is done. Before, the event id was
+// recorded first, so a paid Checkout whose provisioning failed once was answered `processed:
+// false` at Stripe's repeat: the workspace made later had no subscription row and no seat limit,
+// and a failed `signup_mark_paid` left a paid customer without a workspace for good.
+describe('an event whose work failed or is still running', () => {
+  /** A Checkout paid at the stand-in whose webhooks were held back: its `completed` event. */
+  async function heldCheckout(seats = 2) {
+    const signup = await startSignup(seats);
+    const checkout = await createCheckout(
+      { signupId: signup.id, seats, ...urls, cancelUrl },
+      { stripe: rig.stripe },
+    );
+    const id = checkout.url.split('/').at(-1) as string;
+    const from = rig.held.length;
+    await rig.hold(() =>
+      fetch(`${rig.mock.url}/checkout/${id}/pay`, { method: 'POST', redirect: 'manual' }),
+    );
+    const event = rig.held
+      .slice(from)
+      .map((p) => JSON.parse(p))
+      .find((e) => e.type === 'checkout.session.completed');
+    if (!event) throw new Error('no checkout.session.completed was sent');
+    return { signup, event };
+  }
+  const provisioning = () => ({
+    stripe: rig.stripe,
+    onPaid: async (signupId: string) => {
+      await provisionForTest(signupId, rig.auth);
+    },
+  });
+  const tenantsOf = (signupId: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query<{ tenant_id: string | null; status: string }>(
+        'select tenant_id::text as tenant_id, status from platform.signups where id = $1::uuid',
+        [signupId],
+      ),
+    );
+
+  it("a paid Checkout whose provisioning failed is applied by Stripe's repeat", async () => {
+    const { signup, event } = await heldCheckout(2);
+    let fail = true;
+    const deps = {
+      stripe: rig.stripe,
+      onPaid: async (signupId: string) => {
+        if (fail) {
+          fail = false;
+          throw new Error('the database went away');
+        }
+        await provisionForTest(signupId, rig.auth);
+      },
+    };
+    await expect(onBillingEvent(event, deps)).rejects.toThrow('the database went away');
+    expect(await platformApi().signup_get(signup.id)).toMatchObject({
+      status: 'paid',
+      tenantId: null,
+    });
+    // What `signup.status` does after 15 s.
+    const tenantId = await provisionForTest(signup.id, rig.auth);
+    expect(await subscriptionsOf(tenantId)).toEqual([]);
+    // Stripe's repeat of the same event does the work that is left.
+    expect(await onBillingEvent(event, deps)).toBe(true);
+    expect(await subscriptionsOf(tenantId)).toMatchObject([{ status: 'active', seats: 2 }]);
+    expect(await seatsOf(tenantId)).toBe(2);
+    // Done now: one more repeat changes nothing.
+    expect(await onBillingEvent(event, deps)).toBe(false);
+    expect(await subscriptionsOf(tenantId)).toHaveLength(1);
+  });
+
+  it('a signup_mark_paid that failed leaves no paid customer without a workspace', async () => {
+    const { signup, event } = await heldCheckout(3);
+    const real = platformApi();
+    let fail = true;
+    const platform = new Proxy(real, {
+      get: (t, k) =>
+        k === 'signup_mark_paid' && fail
+          ? async () => {
+              fail = false;
+              throw Object.assign(new Error('connection lost'), { code: 'ECONNRESET' });
+            }
+          : Reflect.get(t, k),
+    });
+    const deps = { ...provisioning(), platform };
+    await expect(onBillingEvent(event, deps)).rejects.toThrow('connection lost');
+    expect((await real.signup_get(signup.id))?.status).toBe('started');
+    expect(await onBillingEvent(event, deps)).toBe(true);
+    const after = await real.signup_get(signup.id);
+    expect(after).toMatchObject({ status: 'provisioned' });
+    expect(await subscriptionsOf(after?.tenantId as string)).toMatchObject([
+      { status: 'active', seats: 3 },
+    ]);
+  });
+
+  it('a repeat beside a running first run is refused so that Stripe comes again, and runs once the first failed', async () => {
+    const { signup, event } = await heldCheckout(2);
+    let entered: () => void = () => {};
+    const inside = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let finish: (error?: Error) => void = () => {};
+    const gate = new Promise<void>((resolve, reject) => {
+      finish = (error) => (error ? reject(error) : resolve());
+    });
+    const first = onBillingEvent(event, {
+      stripe: rig.stripe,
+      onPaid: async () => {
+        entered();
+        await gate;
+      },
+    });
+    first.catch(() => {});
+    await inside;
+    // The same event again while the first run is still at work: never "done", never 200.
+    await expect(onBillingEvent(event, provisioning())).rejects.toMatchObject({ status: 409 });
+    const res = await rig.post(event);
+    expect(res.status).not.toBe(200);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(rig.paid).not.toContain(signup.id);
+    // The first run fails: the next repeat does all of the work.
+    finish(new Error('the first run died'));
+    await expect(first).rejects.toThrow('the first run died');
+    expect(await onBillingEvent(event, provisioning())).toBe(true);
+    const after = await platformApi().signup_get(signup.id);
+    expect(await subscriptionsOf(after?.tenantId as string)).toMatchObject([
+      { status: 'active', seats: 2 },
+    ]);
+  });
+
+  it('a run killed half-way is taken over once its lease is over, not before', async () => {
+    const { signup, event } = await heldCheckout(2);
+    // A process that claimed the event and died: no answer, no release.
+    expect(await platformApi().billing_event_begin(event.id, BILLING_EVENT_LEASE_SECONDS)).toBe(
+      'first',
+    );
+    await expect(onBillingEvent(event, provisioning())).rejects.toMatchObject({ status: 409 });
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.billing_events
+            set claimed_at = now() - make_interval(secs => $2::int + 1) where event_id = $1`,
+        [event.id, BILLING_EVENT_LEASE_SECONDS],
+      ),
+    );
+    expect(await onBillingEvent(event, provisioning())).toBe(true);
+    const after = await platformApi().signup_get(signup.id);
+    expect(after?.status).toBe('provisioned');
+    expect(await subscriptionsOf(after?.tenantId as string)).toHaveLength(1);
+    expect(await onBillingEvent(event, provisioning())).toBe(false);
+  });
+
+  it('two deliveries at once, and the two event kinds of one session, make one workspace and one subscription row', async () => {
+    const { signup, event } = await heldCheckout(4);
+    const async_ = {
+      ...event,
+      id: `evt_${crypto.randomUUID()}`,
+      type: 'checkout.session.async_payment_succeeded',
+    };
+    const runs = await Promise.allSettled([
+      onBillingEvent(event, provisioning()),
+      onBillingEvent(event, provisioning()),
+      onBillingEvent(async_, provisioning()),
+    ]);
+    // Of the two deliveries of one id exactly one ran; the other was told to come again.
+    const same = runs.slice(0, 2);
+    expect(same.filter((r) => r.status === 'fulfilled' && r.value === true)).toHaveLength(1);
+    expect(same.filter((r) => r.status === 'rejected')).toHaveLength(1);
+    // The other event of the same session ran beside them. Where two runs make the same
+    // organization at one moment the later one fails; its event is then released, and Stripe's
+    // repeat of it finds the workspace made and finishes.
+    const other = runs[2];
+    if (other?.status === 'fulfilled') expect(other.value).toBe(true);
+    else expect(await onBillingEvent(async_, provisioning())).toBe(true);
+    expect(await onBillingEvent(async_, provisioning())).toBe(false);
+    expect(await onBillingEvent(event, provisioning())).toBe(false);
+    const rows = await tenantsOf(signup.id);
+    expect(rows).toHaveLength(1);
+    const tenantId = rows[0]?.tenant_id as string;
+    expect(rows[0]?.status).toBe('provisioned');
+    expect(await subscriptionsOf(tenantId)).toMatchObject([{ status: 'active', seats: 4 }]);
+    // No second workspace was begun beside it for the same company and owner.
+    const made = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select t.id from platform.tenants t
+          where t.name = (select s.company_name from platform.signups s where s.id = $1::uuid)`,
+        [signup.id],
+      ),
+    );
+    expect(made).toHaveLength(1);
+    const orgs = await withConn('migrator', 'platform', (c) =>
+      c.query('select 1 from auth.organization where id = $1::uuid', [tenantId]),
+    );
+    expect(orgs).toHaveLength(1);
+  });
+
+  it('a paid Checkout of an unknown signup is done at once: Stripe does not send it for ever', async () => {
+    const event = fixture('checkout.session.completed');
+    event.id = `evt_${crypto.randomUUID()}`;
+    Object.assign(event.data.object, {
+      client_reference_id: crypto.randomUUID(),
+      subscription: null,
+    });
+    const first = await rig.post(event);
+    expect([first.status, await first.json()]).toEqual([200, { received: true, processed: true }]);
+    const again = await rig.post(event);
+    expect([again.status, await again.json()]).toEqual([200, { received: true, processed: false }]);
+    expect(await platformApi().billing_event_begin(event.id, BILLING_EVENT_LEASE_SECONDS)).toBe(
+      'done',
+    );
+  });
+
+  it('billing_event_once, which a worker of the old build still calls, records a finished event', async () => {
+    const id = `evt_${crypto.randomUUID()}`;
+    expect(await platformApi().billing_event_once(id)).toBe(true);
+    expect(await platformApi().billing_event_once(id)).toBe(false);
+    // The new build reads it as done: it does not run the event a second time.
+    expect(await platformApi().billing_event_begin(id, BILLING_EVENT_LEASE_SECONDS)).toBe('done');
+    // And an event the new build is working on is not the old build's to start.
+    const running = `evt_${crypto.randomUUID()}`;
+    expect(await platformApi().billing_event_begin(running, 300)).toBe('first');
+    expect(await platformApi().billing_event_once(running)).toBe(false);
+    await platformApi().billing_event_release(running);
+    expect(await platformApi().billing_event_begin(running, 300)).toBe('again');
+    await platformApi().billing_event_done(running);
+    expect(await platformApi().billing_event_begin(running, 300)).toBe('done');
   });
 });
 

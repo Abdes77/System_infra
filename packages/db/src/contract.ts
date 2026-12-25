@@ -399,6 +399,19 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /**
+   * Takes a payment event to work on it (migration 0647). `first`: the id is new; `again`: it was
+   * taken before, its work was not finished and no run holds it (released after a failure, or
+   * the lease of `leaseSeconds` is over); in both the caller does the work and then calls
+   * `billing_event_done`, or `billing_event_release` when it failed. `busy`: another run holds
+   * it within the lease, the caller does nothing and the sender must come again. `done`: its
+   * work was finished.
+   */
+  billing_event_begin(eventId: string, leaseSeconds: number): Promise<BillingEventClaim>;
+  /** The work of the event is finished: every later `billing_event_begin` answers `done`. */
+  billing_event_done(eventId: string): Promise<void>;
+  /** The run failed: no run holds the event, so the next delivery does its work at once. */
+  billing_event_release(eventId: string): Promise<void>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
@@ -1471,6 +1484,9 @@ export class TenantNotFoundError extends Error {
     this.name = 'TenantNotFoundError';
   }
 }
+/** What `billing_event_begin` answers. */
+export type BillingEventClaim = 'first' | 'again' | 'busy' | 'done';
+
 export class PlatformApiError extends Error {
   constructor(readonly code: PlatformErrorCode) {
     super(code);
