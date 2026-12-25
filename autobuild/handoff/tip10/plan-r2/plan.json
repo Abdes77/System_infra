@@ -1,0 +1,947 @@
+{
+  "version": 1,
+  "project": "erp-final-TIP10",
+  "branch": "claude/final-build-tip10",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjjaQxgH3BgHzgpWfJ",
+  "requirements": {
+    "Q48.1001": "CodeReader in @erp/ui: { onCode(text, format), formats?, continuous?, label }; opens the camera at the press of a button, never by itself; frame, torch where there is one, change of camera; ends the camera on close, on hiding the page and after 60 s",
+    "Q48.1002": "Ways in: the browser's own BarcodeDetector where it exists, else a package (licence rule, loaded only when opened); typing always; a hand scanner that types fast and ends with Enter; a picture from the files",
+    "Q48.1003": "QR, Data Matrix, Code 128, Code 39, EAN-13, EAN-8, PDF417 where the package can",
+    "Q48.1004": "Permissions-Policy camera=(self) in apps/client, in apps/portal only if a page there uses it; microphone and location stay as they are; a frame from another origin gets nothing; deploy-config check extended",
+    "Q48.1005": "A code is text of at most 2,000 characters; an address in it is never opened by the reader; the caller decides",
+    "Q48.1006": "No camera, no permission, permission taken away: a sentence and the field to type in; what was found is said by a screen reader once; all by keyboard, 360 px, right to left",
+    "Q48.1007": "A pretended camera for browser tests (a stream drawn from a picture), used by TIP6 and part 55"
+  },
+  "kpis": [
+    {
+      "id": "KIP10",
+      "name": "60 pictures read; read wrongly; bytes added to the start of the app",
+      "target": ">= 95 % read (57 of 60); 0 read wrongly; 0 bytes",
+      "how": "node tools/kpi/industry.mjs --only KIP10 --gate writes autobuild/kpi.json",
+      "step": "TIP10S06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The frame of the component and the open header"
+    },
+    {
+      "id": "M2",
+      "title": "Every way in, joined"
+    },
+    {
+      "id": "M3",
+      "title": "Measured and driven in a browser"
+    },
+    {
+      "id": "M4",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIP10S01",
+      "title": "The types, the text rules and the field to type in",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The interface both ways of reading and four later tracks are built against, frozen after this step, and the rule of 0 bytes of JavaScript and CSS across three packages.",
+      "depends_on": [],
+      "covers": [
+        "Q48.1001",
+        "Q48.1002",
+        "Q48.1005"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts apps/client/test/design-tokens.test.ts packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node -e \"const c=require('./packages/i18n/locales/en.json').common.codeReader;const n=Object.keys(c||{}).length;if(n!==27){console.error('common.codeReader has '+n+' texts, 27 wanted');process.exit(1)}\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'Package chosen: ' 'Licence: ' 'Bytes gzip: ' 'Own code: '; do grep -q \"^$w\" autobuild/reports/TIP10S01.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "{ grep -q '^- TIP10S01: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks: ^- TIP10S01: '; exit 1; }; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S01.md || { echo 'TIP10S01: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "apps/client/vercel.json",
+        "apps/admin/vercel.json",
+        "apps/portal/vercel.json",
+        "tools/checks/deploy-config.mjs",
+        "packages/server/test/security",
+        "tools/accept",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/src/index.ts",
+        "packages/i18n/src",
+        "package.json",
+        "apps/client/vite.config.ts",
+        "apps/admin",
+        "e2e",
+        "tools",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S02",
+      "title": "The camera and the browser's own reader",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Late answers, closing, hiding, timers, change of camera and the falling over from one reader to the next race with each other (section 13: concurrency is Opus), and a camera left on is the mistake nobody forgives.",
+      "depends_on": [
+        "TIP10S01"
+      ],
+      "covers": [
+        "Q48.1001",
+        "Q48.1002"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S02.md || { echo 'TIP10S02: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/src/components/code-reader/types.ts",
+        "packages/ui/src/components/code-reader/formats.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps",
+        "packages/server",
+        "e2e",
+        "tools"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S03",
+      "title": "The package as the second way, and pictures from the files",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reading tilted and shaded codes without a single wrong read needs judgment; it adds a dependency across the workspace and a worker under the content policy.",
+      "depends_on": [
+        "TIP10S01",
+        "TIP10S02"
+      ],
+      "covers": [
+        "Q48.1002",
+        "Q48.1003",
+        "Q48.1005"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts tools/bundle",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S03.md || { echo 'TIP10S03: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/src/components/code-reader/types.ts",
+        "packages/ui/src/components/code-reader/camera.ts",
+        "packages/ui/src/components/code-reader/native-detector.ts",
+        "packages/ui/src/components/code-reader/open-detector.ts",
+        "packages/ui/src/components/code-reader/confirm.ts",
+        "packages/ui/src/components/code-reader/sound.ts",
+        "packages/ui/src/components/code-reader/ScanDialog.tsx",
+        "packages/ui/src/components/code-reader/CodeReader.tsx",
+        "packages/ui/src/components/code-reader/index.ts",
+        "packages/ui/src/components/code-reader/text.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n",
+        "apps",
+        "packages/server",
+        "e2e",
+        "tools/accept",
+        "tools/checks/deploy-config.mjs",
+        "packages/ui/src/components/code-reader/CodeField.tsx"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S04",
+      "title": "The camera is allowed for our own page only",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One value, but across the client app, a security test, a check with its fixtures and two local servers, written so that it joins with TAS3's change of the same lines (section 13: across packages is Opus).",
+      "depends_on": [],
+      "covers": [
+        "Q48.1004"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/security/F-07-headers.test.ts tools/build",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/deploy-config.mjs && pnpm check:selftest",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "{ grep -q '^- TIP10S04: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md lacks: ^- TIP10S04: '; exit 1; }; } && { grep -qx '## The camera of the client app (track TIP10)' docs/THREAT_MODEL.md || { echo 'docs/THREAT_MODEL.md lacks: ## The camera of the client app (track TIP10)'; exit 1; }; } && { grep -qF 'camera=(self)' packages/server/test/security/F-07-headers.test.ts || { echo 'packages/server/test/security/F-07-headers.test.ts lacks: camera=(self)'; exit 1; }; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'Deploy: '; do grep -q \"^$w\" autobuild/reports/TIP10S04.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S04.md || { echo 'TIP10S04: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "tools/accept",
+        "apps/admin/vercel.json",
+        "apps/portal/vercel.json",
+        "packages/ui",
+        "packages/i18n",
+        "apps/client/src",
+        "e2e",
+        "tools/deploy",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S05",
+      "title": "Both ways joined; every state, by keyboard, for screen readers and right to left",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, with a table of states and the tests named; the hard parts (camera, falling over, package) are finished before it, and the opus review checks what a screen reader hears.",
+      "depends_on": [
+        "TIP10S02",
+        "TIP10S03"
+      ],
+      "covers": [
+        "Q48.1002",
+        "Q48.1005",
+        "Q48.1006"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S05.md || { echo 'TIP10S05: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/test/code-reader/support",
+        "packages/ui/src/components/code-reader/types.ts",
+        "packages/ui/src/components/code-reader/package",
+        "packages/ui/src/components/code-reader/picture.ts",
+        "packages/ui/src/components/code-reader/formats.ts",
+        "packages/ui/src/components/code-reader/confirm.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n/src",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps",
+        "packages/server",
+        "e2e",
+        "tools"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S09",
+      "title": "The rare cases of the camera and the reading loop, each with a proof",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "29 cases of late answers, frozen pages, clocks and readers that hang, which race with each other (section 13: concurrency is Opus); each needs judgment whether a guard is there and a test that fails without it.",
+      "depends_on": [
+        "TIP10S02",
+        "TIP10S03",
+        "TIP10S05"
+      ],
+      "covers": [
+        "Q48.1001",
+        "Q48.1006"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 23 24 25 26 27 28 29 30 35 36; do grep -qE \"^\\| *$n *\\| *(guarded|repaired|not applicable) *\\|\" autobuild/reports/TIP10S09.md || { echo \"the report has no row for case $n\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S09.md || { echo 'TIP10S09: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/test/code-reader/support",
+        "packages/ui/src/components/code-reader/types.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps",
+        "packages/server",
+        "e2e",
+        "tools"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S07",
+      "title": "The pretended camera and the browser test under the hosted headers",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Builds a page, real headers and a camera out of a picture across e2e, apps and @erp/ui inside 15 seconds; a test that would pass without the header would prove nothing.",
+      "depends_on": [
+        "TIP10S04",
+        "TIP10S05",
+        "TIP10S09"
+      ],
+      "covers": [
+        "Q48.1004",
+        "Q48.1006",
+        "Q48.1007"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; mkdir -p .tmp/tip10 && rm -f .tmp/tip10/browser.json && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/tip10/browser.json pnpm test:e2e e2e/code-reader.spec.ts --reporter=list,json",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node -e \"const r=[];const w=(s)=>{(s.suites||[]).forEach(w);(s.specs||[]).forEach((p)=>p.tests.forEach((t)=>r.push(...t.results)))};w(JSON.parse(require('fs').readFileSync('.tmp/tip10/browser.json','utf8')));const a=r.map((x)=>Date.parse(x.startTime));const s=(Math.max(...r.map((x,i)=>a[i]+x.duration))-Math.min(...a))/1000;console.log(r.length+' tests, '+s+' s of at most 15');process.exit(r.length>0&&s<=15?0:1)\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for w in 'Browser time: '; do grep -q \"^$w\" autobuild/reports/TIP10S07.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S07.md || { echo 'TIP10S07: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/test/code-reader/support",
+        "packages/ui/src/components/code-reader/types.ts",
+        "packages/ui/src/components/code-reader/package",
+        "packages/ui/src/components/code-reader/picture.ts",
+        "packages/ui/src/components/code-reader/formats.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps",
+        "packages/server",
+        "e2e/helpers.ts",
+        "e2e/a11y",
+        "tools"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S06",
+      "title": "KIP10: 60 pictures, wrong reads, bytes at the start",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A measurement across tools, the client build and @erp/ui that must be able to fail, and it may have to improve the reader without fitting it to the pictures.",
+      "depends_on": [
+        "TIP10S03",
+        "TIP10S05",
+        "TIP10S09"
+      ],
+      "covers": [
+        "Q48.1003"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/kip10.test.ts tools/bundle packages/ui/test/code-reader apps/client/test/code-reader-bytes.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/kpi/industry/KIP10.mjs",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KIP10",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'First reading: '; do grep -q \"^$w\" autobuild/reports/TIP10S06.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S06.md || { echo 'TIP10S06: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "apps/client/vercel.json",
+        "apps/admin/vercel.json",
+        "apps/portal/vercel.json",
+        "tools/checks/deploy-config.mjs",
+        "packages/server/test/security",
+        "tools/accept",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/test/code-reader/support",
+        "packages/ui/src/components/code-reader/types.ts",
+        "packages/ui/src/components/code-reader/camera.ts",
+        "packages/ui/src/components/code-reader/native-detector.ts",
+        "packages/ui/src/components/code-reader/open-detector.ts",
+        "packages/ui/src/components/code-reader/confirm.ts",
+        "packages/ui/src/components/code-reader/sound.ts",
+        "packages/ui/src/components/code-reader/ScanDialog.tsx",
+        "packages/ui/src/components/code-reader/CodeReader.tsx",
+        "packages/ui/src/components/code-reader/index.ts",
+        "packages/ui/src/components/code-reader/text.ts",
+        "packages/ui/src/index.ts",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "apps",
+        "e2e",
+        "tools/kpi/lib.mjs",
+        "tools/bundle/test/ui-side-effects.test.ts",
+        "packages/ui/src/components/code-reader/CodeField.tsx"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TIP10S08",
+      "title": "Acceptance and documents",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and describes what is built in added sections; the opus review compares ten statements with the code.",
+      "depends_on": [
+        "TIP10S01",
+        "TIP10S02",
+        "TIP10S03",
+        "TIP10S04",
+        "TIP10S05",
+        "TIP10S06",
+        "TIP10S07",
+        "TIP10S09"
+      ],
+      "covers": [
+        "Q48.1001"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:e2e --strict && node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "node tools/kpi/industry.mjs --only KIP10 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json').K6;const r=require('fs').readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10)).map((l)=>l.split('|').map((c)=>c.trim())).filter((c)=>c[2]==='TIP10S08'&&c[3]==='K6').pop();const bad=!r?'docs/KPI_LOG.md has no K6 row of TIP10S08':!k||k.pass!==true?'K6 in autobuild/kpi.json is not a pass':!r[5].startsWith('target met')?'the last K6 row of TIP10S08 missed the target':!r[4].includes('shell '+k.value.shellKb+' kB')?'the row and autobuild/kpi.json are not of the same run':'';if(bad){console.error(bad);process.exit(1)}console.log(r[4])\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "{ grep -qx '## The code reader (track TIP10)' docs/ARCHITECTURE.md || { echo 'docs/ARCHITECTURE.md lacks: ## The code reader (track TIP10)'; exit 1; }; } && { grep -qx '## Read a code with the camera' docs/HOWTO.md || { echo 'docs/HOWTO.md lacks: ## Read a code with the camera'; exit 1; }; } && { grep -qx '## Final build, track TIP10' docs/BUILD_REPORT.md || { echo 'docs/BUILD_REPORT.md lacks: ## Final build, track TIP10'; exit 1; }; } && { grep -qF '12.TIP-4' docs/HUMAN_TODO.md || { echo 'docs/HUMAN_TODO.md lacks: 12.TIP-4'; exit 1; }; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'Deploy: ' 'K1 and K2: not touched, not run separately' 'K6: .*main' 'KIP10: .*text' 'Browser time: '; do grep -q \"^$w\" autobuild/reports/TIP10S08.md || { echo \"the report lacks a line: $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/TIP10S08.md || { echo 'TIP10S08: the report lacks the line Verify: exit 0'; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/security",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src",
+        "packages/server-admin",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/contract-frozen.json",
+        "tools/e2e-gate-allow.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github",
+        "packages/ui/test/code-reader/pictures60.json",
+        "packages/ui/test/code-reader/support",
+        "packages/ui/src/components/code-reader/types.ts",
+        "apps/client/vercel.json",
+        "apps/admin/vercel.json",
+        "apps/portal/vercel.json",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/kpi/industry.mjs",
+        "packages/ui/src/index.ts",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    }
+  ]
+}

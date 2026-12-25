@@ -78,7 +78,7 @@ const enter = (text: string) =>
   });
 
 describe('CodeReader, the field to type in', () => {
-  it('ties the label and the hint to the field and shows one button', () => {
+  it('ties the label and the hint to the field and shows its two buttons', () => {
     mount();
     expect(host.querySelector('label')?.htmlFor).toBe(field().id);
     expect(host.querySelector('label')?.textContent).toBe('Serial number');
@@ -87,7 +87,10 @@ describe('CodeReader, the field to type in', () => {
     ).toBe(texts.typeHint);
     expect(field().getAttribute('aria-invalid')).toBe('false');
     expect(field().hasAttribute('maxlength')).toBe(false);
-    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual([texts.use]);
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      texts.use,
+      texts.scan,
+    ]);
     expect(host.querySelector('form')).toBeNull();
   });
 

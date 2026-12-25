@@ -1,5 +1,5 @@
-// The reader of codes: a field to type in, which a hand scanner uses too. Imported only as
-// `@erp/ui/code-reader`, by a screen that loads it when it is opened.
+// The reader of codes: a field to type in, which a hand scanner uses too, and the camera. Imported
+// only as `@erp/ui/code-reader`, by a screen that loads it when it is opened.
 //
 // Rule of this folder: every class name used here is already used elsewhere in `packages/ui/src`.
 // The client and the admin app scan this folder for class names although no start page draws it, so
@@ -7,105 +7,86 @@
 // a comment or a variable's name (`apps/client/test/code-reader-bytes.test.ts` names it). What the
 // present classes cannot do is an inline style with logical properties and design tokens.
 import { useTranslation } from '@erp/i18n';
-import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
-import { Label } from '../ui/label';
-import { acceptCode, shownCode } from './text.ts';
+import { CodeField, FoundSentence } from './CodeField.tsx';
+import { SUPPORTED_FORMATS } from './formats.ts';
+import { ScanDialog } from './ScanDialog.tsx';
+import { prepareSound, type Sound } from './sound.ts';
 import type { CodeReaderProps } from './types.ts';
 
-/** Stands for the code in the sentence of the catalog, so the code itself never goes through i18next. */
-const CODE_PLACE = '\uFFFC';
-
-/** The key belongs to an input method. Safari ends the composition first: only 229 tells it then. */
-const inComposition = (event: globalThis.KeyboardEvent) =>
-  event.isComposing || event.keyCode === 229;
-
-function FoundSentence({ code }: { code: string }) {
+export function CodeReader({
+  label,
+  onCode,
+  formats = SUPPORTED_FORMATS,
+  continuous = false,
+}: CodeReaderProps) {
   const { t } = useTranslation('common');
-  const [before, after] = t('codeReader.found', { code: CODE_PLACE }).split(CODE_PLACE);
-  return (
-    <span>
-      {before}
-      <bdi dir="ltr" className="break-all">
-        {shownCode(code)}
-      </bdi>
-      {after}
-    </span>
-  );
-}
-
-export function CodeReader({ label, onCode }: CodeReaderProps) {
-  const { t } = useTranslation('common');
-  const id = useId();
-  const field = useRef<HTMLInputElement>(null);
-  const [refused, setRefused] = useState<'too_long' | 'unusable' | null>(null);
+  const scanButton = useRef<HTMLButtonElement>(null);
+  const sound = useRef<Sound | null>(null);
+  /** What the dialog closed with: said when it is gone, for until then nobody hears this place. */
+  const unsaid = useRef<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState<{ code: string; count: number } | null>(null);
 
-  /** Reads the field itself, not a state: a hand scanner is faster than the drawing. */
-  function takeTyped() {
-    const input = field.current;
-    if (!input) return;
-    input.focus();
-    const answer = acceptCode(input.value.trim());
-    if (!answer.ok) {
-      if (answer.reason === 'empty') return;
-      setRefused(answer.reason);
-      setFound(null);
-      // Marked, so the next scan replaces the refused text instead of growing it.
-      input.select();
-      return;
-    }
-    input.value = '';
-    setRefused(null);
-    setFound((last) => ({ code: answer.text, count: (last?.count ?? 0) + 1 }));
-    // Last: what the caller does with the focus stands, and what it throws leaves the field ready.
-    onCode(answer.text, 'typed');
+  const say = (code: string) => setFound((last) => ({ code, count: (last?.count ?? 0) + 1 }));
+
+  function endSound() {
+    sound.current?.end();
+    sound.current = null;
+  }
+  useEffect(() => () => sound.current?.end(), []);
+
+  function openDialog() {
+    endSound();
+    sound.current = prepareSound();
+    setScanning(true);
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== 'Enter' || inComposition(event.nativeEvent)) return;
-    // A form around the reader is not sent by the Enter of a scanner.
-    event.preventDefault();
-    event.stopPropagation();
-    takeTyped();
+  function closeDialog(code?: string) {
+    if (code !== undefined) unsaid.current = code;
+    endSound();
+    setScanning(false);
+  }
+
+  /** The dialog is off the page. */
+  function onClosed() {
+    // The caller may have put the focus elsewhere when it got the code: that stands.
+    const at = document.activeElement;
+    if (!at || at === document.body) scanButton.current?.focus();
+    if (unsaid.current !== null) say(unsaid.current);
+    unsaid.current = null;
   }
 
   return (
     <div data-slot="code-reader" className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
+      <CodeField
+        label={label}
+        onRefused={() => setFound(null)}
+        onTake={(text) => {
+          say(text);
+          onCode(text, 'typed');
+        }}
+      />
       <div className="flex gap-2">
-        <Input
-          ref={field}
-          id={id}
-          type="text"
-          // In an Arabic page "123-ABC" would otherwise be drawn as "ABC-123", another code.
-          dir="ltr"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-invalid={refused !== null}
-          aria-describedby={refused ? `${id}-hint ${id}-refused` : `${id}-hint`}
-          onChange={() => setRefused(null)}
-          onKeyDown={onKeyDown}
-        />
-        <Button type="button" variant="outline" onClick={takeTyped}>
-          {t('codeReader.use')}
+        <Button ref={scanButton} type="button" variant="outline" onClick={openDialog}>
+          {t('codeReader.scan')}
         </Button>
       </div>
-      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-        {t('codeReader.typeHint')}
-      </p>
-      {refused && (
-        <p id={`${id}-refused`} role="alert" className="text-sm text-destructive">
-          {t(refused === 'too_long' ? 'codeReader.tooLong' : 'codeReader.unusable')}
-        </p>
-      )}
       <p role="status" className="text-sm">
         {/* A new element per code, so the same code twice is said twice. */}
         {found && <FoundSentence key={found.count} code={found.code} />}
       </p>
+      <ScanDialog
+        open={scanning}
+        label={label}
+        formats={formats}
+        continuous={continuous}
+        onSound={() => sound.current?.play()}
+        onCode={onCode}
+        onClose={closeDialog}
+        onClosed={onClosed}
+      />
     </div>
   );
 }
