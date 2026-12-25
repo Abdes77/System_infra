@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TUI01-A",
-  "branch": "claude/final-build-tui01-c",
+  "branch": "claude/final-build-tui01-c-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99A51zuFQhcd8safgw",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewz43o7ws1dgsUygVmn",
   "requirements": {
     "QU01.1": "Frame and navigation as the mock-ups show them: side menu and bottom bar apart for desktop and phone, workspace default and a member's choice, page tabs, right to left",
     "QU01.2": "The entries of the menu, the user menu and Settings are a list a module adds one line to; an entry without the right is not there; two modules never edit the same line",
