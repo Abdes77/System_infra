@@ -19,10 +19,11 @@ Corrections and additions to the brief's table, as written in VENDOR_FACTS.md:
 - The sentence "accepts only OAuth 2.1 tokens" stands on `A/migrating-to-the-new-oauth-flow`, not on `A/oauth-2-1`.
 - The sub-item board row names `D/docs/error-handling`, which gives "you're querying a subitem board ID" as one cause without naming the query.
 - Added: the error table gives the four limit errors HTTP 429, not 200.
+- Corrected in review: `key` of a `BatteryValue` is our reading, not the page's words; rollup is off by default on dropdown and people; `is_leaf` false means calculated only in a column with rollup; `t` of `RateLimit` is absent for `minuteRate` and `concurrency` until the limit is exceeded.
 
 Files behind the table that were opened: whole `define.ts`, `cells.ts`, `answer.ts`, `wait.ts`, `pipedrive.ts`, `registry.ts`, `text.ts`; parts of `run.ts`, `connectors/types/pipedrive.ts`, `call.ts`, `kit.ts`; `cases.ts` and `cases-extra.ts` by their names; the two `index.ts` files; `table.ts` by its exports only.
 
-Deviations: the facts table has two rows beyond the brief's (the two label numbers, HTTP 429) and three corrected rows (the status battery, the sub-item board, the OAuth page), as listed above.
+Deviations: the facts table has two rows beyond the brief's (the two label numbers, HTTP 429) and five corrected rows (the status battery, the rollup columns, the `RateLimit` headers, the sub-item board, the OAuth page), as listed above.
 
 Skipped: none. This step has no live check; `docs/HUMAN_TODO.md` is out of scope (05b writes it).
 
@@ -86,6 +87,7 @@ None of these was seen in a live answer.
 | One address for EU accounts | `api.monday.com` only | The same run with a token of an EU account |
 | Form of an item's `updated_at` | Read with `isoTime`; any other form gives `changedAt` null | Count the rows with a null `changedAt` |
 | Size of an answer | Capped at 4,194,304 bytes; over it is `too_large` and fewer rows are asked | Two pages of each of the first boards: a `too_large` shows it |
+| `key` of a `BatteryValue` being the label's `id` | Read as the `id`; a key that is no option gives an empty cell and a notice (TIMPVDS03a) | Not in the list of 05a. Compare the keys of leaf items with the `id`s in the column's settings on a multi-level board: count those that are no option |
 | HTTP status of `FIELD_LIMIT_EXCEEDED` and `DAILY_LIMIT_EXCEEDED` | Read inside a 200; as 429 the runner says `rate_limited`, and `field_limit` would never reach the source | Cannot be provoked safely; the call record holds the status when it happens |
 
 ## Plan changes needed
@@ -94,3 +96,7 @@ None of these was seen in a live answer.
 2. **TIMPVDS02, "`COMPLEXITY_BUDGET_EXHAUSTED` is `rate_limited`, but `too_large` when the `RateLimit` headers show...".** The error page gives this error HTTP 429, and `packages/server/src/connectors/call.ts` returns `http_429` without calling `read`, so the rule cannot act on such an answer: the runner says `rate_limited` and, from an hour on, `quota_spent`. Wording to add: "This holds for the code inside a 200. As HTTP 429 `read` is not called: a known limit, written in the head; the guard is the limit the source keeps from the cost of the first page (TIMPVDS03b)."
 3. **TIMPVDS01b, "Errors come inside a 200, with `extensions.code`".** Wording: "Application errors come inside a 200, with `extensions.code`; concurrency, minute rate, complexity budget and address limits come with HTTP 429, as the error page gives them. The field limit comes inside a 200 (assumed)." A fake that sends the budget error only in a 200 is kinder than the vendor.
 4. **TIMPVDS04, H16 "a query that costs too much, on an account with a small budget".** Add: "with the error as HTTP 429 too: the read must not wait for a day on a page that can never fit".
+5. **TIMPVDS02, "`waitMs` from the `RateLimit` header when a minute's calls or points are nearly used: until the window turns, at most 60 s; an odd header is no wait".** For `minuteRate` the page gives `t` only once the limit is exceeded, so while calls are nearly used there is no `t`, and taken as odd that wait would never be given. Wording to add: "Where `t` is absent the wait is the window `w` of the same name in `RateLimit-Policy`, at most 60 s; without a readable `w` there is no wait."
+6. **TIMPVDS01b, "`complexity` and the two `RateLimit` headers are given".** Wording to add: "`t` stands on `minuteRate` and `concurrency` only when that limit is exceeded, on `complexityMinute` unless a test leaves it out (the page: 'when available'); `RateLimit-Policy` has `w=60` on `minuteRate` and `complexityMinute`." A fake that always gives `t` hides point 5.
+7. **TIMPVDS03a, "A cell with `is_leaf` false is empty".** It stands under **rollup**, and must stay there: `is_leaf` is false for every item with subitems, on classic boards and with the function `NONE` too, where the value is the item's own. Wording: "In a column with rollup, a cell with `is_leaf` false is empty, ...; in any other column `is_leaf` is not looked at." Test: a classic parent with subitems keeps its status, number and date.
+8. **TIMPVDS05a, live test.** Add to what it prints: "on the first multi-level board, how many `key`s of leaf items are no `id` in the column's settings".

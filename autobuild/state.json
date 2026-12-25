@@ -4,20 +4,15 @@
   "started_at": "2026-12-24T23:50:12Z",
   "runner": "016RdqYhFBKGiX7RGvJWHoBL",
   "lean": true,
-  "current": {
-    "id": "TIMPVDS01a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "542f6d6c9f6668d3b90b38ac7a58ff0d1bc21002",
-    "issued": false,
-    "issued_at": "2026-12-24T23:54:17Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVDS01a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T00:08:08Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVDS01b": {
       "status": "todo",
@@ -64,13 +59,5 @@
     "TIMPVDS05b"
   ],
   "watchdog": "trig_01JcC1wA4X3VL8hvNGxs1o2y",
-  "runner_started_at": "2026-12-24T23:50:16Z",
-  "last_failure": {
-    "id": "TIMPVDS01a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for h in '## What exists' '## Not confirmed' '## Plan changes needed'; do grep -qxF \"$h\" autobuild/reports/TIMPVDS01a.md || { echo \"no heading $h\"; exit 1; }; done; test \"$(awk '/^## What exists$/{p=1;next} /^## /{p=0} p' autobuild/reports/TIMPVDS01a.md | grep -cE '^[|].*packages/')\" -ge 15 || { echo 'fewer than 15 rows with a file under \"What exists\"'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nfewer than 15 rows with a file under \"What exists\"",
-    "log": "autobuild/logs/TIMPVDS01a.build.1.log",
-    "at": "2026-12-24T23:54:17Z"
-  }
+  "runner_started_at": "2026-12-24T23:50:16Z"
 }
