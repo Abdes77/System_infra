@@ -928,6 +928,10 @@ describe('ads_alarm_note', () => {
     await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
       try {
+        // For the seed alone: a trigger of the meter (0670) looks each new tenant up by its id, and in
+        // one transaction the table has no statistics of its growth yet, so it would read all of it
+        // for every row.
+        await c.query('set local enable_seqscan = off');
         await c.query(
           `insert into platform.tenants (id, name, subdomain, region, database_id, plan_key)
            select gen_random_uuid(), 'Crowd', 'crowd-' || $2 || '-' || i, t.region, t.database_id,
@@ -936,6 +940,7 @@ describe('ads_alarm_note', () => {
             where t.id = $1::uuid`,
           [tenantId, RUN],
         );
+        await c.query('set local enable_seqscan = on');
         await c.query('set local random_page_cost = 100000');
         // An id that names no tenant ends early: the caller's settings are back then too.
         for (const id of [tenantId, newTenantId()]) {

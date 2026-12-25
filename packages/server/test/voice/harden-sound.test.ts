@@ -274,6 +274,95 @@ describe('files made to cost', () => {
     30_000,
   );
 
+  it.each([
+    ['bytes that all look like the start of a frame', [0xff]],
+    ['starts of a reserved version', [0xff, 0xe8, 0x90, 0x00]],
+    ['starts without a bitrate', [0xff, 0xfb, 0x00, 0x00]],
+    ['starts with a reserved sampling rate', [0xff, 0xfb, 0x9c, 0x00]],
+  ])('an MP3 of %s is refused before the parser tries them one by one', async (_name, unit) => {
+    const bytes = pad(fixture('beep.mp3').slice(0, 400), MAX_SOUND_BYTES, unit);
+    // Counted in bytes, not in time: the same on every machine.
+    let read = 0;
+    bytes.subarray = (start = 0, end = bytes.length) => {
+      read += end - start;
+      return Uint8Array.prototype.subarray.call(bytes, start, end) as Uint8Array<ArrayBuffer>;
+    };
+    expect(await outcome(bytes)).toBe('sound_kind');
+    expect(read).toBeLessThan(16_384);
+  });
+
+  it('an MP3 with some of them is read as before: at its end and between its frames', async () => {
+    const mp3 = fixture('beep.mp3');
+    const some = new Uint8Array(20_000).fill(0xff);
+    expect(await outcome(cat(mp3, some))).toBe('audio/mpeg 2');
+    expect(await outcome(cat(mp3, some, mp3))).toMatch(/^audio\/mpeg [2-4]$/);
+  });
+
+  // The parser goes from frame to frame and passes over a tag, so what looks like a frame inside one
+  // costs nothing. Encoders fill frames so: 120 seconds of silence had 1.3 million such places.
+  it('a recording whose frames and pictures hold nothing but such places is taken', async () => {
+    // 128 kbit/s, 44.1 kHz, one channel: 417 bytes a frame, 1.4 MB.
+    const full = new Uint8Array(417).fill(0xff);
+    full.set([0xff, 0xfb, 0x90, 0xc0]);
+    const long = times(3_400, full);
+    expect(await outcome(long)).toBe('audio/mpeg 89');
+    // The other sizes of a frame: a padded one, MPEG 2, layer II and layer I.
+    const sizes: [string, number[], number, number][] = [
+      ['padded', [0xff, 0xfb, 0x92, 0xc0], 418, 0.026_12],
+      ['MPEG 2, 64 kbit/s, 24 kHz', [0xff, 0xf3, 0x84, 0xc0], 192, 0.024],
+      ['MPEG 2.5, 32 kbit/s, 8 kHz', [0xff, 0xe3, 0x48, 0xc0], 288, 0.072],
+      ['layer II, 192 kbit/s, 48 kHz', [0xff, 0xfd, 0xa4, 0xc0], 576, 0.024],
+      ['layer I, 192 kbit/s, 48 kHz', [0xff, 0xff, 0x64, 0xc0], 192, 0.008],
+    ];
+    for (const [what, head, size, seconds] of sizes) {
+      const one = new Uint8Array(size).fill(0xff);
+      one.set(head);
+      // More of these places than a file may have, at most two minutes.
+      const n = Math.min(Math.floor(1_400_000 / size), Math.floor(110 / seconds));
+      expect(n * size, what).toBeGreaterThan(200_000);
+      expect(await outcome(times(n, one)), what).toMatch(/^audio\/mpeg \d+$/);
+    }
+    // A picture without compression in a tag, and one tag more.
+    const picture = cat([0], text('image/bmp'), [0, 3, 0], new Uint8Array(200_000).fill(0xff));
+    const sound = times(400, full);
+    expect(await outcome(cat(id3(frame('APIC', picture)), sound))).toBe('audio/mpeg 11');
+    const title = id3(frame('TIT2', text('\0a')));
+    expect(await outcome(cat(title, id3(frame('APIC', picture)), sound))).toBe('audio/mpeg 11');
+  });
+
+  it('a valid frame now and then hides no such place behind it', async () => {
+    const one = new Uint8Array(417);
+    one.set([0xff, 0xfb, 0x90, 0xc0]);
+    const bytes = pad(cat(one, one), MAX_SOUND_BYTES, [
+      ...one,
+      ...new Array<number>(417).fill(0xff),
+    ]);
+    let read = 0;
+    bytes.subarray = (start = 0, end = bytes.length) => {
+      read += end - start;
+      return Uint8Array.prototype.subarray.call(bytes, start, end) as Uint8Array<ArrayBuffer>;
+    };
+    expect(await outcome(bytes)).toBe('sound_kind');
+    expect(read).toBeLessThan(16_384);
+  });
+
+  // `file-type` takes the kind from the bytes behind the tag, the parser from those behind its footer;
+  // where it knows none there it reads the rest as an MP3.
+  it.each(['beep.webm', 'beep.ogg', 'beep.mp4', 'beep.wav'])(
+    '%s behind a tag with a footer is refused before the parser reads on',
+    async (name) => {
+      const tag = cat(text('ID3'), [4, 0, 0x10], synchsafe(20), new Uint8Array(20));
+      const bytes = pad(cat(tag, fixture(name)), MAX_SOUND_BYTES, [0xff]);
+      let read = 0;
+      bytes.subarray = (start = 0, end = bytes.length) => {
+        read += end - start;
+        return Uint8Array.prototype.subarray.call(bytes, start, end) as Uint8Array<ArrayBuffer>;
+      };
+      expect(await outcome(bytes)).toBe('sound_kind');
+      expect(read).toBeLessThan(16_384);
+    },
+  );
+
   it('a WAV with 800 small packed tags unpacks none of them (F-TAS3-3)', async () => {
     const bytes = riff(FMT, times(800, chunk('id3 ', packedTag(500_000))), DATA);
     expect(bytes.length).toBeLessThan(600_000);

@@ -99,3 +99,8 @@ Checked on the merged code: `pnpm db:setup`, `pnpm db:migrate` (11 files applied
 `frozen.mjs --reviewed` looks for the merge commits that three record lines of the bundle name, so it can pass only once this merge is committed; it was run after the commit.
 
 NOT run: the whole verify, the whole browser suite, `test:pwa`, any KPI.
+
+## Last step: 996887cf2 (pull request 250's final head, with main 495fd1887 and pull request 245)
+
+- Conflicts only in documents: `autobuild/FINDINGS.md`, `autobuild/kpi.json` (theirs, then K1 read again), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`: both sides' lines, sections that came by both ways once.
+- All code merged by itself; it is the other side's own (staff side of large record types, the sound check, the contents of pull request 254 that were here already).
