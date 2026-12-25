@@ -1,0 +1,81 @@
+{
+  "operation": "createKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addkeywords?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "keywords": [
+      {
+        "text": "pipe repair",
+        "match": "phrase"
+      },
+      {
+        "text": "burst pipe",
+        "match": "exact"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "KeywordIds": [null, null],
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1517,
+          "ErrorCode": "CampaignServiceDuplicateKeyword",
+          "Message": "An attempt was made to create a duplicate of a keyword that already exists.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        },
+        {
+          "Index": 1,
+          "Code": 1517,
+          "ErrorCode": "CampaignServiceDuplicateKeyword",
+          "Message": "An attempt was made to create a duplicate of a keyword that already exists.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "pipe repair",
+        "id": null,
+        "error": {
+          "class": "conflict",
+          "code": "1517",
+          "message": "An attempt was made to create a duplicate of a keyword that already exists.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "burst pipe",
+        "id": null,
+        "error": {
+          "class": "conflict",
+          "code": "1517",
+          "message": "An attempt was made to create a duplicate of a keyword that already exists.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

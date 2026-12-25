@@ -1,0 +1,12 @@
+{
+  "operation": "createPhone",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/calladextension?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "country": "US",
+    "phone": "+1202555015"
+  },
+  "code": "bad_phone",
+  "field": "phone"
+}
