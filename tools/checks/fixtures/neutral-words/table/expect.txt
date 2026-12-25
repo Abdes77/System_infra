@@ -1,0 +1,1 @@
+packages/db/migrations/0001_stock.sql:2: "vehicle" (identifier)

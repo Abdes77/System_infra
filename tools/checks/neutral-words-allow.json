@@ -1,0 +1,98 @@
+[
+  {
+    "file": "packages/ads-text/src/rules/words.en.json",
+    "words": { "dealer": 6, "car": 1 },
+    "reason": "The forbidden phrases of advertising platforms: the phrase is the content of the list."
+  },
+  {
+    "file": "packages/ai-evals/src/calibration/probes.ts",
+    "words": { "tyre": 2, "bike": 1 },
+    "reason": "Invented examples of an evaluation."
+  },
+  {
+    "file": "packages/ai-evals/src/testing/demo.ts",
+    "words": { "tyre": 2 },
+    "reason": "Invented examples of an evaluation."
+  },
+  {
+    "file": "packages/intake/dictionaries/sv.json",
+    "words": { "registreringsnummer": 1 },
+    "reason": "Part of the header for a company's registration number."
+  },
+  {
+    "file": "packages/intake/src/shapes.ts",
+    "words": { "bil": 5, "car": 1 },
+    "reason": "\"bil\" is short for billion; \"car\" stands in a comment that the tokeniser reads as text after a regular expression with a quote."
+  },
+  {
+    "file": "packages/knowledge/src/rank.ts",
+    "words": { "dealer": 1 },
+    "reason": "A word list for ranking."
+  },
+  {
+    "file": "packages/server/src/adapters/pdf.ts",
+    "words": { "trailer": 1 },
+    "reason": "The trailer of a PDF file."
+  },
+  {
+    "file": "packages/server/src/finder/catalogue/categories.json",
+    "words": {
+      "vehicle": 10,
+      "dealer": 11,
+      "car": 9,
+      "truck": 5,
+      "automobile": 4,
+      "motorcycle": 4,
+      "boat": 3,
+      "fuel": 3,
+      "workshop": 3,
+      "båt": 2,
+      "garage": 2,
+      "marina": 2,
+      "tyre": 2,
+      "bike": 1,
+      "bilar": 1,
+      "bilhandlare": 1,
+      "fordon": 1,
+      "trailer": 1,
+      "verkstad": 1,
+      "vin": 1
+    },
+    "reason": "The catalogue of kinds of businesses: the names of the trades are its content."
+  },
+  {
+    "file": "packages/server/src/intake/ai-map-request.ts",
+    "words": { "bil": 5, "car": 1, "boat": 2, "vessel": 2 },
+    "reason": "\"bil\" is short for billion; \"car\" stands in a comment the tokeniser reads as text; an invented example in an instruction to a model."
+  },
+  {
+    "file": "packages/site/src/parts/area/sample.ts",
+    "words": { "workshop": 1 },
+    "reason": "A sample text of a website."
+  },
+  {
+    "file": "packages/site/src/parts/contact/sample.ts",
+    "words": { "workshop": 1 },
+    "reason": "A sample text of a website."
+  },
+  {
+    "file": "packages/site/src/parts/hero/sample.ts",
+    "words": { "workshop": 1 },
+    "reason": "A sample text of a website."
+  },
+  {
+    "file": "packages/site/src/parts/legal/sample.ts",
+    "words": { "workshop": 1 },
+    "reason": "A sample text of a website."
+  },
+  {
+    "file": "templates/crm/intake/profiles/google-contacts.json",
+    "words": { "mileage": 4 },
+    "reason": "Column names of another system's export."
+  },
+  {
+    "file": "templates/crm/intake/profiles/outlook-contacts.json",
+    "words": { "car": 4, "mileage": 4 },
+    "reason": "Column names of another system's export."
+  }
+]
