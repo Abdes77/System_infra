@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "01LiNewyYEAuadggz98x8ksH",
   "lean": true,
-  "current": {
-    "id": "TAB3S10a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4e2178544544e0a632b5353a981d282a17172730",
-    "issued": false,
-    "issued_at": "2026-12-25T07:38:39Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "74cce59dd03ac1aaaa26861fc99a93402405ca4c"
-  },
+  "current": null,
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -137,8 +127,12 @@
       "review": "none"
     },
     "TAB3S10a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:17:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB3S10b": {
       "status": "done",
@@ -228,5 +222,5 @@
   "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-24T21:19:15Z",
-  "reason": "two points for the reviewer of TAB3S10a"
+  "reason": "after the review of TAB3S10a: whether TAB3S11 can end before the account's park (about 13:00 UTC)"
 }

@@ -2,7 +2,8 @@
 // this file only, filtered to the ids planted here: the rules read the whole platform, and the files
 // beside this one must neither raise nor resolve these alerts. The clock is in a year no other file
 // uses, so the rules with a time window see the rows of this file only. Each case plants its own rows
-// and leaves none. The volume of the plans is planted in a transaction that is rolled back.
+// and leaves none. The volume of the plans is planted in empty copies of the tables, in a transaction that
+// is rolled back.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { watchedUntil } from '@erp/server/experiments';
@@ -692,21 +693,24 @@ describe('experiment_watch_silent', () => {
   });
 });
 
-/** 1,000 tests of the platform and of tenants, mostly long ended, and 10,000 touches. */
+/**
+ * 20,000 tests of the platform and as many of tenants, and 10,000 touches. The ended tests are those of many
+ * years; of the open ones there is one for each thing that is tested, so they stay few.
+ */
 const VOLUME: readonly string[] = [
   `insert into platform.experiments
      (id, kind, subject, name, delivery, watched_by, state, versions, stages, goals, min_days,
       max_days, origin, started_at, intake_until, watched_until, ended_at, outcome, outcome_code)
    select gen_random_uuid(), 'volume.kind', 's' || n, 'n', 'drawn', 'engine',
-          case when n % 50 = 0 then 'running' when n % 50 = 1 then 'waits'
-               when n % 50 = 2 then 'watching' else 'ended' end,
+          case when n % 500 = 0 then 'running' when n % 500 = 1 then 'waits'
+               when n % 500 = 2 then 'watching' else 'ended' end,
           '[{"key":"a"},{"key":"b"}]', '[{"no":1}]', '[{}]', 14, 60, 'kind',
           t - interval '30 days', t,
           t + interval '1 hour',
-          case when n % 50 > 2 then t end,
-          case when n % 50 > 2 then case when n % 7 = 0 then 'returned' else 'stopped' end end,
-          case when n % 50 > 2 and n % 9 = 0 then 'changed_since' end
-     from (select n, $1::timestamptz - n * interval '1 day' as t from generate_series(1, 1000) n) g`,
+          case when n % 500 > 2 then t end,
+          case when n % 500 > 2 then case when n % 7 = 0 then 'returned' else 'stopped' end end,
+          case when n % 500 > 2 and n % 9 = 0 then 'changed_since' end
+     from (select n, $1::timestamptz - n * interval '1 day' as t from generate_series(1, 20000) n) g`,
   `insert into platform.experiment_applies
      (id, test_id, kind, subject, version, before, after, by, reason, at, undo_refused_at, undo_code)
    select gen_random_uuid(), e.id, e.kind, e.subject, 'b', '{}', '{}', 'ai', 'r', e.started_at,
@@ -719,9 +723,9 @@ const VOLUME: readonly string[] = [
      from platform.experiments e cross join generate_series(1, 5) n where e.kind = 'volume.kind'`,
   `insert into platform.experiment_index (tenant_id, test_id, kind, state, outcome, rev, updated_at)
    select gen_random_uuid(), gen_random_uuid(), 'volume.kind',
-          case when n % 50 = 0 then 'waits' when n % 50 = 1 then 'watching' else 'ended' end,
-          case when n % 50 > 1 then 'returned' end, 2, $1::timestamptz - n * interval '1 day'
-     from generate_series(1, 1000) n`,
+          case when n % 500 = 0 then 'waits' when n % 500 = 1 then 'watching' else 'ended' end,
+          case when n % 500 > 1 then 'returned' end, 2, $1::timestamptz - n * interval '1 day'
+     from generate_series(1, 20000) n`,
   `insert into platform.experiment_touches
      (kind, test_id, version, code, day, tenant_id, count, last_at)
    select 'volume.kind', gen_random_uuid(), 'a',
@@ -756,36 +760,81 @@ const INDEXES: Record<string, string[]> = {
   experiment_none_allowed: ['experiment_touches_last_idx'],
   experiment_watch_silent: ['experiments_open_idx'],
 };
+/** These hold the open tests alone, so a statement may read them from one end to the other. */
+const OF_OPEN_TESTS = ['experiments_open_idx', 'experiment_index_open_idx'];
+const TABLES = [
+  ...['experiments', 'experiment_applies', 'experiment_events', 'experiment_index'],
+  'experiment_touches',
+];
+
+/**
+ * Empty copies of the tables with the indexes the migrations made, under the same names, in the temporary
+ * schema of the transaction. The tables themselves are shared by every test file: what those leave and
+ * roll back stays in the indexes as empty pages, which the planner counts, so a small index of open tests
+ * can look dearer than the whole table. In a copy the plan hangs on the statement, the indexes and the rows
+ * of the case alone.
+ */
+async function copyTables(c: { query(text: string, params?: unknown[]): Promise<unknown[]> }) {
+  for (const table of TABLES) {
+    await c.query(
+      `create temp table ${table} (like platform.${table} including all excluding indexes) on commit drop`,
+    );
+    const indexes = (await c.query(
+      `select indexdef from pg_indexes where schemaname = 'platform' and tablename = $1`,
+      [table],
+    )) as { indexdef: string }[];
+    expect(indexes.length, table).toBeGreaterThan(0);
+    for (const { indexdef } of indexes) {
+      expect(indexdef).toContain(` ON platform.${table} `);
+      await c.query(indexdef.replace(' ON platform.', ' ON pg_temp.'));
+    }
+  }
+}
+/** The same statement over the copies. */
+const overCopies = (text: string): string => text.replaceAll('platform.', 'pg_temp.');
+
+interface PlanNode {
+  'Node Type': string;
+  'Index Name'?: string;
+  'Index Cond'?: string;
+  'Relation Name'?: string;
+  Plans?: PlanNode[];
+}
+const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodesOf)];
+
+/** What of a plan reads a whole table: row by row, or by an index that is asked for nothing. */
+const wholeReads = (nodes: readonly PlanNode[]): string[] =>
+  nodes.flatMap((node) => {
+    const { 'Node Type': type, 'Index Name': index } = node;
+    if (type === 'Seq Scan') return [`${type} on ${node['Relation Name']}`];
+    const isAsked = index === undefined || node['Index Cond'] !== undefined;
+    return isAsked || OF_OPEN_TESTS.includes(index) ? [] : [`${type} using ${index}`];
+  });
 
 describe('the statements of the rules', () => {
-  it('use an index over 1,000 tests and 10,000 touches', async () => {
+  it('use an index over 20,000 tests and 10,000 touches, and read no table whole', async () => {
     const base = new Date(`${YEAR}-01-01T00:00:00.000Z`);
     await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
       try {
+        await copyTables(c);
         for (const text of VOLUME)
-          await c.query(text, text.includes('$1') ? [base.toISOString()] : []);
-        for (const table of ['experiments', 'experiment_applies', 'experiment_events'])
-          await c.query(`analyze platform.${table}`);
-        await c.query('analyze platform.experiment_index');
-        await c.query('analyze platform.experiment_touches');
-        const plan = async (code: string): Promise<string> => {
-          const { text, values } = statementOf(code)({ now: base });
-          const rows = await c.query<{ 'QUERY PLAN': string }>(`explain ${text}`, values);
-          return rows.map((row) => row['QUERY PLAN']).join('\n');
-        };
+          await c.query(overCopies(text), text.includes('$1') ? [base.toISOString()] : []);
+        for (const table of TABLES) await c.query(`analyze pg_temp.${table}`);
         expect(Object.keys(INDEXES)).toEqual(Object.keys(EXPERIMENT_ALERT_STATEMENTS));
-        // The 10,000 touches: read by their index as the planner stands.
-        for (const code of Object.keys(INDEXES)) {
-          expect(await plan(code), code).not.toContain('Seq Scan on experiment_touches');
-        }
-        // 1,000 rows are so few pages that the planner may as well read them all. Without that way it
-        // shows the index by which each part finds its rows.
-        await c.query('set local enable_seqscan = off');
+        // By the planner as it stands: no way is closed to it.
         for (const [code, indexes] of Object.entries(INDEXES)) {
-          const shown = await plan(code);
-          expect(shown, `${code}\n${shown}`).not.toContain('Seq Scan');
-          for (const index of indexes) expect(shown, `${code}\n${shown}`).toContain(index);
+          const { text, values } = statementOf(code)({ now: base });
+          const [row] = await c.query<{ 'QUERY PLAN': [{ Plan: PlanNode }] }>(
+            `explain (format json) ${overCopies(text)}`,
+            values,
+          );
+          const nodes = nodesOf(
+            (row as { 'QUERY PLAN': [{ Plan: PlanNode }] })['QUERY PLAN'][0].Plan,
+          );
+          expect(wholeReads(nodes), code).toEqual([]);
+          const used = nodes.flatMap((node) => node['Index Name'] ?? []);
+          expect(used, code).toEqual(expect.arrayContaining(indexes));
         }
       } finally {
         await c.query('rollback');

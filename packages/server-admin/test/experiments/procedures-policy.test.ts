@@ -4,14 +4,20 @@
 // leave, and that nothing of a tenant's test is read, moved or answered before the record of the look.
 // The things in use are rows of apply-kinds.ts. The mode of a family is one row for every test file, so
 // it is written in a transaction that is rolled back.
-import { type SqlRunner, setDbRole } from '@erp/db';
+import { authDb, getTenantDb, type SqlRunner, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
-import type { FactValue } from '@erp/experiment-rules';
+import type { FactValue, Verdict } from '@erp/experiment-rules';
 import type { TestVersion, VersionKey } from '@erp/experiments';
-import { registerTenantApply, type TestKind, type TestRow } from '@erp/server/experiments';
+import {
+  registerTenantApply,
+  type TestKind,
+  type TestRow,
+  watchTenantTest,
+} from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tenantApplies } from '../../../server/src/experiments/tenant-applies.ts';
+import { setTenantVerdictsForTests } from '../../../server/src/experiments/tenant-verdict.ts';
 import {
   asTenantOwner,
   changeTenantTest,
@@ -24,11 +30,24 @@ import {
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
 import { platformApplies, registerPlatformApply } from '../../src/experiments/applies.ts';
+import { readPlatformTest } from '../../src/experiments/store.ts';
+import { setVerdictsForTests } from '../../src/experiments/verdict.ts';
+import { watchPlatformTest } from '../../src/experiments/watch.ts';
 import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
 import { type AdminTestOptions, adminTestApp } from '../../src/testing.ts';
 import { forgetThings, putThing, swapFns, thingsOf } from './apply-kinds.ts';
 import { recordFaults } from './faulty-record.ts';
-import { EACH, FLOOR, gateKind, REVIEWED, removeKinds, thing } from './gate-sides.ts';
+import {
+  EACH,
+  FLOOR,
+  gateKind,
+  platformSide,
+  REVIEWED,
+  removeKinds,
+  tenantSide,
+  thing,
+  waitsBehind,
+} from './gate-sides.ts';
 import { deleteTests } from './platform-home.ts';
 import {
   answerOf,
@@ -42,10 +61,15 @@ import {
 } from './staff-tools.ts';
 import { testInput } from './stories/input.ts';
 
-/** What happens in a tenant, in its order while somebody asks; and a transaction the case rolls back. */
+/**
+ * What happens in a tenant, in its order while somebody asks; a transaction the case rolls back; and the
+ * action of a change after which nothing of the tenant's tests can be read.
+ */
 const seen = vi.hoisted(() => ({
   order: null as string[] | null,
   tx: null as SqlRunner | null,
+  awayAfter: null as string | null,
+  isAway: false,
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const { faultyRecord } = await import('./faulty-record.ts');
@@ -53,7 +77,10 @@ vi.mock('@erp/db', async (importOriginal) => {
   const noting = <T extends SqlRunner>(tx: T): T => ({
     ...tx,
     query: (text, params) => {
-      if (text.includes('tenant.experiment')) seen.order?.push('read');
+      if (text.includes('tenant.experiment')) {
+        if (seen.isAway) throw new Error('the tenant is away');
+        seen.order?.push('read');
+      }
       return tx.query(text, params);
     },
   });
@@ -67,9 +94,11 @@ vi.mock('@erp/db', async (importOriginal) => {
         read: ((fn) => read((tx) => fn(noting(tx)))) as typeof db.read,
       });
     },
-    commitChange: (...[db, change]: Parameters<typeof real.commitChange>) => {
+    commitChange: async (...[db, change]: Parameters<typeof real.commitChange>) => {
       seen.order?.push(change.action);
-      return real.commitChange(db, change);
+      const done = await real.commitChange(db, change);
+      if (change.action === seen.awayAfter) seen.isAway = true;
+      return done;
     },
     authDb: (...args: Parameters<typeof real.authDb>) => {
       const db = real.authDb(...args);
@@ -230,7 +259,7 @@ beforeAll(async () => {
 }, 60_000);
 afterEach(() => {
   Object.assign(recordFaults, { access: false, tenant: false, staffAudit: false });
-  seen.order = null;
+  Object.assign(seen, { order: null, awayAfter: null, isAway: false });
   setStaffTenantAccessForTests(null);
 });
 afterAll(async () => {
@@ -386,6 +415,91 @@ describe.each(HOMES)('what staff decide, %s', (home) => {
       });
       expect(await appliesOf(one)).toHaveLength(isApplied ? 1 : 0);
     }
+  });
+
+  describe('at once with the watch that puts the winner into use', () => {
+    const WINS: Verdict = { state: 'winner', winner: 'b', drop: [], leads: {}, leadsDiffer: false };
+    let undoVerdicts: (() => void)[] = [];
+    let byAi: Own;
+    beforeAll(async () => {
+      undoVerdicts = [
+        setVerdictsForTests(async () => WINS),
+        setTenantVerdictsForTests(async () => WINS),
+      ];
+      byAi = await kindOf(home);
+      await ok('kinds.setMode', { target: byAi.key, mode: 'ai_applies', expectedRev: 1 });
+    });
+    afterAll(() => {
+      for (const undo of undoVerdicts) undo();
+    });
+
+    const SYSTEM = { userId: null, staffId: null, requestId: 'the watch' };
+    /** One look of the watch; answers what it did. */
+    const look = async ({ testId }: Case) => {
+      if (home === 'tenant') {
+        return watchTenantTest(getTenantDb(mine.tenantId), SYSTEM, testId, new Date());
+      }
+      const test = (await readPlatformTest(authDb('admin'), testId)) as TestRow;
+      return watchPlatformTest(test, new Date());
+    };
+    const keep = (one: Case) => {
+      const { staffId, app } = member();
+      const input = { ...one.ref, rev: 2, use: 'keep', reason: REASON };
+      return { staffId, answer: () => app.call('experiments.decide', input) };
+    };
+    /**
+     * Both have read the test as it runs and wait: `first` holds the subject and waits for the row, which
+     * this case has locked, `second` waits for `first`. Then the row is let go.
+     */
+    async function inOrder<T, U>(
+      { testId }: Case,
+      first: () => Promise<T>,
+      second: () => Promise<U>,
+    ): Promise<[T, U]> {
+      const side = home === 'platform' ? platformSide() : tenantSide(mine);
+      let pid = 0;
+      let later: Promise<PromiseSettledResult<U>[]> = Promise.resolve([]);
+      const one = await side.whileHeld(
+        async (tx) => {
+          const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+          pid = own?.pid as number;
+          await tx.query(`select 1 from ${home}.experiments where id = $1::uuid for update`, [
+            testId,
+          ]);
+        },
+        first,
+        async () => {
+          later = Promise.allSettled([second()]);
+          await waitsBehind(targetOf(home), pid);
+        },
+      );
+      const [two] = await later;
+      if (one.status === 'rejected') throw one.reason;
+      if (two?.status !== 'fulfilled') throw two?.reason;
+      return [one.value, two.value];
+    }
+
+    it('`keep` comes second: the winner stays in use, and staff hear that the test moved', async () => {
+      const one = await running(byAi);
+      const { staffId, answer } = keep(one);
+      const [did, { status, data }] = await inOrder(one, () => look(one), answer);
+      expect([did, status]).toEqual(['apply', 409]);
+      expect((data as { data: Json }).data).toEqual({ reason: 'changed_since' });
+      expect(await one.inUse()).toBe(NEW);
+      expect(await ok('get', one.ref)).toMatchObject({ state: 'watching', winner: 'b', rev: 3 });
+      expect(await appliesOf(one)).toMatchObject([{ by: 'ai', undoneAt: null }]);
+      expect(await staffRowsOf(staffId)).toEqual([]);
+    }, 30_000);
+
+    it('`keep` comes first: the test ends as declined, and the watch puts nothing into use', async () => {
+      const one = await running(byAi);
+      const { answer } = keep(one);
+      const [{ status, data }, did] = await inOrder(one, answer, () => look(one));
+      expect([status, data, did]).toEqual([200, { state: 'ended', rev: 3 }, 'stay']);
+      expect(await one.inUse()).toBe(OLD);
+      expect(await ok('get', one.ref)).toMatchObject({ state: 'ended', outcome: 'declined' });
+      expect(await appliesOf(one)).toEqual([]);
+    }, 30_000);
   });
 
   it('shows the code for which a winner has to go back', async () => {
@@ -679,6 +793,24 @@ describe('a tenant is opened, the look is recorded, and then its test is read', 
       expect((await auditOf(tenantId, staffId)).staff).toEqual([]);
     },
   );
+
+  it('a decision that stands has its staff audit row, also when its answer cannot be read', async () => {
+    for (const [use, action, state] of [
+      ['b', 'experiments.applied', 'watching'],
+      ['keep', 'experiments.declined', 'ended'],
+    ] as const) {
+      const waiting = await running(own, WAITS);
+      const { app, staffId } = member();
+      const decision = { ...waiting.ref, rev: 2, use, reason: REASON };
+      seen.awayAfter = action;
+      expect((await app.call('experiments.decide', decision)).status, use).toBe(500);
+      Object.assign(seen, { awayAfter: null, isAway: false });
+      expect(await ok('get', waiting.ref), use).toMatchObject({ state, rev: 3 });
+      expect(await staffRowsOf(staffId), use).toMatchObject([
+        { action: 'experiments.decide', detail: { testId: waiting.testId, reason: REASON } },
+      ]);
+    }
+  });
 
   it('and not at all for an unknown tenant, a malformed id, reason or cursor', async () => {
     const { tenantId } = mine;

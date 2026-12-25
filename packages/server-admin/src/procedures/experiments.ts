@@ -813,11 +813,11 @@ interface DecideHome {
   decline(): Promise<void>;
 }
 
-/** Puts version `use` into use, or ends the test with `a` in use; answers the test as it is then. */
+/** Puts version `use` into use, or ends the test with `a` in use. */
 async function decideIn(
   home: DecideHome,
   { use, rev, reason }: { use: VersionKey | 'keep'; rev: number; reason: string },
-) {
+): Promise<void> {
   const test = existing(await home.read());
   // Which way it ends hangs on the state, so that has to be the one staff decided on: a stop of a test
   // that is watched by now would take its winner back.
@@ -826,8 +826,6 @@ async function decideIn(
   if (use !== 'keep') await home.apply({ kind, subject, testId, version: use, reason, rev });
   else if (test.state === 'running') await home.stop();
   else await home.decline();
-  const decided = existing(await home.read());
-  return { testId, state: decided.state, rev: decided.rev };
 }
 
 export const experimentsDecide = impl.experiments.decide.handler(
@@ -845,32 +843,39 @@ export const experimentsDecide = impl.experiments.decide.handler(
         const by = byStaff(context);
         return movePlatform(
           context,
-          (tx) =>
-            decideIn(
+          async (tx) => {
+            const read = () => readPlatformTest(tx, testId);
+            await decideIn(
               {
-                read: () => readPlatformTest(tx, testId),
+                read,
                 apply: (asked) => applyVersion(tx, asked, by),
                 stop: () => stopPlatformTest(tx, testId, DECLINED, by, new Date(), rev),
                 decline: () => declineWinner(tx, testId, by, new Date(), rev),
               },
               decision,
-            ),
+            );
+            const { state, rev: now } = existing(await read());
+            return { testId, state, rev: now };
+          },
           { reason },
         );
       }
       const db = await lookInto(errors, context, tenantId, 'tests_write');
       const actor = actorOf(context);
-      const decided = await decideIn(
+      const read = () => readTenantTest(db, testId);
+      await decideIn(
         {
-          read: () => readTenantTest(db, testId),
+          read,
           apply: (asked) => applyTenantVersion(db, actor, asked),
           stop: () => stopTenantTest(db, actor, testId, DECLINED, { rev }),
           decline: () => declineTenantTest(db, actor, testId, { rev }),
         },
         decision,
       );
+      // Before the answer is read: the decision stands by now, also when that read fails.
       await recordTenantMove(context, tenantId, testId, { reason });
-      return decided;
+      const { state, rev: now } = existing(await read());
+      return { state, rev: now };
     });
   },
 );

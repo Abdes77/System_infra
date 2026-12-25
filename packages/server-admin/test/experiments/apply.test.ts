@@ -4,7 +4,7 @@
 // apply-kinds.ts, so that a transaction that is lost loses them too.
 import { authDb, getTenantDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, pollUntil, purgeTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import type { Verdict } from '@erp/experiment-rules';
 import type { Goal, TestVersion, VersionKey } from '@erp/experiments';
 import {
@@ -19,7 +19,11 @@ import {
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { withinDeadline } from '../../../server/src/deadline.ts';
-import { deleteIndexRows, plantTest } from '../../../server/test/experiments/planted-tests.ts';
+import {
+  deleteIndexRows,
+  plantTest,
+  waitsBehind,
+} from '../../../server/test/experiments/planted-tests.ts';
 import { storedPlatformTest } from '../../../server/test/experiments/platform-tests.ts';
 import { platformApplies } from '../../src/experiments/applies.ts';
 import {
@@ -260,20 +264,6 @@ async function inOrder(
   const [ended] = await waiting;
   return ['ok', codeOf(ended as PromiseSettledResult<unknown>)];
 }
-
-/** Waits until a transaction waits for one that waits for the process `pid`: the second in the row. */
-const waitsBehind = (pid: number) =>
-  withConn('migrator', 'platform', (c) =>
-    pollUntil(async () => {
-      const [row] = await c.query<{ n: number }>(
-        `select count(*)::int as n from pg_stat_activity
-          where pg_blocking_pids(pid) && array(
-                  select pid from pg_stat_activity where $1::int = any(pg_blocking_pids(pid)))`,
-        [pid],
-      );
-      return (row?.n ?? 0) > 0;
-    }),
-  );
 
 const touch = (tx: SqlRunner, one: Case, code = 'price_floor') =>
   tx.query(`select platform_api.experiment_touch($1, $2::uuid, 'b', $3, true, null)`, [
@@ -824,7 +814,7 @@ describe('two sessions at once, in both orders', { timeout: 60_000 }, () => {
       const checked = recheck(kind);
       await waitsFor('platform', own?.pid as number);
       const applied = Promise.allSettled([move((tx) => two.use(tx, STAFF))]);
-      await waitsBehind(own?.pid as number);
+      await waitsBehind('platform', own?.pid as number);
       await c.query('commit');
       await checked;
       return applied;

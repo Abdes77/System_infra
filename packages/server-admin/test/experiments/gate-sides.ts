@@ -31,6 +31,7 @@ import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts
 import {
   asTenantOwner,
   deleteIndexRows,
+  waitsBehind,
   waitsFor,
 } from '../../../server/test/experiments/planted-tests.ts';
 import {
@@ -104,7 +105,7 @@ async function held<T>(
   });
 }
 
-export { waitsFor };
+export { waitsBehind, waitsFor };
 
 export function platformSide(): Side {
   const made: string[] = [];
