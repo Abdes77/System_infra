@@ -219,6 +219,19 @@ export function registerFixedTests(windowType: 'object' | 'undefined'): void {
       expect(run).toThrow(message);
     });
 
+    it('takes a stop link with an umlaut in its host, call after call', () => {
+      const fixed = fixedFor('sv', { stopUrl: 'https://müller.example/stop' });
+      let refused = 0;
+      for (let call = 0; call < 6000; call += 1) {
+        try {
+          finishLetter(draft, DUTIES, fixed);
+        } catch {
+          refused += 1;
+        }
+      }
+      expect(refused).toBe(0);
+    });
+
     it.each(DUTIES.slice(0, 4))('throws when the duty %s is missing', (duty) => {
       const others = DUTIES.filter((one) => one !== duty);
       expect(() => finishLetter(draft, others, good)).toThrow(TypeError);

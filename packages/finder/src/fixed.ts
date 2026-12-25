@@ -67,9 +67,19 @@ const value = (name: string, given: unknown): string => {
   return given;
 };
 
+// Not URL.canParse: in our Node it turns false for good for a host with an umlaut after many calls.
+const parses = (url: string): boolean => {
+  try {
+    new URL(url);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const address = (name: string, given: unknown): string => {
   const url = value(name, given);
-  const web = /^https?:\/\/\S+$/i.test(url) && URL.canParse(url);
+  const web = /^https?:\/\/\S+$/i.test(url) && parses(url);
   return web ? url : refuse(`${name} is no web address`);
 };
 

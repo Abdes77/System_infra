@@ -41,7 +41,13 @@ const isDay = (text: string) => {
   const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : Number.NaN;
   return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === text;
 };
-const isPage = (page: string) => URL.canParse(page) && new URL(page).protocol === 'https:';
+const isPage = (page: string) => {
+  try {
+    return new URL(page).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 const isGood = (source: LawSource) =>
   isPage(source.page) && source.section.trim() !== '' && isDay(source.read);
 
