@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 3,
     "base": "60fe34cb4c8e49d51b845fcb33493def8eed5796",
-    "issued": false,
-    "issued_at": "2026-12-25T21:22:58Z",
+    "issued": true,
+    "issued_at": "2026-12-25T22:14:07Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "ebd71c83b877d697505ece1978fb80e43c3260cc"
   },
   "steps": {
     "T15IS05a": {
@@ -243,5 +244,5 @@
     "log": null,
     "at": "2026-12-25T21:22:57Z"
   },
-  "reason": "file the review of merges 6 and 7 before the review of T15IS09"
+  "reason": "the account's weekly limit is nearly used up; go on after Thursday 31 December 2026, 13:00 UTC"
 }
