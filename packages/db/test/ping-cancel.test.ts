@@ -2,11 +2,17 @@
 // the caller still gets the limit error, not the cancel error. pingDb sends its query on a
 // connection it reserves, so the fake pool also models the reservation: either it is granted at
 // once and the query waits, or it is never granted and withdrawing it rejects it at once, as
-// postgres.js does (`pool.withdraw`).
+// postgres.js does (`pool.withdraw`), or it is granted in the moment the limit passes, too late to
+// be withdrawn.
 
 import { describe, expect, it, vi } from 'vitest';
 
-const pool = vi.hoisted(() => ({ grant: true }));
+const pool = vi.hoisted(() => ({
+  grant: true as boolean | 'late',
+  /** Connections given back, and statements sent on one, while `grant` is `late`. */
+  released: 0,
+  sent: 0,
+}));
 
 vi.mock('postgres', () => {
   /** A query that waits until it is cancelled; the cancel rejects it at once. */
@@ -25,6 +31,25 @@ vi.mock('postgres', () => {
     default: () => ({
       unsafe: pending,
       reserve() {
+        if (pool.grant === 'late') {
+          let grantLease: (conn: unknown) => void = () => {};
+          const lease = new Promise((resolve) => {
+            grantLease = resolve;
+          }) as Promise<unknown> & { cancel(): Promise<void> };
+          lease.cancel = () => {
+            grantLease({
+              unsafe() {
+                pool.sent += 1;
+                return pending();
+              },
+              release() {
+                pool.released += 1;
+              },
+            });
+            return Promise.resolve();
+          };
+          return lease;
+        }
         if (pool.grant) {
           const lease = Promise.resolve({ unsafe: pending, release() {} }) as Promise<unknown> & {
             cancel(): Promise<void>;
@@ -65,5 +90,16 @@ describe('pingDb with a query cancelled while queued', () => {
       TENANT_DATABASE_URL: 'postgres://erp_client:x@127.0.0.1:5432/waiting',
     };
     await expect(pingDb('client', env, 50)).rejects.toThrow(/did not answer within 50 ms/);
+  });
+
+  it('gives back a connection granted as the limit passed, and sends nothing on it', async () => {
+    pool.grant = 'late';
+    const env = {
+      PLATFORM_DATABASE_URL: 'postgres://erp_client:x@127.0.0.1:5432/late',
+      TENANT_DATABASE_URL: 'postgres://erp_client:x@127.0.0.1:5432/late',
+    };
+    await expect(pingDb('client', env, 50)).rejects.toThrow(/did not answer within 50 ms/);
+    await vi.waitFor(() => expect(pool.released).toBe(1));
+    expect(pool.sent).toBe(0);
   });
 });

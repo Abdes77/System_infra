@@ -1,23 +1,30 @@
 # TUP5, hand-over (written again at every push)
 
-Written: 25 December 2026, after the third merge of `main`; 10 of 14 steps closed, S10 is next. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm` of chain D; its account may be empty from about 09:00 to 11:00 UTC on 25 December until 29 December 21:00 UTC. Enough is here to go on without asking.
+Written: 25 December 2026, about 15:05 UTC, PARKED by chain E (its account is near the weekly limit; reset Thursday 31 December 21:10 UTC). 10 of 14 steps closed, S10 is next and NOT begun. Branch `claude/final-build-tup5-e` (a copy of chain D's `claude/final-build-tup5`, which ends at 2a2c6c8b1 and is wholly in it). Runner: session `session_01LiNex21BxDDRGS9jHoxzaX` of chain E; chain session `session_01LiNex3EWvEKm6pVDSwp3dq`. Enough is here to go on without asking.
 
 ## Wake rule (first thing after any stop of more than two hours, before any work)
-1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
-2. Track claimed by another chain, or this branch or a copy of it (a name ending -b, -e, -f) holds commits that are not this session's: do nothing, push nothing, send the chain session two lines and wait.
-3. Only if the track is still chain D's and the branch is as it was left: go on below, first merging the newest `main` between two steps.
+1. `git fetch origin`; `node autobuild/coord.mjs board`; read the board's claim of TUP5.
+2. For chain E's session: when another chain has claimed the track, or a newer copy of the branch (a name ending -f, -b, -d) holds commits that are not its own: do nothing, push nothing, two lines to the chain session. It starts again only when the chain session writes.
+3. For a chain that takes the track over: claim it on the board, make your own branch from this one's head, set `"branch"` in `autobuild/plan.json` to its name, commit, push, `node autobuild/ab.mjs takeover`, make your own check-in (`ab.mjs watchdog <id>`). Chain E's check-in `trig_01C6NxEpQbkN3RBkC94E8GJs` is disabled and stays so.
 
 ## Where it stands (14 steps in `autobuild/plan.json`; `autobuild/state.json` is right when this file is late)
 - Closed and reviewed: S01 e7d170c42, S02 4b322514b, S03 d25362465, S04 a1ef03543, S05 c1e1a53e6, S05a 45ba0d4c7, S06 e6fcd9f85, S07 8a18aa38a, S08 837ee2d6b.
 - Closed after them: S08a 85ce84c73: five measures met; its review repaired load.ts (starts of the app could hold each other's last database connections).
-- S10 is being built from here on; what is half done is the newest commit whose first line says so.
-- Merged from `main`: f7bb759b8 (aaffa6cca), 2e056ed73 (cb441ab8a), 9d38f8b31 (117915a5c; K1 --gate 0 leaks in 3,965 cases, 134 of 134 tables, 232 s; no full verify on it yet). Not yet: 8a8fd3a7b (PR 224) and later.
+- S10 is not begun: no half-done work exists, in no commit and no patch.
+- Merged from `main`: f7bb759b8 (aaffa6cca), 2e056ed73 (cb441ab8a), 9d38f8b31 (117915a5c; K1 --gate 0 leaks in 3,965 cases, 134 of 134 tables, 232 s; no full verify on it yet). Then 1d977f9e2b (2b04f9a59, by chain E; see the next section). Not yet: what came after 1d977f9e2b.
 - The hand-made part of 117915a5c: `withoutPersonalCounts` (procedures/audit.ts) also cuts a restore's `versions` of the personal tables; no review has read it, S09 does.
 - The hand-made part of cb441ab8a (apps/client/src/api.ts `readMe`, the export `ownerOf` in packages/runtime/src/data/index.ts, told to chain C as order 599) was given to S08a's reviewer; S09 reads it again.
 
+## The fourth merge (2b04f9a59) and its review
+- Proven on 2b04f9a59: `pnpm typecheck`, `pnpm lint`, `pnpm check`, `frozen.mjs --reviewed`, and 559 tests in 43 files (exports, client-role, api-contract, billing, personal, device/open).
+- OWED on it: a full `pnpm verify` to its end. One ran about 53 minutes and was stopped by the parking; two cases of tools/seed/platform.test.ts were red in it, from a row a planted fault had left in the local database (deleted, green since). S10's own full verify settles this. Not run either: `pnpm test:e2e`, K1, K2, the KUPs.
+- Settled by hand: `me.ts` (both cuts of the features, `customerFeatures(await toldFeatures(..))`), `platform-api.ts` (one `readWithin` for `pingDb`, `personal_switch`, `database_touch`; main's `answerWithin` is gone), the two small test plans, `apps/client/src/api.ts`, records with main's first. The merge line of configuration.md stands in docs/DECISIONS.md.
+- Independent review on Opus: `autobuild/reports/TUP5M4.review.md`. Verdict: the merge is sound, nothing lost, no way from main's new code to the personal tables; no product code changed. One test of the track was red on the merge (the fake API of shell-personal.test.tsx lacked `records`) and is repaired; three gaps in tests closed (ping-cancel, ping, plan-keys). 15 planted faults, 4 stayed green before those tests. The review was stopped while it waited for the verify; its report was complete but for that line.
+- For S09 from the review: the folder list `ACCESS_CODE` of tools/checks/personal-tables.mjs lacks import-schedules, datasources, comments, offline, device, portal and knowledge (info; rules 1 and 3 cover them).
+
 ## The next steps, one after another (each brief is complete, `autobuild/steps/`)
 1. S10: the two switch screens. 2. S09: the independent review of the whole wall; it is the condition of the merge.
-3. Merge `main`, then S09a (full verify, browser suite, K1, K2, KUPs) and S09b (documents). 4. Close by `autobuild/CHAIN.md` step 6 with `CHAIN_D.md`: archive the run, delete `autobuild/specs/TUP5`, "ready" to the chain session, wait for "at the head, merge main".
+3. Merge `main`, then S09a (full verify, browser suite, K1, K2, KUPs) and S09b (documents). 4. Close by `autobuild/CHAIN.md` step 6 with your own chain's file (`CHAIN_E.md` for chain E): archive the run, delete `autobuild/specs/TUP5`, "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings to keep
 - No agent on Fable. S09 writes the owed review into `autobuild/FABLE_OWED.md`. S08's or any sonnet step's second try runs on opus, high.
@@ -43,6 +50,7 @@ None of this track's own. 12.TUP2-1 (privacy notice before `personal.fields` is 
 The review on Fable (S09's line); `pnpm test:e2e`, K1 and K2 with `--gate` on the final head; K1 as a whole command took 303 s, then 232 s on 117915a5c (suite limit 240 s).
 
 ## Traps
+- `pnpm db:setup` and anything that runs `tools/db/ensure.mjs` (every `tools/verify.mjs --only ..`) must not start at the same moment: both create the databases and one fails.
 - A full `pnpm verify` takes 39 to 45 minutes and nothing runs beside it. Red by chance, green alone: tools/backup heartbeat and packages/db for-each-tenant (cleanup, `drop database`), packages/records totals-tenant-parallel, packages/server/test/background/totals-plan.test.ts:508, packages/intake plan-size (milliseconds), tools/db/rebuild-grown.test.ts (one case, once). KUP8 reads 29.8 s of 30 by design (the API keeps features 30 s).
 - The gate issues the next step at once. To merge or change the plan: `ab.mjs pause <reason>` BEFORE the review's gate, then the gate, the work, `ab.mjs replan`, `ab.mjs resume`.
 - `frozen.mjs --reviewed` needs the whole history (`git fetch --unshallow`). After a merge run one small database test first.
@@ -50,4 +58,4 @@ The review on Fable (S09's line); `pnpm test:e2e`, K1 and K2 with `--gate` on th
 - A key planted in `STANDARD_PLAN` stays in `erp_test` after the code is restored (S02's report has the delete).
 
 ## Go on
-`git checkout claude/final-build-tup5 && git pull`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `node autobuild/ab.mjs takeover`, then `autobuild/ORCHESTRATOR.md`, "The loop".
+`git checkout claude/final-build-tup5-e && git pull` (or your copy), `git fetch --unshallow`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `node autobuild/ab.mjs takeover`, then `node autobuild/ab.mjs resume` (the run is paused on purpose), then `autobuild/ORCHESTRATOR.md`, "The loop".

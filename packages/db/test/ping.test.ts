@@ -135,6 +135,22 @@ describe('personal_switch', () => {
   }, 20_000);
 });
 
+// The touch after a write shares the reader of the two others, with a limit of its own (part 30, 3.4).
+// That a call the server is working on is cancelled is held by registry/touch.test.ts.
+describe('database_touch', () => {
+  it('a call that takes longer than 5 s, not the 4 s of personal_switch, is given up and the next one answers', async () => {
+    const proxy = await relay();
+    const api = platformApi('client', envFor(proxy.url));
+    await expect(api.database_touch('no such database')).resolves.toBeUndefined();
+    proxy.hold(true);
+    await expect(api.database_touch('no such database')).rejects.toThrow(
+      /did not answer within 5000 ms/,
+    );
+    proxy.hold(false);
+    await expect(api.database_touch('no such database')).resolves.toBeUndefined();
+  }, 20_000);
+});
+
 describe('pingDb', () => {
   it('resolves for the client role and the admin role', async () => {
     await expect(pingDb('client')).resolves.toBeUndefined();

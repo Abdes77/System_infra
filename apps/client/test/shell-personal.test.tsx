@@ -21,6 +21,9 @@ const fake = vi.hoisted(() => {
       device: { open: fn() },
       tenants: { mine: fn() },
       changes: { since: fn() },
+      // The runtime looks here for the calls of an import once `me` names `records.csv`; without
+      // them it offers none (`useImportJobs`), and without `records` the shell cannot be drawn.
+      records: {},
     },
   };
 });
