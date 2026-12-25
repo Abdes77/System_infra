@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T04:18:11.879Z",
+   "beat": "2026-12-25T04:25:32.085Z",
    "slots": 26,
    "read": 756
   },
@@ -780,6 +780,14 @@
    "chain": "e",
    "deploy": "nothing (no migration, variable, procedure, page or job; no app imports the package)",
    "at": "2026-12-25T04:17:59.459Z"
+  },
+  {
+   "pr": 212,
+   "track": "T06D",
+   "branch": "claude/final-build-t06d",
+   "chain": "e",
+   "deploy": "platform migration 0670 only, additive (one table, functions, triggers on platform.tenants, plans, tenant_overrides, tenant_billing, auth.subscription); no variable; nothing billed until staff set ai.overage = 1",
+   "at": "2026-12-25T04:25:32.085Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
