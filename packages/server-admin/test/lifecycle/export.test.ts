@@ -235,18 +235,19 @@ describe('the export operation (T11FS07)', () => {
     const gone = await plant('gone', 'failed');
     await stores.objects.remove({ tenantId: c.tenantId, fileId: gone });
     const op = await createOperation(c.tenantId, 'export', { notBefore: START });
-    let died = false;
-    // Cut off once after files were appended: the file that is read again is counted once.
+    // Cut off once after files were appended (those read again are counted once) and once after
+    // the count was saved (it is read back from the operation's row).
+    const died: ExportPhase[] = [];
     const cut = runner({
       afterAppend: (phase) => {
-        if (phase !== 'files' || died) return;
-        died = true;
+        if ((phase !== 'files' && phase !== 'platform') || died.includes(phase)) return;
+        died.push(phase);
         throw new Error('cut off');
       },
     });
     const ran = await runExport(op.id, { runner: cut, start: START, step: 50 });
     expect(ran.state).toBe('done');
-    expect(died).toBe(true);
+    expect(died).toEqual(['files', 'platform']);
     const { entries, manifest } = readArchive(await exportedFile(op.id, opsStore() as never));
     for (const id of kept) expect(entries.has(`file_objects/${id}`)).toBe(true);
     expect(entries.has(`file_objects/${gone}`)).toBe(false);

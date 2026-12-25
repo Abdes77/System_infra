@@ -54,8 +54,9 @@ function join(me) {
 /**
  * Whether nobody who came before `me` still waits; `since` is when `me` looked the time before.
  * Whoever was silent for `SILENT_MS` by then is taken out of the line. Judged from that look and
- * not from now: after a run that kept the isolate busy every request looks silent, until each has
- * had the time to look again.
+ * not from now, and never on the first look: after one run that kept the isolate busy every request
+ * looks silent, until each has had the time to look again. Not exact: between two such runs one
+ * request may have looked and one before it not, which then loses its turn to it, not its place.
  */
 function isFirst(me, since) {
   while (front !== me && front.lookedAt + SILENT_MS < since) {
@@ -80,7 +81,7 @@ function wallOf(body) {
  */
 async function turn(wallMs) {
   tickets += 1;
-  const me = { __proto__: null, ticket: tickets, lookedAt: clock(), waits: false, next: null };
+  const me = { __proto__: null, ticket: tickets, lookedAt: 0, waits: false, next: null };
   for (;;) {
     const now = clock();
     const since = me.lookedAt;
