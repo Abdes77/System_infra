@@ -2742,9 +2742,9 @@
       "title": "Acceptance and documents",
       "milestone": "M7",
       "kind": "accept",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "NEEDS THE PACKAGES. Reads the evidence of the builder's whole pnpm verify (CHAIN_C differences 5 and 8); measuring and writing down, so sonnet is enough.",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. Repairs two findings of the independent review at the join with the restore (database, permissions), then acceptance and documents; joined so that one whole pnpm verify covers both.",
       "depends_on": [
         "TIMPS1S11",
         "TIMPS1S11b"
@@ -2780,6 +2780,14 @@
         {
           "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false",
           "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/intake.test.ts packages/server-admin/test/restore/swap.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
         },
         {
           "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
@@ -2836,7 +2844,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "protect": [
         ".github",

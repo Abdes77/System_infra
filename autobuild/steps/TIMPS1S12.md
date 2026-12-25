@@ -8,6 +8,25 @@
 The finished track is proven by one whole `pnpm verify` and its measures, and whoever comes next, a track of part 40, the owner
 or staff, finds in the documents what was built and what is theirs to do.
 
+## First: two repairs from the independent review (added 25 December 2026; this section wins over "Do not change")
+
+An earlier builder of this step was stopped to add this. Its work is in the working tree (three tests, parts of ARCHITECTURE, HOWTO, HUMAN_TODO): check it, keep what is right, go on from it.
+Read `autobuild/reports/TIMPS1-isolation.review.md`, `packages/server-admin/src/restore/{intake,versions,replay}.ts` and KR3-1, KR3-11, KR3-15, KR3-18 in docs/DECISIONS.md.
+You may change for this: `packages/db/migrations/tenant/4000_intake_projects.sql`, `packages/db/src/schema/tenant.ts`, `packages/server/src/intake/store.ts`, `packages/server-admin/src/restore/intake.ts`, and the tests of these.
+
+1. **A plan's lock after a restore.** `intake_projects.plan_version` is what `intake.plan.save` compares with `expectedVersion`, and a restore brings an old number back, so a tab from before the restore can save over a plan it never saw.
+   Preferred: name the column `version` in migration 4000 itself, which no hosted database has (as S11b did in 4003), so that main's `versionedTables` covers it without a list; the field `planVersion` of the API stays.
+   First look for anything that reads 0 as "no plan", because a restore raises the number of every project. If the rename does harm there, raise it in the hook `intake.stop` instead (never below what was live) and say why.
+   `intake_runs.plan_version` is history and must keep its number: do not rename it. If `swap-support.ts` or another list must name the table, that is right here, for this column is a lock.
+   Test, seen red first, in `packages/server-admin/test/restore/intake.test.ts`: after a real restore and one new save, a save with the number from before the restore is refused as `version`.
+2. **What may leave for the AI provider.** Show by a test whether a restore to a point before `ai.sends` was made stricter loosens it. If it does, `intake.stop` gets the step `before` of KR3-11: it reads the live value, and `run` keeps the stricter of the live and the restored one.
+   A setting that was looser live than in the snapshot goes back as the snapshot says. The empty form of `module_settings` (KR3, `EMPTY_FORMS`) and the raised version stay as main has them. If it cannot happen, keep the test and say why.
+3. Record in `autobuild/FINDINGS.md` the lines TIMPS1-F3, F4 and F5 of the review, repairing none of them; name F5 under `For the chain session:` too (TIMPS owes it).
+4. DECISIONS: one line for each repair. The local databases must be made anew after a changed migration: with no test running, drop the local `erp_*` databases whose migration 4000 is the old one, then `pnpm db:setup` and `pnpm db:migrate`.
+
+Before the whole `pnpm verify`, run the tests of `packages/server-admin/test/restore`, `packages/server/test/intake` and `packages/server/test/isolation/intake.test.ts`; then K1 and K2 (`pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`).
+If K1 misses its time alone with every case passing, say "missed on time, complete run passed" with both readings (orders 327 and 402).
+
 ## Read
 
 - autobuild/SPEC.md: the KPIs, Q40.114, the row of S12; docs/design/part-40-core.md sections 7 ([TIMPS1] rows), 8, 11 (its last lines)
