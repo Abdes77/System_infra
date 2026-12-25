@@ -12730,3 +12730,4 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TUI10S10: under the visual editor the panel stands beside it only from 1920 px, not from 1280: with its own two side bars the canvas had no room left next to the panel.
 - TUI10S10: the panel is offered for a print template with `print.templates` and for an e-mail template with `print.emails`; otherwise nothing is shown or said.
 - TUI10S10: a record type the preview's configuration does not hold reads "There is no record to show this document with.", which says nothing about whether it is unpublished or hidden.
+- TUI10S10: "invalid settings" are those of any block of the page, not of its root alone: the panel then asks nothing and says so; the chosen record is kept meanwhile, and forgotten when the template gets another record type (review).

@@ -168,4 +168,5 @@ export const byText = (root: ParentNode, selector: string, text: string) =>
 
 export async function waitFor(check: () => boolean): Promise<void> {
   for (let i = 0; i < 80 && !check(); i++) await settle(50);
+  if (!check()) throw new Error(`waitFor: never true: ${check}`);
 }

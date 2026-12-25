@@ -4,16 +4,17 @@
 // nothing here changes anything. No PDF is made here: a kept file comes from the published page.
 // Loaded lazily by the page editor, so `@erp/blocks/document` is in no first load.
 
-import { usePrint } from '@erp/blocks';
+import { type BlockRegistry, migrateNode, usePrint } from '@erp/blocks';
 import { DocumentPreview, EmailPreview, RecordSearch } from '@erp/blocks/document';
 import type { BlockNode, LocalizedText, ResolvedConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime } from '@erp/runtime';
 import { Button } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import type { PreviewApi } from '../preview/Preview.tsx';
+import { templateTypeOf } from './registry.ts';
 
 const noNavigation = () => {};
 
@@ -61,32 +62,78 @@ function Note({ children }: { children: string }) {
   return <p className="m-0 text-sm text-muted-foreground">{children}</p>;
 }
 
+/** Whether every block of the tree has settings its own schema accepts; an unknown type has none. */
+function settingsValid(registry: BlockRegistry, node: BlockNode): boolean {
+  const def = registry.get(node.type);
+  if (def) {
+    try {
+      migrateNode(def, node);
+    } catch {
+      return false;
+    }
+  }
+  return [node.children ?? [], ...Object.values(node.slots ?? {})].every((nodes) =>
+    nodes.every((child) => settingsValid(registry, child)),
+  );
+}
+
+/** The chosen record and its type: with another type of the template it is no longer the choice. */
+interface Choice {
+  typeId: string;
+  recordId: string;
+}
+
 /** What stops a request before it is made, else the draft read from the preview client. */
 function Draft({ pageId, root }: { pageId: string; root: BlockNode }) {
   const { t } = useTranslation('builder');
   const { store, registry, previewApi } = useBuilder();
-  const settings = registry.get(root.type)?.settings.safeParse(root.settings);
-  if (store.held.has(pageId) || settings?.success === false) {
-    return <Note>{t('documentPreview.invalid')}</Note>;
-  }
+  // Kept here, so that a setting that is not valid for a moment does not lose the choice.
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const valid = useMemo(() => settingsValid(registry, root), [registry, root]);
+  if (store.held.has(pageId) || !valid) return <Note>{t('documentPreview.invalid')}</Note>;
   if (!previewApi) return <Note>{t('documentPreview.noClient')}</Note>;
-  return <Read client={previewApi} pageId={pageId} root={root} />;
+  return (
+    <div ref={box} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none">
+      <Read
+        client={previewApi}
+        pageId={pageId}
+        root={root}
+        choice={choice}
+        onChoose={setChoice}
+        // The button that was pressed goes away: the focus stays in the panel.
+        onRetry={() => box.current?.focus()}
+      />
+    </div>
+  );
 }
 
 interface Drawn {
   config: ResolvedConfig;
+  /** The record type of the template as the draft held it when it was read. */
+  typeId: string | undefined;
   /** Counts the reads: each one after the first asks for the document again. */
   seq: number;
 }
 
-function Read({ client, pageId, root }: { client: PreviewApi; pageId: string; root: BlockNode }) {
+interface ReadProps {
+  client: PreviewApi;
+  pageId: string;
+  root: BlockNode;
+  choice: Choice | null;
+  onChoose(choice: Choice | null): void;
+  onRetry(): void;
+}
+
+function Read({ client, pageId, root, choice, onChoose, onRetry }: ReadProps) {
   const { t } = useTranslation('builder');
   const { store, registry } = useBuilder();
   const { flush, state } = store;
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const rootRef = useRef(root);
+  rootRef.current = root;
 
   // Read again for another state of the draft; what stands stays until the answer.
   useEffect(() => {
@@ -94,10 +141,12 @@ function Read({ client, pageId, root }: { client: PreviewApi; pageId: string; ro
     void (async () => {
       try {
         await flush();
+        // The type that was sent, not one edited since: that one is read with the next state.
+        const typeId = templateTypeOf(rootRef.current);
         const { config } = await client.config.resolved();
         if (!current) return;
         setFailed(false);
-        setDrawn((before) => ({ config, seq: (before?.seq ?? 0) + 1 }));
+        setDrawn((before) => ({ config, typeId, seq: (before?.seq ?? 0) + 1 }));
       } catch {
         if (current) setFailed(true);
       }
@@ -118,6 +167,7 @@ function Read({ client, pageId, root }: { client: PreviewApi; pageId: string; ro
           variant="outline"
           className="max-sm:h-11"
           onClick={() => {
+            onRetry();
             setFailed(false);
             setAttempt((n) => n + 1);
           }}
@@ -133,10 +183,11 @@ function Read({ client, pageId, root }: { client: PreviewApi; pageId: string; ro
     </p>
   );
   if (!drawn) return loading;
-  const typeId = typeof root.settings.typeId === 'string' ? root.settings.typeId : undefined;
+  const { typeId } = drawn;
   if (typeId !== undefined && !drawn.config.recordTypes.some((type) => type.id === typeId)) {
     return <Note>{t('documentPreview.noType')}</Note>;
   }
+  const chosen = choice !== null && choice.typeId === typeId ? choice.recordId : null;
   const email = root.type === 'email.document';
   return (
     <AppRuntime
@@ -154,7 +205,7 @@ function Read({ client, pageId, root }: { client: PreviewApi; pageId: string; ro
           typeId={typeId}
           recordTypes={drawn.config.recordTypes}
           value={chosen}
-          onChange={setChosen}
+          onChange={(recordId) => onChoose(recordId === null ? null : { typeId, recordId })}
           label={t('documentPreview.record')}
         />
       )}
@@ -187,7 +238,9 @@ function Reread({ seq }: { seq: number }) {
   useEffect(() => {
     if (last.current === seq) return;
     last.current = seq;
-    void queries.invalidateQueries();
+    // A first read still on its way is of the draft before; `invalidateQueries` alone would let it
+    // stand as the answer, so it is dropped before all is asked again.
+    void queries.cancelQueries().then(() => queries.invalidateQueries());
   }, [queries, seq]);
   return null;
 }

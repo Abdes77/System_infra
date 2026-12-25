@@ -14,6 +14,7 @@ import {
   AMOUNT,
   byText,
   DEAL,
+  EMPTY_TYPE,
   emailPage,
   id,
   memorySource,
@@ -51,6 +52,8 @@ interface Options {
   preview?: (read: number) => unknown;
   email?: () => unknown;
   noClient?: boolean;
+  /** Refuses the reads of the draft's configuration up to this one. */
+  refusedReads?: number;
 }
 
 const built = buildDocument(headerFooter);
@@ -80,6 +83,7 @@ async function open(options: Options = {}) {
   );
   const calls: string[] = [];
   let previews = 0;
+  let reads = 0;
   const log =
     <A extends unknown[], R>(name: string, answer: (...args: A) => R) =>
     async (...args: A): Promise<R> => {
@@ -96,6 +100,14 @@ async function open(options: Options = {}) {
           key: 'deal',
           name: { en: 'Deal' },
           pluralName: { en: 'Deals' },
+          labelFieldId: id(21),
+          fields: [],
+        },
+        {
+          id: EMPTY_TYPE,
+          key: 'empty',
+          name: { en: 'Empty' },
+          pluralName: { en: 'Empties' },
           labelFieldId: id(21),
           fields: [],
         },
@@ -124,7 +136,13 @@ async function open(options: Options = {}) {
         support: null,
       })),
     },
-    config: { resolved: log('config.resolved', () => ({ version: 1, config: resolved() })) },
+    config: {
+      resolved: log('config.resolved', () => {
+        reads += 1;
+        if (reads <= (options.refusedReads ?? 0)) throw new Error('secret server text');
+        return { version: 1, config: resolved() };
+      }),
+    },
     records: {
       list: log('records.list', () => ({
         rows: [{ id: RECORD, typeId: DEAL, version: 1, values: {} }],
@@ -281,12 +299,91 @@ describe('"Document preview"', () => {
     await waitFor(() => frames(host).some((f) => f.includes('Second try')));
   });
 
+  it('offers another try when the draft could not be read, and keeps the focus', async () => {
+    const { host } = await open({ refusedReads: 1 });
+    await show(host);
+    await waitFor(() => has(host, 'The draft could not be read.'));
+    expect(has(host, 'secret server text')).toBe(false);
+    const again = byText(panel(host) as HTMLElement, 'button', 'Try again');
+    again?.focus();
+    await click(again);
+    await waitFor(() => !!search(host));
+    expect(panel(host)?.contains(document.activeElement)).toBe(true);
+  });
+
   it('asks nothing for a page whose settings are not valid', async () => {
     const broken = printPage({ paper: 'nonsense' });
     const { host, calls } = await open({ pages: [pageObject(INVOICE, 'invoice', broken)] });
     await show(host);
     expect(has(host, 'The draft has settings that are not valid.')).toBe(true);
     expect(calls).toEqual([]);
+  });
+
+  it('asks nothing while a block in the page has settings that are not valid', async () => {
+    const page = printPage();
+    page.root.slots = {
+      header: [],
+      body: [{ id: id(921), type: 'text', v: 1, settings: { text: 5 } }],
+      footer: [],
+    };
+    const { host, calls } = await open({ pages: [pageObject(INVOICE, 'invoice', page)] });
+    await show(host);
+    expect(has(host, 'The draft has settings that are not valid.')).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps the chosen record while an edit is not valid for a moment', async () => {
+    const { host, calls } = await open();
+    await show(host);
+    await pick(host);
+    await waitFor(() => frames(host).some((f) => f.includes('Draft sheet')));
+    const title = () =>
+      host.querySelector<HTMLInputElement>('[data-slot="page-settings"] input') as HTMLInputElement;
+    await setValue(title(), '');
+    await waitFor(() => has(host, 'The draft has settings that are not valid.'));
+    const previews = calls.filter((c) => c === 'print.preview').length;
+    await setValue(title(), 'Invoice 3');
+    await waitFor(() => frames(host).some((f) => f.includes('Draft sheet')));
+    expect(calls.filter((c) => c === 'print.preview').length).toBeGreaterThan(previews);
+    expect(search(host)?.value).toBe('Big deal');
+  });
+
+  it('forgets the chosen record when the template gets another record type', async () => {
+    const { host, source, calls } = await open();
+    await show(host);
+    await pick(host);
+    await waitFor(() => frames(host).length > 0);
+    const previews = calls.filter((c) => c === 'print.preview').length;
+    const type = [...host.querySelectorAll('select')].find((select) =>
+      select.querySelector(`option[value="${EMPTY_TYPE}"]`),
+    );
+    await setValue(type, EMPTY_TYPE);
+    await waitFor(() => source.calls.length > 0 && has(host, 'Choose a record'));
+    expect(search(host)?.value).toBe('');
+    expect(frames(host)).toEqual([]);
+    expect(calls.filter((c) => c === 'print.preview')).toHaveLength(previews);
+  });
+
+  it('never keeps a first sheet that was asked for before an edit', async () => {
+    let answerFirst: (() => void) | undefined;
+    const { host, source } = await open({
+      preview: (n) =>
+        n === 1
+          ? new Promise((done) => {
+              answerFirst = () => done(sheet('Before the edit'));
+            })
+          : sheet('After the edit'),
+    });
+    await show(host);
+    await pick(host);
+    await waitFor(() => answerFirst !== undefined);
+    const title = host.querySelector<HTMLInputElement>('[data-slot="page-settings"] input');
+    await setValue(title, 'Invoice 2');
+    await waitFor(() => source.calls.length > 0);
+    await settle(200);
+    await act(async () => answerFirst?.());
+    await waitFor(() => frames(host).some((f) => f.includes('After the edit')));
+    expect(frames(host).some((f) => f.includes('Before the edit'))).toBe(false);
   });
 
   it('asks nothing without a preview client', async () => {
