@@ -7,7 +7,8 @@
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
 // codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
 // they make live (`publishCheck`, design part 8, 2.25, 2.26), and of the roles they make live
-// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`). `draftApply` also refuses an operation
+// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`); that of `rollback` also refuses what
+// the tenant's features do not allow (`rollbackFeatureIssues`). `draftApply` also refuses an operation
 // that would break a role's audience (`portalRoleIssue`, design part 20, 4.4). `themeUpload` checks a file of the theme by its bytes and stores
 // it through the file adapter.
 import {
@@ -43,7 +44,12 @@ import { typesWrittenByOthers } from '@erp/records';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { listTenantMembers } from '../auth/index.ts';
-import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
+import {
+  featureIssueWithHistory,
+  forbiddenOp,
+  portalRoleIssue,
+  rollbackFeatureIssues,
+} from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import {
@@ -181,17 +187,22 @@ function managersOf(effective: EffectiveConfig): string[] {
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
  * none holds one after, each such role that lost the grant or was removed is refused.
  *
- * Every issue is reported together (workflows, then roles, then `last_admin`) and refuses the write
- * with VALIDATION; nothing is written.
+ * Features (`rollbackFeatureIssues`, TUI02-F2), given `features`, which only `rollback` gives: with
+ * a key off, a governed part of the last body known under an id may not be taken away or changed
+ * (`feature_off` at `objects.<id>`). Not asked of staff without a user, as the roles are not.
+ *
+ * Every issue is reported together (workflows, then roles, then `last_admin`, then features) and
+ * refuses the write with VALIDATION; nothing is written.
  */
 export function publishCheck(
   actor: { userId: string | null; staffId: string | null },
   limits: Readonly<Record<string, number>>,
   db: TenantDb,
   memberIds?: () => Promise<readonly string[]>,
+  features?: readonly string[],
 ): PublishCheck {
   const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf, inTransaction, neverHeld }) => {
+  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastHeld }) => {
     const staff = actor.staffId !== null && actor.staffId !== undefined;
     const userId = actor.userId ?? null;
     const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
@@ -246,6 +257,9 @@ export function publishCheck(
         if (lockedOut)
           issues.push(...lost.map((id) => ({ path: `objects.${id}`, code: 'last_admin' })));
       }
+    }
+    if (features !== undefined && (userId !== null || !staff)) {
+      issues.push(...(await rollbackFeatureIssues(was, now, features, lastHeld)));
     }
     if (issues.length > 0) throw new ValidationError(issues);
   };
@@ -403,6 +417,9 @@ export const builder = {
     mapped(errors, async () => ({ versions: await listVersions(tenantContext(context).db) })),
   ),
 
+  // With a key that governs access off, a rollback leaves the governed parts of an object as the last
+  // body known under its id had them: VALIDATION `feature_off` at `objects.<id>`, judged by the
+  // check under the store's lock (TUI02-F2).
   rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
@@ -413,7 +430,7 @@ export const builder = {
           toVersion: input.toVersion,
           ...(input.note !== undefined ? { note: input.note } : {}),
         },
-        publishCheck(t.actor, t.limits, t.db, publishMembers(t)),
+        publishCheck(t.actor, t.limits, t.db, publishMembers(t), t.features),
       );
     }),
   ),

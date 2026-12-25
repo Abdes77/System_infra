@@ -485,6 +485,14 @@ describe('featureIssue and access.rules', () => {
         expect(judge(portalOf(plainBody), [...features, ACCESS_RULES_FEATURE]), label).toBeNull();
       }
     }
+    // Nor does a restore show a portal role in its place, whatever members that one has.
+    const below = { templateId: TEMPLATE, version: 1, doc: doc(entry(portalOf(roleBody()))) };
+    const own = doc(entry(roleBody()));
+    const overPortal = { layers: [below], doc: own, published: own } as never;
+    for (const features of [[], ['portal']]) {
+      expect(issue(overPortal, [restore(id)], features), features.join()).toBe(0);
+      expect(issue(overPortal, [restore(id)], [...features, ACCESS_RULES_FEATURE])).toBeNull();
+    }
     // A member role without them may become a portal role, which with `portal` may use them.
     const bare = stack([entry(plainBody)]);
     expect(issue(bare, [update(id, portalOf(plainBody))])).toBeNull();
@@ -496,6 +504,49 @@ describe('featureIssue and access.rules', () => {
     expect(issue(customer, [update(id, portalOf(plainBody))], ['portal'])).toBeNull();
     expect(issue(customer, [update(id, roleBody())], ['portal'])).toBe(0);
     expect(issue(customer, [update(id, plainBody)], ['portal'])).toBeNull();
+    // Without `portal` the governed members of a portal role stay with its id too: wherever it is
+    // last known from, no body of another audience and no object of another kind is written.
+    const portalPlaces: [
+      string,
+      never,
+      (body: unknown, kind?: string) => never[],
+      number,
+      never?,
+    ][] = [
+      ['the draft', customer, (body, kind = 'role') => [remove(id), add(id, kind, body)], 1],
+      [
+        'the published version',
+        stack([], [entry(portalOf(roleBody()))]),
+        (body, kind = 'role') => [add(id, kind, body)],
+        0,
+      ],
+      [
+        'the versions',
+        stack([]),
+        (body, kind = 'role') => [add(id, kind, body)],
+        0,
+        new Map([[id, entry(portalOf(roleBody()))]]) as never,
+      ],
+    ];
+    // A field without any governed member: only what the id had can refuse it.
+    const text = fieldBody({ type: 'text', orgUnitDefault: undefined });
+    for (const [where, t, write, at, history] of portalPlaces) {
+      const judge = (body: unknown, on: string[] = [], kind?: string) =>
+        featureIssue(t, write(body, kind), on, history);
+      expect(judge(plainBody), where).toBe(at);
+      expect(judge(roleBody()), where).toBe(at);
+      expect(judge(portalOf(plainBody)), where).toBe(at);
+      expect(judge(text, [], 'field'), where).toBe(at);
+      expect(judge(portalOf(roleBody({ name: { en: 'Renamed' } }))), where).toBeNull();
+      // Either key lets the members go: `portal` as before, `access.rules` as for every role.
+      expect(judge(plainBody, ['portal']), where).toBeNull();
+      expect(judge(plainBody, [ACCESS_RULES_FEATURE]), where).toBeNull();
+    }
+    expect(issue(customer, [update(id, plainBody)]), 'an update').toBe(0);
+    // A portal role without them may become a member role, with `portal` on or off.
+    const guest = stack([entry(portalOf(plainBody))]);
+    expect(issue(guest, [update(id, plainBody)])).toBeNull();
+    expect(issue(guest, [update(id, roleBody())])).toBe(0);
   });
 });
 

@@ -8,7 +8,8 @@
 // change governed parts that body has, and the published body is that body also where the draft
 // shows the one below again; under `builder.role_apps`, which governs layout, a restore passes
 // whatever it brings back. Held by `featureIssue` (the function, on targets built by
-// hand) and by `builder.draftApply` in both storages; each key's own test file calls the cases.
+// hand) and by `builder.draftApply` in both storages; each key's own test file calls the cases. The
+// objects are those of `builder-rollback-features.test.ts` too, which holds `builder.rollback`.
 import type { ConfigObject } from '@erp/config';
 import { commitVersion, getDraft, loadConfigInput } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
@@ -38,12 +39,12 @@ import {
   type Workspace,
 } from './support.ts';
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 type Kind = 'field' | 'role' | 'page';
-type Op = Record<string, unknown>;
+export type Op = Record<string, unknown>;
 
 /** One kind of object a key governs, in three bodies. */
-interface Governed {
+export interface Governed {
   label: string;
   kind: Kind;
   /** With governed parts. */
@@ -53,14 +54,14 @@ interface Governed {
   /** Without any. */
   bare: Body;
 }
-interface GovernedKey {
+export interface GovernedKey {
   feature: string;
   objects: readonly [Governed, Governed];
   /** An object of the CRM template, as the template has it and with governed parts of the tenant. */
   changed: { id: string; kind: Kind; held: Body; bare: Body };
 }
 
-const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE, ACCESS_TAGS_FEATURE];
+export const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE, ACCESS_TAGS_FEATURE];
 const COMPANY_FIELD = objectOf('field', 'company', DEAL).id;
 const VIEWER = objectOf('role', 'viewer') as { id: string; body: Body };
 const PROBABILITY_BODY = objectOf('field', 'probability', DEAL).body as Body;
@@ -100,7 +101,7 @@ const page = (roles?: string[]): Body => ({
   },
 });
 
-const KEYS: Record<string, GovernedKey> = {
+export const KEYS: Record<string, GovernedKey> = {
   [ACCESS_TAGS_FEATURE]: {
     feature: ACCESS_TAGS_FEATURE,
     objects: [
@@ -192,15 +193,15 @@ const KEYS: Record<string, GovernedKey> = {
   },
 };
 
-const renamed = (kind: Kind, body: Body): Body =>
+export const renamed = (kind: Kind, body: Body): Body =>
   kind === 'page' ? { ...body, title: { en: 'Renamed' } } : { ...body, name: { en: 'Renamed' } };
-const add = (id: string, kind: Kind, body: Body, key = `x_k${id.slice(-8)}`): Op => ({
+export const add = (id: string, kind: Kind, body: Body, key = `x_k${id.slice(-8)}`): Op => ({
   op: 'add',
   object: { id, kind, key, body },
 });
-const update = (id: string, body: Body): Op => ({ op: 'update', id, body });
-const remove = (id: string): Op => ({ op: 'remove', id });
-const restore = (id: string): Op => ({ op: 'restore', id });
+export const update = (id: string, body: Body): Op => ({ op: 'update', id, body });
+export const remove = (id: string): Op => ({ op: 'remove', id });
+export const restore = (id: string): Op => ({ op: 'restore', id });
 
 /** The rule on the function, on targets built by hand: no database. */
 function onTheFunction(spec: GovernedKey): void {

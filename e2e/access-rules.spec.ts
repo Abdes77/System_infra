@@ -2,8 +2,8 @@
 // units by keyboard in the form, read by its name in the detail and the list, filtered by, and
 // still read by its name once the unit is archived.
 import { expect, type Page, test } from '@playwright/test';
-import { signIn, unique } from './helpers';
 import { picture } from './flow-picture';
+import { signIn, unique } from './helpers';
 import { NORDIC, type UnitSetup, unitSetup } from './unit-field';
 
 let setup: UnitSetup | undefined;
