@@ -75,3 +75,12 @@ Deploy lines so far:
 - Repairs 25: claude/chain-f-repairs-25 at f7460ee5d2, approved. Repairs 23: under correction after review R23 (a11y scan). Both land after bundle 2.
 - T15N runs (claude/final-build-t15n-f); after T15NS05a it parks and T15U takes its place. The place of TPO12 goes to TUI01 part B, the next one to TAB3.
 - TWS9-F1 (spec autobuild/specs/TWS9F1/SPEC.md): chain F after bundle 2.
+
+## 25 December, 18:12 UTC
+
+- Bundle 3 (263) is in main: 4cdcc83448. 249, 255, 257, 258, 261 closed.
+- Bundle 2 (265): head 9081026d3d (= f85fe13866 + main + the header at 360 px + three test repairs), marked ready, GitHub runs. Joins read by R26: APPROVED. After the merge: close 262, 229, 230 as contained, announce the deploy lines, tell T15D, TAS8, TUI01 B, T15I, TUP5, commit the review reports of autobuild/reviews/chain-f.
+- Repairs 23 APPROVED (abf03bc85a); being joined with repairs 25 and bundle 2 in /home/user/repair23, not pushed: five money stories of revenue-webhook.test.ts red after the join, being repaired; events.ts then goes to the reviewer of repairs 25.
+- TPO12 archived. TAB3: session_016RdqYjF7ACNRMKuW6wfAWG on claude/final-build-tab3-e-f, minute 41; its head after S14b goes to TAB4.
+- Next places: T15U (when T15N parks), then TUI04, TUI02, TUI09, TUI10, TUI19, TUI16 (order 942).
+- Usage 75 %, Fable 52 % at 18:09.
