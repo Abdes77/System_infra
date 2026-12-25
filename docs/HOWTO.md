@@ -2090,3 +2090,41 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+
+## Add a network for posts
+
+The package is `packages/posts` (`docs/ARCHITECTURE.md`, "Posts on channels"). In this order:
+
+1. **Read the network's own pages first.** Note each fact with its page, the day it was read and `confirmed`
+   (true or false; false needs a note). Where two pages disagree, build the stricter value.
+2. **Name.** Add it to `NETWORKS` (`src/rules.ts`). The type check then names each table by network that
+   misses it.
+3. **Rule file** `src/rules/<network>.json`, imported into `ALL` of `src/rules/index.ts`. The schema
+   (`src/rules/schema.ts`) asks: every member present (null where the pages name none) and none unknown; a
+   `sources` entry (`what`, `page` with https, `read`, `confirmed`, `note`) for every number, and for
+   `text.count`, `once`, `edit`, `remove`, `comments`, `link`, `pictures.by`, `video.by`, `linkTitle` and every
+   value that restricts (`text.refused`, `automatic`, `planAhead`, `phoneInText`, an `aiMark` that is not `file`,
+   `unless` and `link` of a choice). `rev` starts at 1.
+4. **Golden test.** Add the values, pages and values built below the page's to `test/rules.test.ts` (`GOLDEN`,
+   `PAGES`, `SOURCES`, `BUILT_LESS`), and the network's entry in `test/check.test.ts` (`GOOD`),
+   `test/stand-in/judge.test.ts` (`NUMBERS`) and `test/stand-in/sample.ts` (`FORMS`, `OPTIONS`). `test/walk/`
+   is frozen.
+5. **Pretended network.** Nothing to write unless the network has a way of its own: what publishes and what is
+   taken first (`src/stand-in/form.ts`), how a second publishing behaves (`network.ts`), comments and figures
+   (`beside.ts`, `wire-beside.ts`), an own case (`contract-whole.ts`), an own refusal (`judge.ts`,
+   `refusals.ts`). The stand-in never imports the check.
+6. **The wire**, a package of its own (`packages/posts-wire-<vendor>`), with its lines in
+   `.dependency-cruiser.cjs` (the folder, and that it may import `@erp/posts`) and in `tools/checks/layout.mjs`.
+   Prove it with recorded answers first. Then, if it writes `handle`, `fault` and `standing` for the real form
+   of the network, run `wireCases` of `@erp/posts/stand-in/contract`. Where it has comments or figures the stage
+   also needs `comment`, `removeComment`, `noticeOf` and `setFigures`. `standing` tells the link and its title,
+   the files (by our `mediaId`, in order) and, at Google, the answers of an offer as they arrived. A list begins a
+   second page after fewer than 120 items; set `accounts` of the stage, or the pages of accounts are not
+   followed. What the cases leave uncompared stands in `docs/ARCHITECTURE.md`.
+7. **Server.** One line in `packages/server/src/posts/wires.ts` (the file is TPO1's).
+8. **KPO3.** `node tools/kpi/posts.mjs --only KPO3 --gate`. A number of a kind the measurement does not know
+   ends it with an error: give it a limit in `tools/kpi/posts/kpo3-limits.mjs`; a new rule of a choice needs
+   documents in `kpo3-documents.mjs`. Then `pnpm test packages/posts` and `pnpm verify`.
+
+**Change a number of a network:** the value in the rule file, `read` and `confirmed` (and `note`) of its source,
+`rev` plus one, the golden test, then KPO3 and `pnpm test packages/posts`.

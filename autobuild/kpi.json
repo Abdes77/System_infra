@@ -252,5 +252,11 @@
     "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
     "pass": false,
     "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s"
+  },
+  "KPO3": {
+    "value": 0,
+    "target": "0 of >= 5000 documents accepted and refused, 0 exceptions, under 60 s",
+    "pass": true,
+    "detail": "5,000 documents, seed 5803; 0 exceptions; 4,071 accepted, 10,732 pairs; at 45 of 45 numbers; 16.6 s"
   }
 }

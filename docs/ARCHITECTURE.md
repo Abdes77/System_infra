@@ -38,6 +38,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 | `packages/experiment-rules` | the arithmetic of tests of everything: how far a version is ahead, the verdict, the limits on acts, which version acts and what a test does next (track TAB7, "Tests of everything" below) | pure (no app or package imports it yet) |
 | `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
+| `packages/posts` | posting on a company's channels without database or network: rules per network, kinds, counting and fitting, the check, states, slots, the wire's contract and pretended networks (track TPO9, "Posts on channels" below) | pure (browser and server; no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -61,6 +62,7 @@ inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server
 intake-files  -> (none)
 ledger        -> (none)
 purchasing    -> (none)
+posts         -> (none)
 intake        -> money             (track TIMPK, section 6j)
 einvoice      -> (none)
 workflow      -> (none)
@@ -162,6 +164,11 @@ Further rules, each enforced by a check in `pnpm verify`:
   `server`, `apps/client` or `apps/admin` (`.dependency-cruiser.cjs`, track TIMPR, section 6k); TIMPS adds
   the rule that lets `server` import it. It is Node only. `packages/intake-files/test/imports.test.ts`
   keeps `src` to its own files, `node:` modules and the packages of its own `package.json`.
+- `packages/posts` imports no workspace package, not even `@erp/script-sdk`, and `src` no Node built-in (rule
+  `posts-core`); its run-time packages are `zod`, `emoji-regex`, `tlds` and `@date-fns/tz`, each allowed to the
+  files listed in `packages/posts/test/pure.test.ts`. No package may import it yet, only `apps/client` and
+  `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TPO9). A wire package adds its own line
+  that lets it import `@erp/posts`; TPO1 adds the one for `server`.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -9351,3 +9358,150 @@ How it is proven:
 Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
 `node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
 planted faults; `--record` writes the readings).
+
+## Posts on channels: the pure package (track TPO9)
+
+The design is `docs/design/part-58.md`. `packages/posts` (`@erp/posts`) is everything of posting on a company's
+channels (Facebook, Instagram, LinkedIn, Google Business Profile, TikTok, X, YouTube) that needs no database and
+no network. It has no clock, no chance and no process: instants are handed in, ids are made by the caller, and
+only `src/time.ts` reads and writes times (`test/pure.test.ts`). No app and no package uses it yet. No table,
+procedure, job, feature key or screen. How to add a network: `docs/HOWTO.md`, "Add a network for posts".
+
+### Parts
+
+- **Types** (`rules.ts`, `doc.ts`, `wire.ts`, `states.ts`, `plan.ts`): `ChannelRules`, `PostKind`, `PostDoc`,
+  `PostIssue`, `PostWire`, `CommentWire`, `SendPlan`, `Prepared`, `LookAnswer`, `TargetState`, `TargetMove`,
+  `PostState`, `PlanDoc`. They only grow by an optional member or a new value, with a line in `docs/DECISIONS.md`:
+  the wire tracks build on them.
+- **Rules as data** (`rules/*.json`, one file per network; `rules/schema.ts`): every number names its page, the
+  day it was read and whether it is confirmed. `rulesOf(network)` answers the rules frozen at every depth and
+  throws a TypeError for a name that is none of the seven. A broken file stops the start. `OUR_LIMITS` holds
+  what we let out whatever a network would take; `NO_ACCOUNT_FACTS` and `NOTHING_PREPARED` are the empty values.
+- **Kinds** (`kinds.ts`): `POST_KINDS`, the eight built in (`arrival`, `offer`, `news`, `tip`, `review`, `event`,
+  `hours`, `team`), and `checkPostKind(input)` for a kind of an industry pack, which answers every fault.
+- **Counting and fitting** (`text.ts`, `finders.ts`, `files.ts`): `countText(text, way)` (UTF-16, code points or
+  X's weights), `normalText(text)`, `formOf(media)` (`text`, `picture`, `pictures`, `video`, or null for a mix no
+  network takes), `fitText(text, rules, parts)` (puts link, hashtags and the line for AI pictures in; never cuts
+  a text; `over` says by how much it is too long), `shapesFor(media, rules, wishes)` (one `Shape` for each file:
+  as it is, cut by at most 15 %, or set on a ground; or why it cannot go), `partsOf(bytes, parts)` (the parts of
+  an upload, or null).
+- **The check** (`check.ts`, `check/`): `checkPost(doc, ctx)` answers every issue at once, with channel, code
+  (`POST_ISSUE_CODES`), severity and place, for any input, and never throws. An `error` stops the sending. `ctx`
+  brings what only the caller knows: the judged claims, unit and offer now, earlier texts on the channel, own
+  hosts, phone numbers and names, and what a person put in himself.
+- **States** (`target.ts`, `states.ts`): `nextTarget(from, move)`, `postState(targets, when)`,
+  `needsYesMark(since, now)` with `NEEDS_YES_HOURS` (24 late, 72 lapsed). The lists: `TARGET_STATES`,
+  `TARGET_MOVES`, `POST_STATES`, `FIGURE_KEYS`, `NETWORKS`.
+- **Slots** (`slots.ts`): `slotsBetween(plan, from, to)`, the UTC instants of a plan from `from` to `to`, the same
+  for the same input, right when the clocks change, never two within 3 hours; `slotRoom(plan)`, the most a week
+  its days and hours can hold. Both throw a TypeError for a plan or span that is wrong.
+
+### The three entries
+
+| Entry | What it gives | Who loads it |
+| --- | --- | --- |
+| `@erp/posts` | the types and the functions above | app and server |
+| `@erp/posts/stand-in` | `createPretendedNetwork(rules, options)`, `pretendedWire(network)` | tests, and the app with `POSTS_FAKE=1` |
+| `@erp/posts/stand-in/contract` | `wireCases(made)`, what every wire has to pass | tests of a wire |
+
+The first never hands on the other two, so no page loads a pretended network.
+
+### How a `PostWire` is used
+
+A wire is pure: it builds a `WireRequest` and reads a `WireResponse`, opens no connection and holds no token.
+The caller (the sender, TPO1 and TPO2) does the rest, in this order:
+
+1. Send a request only when it is in order: its host is one of `hosts` and `accountOf(request)` is the
+   channel's account. A request with `uploadOf` is sent only when its address is, sign for sign, the one in
+   `Prepared.addresses[uploadOf]` and its host is one of `uploadHosts`. The server adds the credentials for the
+   `secrets` at the gate and reads the bytes named by `bodyOf`.
+2. **Prepare until null.** Start from `NOTHING_PREPARED`. While `prepare(plan, done)` answers a request, send it
+   and read it with `readPrepare`: a `Prepared` replaces `done` and is kept with the target, a `WireWait` means
+   ask again after `ms`, at most `most` times in a row. Past `keptUntil` begin anew. Nothing is public yet, so a
+   repeat does no harm.
+3. **Publish once.** Write down that it is being sent, then send `publish(plan, done, key)` once and read it with
+   `readPublish`. `published` names the post. `accepted` means taken and not yet public: the target goes to
+   `unsure`, its id (if any) into `SendPlan.externalId`.
+4. **Look by steps** when the answer was lost or unclear: `look(plan, done, null)`, `readLook`, then the step
+   named by `more` or the `next` of `candidates`, until the answer is one of the others. Nothing is sent again on
+   a network where a look is the only way (`ChannelRules.once`).
+
+`accounts` and `readAccounts` list in pages; `edit`, `remove`, `comments.hide` and `comments.fields.write` have
+no reader and are answered by `errorOf(response, request)`, which needs the request handed in: there a 2xx that
+does not say what its page says is `unclear`, so nothing counts as removed that may still stand. `otherIds` of
+`published` and `accepted` are further ids of the same post, kept with the target and matched beside
+`externalId` for its comments.
+
+**Who seals `addresses`.** The package seals nothing. Whoever keeps `Prepared` (the sender of TPO2) seals the
+member `addresses` before storing it (`sealSecrets`), logs none of it and empties it when the target is final:
+whoever has such an address can upload.
+
+**What `unclear` means.** It may have been done. It covers a lost answer, a 5xx, a 408, an unexpected status, a
+4xx whose body cannot be read, and every state the wire does not know. `refused` is only for a readable answer
+whose status or code the wire lists with its page. The caller takes `unclear` as lost and looks before anything
+is repeated.
+
+### The tables: how a target moves
+
+`nextTarget(from, move)` answers the state after the move, or null. These are all the arrows; who may make a
+move, and when, is the caller's (TPO2, TPO4).
+
+| Move | From | To |
+| --- | --- | --- |
+| `prepare` | waiting | preparing |
+| `send` | preparing | sending |
+| `published` | sending | published |
+| `refused` | preparing, sending, unsure | refused |
+| `not_sent` | sending, preparing, unsure | waiting |
+| `lost` | sending | unsure |
+| `found` | unsure, given_up | published |
+| `again` | unsure | waiting |
+| `ask` | waiting | needs_yes |
+| `release` | needs_yes, held | waiting |
+| `hold` | waiting, preparing, needs_yes | held |
+| `lapse` | needs_yes | lapsed |
+| `renew` | lapsed, refused | waiting |
+| `give_up` | held, unsure, waiting, needs_yes, preparing | given_up |
+| `remove` | published, remove_failed | removing |
+| `removed` | removing | removed |
+| `not_removed` | removing | remove_failed |
+
+`unsure` never becomes `held`: a held target is given up without a look, and this one may be public. A repeat by
+the machine (second step again, same key again) is no move.
+
+What an answer means for a target (the sender of TPO2 does this):
+
+| Answer | `preparing` | `sending` | `unsure`, a look | `removing` |
+| --- | --- | --- | --- | --- |
+| success | goes on | `published`; *accepted*: `lost` | `published`, or one fitting candidate that is `public`, or the end of the list after `isPublic`: `found` | `removed` |
+| `refused` | `refused` | `refused` | state `refused`: `refused` | `not_removed` |
+| `later`, or never left us | `not_sent` | `not_sent` | no move | no move, tried again |
+| `sign_in` | `hold` | `not_sent`, then `hold` | no move | no move, tried again |
+| `not_found` | the draft is gone: begin anew | `not_sent`, the draft is dropped | no move | `removed` |
+| `unclear`, no answer | the step again | `lost`, also a claim older than 120 s | no move | no move, tried again |
+| `draft_gone`; `not_public`; `not_yet` | | | `not_sent`; the second step again; no move | |
+
+### The pretended networks
+
+`createPretendedNetwork(rulesOf(network))` keeps accounts, drafts, posts, comments and figures, refuses what the
+rule file refuses, and on command loses an answer before or after the act, acts later, answers late or twice,
+answers 429, 401 or 5xx (also after the act), ends a sign-in and tells a test what stands on it. It has no clock:
+`now` comes with each call. `pretendedWire(network)` speaks its simple form, not the real one.
+
+**The stand-in shares no code with the check.** `checkPost` and the pretended network judge a post by the same
+rule files and the same written definitions, each with code of its own (`test/pure.test.ts` holds it: the
+stand-in may import `rules/`, `limits.ts`, `time.ts` and the types alone). KPO3 compares the two on 5,000
+documents, hostile ones too; code in common would make them agree about a fault.
+
+**What `wireCases` holds a wire to** (since TPO9S09c): it goes out once and is found, under each fault at each
+call; `errorOf` and every reader believe none of the strange answers, a 401, 404 or 429 that cannot be read
+is `unclear`; no code holds a token or a word of an answer; the link and its title, the files (by `mediaId`, in
+order) and at Google the answers of an offer arrive as sent; every list is followed to its second page (the
+names of authors excepted, which a network may give at once). **What it does not compare:** titles, alternative
+texts, the mark for AI, a button and the choices of other networks. Not caught either: the code in
+`FoundAccount.blocked` is watched by no case, `LookPost.link` is not compared with what was sent, the pages of
+the answers under one comment are not followed, and a wire written as a class with `#private` members would
+fail there (the wires so far are plain objects).
+
+Commands: `pnpm test packages/posts`; `node tools/kpi/posts.mjs --only KPO3 --gate` (`--plant all --gate` for the
+planted faults, `--record` writes the reading).

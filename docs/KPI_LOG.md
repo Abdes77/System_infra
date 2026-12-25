@@ -2061,3 +2061,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 46.7 ms; shell 319.71 kB gzip | target met; visited p95 46.7 ms, hovered p95 26 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S081 | K6 | navigation p95 54.8 ms; shell 319.71 kB gzip | target met; visited p95 54.8 ms, hovered p95 33.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | TIMPRS13 | KIMP10 | fixed 144 of 144; hostile 200 of 200; 2,000 damaged: 0 exceptions, 0 over 5 s, 0 over 512 MB (slowest 35 ms, peak 119 MB) | target met; `pnpm test packages/intake-files` |
+| 2026-12-25 | TPO9S10 | KPO3 | 0 accepted and refused | target met; 5,000 documents, seed 5803; 0 exceptions; 4,071 accepted, 10,732 pairs; at 45 of 45 numbers; 16.6 s |
