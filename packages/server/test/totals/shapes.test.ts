@@ -393,3 +393,265 @@ describe('a computed field is in no stored totals', () => {
     },
   );
 });
+
+type Settings = Record<string, unknown>;
+const BLOCKS = ['report.table', 'report.pivot', 'report.chart', 'report.compare'] as const;
+type ReportBlock = (typeof BLOCKS)[number];
+/** The fewest members each block has, as its settings ask. */
+const FEWEST: Record<ReportBlock, Settings> = {
+  'report.table': {
+    typeId: TYPE_ID,
+    groupBy: { field: F.status },
+    measures: [{ key: 'n', fn: 'count' }],
+  },
+  'report.pivot': {
+    typeId: TYPE_ID,
+    rows: { field: F.status },
+    columns: { field: F.title },
+    measure: count,
+  },
+  'report.chart': { typeId: TYPE_ID, groupBy: { field: F.status }, measure: count, kind: 'bar' },
+  'report.compare': {
+    typeId: TYPE_ID,
+    dateFieldId: F.due,
+    fromVar: 'from',
+    toVar: 'to',
+    measure: count,
+    compareWith: 'previousYear',
+  },
+};
+const report = (blockType: ReportBlock, extra: Settings = {}) =>
+  shapes(blockType, { ...FEWEST[blockType], ...extra });
+const range = (fieldId: unknown) => ({ fieldId, fromVar: 'from', toVar: 'to' });
+const filter = e(eq(fld('ownerId'), vr('user.id')));
+const sum = { fn: 'sum', field: F.amount };
+const dims = (...ids: string[]) => ids.sort();
+
+describe('report blocks', () => {
+  it('report-shapes: each block with the fewest members', () => {
+    expect(report('report.table')).toEqual(plain(null, [F.status], []));
+    expect(report('report.pivot')).toEqual(plain(null, dims(F.status, F.title), []));
+    expect(report('report.chart')).toEqual(plain(null, [F.status], []));
+    expect(report('report.compare')).toEqual(plain(F.due, [], []));
+  });
+
+  it('report-shapes: each block with all its members', () => {
+    expect(
+      report('report.table', {
+        filter,
+        range: range(F.due),
+        thenBy: { field: F.title },
+        measures: [
+          { key: 'a', ...sum },
+          { key: 'b', fn: 'avg', field: F.qty },
+          { key: 'c', fn: 'count' },
+        ],
+        calculated: [{ key: 'd', formula: 'a / c' }],
+        totalRow: true,
+        sort: { by: 'a', dir: 'asc' },
+        limit: 5,
+      }),
+    ).toEqual(plain(F.due, dims(F.status, F.title, 'ownerId'), dims(F.amount, F.qty)));
+    expect(
+      report('report.pivot', {
+        filter,
+        range: range(F.at),
+        measure: sum,
+        rowTotals: true,
+        columnTotals: true,
+        maxColumns: 3,
+      }),
+    ).toEqual(plain(F.at, dims(F.status, F.title, 'ownerId'), [F.amount]));
+    expect(
+      report('report.chart', {
+        filter,
+        range: range(F.due),
+        seriesBy: { field: F.title },
+        measure: sum,
+      }),
+    ).toEqual(plain(F.due, dims(F.status, F.title, 'ownerId'), [F.amount]));
+    expect(report('report.compare', { filter, measure: sum, format: 'compact' })).toEqual(
+      plain(F.due, ['ownerId'], [F.amount]),
+    );
+  });
+
+  it('report-shapes: ten measures are read, and the same field twice is one entry', () => {
+    const measures = Array.from({ length: 10 }, (_, i) => ({ key: `m${i}`, ...sum }));
+    expect(report('report.table', { measures, thenBy: { field: F.status } })).toEqual(
+      plain(null, [F.status], [F.amount]),
+    );
+    expect(report('report.pivot', { columns: { field: F.status } })).toEqual(
+      plain(null, [F.status], []),
+    );
+    expect(report('report.chart', { seriesBy: { field: F.status } })).toEqual(
+      plain(null, [F.status], []),
+    );
+  });
+
+  it('report-shapes: a period on the field of the range is one date field', () => {
+    const month = { field: F.due, period: 'month' };
+    expect(report('report.table', { range: range(F.due), groupBy: month })).toEqual(
+      plain(F.due, [], []),
+    );
+    expect(report('report.pivot', { range: range(F.due), rows: month })).toEqual(
+      plain(F.due, [F.title], []),
+    );
+    expect(report('report.chart', { range: range(F.due), seriesBy: month })).toEqual(
+      plain(F.due, [F.status], []),
+    );
+  });
+
+  it('report-shapes: a range on another field than the period gives dateFields', () => {
+    const month = { field: F.closed, period: 'month' };
+    for (const [blockType, extra] of [
+      ['report.table', { range: range(F.due), thenBy: month }],
+      ['report.pivot', { range: range(F.due), columns: month }],
+      ['report.chart', { range: range(F.due), groupBy: month }],
+      ['report.compare', { filter: e(gte(fld(F.closed), val('2026-01-01'))) }],
+    ] as const) {
+      expect(report(blockType, extra)).toEqual(unplannable('dateFields'));
+    }
+  });
+
+  it('report-shapes: report.list, report.params and report.export ask for no totals', () => {
+    for (const blockType of ['report.list', 'report.params', 'report.export']) {
+      expect(shapes(blockType, { typeId: TYPE_ID, measure: count })).toEqual([]);
+    }
+  });
+
+  const badGroups = [
+    null,
+    1,
+    'status',
+    [],
+    {},
+    { field: 7 },
+    { field: 'id' },
+    { field: 'nope' },
+    { field: '__proto__' },
+    { field: F.note },
+    { field: F.at },
+    { field: F.status, period: 'month' },
+    { field: F.due, period: null },
+  ];
+  const badMeasures = [
+    undefined,
+    null,
+    'count',
+    [],
+    {},
+    { fn: 'max' },
+    { fn: 'sum' },
+    { fn: 'sum', field: 3 },
+    { fn: 'sum', field: F.title },
+  ];
+  const badDates = [undefined, null, 5, '', 'nope', '__proto__', F.status, F.amount, 'id'];
+  const badRanges = [null, 'x', [], 1, ...badDates.map(range)];
+  const measuresOf = (m: unknown) => [{ key: 'a', fn: 'count' }, m];
+  /** For each block: the member, its wrong values and the reason they give. */
+  const cases: Record<ReportBlock, [string, unknown[], string][]> = {
+    'report.table': [
+      [
+        'measures',
+        [
+          undefined,
+          null,
+          {},
+          'x',
+          [],
+          Array.from({ length: 11 }, () => ({ fn: 'count' })),
+          ...badMeasures.map(measuresOf),
+        ],
+        'measure',
+      ],
+      ['filter', [null, 5, {}], 'filter'],
+      ['range', badRanges, 'filter'],
+      ['groupBy', [undefined, ...badGroups], 'group'],
+      ['thenBy', badGroups, 'group'],
+    ],
+    'report.pivot': [
+      ['measure', badMeasures, 'measure'],
+      ['filter', [null, 5, {}], 'filter'],
+      ['range', badRanges, 'filter'],
+      ['rows', [undefined, ...badGroups], 'group'],
+      ['columns', [undefined, ...badGroups], 'group'],
+    ],
+    'report.chart': [
+      ['measure', badMeasures, 'measure'],
+      ['filter', [null, 5, {}], 'filter'],
+      ['range', badRanges, 'filter'],
+      ['groupBy', [undefined, ...badGroups], 'group'],
+      ['seriesBy', badGroups, 'group'],
+    ],
+    'report.compare': [
+      ['measure', badMeasures, 'measure'],
+      ['filter', [null, 5, {}], 'filter'],
+      ['dateFieldId', badDates, 'filter'],
+    ],
+  };
+
+  it.each(BLOCKS)('report-malformed: %s, a member that is wrong or missing', (blockType) => {
+    for (const [key, values, reason] of cases[blockType]) {
+      for (const value of values) {
+        expect(report(blockType, { [key]: value }), `${key} ${JSON.stringify(value)}`).toEqual(
+          unplannable(reason),
+        );
+      }
+    }
+  });
+
+  it.each(BLOCKS)('report-malformed: %s, a hostile object is never a throw', (blockType) => {
+    const boom = () => {
+      throw new Error('boom');
+    };
+    for (const [key] of cases[blockType]) {
+      const settings = { ...FEWEST[blockType] };
+      Object.defineProperty(settings, key, { get: boom, enumerable: true });
+      expect(shapes(blockType, settings), key).toEqual(unplannable('settings'));
+    }
+    // Members under `__proto__` are not the block's own: they are missing.
+    const hidden = JSON.parse(
+      `{"typeId":"${TYPE_ID}","__proto__":${JSON.stringify(FEWEST[blockType])}}`,
+    );
+    expect(shapes(blockType, hidden)).toEqual(unplannable('measure'));
+    expect(shapes(blockType, Object.create(FEWEST[blockType]))).toEqual([
+      { typeId: null, unplannable: 'settings' },
+    ]);
+  });
+
+  it('report-computed: a computed field as measure, grouping and range', () => {
+    const view = (fieldId: string): SchemaView => ({
+      types: [
+        {
+          ...type,
+          fields: type.fields.map((f) =>
+            f.id === fieldId ? { ...f, computed: { formula: '1' } } : f,
+          ),
+        },
+      ],
+    });
+    const of = (blockType: ReportBlock, extra: Settings, computed: string) =>
+      totalsShapesOf(
+        { type: blockType, settings: { ...FEWEST[blockType], ...extra } },
+        view(computed),
+      );
+    const measures = [{ key: 'a', fn: 'sum', field: F.qty }];
+    const measure = { fn: 'sum', field: F.qty };
+    expect(of('report.table', { measures }, F.qty)).toEqual(unplannable('measure'));
+    for (const blockType of ['report.pivot', 'report.chart', 'report.compare'] as const) {
+      expect(of(blockType, { measure }, F.qty)).toEqual(unplannable('measure'));
+    }
+    expect(of('report.table', {}, F.status)).toEqual(unplannable('group'));
+    expect(of('report.table', { thenBy: { field: F.title } }, F.title)).toEqual(
+      unplannable('group'),
+    );
+    expect(of('report.pivot', {}, F.title)).toEqual(unplannable('group'));
+    expect(of('report.chart', { seriesBy: { field: F.title } }, F.title)).toEqual(
+      unplannable('group'),
+    );
+    for (const blockType of ['report.table', 'report.pivot', 'report.chart'] as const) {
+      expect(of(blockType, { range: range(F.due) }, F.due)).toEqual(unplannable('filter'));
+    }
+    expect(of('report.compare', {}, F.due)).toEqual(unplannable('filter'));
+  });
+});

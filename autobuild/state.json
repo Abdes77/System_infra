@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T21:41:51Z",
   "runner": "016RdqYmDy139R2AT6WUSycZ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS9CS03",
+    "phase": "review",
+    "attempt": 3,
+    "base": "1ddfd5305355378251ed2b8ed57d6c45bac86049",
+    "issued": false,
+    "issued_at": "2026-12-25T01:20:23Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS9CS01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TS9CS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3
     },
     "TS9CS04": {
       "status": "todo",
@@ -92,5 +101,13 @@
   ],
   "watchdog": "trig_014ik9MwEc2bBGB2YLQ7yXW7",
   "runner_started_at": "2026-12-22T21:41:53Z",
-  "taken_over_at": "2026-12-24T23:14:39Z"
+  "taken_over_at": "2026-12-24T23:14:39Z",
+  "last_failure": {
+    "id": "TS9CS03",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "\"bash -c 'f=packages/server/test/background/totals-plan.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"plan-report-page:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'\" exited with code 1 (twice in a row). Last output:\n388:    expect(second).toMatchObject({ state: 'live', unneededSince: null, ...only('hours') });\npackages/server/test/background/totals-plan.test.ts skips a test",
+    "log": "autobuild/logs/TS9CS03.build.2.log",
+    "at": "2026-12-25T01:20:23Z"
+  }
 }
