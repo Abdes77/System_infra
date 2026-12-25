@@ -47,7 +47,7 @@ One run of a job is cut at 20 seconds (`RUN_LIMIT_MS`, packages/jobs/src/run.ts)
 - Commands that share no state run at the same time, at most what 4 CPUs carry: one `pnpm test a b c` for several suites (vitest spreads them), `pnpm db:migrate`, then `--target test` and `--target split` side by side. Two KPI runs never, nothing beside a full verify.
 - The three phases: `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, one after the other.
 - **Your gate runs exactly the commands under "The gate" at the end of your brief.** `tab4-checks.mjs tests` is one run for stories, attacks and counts; run it yourself before you report. While you build, run single files.
-- Last of all one full run, alone (not in TAB4S01, TAB4S03b, TAB4S09b: tests or documents only): `bash autobuild/steps/tab4-verify.sh start <step>`, then `… wait <step>` until it prints `VERIFY-END`. It takes about 25 minutes and is ended after 45 (exit 124). Its line goes into the report: `Verify: exit 0 in <n> s`. Code changed afterwards needs a new run.
+- Last of all one full run, alone (not in TAB4S01, TAB4S03b, TAB4S09b: tests or documents only): `bash autobuild/steps/tab4-verify.sh start <step>`, then `… wait <step>` until it prints `VERIFY-END`. It takes about 60 minutes and is ended after 90 (exit 124). Red only in tests your step does not touch, and each green alone (KINB9 in packages/server/test/inbox/ai/kpi.test.ts is one: a time measurement near its limit): write their messages down and run it once more; red again is `STATUS: BLOCKED`. Its line goes into the report: `Verify: exit 0 in <n> s`. Code changed afterwards needs a new run.
 
 ## The attacks
 
