@@ -2,9 +2,11 @@
 
 Kept current by the track's session. Newest state: `node autobuild/ab.mjs status` and `git log`.
 
+- **Chain session:** session_01LiNex3EWvEKm6pVDSwp3dq since 25 December 2026, 11:16 UTC (board orders 878, 888).
+
 - **State, 25 December 2026, 08:45 UTC: PAUSED, waiting.** 15 of 37 steps are closed: every step that needs nothing missing but one. No agent runs, the tree is clean, everything is pushed.
 - **Branch** `claude/final-build-tadf2`, holds main d4c2ca2bc (merge ad9b315f9). Plan, reviews and asks: `autobuild/plan.json`, `PLAN_REVIEW.md`, `PLAN_NOTES.md`.
-- **Next: S04d** (the account's limit), as soon as the chain session writes "confirmed" for TADS's rule on the cap (seven cases, PLAN_NOTES 25 to 31). Compare the confirmed text with the brief and with PLAN_NOTES "The verdicts" first; then `node autobuild/ab.mjs resume` and `next`.
+- **Next: S04d** (the account's limit), as soon as the chain session writes "cap rule confirmed" (on 25 December, 11:21 UTC: NOT proven on its final text) for TADS's rule on the cap (seven cases, PLAN_NOTES 25 to 31). Compare the confirmed text with the brief and with PLAN_NOTES "The verdicts" first; then `node autobuild/ab.mjs resume` and `next`.
 - **Then S05a**, when TADR, TADS and TADM are in main: merge main, `node autobuild/steps/tadf2-checks.mjs needs`, S05a. Its report ends with "Plan changes needed:": correct briefs and frozen cases, replan.
 - **Go on in another session:** `node autobuild/ab.mjs takeover`, then `autobuild/ORCHESTRATOR.md`. No BUILD on Fable: a retry the tool sends to Fable runs on Opus, high (plan `notes`). Pause BEFORE the last gate of a step when a replan is to follow; a replan during a rescue also sweeps up uncommitted files of `autobuild/`.
 - **The next merge of main:** the list REFUSED in `packages/server/test/advertising/transport/reach.test.ts` conflicts with TADL2's; "Merge notes:" in `autobuild/reports/TADF2S04i.md` say how to join it. The other traps of a merge are in S05a's brief.
