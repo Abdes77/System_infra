@@ -574,6 +574,38 @@ describe('an answer that is misread', () => {
     expect(failing(reader(when, throws))).toEqual(names);
   });
 
+  it('[good body beside an error] falls: the body is believed before the error is asked for', () => {
+    const entry = reader((r, json) => {
+      const isGood = at(json, 'state') === 'open' && !!at(json, 'data', 0, 'id');
+      return r.status === 200 && isGood && at(json, 'error') !== undefined;
+    }, asGood);
+    expect(failing(entry)).toEqual([ELSEWHERE]);
+  });
+
+  it.each<[string, WireError['class'], number]>([
+    ['no wait written as 0', 'later', 0],
+    ['a wait on a refusal', 'refused', 5000],
+    ['a wait on an unclear answer', 'unclear', 5000],
+  ])('[wait] %s falls in the file, also when the reader says the same', (_name, kind, wait) => {
+    const error: WireError = { class: kind, code: 'invalid', retryAfterMs: wait };
+    const entry = reader(
+      (_r, json) => isRecordedError(json),
+      () => ({ ok: false, error }),
+    );
+    expect(failing(entry, changed('error-invalid.json', { error }))).toEqual([
+      factsOf('error-invalid.json'),
+    ]);
+  });
+
+  it('passes with the wait of a "later"', () => {
+    const error: WireError = { class: 'later', code: 'rate', retryAfterMs: 5000 };
+    const entry = reader(
+      (_r, json) => isRecordedError(json),
+      () => ({ ok: false, error }),
+    );
+    expect(failing(entry, changed('error-invalid.json', { error }))).toEqual([]);
+  });
+
   it("an unclear answer with Google's words as its code", () => {
     const entry = reader(
       (r) => r.status === 500,
@@ -718,8 +750,8 @@ describe('a removal, whose answer is the empty object', () => {
 
   it.each<[string, string[], Recorded]>([
     [
-      '[status alone] falls where a 404 has no error of Google or a good body',
-      [goodAt(404), BARE, WORD],
+      '[status alone] falls where a 404 has no error of Google, a foreign one or a good body',
+      [goodAt(404), BARE, ELSEWHERE, WORD],
       planted((r) => (r.status === 404 ? gone : null)),
     ],
     [
@@ -761,13 +793,25 @@ describe('a removal, whose answer is the empty object', () => {
       planted((r, json) => (r.status === 500 && isGone(json) ? gone : null)),
     ],
     [
-      '[foreign word as refusal] falls at a word nobody named',
-      [WORD],
+      "[gone at any 4xx] falls at Google's error under another status",
+      [ELSEWHERE],
+      planted((r, json) =>
+        is4xx(r) && isGone(json) && at(json, 'error', 'code') === r.status ? gone : null,
+      ),
+    ],
+    [
+      "[code unread] falls at Google's error under another status",
+      [ELSEWHERE],
+      planted((r, json) => (r.status === 404 && isGone(json) ? gone : null)),
+    ],
+    [
+      '[foreign word as refusal] falls at a word nobody named and at one of another status',
+      [ELSEWHERE, WORD],
       planted((r, json) => (word(r, json) === null ? null : no('refused', 'invalid'))),
     ],
     [
-      '[foreign word as code] falls at a word nobody named',
-      [WORD],
+      '[foreign word as code] falls at a word nobody named and at one of another status',
+      [ELSEWHERE, WORD],
       planted((r, json) => {
         const name = word(r, json);
         return name === null ? null : no('unclear', name.toLowerCase());
@@ -845,6 +889,22 @@ describe('a request that says the recorded one in another way', () => {
         body: '{"summary":"Hi","summary":"Hi"}',
       }),
     ],
+    [
+      '[computed member] in the headers falls in the request',
+      (r) => ({
+        headers: {
+          ...r.headers,
+          get authorization() {
+            return 'Bearer {{secret:oauthAccessToken}}';
+          },
+        },
+      }),
+    ],
+    ['[address] that is an object falls in the request', (r) => ({ url: new URL(r.url) })],
+    [
+      '[raw query] with a member __proto__ falls in the request',
+      (r) => ({ url: `${r.url}&__proto__=x` }),
+    ],
     ['[blanks] at the end falls in the request', () => ({ body: `${BODY}\n` })],
     ['another spelling of a sign falls in the request', () => ({ body: '{"summary":"\\u0048i"}' })],
     [
@@ -886,6 +946,15 @@ describe('a request that says the recorded one in another way', () => {
     ],
   ])('%s', (_name, build) => {
     expect(failing({ ...right, build })).toEqual([BUILT]);
+  });
+
+  it('a broken byte falls also when the file holds the sign that would replace it', () => {
+    const summary = 'H\ufffd';
+    const all = changed('request.json', { request: { ...REQUEST, body: { summary } } });
+    expect(planted(bytes(JSON.stringify({ summary })), all)).toEqual([]);
+    const [head, tail] = ['{"summary":"H', '"}'].map((part) => new TextEncoder().encode(part));
+    const broken = Uint8Array.of(...(head as Uint8Array), 0xff, ...(tail as Uint8Array));
+    expect(planted(() => ({ body: broken }), all)).toEqual([BUILT]);
   });
 
   /** The file and a query that hold `value`, which a query has to encode. */

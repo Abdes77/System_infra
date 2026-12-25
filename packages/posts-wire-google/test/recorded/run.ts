@@ -155,7 +155,8 @@ const ELSEWHERE = [
   [401, 'UNAUTHENTICATED'],
   [429, 'RESOURCE_EXHAUSTED'],
 ] as const;
-const errorBody = (code: number, status: string) => JSON.stringify({ error: { code, status } });
+const errorBody = (code: number | undefined, status: string) =>
+  JSON.stringify({ error: { code, status } });
 
 const encoder = new TextEncoder();
 const response = ({ status, headers, text }: Sent, body = encoder.encode(text)): WireResponse => ({
@@ -169,11 +170,15 @@ const response = ({ status, headers, text }: Sent, body = encoder.encode(text)):
 /** Bytes are read as they are: no replaced sign, and a mark of the byte order stays. */
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-/** An object literal whose members can all be listed: nothing inherited, hidden or under a symbol. */
+/**
+ * An object literal whose members can all be listed: nothing inherited, hidden or under a symbol, and
+ * nothing computed, which could say something else when it is sent.
+ */
 function isPlain(x: object): boolean {
   return (
     Object.getPrototypeOf(x) === Object.prototype &&
-    Reflect.ownKeys(x).length === Object.keys(x).length
+    Reflect.ownKeys(x).length === Object.keys(x).length &&
+    Object.values(Object.getOwnPropertyDescriptors(x)).every((one) => Object.hasOwn(one, 'value'))
   );
 }
 
@@ -183,12 +188,14 @@ function saidBy(r: WireRequest): Members {
   check(isPlain(r.headers), 'the headers are no plain object');
   const members = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));
   onlyKnown(members, ['method', 'url', 'headers', 'body', 'secrets'], 'the request');
+  check(typeof r.url === 'string', 'the address is no text');
   const address = /^https:\/\/([^/?#]+)(\/[^?#]*)(?:\?([^#]*))?$/.exec(r.url);
   check(address !== null, 'the address is not https, host, path and query');
   const [, host = '', path = '', search] = address;
   check(HOSTS.includes(host), `the host ${host} is none of the three`);
   const parts = search === undefined ? [] : search.split('&');
-  const query: Members = {};
+  // A map: in an object a member `__proto__` would vanish.
+  const query = new Map<string, string>();
   for (const part of parts) {
     const cut = part.indexOf('=');
     check(cut > 0, 'the query has a member without a name or a value');
@@ -197,8 +204,8 @@ function saidBy(r: WireRequest): Members {
       check(encodeURIComponent(read) === t, 'the query is not written as encodeURIComponent does');
       return read;
     });
-    check(!Object.hasOwn(query, name), `the query names ${name} twice`);
-    query[name] = value;
+    check(!query.has(name), `the query names ${name} twice`);
+    query.set(name, value);
   }
   const { authorization, ...headers } = r.headers;
   check(authorization === TOKEN, `the header authorization is not ${TOKEN}`);
@@ -213,7 +220,7 @@ function saidBy(r: WireRequest): Members {
     method: r.method,
     host,
     path,
-    query,
+    query: Object.fromEntries(query),
     headers,
     body: json,
   };
@@ -253,8 +260,9 @@ function checkError(error: unknown, where: string): void {
     `${where}: the code of the error is none of ours`,
   );
   check(
-    retryAfterMs === null || (Number.isSafeInteger(retryAfterMs) && (retryAfterMs as number) >= 0),
-    `${where}: retryAfterMs is neither null nor a time`,
+    retryAfterMs === null ||
+      (kind === 'later' && Number.isSafeInteger(retryAfterMs) && (retryAfterMs as number) > 0),
+    `${where}: retryAfterMs is neither null nor the wait of a "later"`,
   );
 }
 
@@ -408,11 +416,19 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
     }
   });
   add("Google's error under another status is unclear", () => {
-    for (const status of [200, 500, 502]) {
+    for (const status of [200, 500, 502, 400, 401, 403, 404, 408, 409, 410, 429]) {
       for (const [own, word] of ELSEWHERE) {
-        for (const code of [own, status]) isUnclearAt(status, errorBody(code, word));
+        // Under its own status the body names another one, or none.
+        const codes = status === own ? [500, undefined] : [own, status];
+        for (const code of codes) isUnclearAt(status, errorBody(code, word));
       }
     }
+    // A reader may believe the good body before it asks for an error.
+    allUnclear((s) => {
+      const error = { code: 404, status: 'NOT_FOUND' };
+      const text = JSON.stringify({ ...(readExact(s.text) as object), error });
+      return response({ ...s, status: 200, text });
+    });
   });
   add('a 200 that is no object is unclear', () => {
     for (const text of ['""', '0', 'false', '[]', 'null', `{}${HTML}`]) isUnclearAt(200, text);

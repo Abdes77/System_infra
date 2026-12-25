@@ -39,6 +39,18 @@ export const textOf = (x: unknown): string | null =>
 export const isId = (x: unknown): x is string => typeof x === 'string' && ONE_ID.test(x);
 
 /**
+ * Whether the engine reads `text` as an address. Not `URL.canParse`: once its call is optimised, Node 22
+ * refuses a host with a letter such as the one in `müller.de`, which it took before.
+ */
+function isReadable(text: string): boolean {
+  try {
+    return new URL(text).host !== '';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * An `https` address without user info, as it was written, of at most `max` characters; null for
  * anything else. An IP address and a port stay allowed: the package opens no address. Google fetches the
  * picture, a reader's browser opens the link, a shop may run on port 8443, and `checkPost` takes both.
@@ -53,7 +65,7 @@ export function webAddress(x: unknown, max = 2_048): string | null {
   // `{{` begins a placeholder, which the server's gate fills in an address.
   if (x.includes('{{') || UNSEEN.test(x) || LONE_JOINER.test(x)) return null;
   // Nothing with `@` before the path: no user info, not even an empty one.
-  return /^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(x) && URL.canParse(x) ? x : null;
+  return /^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(x) && isReadable(x) ? x : null;
 }
 
 /** `accounts/<Id>`, or null. */
@@ -77,8 +89,8 @@ export function postName(x: unknown): { account: string; place: string; post: st
 
 /**
  * The token of the next page. Null when there is none; undefined when it cannot be asked with, and the
- * answer is then `unclear`: it is no text, too long (also once encoded), `request.ts` would refuse it, or it is `asked`, the
- * token of this page, which would be read for ever.
+ * answer is then `unclear`: it is no text, too long (also once encoded), `request.ts` would refuse it, or
+ * it is `asked`, the token of this page, which would be read for ever.
  */
 export function pageToken(x: unknown, asked: string | null): string | null | undefined {
   // In Google's JSON null stands for a member that is not set.

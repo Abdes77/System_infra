@@ -241,6 +241,14 @@ describe('webAddress', () => {
     expect(webAddress(value)).toBeNull();
   });
 
+  it('takes a host with an umlaut also when asked very often', () => {
+    // `URL.canParse` of Node 22 refuses it once the engine has optimised the call.
+    const address = 'https://m\u00fcller.example/a';
+    let refused = 0;
+    for (let n = 0; n < 50_000; n += 1) if (webAddress(address) !== address) refused += 1;
+    expect(refused).toBe(0);
+  });
+
   const UNSEEN = [0xad, 0x200b, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0x2066, 0x2067];
   const MORE = [0x2068, 0x2069, 0xfeff, 0xe0000, 0xe0041, 0xe007f];
   const JOINERS = [0x61c, 0x200c, 0x200d, 0x200e, 0x200f];

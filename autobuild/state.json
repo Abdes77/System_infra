@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
   "lean": true,
-  "current": {
-    "id": "TPO12S02c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ed4cfddad996757b45fa642cebeeef0f2ca1a639",
-    "issued": false,
-    "issued_at": "2026-12-25T02:10:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO12S01": {
       "status": "done",
@@ -76,8 +67,12 @@
       "attempts": 0
     },
     "TPO12S02c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:44:54Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TPO12S06a2": {
       "status": "todo",
@@ -99,5 +94,6 @@
     "TPO12S08"
   ],
   "watchdog": "trig_01QNN7TUn2juyvE9Nr8HRwtM",
-  "runner_started_at": "2026-12-24T23:47:24Z"
+  "runner_started_at": "2026-12-24T23:47:24Z",
+  "reason": "corrected briefs of S03 and S05 at the step boundary"
 }
