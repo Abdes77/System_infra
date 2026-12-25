@@ -1,29 +1,22 @@
-# Track TAS5: where the run stands (24 December 2026)
+# Track TAS5: where the run stands (25 December 2026, 02:40 UTC, chain F)
 
-**Chain F runs this track now, on this branch, `claude/final-build-tas5-f`.** The run is paused between two steps; no step is open.
+Chain F builds this track on `claude/final-build-tas5-f`. Main b069e2035 is merged and reviewed. 11 of 25 steps are done.
 
-- Done and reviewed, 11 of 25: TAS5S01, S02r, S03r, S04, S05, S06, S06a, S07r, S08r, S09r, S10r.
-- Main b069e2035 is merged (6be634635; `autobuild/reports/merge-main-b069e2035.md`). The open briefs were corrected for it.
-- New in the plan: TAS5S21 to S25, five small hardening steps from two early readings of the code (`autobuild/SPEC.md`, "Hardening
-  before the independent review"; findings and answers in `autobuild/PLAN_REVIEW.md`, last section).
-- Order from here: **S11r** (next, not started), S12r, S21, S22, S23, S24, S13r, S18, S19, S20, S25, S14r (independent review), S16r, S17r.
+- **Open: TAS5S11r**, built, not gated, not reviewed. Its work is in the working tree and, for a new container, in
+  `autobuild/wip/TAS5S11r.patch` (`git apply`). Full verify of attempt 1: exit 0. Attempt 2 (without the register entries below): one test red.
+- **Why the gate refused it twice.** The merge of main brought the register `packages/records/test/owner/callers.test.ts`, which must name every
+  file with `owner_id`; this track's migration 4640 and `share/store.ts` were missing. The builder added them to a protected file (refused, rightly);
+  attempt 2 undid that, but the gate had taken the edited file as its starting point and counted the undoing as a change.
+  The register is therefore repaired as a repair of the merge, outside the step, with an independent review:
+  `autobuild/reports/merge-main-b069e2035-register.review.md`. When that commit is in the branch, attempt 3 of S11r is started as `next` prints it.
+- **After S11r is done** and no step is open: install `autobuild/wip/plan-draft-2/install-2`, form `without-S11m` (its COMMANDS.md; the paths there
+  name the old scratchpad, use this folder). It adds TAS5S26 and TAS5S27 and corrects briefs; reviewed (`plan-review-2.md`), all findings applied.
+  `install-1` is not needed any more. Delete `autobuild/wip/` when both are used.
+- Check-in: `trig_01K5ouqBah5roK3tsKCYxYvF`, minute 6.
 
-How far the run is: `node autobuild/ab.mjs status`. The plan was changed while the run was paused, so it needs `validate`, a commit and
-`replan` before the next step is issued.
+New container: `git fetch --unshallow origin`, `pg_ctlcluster 16 main start`, `pnpm install`, `pnpm db:setup`, then `pnpm db:migrate` and `pnpm db:migrate --target test`
+(setup first), then `node autobuild/ab.mjs start` (`takeover` in a new session).
 
-Traps:
-
-- Briefs and plan change only while the run is paused between two steps.
-- In a new container run `pnpm db:setup` before `pnpm db:migrate`, never two at once: a migration of main gives rights to a role that
-  `db:setup` makes.
-- `packages/db/test/migrate/migrate.test.ts` missed its own 5 s limit in two of the merge's runs and passed alone. It is main's; file and
-  limit stay as they are.
-- K1 took 284 s by the clock at the merge, over the 240 s of its suite, with 0 leaks. The limit is unchanged; the gates of this track run
-  it as a check of their own.
-- When TAS5S11r is done, compare the answer of `sharedGet` with the table in `autobuild/steps/TAS5S18.md` before that step starts.
-- TAS5S14r: the way to its Fable review is `autobuild/SPEC.md`, "Independent review".
-- TUI01 rebuilds the sign-in page and the shell: expect conflicts in `login.tsx` and `router.tsx`. It has to keep the search member
-  `shared` of `/login` and add the menu entry for `/settings/shared`; TAS7 puts the share form beside the assistant's screens.
-- `assistant.share` stays off. Until TAS7 is in `main` a first share can only be made through the API.
-
-Findings outside the track: F-TAS5-1 to F-TAS5-6 in `autobuild/FINDINGS.md`. Owner question: C46-1 in `docs/OPEN_QUESTIONS.md`.
+Traps: K1 takes about 310 s by the clock, over its 240 s, with 0 leaks. `packages/db/test/migrate/migrate.test.ts` can miss its 5 s beside other database tests.
+A red verify only in a test that compares ids or their times, green alone: known cause (order 591), run once more.
+`assistant.share` stays off. TUI01 rebuilds the sign-in page and the shell: it keeps `/login`'s search member `shared` and adds the menu entry `/settings/shared`.
