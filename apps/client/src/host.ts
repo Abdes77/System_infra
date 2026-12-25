@@ -9,6 +9,8 @@
 // answers "not found" on every workspace and never on the shared address. The answer is kept per
 // hostname in the browser's storage, so the question is asked once per address.
 
+import { allowedAddress } from './outgoing';
+
 export type HostKind = 'app' | 'workspace';
 
 /** The storage key of the kind learned for `hostname`. */
@@ -103,11 +105,13 @@ export function forgetLearnedHostKinds(): void {
 /**
  * The address that redeems a hand-off. The API names the workspace host with `https` and without
  * a port; the browser goes there with the scheme and the port it is using now (local stacks run
- * on `http` and a port, production on `https`).
+ * on `http` and a port, production on `https`). Null for an address the browser is not sent to.
  */
-export function redeemUrl(handoffUrl: string, here: Location = window.location): string {
-  const url = new URL(handoffUrl);
+export function redeemUrl(handoffUrl: string, here: Location = window.location): string | null {
+  const given = allowedAddress(handoffUrl);
+  if (given === null) return null;
+  const url = new URL(given);
   url.protocol = here.protocol;
   if (!url.port && here.port) url.port = here.port;
-  return url.toString();
+  return allowedAddress(url.href);
 }

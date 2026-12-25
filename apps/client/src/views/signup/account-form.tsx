@@ -10,10 +10,13 @@ type Problem = 'sendFailed' | 'codeRefused' | 'generic' | null;
 
 export function AccountForm({
   notice,
+  takesFocus = notice !== undefined,
   onSignedIn,
 }: {
   /** Why the visitor is asked to sign in; none when they have only just come. */
   notice?: string | undefined;
+  /** Whether the first field has the focus when the form opens; with a notice it has. */
+  takesFocus?: boolean;
   onSignedIn: () => Promise<void>;
 }) {
   const { t } = useTranslation(['billing', 'auth']);
@@ -26,8 +29,8 @@ export function AccountForm({
   const field = useRef<HTMLInputElement>(null);
 
   // The button is disabled while an answer is awaited, which drops its focus, and the next step has
-  // another field. A first opening without a notice moves nothing.
-  const moved = useRef(notice !== undefined);
+  // another field. A first opening moves nothing.
+  const moved = useRef(takesFocus);
   useEffect(() => {
     if (moved.current && !busy) field.current?.focus();
   }, [step, busy]);

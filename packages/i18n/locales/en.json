@@ -1509,6 +1509,7 @@
       "tooManyTries": "Too many tries. Wait a minute, then try again.",
       "userChanged": "This browser is now signed in to another account. Fill in the form for that account.",
       "signedOut": "You are not signed in any more. Sign in again to go on; your entries are kept.",
+      "signedInAs": "Signed in as {{email}}",
       "signInToGoOn": "Sign in with the address you signed up with to go on to your workspace.",
       "selfSignupOff": "New workspaces cannot be created here at the moment.",
       "planRefused": "The plan of your link cannot be chosen.",

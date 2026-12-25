@@ -9,6 +9,7 @@ import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
+import { allowedAddress, goTo } from '../../outgoing';
 import { cachedMe } from '../../page-data';
 import { PLAN_ENTRIES } from '../plan-pages/entries';
 import { PlanPage } from '../plan-pages/parts';
@@ -27,6 +28,12 @@ const ENTRY = PLAN_ENTRIES[0];
 const SEAT_PROBLEMS = new Set(['problems.seatsOutOfRange', 'problems.seatLimit']);
 
 type FocusTarget = 'seats' | 'add' | 'portal' | 'check';
+
+/** The answer with a payment page; one the browser may not go to is a failure of the call. */
+function payable(answer: { url: string }): { url: string } {
+  if (allowedAddress(answer.url) === null) throw new Error('billing: refused address');
+  return answer;
+}
 
 /** What of the status moves when a payment arrives. */
 const signatureOf = (status: Status) =>
@@ -94,10 +101,10 @@ function Payment({
   // page of the app does not take them away from it.
   // `always`, on every call of this part: without a connection it fails now and is said. By default
   // TanStack Query would keep it and send it later, by then perhaps as another user.
-  const leave = { onSuccess: ({ url }: { url: string }) => window.location.assign(url) };
+  const leave = { onSuccess: ({ url }: { url: string }) => goTo(url) };
   const portal = useMutation({
     networkMode: 'always',
-    mutationFn: () => api.billing.portal(),
+    mutationFn: async () => payable(await api.billing.portal()),
     onError: (error) => {
       // With the seats field already open, the focus goes there.
       const other = open ? 'seats' : 'add';
@@ -155,7 +162,8 @@ function Payment({
   // "Add payment" and "Continue to payment" of the plan cards are this one call.
   const checkout = useMutation({
     networkMode: 'always',
-    mutationFn: (asked: { planKey: string; seats: number }) => api.billing.checkout(asked),
+    mutationFn: async (asked: { planKey: string; seats: number }) =>
+      payable(await api.billing.checkout(asked)),
     onError: (error, asked) => {
       sending.current = false;
       const { key } = billingProblem(error);
