@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The whole wire against the small Google of `pretended/google.ts`: every shared case of
 // `@erp/posts/stand-in/contract` in two stages, by hand what those cases do not compare, and the small
-// Google itself. The words in square brackets are looked for by `autobuild/steps/tpo12-checks.mjs`.
+// Google itself. The words in square brackets are looked for by `autobuild/archive/TPO12/steps/tpo12-checks.mjs`.
 import {
   type FoundAccount,
   type LookPost,

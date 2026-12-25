@@ -2,7 +2,7 @@
 // Every way to lose a post: a caller that goes by section 6 of docs/design/part-58.md
 // (`pretended/caller.ts`) sends through the wire to the small Google, whatever is lost, repeated or late.
 // Seven wrong wires show that these histories would notice. The words in square brackets are looked for by
-// `autobuild/steps/tpo12-checks.mjs`.
+// `autobuild/archive/TPO12/steps/tpo12-checks.mjs`.
 import {
   type LookAnswer,
   type LookPost,

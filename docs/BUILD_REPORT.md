@@ -7738,7 +7738,7 @@ app or package uses the wire yet.
 | --- | --- | --- |
 | TPO12-K1, recorded answers | 100 % | 11 of 11 |
 
-The full `pnpm verify` of the track's last step stands in `autobuild/reports/TPO12S08.verify.md` (moved to the archive with
+The full `pnpm verify` of the track's last step stands in `autobuild/archive/TPO12/reports/TPO12S08.verify.md` (moved to the archive with
 the run).
 
 Open:
