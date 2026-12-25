@@ -83,7 +83,6 @@ import {
   gateFeedPolling,
   isWithheld,
   leaveTo,
-  markFresh,
   namesForgotten,
   nextPage,
   type OwnCache,
@@ -97,6 +96,7 @@ import {
   queryOf,
   registerRuntimeClient,
   rereadEmptied,
+  rereadType,
   sameOwner,
   serveOffline,
   setFeedPolling,
@@ -154,6 +154,7 @@ import {
 import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
+  sendOnce,
   type TimelineData,
   timelineLimit,
   timelineOptions,
@@ -161,6 +162,7 @@ import {
   type WriteRetry,
   withRetry,
 } from './timeline.ts';
+import { useImportJobs } from './use-import-jobs.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
 type RecordsClient = ContractRouterClient<TenantContract>['records'];
@@ -168,7 +170,7 @@ type InboxClient = ContractRouterClient<TenantContract>['inbox'];
 type ScheduleClient = ContractRouterClient<TenantContract>['schedule'];
 /**
  * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
- * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ * 2.11): a client that leaves one out offers no `CsvTransfer.jobs` (`use-import-jobs.ts`).
  */
 type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 
@@ -743,7 +745,7 @@ function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
             rates: Object.fromEntries(
               Object.entries(table.rates).map(([code, r]) => [
                 code,
-                { rate: r.rate, stale: r.stale },
+                { rate: r.rate, stale: r.stale, day: r.day },
               ]),
             ),
           }
@@ -934,16 +936,6 @@ interface MutationContext {
 function applyConflict(client: OwnCache, tenantId: string, error: unknown): void {
   const e = toDataError(error);
   if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
-}
-
-/**
- * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
- * for 5 seconds from here (`markFresh`).
- */
-function rereadType(client: QueryClient, cache: OwnCache, tenantId: string, typeId: string): void {
-  if (!cache.mine()) return;
-  markFresh(client, tenantId, typeId);
-  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
 }
 
 /** A write is repeated at most this often, and only when no HTTP answer came. */
@@ -1428,7 +1420,9 @@ function MeGate({
     [api, tenantId, userId, features, view, cache],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
+  // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
+  const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
   const csv = useMemo<CsvTransfer | undefined>(() => {
     /** The answer, or the refusal, for the user who asked: neither is anything of the next one's. */
     const own = async <T,>(call: () => Promise<T>): Promise<T> => {
@@ -1444,16 +1438,21 @@ function MeGate({
           exportCsv: (query) => own(() => api.records.exportCsv(query)),
           importCsv: async (request) => {
             try {
-              return await own(() => api.records.importCsv(request));
+              // Once: a file carries no command id, so a repeat could write its rows twice. A file
+              // chosen before somebody else signed in is not sent, nor checked, as theirs.
+              return await own(() =>
+                sendOnce(writeRetryOf(cache), () => api.records.importCsv(request)),
+              );
             } finally {
               if (!request.dryRun && tenantId) {
                 rereadType(client, cache, tenantId, request.typeId);
               }
             }
           },
+          ...(jobs ? { jobs } : {}),
         }
       : undefined;
-  }, [hasCsv, api, client, cache, tenantId]);
+  }, [hasCsv, api, client, cache, tenantId, jobs]);
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
   // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
@@ -1601,6 +1600,7 @@ function MeGate({
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            hasMoneyRates: features.includes(CURRENCIES_FEATURE),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),

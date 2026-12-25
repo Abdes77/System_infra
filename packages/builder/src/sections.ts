@@ -1,9 +1,11 @@
 // The sections of the builder: one tab each: pages, navigation, theme, data (record types and
-// fields), roles and the version history. Each names the grant that opens it, and may name a
+// fields), data sources, roles and the version history. Each names the grant that opens it, and may name a
 // feature it also needs; a section whose grant the user lacks, or whose feature is off, is not
 // shown.
 import { CONFIG_GRANT_KEYS, type GrantKey } from '@erp/config';
 import type { ComponentType } from 'react';
+import { DataSourceEditor } from './datasource-editor/DataSourceEditor.tsx';
+import { DATA_SOURCES_FEATURE } from './datasource-editor/model.ts';
 import { NavEditor } from './nav-editor/NavEditor.tsx';
 import { PageEditor } from './page-editor/PageEditor.tsx';
 import { RolesEditor } from './roles-editor/RolesEditor.tsx';
@@ -27,6 +29,12 @@ export const defaultSections: readonly BuilderSection[] = [
   { key: 'navigation', Component: NavEditor, grant: 'config.edit.pages' },
   { key: 'theme', Component: ThemeEditor, grant: 'config.edit.pages', feature: THEME_FEATURE },
   { key: 'data', Component: SchemaEditor, grant: 'config.edit.data' },
+  {
+    key: 'dataSources',
+    Component: DataSourceEditor,
+    grant: 'config.edit.workflows',
+    feature: DATA_SOURCES_FEATURE,
+  },
   { key: 'roles', Component: RolesEditor, grant: 'config.edit.roles' },
   { key: 'versions', Component: VersionsSection, grant: CONFIG_GRANT_KEYS },
 ];
