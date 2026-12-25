@@ -1494,8 +1494,8 @@ async function buildTenant(
   };
   const reportPdfOutputId = await reportOutput('pdf');
   const reportXlsxOutputId = await reportOutput('xlsx');
-  // Two screens the owner shared as links (part 46). No address: a queued share would wait for a
-  // job that does not exist before TAS5S12r.
+  // Two screens the owner shared as links (part 46), nobody mailed: with an address the job would
+  // mail them among A's first runs.
   const sharedLink = async (name: string): Promise<string> => {
     const share = await createShare(
       db,
@@ -1521,6 +1521,52 @@ async function buildTenant(
   };
   const sharedScreenId = await sharedLink('shared screen');
   const spareSharedScreenId = await sharedLink('spare shared screen');
+  // A link and a copy the owner mails, `queued` as rows without the job's event: the first job case
+  // runs whatever waits, and the case of `screens.share.send` would find them sent.
+  const sharedScreenMailId = newId();
+  const sharedScreenCopyId = newId();
+  const mailedShare = (id: string, kind: 'link' | 'copy') => ({
+    table: 'shared_screens',
+    values: {
+      id,
+      owner_id: user(ownerEmail),
+      kind,
+      title: `${sentinel} mailed ${kind}`,
+      note: `${sentinel} mailed ${kind} note`,
+      screen: {
+        format: 1,
+        title: '',
+        root: {
+          id: newId(),
+          type: 'text',
+          v: 1,
+          settings: { text: en(`${sentinel} mailed ${kind} text`) },
+          children: [
+            {
+              id: newId(),
+              type: 'list',
+              v: 1,
+              settings: {
+                typeId: shared.sharedTypeId,
+                columns: [{ field: shared.nameFieldId }],
+              },
+            },
+          ],
+        },
+      },
+      permissions_version:
+        kind === 'copy'
+          ? permissionsVersion([shared.roleId], Math.max(...versions.map((v) => v.version)))
+          : null,
+      state: 'queued',
+      recipients: [{ n: 1, address: `${kind}.${sentinel}@example.test`, state: 'queued' }],
+      command_id: newId(),
+    },
+  });
+  await seedWorkflowRows(seeded.tenantId, [
+    mailedShare(sharedScreenMailId, 'link'),
+    mailedShare(sharedScreenCopyId, 'copy'),
+  ]);
   // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
   const importId = newId();
   await seedWorkflowRows(seeded.tenantId, [
@@ -1735,6 +1781,8 @@ async function buildTenant(
     reportXlsxOutputId,
     sharedScreenId,
     spareSharedScreenId,
+    sharedScreenMailId,
+    sharedScreenCopyId,
     importId,
     offlineDeviceId,
     scheduleBookingId: schedule.bookingId,
@@ -1835,6 +1883,8 @@ async function buildTenant(
       ids.reportXlsxOutputId,
       ids.sharedScreenId,
       ids.spareSharedScreenId,
+      ids.sharedScreenMailId,
+      ids.sharedScreenCopyId,
       ids.importId,
       ids.offlineDeviceId,
       ids.scheduleBookingId,

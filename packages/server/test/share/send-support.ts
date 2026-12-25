@@ -55,7 +55,7 @@ const role = (id: string, key: string, rule: object): ConfigObject =>
     body: { name: { en: key }, grants: {}, rules: { [DEAL]: { read: allow, ...rule } } },
   }) as ConfigObject;
 
-/** Roles that read every deal. */
+/** Roles over deals; all but `placed` read every deal. */
 export const ROLES = {
   /** No `export` rule: exports what it reads. */
   plain: newId(),
@@ -63,8 +63,11 @@ export const ROLES = {
   none: newId(),
   /** Never sees an amount. */
   hiding: newId(),
+  /** Reads the deals whose `BRANCH` is a unit of the member. */
+  placed: newId(),
 };
-const BRANCH = newId();
+/** The unit of a deal. */
+export const BRANCH = newId();
 const objects = (plainExport?: object): ConfigObject[] => [
   role(ROLES.plain, 'x_send_plain', plainExport ? { actions: { export: plainExport } } : {}),
   role(ROLES.won, 'x_send_won', { actions: { export: { allow: true, when: wonOnly } } }),
@@ -77,8 +80,8 @@ const objects = (plainExport?: object): ConfigObject[] => [
     rev: 1,
     body: { typeId: DEAL, type: 'orgUnit', name: { en: 'Branch' }, order: 200 },
   } as ConfigObject,
-  // Held by nobody: with a role variable in use, attributes are part of everybody's rights.
-  role(newId(), 'x_send_placed', {
+  // With a role variable in use, attributes are part of everybody's rights, whoever holds it.
+  role(ROLES.placed, 'x_send_placed', {
     read: {
       allow: true,
       when: {
@@ -119,14 +122,15 @@ export const holdRoles = (ws: PrintWorkspace, userId: string, roleIds: string[])
 /** Publishes `rule` as the export rule of `ROLES.plain`; none takes it away again. */
 export const publishPlainExport = (ws: PrintWorkspace, rule?: object) =>
   republish(ws, objects(rule));
-/** Puts a member into a new unit: their attributes change, their roles do not. */
-export async function moveToNewUnit(ws: PrintWorkspace, userId: string): Promise<void> {
+/** Puts a member into a new unit, whose id it gives: their attributes change, their roles do not. */
+export async function moveToNewUnit(ws: PrintWorkspace, userId: string): Promise<string> {
   const { id } = await saveOrgUnit(ws.db, seedActor, {
     parentId: null,
     kind: 'department',
     name: { en: `Unit ${newId().slice(-8)}` },
   });
   await setMembership(ws.db, seedActor, userId, [{ orgUnitId: id, isPrimary: true }]);
+  return id;
 }
 
 // ---------- deals and screens ----------
@@ -147,10 +151,22 @@ export async function deal(
   };
   return (await admin.store.create(DEAL, { values })).id;
 }
-export async function setStage(ws: PrintWorkspace, id: string, stage: string): Promise<void> {
+/** Changes values of a deal. */
+export async function setDeal(
+  ws: PrintWorkspace,
+  id: string,
+  values: { [fieldId: string]: Json },
+): Promise<void> {
   const admin = await accessOf(ws, ws.members.admin.userId);
   const { version } = await admin.store.get(DEAL, id);
-  await admin.store.update(DEAL, id, { expectedVersion: version, values: { [STAGE]: stage } });
+  await admin.store.update(DEAL, id, { expectedVersion: version, values });
+}
+export const setStage = (ws: PrintWorkspace, id: string, stage: string) =>
+  setDeal(ws, id, { [STAGE]: stage });
+export async function removeDeal(ws: PrintWorkspace, id: string): Promise<void> {
+  const admin = await accessOf(ws, ws.members.admin.userId);
+  const { version } = await admin.store.get(DEAL, id);
+  await admin.store.remove(DEAL, id, { expectedVersion: version });
 }
 
 /** Every deal of `mark`: a list with names and amounts, their number and their sum. */

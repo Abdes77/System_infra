@@ -218,6 +218,13 @@ export interface TenantIds {
   /** A second such link of the owner, which `screens.sharedRevoke` takes back. */
   spareSharedScreenId: string;
   /**
+   * A link of the owner to be mailed to `link.<sentinel>@example.test`, `queued` without the event
+   * of its job; its address, title, note and a text carry the sentinel.
+   */
+  sharedScreenMailId: string;
+  /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
+  sharedScreenCopyId: string;
+  /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
    */
