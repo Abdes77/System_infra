@@ -37,6 +37,8 @@ The owner's staff see every automation and its versions, write a version of thei
    **without** the tenant's id (P5); the audit row names it.
 6. Each write is one transaction on `authDb('admin')` with its event and `context.audit.record(tx, { target: 'automation:<key>' or 'automations' , detail })`; `write` stands in `REDACTED_INPUT` with `content`; the six reads stand in `READ_ONLY_PROCEDURES`.
 7. Two staff at once: one wins, the other gets `stale`. Staff and the tick at once: likewise.
+8. **The tenant first** (order 477 of the board, main's rule for staff transactions). `switch` with scope `tenant` locks the tenant's row before it reads or writes `automation_switches`, in the same transaction: `select status from platform.tenants where id = $1::uuid for update`, and judges "exists and is active" from that answer. The one function for it, `lockTenant(tx, tenantId)` of
+   packages/server-admin/src/tenant-lock.ts, comes with the merge of `main` before S13; do not create that file here: keep the statement in one small function of `store.ts`, so that the merge replaces one call. A test: a deletion of the tenant (or another transaction that holds its row) and `switch` at once end one after the other, without a deadlock.
 
 ## Done when
 
