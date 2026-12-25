@@ -1,0 +1,58 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The form alone, linked already: without `partialFailure` it is an ordinary error, and success all the same (OP1). That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "campaignId": "112~778~P",
+    "leadFormId": "666",
+    "phone": null
+  },
+  "status": 409,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00158"
+  },
+  "body": {
+    "error": {
+      "code": 409,
+      "message": "Requested entity already exists",
+      "status": "ALREADY_EXISTS",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "mutateError": "RESOURCE_ALREADY_EXISTS"
+              },
+              "message": "The resource being created already exists.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00158"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "ok": true
+    }
+  }
+}

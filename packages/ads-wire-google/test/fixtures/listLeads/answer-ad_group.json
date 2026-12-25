@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "With ad group and ad, in the forms the other operations use; a kind of campaign we never make.",
+  "context": {},
+  "input": {
+    "formId": null,
+    "from": "2026-12-01T12:00:00.000Z",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00233"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/114",
+          "id": "114",
+          "campaignBudget": "customers/1234567890/campaignBudgets/780",
+          "advertisingChannelType": "VIDEO"
+        },
+        "leadFormSubmissionData": {
+          "resourceName": "customers/1234567890/leadFormSubmissionData/ExampleLeadId0004",
+          "id": "ExampleLeadId0004",
+          "asset": "customers/1234567890/assets/666",
+          "adGroup": "customers/1234567890/adGroups/222",
+          "adGroupAd": "customers/1234567890/adGroupAds/222~444",
+          "submissionDateTime": "2026-12-01 12:32:45+05:30",
+          "leadFormSubmissionFields": [
+            {
+              "fieldType": "EMAIL",
+              "fieldValue": "jane@example.com"
+            }
+          ]
+        }
+      }
+    ],
+    "fieldMask": "leadFormSubmissionData.id,leadFormSubmissionData.asset,leadFormSubmissionData.adGroup,leadFormSubmissionData.adGroupAd,leadFormSubmissionData.gclid,leadFormSubmissionData.submissionDateTime,leadFormSubmissionData.leadFormSubmissionFields,leadFormSubmissionData.customLeadFormSubmissionFields,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "ExampleLeadId0004",
+          "formId": "666",
+          "at": "2026-12-01T07:02:45.000Z",
+          "campaignId": "114~780~O",
+          "adGroupId": "222",
+          "adId": "222~444",
+          "fields": [
+            {
+              "name": "email",
+              "value": "jane@example.com"
+            }
+          ],
+          "clickId": null,
+          "test": false
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

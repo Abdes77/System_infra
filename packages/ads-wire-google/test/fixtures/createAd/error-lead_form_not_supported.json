@@ -1,0 +1,86 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/assets/working-with-assets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The refusal of `build-refused-lead_form_not_supported`, whatever came back (Q41.606). Code, field and message are the wire's own.",
+  "context": {},
+  "input": {
+    "campaignId": "113~779~D",
+    "adGroupId": "223",
+    "name": "Spring story [yz234567abcd]",
+    "marker": "yz234567abcd",
+    "status": "active",
+    "campaignKind": "demand_gen",
+    "finalUrl": "https://www.example.com/spring?utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd",
+    "businessName": "Example Roofs",
+    "headlines": ["Roof repair in Lyon", "Free quote in one day", "Open on Saturdays"],
+    "longHeadlines": [],
+    "descriptions": [
+      "We repair roofs in and around Lyon.",
+      "Send a photo and get a quote within one day."
+    ],
+    "primaryTexts": [],
+    "paths": [],
+    "callToAction": "get_quote",
+    "images": [
+      {
+        "platformId": "701",
+        "ratio": "1:1"
+      },
+      {
+        "platformId": "702",
+        "ratio": "1.91:1"
+      },
+      {
+        "platformId": "703",
+        "ratio": "4:5"
+      },
+      {
+        "platformId": "704",
+        "ratio": "9:16"
+      },
+      {
+        "platformId": "705",
+        "ratio": "1.91:1"
+      }
+    ],
+    "logos": [
+      {
+        "platformId": "706",
+        "ratio": "1:1"
+      }
+    ],
+    "videos": [],
+    "leadFormId": "666",
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00145"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "lead_form_not_supported",
+      "message": "A lead form cannot be linked to a Demand Gen campaign.",
+      "retryAfterMs": null,
+      "field": "leadFormId",
+      "outcome": "not_applied"
+    }
+  }
+}

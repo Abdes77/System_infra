@@ -1,0 +1,40 @@
+{
+  "texts": [
+    {
+      "headlines": ["Martes de tacos a $1.75", "Tacos al pastor", "Directo del trompo"],
+      "longHeadlines": [],
+      "descriptions": ["Con su agua fresca", "Ven con hambre", "Cáele a la taquería"],
+      "primaryTexts": [
+        "Martes de tacos a $1.75 en El Güero Paz. Ven por los tuyos y pide un agua fresca bien fría.",
+        "El trompo ya está girando y el pastor sale doradito. Aquí te esperamos, en East Los Ángeles.",
+        "¿Qué se te antoja para el lonche? Unos tacos al pastor, con salsa y limón."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Fin de semana de birria", "Menudo el domingo", "Hoy se antoja birria"],
+      "longHeadlines": [],
+      "descriptions": ["Pide tu consomé", "Calientita y con cebolla", "Te guardamos mesa"],
+      "primaryTexts": [
+        "Birria los sábados y domingos en El Güero Paz. Llega con antojo y échale limón.",
+        "El domingo sabe a menudo, con su orégano y su chilito. Ven a desayunar a la taquería.",
+        "Huele a birria en East Los Ángeles. Pásale, que ya está servida."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Vente al patio", "Noche de tacos", "Tu taquería del barrio"],
+      "longHeadlines": [],
+      "descriptions": ["Hay estacionamiento", "Pásale, estás en casa", "Tacos y buena plática"],
+      "primaryTexts": [
+        "Abierto hasta la medianoche los viernes. Junta a la banda y vente por unos tacos.",
+        "Patio para sentarse a gusto, estacionamiento y tacos recién hechos. Visita El Güero Paz.",
+        "Aquí se come rico y se platica largo. Nos vemos en East Los Ángeles."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "operation": "createConversion",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/conversiongoalrevenue?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "ctx": {
+    "currency": "EUR"
+  },
+  "input": {
+    "name": "Won deals",
+    "kind": "won"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/ConversionGoals",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "ConversionGoals": [
+        {
+          "Type": "OfflineConversion",
+          "Name": "Won deals",
+          "GoalCategory": "Purchase",
+          "CountType": "All",
+          "ConversionWindowInMinutes": 129600,
+          "Revenue": {
+            "Type": "VariableValue",
+            "CurrencyCode": "EUR"
+          },
+          "Scope": "Account",
+          "IsEnhancedConversionsEnabled": true,
+          "Status": "Active"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}
