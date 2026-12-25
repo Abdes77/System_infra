@@ -5,11 +5,11 @@ steps are and `node autobuild/ab.mjs start` gives the next action; this file hol
 
 - 25 December 2026, 03:45 UTC: the corrected ten-step plan is applied (`autobuild/PLAN_REVIEW.md`, five rounds) and TIP1's KPI
   runner is in the tree unchanged (commit 61163375c of `claude/final-build-tip1`).
-- 25 December 2026, 15:45 UTC: S01 to S05 done and reviewed, briefs corrected (round 7 of `PLAN_REVIEW.md`); `main` (cf5644d00) merged between S03 and S04 (conflict only in
-  `docs/DECISIONS.md`, both sides kept). Next: S09. What S03 cannot read is listed in `autobuild/reports/TIP10S03.review.md`.
+- 25 December 2026, 20:00 UTC: S01 to S05 and S09 done and reviewed, briefs corrected (round 8 of `PLAN_REVIEW.md`); `main` (cf5644d00) merged between S03 and S04 (conflict only in
+  `docs/DECISIONS.md`, both sides kept). Then `main` (44bf6a0d1, with TAS3) merged after S09. Next: S10. What S03 cannot read is listed in `autobuild/reports/TIP10S03.review.md`.
 - To change the plan between two steps: `ab.mjs pause <reason>` before the gate that closes a step, the gate, edit, `ab.mjs replan`,
   `ab.mjs resume`, `ab.mjs next`.
-- **TAS3** changes the same header line, test, check and fixtures as TIP10S04: the joint end state is in the brief of S04.
+- **TAS3** is in `main` and joined: the client sends camera and microphone `(self)`; `docs/THREAT_MODEL.md` says it.
 - `hardening.md`, `s02-hardening.md`, `camera-security.md`, `reader-packages.md`: the readings the plan rests on.
 - A slow `pnpm verify`: rebuild `erp_test` between two steps with no test running (drop, `pnpm db:setup`, `pnpm db:migrate`).
 - This folder is deleted when the track closes.

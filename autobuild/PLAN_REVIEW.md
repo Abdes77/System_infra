@@ -147,3 +147,8 @@ unchanged.
 
 From a trial of S05 in Chromium and its review: S07 scans on without waiting for the dialog and measures a long button name at 360
 pixels; S10 knows that the dialog no longer fades. Order and checks are unchanged.
+
+## Round 8, 25 December 2026, after S09 and the merge of `main` (44bf6a0d1)
+
+S06 reads the stylesheet through `packages/ui/tailwind.ts`, where `main` moved the builder; S10 knows S09's counting rule; S08 knows that
+TAS3 is in the tree. Order and checks are unchanged.
