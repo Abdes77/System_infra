@@ -28,7 +28,7 @@ as $fn$
 begin
   perform 1 from platform.oauth_client_refusals r
     where r.connector = p_connector and r.code = p_code
-      and r.refused_at > pg_catalog.now() - interval '1 minute';
+      and r.refused_at > pg_catalog.now() - pg_catalog.make_interval(mins => 1);
   if found then
     return;
   end if;

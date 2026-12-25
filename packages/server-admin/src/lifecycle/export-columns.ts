@@ -79,7 +79,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   import_schedules:
     'tenant_id id name connection_id connection_pin operation input rows mapping type_id match_field_id schedule owner_user_id status next_at outbox_id last_fired_at last_import_id last_code manual_from manual_count version created_at updated_at',
   imports:
-    'tenant_id id type_id mode status header rows next_row created updated failed errors created_by created_at finished_at schedule_id match_field_id',
+    'tenant_id id type_id mode status header rows next_row created updated failed errors created_by created_at finished_at schedule_id match_field_id started_by_staff',
   inbox_ai_turns:
     'tenant_id id conversation_id seq task outcome tokens model prompt_version guard_codes message_id created_at',
   inbox_channels:
@@ -102,7 +102,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   integration_connections:
     'tenant_id id key name connector host settings secret_names status version created_at updated_at created_by updated_by last_test_at last_test_ok last_test_code',
   integration_oauth:
-    'tenant_id connection_id flow expires_at scopes connected_at connected_by refreshed_at refresh_failed_at refresh_failed_code refresh_lease_id refresh_lease_until version updated_at',
+    'tenant_id connection_id flow expires_at scopes connected_at connected_by refreshed_at refresh_failed_at refresh_failed_code refresh_lease_id refresh_lease_until refresh_retry_at refresh_tries refresh_refused_since refresh_refused_code version updated_at',
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
     'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',
@@ -203,7 +203,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   workflow_hook_receipts: 'tenant_id hook_id digest received_at run_id',
   workflow_hooks: 'tenant_id id workflow_id created_at created_by rotated_at disabled_at',
   workflow_runs:
-    'tenant_id id workflow_id def_hash config_version trigger_kind trigger_key type_id record_id record_version event started_by principal_kind principal_user_id principal_role_id depth status error_code error_step_id vars input steps_done started_at updated_at finished_at',
+    'tenant_id id workflow_id def_hash config_version trigger_kind trigger_key type_id record_id record_version event started_by principal_kind principal_user_id principal_role_id depth status error_code error_step_id vars input steps_done started_at updated_at finished_at started_by_staff',
   workflow_schedules: 'tenant_id workflow_id rev spec next_at outbox_id last_fired_at',
   workflow_step_runs:
     'tenant_id id run_id step_id seq status command_id outbox_id wake_at email_state output error_code error_detail started_at finished_at usage_reserved usage_reserved_on',
@@ -270,6 +270,7 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
   { table: 'experiment_events', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiments', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiments', column: 'waived_by', sql: staffWord('waived_by') },
+  { table: 'imports', column: 'started_by_staff', sql: staffWord('started_by_staff') },
   {
     // `staff.read_tests:<staff id>:<day>` (`commitStaffRead`).
     table: 'notifications',
@@ -281,6 +282,7 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
   { table: 'schedule_holds', ...CALLER_KEY },
   { table: 'schedule_offers', ...CALLER_KEY },
   { table: 'staff_access', column: 'staff_id', sql: staffWord('staff_id') },
+  { table: 'workflow_runs', column: 'started_by_staff', sql: staffWord('started_by_staff') },
 ];
 
 /** The table of a record type that moved to its own (`packages/db/src/generated/`). */

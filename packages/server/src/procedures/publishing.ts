@@ -16,6 +16,7 @@ import {
 } from '@erp/config';
 import {
   holderAttributes,
+  type PastStack,
   type PublishCheck,
   type PublishCheckInput,
   publish,
@@ -28,6 +29,7 @@ import { typesWrittenByOthers } from '@erp/records';
 import type { SchemaView } from '@erp/records/model';
 import { listTenantMembers } from '../auth/index.ts';
 import { rollbackFeatureIssues } from '../config-edit-rules.ts';
+import { rolesHeldSince } from '../delegation.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { reusedFieldIssues } from '../reused-fields.ts';
 import {
@@ -44,7 +46,9 @@ import {
   formulaPublishIssues,
   type HeldField,
   heldBy,
+  hiddenFromSome,
   templatesOf,
+  worksIn,
 } from './formula-publish.ts';
 
 /** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
@@ -65,6 +69,10 @@ function managersOf(effective: EffectiveConfig): string[] {
     .map((o) => o.id)
     .sort();
 }
+
+/** The ids of the live roles members can hold. */
+const memberRolesOf = (side: EffectiveConfig): string[] =>
+  side.objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : []));
 
 /** The members of a configuration that say what a field is and who sees it. */
 const fieldsAndRoles = (side: EffectiveConfig): string =>
@@ -92,11 +100,12 @@ async function hiddenFieldIssues(
   // Most publishes change neither a record type nor a role.
   if (fieldsAndRoles(was) === fieldsAndRoles(now)) return [];
   const [prev, next] = [toSchemaView(was), toSchemaView(now)];
-  const rightsIn = (side: EffectiveConfig) => (schema: SchemaView) =>
+  const rightsOf = (side: EffectiveConfig, roleIds: readonly string[]) => (schema: SchemaView) =>
     buildAccessPolicy(
-      rolesOf(side, heldRoleIds, () => schema),
+      rolesOf(side, roleIds, () => schema),
       { id: userId ?? '' },
     );
+  const rightsIn = (side: EffectiveConfig) => rightsOf(side, heldRoleIds);
   // A role that is refused already is not looked through as well: it is why a field would be seen.
   const refused = now.objects.some(
     (o) => o.kind === 'role' && input.refused.has(`objects.${o.id}`),
@@ -105,24 +114,60 @@ async function hiddenFieldIssues(
   // A field that comes back under its id shows what is stored under it: judged by the versions
   // that held it as a field, with the roles of each. Read only when the write adds a field.
   const back = fieldsAdded(prev, next);
-  const versions = new Map<ConfigStack, HeldField>();
-  const heldIn = (stack: ConfigStack): HeldField => {
-    let held = versions.get(stack);
-    if (held === undefined) {
+  // The roles they hold today are not enough: with the field gone from every role, one that showed
+  // it looks like one they may give themselves. So what a role hid, and what is of a record type
+  // that is gone too, is judged as well with the roles they have held since the version ended.
+  const versions = new Map<PastStack, { held: HeldField; guards: (id: string) => boolean }>();
+  const thenIn = new Map<PastStack, HeldField>();
+  const heldIn = (stack: PastStack) => {
+    let version = versions.get(stack);
+    if (version === undefined) {
       const effective = effectiveConfig(stack);
-      held = heldBy(toSchemaView(effective), [rightsIn(effective), rights.was]);
-      versions.set(stack, held);
+      const schema = toSchemaView(effective);
+      version = {
+        held: heldBy(schema, [rightsIn(effective), rights.was]),
+        guards: hiddenFromSome(
+          schema,
+          prev,
+          memberRolesOf(effective).map((id) => rightsOf(effective, [id])),
+        ),
+      };
+      versions.set(stack, version);
+    }
+    return version;
+  };
+  const heldThen = async (stack: PastStack): Promise<HeldField> => {
+    let held = thenIn.get(stack);
+    if (held === undefined) {
+      const { endedBy } = stack;
+      const roleIds =
+        userId === null || endedBy === null
+          ? heldRoleIds
+          : await input.inTransaction((tx) => rolesHeldSince(tx, userId, endedBy));
+      const effective = effectiveConfig(stack);
+      held = heldBy(toSchemaView(effective), [rightsOf(effective, roleIds ?? [])]);
+      thenIn.set(stack, held);
     }
     return held;
   };
-  const found = back.length > 0 ? await input.lastFields(back) : [];
-  const earlier = new Map([...found].map(([id, stacks]) => [id, stacks.map(heldIn)]));
+  const found = back.length > 0 ? await input.lastFields(back) : new Map<string, PastStack[]>();
+  const earlier = new Map<string, HeldField[]>();
+  for (const [id, stacks] of found) {
+    const judges: HeldField[] = [];
+    for (const stack of stacks) {
+      const { held, guards } = heldIn(stack);
+      judges.push(held);
+      if (!held.hid(id) && guards(id)) judges.push(await heldThen(stack));
+    }
+    earlier.set(id, judges);
+  }
   const opened = fieldsShown({ prev, next, rights, earlier });
 
   const filling = {
     prev,
     next,
     policy: rights.was(prev),
+    ...(rights.now === undefined ? {} : { after: rights.now(next) }),
     earlier,
     below: () => ({
       prev: templatesOf(input.stacks.before),
@@ -132,16 +177,17 @@ async function hiddenFieldIssues(
   let filled = fieldsFilled(filling);
   if (filled.length > 0 && userId !== null) {
     // A type somebody made and gave to no role yet is hidden from its maker too: judged once more
-    // with the types that hold nothing of anybody else.
+    // with the types that hold nothing of anybody else, and will not while no role works with them.
     const at = new Set(filled.map((i) => i.path));
     const asked = next.types
       .filter((t) => t.fields.some((f) => at.has(`objects.${f.id}`)))
-      .map((t) => t.id);
+      .map((t) => t.id)
+      .filter((id) => !memberRolesOf(now).some((r) => worksIn(rightsOf(now, [r])(next), id)));
     const others = await input.inTransaction((tx) => typesWrittenByOthers(tx, asked, userId));
     const ownTypeIds = new Set(asked.filter((id) => !others.includes(id)));
     if (ownTypeIds.size > 0) filled = fieldsFilled({ ...filling, ownTypeIds });
   }
-  const said = new Set(opened.map((i) => i.path));
+  const said = new Set([...input.refused, ...opened.map((i) => i.path)]);
   return [...opened, ...filled.filter((i) => !said.has(i.path))];
 }
 

@@ -2,10 +2,12 @@
 // database: it runs on stacks given to it. The delegation rule refuses a role that opens a field
 // already, so what the check asks of the roles the write leaves is seen here with that rule silent:
 // the second line must hold by itself.
-import type { ConfigStack } from '@erp/config';
-import type { PublishCheckInput } from '@erp/config/server';
+import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
+import type { PublishCheckInput, PublishCheckTx } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
+import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import { describe, expect, it, vi } from 'vitest';
+import { hiddenFromSome } from '../../src/procedures/formula-publish.ts';
 import { publishCheck } from '../../src/procedures/publishing.ts';
 
 const rule = vi.hoisted(() => ({ silent: false }));
@@ -52,22 +54,44 @@ const stack = (...objects: object[]): ConfigStack => ({
   doc: { schemaVersion: 1, objects: [type, field(NAME, 'x_name'), ...objects] },
 });
 
+const NONE = Object.fromEntries(
+  ['read', 'create', 'update', 'delete'].map((action) => [action, { allow: false }]),
+);
+
 /** The issues of a write, as `path message`, and which reads of the past the check asked for. */
-async function judged(before: ConfigStack, after: ConfigStack, held?: ConfigStack) {
+async function judged(
+  before: ConfigStack,
+  after: ConfigStack,
+  held?: ConfigStack,
+  /** Whether the log reaches back to the end of `held`; absent: that is not to be asked. */
+  known?: boolean,
+) {
   const asked: string[] = [];
   const input: PublishCheckInput = {
     before,
     after,
     roleIdsOf: async () => [ROLE],
-    // A tenant without versions or records: what the check of reused ids (`reusedFieldIssues`) reads.
-    inTransaction: async (run) => run({ tenantId: id(9), query: async () => [] }),
+    inTransaction: async (run) => {
+      const query = async (sql: string) => {
+        if (sql.includes('as known')) return [{ known }];
+        // A tenant without versions: what the check of reused ids (`reusedFieldIssues`) reads.
+        if (sql.includes('tenant.config_versions')) return [];
+        if (known === undefined) throw new Error('no such question here');
+        return sql.includes('audit_log') ? [] : [{ role_id: ROLE }];
+      };
+      return run({ tenantId: id(9), query } as unknown as PublishCheckTx);
+    },
     neverHeld: async (ids) => {
       asked.push('neverHeld');
       return [...ids];
     },
     lastFields: async () => {
       asked.push('lastFields');
-      return new Map(held === undefined ? [] : [[SECRET, [held]]]);
+      return new Map(
+        held === undefined
+          ? []
+          : [[SECRET, [{ ...held, endedBy: known === undefined ? null : 2 }]]],
+      );
     },
     lastHeld: async () => {
       asked.push('lastHeld');
@@ -107,12 +131,37 @@ describe('publishCheck', () => {
 
   it('a field that comes back was hidden when the roles of then or those of today hide it', async () => {
     const back = field(SECRET, 'x_secret');
-    const gone = `objects.${SECRET} field_shown`;
+    const gone = `objects.${SECRET} field_returning`;
     expect((await judged(stack(role({})), stack(role({}), back), opens)).issues).toEqual([]);
     expect((await judged(stack(role({})), stack(role({}), back), before)).issues).toEqual([gone]);
     // The rule of today speaks of a tag the field had then.
     const byTag = role({}, { tagRules: { secret: 'hidden' } });
     const then = stack(field(SECRET, 'x_secret', { tags: ['secret'] }), role({}));
     expect((await judged(stack(byTag), stack(byTag, back), then)).issues).toEqual([gone]);
+  });
+
+  it('a field some role hid does not come back when the log cannot tell who held which role', async () => {
+    const other = { ...role({ [SECRET]: 'hidden' }), id: id(7), key: 'x_other' };
+    const gone = stack(role({}));
+    const back = stack(role({}), field(SECRET, 'x_secret'));
+    const then = stack(field(SECRET, 'x_secret'), role({}), other);
+    expect((await judged(gone, back, then, true)).issues).toEqual([]);
+    expect((await judged(gone, back, then, false)).issues).toEqual([
+      `objects.${SECRET} field_returning`,
+    ]);
+  });
+
+  it('a field of the past was for everybody unless a role that works with its type hid it', () => {
+    const viewOf = (view: ConfigStack) => toSchemaView(effectiveConfig(view));
+    const schema = viewOf(before);
+    const entry = (allow: boolean, hidden: string[]) => () =>
+      ({ types: { [TYPE]: { ...NONE, read: { allow }, hidden } } }) as AccessPolicy;
+    const asked = (prev: SchemaView, ...roles: (() => AccessPolicy)[]) =>
+      hiddenFromSome(schema, prev, roles)(SECRET);
+    expect(asked(schema)).toBe(false);
+    expect(asked(schema, entry(true, []), entry(false, []))).toBe(false);
+    expect(asked(schema, entry(true, []), entry(true, [SECRET]))).toBe(true);
+    // Of a record type that is gone too, nobody's rights of today speak.
+    expect(asked({ types: [] }, entry(true, []))).toBe(true);
   });
 });

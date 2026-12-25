@@ -7,7 +7,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   type ConfigDoc,
   type ConfigObject,
-  type ConfigStack,
   type DraftOp,
   effectiveConfig,
   type Pin,
@@ -19,6 +18,7 @@ import {
   discardDraft,
   getDraft,
   getPublished,
+  type PastStack,
   publish,
 } from '../../src/server/index.ts';
 import { lastFieldsIn } from '../../src/server/last-fields.ts';
@@ -125,7 +125,7 @@ describe('lastFields', () => {
   /** By id, the names the field has in the stacks `lastFields` gives, in their order. */
   async function lastNames(t: Tenant, ids: string[]): Promise<Record<string, string[]>> {
     const stop = new Error('stop');
-    let got = new Map<string, ConfigStack[]>();
+    let got = new Map<string, PastStack[]>();
     const view = await draftWith(t, [add(newId())]);
     await expect(
       publish(t.db, staffActor, view, async (input) => {
@@ -202,7 +202,7 @@ describe('lastFields', () => {
   it('asks the database as often for a long history as for a short one', async () => {
     const [deal, id] = [newId(), newId()];
     const t = await tenantWith(docOf(type(deal), field(id, deal, 'gone')), []);
-    await write(t, removing(id));
+    const { version: ended } = await write(t, removing(id));
     const asked = () =>
       t.db.read(async (tx) => {
         let count = 0;
@@ -214,10 +214,10 @@ describe('lastFields', () => {
           },
         } as Parameters<typeof lastFieldsIn>[0];
         const found = await lastFieldsIn(counted, layersOf)([id]);
-        return { count, versions: found.get(id)?.length };
+        return { count, endedBy: found.get(id)?.map((stack) => stack.endedBy) };
       });
     const short = await asked();
-    expect(short.versions).toBe(1);
+    expect(short.endedBy).toEqual([ended]);
     for (let i = 0; i < 12; i++)
       await write(t, renaming({ ...type(deal), rev: i } as ConfigObject));
     expect(await asked()).toEqual(short);

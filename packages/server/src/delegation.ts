@@ -6,7 +6,7 @@
 // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
 import { effectiveConfig, isMemberRole, isPortalRole, type RoleAudience } from '@erp/config';
 import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
-import type { TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type TenantDb, type TenantWriteTx, type ValidationIssue } from '@erp/db';
 import { covers, grantsOf } from '@erp/permissions';
 import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
 import { effectivePolicy } from '@erp/records/model';
@@ -129,6 +129,50 @@ export async function memberRoleIdsIn(
     [tx.tenantId, userId],
   );
   return rows.map((r) => r.role_id);
+}
+
+/**
+ * How far back `rolesHeldSince` looks. Months of the audit log are dropped once they ended more
+ * than 13 months ago (`ARCHIVE_AFTER_MONTHS` of `@erp/server-admin`), so a year of it is whole.
+ */
+export const ROLE_HISTORY_DAYS = 365;
+
+/**
+ * The roles a member held when the configuration version `version` began, as the audit log tells:
+ * `setUserRoles`, the only writer of role assignments, notes the roles before each change. Given
+ * are the roles that every change since found them with, in no order, so one that was given since,
+ * also by two changes at once, does not count. One that only the last change took away does: they
+ * held it at the time. What they hold now is for the caller to judge. Null where the log cannot tell: the
+ * version is unknown or older than `days`. A role given by who holds members is judged by the
+ * version published when its transaction began or a later one (`withDelegation`), so a change that
+ * was judged by `version` is never older than it here.
+ */
+export async function rolesHeldSince(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  userId: string,
+  version: number,
+  days: number = ROLE_HISTORY_DAYS,
+): Promise<string[] | null> {
+  const [began] = await tx.query<{ known: boolean }>(
+    `select created_at > now() - make_interval(days => $3::int) as known
+       from tenant.config_versions where tenant_id = $1::uuid and version = $2::int`,
+    [tx.tenantId, version, days],
+  );
+  if (began?.known !== true) return null;
+  const changes = await tx.query<{ before: unknown }>(
+    `select a.detail -> 'before' as before from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.action = 'roles.assign'
+        and a.object_kind = 'user' and a.object_id = $2
+        and a.at >= (select v.created_at from tenant.config_versions v
+                      where v.tenant_id = $1::uuid and v.version = $3::int)`,
+    [tx.tenantId, userId, version],
+  );
+  let held = await memberRoleIdsIn(tx, userId);
+  for (const [at, { before }] of changes.entries()) {
+    const then: unknown[] = Array.isArray(before) ? before : [];
+    held = at === 0 ? then.map(String) : held.filter((id) => then.includes(id));
+  }
+  return held;
 }
 
 /**

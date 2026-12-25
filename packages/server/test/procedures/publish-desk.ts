@@ -26,6 +26,7 @@ export const update = (id: string, key: string, body: object) => ({
 });
 export const remove = (id: string) => ({ op: 'remove', id });
 export const shown = (id: string) => `objects.${id} exceeds_own_rights field_shown`;
+export const returning = (id: string) => `objects.${id} exceeds_own_rights field_returning`;
 export const unseen = (id: string) => `objects.${id} exceeds_own_rights field_hidden`;
 
 export const ok = (res: Res) => {
