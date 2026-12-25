@@ -607,6 +607,12 @@ describe('tenantRestore through the staff API and the staff job', () => {
       expect(await runsOfD()).toHaveLength(3);
 
       await cancelRun(open, owner.actor(), { source: kit.source });
+      // An export read during a real run could mix rows from before and after its swap (F12-15).
+      const restoring = await insertRun(d.tenantId, { previewId: dry });
+      const exported = await api.call('tenants.export', { tenantId: d.tenantId });
+      expect(exported.status).toBe(409);
+      expect(body(exported)).toMatchObject({ code: 'CONFLICT', data: { reason: 'restore_open' } });
+      await cancelRun(restoring, owner.actor(), { source: kit.source });
       const deleted = await api.call('tenants.delete', {
         tenantId: d.tenantId,
         confirmSubdomain: d.subdomain,

@@ -1,5 +1,5 @@
-// What a restore must not undo (docs/DECISIONS.md F12-6 to F12-9, F12-11, F12-12; findings L4-5 to
-// L4-8, L4-11, L4-12): records a person asked to have deleted, mails that went out, conversations a
+// What a restore must not undo (docs/DECISIONS.md F12-6 to F12-9, F12-11 to F12-13, F12-15; findings L4-5 to
+// L4-8, L4-11 to L4-13, L4-15): records a person asked to have deleted, mails that went out, conversations a
 // person took over; and what an undo has to bring back. Two captures (tag `admin-restore-stays`):
 // one at the restore point, one just before the first restore for its undo. Dropped in `afterAll`.
 import { getTenantDb, restoreStagePut } from '@erp/db';
@@ -10,6 +10,7 @@ import { createRecordStore, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createExportRunner, EXPORT_RESTORE_WAIT_MS } from '../../src/lifecycle/export.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -26,7 +27,7 @@ import {
   restoreStaffOwner,
   seedRestoreTenant,
 } from './support.ts';
-import { onTenant } from './swap-support.ts';
+import { onTenant, type Query } from './swap-support.ts';
 
 const kit = restoreKit('admin-restore-stays');
 const HOOK_MS = 120_000;
@@ -334,6 +335,68 @@ describe('the undo of a restore', () => {
     },
     CASE_MS,
   );
+});
+
+describe('a run that is open', () => {
+  it('is made only when no deletion of its tenant is under way', async () => {
+    const asked = () =>
+      requestRun(
+        { tenantId: sent.tenantId, at: point.toISOString(), reason: 'stays done test' },
+        staff.actor(),
+        { source: kit.source },
+      );
+    const runs = async (q: Query) => {
+      const [row] = await q(
+        `select count(*)::int as n from platform.tenant_restore_runs where tenant_id = $1::uuid`,
+        [sent.tenantId],
+      );
+      return row?.n as number;
+    };
+    let request: Promise<{ runId: string }> | undefined;
+    await withConn('migrator', 'platform', async (conn) => {
+      const q: Query = async (text, params) => (await conn.query(text, params as never)) as never;
+      const before = await runs(q);
+      await conn.query('begin');
+      // What a deletion takes first (tenant-lock.ts).
+      await conn.query('select 1 from platform.tenants where id = $1::uuid for update', [
+        sent.tenantId,
+      ]);
+      request = asked();
+      const first = await Promise.race([
+        request.then(() => 'made'),
+        new Promise((resolve) => setTimeout(() => resolve('waits'), 1_500)),
+      ]);
+      expect([first, await runs(q)]).toEqual(['waits', before]);
+      await conn.query('commit');
+    });
+    const { runId } = (await request) as { runId: string };
+    await cancelRun(runId, staff.actor(), { source: kit.source });
+  });
+
+  it('holds back an export that has not begun to read', async () => {
+    const dry = await preview(sent, point);
+    const runId = await start(sent, dry);
+    const now = new Date();
+    const slice = {
+      now,
+      deadline: new Date(now.getTime() + 60_000),
+      left: () => 60_000,
+      checkpoint: async () => {},
+    };
+    const operation = { id: newId(), tenantId: sent.tenantId, cursor: null, progress: null };
+    const runner = createExportRunner({
+      store: () => ({}) as never,
+      source: {
+        open: async () => {
+          throw new Error('the export began');
+        },
+      } as never,
+    });
+    const answer = () => runner.run(operation as never, slice as never);
+    expect(await answer()).toEqual({ wait: new Date(now.getTime() + EXPORT_RESTORE_WAIT_MS) });
+    await cancelRun(runId, staff.actor(), { source: kit.source });
+    await expect(answer()).rejects.toThrow('the export began');
+  });
 });
 
 describe('staged copies of a run that ended', () => {
