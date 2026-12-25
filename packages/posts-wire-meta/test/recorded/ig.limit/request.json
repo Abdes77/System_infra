@@ -1,0 +1,14 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "GET",
+    "path": "/17841400000000001/content_publishing_limit",
+    "query": {
+      "fields": "config,quota_usage"
+    },
+    "headers": {}
+  }
+}

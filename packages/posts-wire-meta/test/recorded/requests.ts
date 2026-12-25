@@ -30,6 +30,7 @@ import {
   readPrepareReel,
   readPublishReel,
 } from '../../src/facebook/reel.ts';
+import { prepare, publish, readPrepare, readPublish } from '../../src/instagram/post.ts';
 import type { RequestKey } from './keys.ts';
 
 export interface Recorded {
@@ -89,6 +90,22 @@ const BEGUN: Prepared = {
 const SENT: Prepared = { ...BEGUN, values: { sent: '1' } };
 const READY: Prepared = { ...BEGUN, values: { sent: '1', ready: '1' } };
 
+const onInstagram = (media: readonly SendMedia[]): SendPlan => ({
+  ...planOf(media),
+  account: INSTAGRAM,
+});
+const IG_PICTURE = onInstagram(PICTURE.media);
+const IG_ROW = onInstagram(PICTURES.media);
+const IG_REEL = onInstagram(REEL.media);
+const MADE: Prepared = {
+  ...NOTHING_PREPARED,
+  values: { files: '["one"]' },
+  draftId: '17889455560000002',
+  keptUntil: '2027-01-05T08:00:00.000Z',
+};
+const FINISHED: Prepared = { ...MADE, values: { ...MADE.values, ready: IG_PICTURE.now } };
+const ROOM: Prepared = { ...FINISHED, values: { ...FINISHED.values, room: IG_PICTURE.now } };
+
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   accounts: {
     wire: 'facebook',
@@ -143,5 +160,41 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     build: () => publishReel(REEL, READY),
     read: (r) => readPublishReel(r, READY),
     needs: ['success'],
+  },
+  'ig.child': {
+    wire: 'instagram',
+    build: () => prepare(IG_ROW, NOTHING_PREPARED),
+    read: (r) => readPrepare(r, IG_ROW, NOTHING_PREPARED),
+    needs: ['id'],
+  },
+  'ig.container': {
+    wire: 'instagram',
+    build: () => prepare(IG_PICTURE, NOTHING_PREPARED),
+    read: (r) => readPrepare(r, IG_PICTURE, NOTHING_PREPARED),
+    needs: ['id'],
+  },
+  'ig.reel': {
+    wire: 'instagram',
+    build: () => prepare(IG_REEL, NOTHING_PREPARED),
+    read: (r) => readPrepare(r, IG_REEL, NOTHING_PREPARED),
+    needs: ['id'],
+  },
+  'ig.status': {
+    wire: 'instagram',
+    build: () => prepare(IG_PICTURE, MADE),
+    read: (r) => readPrepare(r, IG_PICTURE, MADE),
+    needs: ['status_code'],
+  },
+  'ig.limit': {
+    wire: 'instagram',
+    build: () => prepare(IG_PICTURE, FINISHED),
+    read: (r) => readPrepare(r, IG_PICTURE, FINISHED),
+    needs: ['data', 'data.0.quota_usage', 'data.0.config.quota_total'],
+  },
+  'ig.publish': {
+    wire: 'instagram',
+    build: () => publish(IG_PICTURE, ROOM),
+    read: (r) => readPublish(r, IG_PICTURE, ROOM),
+    needs: ['id'],
   },
 };

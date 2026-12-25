@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media_publish.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "17920238422000001",
+      "config_issue": "CAPTION_NOT_ATTACHED"
+    }
+  },
+  "value": {
+    "state": "published",
+    "externalId": "17920238422000001",
+    "url": null
+  }
+}

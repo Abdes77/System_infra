@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "17889455560000002"
+    }
+  },
+  "value": {
+    "kind": "prepared",
+    "values": {
+      "files": "[\"one\"]"
+    },
+    "draftId": "17889455560000002",
+    "addresses": {},
+    "keptUntil": "2027-01-05T08:00:00.000Z"
+  }
+}
