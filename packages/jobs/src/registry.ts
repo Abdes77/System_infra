@@ -36,6 +36,22 @@ export interface JobContext {
 // biome-ignore lint/suspicious/noConfusingVoidType: handlers that return nothing are `Promise<void>`
 export type JobResult = void | { again: { afterSeconds?: number; loop?: true } };
 
+/** What a job's `failed` gets: the run that failed for good (`failed.ts`). */
+export interface FailedContext {
+  job: string;
+  tenantId: string;
+  /** `getTenantDb(tenantId)` in the worker's role. */
+  db: TenantDb;
+  /** The system actor; request id `job:<queue job id>`. */
+  actor: Actor;
+  /** None when the job was scheduled. */
+  event?: { id: string; topic: string; payload: Json; createdAt: Date };
+  /** The code the job failed with. */
+  code: string;
+  /** Aborted when the hook's own time is over. */
+  signal: AbortSignal;
+}
+
 export interface JobDef {
   name: string;
   queue: QueueName;
@@ -47,6 +63,11 @@ export interface JobDef {
    */
   account?: JobAccount;
   handler(ctx: JobContext): Promise<JobResult>;
+  /**
+   * Closes what the job began when it failed for good outside its handler (`failed.ts`). Safe to
+   * repeat; may never run, so a daily pass closes what is left.
+   */
+  failed?(ctx: FailedContext): Promise<void>;
 }
 
 export interface ScheduleDef {
@@ -165,6 +186,9 @@ function add(def: JobDef, internal: boolean): JobDef {
     throw new Error(`job "${name}": a feature key is required`);
   }
   if (typeof def.handler !== 'function') throw new Error(`job "${name}": a handler is required`);
+  if (def.failed !== undefined && typeof def.failed !== 'function') {
+    throw new Error(`job "${name}": failed must be a function`);
+  }
   if (def.account !== undefined && !JOB_ACCOUNTS.includes(def.account)) {
     throw new Error(`job "${name}": unknown account "${String(def.account)}"`);
   }
@@ -182,6 +206,7 @@ function add(def: JobDef, internal: boolean): JobDef {
     feature: def.feature,
     ...(def.account === undefined ? {} : { account: def.account }),
     handler: def.handler,
+    ...(def.failed === undefined ? {} : { failed: def.failed }),
   };
   jobs.set(name, registered);
   return registered;
@@ -194,6 +219,7 @@ export function defineJob(def: {
   feature: string;
   account?: JobAccount;
   handler(ctx: JobContext): Promise<JobResult>;
+  failed?(ctx: FailedContext): Promise<void>;
 }): JobDef {
   return add(def, false);
 }

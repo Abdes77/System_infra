@@ -44,6 +44,7 @@ import {
   SETTLE_JOB,
 } from '@erp/db/queue';
 import { ACCOUNT_WAIT_SECONDS, accountDecision, accountOpen, jobFeatures } from './account.ts';
+import { runFailedHook } from './failed.ts';
 import {
   accountOf,
   configuredAfterRun,
@@ -452,6 +453,13 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
       await Promise.resolve()
         .then(() => failEvent(getTenantDb(tenantId, role), ref))
         .catch(() => {});
+    }
+    if (fetched.lastAttempt && data && data.job !== SETTLE_JOB) {
+      // The job's own "failed for good": it closes what its handler could not (`failed.ts`).
+      await runFailedHook(
+        { id: fetched.id, job: data.job, tenantId: data.tenantId, ref: data.ref, code: d.code },
+        role,
+      );
     }
     console.error(
       `job.failed ${JSON.stringify({

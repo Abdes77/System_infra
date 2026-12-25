@@ -28,12 +28,14 @@ export {
   drainOnce,
 } from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
+export { FAILED_HOOK_MS, type FailedJob, runFailedHook } from './failed.ts';
 export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
 export {
   accountOf,
   configureJobs,
   defineJob,
   defineSchedule,
+  type FailedContext,
   type JobContext,
   type JobDef,
   type JobResult,
