@@ -3,7 +3,8 @@
 // injected only by the gate, the transient failures, the one call record with no body, query
 // or secret, the idempotency key, the platform's own hosts, and no transaction open while the
 // gate runs. Since TINB2S03: the detail an operation reads of an error answer (`readError`) and
-// the bytes of a `raw` operation, both cleaned and neither in the call record.
+// the bytes of a `raw` operation, both cleaned and neither in the call record. Since TIMPVGS10c:
+// every kind of secret is cleaned in every place, and no placeholder is ever cleaned itself.
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -21,12 +22,14 @@ import {
   boxOwner,
   type ConnectorCallInput,
   ConnectorInputError,
+  type ConnectorOperation,
   callConnector,
   defineConnector,
   getConnector,
   hostOf,
   readConnection,
   sealSecrets,
+  storeTokens,
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 
@@ -170,6 +173,59 @@ defineConnector({
   cleanSecrets: (values) => [...PRIVATE_USE, ...(values.token ? [values.token] : [])],
 });
 
+/** What the server answers on `/v1/said/…` and `/hook/…`, set by each test. */
+let said: TestReply = { status: 500 };
+/** An answer read whole, as the output and as the detail of an error. */
+const readAll = (res: { body: Uint8Array }): JsonObject =>
+  JSON.parse(Buffer.from(res.body).toString('utf8')) as JsonObject;
+
+/** An operation that sends the secret `name` in a header and reads the whole answer. */
+const sayOperation = (name: string): ConnectorOperation => ({
+  key: 'say',
+  labelKey: 'connectors:calltest.say',
+  input: [],
+  output: [],
+  build: (_conn, input) => ({
+    method: 'GET',
+    url: `https://${API}/v1/said/${encodeURIComponent(String(input.part ?? 'x'))}`,
+    headers: { authorization: `Bearer {{secret:${name}}}` },
+  }),
+  read: readAll,
+  readError: readAll,
+});
+
+// Two connectors of this test only: one with a token it sends and a value it names, one with OAuth.
+defineConnector({
+  key: 'calltest_said',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [
+    { name: 'token', labelKey: 'connectors:calltest.token' },
+    { name: 'named', labelKey: 'connectors:calltest.named' },
+  ],
+  operations: [sayOperation('token')],
+  cleanSecrets: (values) => (values.named ? [values.named] : []),
+});
+defineConnector({
+  key: 'calltest_oauth',
+  feature: 'connectors.oauth',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [],
+  operations: [sayOperation('oauthAccessToken')],
+  oauth: {
+    flow: 'code',
+    authorizeUrl: `https://${API}/authorize`,
+    tokenUrl: `https://${API}/token`,
+    scopes: ['me.read'],
+    clientIdEnv: 'OAUTH_FAKE_CALLTEST_CLIENT_ID',
+    clientSecretEnv: 'OAUTH_FAKE_CALLTEST_CLIENT_SECRET',
+  },
+});
+
 // A connector of this test only: its path holds a secret placeholder and a query.
 defineConnector({
   key: 'calltest_hook',
@@ -189,7 +245,8 @@ defineConnector({
         url: `https://${conn.host}/hook/{{secret:tail}}?q=${QUERY_VALUE}`,
         body: BODY_VALUE,
       }),
-      read: () => ({}),
+      read: readAll,
+      readError: readAll,
     },
   ],
 });
@@ -359,6 +416,7 @@ function bytesReply(path: string, authorization: string): TestReply {
 
 async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path === '/hang') return { hang: true };
+  if (path.startsWith('/v1/said/') || path.startsWith('/hook/')) return said;
   if (path.startsWith('/v1/graph-error/'))
     return graphError(req?.headers.authorization ?? '', path.endsWith('/escaped'));
   if (path.startsWith('/v1/escaped/')) return escapedReply(path, req?.headers.authorization ?? '');
@@ -413,6 +471,7 @@ beforeEach(() => {
   server.requests.length = 0;
   probeLocks = false;
   lockResult = null;
+  said = { status: 500 };
 });
 
 interface NewConnection {
@@ -1032,6 +1091,204 @@ describe('output cleaned at once', () => {
   });
 });
 
+/** What a call read of the answer `text`, in each place: the output, `body.read` and the detail. */
+async function readInEachPlace(id: string, text: string, extra: Partial<ConnectorCallInput>) {
+  const input: Partial<ConnectorCallInput> = { operation: 'say', input: {}, ...extra };
+  const body = { maxBytes: 65_536, read: (bytes: Uint8Array) => readAll({ body: bytes }) };
+  said = { status: 200, body: text };
+  const alone = await call(id, input);
+  const both = await call(id, { ...input, body });
+  said = { status: 400, body: text };
+  const failed = await call(id, input);
+  if (!alone.ok || !both.ok || failed.ok) throw new Error('the calls did not end as they should');
+  return {
+    output: alone.output,
+    'output beside body.read': both.output,
+    'body.read': both.data,
+    'error detail': failed.detail,
+  };
+}
+
+const saidConnection = (token: string, named = '') =>
+  addConnection({ connector: 'calltest_said', host: API, secrets: { token, named } });
+
+describe('every kind of secret is cleaned in every place', () => {
+  const OAUTH = { features: [...FEATURES, 'connectors.core', 'connectors.oauth'] };
+  async function oauthConnection(tokens: { accessToken: string; refreshToken: string }) {
+    const id = await addConnection({ connector: 'calltest_oauth', host: API });
+    const expiresAt = new Date(Date.now() + 3_600_000);
+    await storeTokens(db, actor, {
+      connectionId: id,
+      flow: 'code',
+      kind: 'connect',
+      tokens: { ...tokens, expiresAt, scopes: [] },
+    });
+    return id;
+  }
+
+  interface Kind {
+    name: string;
+    /** Whether the request carries it, so the server learns it there. */
+    sent: boolean;
+    add: (secret: string) => Promise<string>;
+    extra?: (secret: string) => Partial<ConnectorCallInput>;
+  }
+  const KINDS: Kind[] = [
+    { name: 'sent in a header', sent: true, add: (secret) => saidConnection(secret) },
+    {
+      name: 'sent in the URL',
+      sent: true,
+      add: (tail) =>
+        addConnection({
+          connector: 'calltest_hook',
+          host: API,
+          settings: { baseUrl: `https://${API}` },
+          secrets: { tail },
+        }),
+      extra: () => ({ operation: 'post' }),
+    },
+    {
+      name: 'an OAuth access token',
+      sent: true,
+      add: (accessToken) => oauthConnection({ accessToken, refreshToken: `rt-${tag()}` }),
+      extra: () => OAUTH,
+    },
+    {
+      name: 'an OAuth refresh token',
+      sent: false,
+      add: (refreshToken) => oauthConnection({ accessToken: `at-${tag()}`, refreshToken }),
+      extra: () => OAUTH,
+    },
+    { name: 'named by the connector', sent: false, add: (secret) => saidConnection(TOKEN, secret) },
+    {
+      name: "one of the caller's `clean` values",
+      sent: false,
+      add: () => saidConnection(TOKEN),
+      extra: (secret) => ({ clean: [secret] }),
+    },
+  ];
+
+  it.each(KINDS)('$name: what was read, as sent and in JSON escapes', async (kind) => {
+    const secret = `planted-${tag()}`;
+    const id = await kind.add(secret);
+    for (const form of [secret, ...Object.values(ESCAPED).map((write) => write(secret))]) {
+      const text = `{"note":"an ${form} b","list":[["${form}"]],"${form}":"as a name"}`;
+      // Positive control: whoever parses the answer has the secret.
+      expect(JSON.parse(text)).toMatchObject({ note: `an ${secret} b` });
+      const places = await readInEachPlace(id, text, kind.extra?.(secret) ?? {});
+      for (const [place, value] of Object.entries(places)) {
+        expect(value, `${place}: ${form}`).toEqual({
+          note: 'an [secret] b',
+          list: [['[secret]']],
+          '[secret]': 'as a name',
+        });
+      }
+    }
+    const asked = server.requests.map((r) => `${r.path} ${r.headers.authorization}`);
+    expect(asked).toHaveLength(12);
+    expect(asked.every((one) => one.includes(secret) === kind.sent)).toBe(true);
+  });
+
+  it.each(KINDS)('$name: the bytes and the content type of an answer', async (kind) => {
+    const secret = `planted-${tag()}`;
+    const id = await kind.add(secret);
+    said = {
+      status: 200,
+      headers: { 'content-type': `text/plain; echo=${secret}` },
+      body: `{"note":"an ${secret} b"}`,
+    };
+    const res = await call(id, {
+      operation: 'say',
+      input: {},
+      ...kind.extra?.(secret),
+      body: { maxBytes: 4096 },
+    });
+    if (!res.ok) throw new Error(res.code);
+    expect(Buffer.from(res.body ?? []).toString()).toBe('{"note":"an [secret] b"}');
+    expect(res.contentType).toBe('text/plain; echo=[secret]');
+  });
+
+  // A secret the request carries stands in the record as its `{{secret:<name>}}` ("slack" above).
+  it.each(KINDS.filter((kind) => !kind.sent))('$name: the call record', async (kind) => {
+    const secret = `planted-${tag()}`;
+    const id = await kind.add(secret);
+    said = { status: 200, body: '{}' };
+    const extra = { operation: 'say', input: { part: `a ${secret}` }, ...kind.extra?.(secret) };
+    expect(await call(id, extra)).toMatchObject({ ok: true });
+    // A call that got no answer has a record too.
+    const gate = egress();
+    setEgressForTests({
+      check: (url, policy) => gate.check(url, policy),
+      request: (req, policy) => gate.request(req, { ...policy, hosts: [DOWN] }),
+    });
+    try {
+      expect(await call(id, extra)).toMatchObject({ ok: false, code: 'host_not_allowed' });
+    } finally {
+      setEgressForTests(gate);
+    }
+    expect(server.requests.map((r) => r.path)).toEqual([`/v1/said/a%20${secret}`]);
+    const rows = await callRows(id);
+    expect(rows.map((r) => [r.path, r.error_code])).toEqual([
+      ['/v1/said/a%20[secret]', null],
+      ['/v1/said/a%20[secret]', 'host_not_allowed'],
+    ]);
+    expect(JSON.stringify(await trailOf(id))).not.toContain(secret);
+  });
+});
+
+describe('a cleaning never cleans a placeholder', () => {
+  // The gate cleans the bytes, and what was read of them is cleaned again: with a secret made of
+  // letters of `[secret]` the second cleaning took the first one's placeholders apart.
+  it.each(['e', 'secret', 't', ']'])(
+    'the token %s gives what one cleaning gives, and no text grows by the second',
+    async (token) => {
+      const text = `[secret] be ${token.repeat(3)} the [test]] of a secret, x${token}`;
+      const once = text.replaceAll(token, '[secret]');
+      expect(once).toContain('[secret][secret][secret]');
+      const id = await saidConnection(token);
+      // With the token among the caller's values too, the bytes are cleaned twice as well.
+      for (const extra of [{}, { clean: [token] }]) {
+        const places = await readInEachPlace(id, JSON.stringify({ n: text, [text]: 7 }), extra);
+        for (const [place, value] of Object.entries(places)) {
+          expect(value, place).toEqual({ n: once, [once]: 7 });
+          const { n } = value as { n: string };
+          expect(n.length, place).toBeLessThanOrEqual(text.length * '[secret]'.length);
+        }
+      }
+      const body = JSON.stringify({ n: text });
+      said = { status: 200, headers: { 'content-type': `x/y; ${text}` }, body };
+      const extra = { operation: 'say', input: {}, clean: [token], body: { maxBytes: 4096 } };
+      const res = await call(id, extra);
+      if (!res.ok) throw new Error(res.code);
+      expect(Buffer.from(res.body ?? []).toString()).toBe(JSON.stringify({ n: once }));
+      expect(res.contentType).toBe(`x/y; ${once}`);
+    },
+  );
+
+  it.each([
+    { secrets: [']x'], text: 'a [secret]x b', cleaned: 'a [secret] b' },
+    { secrets: ['t]x'], text: 'a [secret]x b', cleaned: 'a [secret] b' },
+    { secrets: ['x[s'], text: 'a x[secret] b', cleaned: 'a [secret] b' },
+    { secrets: ['x[secret]y'], text: 'a x[secret]y b', cleaned: 'a [secret] b' },
+    { secrets: ['[secret]'], text: 'a [secret] b', cleaned: 'a [secret] b' },
+    { secrets: [']['], text: '[secret][secret] ][', cleaned: '[secret] [secret]' },
+    { secrets: ['[', ']'], text: '[[secret]]', cleaned: '[secret][secret][secret]' },
+    { secrets: ['e', 't]x', 'x[s'], text: 'be x[secret]x', cleaned: 'b[secret] [secret]' },
+    { secrets: ['secret', 'x'], text: '[secret]x secret', cleaned: '[secret][secret] [secret]' },
+  ])(
+    'the secrets $secrets beside or across a placeholder: $text',
+    async ({ secrets, text, cleaned }) => {
+      outputRead = { n: text, [text]: 7 };
+      const id = await outputConnection(secrets[0] as string);
+      const res = await call(id, { operation: 'get', input: {}, clean: secrets });
+      expect(res).toMatchObject({ ok: true, output: { n: cleaned, [cleaned]: 7 } });
+      const other = await saidConnection(TOKEN);
+      const places = await readInEachPlace(other, JSON.stringify({ n: text }), { clean: secrets });
+      for (const value of Object.values(places)) expect(value).toEqual({ n: cleaned });
+    },
+  );
+});
+
 /** A connection whose operation reads what the test says and which names `token`. */
 const outputConnection = (token: string) =>
   addConnection({ connector: 'calltest_output', host: API, secrets: { token } });
@@ -1073,9 +1330,26 @@ describe('one search for a call', () => {
       expect(output).toEqual({ list: Array.from({ length: texts }, (_, i) => `${i} [secret]`) });
       return watched.searches;
     };
-    const one = await searchesFor(1);
-    expect(one).toBeGreaterThan(0);
-    expect(await searchesFor(5_000)).toBe(one);
+    // One for the answer, made before the request is sent, and one for what is read of it.
+    expect(await searchesFor(1)).toBe(2);
+    expect(await searchesFor(5_000)).toBe(2);
+  });
+
+  it('is the same one for the output and `body.read`, and one for the detail of an error', async () => {
+    const id = await saidConnection(TOKEN, reversed(TOKEN));
+    const text = `{"note":"${TOKEN}"}`;
+    const body = { maxBytes: 4096, read: (bytes: Uint8Array) => readAll({ body: bytes }) };
+    for (const [status, extra] of [
+      [200, {}],
+      [200, { body }],
+      [400, {}],
+    ] as const) {
+      said = { status, body: text };
+      watched.searches = 0;
+      const res = await call(id, { operation: 'say', input: {}, ...extra });
+      expect(res.ok).toBe(status === 200);
+      expect(watched.searches).toBe(2);
+    }
   });
 
   it('a text of a million characters is cleaned at its start, inside it and at its end', async () => {

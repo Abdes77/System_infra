@@ -5,10 +5,14 @@
 // the platform's own hosts, calls the gate with no transaction open and writes one call record
 // through `commitChange`. The record holds method, host, the path with its placeholders, status,
 // error code, duration and sizes: never a body, a query, a header or a secret.
-// The gate cleans from an answer only the values it injected; the values a connector names in
-// `cleanSecrets` (the password of a `basic` header a server decodes and echoes) are cleaned here,
-// from the answer's headers and body before the operation reads it, from what it read, and from
-// the call record, with the gate's own placeholder (T08ES08).
+// What is cleaned from what, always with the gate's own placeholder `[secret]`:
+// - the gate cleans the values it injected from the answer's headers and body;
+// - here the values a connector names in `cleanSecrets` (the password of a `basic` header a server
+//   decodes and echoes), the refresh token and the caller's `clean` values are cleaned from the
+//   answer's headers and body before the operation reads it, and from the call record (T08ES08);
+// - what was then read (the output, the detail of an error, the data of `body.read`) is cleaned once
+//   more of all of these and of the secrets the request itself carried, since a secret echoed in
+//   JSON escapes shows only after the parsing. A placeholder already there stays as it is.
 // An operation may read a small JSON detail of an error answer (`readError`, returned as `detail`
 // of the failed result) and may ask for the answer's bytes (`raw`, returned as `body` and
 // `contentType`); both come from the cleaned answer and neither is written to the call record
@@ -16,10 +20,8 @@
 // An OAuth connector (TOAUS06) needs `connectors.core` and `connectors.oauth` besides its own
 // feature (`oauthFlowUsable`, the rule of its sign-in and refresh too); its token is refreshed
 // before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
-// platform's OAuth names only the access token is handed to the gate; the refresh token is cleaned
-// from the answer and the record like the values a connector names.
-// A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
-// `read` makes of it is cleaned once more, also of the secrets the request itself carried.
+// platform's OAuth names only the access token is handed to the gate.
+// A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`).
 import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb } from '@erp/db';
@@ -146,6 +148,9 @@ export const OAUTH_REFRESH_WITHIN_SECONDS = 60;
 const OAUTH_GATE_NAME = 'oauthAccessToken';
 const OAUTH_KEPT_NAMES: readonly string[] = OAUTH_SECRET_NAMES.filter((n) => n !== OAUTH_GATE_NAME);
 
+/** The text the gate writes in place of a secret (`redactSecrets`), and so does the cleaning here. */
+const CLEANED = '[secret]';
+
 /** Cleans every form of the values a connector names from a text; the identity when none. */
 type Clean = (text: string) => string;
 
@@ -173,6 +178,11 @@ function cleanFormsOf(value: string): string[] {
  * names in `ConnectorCallInput.clean`). The search for their forms is built once, here, and used for
  * every text, so the time of a cleaning grows with the texts only and not with the texts times the
  * secrets. It holds the secrets of one connection: it lives for one call and is kept nowhere else.
+ *
+ * A text can have been cleaned before, by the gate or here, and a secret can be made of letters of
+ * the placeholder (`e`, `secret`, `]`). The placeholder is therefore looked for too and replaced by
+ * itself: it is never taken apart, so a text does not grow by being cleaned again. A secret that
+ * reaches into one is replaced together with it (the overlap 'merge' of `replacer`).
  */
 function cleanOf(
   def: ConnectorDef,
@@ -183,8 +193,7 @@ function cleanOf(
     (v): v is string => typeof v === 'string' && v !== '',
   );
   if (named.length === 0) return (text) => text;
-  // The text the gate itself writes in place of a secret (`redactSecrets`).
-  return replacer(named.flatMap(cleanFormsOf), () => '[secret]');
+  return replacer([CLEANED, ...named.flatMap(cleanFormsOf)], () => CLEANED);
 }
 
 /** Every string of a JSON value cleaned; its numbers as they are, or what `number` makes of them. */
@@ -627,8 +636,11 @@ export async function callConnector(
     requestBytes,
     responseBytes: received.body.byteLength,
   });
+  // What is read of the answer is cleaned again, also of the secrets the request carried: a value
+  // that the reading decoded (a JSON escape) shows only there. One search for all that is read.
+  const cleanRead = cleanWith(sentSecrets(req, secrets));
   if (code !== null) {
-    const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
+    const detail = errorDetail(op, res, cleanRead);
     return {
       ok: false,
       code,
@@ -647,9 +659,7 @@ export async function callConnector(
     if (!(error instanceof ConnectorInputError)) throw error;
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
-  // What the operation read is cleaned again, also of the secrets the request carried: a value it
-  // decoded (a JSON escape) shows only here.
-  const output = cleanData(answer, cleanWith(sentSecrets(req, secrets))) as Record<string, Json>;
+  const output = cleanData(answer, cleanRead) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
@@ -659,15 +669,12 @@ export async function callConnector(
     return { ...done, body: res.body, contentType };
   }
 
-  // 7. The body the caller asked for. A parser turns `\u0041` into the letter, so a secret echoed in
-  //    escapes shows only in what `read` made: there the secrets the request carried are cleaned too.
+  // 7. The body the caller asked for; what `read` made of it is cleaned like the output.
   const contentType = res.headers['content-type'] ?? '';
   const { read } = c.body;
   if (read === undefined) return { ...done, contentType, body: res.body };
   try {
-    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)), {
-      numbers: true,
-    });
+    const data = cleanData(read(res.body, contentType), cleanRead, { numbers: true });
     return { ...done, contentType, data };
   } catch {
     // Whatever the answer made of the reader (a `RangeError` of deep nesting too).
