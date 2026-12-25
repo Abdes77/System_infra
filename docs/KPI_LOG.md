@@ -2580,3 +2580,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T06BS12 | KB2 | 100 % (576 of 576 cases pass) | target met; pnpm kpi:billing (whole run 191.6 s) |
 | 2026-12-25 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 191.6 s) |
 | 2026-12-25 | T06BS12 | KB-trial | card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-25 | T06BS12 | KB1 | 30.55 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 194.4 s) |
+| 2026-12-25 | T06BS12 | KB2 | 100 % (576 of 576 cases pass) | target met; pnpm kpi:billing (whole run 194.4 s) |
+| 2026-12-25 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 194.4 s) |
+| 2026-12-25 | T06BS12 | KB-trial | card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s | information for K5 (inside its targets); pnpm kpi:billing |

@@ -157,10 +157,10 @@
     "detail": "19 of 19 quality cases pass; at least 10 required"
   },
   "KB1": {
-    "value": 30.56,
+    "value": 30.55,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.56 s, customer.subscription.updated -> features 30.54 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.55 s, customer.subscription.updated -> features 30.54 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
@@ -180,7 +180,7 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 28164 (11 sent, 1 open), 28223 (10 sent, 3 open), 28266 (14 sent, 9 open), 28308 (16 sent, 5 open), 28353 (4 sent, 5 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.12 s (signup.start, code, signup.verify, hand-off), provisioning 0.08 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 19163 (8 sent, 4 open), 19210 (16 sent, 8 open), 19256 (16 sent, 4 open), 19301 (7 sent, 5 open), 19343 (12 sent, 5 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
   "KTP1": {
     "value": {
