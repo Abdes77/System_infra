@@ -463,6 +463,16 @@ export const FEATURES = [
     key: 'finance.tax',
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
+  {
+    key: 'assistant.core',
+    description:
+      'The assistant: it runs the actions of the app as the signed-in user, and asks before it saves; works with ai.chat, ai.history and ai.actions; off unless granted',
+  },
+  {
+    key: 'assistant.autosave',
+    description:
+      "Lets a user switch off the assistant's question before saving; works only with assistant.core; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

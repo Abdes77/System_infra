@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 52 findings, 42 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 109 findings, 99 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -402,6 +402,63 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-3732 | low | TSCH2: a chosen calendar whose first read kept failing in a way that may pass (a timeout, 503, 429) blocked no time for as long as that lasted | closed by TSCH2S08b (`packages/server/test/schedule/calendars.test.ts`) |
 | F-T12E-1 | medium | A directory token outlives its maker's roles and membership | open: medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6) |
 | F-TADH-1 | low | An answer to a tenant's own advertising connection is not cleaned of a refresh token that an earlier refresh replaced | accepted: low: a refresh token goes to the platform's token endpoint only, never to the API whose answer would have to hold it; the answer stays in our own code that reads it, in the tenant's own context, and names no other tenant's credential. |
+| F-39 | medium | An unasked save could decide what a workflow run that was already waiting does next | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-40 | medium | An unasked update could change who may read or change a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-41 | medium | A permit took a part of a longer name for the name the user typed | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-42 | medium | A permit could name the open record though the message named none | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-43 | medium | Pasted text beside typed text was not seen, so half a number or name could be saved | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-44 | low | Which field a value goes to, and whether a record is new, was the word of the model alone | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-45 | low | runAction ran a save on a permit that no permit can cover | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-46 | medium | Reads of the assistant's stop that hang could hold every connection of the platform pool | closed by TAS8S11r (`packages/db/test/ping.test.ts`) |
+| F-47 | medium | Pasted words inside a sentence did not count against it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-48 | medium | A permit gave a value to another record or field than the message did | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-49 | low | Words behind an amount that change it were not seen | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-50 | low | A process that loaded some of the reactions counted as one where nothing reacts | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-51 | low | A new record could change who may read another without a question | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-52 | medium | A refused save handed the stored record on without saying whose it is | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-53 | medium | A name that only looks the same was taken for the record | closed by TAS8S11r (`packages/server/test/assistant/resolve.test.ts`) |
+| F-54 | medium | Listing the domains asked the hosting to verify them, without a question | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-55 | low | me.get was offered as a read and records the first opening of a workspace | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-56 | medium | An unasked update could leave the workspace through a webhook call that waits | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-57 | medium | The audit log showed the assistant what the rows of keys and sign-in keep back | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-58 | medium | An unasked save could be read from outside with an API key | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-59 | low | A card failed instead of hiding for a delivery id that is no id | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-60 | low | The assistant relied on another file to keep API keys out | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-61 | medium | A permit ignored the words it did not know | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-62 | low | The card of a deletion did not say what goes with it | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-63 | low | A number the store gives itself stood on the card as saved | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-64 | medium | Words of the model could stand on the card as a member the action never gets | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-65 | low | The card of a reply did not say where it goes | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-66 | low | A name could close the quotation marks of the sentence | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-67 | low | An answer from behind a grant could be shown again after the grant was gone | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-68 | low | A model was given text no person sees | closed by TAS8S11r (`packages/server/test/assistant/for-model.test.ts`) |
+| F-69 | low | A cut input schema did not say that it was cut | closed by TAS8S11r (`packages/server/test/assistant/find.test.ts`) |
+| F-70 | low | Nobody was told that the assistant's mode could not be read | closed by TAS8S11r (`packages/server/test/assistant/mode.test.ts`) |
+| F-71 | low | A late change could lift a stop another staff member had just set | closed by TAS8S11r (`packages/server-admin/test/assistant-switch.test.ts`) |
+| F-72 | low | "Do not ask" could be stored before it counted | closed by TAS8S11r (`packages/server/test/procedures/assistant.test.ts`) |
+| F-73 | high | A text value hid the words that turn the order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-74 | medium | A link could be saved the wrong way round | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-75 | medium | A change by an amount was saved as a change to it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-76 | medium | A time or a condition became part of a name or a text | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-77 | low | A value went to another field when the one meant was not writable | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-78 | low | A report counted as an order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-79 | low | What a value was counted as what it is to be | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-80 | low | Pasted text on a line or in a sentence of its own was not looked at | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-81 | low | Which of two names was meant was the word of the model | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-82 | medium | The mark that ends a sentence was cut from a name without a second look | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-83 | medium | An article or a common word was taken for a word of the sentence only | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-84 | medium | A German plural was read as the one open record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-85 | low | "Add a note" could make a record where a field was meant | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-86 | low | Names that differ in what nobody sees were not found as twins | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-87 | low | Two options that look the same were not two | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-88 | low | A number with a doubtful sign and an address were read as something else | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-89 | low | An option was not compared with units and companies of the workspace | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-90 | high | A word of the sentence was taken into the name of a record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-91 | medium | One short message could hold the server for more than a minute | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-92 | low | A text field was set to its own name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-93 | low | A record whose name holds the field took the change of one that was not found | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-94 | low | A loose word with a capital beside a name was taken into the name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-95 | low | An unasked update could change who may export a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
 
 ## Skipped live checks
 

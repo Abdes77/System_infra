@@ -3330,3 +3330,19 @@ export const totalsRollupMembers = tenantSchema.table(
     index('totals_rollup_members_key_idx').on(t.tenantId, t.rollupId, t.bucket, t.kh),
   ],
 );
+
+/**
+ * A user's own settings of the assistant (track TAS8, migration 4600); no row means the defaults
+ * (ask before saving, do not speak).
+ */
+export const assistantSettings = tenantSchema.table(
+  'assistant_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    askBeforeSaving: boolean('ask_before_saving').notNull().default(true),
+    speakAnswers: boolean('speak_answers').notNull().default(false),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId] })],
+);

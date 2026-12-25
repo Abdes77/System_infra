@@ -1856,6 +1856,39 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | manual | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | S081 | K6 | navigation p95 58.9 ms; shell 319.77 kB gzip | target met; visited p95 58.9 ms, hovered p95 38.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TAS8S02r | K4 | 0 failed of 5705; old session worked; jobs 1711 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 12576 ms, p95 15054 ms; queue empty after 9 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TAS8S02r | K4 | 0 failed of 5827; old session worked; jobs 1748 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 14712 ms, p95 17408 ms; queue empty after 14 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.673 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.682 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.082 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.436 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.101 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.58 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.57 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.575 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.737 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.469 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.066 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.22 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.474 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.264 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.743 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
 | 2026-12-22 | TIMPCOS06 | KS2 | split of 2000000 records in 4.8 min; longest lock 9 ms | target met; 1001 tenants moved |
 | 2026-12-22 | TIMPCOS06 | K3 | list p95 58.4 ms; total 648.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | TIMPCOS06 | K3 | list p95 72.1 ms; total 614.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
@@ -2725,3 +2758,39 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 19 ms, p95 1383 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-25 | TAS1S01b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 17 ms, p95 487 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-25 | TAS1S01b | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 22 ms, p95 599 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.125 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.186 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.19 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.219 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.664 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.167 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.639 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.801 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.137 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.696 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 2.074 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.226 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
