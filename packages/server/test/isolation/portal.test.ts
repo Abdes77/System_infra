@@ -512,6 +512,7 @@ describe("portalUsers.* of A never reaches B's portal users or records", () => {
         'portalUsers.enable',
         'portalUsers.remove',
         'portalUsers.resendInvitation',
+        'portalUsers.resetSignIn',
         'portalUsers.sessionsEnd',
         'portalUsers.update',
       ].sort(),
@@ -977,7 +978,7 @@ describe("B's rows of the portal tables never reach A", () => {
     const entries = procedureInputs.filter(
       ([path]) => path.startsWith('portalSettings.') || path.startsWith('portalUsers.'),
     );
-    expect(entries.length).toBe(10);
+    expect(entries.length).toBe(11);
     const answers: [string, Answer][] = [];
     for (const [path, entry] of entries) {
       await refresh(w.a);
