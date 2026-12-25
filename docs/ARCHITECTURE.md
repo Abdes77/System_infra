@@ -6945,7 +6945,9 @@ is no security boundary. An error a script throws outside its run (in a timer) i
 
 **One run and the next.** Every run has its own state, and timers and promise callbacks carry the run they were made in
 (`AsyncLocalStorage`). When a run ends, or when the next run takes the place of one that never settled, its state is closed
-and its timers are stopped: a `fetch` of code it left behind is refused and its lines are dropped, whichever run is live. The
+and its timers are stopped: a `fetch` its timers or promises still try is refused and their lines are dropped, whichever run is
+live. A listener, callback or replaced built-in it left behind that the live run itself calls acts as the live run, with that
+run's guard and log. The
 platform's own `fetch` and console are never put back. The runtime reads a request and sends the token with what it took at
 load. Module state of an isolate persists between runs of one script version, and a script can share its own data between
 its own runs through it or through `globalThis`, or break its own later runs (T19C); nothing secret of the platform is kept

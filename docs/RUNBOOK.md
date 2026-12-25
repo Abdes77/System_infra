@@ -1017,6 +1017,25 @@ The command also ends that person's staff sessions, so they sign in again. Set `
 
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
 
+## Switch the file scanner on (before the first customer uploads)
+
+**When.** Together with the file store, and before the first customer uploads a file: GuardDuty Malware
+Protection for S3 with object tagging on (`docs/HUMAN_TODO.md` item 2.13), then `FILES_SCAN=guardduty`
+(item 5.T03-1). It scans and tags only objects uploaded after it is on. Files from before need a scan
+on demand; until then they stay `scanning`, nobody can download them, and `files.sweep` fails once a
+day per tenant with their number.
+
+**When `files.sweep` fails with "attached file(s) without a verdict".** Look at the tag
+`GuardDutyMalwareScanStatus` of an object of that tenant (`t/<tenant id>/<file id>`):
+
+- no tag: the object is older than the scanner, or tagging was off. Scan it on demand.
+- `ACCESS_DENIED`: the role of GuardDuty may not read the object. Repair the role, scan it on demand.
+- `FAILED`: an internal error of GuardDuty. Scan it on demand.
+
+The next daily sweep asks for the verdict. A file with the tag `UNSUPPORTED` (password-protected, too
+large) is not among them: it ends as `failed`, stays with its record and is never served; the person
+uploads it again without the password.
+
 ## Move old logos to the object store
 
 Before the object store exists every logo is a row of `tenant.files`. Once the bucket variables

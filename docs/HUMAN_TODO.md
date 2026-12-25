@@ -228,7 +228,8 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    `GetObjectTagging` and `ListBucket` on that bucket, and stores it for item 5.T03-1.
    - Confirm: the key is refused for any other bucket.
 2.13 (from T03) **GuardDuty Malware Protection for S3** switched on for the bucket (an AWS setting, it
-   tags every uploaded object with the scan result). Waits for the AWS keys. Then set
+   tags every uploaded object with the scan result; switch object tagging on, and all of it before the
+   first customer uploads: files from before need a scan on demand, `docs/RUNBOOK.md`). Waits for the AWS keys. Then set
    `FILES_SCAN=guardduty` (item 5.T03-1). Without it no file is ever scanned by a real service: do not
    switch `files.attachments` on before this is done (item 12.T03-2). The code holds the same line
    since chain F's repair F5: with the bucket set and `FILES_SCAN` not `guardduty`, production
@@ -710,6 +711,11 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `SCRIPT_DISPATCH_SECRET` to the value of item 5.T19A-3; turn Workers Logs off for both Workers and for the namespace
    `erp-scripts` (decision 018: the provider keeps no console output). While there, look at the Cloudflare `cf` fetch
    options (`resolveOverride`) a script may pass: the live check should show a call to another host refused with them too.
+   Two more live checks (chain F, review R6), with a small Worker of your own in the namespace `erp-scripts`, removed afterwards:
+   (a) the outbound Worker stops raw sockets: `connect()` of `cloudflare:sockets` to any host and port must fail (the
+   compiler refuses the import in a script, so this is the second wall); (b) `import { AsyncLocalStorage } from
+   'node:async_hooks'` loads with the compatibility date of the adapter and no flag (`core.mjs` needs it; proven only in
+   the open-source runtime).
    Skipped in the build because no Cloudflare account exists.
    - Confirm: `pnpm test:live scripts` passes.
 9.T19A-4 (from T19AS07, track T19A) **Cloudflare vendor facts and the script sandbox's request shapes.** Re-read
