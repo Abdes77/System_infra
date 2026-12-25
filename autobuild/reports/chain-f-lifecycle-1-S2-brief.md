@@ -137,3 +137,15 @@ New `test/lifecycle/line.test.ts`; the `checkpointOn` cases in `tick.test.ts`. R
 11. **`removalBegun` stays true for ever after a half-way failure**, also when staff restored the account since: a reopening then refuses it. The plan accepts it; RUNBOOK (S3) and chain D need the sentence.
 
 Done when: the new and the adapted tests are green, each plant was seen red, `pnpm verify` exits 0, `pnpm vitest run packages/server-admin/test packages/server/test/isolation/lifecycle.test.ts` and, with `ERP_SLOW_TESTS=1`, the slow lifecycle files pass. Then an independent review before the commit goes to the chain session.
+
+## Additions after S1's review (25 December, these hold beside the brief)
+1. **A deletion past the first removal that ended `failed` must stay visible.** With the key off (or nobody
+   to tell) no new one is made for it, and `lifecycle_failed` drops it after `LIFECYCLE_FAILED_DAYS`. The
+   alert stays open as long as `removalBegun` holds for the account and no later deletion is `done`, whoever
+   asked for it. Nothing starts by itself: staff finish it by hand. Tests: older than 7 days still open;
+   closed by a later `done`; one that failed before the first removal goes away as today.
+2. **`switchedOffSql` has a third reason since S1** (the key was switched off after the operation was made,
+   read from `staff_audit`). `mayDelete` asks the same helper for an automatic operation, at both looks; a
+   test with off and on again between look 1 and look 2.
+3. The claim judges `not_before` by the process clock only; look 2 judges by the database's (as in the brief).
+   The review confirmed that this is the place where a clock running ahead must be stopped.
