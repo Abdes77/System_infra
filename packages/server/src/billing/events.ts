@@ -372,7 +372,10 @@ async function forgiven(deps: BillingDeps, invoiceId: string | undefined): Promi
  * (`failureOwed`), so a failure that arrives after the invoice was paid starts none. It is
  * cleared when no attempted invoice of the subscription is left open (`settled`), so the payment
  * of one of two failed invoices clears none, nor a payment that arrives after a newer failure;
- * while no clock runs a payment asks Stripe nothing. A read that fails throws: the event is
+ * while no clock runs a payment asks Stripe nothing. The look and the write are apart, and no
+ * lock is held while Stripe is asked: so a failure looks again after it wrote the clock, and a
+ * failure that is not owed is an occasion to clear like a payment (its repeat, after a look that
+ * got no answer, then clears what its first run wrote). A read that fails throws: the event is
  * released and repeated. An invoice that names no subscription says nothing about one, nor one
  * of a subscription without a row while the workspace runs on another, and an invoice of no
  * tenant changes nothing. `invoice.voided` and `invoice.marked_uncollectible` are
@@ -399,14 +402,18 @@ async function invoiceEvent(
   // the customer can have one more at Stripe (made by hand, or paid twice) that has no row here.
   const own = (await findSubscription(refs.subscriptionId, deps.db))?.tenantId === tenantId;
   if (!own && (await subscriptionSeats(tenantId, deps.db)) !== null) return;
-  if (since === null) {
-    if (!(await api.tenant_runtime(tenantId))?.pastDueSince) return;
-    if (writtenOff && !(await forgiven(deps, invoice.id))) return;
-    if (!(await settled(deps, refs.subscriptionId))) return;
-  } else if (!(await failureOwed(deps, refs.subscriptionId, invoice.id))) {
-    return;
+  if (since !== null && (await failureOwed(deps, refs.subscriptionId, invoice.id))) {
+    await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
+    noteBillingChange();
+    // The payment may have come between the look and the write, and its run found no clock to
+    // clear: so the look is repeated after the write. Still owed: the clock stands.
+    if (await failureOwed(deps, refs.subscriptionId, invoice.id)) return;
   }
-  await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
+  // Nothing of this invoice is owed (any more): the occasion to clear, as a payment is.
+  if (!(await api.tenant_runtime(tenantId))?.pastDueSince) return;
+  if (writtenOff && !(await forgiven(deps, invoice.id))) return;
+  if (!(await settled(deps, refs.subscriptionId))) return;
+  await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, null));
   noteBillingChange();
 }
 
