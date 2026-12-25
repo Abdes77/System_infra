@@ -175,6 +175,7 @@ beforeAll(async () => {
       db: getTenantDb(tenantId),
       requestId: 'export-secrets',
       email,
+      network: null,
       minMs: 0,
       sleep: async () => {},
       send: async (input) => {
