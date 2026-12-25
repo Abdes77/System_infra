@@ -393,11 +393,14 @@ interface Rows {
   next?: string;
 }
 
-/** The rows of a list and its next place; the end is only where Jobber says so. */
+/**
+ * The rows of a list and its next place; the end is only where Jobber says so. More rows than any
+ * request may ask for are no answer to one.
+ */
 function rowsOf(list: Json | undefined): Rows {
   if (!isObject(list) || !isObject(list.pageInfo)) return odd();
   const { nodes, pageInfo } = list;
-  if (!Array.isArray(nodes) || !nodes.every(isObject)) return odd();
+  if (!Array.isArray(nodes) || nodes.length > MAX_FIRST || !nodes.every(isObject)) return odd();
   const rows = nodes as JsonObject[];
   if (pageInfo.hasNextPage === false) return { rows };
   const next = pageInfo.endCursor;
@@ -434,21 +437,27 @@ function restIn(data: JsonObject): Record<string, Json> {
   return { ...countedOf(at(parent, nested)) };
 }
 
+/** With their sum, without which a definition that went or joined between two pages is not seen. */
 const fieldsIn = (data: JsonObject): Record<string, Json> => ({
-  ...rowsOf(data.customFieldConfigurations),
+  ...countedOf(data.customFieldConfigurations),
 });
+
+/** The longest name of an account. */
+const LABEL_CHARS = 500;
 
 /** Which account the sign-in belongs to (V6). */
 function accountIn(data: JsonObject): Record<string, Json> {
   const id = at(data, 'account', 'id');
   const label = at(data, 'account', 'name') ?? null;
-  if (typeof id !== 'string' || id === '' || (label !== null && typeof label !== 'string')) {
-    return odd();
-  }
+  if (typeof id !== 'string' || !ID.test(id)) return odd();
+  if (label !== null && (typeof label !== 'string' || label.length > LABEL_CHARS)) return odd();
   return { id, label };
 }
 
-/** `pick` of the `data` of an answer without errors; `also` of the whole of it. */
+/**
+ * `pick` of the `data` of an answer without errors; `also` of the whole of it. Jobber answers with
+ * 200, so any other status is no answer to a question, whatever its body says.
+ */
 const reading =
   (
     pick: (data: JsonObject) => Record<string, Json>,
@@ -456,7 +465,7 @@ const reading =
   ) =>
   (res: EgressResponse): Record<string, Json> =>
     readAnswer(res, (body) => {
-      if (!isObject(body)) return odd();
+      if (res.status !== 200 || !isObject(body)) return odd();
       const error = errorOf(body);
       if (error !== undefined) return { error };
       return isObject(body.data) ? { ...pick(body.data), ...also(body) } : odd();

@@ -2,6 +2,7 @@
 // each operation asks for and gives back, every input it refuses, errors that come in a good answer,
 // its sign-in with tokens that rotate, and that no token comes out of it. The source that uses it is
 // tested on its own (jobber.test.ts).
+
 import { FEATURES, type Json, type JsonObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
@@ -19,6 +20,7 @@ import {
   readConnection,
   readOAuthStatus,
 } from '../../../src/connectors/index.ts';
+import { storeTokens } from '../../../src/connectors/oauth/store.ts';
 import { ConnectorInputError, getConnector } from '../../../src/connectors/registry.ts';
 import { JOBBER_DOCUMENTS, JOBBER_HOST, jobber } from '../../../src/connectors/types/jobber.ts';
 import { connectorRows } from '../../../src/datasources/rows.ts';
@@ -239,6 +241,23 @@ describe('registered', () => {
     });
     expect(s.handed).toEqual([]);
   });
+
+  it('no plan of the seed holds its feature', async () => {
+    // @ts-expect-error the tool has no types of its own
+    const plans: Record<string, unknown> = await import('../../../../../tools/seed/platform.mjs');
+    interface Plan {
+      key: string;
+      features: string[];
+    }
+    const isPlan = (value: unknown): value is Plan =>
+      typeof value === 'object' && value !== null && 'features' in value;
+    const all = Object.values(plans).filter(isPlan);
+    expect(all.map(({ key }) => key)).toEqual(expect.arrayContaining(['standard', 'basic']));
+    for (const { key, features } of all) {
+      expect([key, features.length > 0]).toEqual([key, true]);
+      expect([key, features.filter((feature) => feature.startsWith('intake.'))]).toEqual([key, []]);
+    }
+  });
 });
 
 describe('fixed documents', () => {
@@ -400,14 +419,81 @@ describe('import_account', () => {
     ['no id', { data: { account: { name: 'x' } } }],
     ['an empty id', { data: { account: { id: '', name: 'x' } } }],
     ['an id that is a number', { data: { account: { id: 5, name: 'x' } } }],
+    ['an id of 501 characters', { data: { account: { id: 'a'.repeat(501), name: 'x' } } }],
+    ['an id with a space', { data: { account: { id: 'a b', name: 'x' } } }],
+    ['an id with braces', { data: { account: { id: '{{secret:oauthAccessToken}}', name: 'x' } } }],
     ['a name that is a list', { data: { account: { id: 'a', name: ['x'] } } }],
+    ['a name of 501 characters', { data: { account: { id: 'a', name: 'x'.repeat(501) } } }],
+    ['a name of 3,000,000', { data: { account: { id: 'a', name: 'x'.repeat(3_000_000) } } }],
     ['no data', {}],
     ['data that is a list', { data: [] }],
     ['null', null],
   ])('%s is bad_answer', async (_what, body) => {
     s.fault = says(body);
     expect(await output('import_account')).toEqual({ error: 'bad_answer' });
+    expect(await call('current_account')).toMatchObject({ ok: false, code: 'invalid_answer' });
   });
+
+  it('takes an id and a name up to their longest, and a name of any letters', async () => {
+    for (const [id, name] of [
+      ['a'.repeat(500), 'x'.repeat(500)],
+      ['a1', 'Åkes "Rör" & Söner\r\n\u{1F6BF} čćž \u202E'],
+      ['a1', ''],
+    ] as const) {
+      s.fault = says({ data: { account: { id, name } } });
+      expect(await output('import_account')).toEqual({ id, label: name });
+      expect(await call('current_account')).toMatchObject({ ok: true });
+    }
+  });
+});
+
+describe('answers with another status', () => {
+  withKit();
+
+  const good: Record<string, Json> = {
+    import_account: { data: { account: { id: 'a', name: 'b' } } },
+    import_fields: {
+      data: {
+        customFieldConfigurations: {
+          nodes: [{ id: 'a' }],
+          totalCount: 1,
+          pageInfo: { hasNextPage: false },
+        },
+      },
+    },
+    import_page: {
+      data: {
+        visits: { nodes: [{ id: 'a' }], totalCount: 1, pageInfo: { hasNextPage: false } },
+      },
+    },
+    import_rest: {
+      data: {
+        quote: {
+          lineItems: { nodes: [{ id: 'a' }], totalCount: 1, pageInfo: { hasNextPage: false } },
+        },
+      },
+    },
+  };
+
+  it.each([201, 202, 203, 206, 300, 301, 302, 307, 308])(
+    'a readable body with %i is no answer',
+    async (status) => {
+      for (const [operation, input] of [
+        ['import_account', {}],
+        ['import_fields', { object: 'jobs', kind: 'TEXT' }],
+        ['import_page', { list: 'visits', first: 5 }],
+        ['import_rest', { list: 'quote_lines', id: 'a', first: 5 }],
+      ] as [string, JsonObject][]) {
+        const body = good[operation] as Json;
+        s.fault = says(body);
+        expect(await output(operation, input), operation).not.toHaveProperty('error');
+        s.fault = says(body, status);
+        expect(await output(operation, input), operation).toEqual({ error: 'bad_answer' });
+      }
+      s.fault = says(good.import_account as Json, status);
+      expect(await call('current_account')).toMatchObject({ ok: false, code: 'invalid_answer' });
+    },
+  );
 });
 
 describe('import_page', () => {
@@ -599,6 +685,77 @@ describe('import_page', () => {
     });
   });
 
+  it('more than 100 rows in any list are bad_answer, and 100 pass', async () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}` }));
+    const some = (n: number, parent: JsonObject = {}) =>
+      list({ nodes: many(n).map((row) => ({ ...row, ...parent })), totalCount: n });
+    const asks: [string, JsonObject, (n: number) => Json][] = [
+      ['import_page', { list: 'visits', first: 100 }, (n) => ({ visits: some(n) })],
+      [
+        'import_page',
+        { list: 'quote_lines', first: 100 },
+        (n) => ({ quote_lines: some(n, { lineItems: list() }) }),
+      ],
+      [
+        'import_page',
+        { list: 'quote_lines', first: 1 },
+        (n) => ({ quote_lines: some(1, { lineItems: some(n) }) }),
+      ],
+      [
+        'import_page',
+        { list: 'client_notes', first: 1 },
+        (n) => ({ client_notes: some(1, { notes: some(n) }) }),
+      ],
+      [
+        'import_rest',
+        { list: 'client_notes', id: 'a', first: 100 },
+        (n) => ({ client: { notes: some(n) } }),
+      ],
+      [
+        'import_fields',
+        { object: 'jobs', kind: 'TEXT' },
+        (n) => ({ customFieldConfigurations: some(n) }),
+      ],
+    ];
+    for (const [operation, input, data] of asks) {
+      const what = `${operation} ${JSON.stringify(input)}`;
+      s.fault = says({ data: data(100) });
+      expect(await output(operation, input), what).not.toHaveProperty('error');
+      for (const n of [101, 5_000]) {
+        s.fault = says({ data: data(n) });
+        expect(await output(operation, input), what).toEqual({ error: 'bad_answer' });
+      }
+    }
+  });
+
+  it('levels inside a row or an account: a few pass, more are bad_answer', async () => {
+    const levels = (n: number): Json => JSON.parse(`${'['.repeat(n)}${']'.repeat(n)}`) as Json;
+    const inside =
+      (name: string, value: Json): Fault =>
+      async (req, real) =>
+        faults.edit(jobberFake, { row: (row) => ({ ...row, [name]: value }) })(req, real);
+    for (const [list, object] of [
+      ['clients', 'clients'],
+      ['quote_lines', 'quote_lines'],
+      ['client_notes', 'client_notes'],
+    ] as const) {
+      const sample = jobberFake.objects.find(({ key }) => key === object);
+      if (sample === undefined) throw new Error(object);
+      const input = { list, first: 2 };
+      s.fault = faults.deep(jobberFake, sample);
+      expect(await output('import_page', input), list).toEqual({ error: 'bad_answer' });
+      s.fault = inside('customFields', levels(20));
+      expect((await page('import_page', input)).rows, list).toHaveLength(2);
+      s.fault = inside('customFields', levels(65));
+      expect(await output('import_page', input), list).toEqual({ error: 'bad_answer' });
+    }
+    const account = (n: number) => ({ data: { account: { id: 'a', name: 'b', more: levels(n) } } });
+    s.fault = says(account(20));
+    expect(await output('import_account')).toEqual({ id: 'a', label: 'b' });
+    s.fault = says(account(65));
+    expect(await output('import_account')).toEqual({ error: 'bad_answer' });
+  });
+
   it('a list inside a parent that is missing or odd is bad_answer', async () => {
     const lines = { list: 'quote_lines', first: 3 };
     const notes = { list: 'client_notes', first: 3 };
@@ -745,7 +902,9 @@ describe('import_fields', () => {
     ['team', 'LINK', []],
   ])('reads the definitions of %s, %s', async (object, kind, names) => {
     const got = await output('import_fields', { object, kind });
-    expect(Object.keys(got)).toEqual(['rows']);
+    // Their sum too, since a definition that goes between two pages hides another (TIMPVJS08).
+    expect(Object.keys(got)).toEqual(['rows', 'total']);
+    expect(got.total).toBe(names.length);
     expect((got.rows as JsonObject[]).map((row) => row.name)).toEqual(names);
   });
 
@@ -774,7 +933,11 @@ describe('import_fields', () => {
   it.each<[string, Json]>([
     ['no list', { data: {} }],
     ['no nodes', { data: { customFieldConfigurations: { pageInfo: { hasNextPage: false } } } }],
-    ['no pageInfo', { data: { customFieldConfigurations: { nodes: [] } } }],
+    ['no pageInfo', { data: { customFieldConfigurations: { nodes: [], totalCount: 0 } } }],
+    [
+      'no sum',
+      { data: { customFieldConfigurations: { nodes: [], pageInfo: { hasNextPage: false } } } },
+    ],
   ])('%s is bad_answer', async (_what, body) => {
     s.fault = says(body);
     const input = { object: 'team', kind: 'TEXT' };
@@ -1321,6 +1484,11 @@ describe('limits', () => {
     expect(rest.waitMs).toBe(40);
     world.pool(260);
     expect((await page('import_fields', { object: 'team', kind: 'TEXT' })).waitMs).toBe(undefined);
+    // 50 definitions ask for 50 x (4 + 1) = 250. The one of the team takes 4 + 1 = 5 of 250, so 5
+    // are missing, 10 ms at 500 a second; the five texts of clients take 5 x 4 + 1 = 21, 42 ms.
+    world.pool(250);
+    expect((await page('import_fields', { object: 'team', kind: 'TEXT' })).waitMs).toBe(10);
+    expect((await page('import_fields', { object: 'clients', kind: 'TEXT' })).waitMs).toBe(42);
   });
 
   it('throttled in a 200: rate_limited, or too_large when the pool can never hold it', async () => {
@@ -1498,6 +1666,55 @@ describe('secrets', () => {
       expect(textOf(request)).not.toContain(refresh);
     }
   }, 60_000);
+
+  it('no refresh token of signs that are written another way, in any of those ways', async () => {
+    const access = s.planted.oauthAccessToken as string;
+    // Of a slash, a plus and a quote each has a form of its own in an address or in JSON.
+    const refresh = 'rt/Kq8+w"Zt3/mX+7"Lp/9vB+';
+    await storeTokens(s.db, s.actor, {
+      connectionId: s.connectionId,
+      flow: 'code',
+      tokens: {
+        accessToken: access,
+        refreshToken: refresh,
+        expiresAt: new Date(Date.now() + 7_200_000),
+        scopes: [],
+      },
+      kind: 'connect',
+    });
+    const json = JSON.stringify(refresh).slice(1, -1);
+    /** As the letters stand in the JSON text of an answer. */
+    const written = {
+      'percent-encoded': encodeURIComponent(refresh),
+      'percent-encoded as an address': JSON.stringify(encodeURI(refresh)).slice(1, -1),
+      'as JSON': json,
+      'with \\/': json.replaceAll('/', '\\/'),
+      'with \\u': [...refresh]
+        .map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+        .join(''),
+    };
+    const seen: unknown[] = [];
+    for (const [what, form] of Object.entries(written)) {
+      const body = `{"data":{"visits":{"nodes":[{"id":"a","title":"x ${form} y","${form}":1}],"totalCount":1,"pageInfo":{"hasNextPage":false}}}}`;
+      expect(() => JSON.parse(body), what).not.toThrow();
+      s.fault = () => ({ status: 200, headers: { 'x-echo': encodeURIComponent(refresh) }, body });
+      const rows = (await page('import_page', { list: 'visits', first: 5 })).rows;
+      expect(rows, what).toEqual([{ id: 'a', title: 'x [secret] y', '[secret]': 1 }]);
+      seen.push(rows);
+      s.fault = () => ({ status: 200, body: `{"data":{"account":{"id":"a","name":"${form}"}}}` });
+      expect(await output('import_account'), what).toEqual({ id: 'a', label: '[secret]' });
+      for (const status of [400, 500]) {
+        s.fault = () => ({ status, body: `{"error":"${form}"}` });
+        seen.push(await call('import_page', { list: 'visits', first: 5 }));
+      }
+    }
+    seen.push(await recordsOf(s));
+    const needles = [
+      ...formsOf('refresh', refresh),
+      ...Object.entries(written).map(([label, value]) => ({ label, value })),
+    ];
+    expect(foundIn(textOf(seen), needles)).toEqual([]);
+  });
 
   it('a call record holds the address and no text of the query', async () => {
     await call('import_page', { list: 'clients', first: 5, cursor: null });

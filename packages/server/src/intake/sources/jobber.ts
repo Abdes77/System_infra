@@ -12,6 +12,7 @@
 //   and only the live check can show it.
 // - F14, F16: that Jobber filters by `updatedAt` and sorts jobs by it as these words say.
 // - F13: users are activated or deactivated. One of a third state is in neither list and is missing.
+//   Whether Jobber filters by the state is not known either: a user's own `status` decides first.
 // - Every name of a field, a type or an argument: Jobber refuses the whole document (`refused`).
 // - F27: how Jobber refuses a cursor it no longer takes. `refused` to a request that carried one is
 //   `cursor_expired`, so the object is read anew. A list that begins inside the read passes `refused`
@@ -52,6 +53,8 @@
 //   The stop is meant, so the rows read are not held against the sum. A sum that falls between two
 //   pages still gives `rows_fewer`: a job deleted then may have hidden a changed one, and the next
 //   `since` is later. A job made in the same moment hides the difference, and no number shows it.
+//   `order_unsure`: so many jobs of a page are newer than one in front of them. Jobber did not sort
+//   as it was asked (F14), and changed jobs may stand behind the page the read stopped at.
 //
 // Quote lines and client notes are lists inside a quote or a client. A page of parents gives the
 // first 20 lines (10 notes) of each; a parent with more waits in the cursor (`more`) and is read by
@@ -250,12 +253,22 @@ const parentPlace = z
   });
 type ParentPlace = z.infer<typeof parentPlace>;
 
-const fieldPlace = z.strictObject({
-  object: z.string(),
-  kind: z.enum(KINDS),
-  next: NEXT.optional(),
-  pages: pagesOf(FIELD_PAGES),
-});
+/** `total` and `seen`: the sum of the kind in its last answer, and its definitions given so far. */
+const fieldPlace = z
+  .strictObject({
+    object: z.string(),
+    kind: z.enum(KINDS),
+    next: NEXT.optional(),
+    total: COUNT.optional(),
+    seen: COUNT.optional(),
+    pages: pagesOf(FIELD_PAGES),
+  })
+  // A kind that goes on has both, one that begins has neither.
+  .refine(
+    ({ next, total, seen }) =>
+      (next === undefined) === (total === undefined) &&
+      (next === undefined) === (seen === undefined),
+  );
 
 /** A cursor as it was written here; anything else is `cursor_expired`, and is read anew. */
 function placeIn<T>(schema: z.ZodType<T>, cursor: string): Outcome<T> {
@@ -450,6 +463,8 @@ async function listPage(
   const answer = await ask(ctx, 'import_page', { list, first, ...extra }, question);
   if (!answer.ok) return answer;
   const { rows, next, waitMs, old = false, empty = false } = answer.value;
+  // Of an object in two lists it would pass over the second one without a word.
+  if (empty && lists.length > 1) return failed('bad_answer');
   if (empty) return good({ rows: new Map(), place: null, notices: [], old });
   // Without the sum of the list a lost row could not be noticed.
   const total = COUNT.safeParse(answer.value.total).data;
@@ -465,6 +480,21 @@ async function listPage(
   if (next !== null) place = { list, next, total, seen, ...(last !== undefined && { last }) };
   else if (after !== undefined) place = { list: after, seen: 0 };
   return good({ rows: here, place, notices, old, ...(waitMs !== undefined && { waitMs }) });
+}
+
+/**
+ * Rows of a page asked newest first that are newer than a row in front of them. A list sorted as it
+ * was asked has none; one that is not may hold changed rows behind the page the read stops at.
+ */
+function unsorted(object: string, rows: Iterable<Row>): number {
+  let oldest = Number.POSITIVE_INFINITY;
+  let count = 0;
+  for (const row of rows) {
+    const at = Date.parse(changedAtOf(object, row) ?? '');
+    if (at > oldest) count += 1;
+    else if (at < oldest) oldest = at;
+  }
+  return count;
 }
 
 /** The page a source answers, of rows by their ids. */
@@ -521,8 +551,11 @@ async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
   let { rows, place } = page.value;
   if (from !== undefined) {
     const kept = changedSince(object, rows, from);
-    // Newest first: behind an older row only older ones follow.
-    if (object === NEWEST_FIRST && kept.size < rows.size) place = null;
+    if (object === NEWEST_FIRST) {
+      countIn(notices, 'order_unsure', object, unsorted(object, rows.values()));
+      // Newest first: behind an older row only older ones follow.
+      if (kept.size < rows.size) place = null;
+    }
     rows = kept;
   }
   const next = cursorOf(readPlace, place && { ...place, since });
@@ -714,6 +747,9 @@ async function readNested(
 
 // ---------- fields ----------
 
+/** Where the question begins. */
+const FIRST_KIND: Partial<z.infer<typeof fieldPlace>> & { kind: CustomKind } = { kind: KINDS[0] };
+
 /** The standard fields, and that no currency stands beside their money (no field of Jobber's does). */
 function standardOf(object: string): { items: SourceField[]; notices: SourceNotice[] } {
   const items = standardFields(object);
@@ -725,6 +761,11 @@ function standardOf(object: string): { items: SourceField[]; notices: SourceNoti
  * The standard fields with the first page, then one kind of custom field after the other, one call a
  * page. A user's are only counted (F32: nobody shows custom values on a user), and a count must not
  * stop an object: `TEAM` is known from an old schema only, so its refusal is a notice.
+ *
+ * A definition that goes or joins between two pages of its kind can hide another one or give it
+ * twice, and a value would then stand in the column of another definition of its name. A sum that is
+ * not that of the page before is therefore `cursor_expired`: the list is asked anew. A kind that ends
+ * short of its own sum is a notice, `rows_fewer`, since asked anew it may end short for ever.
  */
 async function fields(
   ctx: SourceContext,
@@ -739,7 +780,7 @@ async function fields(
 
   const place = cursor === null ? null : placeIn(fieldPlace, cursor);
   if (place !== null && !place.ok) return place;
-  const { kind, next: used, pages = 0 } = place?.value ?? { kind: KINDS[0] };
+  const { kind, next: used, total: before, seen: had = 0, pages = 0 } = place?.value ?? FIRST_KIND;
   // The first kind begins without a cursor of ours, never with one.
   if (place !== null && (place.value.object !== object || (kind === KINDS[0] && !used))) {
     return failed('cursor_expired');
@@ -756,6 +797,9 @@ async function fields(
     return good({ items, cursor: null, notices });
   }
   const { rows, next, empty = false } = answer.value;
+  const total = empty ? 0 : COUNT.safeParse(answer.value.total).data;
+  if (total === undefined) return failed('bad_answer');
+  const seen = had + rows.length;
   if (team) {
     if (rows.length > 0) {
       notices.push({ code: 'custom_fields_not_read', object, count: rows.length });
@@ -763,12 +807,14 @@ async function fields(
   } else {
     // Its values name it by the label only and would fall to another definition of that name.
     if (rows.some((row) => idOf(row) === '')) return failed('bad_answer');
+    if (before !== undefined && before !== total) return failed('cursor_expired');
+    if (next === null) countIn(notices, 'rows_fewer', object, total - seen);
     items.push(...customFieldsOf(object, kind, rows));
   }
   const after: CustomKind | undefined = KINDS[KINDS.indexOf(kind) + 1];
   const goesOn = { object, pages: pages + 1 };
   let onwards: z.infer<typeof fieldPlace> | null = null;
-  if (next !== null) onwards = { ...goesOn, kind, next };
+  if (next !== null) onwards = { ...goesOn, kind, next, total, seen };
   else if (after !== undefined && !empty) onwards = { ...goesOn, kind: after };
   const at = cursorOf(fieldPlace, onwards);
   return at.ok ? good({ items, cursor: at.value, notices }) : at;
@@ -778,6 +824,12 @@ async function fields(
 
 const textIn = (value: Json | undefined): string | null =>
   typeof value === 'string' ? cellOf(value) : null;
+
+/** The states of a user (F13), and whether one in it works here. */
+const STATES: ReadonlyMap<Json | undefined, boolean> = new Map([
+  ['ACTIVATED', true],
+  ['DEACTIVATED', false],
+]);
 
 function userOf(id: string, row: Row, list: string): SourceUser {
   const name = own(row, 'name');
@@ -789,7 +841,8 @@ function userOf(id: string, row: Row, list: string): SourceUser {
     // Never `null`: the runner would refuse the whole list for one user without a name.
     name: textIn(own(name, 'full')) ?? parts.filter((part) => part !== null).join(' '),
     email: textIn(own(own(row, 'email'), 'raw')),
-    active: list === ACTIVATED,
+    // What the row says of itself, should Jobber not have filtered; else the list it came in.
+    active: STATES.get(own(row, 'status')) ?? list === ACTIVATED,
     role: owner ? 'owner' : admin ? 'admin' : null,
   };
 }

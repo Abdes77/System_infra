@@ -597,6 +597,10 @@ export interface JobberWorld extends FakeWorld {
   /** A new row before or behind all others of a list, with no lines and notes; gives its id. */
   insertRow(object: string, where: 'first' | 'last'): string;
   oldVersion(): void;
+  /** Moves a row behind all others of its list, as a vendor does that sorts by the last change. */
+  moveLast(object: string, id: string): void;
+  /** Takes away the first definition of a custom field of this name; the values stay. */
+  deleteField(object: string, name: string): void;
   /** From now on `updatedAt: { after }` takes the very moment too; only one source says it does not. */
   inclusive(): void;
 }
@@ -654,7 +658,10 @@ function actualCost(value: unknown): number {
   return sum;
 }
 
-export function jobberWorld(): JobberWorld {
+const ACCOUNT = { id: gid('Account', 1), name: 'Nordkaj Service AB' };
+
+/** A made-up Jobber; `account` is the account its tokens belong to. */
+export function jobberWorld(account: { id: string; name: string } = ACCOUNT): JobberWorld {
   const data = makeData();
   const { lists, definitions } = data;
   /** The making order of a row, which stays when rows before it go. */
@@ -837,7 +844,7 @@ export function jobberWorld(): JobberWorld {
     ),
     client: ({ id }: Args) => one('clients', id),
     quote: ({ id }: Args) => one('quotes', id),
-    account: () => ({ id: gid('Account', 1), name: 'Nordkaj Service AB' }),
+    account: () => ({ ...account }),
     customFieldConfigurations: (args: Args) => {
       const { appliesTo, valueType } = args.filter ?? {};
       const rows = definitions.filter(
@@ -1068,6 +1075,18 @@ export function jobberWorld(): JobberWorld {
         rows.push(row);
       }
       return id;
+    },
+    moveLast(object, id) {
+      const rows = lists[object as ListName];
+      const row = find(object as ListName, id);
+      rows.push(...rows.splice(rows.indexOf(row), 1));
+      seq += 1;
+      seqs.set(row, seq);
+    },
+    deleteField(object, name) {
+      const at = definitions.findIndex((d) => d.appliesTo === APPLIES[object] && d.name === name);
+      if (at < 0) throw new Error(`fake: ${object} has no custom field ${name}`);
+      definitions.splice(at, 1);
     },
     oldVersion() {
       old = true;

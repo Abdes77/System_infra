@@ -257,6 +257,8 @@ const when =
   (req, real) =>
     which(sentIn(req)) ? fault(req, real) : real();
 const carries = ({ variables }: Sent) => variables.after !== undefined;
+/** What a cursor of `fields` holds of a kind that goes on: Jobber's cursor, its sum, rows seen. */
+const going = { next: 'c1', total: 9, seen: 1 };
 
 // ---------- the lists ----------
 
@@ -818,7 +820,7 @@ describe('fields', () => {
     // At a later kind, and with a cursor of Jobber's, whose refusal is no reason to begin anew.
     s.fault = null;
     const { cursor } = await good('fields', null, 'users');
-    const used = JSON.stringify({ object: 'users', kind: 'TEXT', next: 'c1', pages: 1 });
+    const used = JSON.stringify({ object: 'users', kind: 'TEXT', ...going, pages: 1 });
     s.fault = reply;
     for (const place of [cursor, used]) {
       const answer = await good('fields', place, 'users');
@@ -1003,9 +1005,18 @@ describe('fields', () => {
       ...[
         { ...place, kind: 'TEXT' },
         { ...place, kind: 'OTHER' },
-        { ...place, next: 'a b' },
+        { ...place, ...going, next: 'a b' },
       ],
       ...[{ ...place, object: 'quotes' }, { ...place, seen: 0 }, 'x'],
+      // A kind that goes on has its sum and its count, and one that begins has neither.
+      ...[
+        { ...place, next: 'c1' },
+        { ...place, next: 'c1', total: 9 },
+        { ...place, next: 'c1', seen: 1 },
+        { ...place, total: 9, seen: 1 },
+      ],
+      { ...place, ...going, total: -1 },
+      { ...place, ...going, seen: '1' },
     ]) {
       const answer = await ask('fields', JSON.stringify(wrong), 'jobs');
       expect(answer).toEqual({ ok: false, code: 'cursor_expired' });
@@ -1071,7 +1082,7 @@ describe('failures', () => {
       // A list that begins inside the read carries no cursor of Jobber's.
       [first, () => ask('fields', JSON.stringify(place), 'jobs')],
       [later, () => page('jobs', { cursor }, jobs), () => ask('users', users)],
-      [later, () => ask('fields', JSON.stringify({ ...place, next: 'c1' }), 'jobs')],
+      [later, () => ask('fields', JSON.stringify({ ...place, ...going }), 'jobs')],
     ] as [string, ...(() => Promise<unknown>)[]][]) {
       for (const one of asked) expect(await one()).toEqual({ ok: false, code });
     }
@@ -1141,7 +1152,10 @@ describe('failures', () => {
     s.fault = nothing;
     const empty = await read('clients', { fields: clients });
     expect([empty.rows.size, empty.pages, lost(empty)]).toEqual([0, 1, []]);
-    expect(await good('users')).toEqual({ items: [], cursor: null, notices: [] });
+    // Of users there is a second list, which would be passed over without a word (TIMPVJS08).
+    expect(await ask('users')).toEqual({ ok: false, code: 'bad_answer' });
+    const begun = await s.drive('users', { fields: users });
+    expect([begun.end, begun.pages]).toMatchObject([{ state: 'stopped', code: 'bad_answer' }, 0]);
     const { items, cursor } = await good('fields', null, 'jobs');
     expect([items.length, cursor]).toEqual([17, null]);
   });

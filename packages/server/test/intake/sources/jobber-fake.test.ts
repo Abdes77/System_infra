@@ -651,6 +651,27 @@ describe('world', () => {
     }
   });
 
+  it('moves a row behind all others, which keeps the sum', () => {
+    const world = jobberWorld();
+    const [, second_, third] = names(world).nodes.map((row: { id: string }) => row.id);
+    world.moveLast('clients', second_);
+    const now = rowsOf(world, 'clients', 'id').map((row) => row.id);
+    expect([now.length, now[1], now.at(-1)]).toEqual([163, third, second_]);
+    expect(() => world.moveLast('clients', 'x')).toThrow('no clients');
+  });
+
+  it('takes a definition away and says whose account it is', () => {
+    const world = jobberWorld({ id: gid('Account', 2), name: 'Another' });
+    expect(ask(world, ACCOUNT).data).toEqual({
+      account: { id: gid('Account', 2), name: 'Another' },
+    });
+    const twins = () =>
+      nodesOf(pages(world, DEFINITIONS('ALL_CLIENTS', 'TEXT'))).map((d) => d.name);
+    world.deleteField('clients', 'Twin');
+    expect(twins()).toEqual(['Gate code', 'title', 'Twin', 'Color']);
+    expect(() => world.deleteField('jobs', 'Twin')).toThrow('no custom field');
+  });
+
   it('can name an old version', () => {
     const world = jobberWorld();
     world.oldVersion();
