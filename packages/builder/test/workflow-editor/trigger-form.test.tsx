@@ -753,6 +753,27 @@ describe('the condition in the formula editor', () => {
     });
   });
 
+  it('keeps the option the arrow keys are on in sight', async () => {
+    const scrolled: (string | null)[] = [];
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this.id);
+    });
+    try {
+      await open(record);
+      await ready();
+      await typeFormula(area(), 't');
+      expect(options().length).toBeGreaterThan(1);
+      scrolled.length = 0;
+      await key('ArrowDown');
+      expect(area().getAttribute('aria-activedescendant')).toBe(options()[1]?.id);
+      expect(scrolled).toEqual([options()[1]?.id]);
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   it('offers the names of the copy being edited, not of the saved trigger', async () => {
     await open(record);
     await ready();
@@ -763,15 +784,16 @@ describe('the condition in the formula editor', () => {
     expect(names().join()).toMatch(/\bold\b/);
   });
 
-  it.each<[string, string[]]>([
-    ['without records.formulas', ALL_FEATURES],
-    ['with it', [...ALL_FEATURES, 'records.formulas']],
-  ])('is drawn %s and asks no formula procedure', async (_name, features) => {
+  it.each<[string, string[], boolean]>([
+    ['without records.formulas', ALL_FEATURES, true],
+    ['without formula procedures', [...ALL_FEATURES, 'records.formulas'], false],
+    ['with both', [...ALL_FEATURES, 'records.formulas'], true],
+  ])('is drawn %s and asks no formula procedure', async (_name, features, served) => {
     const api = formulas();
     const source = memorySource({
       workflows: [{ id: ON_DEAL, key: 'a_deal', body: flow('Tell sales', record) }],
     });
-    const opened = await openWorkflows({ source, features });
+    const opened = await openWorkflows({ source, features, ...(served ? { formulas: api } : {}) });
     view = opened.view;
     await press((await openMenu(opened.host, 'a_deal'))('Open'), 'Enter');
     await press(slot('workflow-edit-trigger'), 'Enter');
@@ -779,6 +801,8 @@ describe('the condition in the formula editor', () => {
     expect(area().getAttribute('dir')).toBe('ltr');
     await typeFormula(area(), 'tit');
     expect(names()[0]).toContain('title');
+    // Longer than the editor's own pause before a check.
+    await settle(400);
     for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
   });
 

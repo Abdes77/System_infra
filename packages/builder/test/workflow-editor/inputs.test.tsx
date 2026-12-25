@@ -197,6 +197,19 @@ describe('the problems of a formula', () => {
     expect(describedBy(area(host))).toContain('Something it names no longer exists.');
     expect(describedBy(area(host))).toContain(UNKNOWN);
   });
+
+  it('stays marked wrong and tied while the editor draws its own marks anew', async () => {
+    const ours = { path, code: 'missing_ref' };
+    const words = 'Something it names no longer exists.';
+    const host = await show(checkOf([{ path, code: 'unknown_name', from: 0, to: 4 }, ours]), draw);
+    // The editor's own problem goes: it writes `aria-invalid="false"`, and ours is still there.
+    await show(checkOf([ours]), draw);
+    await settle();
+    expect(messages(host)).toEqual([words]);
+    expect(area(host).getAttribute('aria-invalid')).toBe('true');
+    expect(describedBy(area(host))).toContain(words);
+    expect(area(host).required).toBe(true);
+  });
 });
 
 describe('the names of a place', () => {
@@ -248,6 +261,21 @@ describe('a problem while a newer text is checked', () => {
       expect(messages(host)).toEqual([name]);
       expect(describedBy(host.querySelector('textarea') as Element)).toContain(name);
     }
+  });
+
+  it('marks its place only while the words it is about stand there', async () => {
+    const check = checkOf([{ path: 'p', code: 'unknown_name', from: 0, to: 4 }]);
+    const draw = (value: string) => (
+      <FormulaInput label="Until" value={value} path="p" onChange={() => {}} />
+    );
+    const host = await show(check, draw('nope'));
+    const marked = () => host.querySelector('mark')?.textContent;
+    expect(marked()).toBe('nope');
+    await show(check, draw('nope + 1'));
+    expect(marked()).toBe('nope');
+    await show(check, draw('1 + nope'));
+    expect(marked()).toBeUndefined();
+    expect(messages(host)).toEqual([name]);
   });
 
   it('keeps them in a text, and marks no other placeholder', async () => {

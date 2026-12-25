@@ -113,6 +113,8 @@ export interface OpenOptions {
   stage?: 'ok' | 'restricted';
   /** The server's `workflows.check`, a member's; without it (staff) the browser checks. */
   check?: (input: { id: string; body: unknown }) => Promise<unknown>;
+  /** The server's `formulas.*`; without it there is none. */
+  formulas?: Record<string, unknown>;
 }
 
 /** The builder with the section "Workflows" open. */
@@ -121,12 +123,14 @@ export async function openWorkflows({
   features = ALL_FEATURES,
   stage = 'ok',
   check,
+  formulas,
 }: OpenOptions = {}) {
   const view: Mounted = mount();
   const api = {
     me: { get: vi.fn(async () => ({ features, stage })) },
     builder: {},
     ...(check ? { workflows: { check } } : {}),
+    ...(formulas ? { formulas } : {}),
   };
   await view.render(
     <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,

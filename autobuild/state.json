@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01Mqro99RJ4NbdKnPQqjDDt1",
   "lean": true,
-  "current": {
-    "id": "TUI04S03b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8ca7cbb7872b1573ab8f4d399d6ec90da83a8fb2",
-    "issued": false,
-    "issued_at": "2026-12-25T01:56:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -148,8 +139,12 @@
       "review": "applied"
     },
     "TUI04S03b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:19:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI04S01e": {
       "status": "todo",
@@ -187,5 +182,6 @@
   ],
   "watchdog": "trig_01AMbYTsBuoXnkFAsvYRnxfo",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-24T11:42:30Z"
+  "taken_over_at": "2026-12-24T11:42:30Z",
+  "reason": "S03b closes; hand-over before the account's cut-off"
 }

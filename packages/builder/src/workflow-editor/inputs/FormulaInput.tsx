@@ -72,6 +72,8 @@ export function FormulaInput(props: FormulaInputProps) {
   const covered = (issue: WorkflowIssue) => coveredAtFirst(issue, value).replace(/^"|"$/g, '');
   const theirs = issues.find((i) => i.from !== undefined && i18n.exists(`formula:issue.${i.code}`));
   const said = theirs ? issueText(t, theirs, covered(theirs)) : undefined;
+  // The place is of the text that was checked: once other words stand there, none is marked.
+  const inPlace = theirs && value.slice(theirs.from, theirs.to) === coveredAtFirst(theirs, value);
   const words = [
     ...new Set(issues.filter((i) => i !== theirs).map((i) => issueText(t, i, covered(i)))),
   ].filter((w) => w !== said);
@@ -96,11 +98,18 @@ export function FormulaInput(props: FormulaInputProps) {
       if (area.required !== required) area.required = required;
     };
     tie();
-    const observer = new MutationObserver(tie);
+    const observer = new MutationObserver((changes) => {
+      tie();
+      // The list may reach under the edge of the drawer: the option the keys are on stays in sight.
+      if (!changes.some((c) => c.attributeName === 'aria-activedescendant')) return;
+      host.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({
+        block: 'nearest',
+      });
+    });
     observer.observe(host, {
       subtree: true,
       childList: true,
-      attributeFilter: ['aria-describedby', 'aria-invalid'],
+      attributeFilter: ['aria-describedby', 'aria-invalid', 'aria-activedescendant'],
     });
     return () => observer.disconnect();
   }, [errorId, extra, invalid, required]);
@@ -122,8 +131,8 @@ export function FormulaInput(props: FormulaInputProps) {
                 {
                   code: theirs.code,
                   name: covered(theirs),
-                  ...(theirs.from === undefined ? {} : { from: theirs.from }),
-                  ...(theirs.to === undefined ? {} : { to: theirs.to }),
+                  ...(inPlace && theirs.from !== undefined ? { from: theirs.from } : {}),
+                  ...(inPlace && theirs.to !== undefined ? { to: theirs.to } : {}),
                 },
               ]
             : []
