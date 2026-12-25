@@ -6,8 +6,9 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 
 ## Where it stands (11:00 UTC, 25 December, chain F)
 - 14:10 UTC: 30 of 35 closed (S31 and S16 too, full verify exit 0 with 117,522 tests). `ab.mjs` is paused between two steps.
-- Being built or reviewed, not gated: S19 (wt-S19), S26 (built, in review: wt-R26, browser time), S27 (wt-H27; its first commit S27a = repairs F4 and F5 with review).
-- Next: S19, S26, S27 on one shared full verify if they change no common file; then S29, S28, closing.
+- 18:40 UTC: main 495fd1887 (TUI06) and 55ff2d86d (TUI01) are merged, NOT yet reviewed or in the branch: autobuild/ahead/joined.bundle (`git fetch <bundle> HEAD`, needs origin/main and this branch) holds both merge commits, then one commit each "local only: S26", "S27", "S19" laid on them. Report: autobuild/reports/TUI05-merge-main.md inside.
+- Under way: independent review of the merges and of builder/src/store.ts (wt-K); S19's browser time must fall by 2.4 s so that the track stays within 60 s (wt-R19).
+- Next: bring the reviewed merge in (merge commit), MERGED_KB of tui05-checks.mjs: 'main 55ff2d86d' = 21.31 (main alone 344.16 kB); S26, S27, S19 on one shared full verify; K6 anew; then S29, S28, closing.
 
 ## Where the unfinished work lies: autobuild/ahead/
 See its README. The scripts of chain D's session are in the tools.tar.gz of commit 85ebd97cd.

@@ -1,0 +1,440 @@
+diff --git a/e2e/a11y/formulas.spec.ts b/e2e/a11y/formulas.spec.ts
+index 3d8f3539ca..4a9b2786e7 100644
+--- a/e2e/a11y/formulas.spec.ts
++++ b/e2e/a11y/formulas.spec.ts
+@@ -1,13 +1,15 @@
+ // The way of a formula from the builder to the values in a list and on a board (track TUI05), on
+ // globex, whose seed has the feature `records.formulas`: one journey with one sign-in and one
+-// publish, scanned as it goes (`scanState`). A record type of the test's own, its fields and a page
++// publish in the builder, scanned as it goes (`scanState`). A record type of the test's own, its fields and a page
+ // with a list and a board are published through the API; the calculated field, the rule and
+ // the list's condition are made in the builder. Then a record is made in a form with a default, a
+-// live value, a field that appears and a rule, and its page shows what was saved and its number.
++// live value, a field that appears and a rule, and its page shows what was saved and its number;
++// the jobs calculate meanwhile what the list and the board show at the end.
+ // Afterwards globex is back at the version it had.
+ // The last test opens the builder on acme, which has none of the track's features.
++// To save time every person's app loads once, and what need not wait for each other goes side by side.
+ import { randomUUID } from 'node:crypto';
+-import { expect, type Page, test } from '@playwright/test';
++import { type Browser, expect, type Page, test } from '@playwright/test';
+ import { setComputedState, tenantIdOf } from '../db';
+ import { api, signIn, tenantHost, unique } from '../helpers';
+ import { DESKTOP, scanState } from './state';
+@@ -24,6 +26,12 @@ type Row = { id: string; values: Record<string, unknown> };
+ const section = (page: Page, name: string) =>
+   page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true });
+ 
++/** The app loads on the sign-in page while its person signs in: its one load of this file. */
++const load = (on: Page, host: string) => on.goto(`http://${host}/login`, { waitUntil: 'commit' });
++const loaded = (on: Page) => on.locator('main, form').first().waitFor();
++/** Goes on without a second load, as a link of the app does: its router follows the history. */
++const open = (on: Page, path: string) => on.evaluate((to) => history.pushState(null, '', to), path);
++
+ /** The requests for the code of the formula editor (requirement KU5c), from now on. */
+ function editorRequests(page: Page): string[] {
+   const asked: string[] = [];
+@@ -33,6 +41,30 @@ function editorRequests(page: Page): string[] {
+   return asked;
+ }
+ 
++/** acme's administrator with the builder open, and the requests of that page for the editor's code. */
++let acme: Promise<{ page: Page; editorCode: string[] }> | undefined;
++/** Begun while the journey on globex waits for the server; its test begins it when nobody has. */
++function openAcme(browser: Browser) {
++  acme ??= (async () => {
++    const on = await (await browser.newContext()).newPage();
++    const editorCode = editorRequests(on);
++    await load(on, ACME);
++    await signIn(on, 'admin@acme.test', ACME);
++    await loaded(on);
++    await open(on, '/builder');
++    return { page: on, editorCode };
++  })();
++  // A failure is told by the test that awaits it.
++  acme.catch(() => undefined);
++  return acme;
++}
++
++/** Waits until all of it is over, also when a part fails: nothing may write while globex is put back. */
++async function together(...work: Promise<unknown>[]): Promise<void> {
++  const failed = (await Promise.allSettled(work)).find((w) => w.status === 'rejected');
++  if (failed) throw failed.reason;
++}
++
+ test.describe('formulas on globex', () => {
+   test.describe.configure({ mode: 'serial', timeout: 90_000 });
+ 
+@@ -113,16 +145,50 @@ test.describe('formulas on globex', () => {
+   };
+   const version = async (): Promise<number> => (await ok('builder.versions')).versions[0].version;
+ 
++  /** Puts "Total" on the form, the record page and the cards of the board, and publishes that. */
++  async function showTotal() {
++    const { draft, layers } = (await ok('builder.draftGet')) as {
++      draft: Draft;
++      layers: Pick<Draft, 'doc'>[];
++    };
++    const objects = [draft, ...layers].flatMap((l) => l.doc.objects);
++    const { id } = objects.find(
++      (o) => o.kind === 'field' && o.key === 'x_total' && o.body?.typeId === TYPE,
++    ) as ConfigObject;
++    total = id;
++    // biome-ignore lint/suspicious/noExplicitAny: the pages are those of `beforeAll`
++    const root = (pageId: string): any => objects.find((o) => o.id === pageId)?.body?.root;
++    for (const pageId of [NEW_PAGE, RECORD_PAGE]) root(pageId).settings.sections[0].fields.push(id);
++    const [, board] = root(PAGE).children;
++    board.settings.cardFieldIds.push(id);
++    const made = await ok('builder.draftApply', {
++      expectedRev: draft.rev,
++      ops: [NEW_PAGE, RECORD_PAGE, PAGE].map((pageId) => ({
++        op: 'update',
++        id: pageId,
++        body: objects.find((o) => o.id === pageId)?.body,
++      })),
++    });
++    await ok('builder.publish', { baseVersion: made.baseVersion, expectedRev: made.rev });
++  }
++
+   test.beforeAll(async ({ browser }) => {
+     page = await (await browser.newContext()).newPage();
+     editorCode = editorRequests(page);
++    await load(page, GLOBEX);
+     await signIn(page, 'admin@globex.test', GLOBEX);
+     cookie = (await page.context().cookies(`http://${GLOBEX}`))
+       .map((c) => `${c.name}=${c.value}`)
+       .join('; ');
+     // A fresh server compiles the builder's code when it is first asked for: it does so while the
+     // workspace is made ready. The first test opens the builder anew.
+-    await page.goto(`http://${GLOBEX}/builder`, { waitUntil: 'commit' });
++    await together(
++      prepare(),
++      loaded(page).then(() => open(page, '/builder')),
++    );
++  });
++
++  async function prepare() {
+     await discard();
+     publishedBefore = await version();
+ 
+@@ -230,7 +296,7 @@ test.describe('formulas on globex', () => {
+             body: { label: { en: `New job ${suffix}` }, order: 901, pageId: NEW_PAGE },
+           },
+         },
+-        // "Total" is put on both pages in the builder: it is made there.
++        // "Total" comes onto these pages later: it is made in the builder.
+         {
+           op: 'add',
+           object: {
+@@ -365,7 +431,7 @@ test.describe('formulas on globex', () => {
+     yard = await create('Yard', 4, 5, 3000, house);
+     door = await create('Door', 1, 1, 500, yard);
+     await create('Bin', 0, 9, 700, door, 'later');
+-  });
++  }
+ 
+   // Also after a failure: no open draft, and the version from before.
+   test.afterAll(async () => {
+@@ -378,8 +444,14 @@ test.describe('formulas on globex', () => {
+     await page?.context().close();
+   });
+ 
+-  test('QU05.35 and .38: a calculated field, a rule and a condition are written as formulas in the builder', async () => {
+-    await page.goto(`http://${GLOBEX}/builder`);
++  test('QU05.35 and .38: a calculated field, a rule and a condition are written as formulas in the builder', async ({
++    browser,
++  }) => {
++    // The builder reads the draft when it is opened: it was, before the test's type was there.
++    await section(page, 'Data').waitFor();
++    await open(page, '/');
++    await section(page, 'Data').waitFor({ state: 'detached' });
++    await open(page, '/builder');
+     await section(page, 'Data').click();
+     const openType = page.locator(`[data-slot="type-list"] [data-type-key="${typeKey}"]`);
+     await openType.click();
+@@ -426,7 +498,7 @@ test.describe('formulas on globex', () => {
+     await expect(suggestion).toContainText(['Rate']);
+     await formula.press('Enter');
+     await expect(formula).toHaveValue('x_qty * x_rate');
+-    await expect(computed).toContainText('Correct. Result: Number');
++    await computed.getByText('Correct. Result: Number').waitFor();
+     await expect(computed.locator('[data-slot="formula-mode"]')).toHaveText(
+       'Calculated when a record is saved.',
+     );
+@@ -443,74 +515,58 @@ test.describe('formulas on globex', () => {
+     await rule.locator('textarea').fill('x_total >= 0');
+     await rule.getByLabel('Text in en').fill('The total may not be negative');
+     await rule.getByLabel('Show the message at').selectOption({ label: 'Quantity' });
+-    const saveRule = rule.getByRole('button', { name: 'Save rule' });
+-    await saveRule.click();
++    await rule.getByText('Correct. Result: Yes or no').waitFor();
++    await rule.getByRole('button', { name: 'Save rule' }).click();
++    await rules.locator('[data-slot="rule"]').first().waitFor();
+     await expect(rules.locator('[data-slot="rule"]')).toHaveCount(1);
+     await expect(rules.getByRole('button', { name: 'Add a rule' })).toBeFocused();
+ 
+-    // --- The page: a column and a card field for "Total", and the list's condition as a formula.
++    // --- The list: a column for "Total", and its condition as a formula.
+     await section(page, 'Pages').click();
+     const openPage = (key: string) =>
+       page.locator(`[data-slot="page-list"] [data-page-key="${key}_${suffix}"]`).click();
+     const panel = page.locator('[data-slot="block-panel"]');
+     const select = (type: string) =>
+       page.locator(`[data-block-type="${type}"] [data-slot="block-select"]`).click();
+-    const group = (name: string) =>
+-      panel
+-        .locator('fieldset')
+-        .filter({ has: page.locator('legend', { hasText: name }) })
+-        .first();
+-    // "Total" on the form and on the page of one record.
+-    for (const [key, type] of [
+-      ['x_new', 'form'],
+-      ['x_record', 'detail'],
+-    ] as const) {
+-      await openPage(key);
+-      await select(type);
+-      const fields = panel.getByRole('group', { name: 'Fields', exact: true });
+-      await fields.getByRole('button', { name: 'Add', exact: true }).click();
+-      await fields.getByRole('combobox').last().selectOption({ label: 'Total' });
+-    }
+     await openPage('x_jobs');
+-    await select('board');
+-    await group('Card fields').getByRole('button', { name: 'Add', exact: true }).click();
+-    await group('Card fields').getByRole('combobox').last().selectOption({ label: 'Total' });
+     await select('list');
+-    await group('Columns').getByRole('button', { name: 'Add', exact: true }).click();
+-    await group('Columns')
+-      .getByLabel('Field', { exact: true })
+-      .last()
+-      .selectOption({ label: 'Total' });
++    // The new field is offered as a column.
++    const columns = panel
++      .locator('fieldset')
++      .filter({ has: page.locator('legend', { hasText: 'Columns' }) })
++      .first();
++    await columns.getByRole('button', { name: 'Add', exact: true }).press('Enter');
++    await columns.getByLabel('Field', { exact: true }).last().selectOption({ label: 'Total' });
+     await panel.getByRole('tab', { name: 'Formula' }).click();
+     await panel.locator('[data-slot="expr-formula"] textarea').fill('x_qty > 0');
+-    await expect(panel.getByText('A correct formula replaces the condition')).toBeVisible();
++    await panel.getByText('A correct formula replaces the condition').waitFor();
+     await page.getByRole('button', { name: 'Publish' }).click();
+     await expect(page.locator('[data-slot="draft-state"]')).toHaveText('No unpublished changes');
+ 
+-    // Two states are scanned after publishing: meanwhile the jobs calculate the new field.
+-    await scanState(page, 'condition with its formula tab');
++    // Two states are scanned after publishing. Meanwhile the jobs calculate the new field, it is put
++    // on the pages, and acme's app loads.
++    void openAcme(browser);
++    await together(showTotal(), scanState(page, 'condition with its formula tab'));
+     await panel.getByRole('tab', { name: 'Rules' }).click();
+     await expect(panel.locator('select.rule-fields')).toHaveValue(field.qty);
+     await section(page, 'Data').click();
+     await openType.click();
+     await rules.getByRole('button', { name: 'Change rule 1' }).click();
+     await expect(rule.getByRole('heading', { level: 4, name: 'Change rule 1' })).toBeFocused();
+-    await expect(rule).toContainText('Correct. Result: Yes or no');
++    await rule.getByText('Correct. Result: Yes or no').waitFor();
+     await scanState(page, 'rules editor');
+     // Choosing a language does not close the form: it was open in both scans.
+     await expect(rule).toBeVisible();
+   });
+ 
+-  const list = () => page.getByRole('main').locator('[data-slot="list-block"]');
+-  const board = () => page.getByRole('main').locator('[data-slot="board-block"]');
+-  const cells = (fieldId: string) => list().locator(`tbody td[data-column="${fieldId}"]`);
+-  const marks = (kind: string) => page.locator(`[data-slot="computed-mark"][data-kind="${kind}"]`);
+-
+-  test('QU05.35 and .38: the list and the board show the calculated values and their marks', async () => {
+-    const { config } = await ok('config.resolved');
+-    const type = config.recordTypes.find((t: { id: string }) => t.id === TYPE);
+-    total = type.fields.find((f: { key: string }) => f.key === 'x_total').id;
+-
++  test('QU05.35, .36 and .38: a form shows its default, a live value, a field that appears and a rule, and the record page shows what was saved and its number', async () => {
++    const sent: { values: Record<string, unknown> }[] = [];
++    page.on('request', (r) => {
++      if (new URL(r.url()).pathname.endsWith('/records/create')) sent.push(r.postDataJSON().json);
++    });
++    // The app reads the published version again when what it has is 30 s old.
++    await page.clock.install({ time: Date.now() + 31_000 });
++    await open(page, '/');
+     // The rule made in the builder holds for a save.
+     const refused = await ask('records.create', {
+       typeId: TYPE,
+@@ -518,77 +574,6 @@ test.describe('formulas on globex', () => {
+     });
+     expect(refused.status, JSON.stringify(refused.data)).toBe(422);
+ 
+-    // The jobs have stored the prices of the parts and the totals. They are read by id: the server
+-    // would remember a field it found ready for a list, and the next lines could not hold it back.
+-    const parts = async (row: Row) =>
+-      (await ok('records.get', { typeId: TYPE, id: row.id })).values[field.parts]?.amount;
+-    const states = async () =>
+-      (await ok('formulas.status', { typeId: TYPE })).fields.map((f: { state: string }) => f.state);
+-    await expect
+-      .poll(
+-        async () => [await parts(house), await parts(yard), await parts(door), ...(await states())],
+-        { timeout: 30_000, intervals: [200] },
+-      )
+-      .toEqual([3000, 500, 700, 'ready', 'ready']);
+-
+-    await setComputedState(await tenantIdOf('globex'), field.parts, 'filling');
+-    await page.clock.install();
+-    await page.goto(`http://${GLOBEX}/p/${PAGE}`);
+-    // The condition leaves "Bin" out of the list; the board has none.
+-    await expect(cells(field.name)).toHaveCount(3);
+-    await expect(board().locator('[data-card-id]')).toHaveCount(4);
+-    const row = (r: Row) => list().locator(`tr[data-row-id="${r.id}"]`);
+-    await expect(row(house).locator(`td[data-column="${total}"]`)).toHaveText('6');
+-    await expect(row(yard).locator(`td[data-column="${total}"]`)).toHaveText('20');
+-    await expect(
+-      board().locator(`[data-card-id="${yard.id}"] [data-field-id="${total}"]`),
+-    ).toContainText('20');
+-    await expect(row(house).locator(`td[data-column="${field.parts}"]`)).toContainText('30.00');
+-    // Three rows and four cards, each with both marks; each block explains them once.
+-    await expect(marks('stale')).toHaveCount(7);
+-    await expect(marks('partial')).toHaveCount(7);
+-    await expect(page.locator('[data-slot="computed-notes"]')).toHaveCount(2);
+-    await expect(list().locator('tfoot')).toContainText('Being calculated');
+-    await expect(board().locator('[data-slot="board-column-total"]')).toHaveText([
+-      'Being calculated',
+-      'Being calculated',
+-      'Being calculated',
+-    ]);
+-    await scanState(page, 'list and board with marks');
+-  });
+-
+-  test('QU05.37: a list sorted by a field that is being calculated says so, then shows its rows without a reload', async () => {
+-    let loads = 0;
+-    page.on('load', () => {
+-      loads += 1;
+-    });
+-    await list().getByRole('button', { name: 'Price of the parts' }).click();
+-    const filling = list().locator('[data-slot="list-filling"]');
+-    await expect(filling).toContainText('This field is being calculated.');
+-    await expect(filling.getByRole('button', { name: 'Show without sorting' })).toBeVisible();
+-    await expect(cells(field.name)).toHaveCount(0);
+-
+-    await setComputedState(await tenantIdOf('globex'), field.parts, 'ready');
+-    await page.clock.fastForward(5_000);
+-    await expect(cells(field.name)).toHaveText(['Yard', 'Door', 'House']);
+-    await expect(filling).toHaveCount(0);
+-    await expect(list().locator(`th[data-column="${field.parts}"]`)).toHaveAttribute(
+-      'aria-sort',
+-      'ascending',
+-    );
+-    // The totals and the marks follow by themselves too.
+-    await expect(list().locator('tfoot')).toContainText('42.00');
+-    await expect(board().locator('[data-slot="board-column-total"]').first()).toContainText(
+-      '30.00',
+-    );
+-    expect(loads).toBe(0);
+-  });
+-
+-  test('QU05.35, .36 and .38: a form shows its default, a live value, a field that appears and a rule, and the record page shows what was saved and its number', async () => {
+-    const sent: { values: Record<string, unknown> }[] = [];
+-    page.on('request', (r) => {
+-      if (new URL(r.url()).pathname.endsWith('/records/create')) sent.push(r.postDataJSON().json);
+-    });
+     await page.getByRole('link', { name: `New job ${suffix}`, exact: true }).click();
+     const form = page.getByRole('main').locator('[data-slot="form-block"]');
+     const at = (id: string) => form.locator(`[data-field="${id}"]`);
+@@ -651,15 +636,88 @@ test.describe('formulas on globex', () => {
+     expect(stored.values).toEqual({ ...shown, [field.stage]: stage, [field.number]: number });
+     await expect(value(field.number)).toHaveText(number);
+     await scanState(page, 'record page');
++    // The list and the board of the next test show the four records of `beforeAll`.
++    await ok('records.remove', { typeId: TYPE, id, expectedVersion: stored.version });
++  });
++
++  const list = () => page.getByRole('main').locator('[data-slot="list-block"]');
++  const board = () => page.getByRole('main').locator('[data-slot="board-block"]');
++  const cells = (fieldId: string) => list().locator(`tbody td[data-column="${fieldId}"]`);
++  const marks = (kind: string) => page.locator(`[data-slot="computed-mark"][data-kind="${kind}"]`);
++
++  test('QU05.35 and .38: the list and the board show the calculated values and their marks', async () => {
++    // The jobs have stored the prices of the parts and the totals. They are read by id: the server
++    // would remember a field it found ready for a list, and the next lines could not hold it back.
++    const parts = async (row: Row) =>
++      (await ok('records.get', { typeId: TYPE, id: row.id })).values[field.parts]?.amount;
++    const states = async () =>
++      (await ok('formulas.status', { typeId: TYPE })).fields.map((f: { state: string }) => f.state);
++    await expect
++      .poll(
++        async () => [await parts(house), await parts(yard), await parts(door), ...(await states())],
++        { timeout: 30_000, intervals: [200] },
++      )
++      .toEqual([3000, 500, 700, 'ready', 'ready']);
++
++    await setComputedState(await tenantIdOf('globex'), field.parts, 'filling');
++    await open(page, `/p/${PAGE}`);
++    await board().locator('[data-card-id]').nth(3).waitFor();
++    // The condition leaves "Bin" out of the list; the board has none.
++    await expect(cells(field.name)).toHaveCount(3);
++    await expect(board().locator('[data-card-id]')).toHaveCount(4);
++    const row = (r: Row) => list().locator(`tr[data-row-id="${r.id}"]`);
++    await expect(row(house).locator(`td[data-column="${total}"]`)).toHaveText('6');
++    await expect(row(yard).locator(`td[data-column="${total}"]`)).toHaveText('20');
++    await expect(
++      board().locator(`[data-card-id="${yard.id}"] [data-field-id="${total}"]`),
++    ).toContainText('20');
++    await expect(row(house).locator(`td[data-column="${field.parts}"]`)).toContainText('30.00');
++    // Three rows and four cards, each with both marks; each block explains them once.
++    await marks('partial').nth(6).waitFor();
++    await expect(marks('stale')).toHaveCount(7);
++    await expect(marks('partial')).toHaveCount(7);
++    await expect(page.locator('[data-slot="computed-notes"]')).toHaveCount(2);
++    await expect(list().locator('tfoot')).toContainText('Being calculated');
++    await expect(board().locator('[data-slot="board-column-total"]')).toHaveText([
++      'Being calculated',
++      'Being calculated',
++      'Being calculated',
++    ]);
++    await scanState(page, 'list and board with marks');
++  });
++
++  test('QU05.37: a list sorted by a field that is being calculated says so, then shows its rows without a reload', async () => {
++    let loads = 0;
++    page.on('load', () => {
++      loads += 1;
++    });
++    await list().getByRole('button', { name: 'Price of the parts' }).click();
++    const filling = list().locator('[data-slot="list-filling"]');
++    await expect(filling).toContainText('This field is being calculated.');
++    await expect(filling.getByRole('button', { name: 'Show without sorting' })).toBeVisible();
++    await expect(cells(field.name)).toHaveCount(0);
++
++    await setComputedState(await tenantIdOf('globex'), field.parts, 'ready');
++    await page.clock.fastForward(5_000);
++    await expect(cells(field.name)).toHaveText(['Yard', 'Door', 'House']);
++    await expect(filling).toHaveCount(0);
++    await expect(list().locator(`th[data-column="${field.parts}"]`)).toHaveAttribute(
++      'aria-sort',
++      'ascending',
++    );
++    // The totals and the marks follow by themselves too.
++    await expect(list().locator('tfoot')).toContainText('42.00');
++    await expect(board().locator('[data-slot="board-column-total"]').first()).toContainText(
++      '30.00',
++    );
++    expect(loads).toBe(0);
+   });
+ });
+ 
+ test('QU05.28: without the feature the builder on acme has no formula section', async ({
+-  page,
++  browser,
+ }) => {
+-  const editorCode = editorRequests(page);
+-  await signIn(page, 'admin@acme.test', ACME);
+-  await page.goto(`http://${ACME}/builder`);
++  const { page, editorCode } = await openAcme(browser);
+   // This section needs a feature too: once it is there, the builder knows acme's features.
+   await expect(section(page, 'Theme')).toBeVisible();
+   // Nor is there a way into the AI help.
+@@ -674,4 +732,5 @@ test('QU05.28: without the feature the builder on acme has no formula section',
+   await expect(form.locator('[data-slot="formula-section"]')).toHaveCount(0);
+   await expect(page.locator('[data-slot="rules-editor"]')).toHaveCount(0);
+   expect(editorCode).toEqual([]);
++  await page.context().close();
+ });
