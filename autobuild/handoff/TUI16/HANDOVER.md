@@ -3,7 +3,8 @@
 How far the run is: `node autobuild/ab.mjs status`. To go on: `node autobuild/ab.mjs resume` (the same session) or `takeover`
 (another one; then `lean on`), and `autobuild/ORCHESTRATOR.md`. The history and the traps up to S05: `autobuild/HANDOVER.md`.
 
-**Closed (built and reviewed):** S01a, S02, S03, S04, S05, S06, and S07 when its review commit is on the branch. Next: S08 to S16.
+**Closed (built and reviewed):** S01a, S02, S03, S04, S05, S06, S07, and S08 when its review commit is on the branch.
+Next: merge main (1a94b9df1 or later), S08a, then S09 to S16.
 
 **This branch holds main 3dc414200.** Main has moved far since. At the next merge, between two steps:
 - `pnpm install --frozen-lockfile` before `pnpm check`; `git fetch --unshallow origin main` before `frozen --reviewed`; one test run
@@ -23,8 +24,8 @@ text in the chat. The board tool of main fails until pull request 237 is in: use
 `packages/db/test/generated/apply.test.ts` (S05, cause unknown), `billing-policies.test.ts` (order 706),
 `packages/server/test/scim/harden.test.ts` (S04, chain A's run), `tools/db/prune-test-tenants.test.ts` (S07's review, a timeout).
 First load 332.88 kB of 334 after S07. `heading-order` (moderate) when
-an answer begins with `##`: S08 decides. `e2e/ai-chat.spec.ts` and `e2e/crm.spec.ts` passed in
-S07's review; no other browser suite and no `pnpm test:a11y` has run since S03; S08 is the first.
+an answer begins with `##`: see S08's two reports. `e2e/ai-chat.spec.ts` and `e2e/a11y/ai-chat.spec.ts` pass (25.0 s of 28 in S08's review);
+seven other browser specs passed in S08's build; the whole browser suite and the whole `pnpm test:a11y` have not run since S03 (S12 runs them).
 
 **Open, outside this track:** the chart block on a page draws money in minor units (axis and tooltip), unlike its hidden table; the
 chart in an answer was repaired in S07's review. It needs a step of its own. No chart in an answer was seen in a browser yet.
@@ -41,3 +42,6 @@ chart in an answer was repaired in S07's review. It needs a step of its own. No 
   account before the reset (31 December 21:00 UTC). S13's review, if one of the four, runs on Opus high with a line in
   `autobuild/FABLE_OWED.md`. This replaces what S12's report says about S13's model.
 - **The chain session of chain E** is `session_01LiNex3EWvEKm6pVDSwp3dq` since 25 December 11:20 UTC (board order 878); every report goes there.
+- **The merge of main**: unshallow first (`git fetch --unshallow origin main`), or the merge base is wrong and dozens of false conflicts
+  appear. Then 20 conflicts: 12 files this track never touched since `0116af245` (main's side whole), the rest both sides, and
+  `chart/Component.tsx` (main's converted totals with our `Drawing.tsx`).

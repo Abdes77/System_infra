@@ -240,6 +240,21 @@ describe('the parts of an answer', () => {
     expect(document.activeElement).toBe(frame());
   });
 
+  it('keeps the focus when a refresh fails under a reader', async () => {
+    const wanted = [table([id(1)])];
+    await show(wanted);
+    button('Item 1')?.focus();
+    expect(document.activeElement).toBe(button('Item 1'));
+    await show(wanted, fake({ status: 'error' }));
+    expect(document.activeElement).toBe(button('Try again'));
+    await show(wanted);
+    expect(document.activeElement).toBe(page.host.querySelector('section'));
+    // None of its records is left: there is no table, and the part itself keeps the focus.
+    await show(wanted, fake({ rows: [] }));
+    expect(page.host.querySelector('section')).toBeNull();
+    expect(document.activeElement).toBe(page.host.querySelector('[data-slot="part-table"]'));
+  });
+
   it('a table that arrives takes no focus from elsewhere', async () => {
     const input = document.body.appendChild(document.createElement('input'));
     input.focus();

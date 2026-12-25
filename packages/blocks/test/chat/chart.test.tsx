@@ -469,6 +469,15 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
     expect(document.activeElement).toBe(root().querySelector('section'));
   });
 
+  it('keeps the focus when a refresh fails under a reader', async () => {
+    await show([part()], fake({ groups: two }));
+    root().querySelector('section')?.focus();
+    await show([part()], fake({ status: 'error' }));
+    expect(document.activeElement).toBe(button('Try again'));
+    await show([part()], fake({ groups: two }));
+    expect(document.activeElement).toBe(root().querySelector('section'));
+  });
+
   it('is drawn left to right in a mirrored page too', async () => {
     await show([part()], fake({ groups: two }));
     expect(drawing()?.getAttribute('dir')).toBe('ltr');

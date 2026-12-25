@@ -1,7 +1,7 @@
 // What the table and the chart of an answer have in common: the element that holds the part, the
 // frame its rows scroll in, "Show all", and the words of a failed reading. None of it is a live
 // region: the block says an answer once (`useSaid`), and parts that load or fail with it would
-// each speak again. A button that goes away when it is pressed hands its focus on.
+// each speak again. What goes away with the focus in it hands the focus on.
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef } from 'react';
@@ -22,8 +22,19 @@ export function PartRoot({ slot, children }: { slot: string; children: ReactNode
 
 const rootOf = (el: Element | null) => el?.closest<HTMLElement>('[data-part-root]') ?? null;
 
-/** Takes the focus over from the part, when that held it while this was read. */
-function useTakesFocus(ref: RefObject<HTMLElement | null>) {
+/**
+ * What comes and goes with a reading hands the focus on: when it leaves with the focus in it (its
+ * button was pressed, or a refresh failed under a reader) the part keeps the focus, and what comes
+ * next takes it over from the part.
+ */
+function useHandsFocusOn(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const part = rootOf(el);
+    return () => {
+      if (el?.contains(document.activeElement)) part?.focus({ preventScroll: true });
+    };
+  }, [ref]);
   useEffect(() => {
     const part = rootOf(ref.current);
     if (part && document.activeElement === part) ref.current?.focus({ preventScroll: true });
@@ -40,7 +51,7 @@ export function TableFrame({
   frame: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
-  useTakesFocus(frame);
+  useHandsFocusOn(frame);
   return (
     <section
       ref={frame}
@@ -85,15 +96,7 @@ export function PartFailed({ text, retry }: { text: string; retry(): void }) {
   const { t } = useTranslation('records');
   const textId = useId();
   const button = useRef<HTMLButtonElement>(null);
-  useTakesFocus(button);
-  // Pressed, it leaves with the focus while the part is read: the part keeps it for what comes.
-  useLayoutEffect(() => {
-    const el = button.current;
-    const part = rootOf(el);
-    return () => {
-      if (el && document.activeElement === el) part?.focus({ preventScroll: true });
-    };
-  }, []);
+  useHandsFocusOn(button);
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <p id={textId} className="text-muted-foreground">
