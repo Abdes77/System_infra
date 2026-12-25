@@ -48,6 +48,15 @@ The track is proven as a whole, its reading is recorded, and the documents say w
 - `git diff --name-status origin/main...HEAD` and the working tree show only paths the spec owns, documents, the shared lists and `autobuild/`; nothing of another track is deleted.
 - A line `Deploy: nothing`, with its reason (no migration, variable, procedure or page; nothing imports the package yet).
 
+## Steps added after this brief was written
+
+TPO9S08c, TPO9S09b, TPO9S09c and TPO9S09d were added later (`tpo9-checks.mjs` does not know them; its check is `step TPO9S08b`). The
+documents and the report cover them too: `otherIds` and the lines of `src/{rules,doc,states,plan,wire}.ts` they touched; in
+`docs/ARCHITECTURE.md` what `wireCases` holds a wire to since TPO9S09c, and what it does not (last section of
+`autobuild/reports/TPO9S09c.review.md`); in `docs/HOWTO.md` that a stage tells links, files and offer answers.
+What only a live account can settle (an offer's button at Google; the byte count of a YouTube description, for TPO16) stands in the report
+under `Not verified`.
+
 ## Out of scope
 
 The merge, `pnpm test:e2e` (the session does it at the closing), any wire.
