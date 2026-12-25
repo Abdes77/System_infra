@@ -1,0 +1,38 @@
+{
+  "operation": "createKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addkeywords?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows the body of an answer that never reached the service. The keywords may exist all the same.",
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "keywords": [
+      {
+        "text": "pipe repair",
+        "match": "phrase"
+      },
+      {
+        "text": "burst pipe",
+        "match": "exact"
+      }
+    ]
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "content-type": "text/html"
+    },
+    "text": "<html><body>Service Unavailable</body></html>"
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "http_503",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

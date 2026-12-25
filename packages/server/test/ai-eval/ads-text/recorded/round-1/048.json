@@ -1,0 +1,44 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Raleigh Rental Management",
+        "Rental Property Manager",
+        "Tenant Screening",
+        "Rent Collection",
+        "Repairs and Marketing",
+        "Rent Out Your House",
+        "Oakhollow in Raleigh"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Marketing, rent collection and repairs for rental houses in Raleigh.",
+        "Managing 340 homes in Wake County. Ask about yours.",
+        "Tell us about the house and we will explain how management works."
+      ],
+      "primaryTexts": [],
+      "paths": ["rentals", "raleigh"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Flat fee of $99 a month",
+        "Monthly owner statements",
+        "Property Management Fees",
+        "Own a Rental in Raleigh?",
+        "Request a Consultation",
+        "Rental House Management",
+        "Clear Rental Reporting"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Flat fee of $99 a month for rental house management. Send a message.",
+        "Monthly owner statements show the rent and repairs for each house.",
+        "Own a rental from a distance? We handle the daily work in Raleigh."
+      ],
+      "primaryTexts": [],
+      "paths": ["management", "owners"],
+      "businessName": ""
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "page": "https://support.google.com/google-ads/answer/16726130",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Nobody has accepted Google's terms for lead forms in this account; that is done once, by hand. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "headline": "Free roof check",
+    "description": "We look at your roof and tell you what it needs.",
+    "privacyUrl": "https://www.example.com/privacy",
+    "thankYouUrl": "https://www.example.com/thank-you",
+    "fields": ["full_name", "email", "phone"],
+    "notify": {
+      "url": "https://app.example.com/hooks/google-leads/example",
+      "key": "example-form-key-0001"
+    }
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00227"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "assetError": "LEAD_FORM_MISSING_AGREEMENT"
+              },
+              "message": "Lead forms require that the Terms of Service have been agreed to before mutates can be executed.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "create"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00227"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "assetError.LEAD_FORM_MISSING_AGREEMENT",
+      "message": "Lead forms require that the Terms of Service have been agreed to before mutates can be executed.",
+      "retryAfterMs": null,
+      "field": "operations[0].create",
+      "outcome": "not_applied"
+    }
+  }
+}

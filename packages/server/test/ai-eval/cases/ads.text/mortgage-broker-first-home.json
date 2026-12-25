@@ -1,0 +1,92 @@
+{
+  "id": "ads.text.mortgage-broker-first-home",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": ["credit"],
+    "goal": "leads",
+    "business": {
+      "name": "Cedar Fork Mortgage",
+      "what": "Mortgage broker for purchase, refinance, FHA, VA and jumbo loans. Rates from 5.875%, 3% down for first-time buyers, closed in 21 days, pre-approval the same day.",
+      "where": "Murfreesboro, Tennessee",
+      "tone": "patient, explains things"
+    },
+    "offer": "Pre-approval in one day, rates from 5.875%",
+    "audience": "First-time buyers, veterans, people with a credit score of 580 or more",
+    "keywords": [
+      "mortgage broker murfreesboro",
+      "fha loan",
+      "va loan lender",
+      "first time home buyer loan",
+      "mortgage rates today",
+      "low down payment mortgage",
+      "refinance"
+    ],
+    "facts": {
+      "proven": ["NMLS #0000555", "We compare more than 30 lenders", "Equal Housing Lender"],
+      "brands": ["Cedar Fork"],
+      "otherBrands": ["Rocketeer Loans"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Murfreesboro mortgages",
+              "Mortgage broker near you",
+              "Loans for a home purchase",
+              "FHA loan questions?",
+              "VA and jumbo loans",
+              "Equal Housing Lender",
+              "Cedar Fork Mortgage",
+              "Home loans, explained"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "We compare more than 30 lenders. Talk through a home loan with us.",
+              "A patient mortgage broker in Murfreesboro, Tennessee. Send us your questions.",
+              "We explain FHA, VA and jumbo loans in plain words. NMLS #0000555."
+            ],
+            "primaryTexts": [],
+            "paths": ["mortgage", "home-loans"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Thinking of a refinance?",
+              "Refinance, step by step",
+              "Talk to a mortgage broker",
+              "NMLS #0000555",
+              "Ask Cedar Fork",
+              "Bring your loan papers",
+              "Loan talk without jargon",
+              "Book a mortgage talk"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Wondering how a refinance works? Sit down with us and go through the steps.",
+              "Equal Housing Lender in Murfreesboro. Ask us about a purchase or a refinance.",
+              "Bring your papers and your questions. We take the time to explain each page."
+            ],
+            "primaryTexts": [],
+            "paths": ["refinance", "ask-us"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: mortgage brokerage. Restricted: credit. Rates, a down payment and a time stand in the words and the offer; no proven claim holds a term."
+}

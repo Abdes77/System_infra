@@ -7,6 +7,7 @@
 // `checkout` (feature `core`) lets a workspace without a current subscription pay through Stripe
 // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
 
+import { customerFeatures } from '@erp/config';
 import { commitChange, platformApi } from '@erp/db';
 import { countSeats, findMember } from '../auth/index.ts';
 import {
@@ -140,7 +141,7 @@ export const billing = {
         price: priceView(await priceObjectOf(stripe, plan.key)),
         seatMin: plan.seatMin,
         seatMax: plan.seatMax,
-        features: plan.features,
+        features: customerFeatures(plan.features),
       })),
     );
     return {

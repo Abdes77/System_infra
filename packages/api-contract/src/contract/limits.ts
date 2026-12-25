@@ -1,4 +1,7 @@
-// `limits`: how close the workspace is to each fair-use limit (docs/design/part-06.md 4.2).
+// `limits`: how close the workspace is to each fair-use limit (docs/design/part-06.md 4.2). After
+// the quotas come the two ceilings of the customer portal, each with period `now`: `portal.users`
+// (the tenant's portal users, whatever their status) and `portal.links` (its public links that are
+// neither expired nor revoked; `used` is `null`, not measured, until there are links).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 

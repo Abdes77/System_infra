@@ -5,9 +5,10 @@
 //      from them) throws `RunFailure('definition_stale')`: the step fails before any model call.
 //   2. No model on the tenant's route (`routeOf` of its features; `aiStepHooks.ready`) →
 //      `ai_unavailable_route`; the rendered text over `AI_STEP_LIMITS.inputChars` → `too_large`;
-//      the tenant's daily AI allowance used up (`countDaily`, the counter of `ai.ask` and the
-//      inbox) → `ai_daily_limit`. None of them calls the model or writes usage.
-//      Part 6's quota (`checkQuota('ai.tokens_month')`) goes here, before the call, once it lands.
+//      the tenant's AI allowance (`refuseAiCall`, the one question of every job that asks a model):
+//      the tokens of the month used up → `ai_monthly_limit`, the requests of the day (the counter of
+//      `ai.ask` and the inbox) → `ai_daily_limit`. None of them calls the model or writes usage, and
+//      none is retried.
 //   3. `askAiStep` (T13FS02a) once, cancelled with the job; on the last attempt also after
 //      `LAST_ATTEMPT_MS`, so the call ends when the job stops waiting for the runner.
 //   4. Each attempt that called the model writes its usage once (`ai_requests` 1, its tokens by
@@ -20,10 +21,10 @@
 // The step writes nothing itself: what it produces goes on through the steps that check rights.
 import { AI_STEP_LIMITS, type Step } from '@erp/workflow';
 import { ModelUnavailableError } from '../../adapters/model.ts';
+import { refuseAiCall, writeAiUsage } from '../../ai/allowance.ts';
 import { routeOf } from '../../ai/route.ts';
 import { countModelUsage } from '../../ai/usage.ts';
-import { countDaily, DEFAULT_DAILY_REQUESTS } from '../../ai-limit.ts';
-import { UsageCounters, writeUsage } from '../../usage.ts';
+import { UsageCounters } from '../../usage.ts';
 import { type AiStepResult, aiStepHooks, askAiStep } from '../ai-step.ts';
 import { renderTemplate } from '../render.ts';
 import type { StepContext } from './index.ts';
@@ -60,10 +61,13 @@ defineStepRunner('ai', async (ctx) => {
 
   const tenantId = ctx.job.tenantId;
   const at = aiStepHooks.now();
-  const limit = ctx.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
-  if (!(await countDaily(tenantId, limit, at))) return { kind: 'fail', code: 'ai_daily_limit' };
-
   const counters = new UsageCounters();
+  const refused = await refuseAiCall({ tenantId, limits: ctx.limits, at, counters });
+  if (refused) {
+    const code = refused.period === 'month' ? 'ai_monthly_limit' : 'ai_daily_limit';
+    return { kind: 'fail', code };
+  }
+
   counters.add('ai_requests', 1);
   let result: AiStepResult;
   try {
@@ -81,7 +85,7 @@ defineStepRunner('ai', async (ctx) => {
     }
     throw error;
   } finally {
-    await writeUsage(aiStepHooks.writeUsage, tenantId, counters, at);
+    await writeAiUsage(aiStepHooks.writeUsage, tenantId, counters, at);
   }
 
   if (!result.ok) return { kind: 'fail', code: result.code };

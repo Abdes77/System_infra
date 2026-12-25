@@ -1,0 +1,76 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A question of the advertiser's own stands under its own text, after Google's questions. No click id: null.",
+  "context": {},
+  "input": {
+    "formId": null,
+    "from": "2026-12-01T12:00:00.000Z",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00231"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "leadFormSubmissionData": {
+          "resourceName": "customers/1234567890/leadFormSubmissionData/ExampleLeadId0002",
+          "id": "ExampleLeadId0002",
+          "asset": "customers/1234567890/assets/666",
+          "submissionDateTime": "2026-12-02 09:00:00-05:00",
+          "leadFormSubmissionFields": [
+            {
+              "fieldType": "EMAIL",
+              "fieldValue": "jane@example.com"
+            }
+          ],
+          "customLeadFormSubmissionFields": [
+            {
+              "questionText": "When may we call you?",
+              "fieldValue": "In the morning"
+            }
+          ]
+        }
+      }
+    ],
+    "fieldMask": "leadFormSubmissionData.id,leadFormSubmissionData.asset,leadFormSubmissionData.adGroup,leadFormSubmissionData.adGroupAd,leadFormSubmissionData.gclid,leadFormSubmissionData.submissionDateTime,leadFormSubmissionData.leadFormSubmissionFields,leadFormSubmissionData.customLeadFormSubmissionFields,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "ExampleLeadId0002",
+          "formId": "666",
+          "at": "2026-12-02T14:00:00.000Z",
+          "campaignId": "111~777~S",
+          "adGroupId": null,
+          "adId": null,
+          "fields": [
+            {
+              "name": "email",
+              "value": "jane@example.com"
+            },
+            {
+              "name": "When may we call you?",
+              "value": "In the morning"
+            }
+          ],
+          "clickId": null,
+          "test": false
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}
