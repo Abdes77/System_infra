@@ -881,6 +881,22 @@ index 0000000000..0469cb9472
 +    CASE_MS,
 +  );
 +});
+diff --git a/tools/checks/fixtures/personal-tables/access-folder/expect.txt b/tools/checks/fixtures/personal-tables/access-folder/expect.txt
+new file mode 100644
+index 0000000000..59ece73db2
+--- /dev/null
++++ b/tools/checks/fixtures/personal-tables/access-folder/expect.txt
+@@ -0,0 +1 @@
++packages/server/src/portal/session.ts:1: access code imports personal code: ../personal/load.ts
+diff --git a/tools/checks/fixtures/personal-tables/access-folder/packages/server/src/portal/session.ts b/tools/checks/fixtures/personal-tables/access-folder/packages/server/src/portal/session.ts
+new file mode 100644
+index 0000000000..75caee5c57
+--- /dev/null
++++ b/tools/checks/fixtures/personal-tables/access-folder/packages/server/src/portal/session.ts
+@@ -0,0 +1,3 @@
++import { loadPersonal } from '../personal/load.ts';
++
++export const session = { loadPersonal };
 diff --git a/tools/checks/fixtures/personal-tables/naming-statement/expect.txt b/tools/checks/fixtures/personal-tables/naming-statement/expect.txt
 new file mode 100644
 index 0000000000..af070b60a5
@@ -920,7 +936,7 @@ index 0000000000..7911cef445
 +  return tx.query(`delete from tenant.personal_page_shares where ${own.text}`, [...own.params]);
 +}
 diff --git a/tools/checks/personal-tables.mjs b/tools/checks/personal-tables.mjs
-index bd940b4bed..9b1aa42e12 100644
+index bd940b4bed..31d47aa9e8 100644
 --- a/tools/checks/personal-tables.mjs
 +++ b/tools/checks/personal-tables.mjs
 @@ -4,7 +4,11 @@
@@ -955,7 +971,35 @@ index bd940b4bed..9b1aa42e12 100644
  // - personal code reached through a file in between, which is neither access code nor personal;
  // - a maker that the one file allowed to import it passes on under another name, and
  //   `personalUser` when @erp/db itself does so;
-@@ -351,6 +360,13 @@ function blocksOf(tokens) {
+@@ -91,16 +100,27 @@ const ACCESS_CODE = [
+   'packages/config/src/resolve.ts',
+   'packages/records/src/store/',
+   'packages/server/src/context.ts',
++  // Every folder that decides what a caller gets, or copies record data to another place. The last
++  // nine since TUP5S09: none of them imported personal code, and none has a reason to.
+   ...[
+     'ai',
+     'assistant',
++    'comments',
++    'datasources',
++    'device',
+     'experiments',
+     'feed',
++    'import-schedules',
+     'imports',
+     'jobs',
++    'knowledge',
++    'offline',
++    'portal',
+     'print',
+     'reports',
++    'shell',
+     'totals',
++    'voice',
+     'webhooks',
+     'workflows',
+   ].map((name) => `packages/server/src/${name}/`),
+@@ -351,6 +371,13 @@ function blocksOf(tokens) {
  
  const OWN_MAKERS = new Set(['ownRows', 'ownColumns']);
  const callsOwn = (tokens, i) => OWN_MAKERS.has(tokens[i]?.v) && tokens[i + 1]?.v === '(';
@@ -969,7 +1013,7 @@ index bd940b4bed..9b1aa42e12 100644
  
  const DECLARES = new Set(['const', 'let', 'var']);
  
-@@ -368,6 +384,7 @@ function assignments(tokens) {
+@@ -368,6 +395,7 @@ function assignments(tokens) {
      }
      if (token.v !== '=' || token.t !== 'punct') continue;
      const own = callsOwn(tokens, i + 1);
@@ -977,7 +1021,7 @@ index bd940b4bed..9b1aa42e12 100644
      let j = i - 1;
      if (tokens[j]?.v === '}') {
        // `const { text, columns: c } = ownRows(…)`: the names that are bound, the parameters aside.
-@@ -378,9 +395,9 @@ function assignments(tokens) {
+@@ -378,9 +406,9 @@ function assignments(tokens) {
          names.push({ name: tokens[j].v, own: own && key !== 'params' });
        }
        const declared = DECLARES.has(tokens[j - 1]?.v);
@@ -989,7 +1033,7 @@ index bd940b4bed..9b1aa42e12 100644
      }
    }
    return out;
-@@ -389,10 +406,15 @@ function assignments(tokens) {
+@@ -389,10 +417,15 @@ function assignments(tokens) {
  /**
   * Whether a hole of the template at `at` takes the call of `ownRows` or `ownColumns`, or a name
   * whose last assignment that can be seen there, inside a function, is from one of them and which
@@ -1006,7 +1050,7 @@ index bd940b4bed..9b1aa42e12 100644
    const visible = (a) => a.i < at && blocks[a.i].every((b) => blocks[at].includes(b));
    const spoils = (a, last) =>
      a.name === last.name &&
-@@ -400,18 +422,28 @@ function takesOwn(tokens, at, blocks, assigned) {
+@@ -400,18 +433,28 @@ function takesOwn(tokens, at, blocks, assigned) {
      !a.declared &&
      a.i > last.i &&
      blocks[last.i].every((b) => blocks[a.i].includes(b));
@@ -1038,7 +1082,7 @@ index bd940b4bed..9b1aa42e12 100644
  }
  
  // ---------- the rules ----------
-@@ -529,8 +561,21 @@ function checkCode(rel, text, exported, add) {
+@@ -529,8 +572,21 @@ function checkCode(rel, text, exported, add) {
    const mayName =
      NAMING_FILES.includes(rel) || NAMING_FOLDERS.some((f) => rel.startsWith(f)) || inFolder;
    const statements = inFolder && !STATEMENT_EXEMPT.includes(rel);
@@ -1062,7 +1106,7 @@ index bd940b4bed..9b1aa42e12 100644
  
    for (const [i, token] of tokens.entries()) {
      // A Drizzle name stands in code, or as a computed member.
-@@ -552,11 +597,10 @@ function checkCode(rel, text, exported, add) {
+@@ -552,11 +608,10 @@ function checkCode(rel, text, exported, add) {
          token.at,
          `uses ${name}: a statement here is SQL text with its rows from ownRows or ownColumns`,
        );
@@ -1079,7 +1123,7 @@ index bd940b4bed..9b1aa42e12 100644
    }
  
 diff --git a/tools/checks/test/personal-tables.test.ts b/tools/checks/test/personal-tables.test.ts
-index 7be2bcac4d..d5604fb18e 100644
+index 7be2bcac4d..e2b39784fc 100644
 --- a/tools/checks/test/personal-tables.test.ts
 +++ b/tools/checks/test/personal-tables.test.ts
 @@ -129,10 +129,13 @@ describe('personal tables check: names', () => {
@@ -1166,7 +1210,52 @@ index 7be2bcac4d..d5604fb18e 100644
    it('personal tables: makers.ts and person.ts hold the statements that go by no one user', () => {
      const q = own('await tx.query(`select user_id from tenant.personal_users`);');
      each({
-@@ -536,6 +599,8 @@ describe('personal tables check: its own lists', () => {
+@@ -410,6 +473,16 @@ describe('personal tables check: webhooks and access code', () => {
+       'totals',
+       'webhooks',
+       'workflows',
++      // Since TUP5S09: the other folders that decide what a caller gets or copy record data.
++      'comments',
++      'datasources',
++      'device',
++      'import-schedules',
++      'knowledge',
++      'offline',
++      'portal',
++      'shell',
++      'voice',
+     ]) {
+       cases[`packages/server/src/${folder}/a.ts`] = server;
+     }
+@@ -503,13 +576,22 @@ describe('personal tables check: its own lists', () => {
+       ...[
+         'ai',
+         'assistant',
++        'comments',
++        'datasources',
++        'device',
+         'experiments',
+         'feed',
++        'import-schedules',
+         'imports',
+         'jobs',
++        'knowledge',
++        'offline',
++        'portal',
+         'print',
+         'reports',
++        'shell',
+         'totals',
++        'voice',
+         'webhooks',
+         'workflows',
+       ].map((n) => `packages/server/src/${n}`),
+@@ -532,10 +614,13 @@ describe('personal tables check: its own lists', () => {
+   it('personal tables: each fixture fails with its expected text and no other', () => {
+     const cases = readdirSync(fixtures).sort();
+     expect(cases).toEqual([
++      'access-folder',
+       'access-import',
        'drizzle-name',
        'list-differs',
        'maker-import',

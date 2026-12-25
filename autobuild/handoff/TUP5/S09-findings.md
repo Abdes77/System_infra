@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:14 UTC. Fifteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:16 UTC. Sixteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -177,6 +177,14 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
    members are in brackets now. **Not run after it:** packages/server/test/export (export-secrets.test.ts walks
    `REPLACED_VALUES`), packages/server-admin/test/export-delete whole, typecheck, lint. A new line of autobuild/FINDINGS.md
    (TUP5-F4, repaired) and of docs/DECISIONS.md say it.
+
+11. **Finding 7 (`ACCESS_CODE`) is decided since 21:15:** all nine folders are in the list (`comments`, `datasources`, `device`,
+   `import-schedules`, `knowledge`, `offline`, `portal`, `shell`, `voice` of packages/server/src): none imports personal code as
+   it stands ("personal-tables ok: 7336 files"), each decides what a caller gets or copies record data, and none has a reason to
+   read a member's own layer; a later import turns the check red and is decided then. Fixture that fails:
+   tools/checks/fixtures/personal-tables/access-folder (portal/session.ts; a fixture holds one file, the test compares the file of
+   every line). The two cases of tools/checks/test/personal-tables.test.ts that walk the list ("every listed place of access code
+   fails on an import of personal code", "in the workspace a listed place that is gone fails") name the nine too: 30 passed.
 
 ## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
 
