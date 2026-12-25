@@ -411,7 +411,7 @@ describe('objects', () => {
   it.each(['signed_out', 'connection_off', 'rate_limited', 'quota_spent'] as const)(
     'ends with %s of the tables of a base, however the call says it',
     async (code) => {
-      // Asked of the source itself: the runner makes no `quota_spent` of a status.
+      // Asked of the source itself, as each code can come of a status or of the vendor's word.
       const ctx: Parameters<typeof airtable.objects>[0] = {
         connector: 'airtable_signin',
         now: new Date(),
@@ -712,6 +712,28 @@ describe('offsets', () => {
     }
   });
 
+  it('of no question without one: the word for a dead offset is refused, asked once', async () => {
+    await start();
+    const fields = await s.fields(BOATS_KEY);
+    // A caller starts again after `cursor_expired`, and here would never stop.
+    for (const status of [422, 400]) {
+      s.fault = () => json(status, NOT_ITERABLE);
+      for (const asking of [
+        () => ask('account'),
+        () => ask('objects'),
+        () => ask('files'),
+        () => ask('fields', null, BOATS_KEY),
+        () => page(BOATS_KEY, { fields }),
+      ]) {
+        const before = s.requests.length;
+        expect(await asking()).toEqual({ ok: false, code: 'refused' });
+        expect(s.requests).toHaveLength(before + 1);
+      }
+      const d = await s.drive(BOATS_KEY, { fields });
+      expect(d).toMatchObject({ end: { state: 'stopped', code: 'refused' }, pages: 0 });
+    }
+  });
+
   it('of objects: one the vendor has forgotten is cursor_expired', async () => {
     await start();
     const first = await objectsPage();
@@ -826,7 +848,8 @@ describe('gone', () => {
 });
 
 describe('limits', () => {
-  const forms = ['error', 'errors', 'spent'] as const;
+  /** Of haste; `spent` is the month. */
+  const forms = ['error', 'errors'] as const;
 
   it.each(forms)('a 429 of the form %s waits 30 s and more, then goes on whole', async (form) => {
     // Request 1 lists the fields, 3 is the second page.
@@ -847,10 +870,84 @@ describe('limits', () => {
     expect(before).toBeGreaterThanOrEqual(3_590);
   });
 
-  it.each(forms)('a 429 of the form %s of a list is rate_limited', async (form) => {
-    await start({ tooFast: { form, count: Number.POSITIVE_INFINITY } });
-    expect(await ask('objects')).toEqual({ ok: false, code: 'rate_limited' });
-    expect(await ask('fields', null, BOATS_KEY)).toEqual({ ok: false, code: 'rate_limited' });
+  it.each([...forms, 'spent'] as const)(
+    'a 429 of the form %s of a list says which',
+    async (form) => {
+      await start({ tooFast: { form, count: Number.POSITIVE_INFINITY } });
+      const code = form === 'spent' ? 'quota_spent' : 'rate_limited';
+      for (const what of ['account', 'objects', 'files'] as const) {
+        expect(await ask(what), what).toEqual({ ok: false, code });
+      }
+      expect(await ask('fields', null, BOATS_KEY)).toEqual({ ok: false, code });
+      // One request each: nothing is asked again by itself.
+      expect(s.requests).toHaveLength(4);
+    },
+  );
+
+  it('a month that is spent stops a read at once; later it goes on whole from its place', async () => {
+    // Request 1 lists the fields, 3 is the second page.
+    await start({ tooFast: { form: 'spent', count: 1, after: 2 } });
+    const fields = await s.fields(BOATS_KEY);
+    const first = await s.drive(BOATS_KEY, { fields });
+    expect(first.end).toMatchObject({ state: 'stopped', code: 'quota_spent' });
+    // No wait and no second try, which would only cost calls.
+    expect(first.refusals).toEqual([]);
+    expect(s.requests).toHaveLength(3);
+    expect(first.pages).toBe(1);
+    const place = first.raw[0]?.cursor;
+    expect(place).toEqual(expect.any(String));
+    expect(first.end.read).toMatchObject({ cursor: place, done: false, rows: 100, size: 100 });
+
+    // A month later.
+    s.clock.advance(31 * 86_400_000);
+    const rest = await s.drive(BOATS_KEY, { fields, state: first.end.read });
+    expect(rest.end.state).toBe('done');
+    expect(rest.refusals).toEqual([]);
+    expect(s.requests[3]?.query.offset).toBe(place);
+    const ids = [...first.log, ...rest.log].map((row) => row.id);
+    expect(ids.sort()).toEqual(
+      fakeObject(BOATS_KEY)
+        .rows.map((row) => row.id)
+        .sort(),
+    );
+    expect(rest.end.read.rows).toBe(ids.length);
+  });
+
+  it('a month that stays spent stops every start with one request, and marks nothing', async () => {
+    await start();
+    const fields = await s.fields(BOATS_KEY);
+    const spent = { error: 'PUBLIC_API_BILLING_LIMIT_EXCEEDED' };
+    s.fault = at(recordsPath(BOAT_YARD, BOATS), () => json(429, { errors: [spent] }));
+    let state: ReadState | null = null;
+    for (let turn = 1; turn <= 3; turn += 1) {
+      const before = s.requests.length;
+      const d = await s.drive(BOATS_KEY, { fields, state });
+      expect(d.end).toMatchObject({ state: 'stopped', code: 'quota_spent' });
+      expect(d.refusals).toEqual([]);
+      expect(s.requests).toHaveLength(before + 1);
+      state = d.end.read;
+      expect(state).toMatchObject({ cursor: null, done: false, refusals: null, rows: 0 });
+    }
+    s.fault = null;
+    await readsWhole(BOATS_KEY, { fields, state });
+  });
+
+  it.each([
+    [503, 'unavailable'],
+    [429, 'rate_limited'],
+  ] as const)('a %i that names a time is waited for so long, then goes on whole', async (...of) => {
+    const [status, code] = of;
+    await start();
+    const fields = await s.fields(BOATS_KEY);
+    let asked = 0;
+    s.fault = (_req, real) => {
+      asked += 1;
+      if (asked !== 2) return real();
+      const refusal = json(status, {}) as Extract<TestReply, { status: number }>;
+      return { ...refusal, headers: { ...refusal.headers, 'retry-after': '600' } };
+    };
+    const d = await readsWhole(BOATS_KEY, { fields });
+    expect(d.refusals).toEqual([{ code, afterSeconds: 600 }]);
   });
 
   it('keeps the calls of a read 500 ms apart, so that 5 a second is never passed', async () => {

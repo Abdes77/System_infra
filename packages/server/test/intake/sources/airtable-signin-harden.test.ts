@@ -1,6 +1,6 @@
 // Signing in to Airtable, refreshing, the switches, the tenants and the direct call, attacked
 // (TIMPVAS04a): with the real definition of `airtable_signin`, the procedures a settings page calls,
-// the real gate and a made-up Airtable. The letters A1 to A4, H10 to H15 and G2 to G6 are the rows of
+// the real gate and a made-up Airtable. The letters A1 to A4, H10 to H15 and G1 to G6 are the rows of
 // the step's report. What the connector asks for and gives back is airtable-connector.test.ts, what
 // every OAuth connection does is test/connectors/oauth*.test.ts.
 //
@@ -769,7 +769,7 @@ describe('H11 refresh', () => {
     const open = await opened(a, id);
     expect(await account(open)).toBe('signed_out');
     expect([tokenPosts().length, dataGets().length]).toEqual([1, 0]);
-    // It is this refusal that is final, and stays so when the others no longer are (G3).
+    // It is this refusal that is final, and no other (G3).
     expect((await readOAuthStatus(a.db, id))?.refreshFailedCode).toBe('oauth_invalid_grant');
     expect(await account(open)).toBe('signed_out');
     expect(await slice(open, null)).toMatchObject({ state: 'stopped', code: 'signed_out' });
@@ -829,6 +829,195 @@ describe('H11 refresh', () => {
     expect(await account(open)).toBe(accounts.a.id);
     expect(vendor.requests.map(bearerOf)).toEqual([newest('access')]);
     expect(newest('access')).not.toBe(old);
+  });
+
+  /**
+   * Before the `n`-th request for data reaches Airtable, the refresh job runs, and Airtable ends the
+   * token that request carries, as it says it does.
+   */
+  function refreshedDuring(id: string, n: number): void {
+    let asked = 0;
+    setEgressForTests({
+      check: (url, policy) => vendor.gate.check(url, policy),
+      async request(req, policy) {
+        if (req.url !== TOKEN_URL) {
+          asked += 1;
+          if (asked === n) {
+            const old = newest('access');
+            const options = { within: 7_200, features: KEYS };
+            const done = await refreshConnection(a.db, a.actor, id, options);
+            expect(done).toEqual({ ok: true, refreshed: true });
+            ends('access', old);
+          }
+        }
+        return vendor.gate.request(req, policy);
+      },
+    });
+  }
+
+  it.each([1, 2, 4])(
+    'G1 refreshed during page %i: the read is whole, the sign-in sound',
+    async (n) => {
+      const id = await signedIn(a);
+      const open = await opened(a, id);
+      const old = newest('access');
+      refreshedDuring(id, n);
+      const ids: string[] = [];
+      const ended = await slice(open, null, async (page) => {
+        ids.push(...page.ids);
+      });
+      expect(ended).toMatchObject({ state: 'done', read: { rows: 340, refusals: null } });
+      expect([ids.length, new Set(ids).size]).toEqual([340, 340]);
+      // The page it fell on is asked twice, with the old token and the new one, at the same place.
+      const fresh = newest('access');
+      expect(fresh).not.toBe(old);
+      expect(dataGets().map(bearerOf)).toEqual([
+        ...Array.from({ length: n }, () => old),
+        ...Array.from({ length: 5 - n }, () => fresh),
+      ]);
+      const offsets = dataGets().map((req) => req.query.offset);
+      expect(offsets[n]).toBe(offsets[n - 1]);
+      expect(tokenPosts()).toHaveLength(1);
+
+      const status = await readOAuthStatus(a.db, id);
+      expect(status).toMatchObject({ connected: true, refreshFailedAt: null, refreshTries: 0 });
+      // One record a page, and none says 401.
+      const records = (await callRecords(a)).filter((row) => row.connection_id === id);
+      expect(records.map((row) => row.status)).toEqual([200, 200, 200, 200]);
+      setEgressForTests(vendor.gate);
+      expect(await account(open)).toBe(accounts.a.id);
+    },
+  );
+
+  it('G1 refreshed during a question: it is answered, not signed_out', async () => {
+    const id = await signedIn(a);
+    const open = await opened(a, id);
+    const old = newest('access');
+    refreshedDuring(id, 1);
+    expect(await account(open)).toBe(accounts.a.id);
+    expect(dataGets().map(bearerOf)).toEqual([old, newest('access')]);
+    expect((await readOAuthStatus(a.db, id))?.refreshFailedAt).toBeNull();
+  });
+
+  it('G3 a refusal that says nothing of the grant pauses: the read keeps its place and goes on', async () => {
+    const html = '<!doctype html><title>Blocked</title>';
+    const odd: readonly [what: string, code: string, goWrong: () => void][] = [
+      [
+        'a 403 with HTML',
+        'http_403',
+        () => {
+          const headers = { 'content-type': 'text/html' };
+          tokenFault = () => ({ status: 403, headers, body: html });
+        },
+      ],
+      [
+        'a 409 without a body',
+        'http_409',
+        () => {
+          tokenFault = () => ({ status: 409, body: '' });
+        },
+      ],
+      [
+        'a wrong client secret',
+        'oauth_invalid_client',
+        () => vi.stubEnv('OAUTH_AIRTABLE_CLIENT_SECRET', 'mistyped'),
+      ],
+    ];
+    const line = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [what, code, goWrong] of odd) {
+        const id = await runOut();
+        const open = await opened(a, id);
+        const pages: { ids: string[]; state: ReadState }[] = [];
+        await slice(open, null, async (page, state) => {
+          pages.push({ ids: page.ids, state });
+        });
+        const [first] = pages;
+        if (first === undefined) throw new Error('no page came');
+        // The pair it ended with lives on at Airtable.
+        const refresh = newest('refresh');
+        goWrong();
+        clearRequests();
+        expect(await account(open), what).toBe('unavailable');
+        expect(tokenPosts().map(refreshSent), what).toEqual([refresh]);
+        expect(await readOAuthStatus(a.db, id), what).toMatchObject({
+          connected: true,
+          refreshFailedAt: null,
+          refreshFailedCode: null,
+          refreshRefusedCode: code,
+          refreshTries: 1,
+        });
+
+        // Within the pause nobody asks, and a read that was under way waits at its place.
+        clearRequests();
+        const waiting = await slice(open, first.state);
+        expect(waiting, what).toMatchObject({
+          state: 'again',
+          code: 'unavailable',
+          read: { cursor: first.state.cursor, rows: 100 },
+        });
+        expect(vendor.requests, what).toEqual([]);
+
+        // All is well again and the pause is over: no sign-in is needed.
+        tokenFault = null;
+        vendor.stubClientEnv(airtableSignin);
+        vendor.mode.expiresIn = 3_600;
+        await rowsOf(
+          a,
+          `update tenant.integration_oauth set refresh_retry_at = now()
+            where tenant_id = $1::uuid and connection_id = $2::uuid`,
+          [a.tenantId, id],
+        );
+        const rest: string[] = [];
+        const ended = await slice(open, first.state, async (page) => {
+          rest.push(...page.ids);
+        });
+        expect(ended, what).toMatchObject({ state: 'done', read: { rows: 340 } });
+        expect(new Set([...first.ids, ...rest]).size, what).toBe(340);
+        expect(tokenPosts().map(refreshSent), what).toEqual([refresh]);
+        expect(await readOAuthStatus(a.db, id), what).toMatchObject({
+          refreshRetryAt: null,
+          refreshRefusedCode: null,
+          refreshTries: 0,
+        });
+      }
+    } finally {
+      line.mockRestore();
+      await withConn('migrator', 'platform', (c) =>
+        c.query(`delete from platform.oauth_client_refusals where connector = 'airtable_signin'`),
+      );
+    }
+  }, 30_000);
+
+  it('N1 and N2: 150 names or a token in the rights cost no pair, and no token is kept there', async () => {
+    const id = await signedIn(a);
+    const again = () => refreshConnection(a.db, a.actor, id, { within: 7_200, features: KEYS });
+    vendor.mode.scope = [...SCOPES, ...Array.from({ length: 148 }, (_, i) => `more:${i}`)].join(
+      ' ',
+    );
+    expect(await goAndReturn(a, id)).toBe(DONE);
+    expect((await readOAuthStatus(a.db, id))?.scopes).toHaveLength(100);
+    expect(await again()).toEqual({ ok: true, refreshed: true });
+    const pair = { access_token: `at-${tail()}-planted`, refresh_token: `rt-${tail()}-planted` };
+    const planted = Object.values(pair);
+    tokenFault = says({
+      ...pair,
+      token_type: 'Bearer',
+      expires_in: 3_600,
+      scope: [...SCOPES, ...planted].join(' '),
+    });
+    expect(await again()).toEqual({ ok: true, refreshed: true });
+    (vendor.live.access as Set<string>).add(pair.access_token);
+    expect((await readOAuthStatus(a.db, id))?.scopes).toEqual(SCOPES);
+    const kept = await rowsOf(
+      a,
+      `select o::text as row from tenant.integration_oauth o where connection_id = $1::uuid
+        union all select l::text from tenant.audit_log l where object_id = $1::text`,
+      [id],
+    );
+    expect(kept.length).toBeGreaterThan(2);
+    for (const value of planted) expect(textOf(kept)).not.toContain(value);
+    expect(await account(await opened(a, id))).toBe(accounts.a.id);
   });
 });
 
@@ -1158,43 +1347,6 @@ describe('known gaps in shared code', () => {
     expect(await account(open)).toBe('signed_out');
     await signIn(a, id);
     expect(await account(open)).toBe(accounts.a.id);
-  });
-
-  // To repair in connectors/oauth/refresh.ts, step 8, and flow.ts, `readTokenAnswer`: only an
-  // RFC 6749 refusal of the grant (`invalid_grant`) is final. Then: each of the three is a failure
-  // that passes, nothing is marked, and a later read refreshes and is good. The branch
-  // claude/chain-f-repairs-7 does this with growing pauses (`refreshRetryAt`): whoever merges it turns
-  // this test round, to `unavailable`, no `refreshFailedAt`, and a good read once the pause is over.
-  it('known gap: G3 a refusal that says nothing of the grant ends the connection for good (turn round when repaired)', async () => {
-    const html = '<!doctype html><title>Blocked</title>';
-    const odd: Record<string, () => void> = {
-      'a 403 with HTML': () => {
-        tokenFault = () => ({ status: 403, headers: { 'content-type': 'text/html' }, body: html });
-      },
-      'a 409 without a body': () => {
-        tokenFault = () => ({ status: 409, body: '' });
-      },
-      'a wrong client secret': () => vi.stubEnv('OAUTH_AIRTABLE_CLIENT_SECRET', 'mistyped'),
-    };
-    const codes: unknown[] = [];
-    for (const [what, goWrong] of Object.entries(odd)) {
-      vendor.mode.expiresIn = 30;
-      const id = await signedIn(a);
-      const refresh = newest('refresh');
-      const open = await opened(a, id);
-      goWrong();
-      expect(await account(open), what).toBe('signed_out');
-      expect(tokenPosts(), what).toHaveLength(1);
-      codes.push((await readOAuthStatus(a.db, id))?.refreshFailedCode);
-      // All is well again and the grant is alive, but nobody asks.
-      tokenFault = null;
-      vendor.stubClientEnv(airtableSignin);
-      expect(vendor.live.refresh.has(refresh), what).toBe(true);
-      clearRequests();
-      expect(await account(open), what).toBe('signed_out');
-      expect(vendor.requests, what).toEqual([]);
-    }
-    expect(codes).toEqual(['oauth_bad_answer', 'oauth_bad_answer', 'oauth_invalid_client']);
   });
 
   // To repair in connectors/store.ts, `updateConnection`, and procedures/connections.ts, `update`: ask

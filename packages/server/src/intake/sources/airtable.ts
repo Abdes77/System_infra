@@ -33,9 +33,9 @@
 // second a Team workspace is slowed to once its month is spent. Objects read side by side add up, and
 // nothing makes the next object wait: whoever reads reads one object of a connection at a time, with
 // `minIntervalMs` between two. `objects`, `fields` and `files` go through `askSource`, which neither waits nor says
-// that one should, and never makes a `quota_spent` of refusals: whoever asks for the next page of a
-// list waits `maxCalls` times `minIntervalMs` (1 s) first, and after `rate_limited` 30 s, and counts
-// the refusals itself. Nothing paces the calls of all connections together.
+// that one should, and never counts refusals: whoever asks for the next page of a list waits `maxCalls`
+// times `minIntervalMs` (1 s) first, and after `rate_limited` 30 s, and counts the refusals itself. A
+// month that is spent says `quota_spent` at once, in a list as in a read, and waiting does not help. Nothing paces the calls of all connections together.
 // `waitMs` is never returned: Airtable names no header that says what is left of a limit.
 // What lists cost: `objects` two calls for each base (a Free workspace has 1,000 calls a month);
 // `files` those and, for the tables with attachments, as many calls as reading them once more.
@@ -59,6 +59,7 @@ import { z } from 'zod';
 import { sha256Hex } from '../../hash.ts';
 import { airtableFields, airtableRow, attachmentsOf, sumNotices } from './airtable-cells.ts';
 import {
+  type CallOutcome,
   defineIntakeSource,
   type Outcome,
   SOURCE_LIMITS,
@@ -101,6 +102,16 @@ const textOf = (value: Json | undefined): string => (typeof value === 'string' ?
 
 /** A used offset the vendor does not take. */
 const notTaken = (status: number | undefined): boolean => status === 422 || status === 400;
+
+/**
+ * The code of a refused call that carried this offset, `null` for none. The connector reads the
+ * vendor's word for a dead offset without knowing the request. Only a call with an offset can have
+ * lost it: told `cursor_expired` of any other, a caller would start the same question again and again.
+ */
+function refusalOf({ code, status }: Extract<CallOutcome, { ok: false }>, offset: string | null) {
+  if (!notTaken(status)) return failed(code);
+  return failed(offset === null ? 'refused' : 'cursor_expired');
+}
 
 // ---------- our own cursors ----------
 
@@ -383,7 +394,7 @@ export const airtable = defineIntakeSource({
 
   async account(ctx) {
     const answer = await ctx.call('import_account', {});
-    if (!answer.ok) return failed(answer.code);
+    if (!answer.ok) return refusalOf(answer, null);
     // The e-mail address would need a scope more.
     return good({ id: textOf(answer.value.id), label: null });
   },
@@ -398,9 +409,7 @@ export const airtable = defineIntakeSource({
     const { n = 0, at = null, left = null, page } = place?.value ?? {};
 
     const answer = await ctx.call('import_bases', at === null ? {} : { offset: at });
-    if (!answer.ok) {
-      return failed(at !== null && notTaken(answer.status) ? 'cursor_expired' : answer.code);
-    }
+    if (!answer.ok) return refusalOf(answer, at);
     const { rows, next, empty } = rowsOf(answer.value);
     // The same place again would be read over and over.
     if ((empty && cursor !== null) || (next !== undefined && next === at)) {
@@ -474,7 +483,7 @@ export const airtable = defineIntakeSource({
     if (base === undefined) return failed('not_found');
     if (cursor !== null) return failed('cursor_expired');
     const answer = await ctx.call('import_tables', { base });
-    if (!answer.ok) return failed(answer.code);
+    if (!answer.ok) return refusalOf(answer, null);
     const { rows, empty } = rowsOf(answer.value);
     if (empty) return failed('bad_answer');
     const found = rows.find((row) => row.id === table);
@@ -497,10 +506,7 @@ export const airtable = defineIntakeSource({
       size: wanted,
       ...(cursor !== null && { offset: cursor }),
     });
-    if (!answer.ok) {
-      if (!notTaken(answer.status)) return failed(answer.code);
-      return failed(cursor === null ? 'refused' : 'cursor_expired');
-    }
+    if (!answer.ok) return refusalOf(answer, cursor);
     const { rows, next = null, empty } = rowsOf(answer.value);
     // Without a body, after a first page, the rest would be missing from a read that looks whole.
     if ((empty && cursor !== null) || rows.length > wanted) return failed('bad_answer');

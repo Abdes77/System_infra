@@ -8701,11 +8701,28 @@ Not verified:
   `docs/HUMAN_TODO.md`, 12.TIMPVA-3. It may not be run before the terms are answered (12.TIMPVA-1). Its code was tried
   in a temporary copy against the made-up Airtable only.
 - The terms of Airtable were read as a web page; its general terms of service were not read.
-- The faults of shared code (G1 to G7, F3) are in "Known gaps" of the architecture.
+- The faults of shared code are in "Known gaps" of the architecture; the join below closed some.
 
 Deploy: nothing to migrate, two optional variables (`OAUTH_AIRTABLE_CLIENT_ID`, `OAUTH_AIRTABLE_CLIENT_SECRET`).
 
 Frozen clauses changed: none.
+
+**The join with main 44bf6a0d1, T15D and TIMPVJ** (merges `fb52f37eb` and `28314f454`). Main had repaired shared code
+that eight Airtable tests pinned or relied on. Seven of the changes are right and their tests now expect them: a month that is
+spent ends a read or a list at once with `quota_spent`, the place kept (TIMPVAS03 and TIMPVAS04 had a day of tries);
+our client secret comes out as `[secret]` through a sign-in (TIMPVAS04-F3); a refusal that says nothing of the grant
+pauses a connection and does not end it (G3). One was a fault of ours and is repaired in `intake/sources/airtable.ts`:
+a list asked without an offset could answer `cursor_expired`, which tells a caller to start again. New tests hold G1,
+N1, N2 and the `Retry-After` of a refusal for Airtable. Open: G2, G4, G5, G6, G7 and the rest of F3 (a pasted token).
+
+| Command | Result |
+| --- | --- |
+| `vitest run packages/server/test/intake/sources` | 40 files, 3,751 tests, all passed |
+| `vitest run packages/server/test/connectors` | 23 files, 755 tests, all passed |
+| `vitest run` of `isolation/oauth.test.ts`, `packages/api-contract/test`, `packages/egress` | 22 files, 698 tests: 695 passed, 3 skipped |
+| `verify --only` typecheck, lint, check; `frozen --reviewed`; `e2e-gate --reviewed` | exit 0 each |
+
+No full `pnpm verify` was run for this repair.
 
 ## Final build, track TIMPVJ
 

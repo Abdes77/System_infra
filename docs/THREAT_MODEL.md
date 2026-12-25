@@ -1570,12 +1570,13 @@ With `intake.airtable_token` alone a token connection works for a direct call al
 than asked is stored as it comes; only the test of the connection fails. A refresh ends the previous tokens, so a wrong
 refresh can end the grant, and so does a refresh whose answer is lost: the used token is sent again, is refused and the
 connection is marked. The line on OAuth refresh above says that a rotated token is always stored; that does not hold
-there (it is another track's line, so it is said here). A wrong client secret on our side marks connections as signed
-out for good (G3; repaired on claude/chain-f-repairs-7, not in this branch until main has it). A refresh during a call
-reports a sound connection as signed out (G1: repaired on claude/chain-f-repairs-7, not in this branch until main has it). A page through a sign-in holds the server's one thread for seconds
-(G7: repaired on claude/final-build-timpvg (taken back on claude/chain-f-repairs-7), not in this branch until main has it). A pasted token that can write is not noticed: reading only is then held by our code alone. No revoke
-address is named. Our own client secret is not cleaned from what Airtable writes back, so a secret it wrote into a
-cell would be shown to a customer's staff, and it holds for every customer (TIMPVAS04-F3, open). Of limit 2 above the
+there (it is another track's line, so it is said here). A wrong client secret on our side pauses the refresh and tells
+staff; no connection is marked, and all go on once it is right (G3, closed). A read whose token was refreshed under way
+is sent once more with the new one, only a read and only once (G1, closed). A page through a sign-in holds the server's
+one thread for seconds (G7, open here: repaired on claude/final-build-timpvg, which is not merged). A pasted token that can write is not noticed: reading only is then held by our code alone. No revoke
+address is named. Our own client secret holds for every customer. It is cleaned from what Airtable writes back through a
+sign-in, as it is and as a token request carries it. Through a pasted token it is not cleaned: nothing we send by that
+connection holds it, but Airtable knows it (TIMPVAS04-F3, the rest open, low). Of limit 2 above the
 `\u` escapes are closed for Airtable (such an answer is refused as a whole); U+0000 inside a token, and its `/` written as
 `\/`, are not.
 

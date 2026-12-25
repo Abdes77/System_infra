@@ -14238,14 +14238,17 @@ tables still to come, the current table, its attachment fields, its offset, the 
 
 **Why the order does not matter.** Without `sort` or `view` the order of records is arbitrary, so nothing rests on
 it: no row is counted or compared. A stopped read goes on only with the vendor's offset. An offset that is not taken
-(422 or 400) is `cursor_expired` and the object is read anew. A record or table that comes twice is handed on twice;
+(422 or 400) is `cursor_expired` and the object is read anew; the same answer to a request without an offset is
+`refused`, since starting again would meet it again. A record or table that comes twice is handed on twice;
 the caller stores by id and key.
 
 **Pace, and the two ways a month ends.** `read`: 500 ms between pages, 100 records, at most 2 calls and 6 s each.
 That is at most 2 calls a second for one object read by itself. By Airtable's pages a month's calls end in one of two
 ways. A Free workspace (1,000 calls) is refused until the month ends, after one grace period: 429 with
-`PUBLIC_API_BILLING_LIMIT_EXCEEDED`. The operation says `quota_spent`, but today the runner sees only the status, so it is
-`rate_limited` first and `quota_spent` after an hour of refusals; TIMPVH makes it say so at once. A Team workspace
+`PUBLIC_API_BILLING_LIMIT_EXCEEDED`. The operation says `quota_spent` and the runner takes it: a read stops at once,
+without another call, keeps its place and goes on whole from there when it is started again; a list ends with the same
+code. Any other 429 is `rate_limited`: a read waits 30 s and more, or as long as a `Retry-After` asks (at most a day),
+and stops with `quota_spent` after a day of refusals. A Team workspace
 (100,000 calls) is slowed to 2 calls a second instead, which the pace of one object keeps to, so a read goes on. Another
 page of Airtable names the 429 for Team too; then it ends as the first one does.
 
@@ -14301,20 +14304,22 @@ under one id. The link of an attachment ends after 2 hours, so its bytes need th
 
 | Finding | What a person would see | Who closes it |
 | --- | --- | --- |
-| TIMPVAS04a-G1 | a sound sign-in is reported as signed out when a refresh runs during a read | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
 | TIMPVAS04a-G2 | after a refresh whose answer was lost, reads fail as signed out and nobody is told; only a new sign-in helps | open: shared sign-in code (`connectors/oauth/refresh.ts`) |
-| TIMPVAS04a-G3 | a wrong client secret or an odd refusal marks a sound connection signed out for good | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
 | TIMPVAS04a-G4 | with `intake.airtable_token` off a new token is still taken and stored; calls are refused | open: shared connection code |
 | TIMPVAS04a-G5 | a sign-in that gave fewer or more rights ends as if all were well; only the test of the connection fails | open: shared sign-in code |
 | TIMPVAS04a-G6 | signed in again as another person, a read could go on across two accounts | TIMPVW: keep the account's id with the state |
-| TIMPVAS04a-G7 | a large page through a sign-in holds the server's one thread for seconds | repaired on claude/final-build-timpvg (taken back on claude/chain-f-repairs-7), not in this branch until main has it |
-| TIMPVAS04a-N1 | a token answer with more than 100 scope names fails the sign-in | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
-| TIMPVAS04a-N2 | a token the vendor repeats in `scope` would be kept in the clear with the connection and the audit row | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
-| TIMPVAS04-F3 | our client secret, written by the vendor into a cell, a name or an offset, comes out whole | open: `secretsOf` in `connectors/call.ts` |
+| TIMPVAS04a-G7 | a large page through a sign-in holds the server's one thread for seconds | open here: repaired on claude/final-build-timpvg, which is not merged |
+| TIMPVAS04-F3, the rest | through a pasted token our client secret, written by the vendor into a cell, comes out whole; through a sign-in it is `[secret]` | open, low: `secretsOf` in `connectors/call.ts` |
+
+Closed since, in shared code: G1 (a read answered 401 because its token was refreshed meanwhile is sent once more with
+the new one), G3 (only a dead token ends a connection; any other refusal of a refresh pauses it, the read is
+`unavailable` and goes on by itself), N1 and N2 (at most 100 names of rights are kept, none that holds a token), and F3
+for a sign-in.
 
 **For TIMPVW** (the job that reads):
 - `changedAt` is always null, so a row is staged always and its hash decides.
-- The lists other than rows (`objects`, `fields`, `files`) have no pace, give no wait and never say `quota_spent`: wait
+- The lists other than rows (`objects`, `fields`, `files`) have no pace, give no wait and count no refusals (they say
+  `quota_spent` only when Airtable says that the month is spent): wait
   `maxCalls` times `minIntervalMs` (1 s) between two questions and 30 s after `rate_limited`, count the refusals, and
   know the cost: `objects` two calls a base, `files` those and as many calls as reading the tables with attachments
   again, and one more for each of these tables; a Free workspace has 1,000 calls a month.
@@ -14326,17 +14331,18 @@ under one id. The link of an attachment ends after 2 hours, so its bytes need th
 - After `cursor_expired` start the object again from nothing but keep `read.size`, a fixed number of times for one
   object (proposed 3), then stop with the code; the same number bounds a list.
 - A file may be listed twice under one id. An absent record is a deletion only after a read that ended.
-- `signed_out` can come while the connection is sound (a refresh in the middle of a read, G1: repaired on claude/chain-f-repairs-7, not in this branch until main has it), so until this
-  branch has the repair, try once more after the refresh before a run ends. It can also come without anybody's doing
-  (a refresh whose answer was lost, G2).
+- `signed_out` can come without anybody's doing (a refresh whose answer was lost, G2). `unavailable` can last while the
+  refresh of a sound connection is paused; the runner waits for it as for any `unavailable`.
+- A read that ended with `quota_spent` keeps its place: start it again from its state, for a Free workspace after the
+  month has ended. An offset that did not live so long is then `cursor_expired`.
 - Keep `account().id` with the state, ask it at the start of a slice and start anew when it is another (G6).
 - Hand `openSource` the features of now at every slice.
 - `refused` can also mean that the server has no client id or secret set up; a customer needs no words for that,
   staff do.
 - Nothing paces all workspaces together (Airtable's terms call more than 15 calls a second excessive).
 
-**For TIMPVH:** `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (Q40.227), so
-`quota_spent` comes at once when the runner reads it. Every `import_*` operation needs `sources: ['import']`, which
+**For TIMPVH:** `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (Q40.227), and the runner
+reads it. Every `import_*` operation needs `sources: ['import']`, which
 closes the known gaps of the direct call (H15: a workflow step can read a page with a colleague's sign-in, or with a
 pasted token although `intake.airtable` is off). Whether `connections.create` and `connections.test` should take a
 pasted token without `intake.airtable` has to be decided there.

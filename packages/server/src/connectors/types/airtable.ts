@@ -38,14 +38,16 @@
 // - That no answer writes a letter, a digit or one of `-._~+/=` as a `\u` escape. JSON needs none, and
 //   one is `bad_answer` (`spelledOut`), since the gate finds a token in its usual forms only.
 //
-// Two things the rest of the platform does not do yet; track TIMPVH closes both:
-// - `readError` names the refusal, but the runner of the sources sees the status only. So the calls of a
-//   month that are spent are `rate_limited` first and `quota_spent` after an hour of refusals; the wait
-//   of 30 seconds and more is right for both.
-// - A read by the source needs the feature of the source and that of the connector, so a pasted token is
-//   not read there with one of the two. A direct call (`createConnection`, `callConnector`) asks for the
-//   connector's own only: with `intake.airtable_token` alone a token connection can be made and tested,
-//   and a step of a workflow can call `import_page` on it. Never grant it without `intake.airtable`.
+// The runner of the sources takes the code `readError` gives for the reason of a refusal. So the calls
+// of a month that are spent end a read at once with `quota_spent`, its place kept; any other 429 is
+// waited for. `readError` sees the answer only: that `cursor_expired` is said of a call that carried an
+// offset, and of no other, is for the source to look at.
+//
+// One thing the rest of the platform does not do yet; track TIMPVH closes it: a read by the source needs
+// the feature of the source and that of the connector, so a pasted token is not read there with one of
+// the two. A direct call (`createConnection`, `callConnector`) asks for the connector's own only: with
+// `intake.airtable_token` alone a token connection can be made and tested, and a step of a workflow can
+// call `import_page` on it. Never grant it without `intake.airtable`.
 
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressResponse } from '@erp/egress';

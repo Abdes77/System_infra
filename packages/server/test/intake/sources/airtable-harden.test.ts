@@ -9,7 +9,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { Json, JsonObject } from '@erp/config';
 import type { TestReply } from '@erp/egress/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorInputError, callConnector, oauthClient } from '../../../src/connectors/index.ts';
+import {
+  ConnectorInputError,
+  callConnector,
+  oauthClient,
+  readConnection,
+  readOAuthStatus,
+} from '../../../src/connectors/index.ts';
+import { clientSecretValues } from '../../../src/connectors/oauth/flow.ts';
 import {
   AIRTABLE_HOST,
   airtableProblem,
@@ -1612,7 +1619,8 @@ describe('H7 slow patterns and size', () => {
 // ---------- limits ----------
 
 describe('H8 limits', () => {
-  const forms = ['error', 'errors', 'spent'] as const;
+  /** Of haste; `spent` is the month. */
+  const forms = ['error', 'errors'] as const;
 
   it.each(forms)('a 429 of the form %s: 30 s pass before the next call of a read', async (form) => {
     // Request 1 lists the fields: the first page is refused, or the second one.
@@ -1632,10 +1640,65 @@ describe('H8 limits', () => {
     }
   });
 
-  // `askSource` neither waits nor counts refusals (run.ts, closed to this track), so a month that is
-  // spent looks like a moment's haste. TIMPVW closes it: whoever asks for a list waits 1 s between two
-  // pages, 30 s after `rate_limited`, and calls it `quota_spent` after an hour. Then a list that is
-  // refused for good must end with that code.
+  it.each(ENTRIES)(
+    '%s: a month that is spent stops a read at any page; it goes on whole, each row once',
+    async (_name, entry) => {
+      // Request 1 lists the fields, 2 to 5 are the four pages.
+      for (const after of [1, 2, 3, 4]) {
+        await start({ tooFast: { form: 'spent', count: 1, after } }, entry);
+        const fields = await s.fields(BOATS_KEY);
+        const times: number[] = [];
+        s.fault = (_req, real) => {
+          times.push(s.clock.now().getTime());
+          return real();
+        };
+        const d = await s.drive(BOATS_KEY, { fields });
+        expect(d.end).toMatchObject({ state: 'stopped', code: 'quota_spent' });
+        // The refused request is the last one: it is not tried again, now or in an hour.
+        expect([d.pages, times.length, d.refusals]).toEqual([after - 1, after, []]);
+        const place = d.raw.at(-1)?.cursor ?? null;
+        expect(d.end.read).toMatchObject({ cursor: place, done: false, rows: d.log.length });
+        // Nothing is marked: neither the connection nor its sign-in is at fault.
+        expect((await readConnection(s.db, s.connectionId))?.status).toBe('active');
+        if (entry === 0) {
+          const status = await readOAuthStatus(s.db, s.connectionId);
+          expect(status).toMatchObject({ connected: true, refreshFailedAt: null, refreshTries: 0 });
+        }
+
+        const rest = await s.drive(BOATS_KEY, { fields, state: d.end.read });
+        expect(rest.end.state).toBe('done');
+        expect(s.requests[after + 1]?.query.offset).toBe(place ?? undefined);
+        expect([...idsOf(d), ...idsOf(rest)].sort()).toEqual(rowsOf(BOATS_KEY));
+      }
+    },
+    30_000,
+  );
+
+  it.each(LISTS)(
+    '%s of a month that is spent say so at any call, and go on whole from their place',
+    async (what) => {
+      const all = what === 'objects' ? ALL_OBJECTS : ALL_FILES;
+      await start({ basesPerPage: 3 });
+      expect((await list(what)).ids).toEqual(all);
+      const calls = s.requests.length;
+      expect(calls).toBeGreaterThan(3);
+      for (let after = 0; after < calls; after += 1) {
+        await start({ basesPerPage: 3, tooFast: { form: 'spent', count: 1, after } });
+        const stopped = await list(what);
+        // Never a base or a table left out in its place.
+        expect(stopped.code, `after ${after}`).toBe('quota_spent');
+        expect(s.requests).toHaveLength(after + 1);
+        const rest = await list(what, { cursor: stopped.cursors.at(-1) ?? null });
+        expect(rest.code).toBeNull();
+        expect([...stopped.given, ...rest.given].sort()).toEqual(all);
+      }
+    },
+    30_000,
+  );
+
+  // `askSource` neither waits nor counts refusals (run.ts, closed to this track). TIMPVW closes it:
+  // whoever asks for a list waits 1 s between two pages, 30 s after `rate_limited`, and calls it
+  // `quota_spent` after an hour. Then a list that is refused for good must end with that code.
   it.each(forms)(
     'known gap: lists refused with the form %s say rate_limited and nothing of a wait (turn round when repaired)',
     async (form) => {
@@ -2044,11 +2107,52 @@ describe('H9 secrets', () => {
     30_000,
   );
 
-  // The gate cleans what it filled in, and `callConnector` the refresh token besides; the client
-  // secret of our integration is known to neither. To repair in connectors/call.ts, `secretsOf`: for a
-  // connector with `oauth` the client secret is one more value to clean. Then `[secret]` stands there.
-  it('known gap: the client secret written into a cell comes whole (turn round when repaired)', async () => {
-    await start();
+  it('signed in: the client secret, in each form we send it, is [secret] in all that is handed out', async () => {
+    await start({ basesPerPage: 3 });
+    const fields = await s.fields(BOATS_KEY);
+    const secret = clientSecret();
+    // As it is, and in the header of a request for a token.
+    const values = [...new Set(clientSecretValues(airtableSignin))];
+    expect(values).toContain(secret);
+    expect(values.length).toBeGreaterThan(1);
+    const seen: unknown[] = [];
+    for (const value of values) {
+      s.fault = at(BOATS_PATH, () =>
+        json(200, {
+          records: [
+            aRecord(1, {
+              [FIELD.boatName]: value,
+              [FIELD.photos]: [{ id: 'attOne', filename: `x ${value}.txt`, size: 1 }],
+            }),
+          ],
+          offset: `itr/${value}`,
+        }),
+      );
+      const got = await read(BOATS_KEY, fields);
+      if (!got.ok) throw new Error(got.code);
+      expect(got.value.page.table.rows[0]?.[1]).toBe('[secret]');
+      expect(got.value.page.cursor).toBe('itr/[secret]');
+      const files = await ask('files', written(filesPlace()));
+      expect(files.ok && files.value.items).toMatchObject([{ name: 'x [secret].txt' }]);
+
+      s.fault = body(tablesPath(BOAT_YARD), (answer) => ({
+        tables: (answer.tables as JsonObject[]).map((table) => ({ ...table, name: value })),
+      }));
+      const objects = await ask('objects');
+      expect(objects.ok && objects.value.items[0]?.label).toMatch(/: \[secret\]$/);
+
+      s.fault = () => json(429, { error: { type: value, message: value } });
+      seen.push(got, files, objects, await read(BOATS_KEY, fields));
+    }
+    const planted = Object.fromEntries(values.map((value, i) => [`client ${i}`, value]));
+    await nothingOf(planted, seen);
+  });
+
+  // The connector of the pasted token has no sign-in, so `clientSecretValues` (connectors/oauth/flow.ts)
+  // knows no client secret for it, although Airtable is the vendor of both. Nothing we send by this
+  // connection holds it. To repair in connectors/call.ts, `secretsOf`. Then `[secret]` stands there.
+  it('known gap: by a pasted token the client secret in a cell comes whole (turn round when repaired)', async () => {
+    await start({}, 1);
     const fields = await s.fields(BOATS_KEY);
     const secret = clientSecret();
     s.fault = at(BOATS_PATH, () =>
