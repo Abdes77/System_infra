@@ -91,6 +91,9 @@ describe('fb.fields.read', () => {
     expect(read([of(PAGE, ['feed'])], next)).toStrictEqual(UNCLEAR);
     expect(read([of(PAGE, ['feed']), of(undefined)])).toStrictEqual(UNCLEAR);
     expect(read([], { next: 7 })).toStrictEqual(UNCLEAR);
+    // Whether the list goes on cannot be read.
+    expect(fields.read(json(200, { data: [], paging: 'x' }), APP, fb)).toStrictEqual(UNCLEAR);
+    expect(fields.read(json(200, { data: [], paging: null }), APP, fb)).toStrictEqual(gives([]));
   });
 
   it('an app id that is none never reads as "not there"', () => {

@@ -648,6 +648,7 @@ The request of `ig.status`.
 - Read: 2026-12-24
 - Confirmed: no
 - Not confirmed: a sample with our metrics (the shape is shown with others); what an empty `data` means here.
+- Added on 2026-12-25: "page insights guide", "Common Error Codes", without a code: "An empty dataset is returned." "You need the `read_insights` permission in order to access this endpoint." So an empty `data` can be a missing permission; that it also comes for a post without figures no page says (`fb_figures_empty`).
 
 ### fb.figures.reel
 

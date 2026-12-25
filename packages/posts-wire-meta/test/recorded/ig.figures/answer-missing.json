@@ -1,5 +1,5 @@
 {
-  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md",
+  "page": "https://developers.facebook.com/documentation/instagram-platform/insights.md",
   "read": "2026-12-24",
   "confirmed": false,
   "note": "No page shows an answer with a metric left out.",
@@ -32,8 +32,7 @@
           "description": "Text",
           "id": "17920238422000001/insights/total_interactions/lifetime"
         }
-      ],
-      "paging": {}
+      ]
     }
   },
   "value": [

@@ -1,8 +1,8 @@
 {
-  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md",
+  "page": "https://developers.facebook.com/documentation/instagram-platform/insights.md",
   "read": "2026-12-24",
-  "confirmed": true,
-  "note": "",
+  "confirmed": false,
+  "note": "The page shows the shape with other numbers; it says that a figure Meta does not have is left out, not that a 0 comes.",
   "answer": {
     "status": 200,
     "headers": {},
@@ -44,8 +44,7 @@
           "description": "Text",
           "id": "17920238422000001/insights/total_interactions/lifetime"
         }
-      ],
-      "paging": {}
+      ]
     }
   },
   "value": [

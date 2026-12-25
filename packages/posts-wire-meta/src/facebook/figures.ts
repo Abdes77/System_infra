@@ -41,7 +41,10 @@ function figureOf(data: readonly unknown[], metric: string, id: string): number 
   return said.every((value) => value === first) ? first : null;
 }
 
-/** One row for each figure of the network's rules, in their order. */
+/**
+ * One row for each figure of the network's rules, in their order. At Facebook an empty `data` can also mean
+ * that `read_insights` is not granted; the answer does not tell the two apart, so the caller asks `granted`.
+ */
 export function readRows(
   r: WireResponse,
   id: string,
