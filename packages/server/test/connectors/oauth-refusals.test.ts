@@ -247,6 +247,16 @@ describe('a refusal that is a fault of ours', () => {
   });
 });
 
+describe('LinkedIn’s invalid_request', () => {
+  it('may be a malformed request of ours as well as a dead token, so it pauses', async () => {
+    const def = getConnector('linkedin_ads') as ConnectorDef;
+    const id = await connected(def);
+    answer = json(400, { error: 'invalid_request' });
+    expect(await refresh(id, def)).toEqual(PAUSED);
+    expect(await rowOf(id)).toMatchObject({ refresh_failed_at: null, refresh_tries: 1 });
+  });
+});
+
 describe('a refusal that passes', () => {
   it.each([
     ['403', { status: 403, body: '' }],
@@ -287,7 +297,6 @@ describe('a dead token', () => {
   });
 
   it.each([
-    ['linkedin_ads', 'invalid_request'],
     ['microsoft_ads', 'consent_required'],
     ['microsoft_calendar', 'interaction_required'],
   ])('%s says it with %s', async (key, error) => {

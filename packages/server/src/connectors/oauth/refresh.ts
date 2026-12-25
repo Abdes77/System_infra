@@ -89,12 +89,12 @@ export const DEAD_TOKEN_CODES: readonly string[] = [
   'oauth_no_refresh_token',
 ];
 /**
- * What some vendors say instead of `invalid_grant` when only a new sign-in helps
+ * What a vendor says instead of `invalid_grant` when only a new sign-in helps
  * (docs/research/advertising-sign-in.md, "Dead tokens"), by the host of its token address; marked
- * as `oauth_invalid_grant`.
+ * as `oauth_invalid_grant`. Never a code of `OUR_FAULTS`: LinkedIn says `invalid_request` of a dead
+ * token, but of a malformed request of ours too, which would end every connection at once.
  */
 const ALSO_DEAD: ReadonlyMap<string, readonly string[]> = new Map([
-  ['www.linkedin.com', ['oauth_invalid_request']],
   ['login.microsoftonline.com', ['oauth_interaction_required', 'oauth_consent_required']],
 ]);
 /** What a vendor says of the platform's own client or request (RFC 6749 section 5.2). */
