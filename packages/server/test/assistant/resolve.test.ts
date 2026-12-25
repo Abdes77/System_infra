@@ -82,6 +82,26 @@ describe('resolveName', () => {
     expect(await resolveName(admin, COMPANY, 'Twin')).toEqual(UNCLEAR);
   });
 
+  it('F-53: is unclear beside one that only looks the same, and for one that is not equal', async () => {
+    await company('Look AB');
+    expect(await resolveName(admin, COMPANY, 'Look AB')).toMatchObject({ kind: 'one' });
+    for (const [name, twin] of [
+      ['Look AB', 'Look\u00a0AB'],
+      ['Seen AB', 'Seen  AB'],
+      ['Caf\u00e9 Nord', 'Cafe\u0301 Nord'],
+      ['Mark Co', 'Mark Co\u200b'],
+    ] as const) {
+      await company(twin);
+      // The twin alone: the user cannot see that it is written in another way.
+      if (name !== 'Look AB')
+        expect(await resolveName(admin, COMPANY, name), twin).toEqual(UNCLEAR);
+      if (name !== 'Look AB') await company(name);
+      expect(await resolveName(admin, COMPANY, name), name).toEqual(UNCLEAR);
+    }
+    await company('AB Look Nord');
+    expect(await resolveName(admin, COMPANY, 'Nord Look')).toEqual(NONE);
+  });
+
   it('is clear with 50 rows and unclear with 51, or a next page', async () => {
     const id = await company('Fifty');
     for (let i = 1; i < 50; i += 1) await company(`Fifty ${i}`);

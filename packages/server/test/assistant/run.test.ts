@@ -204,8 +204,12 @@ describe('the same call over HTTP and through runAction', () => {
       // The second update from version 1 is a conflict through both doors.
       const stale = patch('Too late', id);
       const refused = await runAction(contexts.sales, 'records.update', stale, 'confirmed');
-      expect(refused).toMatchObject({ ok: false, code: 'CONFLICT' });
-      expect(asSent(refused)).toEqual(await http('sales', 'records.update', stale));
+      const answered = await http('sales', 'records.update', stale);
+      expect(answered).toMatchObject({ ok: false, code: 'CONFLICT' });
+      // F-52: the screen gets the stored record to show both; a failure here says of no record
+      // whose it is, so it holds none.
+      expect(JSON.stringify(answered)).toContain('Renamed');
+      expect(refused).toEqual({ ok: false, code: 'CONFLICT', issues: { fields: [NAME] } });
 
       const list = { typeId: DEAL, sort: [], limit: 10 };
       const listed = await runAction(contexts.viewer, 'records.list', list, 'none');
@@ -251,6 +255,9 @@ describe('the same call over HTTP and through runAction', () => {
   });
 });
 
+/** What `../../src/api-keys/kind.ts` makes of a key. */
+const KEY = { kind: 'api_key', id: newId(), name: 'Key', roleId: newId() };
+
 describe('point 1: who the assistant does nothing for', () => {
   const refusedEverywhere = async (ctx: TenantContext) => {
     const { calls, router } = counting();
@@ -265,6 +272,11 @@ describe('point 1: who the assistant does nothing for', () => {
   it('a support session', async () => {
     const ctx = contexts.admin;
     await refusedEverywhere({ ...ctx, actor: { ...ctx.actor, staffId: newId() } });
+  });
+
+  // Today such a context has no member either; that is a promise of another file.
+  it('F-60: a program with an API key, also beside a member', async () => {
+    await refusedEverywhere({ ...contexts.admin, apiKey: KEY } as TenantContext);
   });
 
   it.each([
@@ -539,6 +551,22 @@ describe('points 7 and 8: the handler and its errors', () => {
     const router = throwing(error);
     return runAction(contexts.admin, path, input, 'none', report ? { router, report } : { router });
   };
+
+  it('F-52: a conflict keeps its reason and fields, never the stored record', async () => {
+    const current = { id: newId(), values: { [NAME]: 'planted secret' } };
+    const conflict = (data: object) => new ORPCError('CONFLICT', { status: 409, data });
+    expect(await read(conflict({ current, fields: [NAME] }))).toEqual({
+      ok: false,
+      code: 'CONFLICT',
+      issues: { fields: [NAME] },
+    });
+    expect(await read(conflict({ reason: 'stale_base' }))).toEqual({
+      ok: false,
+      code: 'CONFLICT',
+      issues: { reason: 'stale_base' },
+    });
+    expect(await read(conflict({ current }))).toEqual({ ok: false, code: 'CONFLICT' });
+  });
 
   it('a full workspace is TENANT_BUSY and not reported, from the handler and from the gate', async () => {
     const busy = { ok: false, code: 'TENANT_BUSY', issues: { retryAfterSeconds: 3 } };

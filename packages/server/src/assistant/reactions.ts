@@ -3,7 +3,8 @@
 // because what follows of the save, a mail or a cancelled booking, would be seen by nobody.
 //
 // Whatever acts on saved records registers itself here, at module level in the file that reads
-// them, and `./index.ts` imports that file, so the registry is full in every process that asks. The
+// them, and `./index.ts` imports that file, so the registry is full in every process that asks
+// through it; in any other `reactsTo` says yes, for a name of `REACTION_NAMES` is missing. The
 // check `assistant-actions` finds a reader of record events that does not; a job that polls saved
 // records it cannot see (docs/HOWTO.md, "Tell the assistant that something reacts to a save").
 // This file imports types only: the registering files are part of the server the assistant loads.
@@ -22,8 +23,29 @@ export type RecordReaction = (
   fieldIds?: readonly string[],
 ) => Promise<boolean>;
 
-/** A registry of its own; the server has one, below (tests make others). */
-export function reactionRegistry() {
+/**
+ * What registers in the server. A name that is missing here fails `reactions.test.ts`; one that did
+ * not register in a process (its file was not loaded, for `./index.ts` was not) counts as a yes.
+ */
+export const REACTION_NAMES = [
+  'access',
+  'api.keys',
+  'formula.recompute',
+  'inbox',
+  'records.links.apply',
+  'schedule',
+  'schedule.calendars',
+  'totals.check',
+  'totals.sync',
+  'webhooks',
+  'workflows',
+] as const;
+
+/**
+ * A registry of its own; the server has one, below (tests make others). `needed`: the names without
+ * which nothing is known.
+ */
+export function reactionRegistry(needed: readonly string[] = []) {
   const entries = new Map<string, RecordReaction>();
   return {
     register(name: string, reacts: RecordReaction): void {
@@ -34,8 +56,8 @@ export function reactionRegistry() {
       entries.set(name, reacts);
     },
     async reactsTo(...save: Parameters<RecordReaction>): Promise<boolean> {
-      // Nobody registered: the files that do were not loaded, so nothing is known.
-      if (entries.size === 0) return true;
+      // The files that register were not loaded, or not all of them: nothing is known.
+      if (entries.size === 0 || needed.some((name) => !entries.has(name))) return true;
       for (const reacts of entries.values()) {
         try {
           if ((await reacts(...save)) !== false) return true;
@@ -49,7 +71,7 @@ export function reactionRegistry() {
   };
 }
 
-const registry = reactionRegistry();
+const registry = reactionRegistry(REACTION_NAMES);
 
 /**
  * Names something that acts on saved records. The same name with the same function again changes
@@ -58,9 +80,9 @@ const registry = reactionRegistry();
 export const registerRecordReaction = registry.register;
 /**
  * Whether anything reacts when a record of the type is created or updated. An entry that fails
- * counts as yes, and so does an empty registry. Give the ids of the saved fields when they are
- * known (`fieldIds`): without them an update asks for every field of a type whose records a role
- * tells apart by one of them (`access.ts`).
+ * counts as yes, and so does a process in which not all of `REACTION_NAMES` registered. Give the
+ * ids of the saved fields when they are known (`fieldIds`): without them an update asks for every
+ * field of a type whose records a role tells apart by one of them (`access.ts`).
  */
 export const reactsTo = registry.reactsTo;
 /** The names registered in this process, sorted. */

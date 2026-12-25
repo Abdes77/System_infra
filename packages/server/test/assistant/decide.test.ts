@@ -14,6 +14,7 @@ import {
   SAVES_PER_DAY,
   SAVES_PER_TURN,
   savesKey,
+  takeCovered,
 } from '../../src/assistant/index.ts';
 import { allRules, type Permit, ruleOf } from '../../src/assistant/rules/index.ts';
 import { kasCases } from './decide-cases.ts';
@@ -358,5 +359,35 @@ describe('covers of records.create and records.update', () => {
     odd.forEach((each, i) => {
       expect(coversRaw('create', created(), each), String(i)).toBeNull();
     });
+  });
+});
+
+describe('takeCovered', () => {
+  it('gives an entry to one of two equal calls that run side by side', async () => {
+    const [typeId, fieldId] = [newId(), newId()];
+    const rule = ruleOf('records.create');
+    const covers = rule?.class === 'write' ? rule.covers : undefined;
+    const entry = () => ({
+      kind: 'create' as const,
+      typeId,
+      values: [{ fieldId, value: 'Norr' }],
+      used: false,
+    });
+    const permit: Permit = { source: 'words', changes: [entry()] };
+    const input = { typeId, values: { [fieldId]: 'Norr' } };
+    const call = async () => {
+      const covered = takeCovered(covers, permit, { ...input, commandId: newId() });
+      await Promise.resolve();
+      return decide({ ...RUNS, covered });
+    };
+    expect(await Promise.all([call(), call()])).toEqual(['run', 'ask']);
+    expect(permit.changes[0]?.used).toBe(true);
+    permit.changes.push(entry());
+    expect(takeCovered(covers, permit, { typeId, values: { [fieldId]: 'Nord' } })).toBe(false);
+    expect(permit.changes[1]?.used).toBe(false);
+    // Without a permit, and for a row no permit can name.
+    expect(takeCovered(covers, null, input)).toBe(false);
+    expect(takeCovered(undefined, permit, input)).toBe(false);
+    expect(takeCovered(() => 7, permit, input)).toBe(false);
   });
 });

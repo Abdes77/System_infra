@@ -178,9 +178,6 @@
       "limits": {
         "status": "Show the fair-use limits"
       },
-      "me": {
-        "get": "Show who is signed in"
-      },
       "members": {
         "list": "List members and invitations",
         "invite": "Invite a member",
@@ -320,9 +317,6 @@
       "access": {
         "explain": "Explain why a member can see something"
       },
-      "audit": {
-        "list": "Show the audit log"
-      },
       "dataSources": {
         "rows": "Get the rows of a data source"
       },
@@ -393,6 +387,8 @@
       "everyone": "everyone",
       "everything": "all",
       "unlimited": "unlimited",
+      "linkedDeleted": "Records linked to it are deleted too",
+      "linkedEmptied": "Links to it in other records are emptied",
       "object": "{{kind}}: {{name}}",
       "objectKinds": {
         "record_type": "Record type",
@@ -524,7 +520,14 @@
     },
     "words": {
       "this": "this",
-      "filler": "please,can,could,you,set,change,update,make,move,put,the,a,an,to,as,of,on,for,in,into,with,and,also,record,field,value,now,thanks,thank",
+      "filler": "please,the,a,an,also,record,field,value,thanks,thank you",
+      "to": "to,as,of,on,for,in,into",
+      "with": "with",
+      "and": "and",
+      "update": "set,change,update,move,put,mark,give",
+      "create": "create,add",
+      "new": "new",
+      "called": "called,named",
       "minus": "minus,negative"
     }
   }

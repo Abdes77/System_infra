@@ -630,6 +630,7 @@ export async function readDelivery(
   typeId: string | null;
   recordId: string | null;
 } | null> {
+  if (!UUID.test(id.toLowerCase())) return null;
   const [row] = await db.read((tx) =>
     tx.query<{
       endpointId: string;

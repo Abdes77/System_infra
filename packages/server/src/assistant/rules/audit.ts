@@ -2,12 +2,9 @@
 import { defineRules } from './registry.ts';
 
 defineRules('audit', {
-  // A row holds ids and values of records of any kind, most without their type.
+  // The rows of `apiKeys`, `scim`, `signin` and `sso` keep the same from the assistant.
   list: {
-    class: 'read',
-    about:
-      'Lists who changed or opened what in the workspace, newest first, by time, person or kind.',
-    words: ['log', 'history', 'support access', 'changes'],
-    grounds: 'overflow',
+    class: 'never',
+    why: 'It holds the ends of keys, addresses people and programs call from, and sign-in rules.',
   },
 });

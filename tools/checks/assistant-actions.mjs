@@ -25,9 +25,10 @@
 //      part in it, or `onEvent`, `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`
 //      under another name is not;
 //  10. a file that registers and is not imported by `packages/server/src/assistant/index.ts`.
-//  11. a file of another package or app that takes events at all (it imports `onEvent`,
-//      `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`): only the server can register,
-//      so only the server takes them. `packages/jobs` and `packages/db`, which define them, may.
+//  11. a file of another package or app, outside its tests, that takes events at all (it imports
+//      `onEvent`, `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`): only the server
+//      can register, so only the server takes them. `packages/jobs` and `packages/db`, which define
+//      them, may.
 // A job that polls saved records on a schedule cannot be seen here; the HOWTO says it registers.
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -61,6 +62,8 @@ const REACTIONS = 'packages/server/src/assistant/index.ts';
 const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
 /** The packages that define how events are taken. */
 const EVENT_HOMES = ['packages/jobs', 'packages/db'];
+/** The folders of a package or app that no process of the product runs. */
+const NOT_RUN = ['test', 'e2e'];
 /** The one file that may call `processOutbox`, which delivers events past the registered jobs. */
 const OUTBOX_HOME = 'packages/server/src/cron.ts';
 const REACTIONS_HOWTO = 'docs/HOWTO.md "Tell the assistant that something reacts to a save"';
@@ -495,12 +498,14 @@ for (const rel of sourceFiles(root, { skip: outside, extensions: codeExtensions 
   }
 }
 
-/** Whether a file or folder may hold source of a package or app that is no reader's place. */
+/**
+ * Whether a file or folder may hold code of a package or app that is no reader's place: all but its
+ * tests, for the processes start in `apps/<name>/server`, outside `src`.
+ */
 const elsewhere = (rel) => {
-  const [top, name, src] = rel.split('/');
+  const [top, name, part] = rel.split('/');
   if (top !== 'packages' && top !== 'apps') return false;
-  if (name === undefined) return true;
-  return !EVENT_HOMES.includes(`${top}/${name}`) && (src === undefined || src === 'src');
+  return !EVENT_HOMES.includes(`${top}/${name}`) && !NOT_RUN.includes(part);
 };
 const skipHere = (rel) => !elsewhere(rel) || !outside(rel);
 for (const rel of sourceFiles(root, { skip: skipHere, extensions: codeExtensions })) {

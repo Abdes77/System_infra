@@ -1,6 +1,6 @@
 // The rows of `webhooks` (packages/api-contract/src/contract/webhooks.ts): the addresses outside the
 // workspace that its events are sent to. Such an address often lets anybody post who knows it, so
-// what gives or takes one is not offered. The ids come from the audit log or the user's page.
+// what gives or takes one is not offered. The ids come from the user's page.
 import { defineRules } from './registry.ts';
 
 defineRules('webhooks', {

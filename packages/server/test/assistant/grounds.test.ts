@@ -27,7 +27,15 @@ import { testApp } from '../../src/testing.ts';
 import { ensureStandardPlan, testPlan } from '../billing/support.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf, tenantProcedures, tenantRows } from '../isolation/registry.ts';
-import { asTableOwner, createWorld, refresh, type World } from '../isolation/world.ts';
+import {
+  asTableOwner,
+  changed,
+  createWorld,
+  type Fingerprint,
+  fingerprint,
+  refresh,
+  type World,
+} from '../isolation/world.ts';
 import { contextOf } from './support.ts';
 
 /** Calls that run side by side. */
@@ -102,6 +110,27 @@ const runs = new Map<string, Run[]>();
 const records = new Map<string, RecordOfA>();
 /** Unnamed values of link fields: the known case. */
 const linked: string[] = [];
+/** Everything of tenant A, before and after all the rows ran. */
+const whole: { before?: Fingerprint; after?: Fingerprint } = {};
+/** What left the process by `fetch` while they ran, as `POST api.example.com/path`. */
+const sent: string[] = [];
+
+/**
+ * With the hosting set up as in production, a stand-in for its API that says no name is verified;
+ * any other request goes where it was meant to.
+ */
+function watchRequests(): void {
+  for (const name of ['API_TOKEN', 'PROJECT_ID', 'PORTAL_PROJECT_ID'])
+    vi.stubEnv(`HOSTING_${name}`, `test-${name}`);
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const { method, url } = new Request(input, init);
+    const { host, pathname } = new URL(url);
+    sent.push(`${method} ${host}${pathname}`);
+    if (host !== 'api.vercel.com') return real(input, init);
+    return Response.json({ verified: false, misconfigured: true });
+  });
+}
 
 /** A call of A's owner; without an input that of the registry. Throws when it is refused. */
 async function call(path: string, ...given: [unknown?]): Promise<unknown> {
@@ -424,13 +453,40 @@ beforeAll(async () => {
       answers[at] = { input: given, result: await runAction(ctx, path, given, 'none') };
     });
   });
+  watchRequests();
+  whole.before = await fingerprint(w.a);
   for (let at = 0; at < calls.length; at += GROUP) {
     await Promise.all(calls.slice(at, at + GROUP).map((run) => run()));
   }
+  whole.after = await fingerprint(w.a);
 }, 180_000);
 afterAll(async () => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   await stripe?.close();
+});
+
+describe('every read row only reads', () => {
+  it('changes nothing of the tenant, in no table', () => {
+    const { before, after } = whole;
+    if (!before || !after) throw new Error('the rows did not run');
+    expect(changed(before, after)).toEqual([]);
+  });
+
+  // Both lists ask the hosting for each name still pending, with a POST that verifies it there.
+  it('F-54: asks no system outside to do something, and both lists of domains are asked for', async () => {
+    expect(sent.filter((request) => !request.startsWith('GET '))).toEqual([]);
+    const ctx = await contextOf(w.a.owner, w.a.ids.host);
+    const before = sent.length;
+    for (const path of ['domains.list', 'portalDomains.list']) {
+      const unasked = await runAction(ctx, path, undefined, 'none');
+      expect(unasked, path).toEqual({ ok: false, code: 'NOT_APPROVED' });
+      expect(sent.length, path).toBe(before);
+    }
+    const asked = await runAction(ctx, 'domains.list', undefined, 'confirmed');
+    expect(asked).toMatchObject({ ok: true });
+    expect(sent.slice(before).some((request) => request.startsWith('POST '))).toBe(true);
+  });
 });
 
 describe('the grounds of every read row', () => {

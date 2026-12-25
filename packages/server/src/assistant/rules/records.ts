@@ -78,8 +78,9 @@ const recordCard =
       for (const [fieldId, value] of Object.entries(values)) {
         const field = type.fields.find((f) => f.id === fieldId.toLowerCase());
         // Hidden from the caller, or no field at all: the card does not say which. The save drops
-        // the value of a field the caller may only read, so a card of it would promise too much.
-        if (!field || readonly.includes(field.id)) return 'hidden';
+        // the value of a field the caller may only read, and a number sent for a field it numbers
+        // itself, so a card of it would promise too much.
+        if (!field || readonly.includes(field.id) || field.autoNumber) return 'hidden';
         const old = now && {
           // What a name of the past stands for may be gone, or not be the caller's to see.
           old: await shownValue(field, now[field.id], tools, beside, tools.own('unknown')),
@@ -94,6 +95,36 @@ const recordCard =
     }
     return { rows, used };
   };
+
+/**
+ * The card of a deletion. When a field of any type points to records of this one, it also says what
+ * the deletion does to the records that point to it: they are deleted too, or lose the link. How
+ * many there are it does not say: the caller may not be able to read them.
+ */
+const removalCard: CardOf = async (ctx, input, tools) => {
+  const card = await recordCard(false)(ctx, input, tools);
+  if (card === 'hidden') return card;
+  const { id } = tools.type((input as Members).typeId);
+  const links = ctx.config.recordTypes
+    .flatMap((type) => type.fields)
+    .filter((field) => !field.unpublished && field.targetTypeId === id);
+  const also = (key: string, when: boolean): CardRow[] =>
+    when ? [{ labelKey: `assistant:card.${key}`, value: true }] : [];
+  return {
+    ...card,
+    rows: [
+      ...card.rows,
+      ...also(
+        'linkedDeleted',
+        links.some((field) => field.onDelete === 'cascade'),
+      ),
+      ...also(
+        'linkedEmptied',
+        links.some((field) => field.onDelete !== 'cascade' && field.onDelete !== 'block'),
+      ),
+    ],
+  };
+};
 
 /**
  * The permit's entry for a save of one record. The command id and the version read say nothing about
@@ -176,7 +207,7 @@ defineRules('records', {
     about: 'Deletes one record, from the version last read. Use it only when the user asks for it.',
     words: ['delete', 'erase', 'trash'],
     repeat: 'command',
-    card: recordCard(false),
+    card: removalCard,
   },
   search: {
     class: 'read',

@@ -4,8 +4,9 @@
 // a role taken away or a record deleted since changes the next one.
 //
 // A row's own `card` (`rules/<group>.ts`) says which members of the input its rows show; `cardOf`
-// adds one row for every other member itself, also for one the contract does not know, so a row
-// that forgets a member cannot hide it.
+// adds one row for every other member itself, so a row that forgets a member cannot hide it. An
+// input with a member the contract drops has no card: the action never gets that member, and its
+// name and value would be the model's own words on the card.
 import { contract } from '@erp/api-contract';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@erp/print/format';
 import type { TenantContext } from '../middleware/context.ts';
@@ -70,25 +71,44 @@ function namedMembers(schema: unknown, at = '', out = new Set<string>()): Readon
   return out;
 }
 
-/** `input` with the members the contract fills in by itself: they are saved like the others. */
-async function withDefaults(path: string, input: unknown): Promise<unknown> {
+/**
+ * `input` as the action gets it: with the members the contract fills in by itself, which are saved
+ * like the others. Null when it has a member that is not one of `members` or that the contract
+ * drops. An input it refuses stays as it is: the action refuses it too.
+ */
+async function asTaken(
+  path: string,
+  input: unknown,
+  members: ReadonlySet<string>,
+): Promise<{ input: unknown } | null> {
+  if (isMembers(input) && Object.keys(input).some((name) => !members.has(name))) return null;
   const procedure = path
     .split('.')
     .reduce<unknown>((node, key) => (node as Members)[key], contract) as {
     '~orpc': { inputSchema?: { '~standard': { validate(value: unknown): unknown } } };
   };
-  const answer = await procedure['~orpc'].inputSchema?.['~standard'].validate(input);
-  const parsed = isMembers(answer) ? answer.value : undefined;
+  const schema = procedure['~orpc'].inputSchema;
+  const answer = await schema?.['~standard'].validate(input);
+  if (!isMembers(answer) || answer.issues) return { input };
+  let drops = false;
   const fill = (given: unknown, full: unknown): unknown => {
+    if (Array.isArray(given) && Array.isArray(full)) {
+      if (given.length !== full.length) drops = true;
+      return given.map((each, index) => fill(each, full[index]));
+    }
     if (!isMembers(given) || !isMembers(full)) return given;
     const out: Members = { ...given };
+    for (const [name, value] of Object.entries(given)) {
+      if (value !== undefined && !Object.hasOwn(full, name)) drops = true;
+    }
     for (const [name, value] of Object.entries(full)) {
       if (value === undefined) continue;
       out[name] = Object.hasOwn(given, name) ? fill(given[name], value) : value;
     }
     return out;
   };
-  return fill(input, parsed);
+  const filled = fill(input, answer.value);
+  return drops ? null : { input: filled };
 }
 
 // ---------- one row per member ----------
@@ -275,13 +295,15 @@ export async function cardOf(
   const { card, ids = {} } =
     action.rule.class === 'read' ? ({} as Partial<SavingRule>) : action.rule;
   try {
-    const filled = await withDefaults(path, input);
+    const members = namedMembers(action.input);
+    const taken = await asTaken(path, input, members);
+    if (taken === null) return HIDDEN;
+    const filled = taken.input;
     // A row's own card reads members.
     if (card && !isMembers(filled)) return HIDDEN;
     const reader = await cardReader(ctx, filled);
     const own = card ? await card(ctx, filled, reader) : { rows: [], used: [] };
     if (own === 'hidden') return HIDDEN;
-    const members = namedMembers(action.input);
     const used = new Set(own.used);
     const shown = new Set<string>();
     const others = await otherRows(path, { reader, ids, members, used, shown }, filled);
@@ -302,13 +324,16 @@ export const STATEMENT_MAX = 400;
 /** What a line break of a value is in the sentence. */
 const LINE_BREAK = '⏎';
 
+/** Every mark that reads like a double quotation mark, whatever script or block it is from. */
+const QUOTE_MARKS = /["“”„‟‶‷″‴⁗〝〞〟＂«»❝❞❠⹂ʺˮ˝״\u{1F676}-\u{1F678}]/gu;
+
 /**
  * A text of the data in the sentence. All but a single word stands in quotation marks that no text
  * can hold itself, so what a record is called cannot pass for the server's own words; so does a
  * single word that is one of `ownWords`.
  */
 function quoted(text: string, ownWords: readonly string[] = []): string {
-  const line = visible(text).replaceAll('\n', LINE_BREAK).replace(/[“”]/g, '"');
+  const line = visible(text).replaceAll('\n', LINE_BREAK).replace(QUOTE_MARKS, '"');
   const isOwn = ownWords.some((word) => word.toLowerCase() === line.toLowerCase());
   return !isOwn &&
     /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}@._+/\u0027\u2019-]*[\p{L}\p{M}\p{N}])?$/u.test(line)

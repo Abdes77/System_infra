@@ -10,13 +10,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { type DecideInput, decide, reactsTo } from '../../src/assistant/index.ts';
-import { reactionNames, reactionRegistry } from '../../src/assistant/reactions.ts';
+import { REACTION_NAMES, reactionNames, reactionRegistry } from '../../src/assistant/reactions.ts';
 import { type Permit, ruleOf } from '../../src/assistant/rules/index.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox } from '../../src/inbox/binding.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { calendarsReact } from '../../src/schedule/calendars/sync.ts';
+import { keyFor } from '../api-keys/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { COMPANY, crmWorkspace, DEAL, objectOf, type Workspace } from '../procedures/support.ts';
 import { inChange } from '../schedule/support.ts';
@@ -29,19 +30,8 @@ const BOOKING = typeOf('schedule_booking');
 const CONVERSATION = typeOf('inbox_conversation');
 const MESSAGE = typeOf('inbox_message');
 const LEAD = typeOf('lead');
-/** The names of the brief's table. */
-const NAMES = [
-  'access',
-  'formula.recompute',
-  'inbox',
-  'records.links.apply',
-  'schedule',
-  'schedule.calendars',
-  'totals.check',
-  'totals.sync',
-  'webhooks',
-  'workflows',
-];
+/** What must be registered before a "no" counts. */
+const NAMES = [...REACTION_NAMES];
 const root = join(import.meta.dirname, '../../../..');
 const actor = { userId: null, staffId: null, requestId: 'reactions-test' };
 
@@ -52,6 +42,15 @@ const answers = async (ctx: TenantContext, typeId: string) => ({
 });
 const NOBODY = { created: false, updated: false };
 const BOTH = { created: true, updated: true };
+
+const roleWith = (key: string, rules: object) =>
+  ({
+    id: newId(),
+    kind: 'role',
+    key: `x_access_${key}`,
+    rev: 1,
+    body: { name: { en: key }, grants: {}, rules },
+  }) as unknown as ConfigObject;
 
 // ---------- the registry alone ----------
 
@@ -111,6 +110,19 @@ describe('the registry', () => {
   });
 });
 
+describe('F-50: a process in which not every file that registers was loaded', () => {
+  const ctx = {} as TenantContext;
+  const no = async () => false;
+
+  it('is told yes, whatever the entries that are there say', async () => {
+    const registry = reactionRegistry(['access', 'workflows']);
+    registry.register('workflows', no);
+    expect(await registry.reactsTo(ctx, 'deal', 'updated')).toBe(true);
+    registry.register('access', no);
+    expect(await registry.reactsTo(ctx, 'deal', 'updated')).toBe(false);
+  });
+});
+
 // ---------- the entries of the server ----------
 
 /** A workflow on the records of a type that does nothing. */
@@ -165,10 +177,12 @@ describe('workflows', () => {
     expect(await answers(ctx, NOTE)).toEqual(NOBODY);
   });
 
-  it('does not react without the feature', async () => {
-    const off = { ...ctx, features: ctx.features.filter((key) => key !== 'workflows.core') };
-    expect(await answers(off, DEAL)).toEqual(NOBODY);
-    expect(await answers(off, COMPANY)).toEqual(NOBODY);
+  // The job reads the tenant's features when it runs, which is after the save (F-56).
+  it('says the same whatever features the request was read with', async () => {
+    const off = { ...ctx, features: [] };
+    for (const typeId of [DEAL, COMPANY, CONTACT, NOTE])
+      expect(await answers(off, typeId), typeId).toEqual(await answers(ctx, typeId));
+    expect(Object.values(await answers(off, DEAL))).toContain(true);
   });
 
   it('reacts from the moment a workflow is published, not while it is a draft', async () => {
@@ -223,6 +237,27 @@ describe('schedule and inbox', () => {
     expect(await answers(ctx, CONTACT)).toEqual(NOBODY);
   });
 
+  // For every entry the jobs register nothing reacts to a contact here.
+  it('F-50: a process that loads the jobs alone, which know no `access`, says yes', () => {
+    const script = `
+      await import('./packages/server/src/jobs/index.ts');
+      const { getTenantDb } = await import('./packages/db/src/index.ts');
+      const { reactionNames, reactsTo } = await import('./packages/server/src/assistant/reactions.ts');
+      const tenant = { id: '${w.tenantId}' };
+      const ctx = { tenant, db: getTenantDb(tenant.id), schema: { types: [] }, features: [] };
+      const names = reactionNames();
+      console.log('PART ' + JSON.stringify([names.length > 0, names.includes('access'),
+        await reactsTo(ctx, '${CONTACT}', 'updated')]));
+      process.exit(0);`;
+    const run = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', '--input-type=module', '--eval', script],
+      { cwd: root, encoding: 'utf8' },
+    );
+    const line = run.stdout.split('\n').find((l) => l.startsWith('PART '));
+    expect(line, run.stderr).toBe('PART [true,false,true]');
+  }, 60_000);
+
   it('a binding that cannot be read counts as a reaction', async () => {
     const broken = { ...ctx, db: { read: () => Promise.reject(new Error('no connection')) } };
     expect(await answers(broken as unknown as TenantContext, CONTACT)).toEqual(BOTH);
@@ -234,6 +269,10 @@ describe('schedule and inbox', () => {
 describe('webhooks', () => {
   let own: Workspace;
   let as: TenantContext;
+  const cleared = () =>
+    inChange(own.db, (tx) =>
+      tx.query('delete from tenant.webhook_deliveries where tenant_id = $1::uuid', [tx.tenantId]),
+    );
   const endpoint = (events: string[], typeIds: string[] | null, status = 'active') =>
     inChange(own.db, async (tx) => {
       await tx.query('delete from tenant.webhook_endpoints where tenant_id = $1::uuid', [
@@ -267,16 +306,65 @@ describe('webhooks', () => {
     expect(await answers(ctx, CONTACT)).toEqual(NOBODY);
   });
 
-  it('react while the endpoint is paused, and not once it is disabled or the feature is off', async () => {
+  it('react while the endpoint is paused, and not once it is disabled', async () => {
     await endpoint(['record.updated'], null, 'paused');
     expect((await answers(as, DEAL)).updated).toBe(true);
+    // F-56: the fan-out reads the tenant's features when it runs, not those of this request.
     const off = { ...as, features: as.features.filter((key) => key !== 'webhooks.core') };
-    expect(await answers(off, DEAL)).toEqual(NOBODY);
+    expect((await answers(off, DEAL)).updated).toBe(true);
     await endpoint(['record.updated'], null, 'disabled');
     expect(await answers(as, DEAL)).toEqual(NOBODY);
     await endpoint(['record.deleted'], null);
     expect(await answers(as, DEAL)).toEqual(NOBODY);
   });
+
+  it('F-56: react to an update while a call can wait that reads the record when it is made', async () => {
+    // "Tell me about new deals" alone: the call for the creation may be a retry, or be held.
+    for (const status of ['active', 'paused']) {
+      await endpoint(['record.created'], [DEAL], status);
+      expect(await answers(as, DEAL), status).toEqual(BOTH);
+      expect(await answers(as, CONTACT), status).toEqual(NOBODY);
+    }
+    // The endpoint asks for nothing of the type any more, and a call it had still waits.
+    await endpoint(['record.deleted'], null);
+    for (const [status, updated] of [
+      ['queued', true],
+      ['held', true],
+      ['delivered', false],
+      ['expired', false],
+    ] as const) {
+      await cleared();
+      const { row } = tenantRows.webhook_deliveries(own.tenantId);
+      const { text, params } = insertSql('webhook_deliveries', { ...row, type_id: DEAL, status });
+      await inChange(own.db, (tx) => tx.query(text, params));
+      expect(await answers(as, DEAL), status).toEqual({ created: false, updated });
+      expect(await answers(as, CONTACT), status).toEqual(NOBODY);
+    }
+    await cleared();
+  });
+});
+
+describe('F-58: an API key', () => {
+  it('reacts to every type its role can read, while it works', async () => {
+    const deals = roleWith('deals', { [DEAL]: { read: { allow: true } } });
+    const writes = roleWith('writes', { [DEAL]: { create: { allow: true } } });
+    const own = await crmWorkspace('standard', [deals, writes]);
+    const as = await contextOf(own.members.admin.session, own.host);
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+    // One that ended, one that was taken back, one of a role that is gone, one that only writes.
+    await keyFor(own, deals.id, { expiresAt: new Date(Date.now() - 60_000) });
+    await keyFor(own, deals.id, { status: 'revoked' });
+    await keyFor(own, newId());
+    await keyFor(own, writes.id);
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+    await keyFor(own, deals.id);
+    expect(await answers(as, DEAL)).toEqual(BOTH);
+    expect(await answers(as, CONTACT)).toEqual(NOBODY);
+    // Another tenant's key says nothing here.
+    const other = await crmWorkspace('standard');
+    const there = await contextOf(other.members.admin.session, other.host);
+    expect(await answers(there, DEAL)).toEqual(NOBODY);
+  }, 60_000);
 });
 
 describe('the outside calendar', () => {
@@ -421,14 +509,6 @@ describe('F-40: a field that decides who may see a record', () => {
     v: 1,
     root: { op: 'not', arg: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
   };
-  const roleWith = (key: string, rules: object) =>
-    ({
-      id: newId(),
-      kind: 'role',
-      key: `x_access_${key}`,
-      rev: 1,
-      body: { name: { en: key }, grants: {}, rules },
-    }) as unknown as ConfigObject;
   const contextWith = async (role: ConfigObject) => {
     const own = await crmWorkspace('standard', [...aloneType, role]);
     return contextOf(own.members.admin.session, own.host);
@@ -471,6 +551,23 @@ describe('F-40: a field that decides who may see a record', () => {
     );
     expect(await updated(as, ALONE, [ALONE_NAME])).toBe(true);
     expect(await updated(as, DEAL, [STAGE])).toBe(true);
+  }, 60_000);
+
+  it('F-51: is asked for a new record too when the condition reads a computed one', async () => {
+    // The template's total of a quote is summed from its lines.
+    const [quote, line] = [typeOf('quote'), typeOf('quote_line')];
+    const total = objectOf('field', 'total', quote).id;
+    const some = { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field: total } } } };
+    const as = await contextWith(
+      roleWith('sum', { [quote]: { read: { allow: true, when: some } } }),
+    );
+    // A new line gives a quote its total, which lets the role see it.
+    expect(await reactsTo(as, line, 'created', [objectOf('field', 'quote', line).id])).toBe(true);
+    // A role that reads no computed field: a new record moves nobody else's.
+    const plain = await contextWith(
+      roleWith('plain', { [DEAL]: { read: { allow: true, when: isWon } } }),
+    );
+    expect(await reactsTo(plain, DEAL, 'created', [STAGE])).toBe(false);
   }, 60_000);
 
   it('is not asked without such a role, nor for the owner of the system', async () => {

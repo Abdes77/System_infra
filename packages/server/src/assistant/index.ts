@@ -16,6 +16,7 @@ import '../webhooks/events.ts';
 import '../webhooks/payload.ts';
 import '../webhooks/reaction.ts';
 import './access.ts';
+import './api-keys.ts';
 
 export { type ActionCard, cardOf, IDS_SHOWN, statementOf } from './card.ts';
 export {
@@ -26,6 +27,7 @@ export {
   SAVES_PER_DAY,
   SAVES_PER_TURN,
   savesKey,
+  takeCovered,
 } from './decide.ts';
 export { type FoundAction, findActions } from './find.ts';
 export { type AssistantMode, assistantMode } from './mode.ts';

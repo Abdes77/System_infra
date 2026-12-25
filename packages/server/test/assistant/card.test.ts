@@ -207,8 +207,47 @@ describe('the card of a record', () => {
 
     const { values: _, ...gone } = update({});
     const removal = await cardOf(owner, 'records.remove', gone);
-    expect(rowsOf(removal).map((r) => r.value)).toEqual(['Deal', 'Acme']);
-    expect(statementOf(removal, 'en')).toBe('To be deleted: Deal, Acme.');
+    // Activities and quotes point to a deal: their link is emptied by the same save.
+    expect(rowsOf(removal)).toEqual([
+      { labelKey: 'assistant:card.type', value: 'Deal' },
+      { labelKey: 'assistant:card.record', value: 'Acme' },
+      { labelKey: 'assistant:card.linkedEmptied', value: true },
+    ]);
+    expect(statementOf(removal, 'en')).toBe(
+      'To be deleted: Deal, Acme: Links to it in other records are emptied yes.',
+    );
+  });
+
+  it('F-62: says that a deletion takes linked records with it, whether or not there are any', async () => {
+    const { sharedTypeId, refFieldId, cascadeFieldId } = w.shared;
+    const input = { typeId: sharedTypeId, id: w.a.ids.recordId, expectedVersion: 1 };
+    const linked = async (onDelete?: string) => {
+      const recordTypes = owner.config.recordTypes.map((type) => ({
+        ...type,
+        fields: type.fields.map((f) =>
+          f.id === refFieldId || f.id === cascadeFieldId
+            ? { ...f, targetTypeId: sharedTypeId, onDelete }
+            : f,
+        ),
+      }));
+      const ctx = { ...owner, config: { ...owner.config, recordTypes } } as TenantContext;
+      const rows = rowsOf(await cardOf(ctx, 'records.remove', input));
+      return rows.slice(2).map(labelOf);
+    };
+    expect(await linked('cascade')).toContain('assistant:card.linkedDeleted');
+    expect(await linked('clear')).not.toContain('assistant:card.linkedDeleted');
+    expect(await linked()).toContain('assistant:card.linkedEmptied');
+  });
+
+  // The store numbers the record itself and drops a number that is sent.
+  it('F-63: is hidden for a number the store gives itself', async () => {
+    const { sharedTypeId, numberFieldId } = w.shared;
+    const values = { [numberFieldId]: 'INV-9999' };
+    const { recordId: id } = w.a.ids;
+    const change = { typeId: sharedTypeId, id, expectedVersion: 1, values };
+    expect(await cardOf(owner, 'records.update', change)).toEqual(HIDDEN);
+    expect(await cardOf(owner, 'records.create', { typeId: sharedTypeId, values })).toEqual(HIDDEN);
+    expect((await cardOf(owner, 'records.update', { ...change, values: {} })).kind).toBe('card');
   });
 
   it('is hidden for a field the caller never sees, also as one of several', async () => {
@@ -439,49 +478,84 @@ describe('the card of every row that saves', () => {
     expect(await cardOf(owner, 'records.nothing', {})).toEqual(HIDDEN);
     const staff = { ...owner, actor: { ...owner.actor, staffId: newId() } };
     expect(await cardOf(staff, 'domains.verify', { hostname: 'a.example' })).toEqual(HIDDEN);
+    const program = { ...owner, apiKey: { kind: 'api_key' } } as unknown as TenantContext;
+    expect(await cardOf(program, 'domains.verify', { hostname: 'a.example' })).toEqual(HIDDEN);
+  });
+
+  // The model writes the ids, and the input is not checked before its card is drawn.
+  it('F-59: never fails for a text that is no id, whatever the row', async () => {
+    const failed: string[] = [];
+    for (const { path, rule } of SAVING) {
+      for (const member of Object.keys(rule.ids ?? {})) {
+        if (/[.*]/.test(member)) continue;
+        for (const text of ['x', 'x\0', `${newId()}x`]) {
+          const input = { ...(inputs.get(path) as Obj), [member]: text };
+          await cardOf(owner, path, input).catch((error) => {
+            failed.push(`${path}.${member} ${JSON.stringify(text)}: ${String(error)}`);
+          });
+        }
+      }
+    }
+    expect(failed).toEqual([]);
+    expect(await cardOf(owner, 'webhooks.redeliver', { deliveryId: 'x' })).toEqual(HIDDEN);
   });
 });
 
 describe('what a card never leaves out', () => {
-  it('an unknown member, for a row with its own card and for one without', async () => {
-    const own = await cardOf(
-      owner,
-      'records.update',
-      update({}, { surprise: 'x', deep: { a: [1] } }),
-    );
-    expect(rowsOf(own).slice(2)).toEqual([
-      { label: { en: 'surprise' }, value: 'x' },
-      { label: { en: 'deep.a' }, value: ['1'] },
-    ]);
-    const plain = await cardOf(owner, 'domains.verify', { hostname: 'a.example', force: true });
-    expect(rowsOf(plain)).toEqual([
-      { labelKey: 'assistant:card.hostname', value: 'a.example' },
-      { label: { en: 'force' }, value: true },
-    ]);
-    // Never under a label of the card's own, and no name that reads like a sentence.
-    const posing = await cardOf(owner, 'domains.verify', { type: 'Deal', 'To be saved': 'x' });
-    expect(rowsOf(posing).map(labelOf)).toEqual(['type', '"To be saved"']);
-    // An id nobody told of names something nobody can judge.
-    const hides = { hostname: 'a.example', target: newId() };
-    expect(await cardOf(owner, 'domains.verify', hides)).toEqual(HIDDEN);
-    // Also under a name that every object of the language has.
-    for (const name of ['constructor', 'toString', '__proto__']) {
-      const input = JSON.parse(`{"hostname":"a.example","${name}":"${newId()}"}`);
-      expect(await cardOf(owner, 'domains.verify', input), name).toEqual(HIDDEN);
+  // The action never gets it, so its name and its value would be the model's words and no more.
+  it('F-64: an unknown member hides the card, for every row', async () => {
+    const wrong: string[] = [];
+    let hidden = 0;
+    for (const { path } of SAVING) {
+      const given = inputs.get(path);
+      if ((await cardOf(owner, path, given)).kind !== 'card') wrong.push(`${path}: no card`);
+      const card = await cardOf(owner, path, { ...(given as Obj), Reversible: true });
+      if (card.kind === 'hidden') hidden += 1;
+      else wrong.push(`${path}: ${JSON.stringify(card.rows.at(-1))}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(hidden).toBe(SAVING.length);
+    const more = { surprise: 'x', deep: { a: [1] } };
+    expect(await cardOf(owner, 'records.update', update({}, more))).toEqual(HIDDEN);
+    // Also below another member, and in an item of a list.
+    const monday = [{ open: '09:00', close: '16:00', note: 'x' }];
+    const { memberId: userId, orgUnitId } = w.a.ids;
+    const units = [{ orgUnitId, isPrimary: true, until: 'tomorrow' }];
+    expect(await cardOf(owner, 'org.membershipSet', { userId, units })).toEqual(HIDDEN);
+    expect(
+      (await cardOf(owner, 'schedule.settings.set', { rules: { weekly: { monday } } })).kind,
+    ).toBe('card');
+    // A deletion with values would read like a change.
+    const remove = { ...update({ [STAGE]: 'won' }) };
+    expect(await cardOf(owner, 'records.remove', remove)).toEqual(HIDDEN);
+  });
+
+  it('a name the user gave, but never as one that reads like a sentence', async () => {
+    const card = await cardOf(owner, 'dataSources.rows', {
+      dataSourceId: w.a.ids.dataSourceId,
+      params: { type: 'Deal', 'To be saved': 'x' },
+    });
+    expect(rowsOf(card).slice(1).map(labelOf)).toEqual(['params.type', 'params."To be saved"']);
+    // An id nobody told of names something nobody can judge, also under a name that every object
+    // of the language has.
+    for (const name of ['target', 'constructor', 'toString', '__proto__']) {
+      const params = JSON.parse(`{"${name}":"${newId()}"}`);
+      const input = { dataSourceId: w.a.ids.dataSourceId, params };
+      expect(await cardOf(owner, 'dataSources.rows', input), name).toEqual(HIDDEN);
     }
   });
 
   it('a member that the card of its row forgets', async () => {
     const rule = ruleOf('domains.verify') as SavingRule;
-    const forgetful = { rows: [{ labelKey: 'assistant:card.note', value: 'x' }], used: ['note'] };
+    const forgetful = { rows: [{ labelKey: 'assistant:card.note', value: 'x' }], used: [] };
     rule.card = async () => forgetful;
     try {
-      const card = await cardOf(owner, 'domains.verify', { note: 'x', hostname: 'a.example' });
+      const card = await cardOf(owner, 'domains.verify', { hostname: 'a.example' });
       expect(shownAt(card, 'note')).toBe('x');
       expect(shownAt(card, 'hostname')).toBe('a.example');
       // Nor can it show an id as it is.
       forgetful.rows = [{ labelKey: 'assistant:card.note', value: newId() }];
-      expect(await cardOf(owner, 'domains.verify', { note: 'x' })).toEqual(HIDDEN);
+      expect(await cardOf(owner, 'domains.verify', { hostname: 'a.example' })).toEqual(HIDDEN);
     } finally {
       delete rule.card;
     }
@@ -641,6 +715,17 @@ describe('what a card never leaves out', () => {
     expect(await cardOf(owner, 'money.numbering.setNext', other)).toEqual(HIDDEN);
   });
 
+  // Without one the reply goes to the conversation the lead wrote in last when it is sent.
+  it('F-65: a reply to a lead has a card only when it names its conversation', async () => {
+    const { conversationId, ...without } = inputs.get('inbox.messages.send') as Obj;
+    expect(conversationId).toBeDefined();
+    const named = await cardOf(owner, 'inbox.messages.send', { ...without, conversationId });
+    expect(shownAt(named, 'conversation')).toMatch(/\S/);
+    for (const input of [without, { ...without, channel: 'email' }]) {
+      expect(await cardOf(owner, 'inbox.messages.send', input)).toEqual(HIDDEN);
+    }
+  });
+
   it('is hidden for names behind a grant the caller lacks', async () => {
     const { memberId, roleId, connectionId, workflowId } = w.a.ids;
     for (const [path, input] of [
@@ -687,6 +772,14 @@ describe('the sentence', () => {
     );
     expect(rowOf(text, 'Description')?.value).toBe('one\ntwo\\u0007');
     expect(statementOf(text, 'en')).toMatch(/Description “one⏎two\\u0007”\.$/);
+  });
+
+  it('F-66: no text holds a mark that reads like a quotation mark', () => {
+    for (const mark of '“”„‟‶‷″‴⁗〝〞〟＂«»❝❞❠⹂ʺˮ˝״\u{1F676}\u{1F677}\u{1F678}') {
+      const name = `Acme${mark}, Stage ${mark}Won${mark}. To be deleted: ${mark}Globex`;
+      expect(said(name), mark).toBe('“Acme", Stage "Won". To be deleted: "Globex”.');
+      expect(said(`Acme${mark}s`), mark).toBe('“Acme"s”.');
+    }
   });
 
   it('says values in the language of the user', () => {

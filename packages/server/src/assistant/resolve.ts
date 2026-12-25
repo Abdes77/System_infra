@@ -2,6 +2,7 @@
 // up with the caller's own rights, equal and not merely containing ("Bo" is not "Bosch"), and only
 // good when there is exactly one. Whatever cannot be said for certain is `unclear`, never an error:
 // the change is then asked.
+import type { ExprNode } from '@erp/records';
 import type { TenantContext } from '../middleware/context.ts';
 import { listPeople, PEOPLE_LIMIT_MAX, PEOPLE_QUERY_MAX } from '../notifications/people.ts';
 import { foldName, type NameResult, nameKey } from './permit.ts';
@@ -14,14 +15,53 @@ export const NAMES_MAX = 200;
 
 const UNCLEAR: NameResult = { kind: 'unclear' };
 
-/** The one id whose name equals `name`, case and outer spaces aside. */
+/** The words of a name looked for; more of them find no fewer twins. */
+const WORDS_MAX = 8;
+
+/** A name as it looks: "Acme AB" with a no-break space, two spaces or an invisible character. */
+const lookOf = (name: string): string =>
+  name
+    .normalize('NFKC')
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
+    .trim()
+    .replace(/\s+/gu, ' ')
+    .toLowerCase();
+
+/**
+ * The one id whose name equals `name`, case and outer spaces aside. Another that looks the same
+ * makes it unclear, also when no name is equal: the user cannot have said which.
+ */
 function equalTo(name: string, found: readonly { id: string; name: unknown }[]): NameResult {
-  const wanted = foldName(name);
+  const looks = lookOf(name);
   const [one, ...more] = found.filter(
-    (each) => typeof each.name === 'string' && foldName(each.name) === wanted,
+    (each): each is { id: string; name: string } =>
+      typeof each.name === 'string' && lookOf(each.name) === looks,
   );
   if (!one) return { kind: 'none' };
-  return more.length === 0 ? { kind: 'one', id: one.id } : UNCLEAR;
+  return more.length === 0 && foldName(one.name) === foldName(name)
+    ? { kind: 'one', id: one.id }
+    : UNCLEAR;
+}
+
+/**
+ * The records whose label holds every word of `name`, in either way of writing its accents, so that
+ * one which only looks the same is among them. `contains`, because long text has no `eq`; it
+ * ignores case.
+ */
+function filterFor(label: string, name: string): ExprNode {
+  const words = [...new Set(name.normalize('NFC').split(/\s+/u))]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, WORDS_MAX);
+  const holds = (value: string): ExprNode => ({
+    op: 'contains',
+    left: { field: label },
+    right: { value },
+  });
+  const args = words.map((word): ExprNode => {
+    const apart = word.normalize('NFD');
+    return apart === word ? holds(word) : { op: 'or', args: [holds(word), holds(apart)] };
+  });
+  return { op: 'and', args };
 }
 
 /** The record of a type that is called `name`, among those the caller may read. */
@@ -39,10 +79,9 @@ export async function resolveName(
   // Its records have no name the user could have typed.
   if (label === undefined || access.hidden.includes(label)) return { kind: 'none' };
   try {
-    // `contains`, because long text has no `eq`; it ignores case.
     const { rows, nextCursor } = await ctx.store.list({
       typeId,
-      filter: { v: 1, root: { op: 'contains', left: { field: label }, right: { value: wanted } } },
+      filter: { v: 1, root: filterFor(label, wanted) },
       limit: ROWS_MAX + 1,
     });
     if (rows.length > ROWS_MAX || nextCursor !== null) return UNCLEAR;

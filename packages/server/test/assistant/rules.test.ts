@@ -66,7 +66,9 @@ describe('the registry', () => {
     const imports = decide
       .split('\n')
       .filter((l) => /^import\b|\bfrom '|\b(import|require)\(/.test(l));
-    expect(imports).toEqual(["import type { ActionClass, Permit } from './rules/types.ts';"]);
+    expect(imports).toEqual([
+      "import type { ActionClass, CoversOf, Permit } from './rules/types.ts';",
+    ]);
   });
 });
 
@@ -274,12 +276,11 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
 
   // A rendered page, free times made of bookings, and a working set's filter that can name a
   // record.
-  // Conditions, audit rows, deliveries and counters hold ids without their type; a scheduled
+  // Conditions, deliveries and counters hold ids without their type; a scheduled
   // import's own JSON and the filters of a screen can.
   it('are overflow for what main brought that can hold a record nobody names', () => {
     for (const path of [
       'access.explain',
-      'audit.list',
       'importSchedules.list',
       'money.numbering.list',
       'screens.check',
@@ -378,6 +379,10 @@ describe('the rows whose second call does more than the first', () => {
   // A list or an update of outgoing webhooks holds the address itself, which may be all it takes to
   // post there; keys and what is about them sign a program in.
   it('leave out what holds a secret, a key or an address that works by itself', () => {
+    // F-55: `me.get` notes the first opening of a workspace and tells how the user signed in.
+    expect(ruleOf('me.get')?.class).toBe('never');
+    // F-57: the audit log repeats what the rows of keys and of signing in keep back.
+    expect(ruleOf('audit.list')?.class).toBe('never');
     const never = ['webhooks.create', 'webhooks.list', 'webhooks.rotateSecret', 'webhooks.update'];
     for (const [path] of allRules()) if (path.startsWith('apiKeys.')) never.push(path);
     expect(never).toHaveLength(9);

@@ -128,6 +128,12 @@ defineRules('inbox', {
     words: ['answer', 'write', 'email', 'whatsapp'],
     repeat: 'command',
     ids: { leadId: 'lead', conversationId: 'conversation' },
+    // Without a conversation the reply goes to the one the lead wrote in last when it is sent, so
+    // nobody can say before it is sent where it goes.
+    card: async (_ctx, input) =>
+      (input as { conversationId?: unknown }).conversationId === undefined
+        ? 'hidden'
+        : { rows: [], used: [] },
   },
   'messages.retry': {
     class: 'always',

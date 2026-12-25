@@ -358,5 +358,89 @@
     "step": "TAS8S11r",
     "severity": "medium",
     "fix": "`assistantMode()` gave up a read after 4 seconds without cancelling it, and the next call started another. While `platform_api.assistant_mode()` hung (a lock on its table, for example), up to four reads kept the four connections of the platform pool, on which every request looks up its host and tenant. Closed by TAS8S11r: the read uses the same helper as `pingDb` (`readWithin`): it holds one connection as its own, is cancelled after 4 seconds, and gives the connection back once the server has served the cancel."
+  },
+  {
+    "id": "F-47",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "A permit was read from what the user typed around a pasted stretch: \"Do [not] mark Acme's status as Lost\" with \"not\" pasted gave the change, and so did a condition or a question that was pasted. Closed by TAS8S11r: a change is read only from sentences that were typed whole, and a line break in the pasted text ends no sentence."
+  },
+  {
+    "id": "F-48",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "Every piece had to stand in the message, but not beside its record and field: \"Set Acme's status to Won and Bosch's status to Lost\" permitted Lost for Acme. Closed by TAS8S11r: `arrange` reads the message word by word from the record; a value belongs to the last field named before it or the one right behind it, and a word it does not know ends the reading."
+  },
+  {
+    "id": "F-49",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "The word after a number was looked at only without a currency, so \"100 EUR million\" and \"100 EUR per employee\" gave 100 EUR. Closed by TAS8S11r: the word behind any number or amount must be one that changes nothing."
+  },
+  {
+    "id": "F-50",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "Only an empty registry answered yes. The jobs register most entries without loading `access.ts`, so a caller that asks there without `assistant/index.ts` would be told that nothing reacts. Closed by TAS8S11r: the registry knows the names it needs (`REACTION_NAMES`) and answers yes while one is missing."
+  },
+  {
+    "id": "F-51",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "The reaction `access` answered no for every new record, though a computed field that decides who may read (a total of the lines of a quote) changes with it. Closed by TAS8S11r: a deciding computed field answers yes for a new record too."
+  },
+  {
+    "id": "F-52",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "The failure `CONFLICT` of `runAction` held `current`, the values of the stored record. A failure has no `grounds`, so a stored answer would show them again to a user who may no longer read the record. Closed by TAS8S11r: the failure keeps the reason and the field ids, never the record."
+  },
+  {
+    "id": "F-53",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "Names were compared with case and outer spaces aside only, so beside \"Acme AB\" a record \"Acme AB\" with a no-break space, two spaces, an invisible character or another form of its accents was not seen as a second one. Closed by TAS8S11r: names are compared as they look, more than one is unclear, and so is one that is not literally equal."
+  },
+  {
+    "id": "F-54",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "`domains.list` and `portalDomains.list` were of class `read`, and their handlers send a POST to the hosting provider for each pending name, which can verify it there. Closed by TAS8S11r: both are `always`."
+  },
+  {
+    "id": "F-55",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "`me.get` was of class `read`; it writes the event `workspace_first_opened` and tells how and when the user signed in. Closed by TAS8S11r: it is `never`; the assistant has roles and features in its own context."
+  },
+  {
+    "id": "F-56",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "The reaction `webhooks` looked only for an endpoint that wants the event of this save. A call reads its record when it is made and can wait for a day, so the call for the creation of a record sent values an update had saved unasked. It also answered no when the request did not hold the feature, while the job reads the features when it runs; `workflows` did the same. Closed by TAS8S11r: an update reacts when an endpoint wants new or changed records of the type or a call for the type waits, and both reactions no longer look at the features."
+  },
+  {
+    "id": "F-57",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "`audit.list` was of class `read`; its rows hold the last four characters of API keys, the addresses programs call from, the network list, sign-on domains and SCIM tokens by name, for which `apiKeys`, `signin`, `sso` and `scim` are `never`. Closed by TAS8S11r: it is `never`."
+  },
+  {
+    "id": "F-58",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "Nothing told the assistant that a program with an API key reads saved records on its next call, though a record that goes to an address outside is never saved unasked. Closed by TAS8S11r: the reaction `api.keys` answers yes for every type the role of a working key can read."
+  },
+  {
+    "id": "F-59",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "`readDelivery` gave any text to the database as a UUID, so `cardOf` for `webhooks.redeliver` threw and reported an error for an id a model made up. Closed by TAS8S11r: a text that is no id finds no delivery."
+  },
+  {
+    "id": "F-60",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "`outsideAssistant` refused a program with an API key only because such a context has no user. Closed by TAS8S11r: it refuses a context with an API key by itself, for `runAction`, `cardOf` and `findActions`."
   }
 ]

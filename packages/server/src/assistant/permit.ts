@@ -1,14 +1,17 @@
 // What the user's own message allows to be saved without asking (docs/design/part-46.md D6). A
 // model points at pieces of the message; this file checks every piece against the words the user
 // typed or spoke, and the model's word counts for nothing beyond the pointing. One bad piece drops
-// its whole change, and a dropped change is asked: in doubt nothing is read into the words.
+// its whole change, and a dropped change is asked: in doubt nothing is read into the words. Every word
+// the user typed must be one of a change that is left, or one of the few of the catalog that say
+// nothing (`everyWord`): beside any other nothing is permitted, for it could be "not", "if", "by" or
+// "tomorrow". A message is read in one language at a time.
 // Pure: names of records and people are looked up by the caller (`namesIn`, then `./resolve.ts`).
 import { currencyDigits, isCurrency } from '@erp/money';
 import type { FieldTypeKey, Values } from '@erp/records';
 import { normalizeValue } from '@erp/records/model';
 import { z } from 'zod';
 import type { Permit } from './rules/types.ts';
-import { assistantText } from './text.ts';
+import { assistantText, WORD_LANGUAGES } from './text.ts';
 
 /** What the model answers: pieces of the message, and the fields it takes them for. */
 export const PermitAnswer = z.object({
@@ -36,6 +39,8 @@ export interface PermitSchema {
     update: boolean;
     /** Only the fields the user may write. */
     fields: PermitField[];
+    /** The id of the text field a record is called by; without it every text needs its field named. */
+    label?: string;
   }[];
 }
 export interface PermitField {
@@ -73,8 +78,10 @@ const FOREIGN = '\uFFFC';
 /**
  * The parts of `text` that the user typed or spoke, by the ranges the browser gave (`from`
  * included, `to` not), for `PermitWords.typed`. Where other text follows or goes before, also past
- * a space, a mark stands: "5" typed before a pasted "000" is no 5. Ranges that touch are one part;
- * ranges that overlap, are out of order or lie outside the text give no part at all.
+ * a space, a mark stands: "5" typed before a pasted "000" is no 5. A line break of other text is a
+ * plain space where typed text stands on both sides of it: it ends no sentence of the user. Ranges
+ * that touch are one part; ranges that overlap, are out of order or lie outside the text give no
+ * part at all.
  */
 export function typedParts(
   text: string,
@@ -92,8 +99,12 @@ export function typedParts(
   return parts.map(({ from, to }, i) => {
     const before = text.slice(parts[i - 1]?.to ?? 0, from);
     const after = text.slice(to, parts[i + 1]?.from);
-    const start = before === '' ? '' : FOREIGN + (/\s$/u.exec(before)?.[0] ?? '');
-    const end = after === '' ? '' : (/^\s/u.exec(after)?.[0] ?? '') + FOREIGN;
+    const spaceOf = (space: string | undefined, outer: boolean): string =>
+      space === undefined ? '' : outer ? space : ' ';
+    const start =
+      before === '' ? '' : FOREIGN + spaceOf(/\s$/u.exec(before)?.[0], parts[i - 1] === undefined);
+    const end =
+      after === '' ? '' : spaceOf(/^\s/u.exec(after)?.[0], parts[i + 1] === undefined) + FOREIGN;
     return start + text.slice(from, to) + end;
   });
 }
@@ -115,9 +126,35 @@ export const nameKey = (of: string, name: string): string => `${of}:${foldName(n
 const hasName = (names: readonly string[], name: string): boolean =>
   names.some((each) => foldName(each) === foldName(name));
 
-/** A list of the catalog, `assistant:words.<key>`: words with commas between them. */
-const wordList = (key: 'this' | 'filler' | 'minus'): string[] =>
-  assistantText(`assistant.words.${key}`).split(',').map(foldName);
+/**
+ * The words of one language (`assistant:words.<key>`, with commas between them). `this` points at the
+ * open record; `filler`, `to`, `with` and `and` say nothing by themselves; `update` and `create`
+ * order a change of that kind; `new` stands beside the type of a new record and `called` behind it.
+ * No list may hold a word that denies, asks, sets a condition, a time or a measure ("not", "can",
+ * "should", "if", "now", "by", "from"): a sentence with one of those is never permitted.
+ */
+const WORD_KEYS = [
+  'this',
+  'filler',
+  'to',
+  'with',
+  'and',
+  'update',
+  'create',
+  'new',
+  'called',
+  'minus',
+] as const;
+type Words = Readonly<Record<(typeof WORD_KEYS)[number], string[]>>;
+const wordsOf = (lang: string): Words =>
+  Object.fromEntries(
+    WORD_KEYS.map((key) => [
+      key,
+      assistantText(`assistant.words.${key}`, lang).split(',').map(foldName),
+    ]),
+  ) as Words;
+const LANGUAGES: readonly Words[] = WORD_LANGUAGES.map(wordsOf);
+const MINUS = new Set(LANGUAGES.flatMap(({ minus }) => minus));
 
 // ---------- where a piece stands ----------
 
@@ -154,7 +191,7 @@ const apart: Fits = (text, start, end) => {
     (after === '' || wordAfter !== '') &&
     !isCurrency(wordBefore) &&
     !isCurrency(wordAfter) &&
-    !wordList('minus').includes(foldName(wordBefore))
+    !MINUS.has(foldName(wordBefore))
   );
 };
 
@@ -392,7 +429,7 @@ function namedType(schema: PermitSchema, name: string): Type | null {
 }
 
 /** The type and record of a change; null when they are not exactly one. */
-function targetOf(change: Change, opts: PermitOptions): { type: Type; recordId?: string } | null {
+function targetOf(change: Change, opts: PermitOptions): Target | null {
   const { schema, place, names } = opts;
   const given = change.type === undefined ? null : namedType(schema, change.type);
   if (change.type !== undefined && !given) return null;
@@ -440,32 +477,317 @@ interface Reading {
   givenNames: Set<string>;
   /** Where the pieces stand of every change whose record is found, or that makes one. */
   places: ReadonlyMap<Change, Span[]>;
+  /** The type and the record of those changes. */
+  targets: ReadonlyMap<Change, Target>;
+  words: Words;
+  /** The places in the message of the words of a few lists (`smallWords`). */
+  small: Readonly<Record<'filler' | 'to' | 'with' | 'and' | Change['kind'], Span[]>>;
+  /** Those that say nothing, together. */
+  filler: Span[];
 }
+type Target = { type: Type; recordId?: string };
 
 /** Small as written: a word in capitals, a number or a script without them may be part of a name. */
 const isSmall = (word: string): boolean => /^\p{Ll}/u.test(word);
 /** Whether a sentence begins after this text. */
 const SENTENCE_START = /(?:^|[.!?\n])\s*$/u;
 
+/**
+ * The places of words of the catalog that say nothing by themselves. "Mark's", "for Can": a name
+ * can be spelled like one. So such a word is written small, unless a sentence starts with it, and
+ * nothing is its own.
+ */
+const smallWords = (parts: readonly string[], lower: readonly string[], words: string[]): Span[] =>
+  words
+    .flatMap((word) => wordPlaces(lower, word))
+    .filter(({ part, start, end }) => {
+      const text = parts[part] ?? '';
+      const small = text.slice(start, end) === lower[part]?.slice(start, end);
+      return (
+        (small || SENTENCE_START.test(text.slice(0, start))) && !POSSESSIVE.test(text.slice(end))
+      );
+    });
+
+/** "New" beside the type of a new record, and "called" behind it; elsewhere both are other words. */
+function newWords(ctx: Reading, type: Type): Span[] {
+  const { parts, lower, words } = ctx;
+  const beside = type.names.flatMap((name) => wordPlaces(lower, foldName(name)));
+  const touch = (a: Span, b: Span): boolean =>
+    a.part === b.part && /^\s+$/u.test(parts[a.part]?.slice(a.end, b.start) ?? '');
+  const news = smallWords(parts, lower, words.new).filter((s) =>
+    beside.some((t) => touch(s, t) || touch(t, s)),
+  );
+  const called = smallWords(parts, lower, words.called).filter((s) =>
+    [...beside, ...news].some((t) => touch(t, s)),
+  );
+  return [...news, ...called];
+}
+
+// ---------- which value is whose ----------
+
+/** A value of a change, and what it is looked for by. */
+type Sought = { field: PermitField; text: string; fits: Fits };
+/** Where the pieces of a change stand together: one reading of the message. */
+interface Arranged {
+  /** The type when it is given, the record or the word for "this", and the values in their order. */
+  spans: Span[];
+  /** For each value whether the message names its field for it. */
+  named: boolean[];
+}
+/** What may stand between the words of a change: no point, so a change is in one sentence. */
+const BETWEEN = /[\s,:;"'“”‘’«»„()[\]{}]/u;
+/** The end of a sentence; an ellipsis is none. */
+const SENTENCE_END = /(?<![.…])[.!?](?=\s|$)|\n/gu;
+
+const soughtOf = (change: Change, type: Type): Sought[] =>
+  change.values.flatMap(({ field: name, piece }) => {
+    const field = fieldOf(type, name);
+    return field ? [{ field, text: piece.trim(), fits: fitsOf(field.type) }] : [];
+  });
+
+/** Whether all of the sentences these places stand in was typed: "Do [not] mark Acme as Lost". */
+function allTyped(parts: readonly string[], spans: readonly Span[]): boolean {
+  return spans.every(({ part, start, end }) => {
+    const text = parts[part] ?? '';
+    const ends = [...text.matchAll(SENTENCE_END)].map(({ index }) => index);
+    const from = ends.filter((at) => at < start).at(-1) ?? 0;
+    const to = ends.find((at) => at >= end) ?? text.length;
+    return !text.slice(from, to).includes(FOREIGN);
+  });
+}
+
+/**
+ * The places of the pieces of a change when the message ties them together, or null. From the name
+ * of the record (for a new one the name of its type) the words are read one after the other: each
+ * is a value, the name of a field, or says nothing by itself; at any other word the reading ends.
+ * A value belongs to the last field named before it, or to the one named right behind it ("with 5
+ * employees"). So "set Acme's status to Won and Bosch's status to Lost" gives Acme no "Lost", and
+ * "city to Oslo and note to Bergen" gives the city no "Bergen", whatever the model says. Records
+ * joined by "and" or a comma share what follows.
+ */
+function arrange(change: Change, target: Target, ctx: Reading): Arranged | null {
+  const { type, recordId } = target;
+  const { parts, lower } = ctx;
+  const isNew = change.kind === 'create';
+  const wanted = soughtOf(change, type);
+  if (wanted.length < change.values.length) return null;
+
+  const key = (part: number, start: number): string => `${part} ${start}`;
+  /** The end of a place, with the "'s" that follows it. */
+  const past = ({ part, end }: Span): number =>
+    end + (POSSESSIVE.exec(parts[part]?.slice(end) ?? '')?.[0].length ?? 0);
+  /** The longest place at each start. */
+  const byStart = (places: Span[]): Map<string, Span> => {
+    const longest = new Map<string, Span>();
+    for (const span of places) {
+      const at = key(span.part, span.start);
+      if (span.end > (longest.get(at)?.end ?? 0)) longest.set(at, span);
+    }
+    return longest;
+  };
+  const placesOfNames = (names: string[]) => names.flatMap((n) => wordPlaces(lower, foldName(n)));
+
+  /** The words that say nothing by themselves. */
+  const silent = byStart([
+    ...ctx.filler,
+    ...ctx.small.update,
+    ...ctx.small.create,
+    ...(isNew ? newWords(ctx, type) : []),
+    ...placesOfNames(ctx.words.this),
+    ...placesOfNames(type.names),
+  ]);
+  const fieldNames = byStart(placesOfNames(type.fields.flatMap((f) => f.names)));
+  /** The field a place names; null when two are called so. */
+  const fieldAt = ({ part, start, end }: Span): PermitField | null =>
+    fieldOf(type, lower[part]?.slice(start, end) ?? '');
+
+  /** What a list can hold beside this change's own: other records, or the texts of other new ones. */
+  const beside = new Map<string, { change: Change; span: Span }>();
+  for (const [other, { type: otherType }] of ctx.targets) {
+    if (other === change || other.kind !== change.kind || (isNew && otherType !== type)) continue;
+    const pieces = isNew
+      ? soughtOf(other, otherType)
+      : isThis(other)
+        ? []
+        : [{ text: other.record ?? '', fits: wholeName }];
+    for (const span of pieces.flatMap((piece) => placesOf(parts, piece))) {
+      beside.set(key(span.part, span.start), { change: other, span });
+    }
+  }
+  const and = ctx.words.and.join('|');
+  const joiner = new RegExp(`^(?:\\s*,\\s*(?:(?:${and})\\s+)?|\\s+(?:${and})\\s+)`, 'u');
+  /** The length of the comma or "and" at `from`; 0 without one. */
+  const joinerAt = (part: number, from: number): number =>
+    joiner.exec(parts[part]?.slice(from) ?? '')?.[0].length ?? 0;
+
+  /** Whether only words that say nothing, and other records, stand between two characters. */
+  const near = (part: number, from: number, to: number): boolean => {
+    let i = from;
+    while (i < to) {
+      const next = silent.get(key(part, i)) ?? beside.get(key(part, i))?.span;
+      if (next) i = past(next);
+      else if (BETWEEN.test(parts[part]?.[i] ?? '')) i += 1;
+      else return false;
+    }
+    return i === to;
+  };
+  /** The last of `places` before `to` that is no part of a longer one, when nothing else is near. */
+  const before = (places: Span[], to: Span): Span | undefined => {
+    const last = places
+      .filter((s) => s.part === to.part && s.end <= to.start)
+      .filter((s) => !places.some((o) => o !== s && o.end >= s.end && o.start < s.start))
+      .sort((a, b) => a.start - b.start)
+      .at(-1);
+    return last && near(to.part, past(last), to.start) ? last : undefined;
+  };
+
+  const readFrom = (anchor: Span): Pick<Arranged, 'named'> & { values: Span[] } => {
+    const { part } = anchor;
+    const text = parts[part] ?? '';
+    const found = new Map<Sought, { span: Span; named: boolean }>();
+    let i = past(anchor);
+    const standsHere = (s: Sought): boolean => {
+      const end = i + s.text.length;
+      return text.startsWith(s.text, i) && s.fits(text, i, end) && ownText(text, i, end);
+    };
+    const nameOf = isNew ? undefined : before([...fieldNames.values()], anchor);
+    /** The field named last that has no value yet; null when two are called so. */
+    let field: PermitField | null | undefined = nameOf && fieldAt(nameOf);
+
+    // Values the message gives this record in another change, or a record of the same list.
+    const known: Sought[] = [];
+    for (const [other, its] of ctx.targets) {
+      const same = recordId !== undefined && its.recordId === recordId && its.type === type;
+      if (other !== change && same) known.push(...soughtOf(other, its.type));
+    }
+    for (let next = joinerAt(part, i); !isNew && next > 0; next = joinerAt(part, i)) {
+      const listed = beside.get(key(part, i + next));
+      const its = listed && ctx.targets.get(listed.change);
+      if (!listed || !its) break;
+      known.push(...soughtOf(listed.change, its.type));
+      i = past(listed.span);
+    }
+
+    /** The value of this change that stands here, and whether its field is named. */
+    const valueHere = (): { value: Sought; named: boolean } | null => {
+      const here = wanted.filter((s) => !found.has(s) && standsHere(s));
+      if (field !== undefined) {
+        const value = here.find((s) => s.field === field);
+        return value ? { value, named: true } : null;
+      }
+      const isNamedLater = (s: Sought): boolean =>
+        [...fieldNames.values()].some(
+          (f) => f.part === part && f.start >= i + s.text.length && fieldAt(f) === s.field,
+        );
+      here.sort(
+        (a, b) =>
+          b.text.length - a.text.length || Number(isNamedLater(a)) - Number(isNamedLater(b)),
+      );
+      for (const value of here) {
+        const end = i + value.text.length;
+        const space = /^\s+/u.exec(text.slice(end))?.[0].length ?? 0;
+        const behind = space > 0 ? fieldNames.get(key(part, end + space)) : undefined;
+        const named = behind !== undefined && fieldAt(behind) === value.field;
+        // "5 offices" is not the number of employees.
+        if (behind === undefined || named || isText(value.field)) return { value, named };
+      }
+      return null;
+    };
+
+    while (i < text.length && found.size < wanted.length) {
+      const own = valueHere();
+      if (own) {
+        const end = i + own.value.text.length;
+        found.set(own.value, { span: { part, start: i, end }, named: own.named });
+        [i, field] = [end, undefined];
+        continue;
+      }
+      const other = known.find(standsHere);
+      if (other) {
+        [i, field] = [i + other.text.length, undefined];
+        continue;
+      }
+      // "Create company Norr and Nord": past the new ones listed before this one.
+      const listed = isNew && found.size === 0 ? beside.get(key(part, i)) : undefined;
+      if (listed) {
+        const from = past(listed.span);
+        const next = joinerAt(part, from);
+        i = from + next;
+        if (next === 0 || !(wanted.some(standsHere) || beside.has(key(part, i)))) break;
+        continue;
+      }
+      const name = fieldNames.get(key(part, i));
+      const word = name ?? silent.get(key(part, i));
+      if (name) field = fieldAt(name);
+      if (word) i = past(word);
+      else if (BETWEEN.test(text[i] ?? '')) i += 1;
+      else break;
+    }
+    const all = wanted.flatMap((s) => found.get(s) ?? []);
+    return { values: all.map(({ span }) => span), named: all.map(({ named }) => named) };
+  };
+
+  const typePlaces =
+    change.type === undefined ? [] : placesOf(parts, { text: change.type, fits: wholeName });
+  /** The type beside the record: "company Acme", "this company". */
+  const typeOf = (record: Span): Span | undefined =>
+    before(typePlaces, record) ??
+    typePlaces.find(
+      ({ part, start }) =>
+        part === record.part && /^\s+$/u.test(parts[part]?.slice(record.end, start) ?? ''),
+    );
+  /** The words for "this" that point at something: not "after this, set …". */
+  const pointers = () =>
+    placesOfNames(ctx.words.this).filter(({ part, start, end }) => {
+      const text = parts[part] ?? '';
+      return wholeName(text, start, end) && !/^\s*[,;:]/u.test(text.slice(end));
+    });
+  /** Whether the last order before a place is one of this kind: "set deal Acme …" makes no deal. */
+  const isOrdered = (anchor: Span, values: Span[]): boolean => {
+    const lastOf = (kind: Change['kind']): number =>
+      Math.max(
+        -1,
+        ...ctx.small[kind]
+          .filter((s) => s.part === anchor.part && s.end <= anchor.start)
+          .filter((s) => !values.some((value) => overlap(s, value)))
+          .map((s) => s.start),
+      );
+    return lastOf(change.kind) > lastOf(isNew ? 'update' : 'create');
+  };
+  const anchors = isNew
+    ? typePlaces
+    : isThis(change)
+      ? pointers()
+      : placesOf(parts, { text: change.record ?? '', fits: wholeName });
+  for (const anchor of anchors) {
+    const ofType = isNew || change.type === undefined ? undefined : typeOf(anchor);
+    if (!isNew && change.type !== undefined && !ofType) continue;
+    const { values, named } = readFrom(anchor);
+    if (values.length < wanted.length || !allTyped(parts, [anchor, ...values])) continue;
+    if (!isOrdered(anchor, values)) continue;
+    const names = [...(ofType ? [ofType] : []), ...(isThis(change) ? [] : [anchor])];
+    return { spans: [...names, ...values], named };
+  }
+  return null;
+}
+
 /** The words of the message a change accounts for: its pieces, its names and the filler. */
 function accountOf(change: Change, ctx: Reading, spans: Span[], type: Type, fields: PermitField[]) {
   const placesOfAll = (names: string[]) => names.flatMap((n) => wordPlaces(ctx.lower, foldName(n)));
   const namesOf = (some: PermitField[]) => placesOfAll(some.flatMap((f) => f.names));
-  const pointers = placesOfAll(wordList('this'));
-  const own = [...spans, ...placesOfAll(type.names), ...pointers, ...namesOf(fields)];
+  const pointers = placesOfAll(ctx.words.this);
+  const own = [
+    ...spans,
+    ...placesOfAll(type.names),
+    ...pointers,
+    ...namesOf(fields),
+    ...(change.kind === 'create' ? newWords(ctx, type) : []),
+  ];
   /** What may come next in the sentence: another field too ("to 5 and city to Oslo"). */
   const next = [...own, ...namesOf(type.fields)];
   /** The words of the other changes ("Acme and Bosch"). */
   const others = [...ctx.places].flatMap(([other, places]) => (other === change ? [] : places));
-  // "Mark's", "for Can": a name can be spelled like a filler. So a filler is written small, unless a
-  // sentence starts with it, and nothing is its own.
-  const filler = placesOfAll(wordList('filler')).filter(({ part, start, end }) => {
-    const text = ctx.parts[part] ?? '';
-    const small = text.slice(start, end) === ctx.lower[part]?.slice(start, end);
-    return (
-      (small || SENTENCE_START.test(text.slice(0, start))) && !POSSESSIVE.test(text.slice(end))
-    );
-  });
+  const filler = [...ctx.filler, ...ctx.small.update, ...ctx.small.create];
   const covers = (places: Span[], part: number, at: number): boolean =>
     places.some((s) => {
       const tail = POSSESSIVE.exec(ctx.parts[part]?.slice(s.end) ?? '')?.[0].length ?? 0;
@@ -473,14 +795,18 @@ function accountOf(change: Change, ctx: Reading, spans: Span[], type: Type, fiel
     });
   /**
    * Whether the words after a place, up to a punctuation mark, go on with something known: past
-   * the filler comes no unknown word ("5 million", "5 and a half").
+   * the filler comes no unknown word ("5 million", "5 and a half"), but the record of another
+   * change may ("5 and Bosch's to 6").
    */
   const nextKnown = ({ part, end }: Span): boolean => {
     const rest = ctx.parts[part]?.slice(end) ?? '';
     const [run] = /^(?:\s+["'“‘([]*[\p{L}\p{M}\p{N}]+)*/u.exec(rest) ?? [''];
+    let past = false;
     for (const word of run.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
       if (covers(next, part, end + word.index)) return true;
+      if (past && covers(others, part, end + word.index)) return true;
       if (!covers(filler, part, end + word.index)) return false;
+      past = true;
     }
     return true;
   };
@@ -524,60 +850,102 @@ function accountOf(change: Change, ctx: Reading, spans: Span[], type: Type, fiel
       side(tokensOf(text.slice(0, start), 0).reverse(), false)
     );
   };
-  /**
-   * Whether no word is left that could name another record than the open one: each is known or
-   * small, or the verb before "this" ("Mark this as Lost"), and all was typed.
-   */
-  const namesNoOther = (): boolean =>
-    ctx.parts.every(
-      (text, part) =>
-        !text.includes(FOREIGN) &&
-        [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].every(({ 0: word, index }) => {
-          if (isSmall(word) || covers([...next, ...filler], part, index)) return true;
-          const then = /^\s+/u.exec(text.slice(index + word.length))?.[0].length ?? 0;
-          const points = covers(pointers, part, index + word.length + then);
-          return then > 0 && points && SENTENCE_START.test(text.slice(0, index));
-        }),
-    );
-  return { nextKnown, isWhole, namesNoOther };
+  return { nextKnown, isWhole };
+}
+
+/** Whether quotation marks stand around a place: the user says where the name or text ends. */
+const isQuoted = ({ part, start, end }: Span, parts: readonly string[]): boolean =>
+  /["'“”„‘’«»]$/u.test((parts[part] ?? '').slice(0, start)) &&
+  /^["'“”‘’«»]/u.test((parts[part] ?? '').slice(end));
+
+/**
+ * Whether the name of a record is written as one. "Mark the new deal as Lost" does not mean the deal
+ * that is called New: a name has a capital that does not only begin the sentence, a digit alone, an
+ * "'s", or quotation marks, which is what a script without capitals needs.
+ */
+function isNameLike(span: Span, parts: readonly string[]): boolean {
+  const text = parts[span.part] ?? '';
+  const name = text.slice(span.start, span.end);
+  if (isQuoted(span, parts) || POSSESSIVE.test(text.slice(span.end))) return true;
+  if (!/\p{L}/u.test(name)) return true;
+  const inside = SENTENCE_START.test(text.slice(0, span.start)) ? name.slice(1) : name;
+  return /[\p{Lu}\p{Lt}]/u.test(inside);
 }
 
 /**
- * Whether the words mean the open record: a word for "this" (clause 5.7 of
- * docs/contracts/permissions.md: the record too stands in the message) that stands for no value and
- * is not the "this" of another word ("this week"), and no word that could name another record.
+ * Whether a text of the user is taken whole: no small word beside it that could be its own first or
+ * last one ("to the Hague" for "Hague", "to buy on" for "buy"). One "to" or "with" goes before it,
+ * and behind it comes a mark, the end, or "and" or "with" with what goes on (`isWhole`). What a new
+ * record is called stands without one: "create company in Oslo" makes none called Oslo.
  */
-function meansOpen(ctx: Reading, spans: Span[], account: ReturnType<typeof accountOf>): boolean {
-  const pointed = wordList('this')
-    .flatMap((word) => wordPlaces(ctx.lower, word))
-    .some((span) => {
-      const text = ctx.parts[span.part] ?? '';
-      const free = !spans.some((other) => overlap(span, other));
-      return free && wholeName(text, span.start, span.end) && account.nextKnown(span);
+function isWholeText(span: Span, named: boolean, type: Type, ctx: Reading): boolean {
+  const { part, start, end } = span;
+  const text = ctx.parts[part] ?? '';
+  const { filler, to, with: withs, and } = ctx.small;
+  const linking = [...to, ...withs];
+  const endingAt = (places: Span[], at: number): Span | undefined =>
+    places.find((s) => s.part === part && s.end === at);
+  const spaceBefore = (at: number): number => /\s*$/u.exec(text.slice(0, at))?.index ?? at;
+  const before = spaceBefore(start);
+  if (isQuoted(span, ctx.parts)) return true;
+  if (tooMuch(span, named, type, ctx)) return false;
+  if (endingAt(filler, before)) return false;
+  const link = endingAt(linking, before);
+  if (link && !named) return false;
+  if (link && endingAt([...linking, ...filler], spaceBefore(link.start))) return false;
+  const next = end + (/^\s*/u.exec(text.slice(end))?.[0].length ?? 0);
+  const goesOn = [...and, ...withs].find((s) => s.part === part && s.start === next);
+  if (goesOn) return /^\s+[\p{L}\p{N}]/u.test(text.slice(goesOn.end));
+  return ![...filler, ...to].some((s) => s.part === part && s.start === next);
+}
+
+/**
+ * Whether a text takes words that are not its own: it begins with one that leads up to it ("to
+ * customer", "called Norr"), goes on past the "and" or "with" of another field ("call and stage to
+ * Lost"), or is the name of a new record and holds a small word at all ("Roof with stage Won").
+ */
+function tooMuch({ part, start, end }: Span, named: boolean, type: Type, ctx: Reading): boolean {
+  const { parts, lower, words, small } = ctx;
+  const inside = (span: Span): boolean =>
+    span.part === part && span.start >= start && span.end <= end;
+  const leads = [
+    ...ctx.filler,
+    ...smallWords(parts, lower, words.called),
+    ...(named ? [] : smallWords(parts, lower, words.new)),
+  ].filter(inside);
+  if (leads.some((span) => !named || span.start === start)) return true;
+  const text = parts[part] ?? '';
+  const joins = [...small.and, ...small.with].filter(inside).map((span) => span.end);
+  for (let at = text.indexOf(',', start); at >= 0 && at < end; at = text.indexOf(',', at + 1))
+    joins.push(at + 1);
+  return type.fields
+    .flatMap((field) => field.names.flatMap((name) => wordPlaces(lower, foldName(name))))
+    .filter(inside)
+    .some((field) => {
+      const between = (from: number): boolean => {
+        const skipped = text.slice(from, field.start);
+        return (
+          from <= field.start &&
+          skipped.split(/\s+/u).every((word) => word === '' || words.filler.includes(word))
+        );
+      };
+      return !named || joins.some(between);
     });
-  return pointed && account.namesNoOther();
 }
 
 const isText = ({ type }: PermitField): boolean => type === 'text' || type === 'longText';
 const isNamed = ({ type }: PermitField): boolean => type === 'reference' || type === 'user';
 
 /**
- * Whether each value can only go to the field the model gave it: the message names that field, by a
- * name no other has, or no other field could take the piece. A text fits everywhere, so its field
- * is named; only a new record may have one that is not, which is what it is called.
+ * Whether each value can only go to the field the model gave it: the message names that field for it
+ * (`arrange`), by a name no other has. Two kinds need no name: an option no other field could take
+ * ("mark Acme as Lost"), and what a new record is called (`label`).
  */
 function fieldsFit(
   change: Change,
-  { fields, spans, type }: { fields: PermitField[]; spans: Span[]; type: Type },
+  { fields, named, type }: { fields: PermitField[]; named: boolean[]; type: Type },
   opts: PermitOptions,
-  ctx: Reading,
 ): boolean {
-  const inWords = (field: PermitField): boolean =>
-    field.names.some(
-      (name) =>
-        type.fields.every((other) => other === field || !hasName(other.names, name)) &&
-        wordPlaces(ctx.lower, foldName(name)).some((at) => !spans.some((s) => overlap(at, s))),
-    );
   const couldTake = (field: PermitField, piece: string, given: PermitField): boolean => {
     if (isText(field)) return false;
     if (!isNamed(field)) return storedValue(field, piece, opts.names) !== null;
@@ -587,14 +955,13 @@ function fieldsFit(
     return found ? found.kind !== 'none' : isNamed(given);
   };
   const unnamed = fields.flatMap((field, i) =>
-    inWords(field) ? [] : [{ field, piece: change.values[i]?.piece ?? '' }],
+    named[i] ? [] : [{ field, piece: change.values[i]?.piece ?? '' }],
   );
-  const texts = unnamed.filter(({ field }) => isText(field));
-  if (texts.length > (change.kind === 'create' ? 1 : 0)) return false;
   return unnamed.every(
     ({ field, piece }) =>
-      isText(field) ||
-      !type.fields.some((other) => other !== field && couldTake(other, piece, field)),
+      (change.kind === 'create' && isText(field) && field.id === type.label) ||
+      (field.type === 'choice' &&
+        !type.fields.some((other) => other !== field && couldTake(other, piece, field))),
   );
 }
 
@@ -607,7 +974,14 @@ const namesOfNew = (type: Type, values: Change['values']): string[] =>
     return field && isText(field) && piece.trim().length <= LOOKUP_MAX ? [piece] : [];
   });
 
-function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitChange | null {
+/** A change that is permitted, and the words of the message that are its own. */
+interface Read {
+  change: Change;
+  result: PermitChange;
+  words: Span[];
+}
+
+function readChange(change: Change, opts: PermitOptions, ctx: Reading): Read | null {
   const target = targetOf(change, opts);
   if (!target || change.values.length === 0) return null;
   const { type, recordId } = target;
@@ -624,20 +998,23 @@ function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitCh
   }
   if (!typesFit(change, type, fields, ctx)) return null;
 
-  const spans = claim(ctx.parts, piecesOf(change, type));
-  if (!spans) return null;
+  const arranged = arrange(change, target, ctx);
+  if (!arranged) return null;
+  const { spans, named } = arranged;
   const account = accountOf(change, ctx, spans, type, fields);
   const ofValues = spans.slice(-fields.length);
   if (isThis(change)) {
-    if (!meansOpen(ctx, spans, account)) return null;
+    // Clause 5.7 of docs/contracts/permissions.md: the record too stands in the message, here as a
+    // word for "this" (`arrange`). A pasted text can be what it points at.
+    if (ctx.parts.some((text) => text.includes(FOREIGN))) return null;
   } else if (change.record !== undefined) {
     // "set status to Lost": a record that is called "Status" is not what the words name.
-    const { record } = change;
-    if (hasName([...type.fields.flatMap((f) => f.names), ...wordList('filler')], record))
-      return null;
-    if (!account.isWhole(spans[spans.length - fields.length - 1] as Span)) return null;
+    const place = spans[spans.length - fields.length - 1] as Span;
+    const others = [...type.fields.flatMap((f) => f.names), ...Object.values(ctx.words).flat()];
+    if (hasName(others, change.record) && !isQuoted(place, ctx.parts)) return null;
+    if (!isNameLike(place, ctx.parts) || !account.isWhole(place)) return null;
   }
-  if (!fieldsFit(change, { fields, spans: ofValues, type }, opts, ctx)) return null;
+  if (!fieldsFit(change, { fields, named, type }, opts)) return null;
   if (change.kind === 'create') {
     // "Set project Roof to Lost" is no new project while there is one of that name.
     const taken = namesOfNew(type, change.values).some(
@@ -648,18 +1025,48 @@ function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitCh
   for (const [i, field] of fields.entries()) {
     const span = ofValues[i] as Span;
     if ((isText(field) || isNamed(field)) && !account.isWhole(span)) return null;
+    if (isText(field) && !isWholeText(span, named[i] === true, type, ctx)) return null;
     // "Not lost" and "Lost" can both be options.
     const longer = (field.options ?? []).flatMap((o) => o.names).map(foldName);
     const inLonger = longer
       .filter((name) => name.length > span.end - span.start)
       .some((name) => wordPlaces(ctx.lower, name).some((at) => overlap(at, span)));
     if (field.type === 'choice' && inLonger) return null;
-    // "5 million", "5 kg": a word nobody knows after the digits can change what they say.
-    const inDigits = /\d$/.test(ctx.parts[span.part]?.slice(span.start, span.end) ?? '');
-    if (!['number', 'money'].includes(field.type) || !inDigits) continue;
-    if (!account.nextKnown(span)) return null;
+    // "5 million", "5 kg", "5 EUR per person": a word nobody knows after it can change what it says.
+    if (['number', 'money'].includes(field.type) && !account.nextKnown(span)) return null;
   }
-  return { kind: change.kind, typeId: type.id, ...(recordId && { recordId }), values, used: false };
+  const placesOfAll = (names: string[]) => names.flatMap((n) => wordPlaces(ctx.lower, foldName(n)));
+  const isNew = change.kind === 'create';
+  const words = [
+    ...spans,
+    ...placesOfAll(type.names),
+    ...placesOfAll(fields.flatMap((f) => f.names)),
+    ...ctx.small[change.kind],
+    ...(isThis(change) ? placesOfAll(ctx.words.this) : []),
+    ...(isNew ? newWords(ctx, type) : []),
+  ];
+  const { kind } = change;
+  const result = { kind, typeId: type.id, ...(recordId && { recordId }), values, used: false };
+  return { change, result, words };
+}
+
+/** What may stand beside the words: no question mark, and no sign that strikes out or compares. */
+const MARK = /[.,:!'"“”‘’«»„()\uFFFC]|[^\S\ufeff]/u;
+
+/** Whether every word the user typed belongs to one of the changes, or says nothing by itself. */
+function everyWord(ctx: Reading, read: readonly Read[]): boolean {
+  const known = [...ctx.filler, ...read.flatMap(({ words }) => words)];
+  return ctx.parts.every((text, part) => {
+    const here = known.filter((s) => s.part === part);
+    for (let i = 0; i < text.length; ) {
+      const at = i;
+      const end = Math.max(0, ...here.filter((s) => s.start <= at && s.end > at).map((s) => s.end));
+      if (end > 0) i = end + (POSSESSIVE.exec(text.slice(end))?.[0].length ?? 0);
+      else if (MARK.test(text[i] ?? '')) i += 1;
+      else return false;
+    }
+    return true;
+  });
 }
 
 /** The parts to read; null without any, or with too much text. */
@@ -744,13 +1151,20 @@ function useOf(type: Type | null, given: string): string {
   return `field ${name} ${twins.indexOf(field)}`;
 }
 
-/** Without the changes that give one field of one record twice. */
-function withoutTwice(read: PermitChange[]): PermitChange[] {
-  const keysOf = ({ typeId, recordId, values }: PermitChange) =>
-    recordId === undefined ? [] : values.map((v) => `${typeId} ${recordId} ${v.fieldId}`);
-  const count = new Map<string, number>();
-  for (const key of read.flatMap(keysOf)) count.set(key, (count.get(key) ?? 0) + 1);
-  return read.filter((change) => keysOf(change).every((key) => count.get(key) === 1));
+/** The fields of a record a change gives, for finding two that give the same one. */
+const givenOf = (typeId: string, recordId: string | undefined, fieldIds: string[]): string[] =>
+  recordId === undefined ? [] : fieldIds.map((id) => `${typeId} ${recordId} ${id}`);
+
+/** Whether one field of one record is given twice, also by a change that was dropped (`dropped`). */
+function givesTwice(read: PermitChange[], dropped: string[]): boolean {
+  const keys = read.flatMap(({ typeId, recordId, values }) =>
+    givenOf(
+      typeId,
+      recordId,
+      values.map((v) => v.fieldId),
+    ),
+  );
+  return new Set([...keys, ...dropped]).size < keys.length + new Set(dropped).size;
 }
 
 /** The changes the user's own words name literally; null when there is none. */
@@ -758,7 +1172,20 @@ export function readPermit(answer: unknown, opts: PermitOptions): Permit | null 
   const parts = partsOf(opts.typed);
   const parsed = PermitAnswer.safeParse(answer);
   if (!parts || !parsed.success) return null;
-  const { changes } = parsed.data;
+  // One language for the whole message: "die" is nothing in German and something in English.
+  const [permit, ...more] = LANGUAGES.flatMap(
+    (words) => readIn(words, parts, parsed.data.changes, opts) ?? [],
+  );
+  const same = more.every((other) => JSON.stringify(other) === JSON.stringify(permit));
+  return permit && same ? permit : null;
+}
+
+function readIn(
+  words: Words,
+  parts: string[],
+  changes: Change[],
+  opts: PermitOptions,
+): Permit | null {
   const { schema } = opts;
   const standing = changes.filter((change) => standsIn(parts, schema, change));
   const placed = changes.flatMap((change) => {
@@ -766,17 +1193,34 @@ export function readPermit(answer: unknown, opts: PermitOptions): Permit | null 
     const spans = target && claim(parts, piecesOf(change, target.type));
     return spans ? [[change, spans] as const] : [];
   });
+  const lower = parts.map(lowerInPlace);
+  const placesOfWords = (key: keyof Words): Span[] => smallWords(parts, lower, words[key]);
+  const small = {
+    filler: placesOfWords('filler'),
+    to: placesOfWords('to'),
+    with: placesOfWords('with'),
+    and: placesOfWords('and'),
+    update: placesOfWords('update'),
+    create: placesOfWords('create'),
+  };
   const ctx: Reading = {
     parts,
     places: new Map(placed),
-    lower: parts.map(lowerInPlace),
+    targets: new Map(
+      changes.flatMap((change) => {
+        const target = targetOf(change, opts);
+        return target ? [[change, target] as const] : [];
+      }),
+    ),
+    lower,
+    words,
+    small,
+    filler: [...small.filler, ...small.to, ...small.with, ...small.and],
     typeNames: typeNamesIn(parts, schema),
     givenNames: new Set(standing.map((c) => plain(c.type ?? '').trim())),
   };
-  const read = changes.flatMap((change) => {
-    const result = readChange(change, opts, ctx);
-    return result ? [{ change, result }] : [];
-  });
+  const read = changes.flatMap((change) => readChange(change, opts, ctx) ?? []);
+  if (!everyWord(ctx, read)) return null;
   // A dropped change whose pieces all stand in the message still takes its words: the message
   // does not say which of the two is right.
   const kept = new Set(read.map(({ change }) => change));
@@ -787,6 +1231,17 @@ export function readPermit(answer: unknown, opts: PermitOptions): Permit | null 
       type: targetOf(change, opts)?.type ?? namedType(schema, change.type ?? ''),
     }));
   if (!wordsSuffice(parts, counted)) return null;
-  const result = withoutTwice(read.map((r) => r.result));
-  return result.length === 0 ? null : { source: 'words', changes: result };
+  const points = words.this.some((word) => wordPlaces(lower, word).length > 0);
+  const dropped = [...ctx.targets].flatMap(([change, { type, recordId }]) =>
+    kept.has(change) || !ctx.places.has(change) || (isThis(change) && !points)
+      ? []
+      : givenOf(
+          type.id,
+          recordId,
+          soughtOf(change, type).map(({ field }) => field.id),
+        ),
+  );
+  const result = read.map((r) => r.result);
+  if (result.length === 0 || givesTwice(result, dropped)) return null;
+  return { source: 'words', changes: result };
 }

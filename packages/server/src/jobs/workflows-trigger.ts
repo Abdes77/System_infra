@@ -186,9 +186,9 @@ function linkedTypes(schema: SchemaView, from: readonly string[]): Set<string> {
 // later: after a `wait` or an approval a step reads the record, and what formulas and templates
 // reach from it through links, as it is then, so the save would decide whether a mail goes out.
 // The trigger's `fields` and `when` are not looked at, nor what the open run still has to do: this
-// says yes rather once too often.
+// says yes rather once too often. Nor does the feature of the request count: the job reads the
+// tenant's own when it runs.
 registerRecordReaction('workflows', async (ctx, typeId, event) => {
-  if (!ctx.features.includes('workflows.core')) return false;
   const triggers = await recordTriggersOf(ctx.tenant.id, typeId);
   if (triggers.some(({ trigger }) => trigger.on.includes(event))) return true;
   return linkedTypes(ctx.schema, await openRunTypes(ctx.db)).has(typeId);

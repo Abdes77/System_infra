@@ -2,12 +2,13 @@
 import { defineRules } from './registry.ts';
 
 defineRules('domains', {
+  // For every name still pending it has the hosting check the DNS again, which can verify it there.
   list: {
-    class: 'read',
+    class: 'always',
     about:
       "Lists the workspace's own web addresses with their status and the DNS record still to create.",
     words: ['domain', 'hostname', 'url', 'dns'],
-    grounds: 'none',
+    repeat: 'safe',
   },
   request: {
     class: 'always',

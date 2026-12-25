@@ -85,10 +85,11 @@ export function offeredAction(path: string): OfferedAction | null {
 
 /**
  * Whether the assistant does nothing for a context: support staff in the workspace, a preview
- * (either header, whatever it says), or no member of a tenant (a portal visitor).
+ * (either header, whatever it says), a program with an API key, or no member of a tenant (a portal
+ * visitor).
  */
 export function outsideAssistant(ctx: TenantContext): boolean {
-  if (!ctx.user || !ctx.tenant || !ctx.store) return true;
+  if (!ctx.user || !ctx.tenant || !ctx.store || ctx.apiKey) return true;
   if (ctx.actor.staffId) return true;
   return ctx.headers.has(PREVIEW_HEADER) || ctx.headers.has(PREVIEW_ROLES_HEADER);
 }
@@ -124,7 +125,11 @@ function stopOf(mode: AssistantMode, approval: Approval, rowClass: OfferedClass)
 const refusal = (code: string, issues?: unknown): ActionResult =>
   issues === undefined ? { ok: false, code } : { ok: false, code, issues };
 
-/** What an error of the contract says beside its code; never its message. */
+/**
+ * What an error of the contract says beside its code; never its message, and never the stored
+ * record a refused save answers (`current`): a failure names no `grounds`, so whoever keeps it
+ * would keep values of a record nobody checks again. The record is read again instead.
+ */
 function issuesOf(error: ORPCError<string, unknown>): unknown {
   // The schema refused the input: the cause holds the input itself, the messages may quote it.
   if (error.cause instanceof ValidationError) {
@@ -136,7 +141,9 @@ function issuesOf(error: ORPCError<string, unknown>): unknown {
     }));
   }
   if (error.code === 'VALIDATION') return (error.data as { issues?: unknown } | undefined)?.issues;
-  return error.data;
+  if (error.code !== 'CONFLICT') return error.data;
+  const { current: _, ...rest } = (error.data ?? {}) as Record<string, unknown>;
+  return Object.keys(rest).length === 0 ? undefined : rest;
 }
 
 /** Hands an error to the reporter; never awaited, and a failing reporter changes nothing. */

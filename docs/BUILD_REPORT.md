@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 60 findings, 50 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 74 findings, 64 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -401,6 +401,20 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-44 | low | Which field a value goes to, and whether a record is new, was the word of the model alone | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-45 | low | runAction ran a save on a permit that no permit can cover | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
 | F-46 | medium | Reads of the assistant's stop that hang could hold every connection of the platform pool | closed by TAS8S11r (`packages/db/test/ping.test.ts`) |
+| F-47 | medium | Pasted words inside a sentence did not count against it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-48 | medium | A permit gave a value to another record or field than the message did | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-49 | low | Words behind an amount that change it were not seen | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-50 | low | A process that loaded some of the reactions counted as one where nothing reacts | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-51 | low | A new record could change who may read another without a question | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-52 | medium | A refused save handed the stored record on without saying whose it is | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-53 | medium | A name that only looks the same was taken for the record | closed by TAS8S11r (`packages/server/test/assistant/resolve.test.ts`) |
+| F-54 | medium | Listing the domains asked the hosting to verify them, without a question | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-55 | low | me.get was offered as a read and records the first opening of a workspace | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-56 | medium | An unasked update could leave the workspace through a webhook call that waits | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-57 | medium | The audit log showed the assistant what the rows of keys and sign-in keep back | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-58 | medium | An unasked save could be read from outside with an API key | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-59 | low | A card failed instead of hiding for a delivery id that is no id | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-60 | low | The assistant relied on another file to keep API keys out | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
 
 ## Skipped live checks
 

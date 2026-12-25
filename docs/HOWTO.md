@@ -1820,6 +1820,8 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 2. Where: at module level (not in the function that defines the job), in the file that reads the
    records. Import only `assistant/reactions.ts` there. Then add the file to the imports at the top
    of `packages/server/src/assistant/index.ts`; without that a web process never loads it.
+   Its name goes into `REACTION_NAMES` of `assistant/reactions.ts`: while one of those has not
+   registered, `reactsTo` says yes to everything.
 
    ```ts
    import { registerRecordReaction } from '../assistant/reactions.ts';
@@ -1842,8 +1844,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
    `registerOutboxHandlers`, `outboxHandlers`, `processOutbox` and `registerRecordReaction` under
    their own names. The check asks once per file: when you add a second reader to a file that
    registers already, above all one that answers `false`, look at that answer again yourself.
-5. Add the name to the list in `packages/server/test/assistant/reactions.test.ts` with a case that
-   says yes and one that says no. Run that test and `node tools/checks/assistant-actions.mjs`.
+5. Add a case that says yes and one that says no to `packages/server/test/assistant/reactions.test.ts`.
+   Run that test and `node tools/checks/assistant-actions.mjs`.
+6. Think of what reads the record later, not only of what takes this event: a call that waits sends
+   the record as it is then. Do not look at `ctx.features`; a job reads them when it runs.
 
 ## Run the AI evaluation
 

@@ -1,0 +1,16 @@
+{
+  "assistant": {
+    "words": {
+      "this": "denna,detta,den här,det här",
+      "filler": "den,det,en,ett,också,posten,fältet,värdet,tack",
+      "to": "till,som,av,på,för,i",
+      "with": "med",
+      "and": "och",
+      "update": "sätt,ändra,uppdatera,flytta,markera,ge",
+      "create": "skapa",
+      "new": "ny,nytt,nya",
+      "called": "som heter,med namnet",
+      "minus": "minus,negativ,negativt"
+    }
+  }
+}

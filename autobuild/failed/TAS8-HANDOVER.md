@@ -1,29 +1,16 @@
-# TAS8: hand-over at the account pause of 24 December 2026, 08:25 UTC
+# TAS8: hand-over (chain F, 25 December 2026, 02:12 UTC)
 
-Resumes when the chain session says so (planned Tuesday 29 December 2026, 16:00 UTC). The run is paused (`ab.mjs pause`), the hourly check-in is off.
+Branch `claude/final-build-tas8-f`; check-in trig_01YVza2RqCD1yYZyfhfKqSNb (minute 4). 15 of 17 steps done.
 
-## Where it stands
+## Done
+- `main` b069e2035 is merged (c3279f492), report `autobuild/reports/TAS8-merge-main.md`; a Fable reading of the merge found nothing lost.
+- Briefs of TAS8S11r and TAS8S12r and the checks of TAS8S12r brought to the merged code.
 
-- 15 of 17 steps are built, reviewed, gated and pushed (to TAS8S10br, clause 5.7).
-- **TAS8S11r, first pass (builder, attempt 1): not finished, not gated, NOT REVIEWED.** Its work is the commit "TAS8S11r: wip" on this branch (all of the step: `git diff c9055b6fd HEAD`). Eight findings, F-38 to F-45 (six medium, two low), repaired with cases. Details: `autobuild/reports/TAS8S11r.notes.md`.
-- Its full `pnpm verify` never exited 0. Runs 1 to 3: time limits in tests outside the track. Runs 4 and 5: 62,960 tests pass, only the 10 s `beforeAll` hook of `tools/kpi/test/kpi.test.ts` fails. Attempts 6 to 9: stopped after about 30 s on the same hook.
-- After that: the independent review of the whole track on Fable, then TAS8S12r (acceptance, documents), then closing.
+## Open
+- **TAS8S11r, attempt 1, builder at work; its commits named "wip" are neither gated nor reviewed.** How far it is: `autobuild/reports/TAS8S11r.notes.md`. Its work, in order: (1) the permit repair (`readPermit`: every word accounted for, all holes of TAS1's reading, lists for en, sv, de, ar), (2) the points of the readings `TAS8S11r.reading-*.md`, (3) `pnpm kpi:k1:selftest --whole`, (4) the full `pnpm verify`, (5) its report.
+- Then `node autobuild/ab.mjs gate --wait 540`, the review on Fable (it is also the review of the merge), its gate, and the way back of `autobuild/PLAN_REVIEW.md` ("Hand-over"): pause while the reviewer runs, afterwards fable out of `models`, `max_attempts` 4, review of TAS8S11r to opus, replan, resume.
+- After the review: tell chain F's chain session the reviewed commit; TAS1 waits for it before its S07.
+- Then TAS8S12r, then closing (`CHAIN.md` step 6, `CHAIN_F.md` difference 10).
 
-## To carry on
-
-1. In a new container: check out the branch, `git fetch --unshallow origin`, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`. The step is still open in `autobuild/state.json` (attempt 1, base `c9055b6fd`).
-2. The hook of `kpi.test.ts` is repaired in `main` by `5dd9cbf30`; `tools/kpi` is protected for this step, so its agent may not touch it. It has to come by a merge of `main`, and that belongs between steps: never edit a brief, the plan or a protected file while the step is open (the tamper guard then blocks it, as with TAS8S02).
-3. No reviewer has seen this commit. It must not reach `main` without the review of TAS8S11r.
-
-## For the reviewer of TAS8S11r
-
-- The first pass did not read every `read` handler to its end (some were only searched for writes): point 2 of the brief is not covered by it.
-- Three test files outside the track were set to the version of `main`: `request-path.test.ts`, `ai-eval/builder.test.ts`, ads-wire-tiktok `harden/answers.test.ts`.
-- Expectations in `permit.test.ts` and `resolve.test.ts` were changed to stricter ones.
-
-## Traps
-
-- **Fable is in `models` and `max_attempts` is 2** (hand-over in `autobuild/PLAN_REVIEW.md`). Never `ab.mjs retry` meanwhile. Before the review read the week's usage again; at 0.70 or more use opus and add the line to `autobuild/FABLE_OWED.md`. After the review go the way back (fable out, `max_attempts` 4, that review to opus).
-- `kpi:k1` needs about 280 s, its suite stops at 240 s: TAS8S12r's brief says what to do. Do not run K1 across :00 or :30.
-- At the merge of `main`: row `screens.check` = `read` in `packages/server/src/assistant/rules/screens.ts` with its test (TAS10 is in `main`), rows for every other new procedure, our `Grounds` type with `ai/grounds.ts`, `pnpm contract:record`, clause 5.7 after 5.6, finding numbers from F-38 may be taken, board order 198.
-- For TAS1: it must build the typed parts of a message with `typedParts`. For TAS5: its plan also names clause 5.7 and needs the next number.
+## After a stop
+If the builder is gone: `node autobuild/ab.mjs takeover --lean`, `start`, and start the builder it prints; it finds the notes. Never `ab.mjs retry` while fable is in `models`.

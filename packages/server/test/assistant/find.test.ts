@@ -66,8 +66,8 @@ describe('what is found', () => {
     const schema = JSON.parse(remove?.input ?? '') as { required: string[] };
     expect(schema.required).toEqual(['expectedVersion', 'id', 'typeId']);
     // Without an input schema: the schema that takes anything.
-    expect(findActions(contexts.admin, { query: 'me.get' })[0]).toMatchObject({
-      path: 'me.get',
+    expect(findActions(contexts.admin, { query: 'limits.status' })[0]).toMatchObject({
+      path: 'limits.status',
       input: '{}',
     });
   });
@@ -168,9 +168,10 @@ describe('what is absent', () => {
       await contextOf(session, ws.host, { [PREVIEW_HEADER]: 'nonsense' }),
       await contextOf(session, ws.host, { [PREVIEW_ROLES_HEADER]: '' }),
       { ...ctx, user: null },
+      { ...ctx, apiKey: { kind: 'api_key' } },
       { ...ctx, store: null },
       { ...ctx, tenant: null },
-    ] as TenantContext[];
+    ] as unknown as TenantContext[];
     for (const context of nobody) expect(paths(context, 'list records')).toEqual([]);
   });
 });

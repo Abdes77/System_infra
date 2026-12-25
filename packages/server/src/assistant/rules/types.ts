@@ -101,6 +101,8 @@ export interface CardType {
     name: Record<string, string>;
     options?: { id: string; label: Record<string, string> }[];
     targetTypeId?: string;
+    /** Set for a text the store numbers itself: a value sent for it is dropped. */
+    autoNumber?: unknown;
   }[];
 }
 

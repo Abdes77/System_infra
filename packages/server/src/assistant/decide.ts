@@ -5,7 +5,7 @@
 //
 // `countDailyKey` (`../ai-limit.ts`) counts when it is asked. So a caller asks `decide` with
 // `dayAllowed: true` first, counts only when that says `run`, and asks again with the answer.
-import type { ActionClass, Permit } from './rules/types.ts';
+import type { ActionClass, CoversOf, Permit } from './rules/types.ts';
 
 export interface DecideInput {
   /** Of the action's row; an action without a row counts as `never`. */
@@ -16,7 +16,7 @@ export interface DecideInput {
   autosave: boolean;
   /** The user's own switch; true is the default. */
   askBeforeSaving: boolean;
-  /** `covers` of the row answered an entry of the permit. */
+  /** The permit has an entry for this call, which is taken with it (`takeCovered`). */
   covered: boolean;
   /** Something reacts to the type and event of the save (`reactsTo`). */
   reacts: boolean;
@@ -143,8 +143,8 @@ function formOfChange(change: Members): string | null {
 
 /**
  * The index of the first unused entry of the permit that is exactly this change: the same kind,
- * type and record, and the same fields with the same values in any order; null without one. The
- * caller marks the entry as used.
+ * type and record, and the same fields with the same values in any order; null without one. It only
+ * looks: whoever is going to save takes the entry with `takeCovered`.
  */
 export function permitCovers(permit: Permit | null, change: PlannedChange): number | null {
   const wanted = formOfChange(membersOf(change) ?? {});
@@ -155,4 +155,22 @@ export function permitCovers(permit: Permit | null, change: PlannedChange): numb
     return used === false && formOfChange(given) === wanted;
   });
   return at === -1 ? null : at;
+}
+
+/**
+ * Whether the permit covers this call, and in the same step takes the entry: it is marked as used
+ * in `permit` before anything is waited for, so two calls of one answer of the model that run side
+ * by side never get the same one. The caller stores the permit with its turn before it saves; an
+ * entry taken for a call that is asked after all stays used, and the change is asked again then.
+ */
+export function takeCovered(
+  covers: CoversOf | undefined,
+  permit: Permit | null,
+  input: unknown,
+): boolean {
+  const at = covers?.(permit, input) ?? null;
+  const entry = at === null ? undefined : permit?.changes[at];
+  if (entry?.used !== false) return false;
+  entry.used = true;
+  return true;
 }
