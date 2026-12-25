@@ -1,0 +1,71 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/list",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Made up: a post somebody planned by hand at Google, one without a state, and ours beside them.",
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "localPosts": [
+        {
+          "name": "accounts/1001/locations/2002/localPosts/3010",
+          "state": "SCHEDULED",
+          "summary": "Closed on Sunday.",
+          "createTime": "2026-12-23T08:00:00Z"
+        },
+        {
+          "name": "accounts/1001/locations/2002/localPosts/3011",
+          "summary": "New hours.",
+          "createTime": "2026-12-23T09:00:00.123456Z"
+        },
+        {
+          "name": "accounts/1001/locations/2002/localPosts/3003",
+          "state": "LIVE",
+          "summary": "Fresh bread from Monday.",
+          "createTime": "2026-12-24T10:00:00Z",
+          "searchUrl": "https://local.google.com/place?id=1",
+          "callToAction": {
+            "actionType": "LEARN_MORE",
+            "url": "https://example.com/bread?utm_campaign=ab12cd"
+          }
+        }
+      ]
+    }
+  },
+  "value": {
+    "state": "candidates",
+    "posts": [
+      {
+        "externalId": "accounts/1001/locations/2002/localPosts/3010",
+        "state": "working",
+        "url": null,
+        "text": "Closed on Sunday.",
+        "link": null,
+        "at": "2026-12-23T08:00:00.000Z",
+        "ours": null
+      },
+      {
+        "externalId": "accounts/1001/locations/2002/localPosts/3011",
+        "state": "working",
+        "url": null,
+        "text": "New hours.",
+        "link": null,
+        "at": "2026-12-23T09:00:00.123Z",
+        "ours": null
+      },
+      {
+        "externalId": "accounts/1001/locations/2002/localPosts/3003",
+        "state": "public",
+        "url": "https://local.google.com/place?id=1",
+        "text": "Fresh bread from Monday.",
+        "link": "https://example.com/bread?utm_campaign=ab12cd",
+        "at": "2026-12-24T10:00:00.000Z",
+        "ours": null
+      }
+    ],
+    "next": null
+  }
+}

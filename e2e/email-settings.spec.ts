@@ -4,7 +4,7 @@
 // seed; without it, in `acme`, the page does not exist.
 import { expect, test } from '@playwright/test';
 import { removeEmailDomain, VERIFIED_DOMAIN } from './email';
-import { call, signIn, tenantHost } from './helpers';
+import { call, openSettings, settingsNames, signIn, tenantHost } from './helpers';
 import { messagesTo } from './ui';
 
 /** The sender's row, its address matched literally (the dots are no wildcards). */
@@ -23,9 +23,7 @@ test('the administrator verifies a domain, adds a sender and sends a test from i
   await signIn(page, ADMIN, GALLERY);
   await removeEmailDomain(page, GALLERY, VERIFIED_DOMAIN);
   try {
-    await page.goto(`http://${GALLERY}/`);
-    await page.locator('[data-slot="user-menu"]').click();
-    await page.getByRole('menuitem', { name: 'Email', exact: true }).click();
+    await openSettings(page, GALLERY, 'Email');
     await expect(page).toHaveURL(`http://${GALLERY}/settings/email`);
     await expect(page.getByRole('heading', { name: 'Email', level: 1 })).toBeVisible();
 
@@ -96,8 +94,6 @@ test('a workspace without the feature has no Email page and no menu entry', asyn
   await signIn(page, 'admin@acme.test', ACME);
   await page.goto(`http://${ACME}/settings/email`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Email', exact: true })).toHaveCount(0);
+  expect(await settingsNames(page, ACME)).not.toContain('Email');
   expect((await call(page, ACME, 'emailDomains.list')).status).toBe(404);
 });

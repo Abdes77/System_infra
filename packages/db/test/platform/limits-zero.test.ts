@@ -9,6 +9,7 @@ import {
   CONFIG_LIMIT_KEYS,
   FAIR_USE,
   PORTAL_ROLES_PER_USER_KEY,
+  VOICE_USER_DAY_SECONDS,
 } from '../../../config/src/index.ts';
 import { ROLES_PER_USER_KEY } from '../../../permissions/src/index.ts';
 
@@ -16,11 +17,11 @@ const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
   'utf8',
 );
-/** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` is a switch). */
+/** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
 const KEYS = [
   ...Object.values(FAIR_USE)
     .map((limit) => limit.key as string)
-    .filter((key) => key !== 'limits.enforce'),
+    .filter((key) => key !== 'limits.enforce' && key !== 'ai.overage'),
   ...Object.values(CONFIG_LIMIT_KEYS),
   ROLES_PER_USER_KEY,
   PORTAL_ROLES_PER_USER_KEY,
@@ -28,6 +29,8 @@ const KEYS = [
   'workflows.callsPerMonth',
   'workflows.emailsPerDay',
   'workflows.active',
+  VOICE_USER_DAY_SECONDS.key,
+  'voice.seconds_month',
 ];
 const STAYS = {
   seats: 0,
@@ -37,6 +40,7 @@ const STAYS = {
   'email.external': 0,
   'webhooks.endpoints': 0,
   'limits.enforce': 0,
+  'ai.overage': 0,
 };
 
 it('takes out the zeros that meant "not set" and nothing else', async () => {

@@ -130,6 +130,26 @@ describe('version history', () => {
     expect(source.rollback).toHaveBeenLastCalledWith(2, undefined);
   });
 
+  it('names the feature key of a refusal, so whoever may switch it knows which', async () => {
+    const source = withVersions(memorySource(), list);
+    const opened = await openSection('Versions', source);
+    view = opened.view;
+    const { host } = opened;
+    const id = '0190f300-0000-7000-8000-0000000000bb';
+    const issues = [{ path: `objects.${id}`, code: 'feature_off', message: 'access.rules' }];
+    source.rollback.mockRejectedValueOnce(
+      Object.assign(new Error('Validation failed'), { code: 'VALIDATION', data: { issues } }),
+    );
+    await click(host.querySelector('[aria-label="Roll back to version 1"]'));
+    await click(
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
+    );
+    await settle();
+    expect(host.querySelector('[data-slot="versions-error"]')?.textContent).toBe(
+      `Validation failed (objects.${id}: feature_off access.rules)`,
+    );
+  });
+
   it('says so when the document has no versions', async () => {
     const opened = await openSection('Versions');
     view = opened.view;

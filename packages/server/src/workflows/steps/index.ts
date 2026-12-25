@@ -4,7 +4,7 @@
 // records its outcome with `advanceRun` in one `ctx.commit`. Runner files come as
 // `steps/<type>.ts`, each calling `defineStepRunner` once, and are listed below with one import
 // line each (the fixed list); a test registers a runner of its own through `../testing.ts` only.
-import type { JsonObject, TenantWriteTx } from '@erp/db';
+import type { BillingState, JsonObject, TenantWriteTx } from '@erp/db';
 import type { FValue } from '@erp/formula';
 import type { JobContext } from '@erp/jobs';
 import type { ExpectType, Step, WorkflowBody } from '@erp/workflow';
@@ -55,6 +55,8 @@ export interface StepContext {
   features: readonly string[];
   /** The tenant's limits map now (`workflowLimitsOf` reads the workflow keys from it). */
   limits: Readonly<Record<string, number>>;
+  /** The tenant's billing state now (`refuseAiCall`: AI use beyond the allowance may be billed). */
+  billing: Pick<BillingState, 'state'>;
 }
 
 /**

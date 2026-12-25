@@ -128,6 +128,7 @@ describe.each([
     }
     expect(seen.navigation.map((i) => i.label.en)).toEqual([
       'Notes',
+      'Today',
       'Our inbox',
       'Dashboard',
       'Inbox',
@@ -160,6 +161,7 @@ describe('a menu entry the workspace removed', () => {
         id: '0190f1aa-0000-7000-8000-000000000001',
       }).navigation.map((i) => i.label.en);
     expect(labels(FEATURES)).toEqual([
+      'Today',
       'Dashboard',
       'Inbox',
       'Sales',
@@ -168,7 +170,7 @@ describe('a menu entry the workspace removed', () => {
       'Settings',
     ]);
     // Without the features the menu is what it was before the upgrade.
-    expect(labels(['core'])).toEqual(['Dashboard', 'Sales', 'Tasks', 'Settings']);
+    expect(labels(['core'])).toEqual(['Today', 'Dashboard', 'Sales', 'Tasks', 'Settings']);
   });
 });
 

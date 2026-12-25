@@ -117,7 +117,13 @@ export function describeError(error: unknown, issueText?: IssueText): string {
   const e = error as { message?: unknown; data?: { issues?: unknown; reason?: unknown } } | null;
   const message = typeof e?.message === 'string' ? e.message : String(error);
   const found = Array.isArray(e?.data?.issues) ? (e.data.issues as RefusalIssue[]) : [];
-  const issues = found.map((i) => `${String(i.path)}: ${String(i.code)}`).join(', ');
+  const issues = found
+    .map((i) => {
+      // The message of `feature_off` is the feature key the change needs.
+      const key = i.code === 'feature_off' && typeof i.message === 'string' ? i.message : '';
+      return `${String(i.path)}: ${String(i.code)}${key ? ` ${key}` : ''}`;
+    })
+    .join(', ');
   const texts = new Set(found.flatMap((i) => issueText?.(i) ?? []));
   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
   return (

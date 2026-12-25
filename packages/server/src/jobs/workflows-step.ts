@@ -336,6 +336,7 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
       evaluate: (formula, purpose, expect) => evaluator.evaluate(formula, purpose, expect),
       features: state.features,
       limits: state.limits,
+      billing: state.billing,
     };
     bindEvaluator(stepCtx, evaluator);
     const startedAt = new Date();

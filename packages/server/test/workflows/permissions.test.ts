@@ -1271,7 +1271,7 @@ describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
     );
     expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
     // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
-    // (`publishCheck`) meets only the limit (configuration.md §7.14).
+    // (`publishCheck`) judges workflows by the limit only (configuration.md §7.14).
     const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
     const staffBack = await rollback(
       g.ws.db,

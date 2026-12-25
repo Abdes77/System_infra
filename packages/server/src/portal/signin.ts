@@ -1,8 +1,8 @@
 // The portal's sign-in by emailed code (docs/design/part-20.md 2.5, 4.2): the start. A portal user
 // asks for a code on the portal host; only an `invited` or `active` portal user of the host's
-// tenant, whose portal is on, gets one, within two limits per 60 minutes (the user's and the
-// tenant's). The code is six digits from `crypto.randomInt`; only the SHA-256 of
-// `<challengeId>:<code>` is stored.
+// tenant, whose portal is on, gets one, within the limits of 60 minutes: the user's and the
+// tenant's, and what one network may use up of each (C-3). The code is six digits from
+// `crypto.randomInt`; only the SHA-256 of `<challengeId>:<code>` is stored.
 //
 // The start and the verify each run as exactly one write transaction, also for an address or a
 // challenge nobody has: the `commitChange` finds the user (or the code row) in its `authorize`,
@@ -17,7 +17,7 @@
 // Every write is one `commitChange` whose `apply` re-reads the
 // portal settings row `for update` (the member API that switches the portal off runs in another
 // process, so only this read is current; the row lock serialises every start of the tenant, so
-// both counts hold under concurrent requests and in every process) and the user's row. Both limits
+// the counts hold under concurrent requests and in every process) and the user's row. Both limits
 // count the codes issued, also those whose rows are gone (`ISSUED`, T20CS03). The answer is always
 // `{ challengeId }`, or the one refusal of the tenant's database, and never comes before the floor,
 // whatever the address; its id is made before anything is read, because an id tells the time it was
@@ -51,12 +51,23 @@ export const PORTAL_CODE_TRIES = 5;
 export const PORTAL_CODES_PER_HOUR = 5;
 /** Codes the portal users of one tenant may get together in 60 minutes. */
 export const PORTAL_TENANT_CODES_PER_HOUR = 200;
+/**
+ * Codes one network may have issued to one portal user in 60 minutes, and to all of the tenant's
+ * together (C-3): whoever asks from one place leaves the person two codes, and the tenant 170.
+ */
+export const PORTAL_NETWORK_CODES_PER_HOUR = 3;
+export const PORTAL_NETWORK_TENANT_CODES_PER_HOUR = 30;
+/** Resets of one portal user in 60 minutes (`portalUsers.resetSignIn`): each gives the codes of an hour again. */
+export const PORTAL_RESETS_PER_HOUR = 3;
 /** The least time the start takes to answer, from the beginning of the request. */
 export const PORTAL_START_MIN_MS = 800;
 
 /** The audit action and event topic of an issued code. */
 export const PORTAL_CODE_ACTION = 'portal.signin.code';
 export const PORTAL_CODE_EVENT = 'portal.signin.code_issued';
+
+/** The audit action and event topic of a reset by a member; the event is what the start counts. */
+export const PORTAL_RESET_EVENT = 'portal.user.signin_reset';
 
 /** The longest address the start reads (the column's limit). */
 export const PORTAL_EMAIL_MAX = 254;
@@ -69,6 +80,8 @@ export interface StartSignInInput {
   requestId: string;
   /** The address as sent; trimmed and lower-cased here. */
   email: string;
+  /** The tag of the network that asks (`countedNetwork`); null: not counted by network. */
+  network: string | null;
   /** The floor of the answer in ms (`PORTAL_START_MIN_MS` in production). */
   minMs: number;
   /** How the floor is waited for. */
@@ -125,11 +138,34 @@ const underLimits = (c: Counts | undefined): boolean =>
  * events, lets the key of the table find them.
  */
 const ISSUED = `select
-    count(*) filter (where o.payload ->> 'portalUserId' = $2)::int as user_codes,
-    count(*)::int as tenant_codes
+    count(*) filter (where o.topic = $3 and o.payload ->> 'portalUserId' = $2)::int as user_codes,
+    count(*) filter (where o.topic = $3)::int as tenant_codes,
+    count(*) filter (where o.topic = $3 and o.payload ->> 'portalUserId' = $2
+                       and o.payload ->> 'network' = $5::text)::int as user_network_codes,
+    count(*) filter (where o.topic = $3
+                       and o.payload ->> 'network' = $5::text)::int as tenant_network_codes,
+    count(*) filter (where o.topic = $6 and o.payload ->> 'portalUserId' = $2)::int as resets
   from ${OUTBOX_SOURCE} o
-  where o.tenant_id = $1::uuid and o.topic = $3 and o.id >= $4::uuid
+  where o.tenant_id = $1::uuid and o.topic in ($3, $6) and o.id >= $4::uuid
     and o.created_at > now() - interval '60 minutes'`;
+
+type IssuedCounts = Counts & {
+  user_network_codes: number;
+  tenant_network_codes: number;
+  resets: number;
+};
+
+/**
+ * The limits by the events. Each reset of the hour adds one more hour's codes to what the user, and
+ * a network for the user, may have: a sum, so it does not matter whether a start that waited for the
+ * user's row wrote its event before or after the reset's. The tenant's limits know no reset.
+ */
+const underIssuedLimits = (c: IssuedCounts | undefined): boolean =>
+  c !== undefined &&
+  c.user_codes < PORTAL_CODES_PER_HOUR * (1 + c.resets) &&
+  c.user_network_codes < PORTAL_NETWORK_CODES_PER_HOUR * (1 + c.resets) &&
+  c.tenant_codes < PORTAL_TENANT_CODES_PER_HOUR &&
+  c.tenant_network_codes < PORTAL_NETWORK_TENANT_CODES_PER_HOUR;
 
 /** The least id of version 7 made at `ms`: ids are in the order of their time. */
 function firstIdAt(ms: number): string {
@@ -174,6 +210,7 @@ async function issue(
   challengeId: string,
   portalUserId: string,
   email: string,
+  network: string | null,
 ): Promise<Issued> {
   const [settings] = await tx.query<{ enabled: boolean; title: LocalizedText | null }>(
     `select enabled, title from tenant.portal_settings where tenant_id = $1::uuid for update`,
@@ -188,13 +225,15 @@ async function issue(
   if (user?.status !== 'invited' && user?.status !== 'active') throw new StartRefused();
   const [counts] = await tx.query<Counts>(COUNTS, [tx.tenantId, portalUserId]);
   if (!underLimits(counts)) throw new StartRefused();
-  const [issued] = await tx.query<Counts>(ISSUED, [
+  const [issued] = await tx.query<IssuedCounts>(ISSUED, [
     tx.tenantId,
     portalUserId,
     PORTAL_CODE_EVENT,
     firstIdAt(Date.now() - ISSUED_IDS_MS),
+    network,
+    PORTAL_RESET_EVENT,
   ]);
-  if (!underLimits(issued)) throw new StartRefused();
+  if (!underIssuedLimits(issued)) throw new StartRefused();
   const code = newPortalCode();
   await tx.query(
     `insert into tenant.portal_codes (tenant_id, id, portal_user_id, code_hash, expires_at)
@@ -216,12 +255,14 @@ async function issue(
  * when the tenant's cap on database work refused it (T20CS03), whatever the address: only a portal
  * user's start goes on to wait for the settings row with a database place taken, so starts of one
  * address that fill the places, and a `429 TENANT_BUSY` for it, would tell that it is one (tenancy
- * §7.4). The person asks again, as after a send that failed.
+ * §7.4). And null when the tenant's locks held the write up past its time (T20C-F13), which happens
+ * before the address is looked up. The person asks again, as after a send that failed.
  */
 async function commitCode(
   db: TenantDb,
   challengeId: string,
   email: string,
+  network: string | null,
   requestId: string,
 ): Promise<Issued | null> {
   // The user is found inside the transaction (`authorize`), before anything reads its id.
@@ -235,9 +276,14 @@ async function commitCode(
         user.id = await findCandidate(tx, email);
       },
       validate: async () => {},
-      apply: (tx) => issue(tx, challengeId, user.id, email),
+      apply: (tx) => issue(tx, challengeId, user.id, email, network),
       audit: () => ({ portalUserId: user.id }),
-      events: () => [{ topic: PORTAL_CODE_EVENT, payload: { portalUserId: user.id } }],
+      events: () => [
+        {
+          topic: PORTAL_CODE_EVENT,
+          payload: { portalUserId: user.id, ...(network === null ? {} : { network }) },
+        },
+      ],
     });
   } catch (error) {
     if (error instanceof StartRefused || busySeconds(error) !== null) return null;
@@ -271,7 +317,7 @@ export async function startSignIn(input: StartSignInInput): Promise<StartSignInR
   const email = input.email.trim().toLowerCase();
   let issued: Issued | null;
   try {
-    issued = await commitCode(input.db, challengeId, email, input.requestId);
+    issued = await commitCode(input.db, challengeId, email, input.network, input.requestId);
   } catch (error) {
     await floor();
     throw error;
@@ -493,7 +539,8 @@ export async function verifySignIn(input: VerifySignInInput): Promise<VerifySign
   } catch (error) {
     // The tenant's cap on database work refused the write: verifies of a real challenge wait for its
     // rows with a database place taken, so a `429 TENANT_BUSY` would come sooner for them and tell
-    // that the address is a portal user (T20CS03). No try was counted: the same code works again.
+    // that the address is a portal user (T20CS03). A write held up by the tenant's locks is answered
+    // alike (T20C-F13). No try was counted: the same code works again.
     if (error instanceof VerifyRefused || busySeconds(error) !== null) return { ok: false };
     throw error;
   }

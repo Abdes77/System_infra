@@ -10,10 +10,15 @@
 //   database_last_open warning, database  300 s   the last shared database of a region that takes
 //                                                 new tenants is 90 % full
 //
-// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s) and
-// `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s).
+// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
+// `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s),
+// `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
+// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), and one of track
+// TAB2 (`../experiments/figures.ts`):
 //
-// The rules read platform tables only (`tenant_health` joined to the active tenants,
+//   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
+//
+// The rules of this file read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
 // `erp_dispatch`), the heartbeats (`liveWorker`) and the grouped count of open failures
 // (`failures.openCounts`) of each tenant database. The databases are the registry's shared and
@@ -48,6 +53,7 @@ import {
   takesNewTenants,
   tenantsPerDatabase,
 } from '../databases/capacity.ts';
+import { figuresMissingRule } from '../experiments/figures.ts';
 import { closeRefusedQueue, closeUnservedQueues, jobsQueueOf } from '../procedures/jobs.ts';
 import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
@@ -65,6 +71,7 @@ import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { mapLimit } from './health.ts';
 import { OAUTH_CLIENT_REFUSED_RULE, OAUTH_REFUSAL_UNLISTED_RULE } from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
+import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
   type FleetPart,
@@ -478,6 +485,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   BILLING_EVENT_OPEN_RULE,
   OAUTH_CLIENT_REFUSED_RULE,
   OAUTH_REFUSAL_UNLISTED_RULE,
+  SIGNIN_RULE_UNMET_RULE,
+  figuresMissingRule,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 

@@ -141,7 +141,8 @@ export const records = {
     .output(z.object({ importId: z.string(), rows: z.number().int() })),
   /**
    * The progress of the caller's own import: `done` rows of `rows`, the counts, the first 100
-   * row errors in the form of `importCsv`. Another user's import, or an unknown id, is `NOT_FOUND`.
+   * row errors in the form of `importCsv`; `field` names only a field the caller may see.
+   * Another user's import, or an unknown id, is `NOT_FOUND`.
    */
   importStatus: procedure({ ...csv, effect: 'read' })
     .input(z.object({ importId: z.string() }))

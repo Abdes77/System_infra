@@ -768,8 +768,10 @@ describe.each(STORAGES)('what setRecordOwner writes on %s storage', (storage) =>
           const until = Date.now() + 10_000;
           while (Date.now() < until) {
             const rows = await watch.query<{ pid: number }>(
-              `select pid from pg_stat_activity
-                where pg_blocking_pids(pid) && $1::int[] and pid <> all($1::int[])`,
+              `select pid from pg_locks
+                where not granted and pg_blocking_pids(pid) && $1::int[] and pid <> all($1::int[])
+                  -- not an index built concurrently by another file: it waits for all
+                  and locktype <> 'virtualxid'`,
               [pids],
             );
             if (rows[0]) return rows[0].pid;

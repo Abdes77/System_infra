@@ -102,7 +102,7 @@ async function escalationPeople(
   ctx: JobContext,
   loaded: Loaded,
   step: ApprovalStep,
-  state: { features: readonly string[]; limits: Readonly<Record<string, number>> },
+  state: Pick<StepContext, 'features' | 'limits' | 'billing'>,
 ): Promise<string[] | null> {
   const to = step.escalateTo;
   if (!to || !loaded.body) return [];
@@ -125,6 +125,7 @@ async function escalationPeople(
     evaluate: (formula, purpose, expect) => evaluator.evaluate(formula, purpose, expect),
     features: state.features,
     limits: state.limits,
+    billing: state.billing,
   };
   bindEvaluator(stepCtx, evaluator);
   try {
