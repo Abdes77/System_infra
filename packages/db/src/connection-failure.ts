@@ -73,3 +73,26 @@ export function isDbUnavailable(error: unknown): boolean {
   if (SERVER_CODES.has(code)) return true;
   return CONNECT_CODES.has(code) && severity === 'FATAL';
 }
+
+/** The errors of a write that ended while it waited for the tenant's locks (`markHeldUp`). */
+const HELD_UP = Symbol.for('erp.db.writeHeldUp');
+function heldUpErrors(): WeakSet<object> {
+  const holder = globalThis as { [HELD_UP]?: WeakSet<object> };
+  holder[HELD_UP] ??= new WeakSet<object>();
+  return holder[HELD_UP];
+}
+
+/** Marks `error` as the end of a write that waited too long for the locks before its first work. */
+export function markHeldUp(error: unknown): void {
+  if (isObject(error)) heldUpErrors().add(error);
+}
+
+/**
+ * Whether `error` ended a write of an app role that ran out of time waiting for the tenant's locks
+ * (its records lock or the hosting lock: the swap of a tenant restore, the records' move). Nothing
+ * of that change had run. A request that had saved another change before it is no different from one
+ * refused by the cap on database work (`TenantBusyError`).
+ */
+export function isWriteHeldUp(error: unknown): boolean {
+  return isObject(error) && heldUpErrors().has(error);
+}

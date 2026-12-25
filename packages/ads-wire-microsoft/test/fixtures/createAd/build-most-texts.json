@@ -1,0 +1,112 @@
+{
+  "operation": "createAd",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/responsivesearchad?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56",
+    "businessName": "",
+    "headlines": [
+      "Headline 1",
+      "Headline 2",
+      "Headline 3",
+      "Headline 4",
+      "Headline 5",
+      "Headline 6",
+      "Headline 7",
+      "Headline 8",
+      "Headline 9",
+      "Headline 10",
+      "Headline 11",
+      "Headline 12",
+      "Headline 13",
+      "Headline 14",
+      "Headline 15"
+    ],
+    "longHeadlines": [],
+    "descriptions": ["Description 1.", "Description 2.", "Description 3.", "Description 4."],
+    "primaryTexts": [],
+    "paths": ["repairs"],
+    "callToAction": "learn_more",
+    "images": [],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "AdGroupId": "9000000401",
+      "Ads": [
+        {
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"],
+          "Headlines": [
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 1" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 2" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 3" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 4" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 5" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 6" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 7" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 8" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 9" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 10" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 11" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 12" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 13" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 14" } },
+            { "Asset": { "Type": "TextAsset", "Text": "Headline 15" } }
+          ],
+          "Descriptions": [
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Description 1."
+              }
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Description 2."
+              }
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Description 3."
+              }
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Description 4."
+              }
+            }
+          ],
+          "Path1": "repairs"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

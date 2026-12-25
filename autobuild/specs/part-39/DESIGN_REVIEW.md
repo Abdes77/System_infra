@@ -336,3 +336,76 @@ Files are in /tmp/claude-0/s/628264993050/scratchpad/review-d39:
 - No build or test was run.
 
 cut into tracks: after the blockers
+
+## Last look at part 39
+
+Head `b63a8b60a`, read-only. Both blockers of the second look are closed, and I found no new one. Seven small text points remain, listed at the end; none of them needs to hold up the cut.
+
+One thing I could not check: commit `1b4af609b` is not on `origin/claude/final-build-tady` (after a fetch it stands at `c78c38bbc`). TADY's plan is judged from your description only.
+
+### 1. Rule 6: closed
+
+- Design 4.2 now has eight rules; "all of it" exists only as a share staff set (TLFK Q39.108 says the same).
+- `adPlatforms` appears nowhere any more: not in the design, the twelve specs, HANDOVER.md or DECISIONS.md.
+- HANDOVER TADA 3 exports only `gatherBrief` and `readBusiness`.
+
+### 2. The port's contract: closed
+
+HANDOVER "The port", design 9.6 and TLFM Q39.502 and Q39.508 now say the same thing:
+- `view` reads only; only `settle` writes, and its caller holds `ads_funding` for update.
+- Neither locks anything but `finder_shares` and finder tables after it, and neither calls anything that locks.
+- `settle` can be repeated.
+- `startBudgetShare()` is in `createApp`, `createAdminApp` and `registerServerJobs`, with a test that starts the staff app.
+- `budgetShareChanged(db)` runs in a transaction of its own (Q39.504). The crash between the three steps is repaired by the daily run.
+
+### 3. `paidDays`, connected accounts, "no managed account"
+
+**(a) `paidDays` is right against TADY's code and closes the circle.**
+- `ads_charges` has no paid time today, and a charge of 0 writes no ledger row, so the new column `paid_at` is needed. 4107 is free in TADY's block.
+- `stopped_at` exists in `ads_funding`. `windDown` sets it, also for a first charge that stays unpaid (`sync.ts`), and `set-budget.ts` clears it at a new start.
+- The share is now percentage × TADS's budget in force × days ÷ of. Nothing in it depends on what was collected.
+- One sentence is wrong against the code: HANDOVER TADY 1 says `paid_at` is set "in `applyPaid` … and for a void charge whose money came". `applyPaid` throws for a void charge; that path is `countVoid` in `sync.ts`.
+
+**(b) Share 0 with any open connected account: right.** Its reason holds: with Q41.1130 the collected amount is the budget less the connected limits, and only a person can make a charge. It costs mixed tenants lead finding for now; C19 tells the owner.
+
+**(c) "No managed account" is no reason for 0: right.** At a new order the money comes first; with no managed account advertising's need counts 0 in bound 2 and bound 1 leaves the whole budget, so the share is granted and TADA then splits the rest.
+
+**Orders of events, by hand:** new order with accounts still preparing; order on the 20th; fewer than 10 days left; renewal paid early, late or never; stop and new start in one month; a dispute (TADY winds down, `hold` now refuses with `not_paid`); a tenant connecting its own account while lead finding runs; a charge under Stripe's floor (recorded as paid with 0).
+- None spends an amount twice or charges past the money received.
+- None leaves money for letters with nothing collected: bound 2 ties every grant to `received`, whatever `paidDays` says.
+
+**Simulation:** my model already used budget × paid days ÷ days for a tenant with managed accounts only. I ran it again with a check on the grant: 20 configurations × 12 seeds, zones UTC, −10, +13 and both.
+- Spent over paid in: 0 everywhere.
+- Connected accounts are not in the model; there the share is 0 by rule.
+
+Files are in /tmp/claude-0/s/628264993050/scratchpad/review-d39:
+- sim2.py
+
+### 4. Granting: stands still
+
+- The two bounds are on the whole amount; the example gives 400 from the first day on (bound 2 is 0 + 1,000 − 500 − 0 = 500).
+- In the normal state bound 2 is at least `wanted`, because the guard keeps the row's own `open` free.
+- In the simulation a grant asked twice never moved, and from day 4 of a paid month it never stood below `wanted`.
+
+### 5. HANDOVER TADS 10 (accepting newer terms): safe, with two sentences added
+
+- It must be **the current `TERMS_VERSION`**, as `start` checks today (Q41.1140), not "a newer" one. Otherwise a client can store a number whose text was never shown and pass `TERMS_NAME_FINDER`.
+- "Changes nothing else" should name what that means: no `advertising.started` (it would start the pending 10 % and a planner run again), no settling of funds, and no new agreement on the fee. The fee stays with TADY's `setBudget`, although the version carries the fee after the dot.
+
+### 6. TADY's two points and the test key
+
+1. **Which months for the renewal's need.** HANDOVER TADY 4 is right, and TADY's plan gives the same result. `openMinor` does not depend on `months` (the port's comment: they decide `claimedMinor` alone). For `claimedMinor` the present month is the right one: the need is about the rest of this month. One call with the present month is enough.
+2. **Alarm from day 7 instead of day 2: acceptable.** That leaves 28 days before day 35. HANDOVER TADY 5 should say "from the first time the job looks after a stop". Part 39 sees it earlier: add to Q39.507 that a hold `fate` cannot end after two days raises a staff alarm.
+3. **`finder.core` out of the test plans: right.** `TENANT_FEATURES` in `packages/server/src/testing.ts:90` takes every key that is not excluded by name; TADY's branch excludes `advertising.*` there. No spec of part 39 names the file. The step that adds the keys must exclude `finder.*`, and tests switch it on by override where the port is registered.
+
+### Small text points left
+
+1. HANDOVER TADY 1: `paid_at` for a void charge is set in `countVoid`, not `applyPaid`.
+2. HANDOVER TADY 5: the alarm day, as in 6.2 above; Q39.507 gets its own alarm.
+3. HANDOVER TADS 10: the two sentences of point 5.
+4. `testing.ts`: as in 6.3 above.
+5. HANDOVER TADS 6: say that `budgetMinor` is 0 when no budget is in force. Q39.503: say that TLFM passes `monthBudgetMinor` 0 for `not_prepaid`, since `ShareFacts` has no field for it.
+6. HANDOVER TADY 4, a remainder: a first account that starts between the renewal (five days before the month) and the month's end is still taken for "none". The next month is then short by those few days of slow-start spending, and advertising only pauses early. One sentence closes it: "none" only when the newest `first` charge is also older than 14 days.
+7. The pending 10 % is also claimed for a tenant with a connected account, until the first decision. Its first split is 10 % low for some minutes and `budgetShareChanged` corrects it.
+
+cut into tracks: yes

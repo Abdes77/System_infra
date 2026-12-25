@@ -1,0 +1,66 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/create-account",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Our manager has as many accounts as it may have (C17). That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "currency": "EUR",
+    "timeZone": "Europe/Paris",
+    "country": "FR",
+    "advertiser": {
+      "legalName": "Example Roofing",
+      "websiteUrl": "https://www.example.com",
+      "trade": "roofing",
+      "street": "1 Example Street",
+      "city": "Paris",
+      "region": "Paris",
+      "postalCode": "75001",
+      "phone": "+12025550123"
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00270"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "managerLinkError": "TOO_MANY_ACCOUNTS_AT_MANAGER"
+              },
+              "message": "Parent manager account has the maximum number of linked clients."
+            }
+          ],
+          "requestId": "exampleRequestId00270"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "quota",
+      "code": "managerLinkError.TOO_MANY_ACCOUNTS_AT_MANAGER",
+      "message": "Parent manager account has the maximum number of linked clients.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

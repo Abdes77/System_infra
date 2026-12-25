@@ -24,7 +24,7 @@
 //      else and throws (the queue retries); the last attempt records `failed` and hands over.
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
-// (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the daily AI limit tells the
+// (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the AI limit (day or month) tells the
 // members (`inbox.handoff`, recipients worked out before the commit, `handoff.ts`).
 // Every write is `commitChange(ctx.db, …)` (and `queueOutbound(ctx.db, …)`): the runner records
 // the event done when the handler returns, so a run that answers `again` or throws is run again.
@@ -299,7 +299,7 @@ const meetingOf = (
   features: readonly string[],
 ) => liveMeeting(records, { db: ctx.db, features, conversationId, now: replyHooks.now() });
 
-/** Whether today's (UTC) daily-limit notice was sent in this tenant: at most one a day. */
+/** Whether today's (UTC) AI-limit notice was sent in this tenant: at most one a day. */
 async function limitNoticed(ctx: JobContext): Promise<boolean> {
   const [row] = await ctx.db.read((tx) =>
     tx.query(

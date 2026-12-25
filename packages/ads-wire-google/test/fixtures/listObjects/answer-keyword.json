@@ -1,0 +1,271 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/keyword_view",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Every review value: from `approval_status`, the reasons as Google writes them. The name is the text. More pages: the cursor holds Google's token.",
+  "context": {},
+  "input": {
+    "kind": "keyword",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00045"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~551",
+          "criterionId": "551",
+          "keyword": {
+            "text": "roof repair",
+            "matchType": "EXACT"
+          },
+          "status": "ENABLED",
+          "approvalStatus": "APPROVED",
+          "finalUrls": ["https://example.com/roof"]
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/222~551"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~552",
+          "criterionId": "552",
+          "keyword": {
+            "text": "cheap roof",
+            "matchType": "PHRASE"
+          },
+          "status": "ENABLED",
+          "approvalStatus": "DISAPPROVED",
+          "disapprovalReasons": ["An invented reason"]
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/222~552"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~553",
+          "criterionId": "553",
+          "keyword": {
+            "text": "new roof",
+            "matchType": "BROAD"
+          },
+          "status": "PAUSED",
+          "approvalStatus": "PENDING_REVIEW"
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/222~553"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~554",
+          "criterionId": "554",
+          "keyword": {
+            "text": "roof tiles",
+            "matchType": "BROAD"
+          },
+          "status": "UNKNOWN",
+          "approvalStatus": "UNDER_REVIEW"
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/222~554"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~555",
+          "criterionId": "555",
+          "keyword": {
+            "text": "roofers",
+            "matchType": "BROAD"
+          },
+          "status": "ENABLED",
+          "approvalStatus": "UNKNOWN"
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/222~555"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "adGroupCriterion": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~556",
+          "criterionId": "556",
+          "keyword": {
+            "text": "slate roof",
+            "matchType": "BROAD"
+          },
+          "status": "ENABLED"
+        },
+        "keywordView": {
+          "resourceName": "customers/1234567890/keywordViews/222~556"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,adGroupCriterion.criterionId,adGroupCriterion.keyword.text,adGroupCriterion.keyword.matchType,adGroupCriterion.status,adGroupCriterion.approvalStatus,adGroupCriterion.disapprovalReasons,adGroupCriterion.finalUrls",
+    "nextPageToken": "ExamplePageToken0002"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "keyword",
+          "id": "222~551",
+          "parentId": "222",
+          "name": "roof repair",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/roof"
+        },
+        {
+          "kind": "keyword",
+          "id": "222~552",
+          "parentId": "222",
+          "name": "cheap roof",
+          "status": "active",
+          "review": "rejected",
+          "reviewReasons": ["An invented reason"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "keyword",
+          "id": "222~553",
+          "parentId": "222",
+          "name": "new roof",
+          "status": "paused",
+          "review": "pending",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "keyword",
+          "id": "222~554",
+          "parentId": "222",
+          "name": "roof tiles",
+          "status": "active",
+          "review": "pending",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "keyword",
+          "id": "222~555",
+          "parentId": "222",
+          "name": "roofers",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "keyword",
+          "id": "222~556",
+          "parentId": "222",
+          "name": "slate roof",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "keyword",
+          "token": "ExamplePageToken0002"
+        }
+      }
+    }
+  }
+}

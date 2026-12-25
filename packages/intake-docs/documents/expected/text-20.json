@@ -1,0 +1,86 @@
+{
+  "id": "text-20",
+  "group": "text",
+  "language": "de",
+  "file": "files/text-20.eml",
+  "format": "eml",
+  "hint": "eml",
+  "tables": [
+    {
+      "table": {
+        "name": "Neue Kunden aus der Messe",
+        "columns": ["Name", "Firma", "Ort", "E-Mail", "Interesse"],
+        "rows": [
+          [
+            "Sabine Kerschbaum",
+            "Schreinerei Kerschbaum",
+            "Niederau",
+            "info@kerschbaum.example",
+            "Akkuschrauber"
+          ],
+          [
+            "Paul Oehler",
+            "Oehler Metallbau",
+            "Hinterfeld",
+            "p.oehler@oehler-metall.example",
+            "Schutzbrillen"
+          ],
+          ["Anneliese Voß", "Stadtgärtnerei", "Niederau", null, "Leitern"],
+          ["Tim Rademacher", "Rademacher & Söhne", "Oberwiesen", "tim@rademacher.example", null],
+          [
+            "Dr. Ulrike Faßbender",
+            "Berufsschule am Wehr",
+            "Hinterfeld",
+            "fassbender@bs-am-wehr.example",
+            "Werkbank"
+          ],
+          ["Elif Yıldız", "Holzwerkstatt Yıldız", "Oberwiesen", "elif.yildiz@example.com", null]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 4, "from": 2, "to": 19 },
+          { "page": 1, "line": 4, "from": 21, "to": 43 },
+          { "page": 1, "line": 4, "from": 47, "to": 55 },
+          { "page": 1, "line": 4, "from": 57, "to": 80 },
+          { "page": 1, "line": 4, "from": 82, "to": 95 }
+        ],
+        [
+          { "page": 1, "line": 5, "from": 2, "to": 13 },
+          { "page": 1, "line": 5, "from": 15, "to": 31 },
+          { "page": 1, "line": 5, "from": 33, "to": 43 },
+          { "page": 1, "line": 5, "from": 83, "to": 113 },
+          { "page": 1, "line": 5, "from": 45, "to": 58 }
+        ],
+        [
+          { "page": 1, "line": 6, "from": 2, "to": 15 },
+          { "page": 1, "line": 6, "from": 24, "to": 38 },
+          { "page": 1, "line": 6, "from": 42, "to": 50 },
+          null,
+          { "page": 1, "line": 6, "from": 59, "to": 66 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 2, "to": 16 },
+          { "page": 1, "line": 7, "from": 18, "to": 36 },
+          { "page": 1, "line": 7, "from": 39, "to": 49 },
+          { "page": 1, "line": 7, "from": 51, "to": 73 },
+          null
+        ],
+        [
+          { "page": 1, "line": 8, "from": 2, "to": 22 },
+          { "page": 1, "line": 8, "from": 24, "to": 44 },
+          { "page": 1, "line": 8, "from": 46, "to": 56 },
+          { "page": 1, "line": 8, "from": 97, "to": 126 },
+          { "page": 1, "line": 8, "from": 69, "to": 77 }
+        ],
+        [
+          { "page": 1, "line": 9, "from": 20, "to": 31 },
+          { "page": 1, "line": 9, "from": 71, "to": 91 },
+          { "page": 1, "line": 9, "from": 36, "to": 46 },
+          { "page": 1, "line": 9, "from": 116, "to": 139 },
+          null
+        ]
+      ]
+    }
+  ]
+}

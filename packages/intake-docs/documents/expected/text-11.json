@@ -1,0 +1,142 @@
+{
+  "id": "text-11",
+  "group": "text",
+  "language": "en",
+  "file": "files/text-11.docx",
+  "format": "docx",
+  "tables": [
+    {
+      "table": {
+        "name": "Spring price list",
+        "columns": ["Category", "Plant", "Description", "Price"],
+        "rows": [
+          ["Herbs", "Basil, 9 cm pot", null, "£2.40"],
+          ["Herbs", "Rosemary, 1 litre", "Hardy to minus eight if its feet stay dry", "£4.75"],
+          [
+            "Herbs",
+            "Mint, 9 cm pot",
+            "Keep it in a pot unless you want a garden of nothing but mint",
+            "£2.40"
+          ],
+          ["Herbs", "Thyme, three kinds, 9 cm pot", null, "3 for £6"],
+          [
+            "Perennials",
+            "Geranium “Blue Tide”, 2 litres",
+            "Flowers from June until the first frost, and slugs leave it alone, which cannot be said of much else on this list",
+            "£8.95"
+          ],
+          ["Perennials", "Astrantia, white, 2 litres", null, "£9.50"],
+          [
+            "Perennials",
+            "Hosta, large leaves, 3 litres",
+            "For shade. See the note about slugs",
+            "£11.95"
+          ],
+          [
+            "Perennials",
+            "Lavender hedge pack, ten plants",
+            "Enough for about three metres",
+            "£32.00"
+          ],
+          [
+            "Fruit",
+            "Apple “Marlbridge Russet”, bare root",
+            "Needs a second apple tree nearby",
+            "£24.00"
+          ],
+          ["Fruit", "Raspberry canes, bundle of six", null, "£14.50"],
+          ["Fruit", "Blackcurrant, 3 litres", null, "£9.50"],
+          ["Fruit", "Fig, 5 litres", "Against a south wall it fruits in most years", "£27.50"],
+          ["Compost and mulch", "Peat-free compost, 40 litre bag", null, "£7.80"],
+          ["Compost and mulch", "Bark mulch, 60 litre bag", null, "£6.90"]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 5 },
+          { "page": 1, "line": 4, "from": 0, "to": 15 },
+          null,
+          { "page": 1, "line": 4, "from": 16, "to": 21 }
+        ],
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 5 },
+          { "page": 1, "line": 5, "from": 0, "to": 17 },
+          { "page": 1, "line": 6, "from": 0, "to": 41 },
+          { "page": 1, "line": 5, "from": 18, "to": 23 }
+        ],
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 5 },
+          { "page": 1, "line": 7, "from": 0, "to": 14 },
+          { "page": 1, "line": 8, "from": 0, "to": 61 },
+          { "page": 1, "line": 7, "from": 15, "to": 20 }
+        ],
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 5 },
+          { "page": 1, "line": 9, "from": 0, "to": 28 },
+          null,
+          { "page": 1, "line": 9, "from": 29, "to": 37 }
+        ],
+        [
+          { "page": 1, "line": 10, "from": 0, "to": 10 },
+          { "page": 1, "line": 11, "from": 0, "to": 30 },
+          { "page": 1, "line": 12, "from": 0, "to": 113 },
+          { "page": 1, "line": 11, "from": 31, "to": 36 }
+        ],
+        [
+          { "page": 1, "line": 10, "from": 0, "to": 10 },
+          { "page": 1, "line": 13, "from": 0, "to": 26 },
+          null,
+          { "page": 1, "line": 13, "from": 27, "to": 32 }
+        ],
+        [
+          { "page": 1, "line": 10, "from": 0, "to": 10 },
+          { "page": 1, "line": 14, "from": 0, "to": 29 },
+          { "page": 1, "line": 15, "from": 0, "to": 35 },
+          { "page": 1, "line": 14, "from": 30, "to": 36 }
+        ],
+        [
+          { "page": 1, "line": 10, "from": 0, "to": 10 },
+          { "page": 1, "line": 16, "from": 0, "to": 31 },
+          { "page": 1, "line": 17, "from": 0, "to": 29 },
+          { "page": 1, "line": 16, "from": 32, "to": 38 }
+        ],
+        [
+          { "page": 1, "line": 18, "from": 0, "to": 5 },
+          { "page": 1, "line": 19, "from": 0, "to": 36 },
+          { "page": 1, "line": 20, "from": 0, "to": 32 },
+          { "page": 1, "line": 19, "from": 37, "to": 43 }
+        ],
+        [
+          { "page": 1, "line": 18, "from": 0, "to": 5 },
+          { "page": 1, "line": 21, "from": 0, "to": 30 },
+          null,
+          { "page": 1, "line": 21, "from": 31, "to": 37 }
+        ],
+        [
+          { "page": 1, "line": 18, "from": 0, "to": 5 },
+          { "page": 1, "line": 22, "from": 0, "to": 22 },
+          null,
+          { "page": 1, "line": 22, "from": 23, "to": 28 }
+        ],
+        [
+          { "page": 1, "line": 18, "from": 0, "to": 5 },
+          { "page": 1, "line": 23, "from": 0, "to": 13 },
+          { "page": 1, "line": 24, "from": 0, "to": 44 },
+          { "page": 1, "line": 23, "from": 14, "to": 20 }
+        ],
+        [
+          { "page": 1, "line": 25, "from": 0, "to": 17 },
+          { "page": 1, "line": 26, "from": 0, "to": 31 },
+          null,
+          { "page": 1, "line": 26, "from": 32, "to": 37 }
+        ],
+        [
+          { "page": 1, "line": 25, "from": 0, "to": 17 },
+          { "page": 1, "line": 27, "from": 0, "to": 24 },
+          null,
+          { "page": 1, "line": 27, "from": 25, "to": 30 }
+        ]
+      ]
+    }
+  ]
+}
