@@ -16,16 +16,21 @@ Repair branch (no spec, no claim). Base: chain F's bundle 1 (5db49481b) with mai
 - Red first, then green: `procedures/signin-loosen.test.ts` (all red: no way to read or loosen a kept
   policy without the key), `network/procedures.test.ts` (4 red: a kept list could be edited without the
   key, not emptied by support or in a read-only workspace), `sso/saved-rule.test.ts` (7 of 9 red: a rule
-  that relies on company sign-on lost its connection with the key), `health/signin-rules.test.ts` and the
-  readiness tests (the code did not exist).
+  that relies on company sign-on lost its connection with the key).
 - What changed: a saved policy and a saved network list hold whatever the keys say, and nothing is read as
   less than it says; `signin.policyLoosen` is new; a support session may empty a list or loosen a policy
-  with a reason; readiness code `signin-rule-unmet` and the command `pnpm signin:rules`. No migration.
+  with a reason; the command `pnpm signin:rules` and the staff alert `signin_rule_unmet`. No migration.
 - Tests that stated the old behaviour changed: `auth/signin-policy`, `auth/signin-policy-sso`,
   `auth/signin-handoff`, `sso/policy`, `sso/session`, `sso/entry`, `sso/connections`, `network/check`
   (check 8, 9), `network/sessions` (1, 9), `network/procedures` (1, save 5), `network/harden` (8),
-  `api-keys/network`, `procedures/signin`, and the readiness tests (one more fact).
+  `api-keys/network`, `procedures/signin`.
 - Contract: `docs/contracts/tenancy.md` §6.2, §6.5, §6.9.
+- Changed before the review: readiness had a code for a rule that cannot be met and answered 503 for one
+  workspace's setting. The code, its look in every process and their tests are gone (the cases of the pure
+  function are in `auth/unmet-rules.test.ts`); the readiness tests are again as before J-3. In its place:
+  `pnpm signin:rules` exits 1 for such a rule, and staff get the alert `signin_rule_unmet`, whose rule asks
+  the client which methods it offers. Red first: the tests of the command's exit code, of the list, the
+  number (15 rules, 9 of them the fleet's own) and the text of the rules, and `fleet/signin-rules.test.ts`.
 - Before the release, read only: `pnpm signin:rules --methods <SIGNIN_METHODS of the deployment>` against
   each target. The counts: `policy-without-key`, `network-without-key` and `sso-without-key` are workspaces
   where a rule starts to hold again; `methods`, `second-factor` and `no-method` are those where people would
@@ -33,7 +38,9 @@ Repair branch (no spec, no claim). Base: chain F's bundle 1 (5db49481b) with mai
   accepted methods, every request; the other sessions made meanwhile keep their old limits until the policy
   is applied (its next save).
 - Open: the independent review of this change and of the contract's clauses
-  (`autobuild/reports/J3.review.md`); the screens (`autobuild/UI_DEFERRED.md`, J-3).
+  (`autobuild/reports/J3.review.md`); the screens (`autobuild/UI_DEFERRED.md`, J-3). Readiness says nothing
+  of a production deployment that can send no mail (`RESEND_API_KEY` missing), where the emailed code
+  reaches nobody: older than J-3 and not changed here. The alert's call to a hosted client was not tried.
 
 ## Whose account an OpenID Connect sign-on proves (severity high)
 

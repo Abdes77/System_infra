@@ -133,8 +133,8 @@ One pure function, `effectivePolicy(row, features, deployed)` in
 Then, for a tenant: methods are cut down to `email-code` plus the deployed first factors (without a
 row only with `signin.methods`). A saved row is never read as less than it says (J-3): if none of its
 methods is deployed nobody can sign in, and `required` stays `required`. Only a row of `sso` alone
-without an active connection becomes `email-code`. Such a rule is refused when it is saved, reported
-by readiness and loosened with `signin.policyLoosen`.
+without an active connection becomes `email-code`. Such a rule is refused when it is saved, counted
+by the staff alert `signin_rule_unmet` and loosened with `signin.policyLoosen`.
 
 The numbers are decision 014's: 30 days from last use when the person chose to stay signed in,
 12 hours otherwise, never more than 90 days in total.

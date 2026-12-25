@@ -6970,8 +6970,8 @@ one function that says what a host accepts:
 | tenant host, stored row | any | the stored row, its methods cut to those deployed. None left: nobody can sign in, except that a row of `sso` alone without an active connection accepts `email-code` |
 
 A stored `required` second factor stays `required`, also where no second factor is deployed. Such a rule
-cannot be saved (`totp` must be deployed; an accepted method must be); one that exists already is reported
-by readiness (`signin-rule-unmet`, `auth/unmet-rules.ts`), named by `pnpm signin:rules`, and loosened with
+cannot be saved (`totp` must be deployed; an accepted method must be); one that exists already is counted
+by the staff alert `signin_rule_unmet` (`auth/unmet-rules.ts`), named by `pnpm signin:rules`, and loosened with
 `signin.policyLoosen`, by an admin still signed in or by a support session with a reason. The method
 cut of a host without a row is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a
 session (T05S14a F1): `signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session
@@ -7486,10 +7486,18 @@ not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing
 platform, every 5 minutes: 20 or more open failures across all tenant databases; key
 `jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
 check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
-after the month ended; key `credits_pending:<month>`) and `finder_canary_missing` (track TLFC, warning,
+after the month ended; key `credits_pending:<month>`), `finder_canary_missing` (track TLFC, warning,
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
-of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`).
+of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`) and
+`signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
+rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
+not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public
+`GET /api/signin/options` on `app.<APP_DOMAIN>` (3 s; its `methods` hold the deployed first factors, its
+`authenticator` says `totp`; an answer that is not the platform address's own throws). The rule then reads the
+workspaces database by database as the admin role, 8 at once, for at most 4 s, and keeps its position in the job
+cursor `fleet.signin_rule_unmet`. What was found counts at once; without a find the rule throws until a look
+reached every workspace, so silence neither opens nor resolves the alert.
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the

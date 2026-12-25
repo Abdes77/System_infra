@@ -420,7 +420,6 @@ no code is shown.
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
 | `client-address-missing` | A sign-in request reached the client app without a usable client address and its count still runs (ten minutes for an emailed code, one minute for a password). Such requests share one count, so a few of them (the sixth code request in ten minutes) refuse sign-in to everybody who comes the same way. | Find the way in that names no client address: a proxy that does not write `x-forwarded-for`, or a `CLIENT_IP_HEADER` that this proxy does not send. Correct `CLIENT_IP_HEADER` or `TRUSTED_PROXY_HOPS`, or close that way in. The log names the route once a minute (`[auth] client_address_missing`, with `staff` for the staff sign-in, which has no readiness route). Let no automation act on this code: whoever can reach the app past the proxy can raise it. |
-| `signin-rule-unmet` | A workspace has a saved sign-in rule this deployment cannot meet: it accepts only methods that are not in `SIGNIN_METHODS`, or requires a second factor without `totp`. The rule stays in force, so people cannot sign in there. Until a process has looked at every workspace it gives no code. | Run `pnpm signin:rules` to see which workspaces; put the method back, or help them as in "A workspace whose sign-in rule nobody can meet". |
 
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
@@ -1727,9 +1726,14 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
   so that person can sign in only with a passkey. A workspace that requires a second factor goes on
   requiring it too: whoever has none yet stays outside. The API logs a warning at start when
   `SIGNIN_METHODS` is set without `totp`.
-- **Before removing any method**, run `pnpm signin:rules --methods <the new list>` (or `none`): it names
-  the workspaces whose saved rule the new list cannot meet. A saved rule never becomes a looser one by
-  itself, so agree a change with those workspaces first.
+- **Before every release or redeploy that changes `SIGNIN_METHODS`**, run
+  `pnpm signin:rules --methods <the new list>` (or `none`) against that target: it names the workspaces
+  whose saved rule the new list cannot meet and then exits 1. Do not go on until it exits 0: a saved rule
+  never becomes a looser one by itself, so agree a change with those workspaces, or help them as in "A
+  workspace whose sign-in rule nobody can meet". The findings that end in `-without-key` keep nobody out
+  and alone exit 0. Name `google` and `microsoft` only if their client id and secret are set too: the
+  command takes them as set up. Afterwards `GET /api/signin/options` on the platform address shows what is
+  offered, and the alert `signin_rule_unmet` tells within an hour if a workspace was missed.
 - **Taking `signin.policy`, `signin.methods`, `signin.sso` or `signin.network` away** locks the editor
   only. What a workspace saved stays in force: its policy, its network list, and company sign-on where its
   policy requires it or accepts nothing else. An override `false` releases nobody.
@@ -1854,6 +1858,16 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
   (hourly).
+- `signin_rule_unmet` (warning): at least so many workspaces have a saved sign-in rule that the client's
+  deployment cannot meet, so people there cannot sign in. The staff side asks the client's platform
+  address which methods it offers, once an hour, then reads every workspace. Run
+  `pnpm signin:rules --methods <the client's list>` to see which they are; put the method back, or help
+  them as in "A workspace whose sign-in rule nobody can meet". The deployment stays ready: the other
+  workspaces are not concerned. It resolves at the next look that reached every workspace and found none.
+  While the client does not answer or a workspace cannot be read, the alert neither opens nor closes and
+  the log says `alert.rule_failed rule signin_rule_unmet`; if that comes every hour, see that the staff
+  project has the client's `APP_DOMAIN` and that `/api/signin/options` there answers without a sign-in to
+  the hosting.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or
@@ -2462,7 +2476,8 @@ Switching the key off for the tenant does not help: the list stays in force.
 
 ### A workspace whose sign-in rule nobody can meet
 
-`pnpm signin:rules` names it (`methods`, `second-factor` or `no-method`), or an admin reports it. Check who
+`pnpm signin:rules` names it (`methods`, `second-factor` or `no-method`), the alert `signin_rule_unmet` counts
+it, or an admin reports it. Check who
 asks as above. Then, in a support session of an admin, call `signin.policyGet`, note what it shows, and
 `signin.policyLoosen` with `{ version, drop, reason }`. `drop` holds only what is needed: `methods` (the
 emailed code is accepted too), `secondFactor` (no longer required), `ssoRequired` (nobody has to use company
