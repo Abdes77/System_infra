@@ -1,6 +1,149 @@
-# UNFINISHED, not reviewed: TWS11S06b on 29ef0c189, 2026-12-25T07:34Z. Apply: git apply --index <this file>
+# UNFINISHED, not reviewed: TWS11S06b on b9d50c405, 2026-12-25T07:49Z. Apply: git apply --index <this file>
+# - 07:36 UTC: (a) item 9 closed: packages/knowledge/src/profile/{people,person-names}.ts + people.test.ts. packages/knowledge 26 files green, people.test.ts 562/562 (62 red with the old rule), packages/server/test/knowledge 705/705. Next: (b) alt text.
+# - 07:37 UTC: (b) item 8 closed: altOf judges the alternative text (packages/knowledge brand.test.ts green). Next: (c) items 1, 2, 7, quota in packages/server/src/knowledge/brand-pictures.ts.
+# - 07:43 UTC: (c)+(d) code written (server knowledge/pictures.ts new, brand-pictures.ts, sources.ts, jobs.ts, restore/versions.ts REMOVALS, export.ts back to main, door-allow); old picture tests 41/41; new tests being written (brand-pictures.test.ts end, pictures.test.ts). Next: tests, then (e) procedures.
+# - 07:46 UTC: (c) items 1,2,7,quota and (d) items 3,4 tested: brand-pictures.test.ts 59/59. Contract + handlers of (e) written, untested. Next: packages/server/test/knowledge/pictures.test.ts (job, item 5), procedures test, isolation inputs/jobs, matrix, export/restore tests.
+diff --git a/packages/api-contract/src/contract/knowledge.ts b/packages/api-contract/src/contract/knowledge.ts
+index 1ea8dbf71..ad57b5c5c 100644
+--- a/packages/api-contract/src/contract/knowledge.ts
++++ b/packages/api-contract/src/contract/knowledge.ts
+@@ -1,6 +1,7 @@
+ // `knowledge`: the knowledge base of a workspace (docs/design/part-37.md section 4; autobuild/SPEC.md
+ // Q37.8). Administrators (grant `customize`) keep its facts (`knowledge.items.*`, feature
+ // `knowledge.core`), its business profile (`knowledge.profile.*`, docs/design/part-45.md section 6)
++// with the pictures of its website (`knowledge.images.*`, feature `knowledge.profile`)
+ // and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
+ // workspace with `knowledge.core` may try what the AI would find (`knowledge.search`).
+ // They also replace sections of the playbook of their trade (`knowledge.playbook.*`, feature
+@@ -16,6 +17,8 @@ import { procedure } from '../meta.ts';
+ const sourceAdmin = { feature: 'knowledge.crawl', scope: 'tenant', grant: 'customize' } as const;
+ /** The facts and the profile: feature `knowledge.core`, administrators only. */
+ const itemAdmin = { feature: 'knowledge.core', scope: 'tenant', grant: 'customize' } as const;
++/** The pictures of the website: feature `knowledge.profile`, administrators only. */
++const imageAdmin = { feature: 'knowledge.profile', scope: 'tenant', grant: 'customize' } as const;
+ /** The playbook of the workspace's trade: feature `knowledge.playbooks`, administrators only. */
+ const playbookAdmin = {
+   feature: 'knowledge.playbooks',
+@@ -200,6 +203,24 @@ export const knowledgeProfileUpdateSchema = z.object({
+   }),
+ });
+ 
++/** A picture of the business as an administrator sees it: never where its file lies. */
++export const knowledgeImageSchema = z.object({
++  id: z.string(),
++  source: z.enum(['website', 'file']),
++  /** What it is used for: `logo` or `photo`. */
++  role: z.string(),
++  alt: z.string().nullable(),
++  width: z.number().int(),
++  height: z.number().int(),
++  /** The page it was found on. */
++  pageUrl: z.string().nullable(),
++  /** Hidden by a person: no reader gets it, its file stays. */
++  hidden: z.boolean(),
++  version: z.number().int(),
++  /** A link to the picture that ends soon; null while the server keeps no files. */
++  url: z.string().nullable(),
++});
++
+ /**
+  * The sections of a playbook a workspace can replace, in document order: every one but the sources
+  * (`OVERRIDABLE_SECTIONS` of `@erp/knowledge/playbooks`, which the server checks again).
+@@ -286,6 +307,23 @@ export const knowledge = {
+       .input(knowledgeProfileUpdateSchema)
+       .output(knowledgeProfileSchema),
+   },
++  images: {
++    /** The pictures, those shown first, then the hidden ones, oldest first; at most 200. */
++    list: procedure({ ...imageAdmin, effect: 'read' }).output(
++      z.object({ images: z.array(knowledgeImageSchema) }),
++    ),
++    /**
++     * Hides a picture from every reader, or shows it again. `VALIDATION` (path `hidden`):
++     * `knowledge_picture_limit` when 60 pictures of the website are shown already.
++     */
++    hide: procedure({ ...imageAdmin, effect: 'change' })
++      .input(idVersion.extend({ hidden: z.boolean() }))
++      .output(z.object({ id: z.string(), hidden: z.boolean(), version: z.number().int() })),
++    /** Removes a picture and its file for good, the logo too; no reading brings it back. */
++    remove: procedure({ ...imageAdmin, effect: 'change' })
++      .input(idVersion)
++      .output(z.object({ removed: z.literal(true) })),
++  },
+   items: {
+     /** The facts in display order; the archived ones only with `includeArchived`. */
+     list: procedure({ ...itemAdmin, effect: 'read' })
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index a42717d67..867eeda7a 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -3377,6 +3377,7 @@
+       "knowledge_invalid_flag": "⟦Çĥööšé ýéš öŕ ñö.⟧",
+       "knowledge_invalid_audience": "⟦Çĥööšé ŵĥö ɱáý ķñöŵ ţĥíš ƒáçţ: éṽéŕýöñé öŕ ɱéɱƀéŕš öñļý.⟧",
+       "knowledge_profile_invalid": "⟦Ţĥíš ðéţáíļ öƒ ţĥé ƀüšíñéšš íš ñöţ ṽáļíð. Çĥéçķ ŵĥáţ ýöü éñţéŕéð.⟧",
++      "knowledge_picture_limit": "⟦Ţĥé ŵöŕķšþáçé šĥöŵš íţš ɱöšţ þíçţüŕéš öƒ ţĥé ŵéƀšíţé (60). Ĥíðé öŕ ŕéɱöṽé áñöţĥéŕ öñé ƒíŕšţ.⟧",
+       "robots_unavailable": "⟦Ţĥé ŵéƀšíţé'š ŕöƀöţš.ţẋţ çöüļð ñöţ ƀé ŕéáð.⟧",
+       "http_error": "⟦Ţĥé ŵéƀšíţé áñšŵéŕéð ŵíţĥ áñ éŕŕöŕ.⟧",
+       "not_html": "⟦Ţĥé þáĝé íš ñöţ á ŵéƀ þáĝé.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 3dcf18997..050789079 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -3377,6 +3377,7 @@
+       "knowledge_invalid_flag": "Choose yes or no.",
+       "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
+       "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered.",
++      "knowledge_picture_limit": "The workspace shows its most pictures of the website (60). Hide or remove another one first.",
+       "robots_unavailable": "The website's robots.txt could not be read.",
+       "http_error": "The website answered with an error.",
+       "not_html": "The page is not a web page.",
+diff --git a/packages/knowledge/src/profile/brand-pictures.ts b/packages/knowledge/src/profile/brand-pictures.ts
+index c4e0b336a..9819d59f8 100644
+--- a/packages/knowledge/src/profile/brand-pictures.ts
++++ b/packages/knowledge/src/profile/brand-pictures.ts
+@@ -13,6 +13,7 @@ import {
+   wordsOf,
+ } from './brand-page.ts';
+ import type { Sure } from './found.ts';
++import { personalFact } from './people.ts';
+ 
+ /** Pictures of a page that are looked at. */
+ export const MAX_PICTURES_READ = 2_000;
+@@ -68,14 +69,29 @@ const SECTIONS = new Set([
+   'body',
+ ]);
+ 
+-/** At most `MAX_ALT` characters, on one line; null when nothing is left. */
++/** Characters behind the kept ones that are judged with them: a number that the end cuts in two. */
++const MAX_CUT = 40;
++
++/**
++ * At most `MAX_ALT` characters, on one line; null when nothing is left. It is a text about people
++ * too (TWS11-S07b-8): "Anna Berg, 070-..." is judged like a fact of the team, and a picture whose
++ * text is refused has none.
++ */
+ export function altOf(raw: string | undefined): string | null {
+   if (raw === undefined) return null;
+-  const text = cleanLine(raw.slice(0, MAX_RAW_ALT))
++  const line = cleanLine(raw.slice(0, MAX_RAW_ALT));
++  const text = line
+     .slice(0, MAX_ALT)
+     .replace(/[\ud800-\udbff]$/, '')
+     .trim();
+-  return text.length > 0 ? text : null;
++  if (text.length === 0) return null;
++  const said = {
++    category: 'team',
++    title: '',
++    content: line.slice(0, MAX_ALT + MAX_CUT),
++    quote: '',
++  };
++  return personalFact(said, 'website') === null ? text : null;
+ }
+ 
+ /** The last part of an address' path. */
 diff --git a/packages/knowledge/src/profile/people.ts b/packages/knowledge/src/profile/people.ts
-index d4beb107b..9175cc4a0 100644
+index d4beb107b..4e950e320 100644
 --- a/packages/knowledge/src/profile/people.ts
 +++ b/packages/knowledge/src/profile/people.ts
 @@ -11,15 +11,19 @@
@@ -107,7 +250,7 @@ index d4beb107b..9175cc4a0 100644
  }
  
  // ---------------------------------------------------------------------------------------------
-@@ -537,6 +605,46 @@ function aboutWork(
+@@ -537,6 +605,48 @@ function aboutWork(
    return !BACK.test(between) && !BACK_FROM_WORK.test(between);
  }
  
@@ -129,12 +272,14 @@ index d4beb107b..9175cc4a0 100644
 +/** "If your child has asthma, she ...": nobody the business names. */
 +const ANYBODY =
 +  /(?<!\p{L})(?:if|when|whether|any|your|every|someone|anyone|om|när|din|ditt|någon|varje)(?!\p{L})/u;
-+/** "if you are allergic", "during pregnancy", "not for asthmatics": nobody in particular. */
-+const OF_NOBODY =
-+  /(?:(?<!\p{L})(?:you|du|ni) (?:(?:are|have|är|har) )?(?:an? |en |ett )?|(?<!(?:treated|treatment|operated|convicted|arrested|sentenced|jailed|behandlad|behandlas|dömd|dömdes|straffad) )(?<!\p{L})(?:for|against|för|mot|during)(?: \p{L}+)? )$/iu;
++/** "if you are allergic", "om du har astma": the reader, whoever it is. */
++const OF_THE_READER = /(?<!\p{L})(?:you|du|ni) (?:(?:are|have|är|har) )?(?:an? |en |ett )?$/iu;
++/** "made for diabetics", "för allergiker": those who may be a guest, not "medicine for depression". */
++const FOR_THEM = /(?<!\p{L})(?:for|för) $/iu;
++const OF_MANY = /^(?:\p{L}+(?:iker|iska|ics)|alcoholics?|missbrukare|muslims)$/u;
 +/** "cancer cover", "pregnancy awareness". */
 +const OF_THINGS =
-+  /^[ -](?:cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|free|museum|history|art|books?|films?)(?!\p{L})/iu;
++  /^[ -](?:cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|museum)(?!\p{L})/iu;
 +/** A word of a sentence beside the names in it; a line of capital words is a heading. */
 +const PLAIN_WORD =
 +  /(?<![\p{L}'-])(?!(?:and|the|for|with|from|och|för|med|till|från|som|har|är)(?!\p{L}))\p{Ll}{3,}/u;
@@ -154,7 +299,7 @@ index d4beb107b..9175cc4a0 100644
  function holdsSensitive(text: string, small: string, team: boolean): boolean {
    const found = [all(SENSITIVE, small), all(SENSITIVE_AS_WRITTEN, text)];
    if (found.every((matches) => matches.length === 0)) return false;
-@@ -544,23 +652,97 @@ function holdsSensitive(text: string, small: string, team: boolean): boolean {
+@@ -544,23 +654,99 @@ function holdsSensitive(text: string, small: string, team: boolean): boolean {
    const ends = all(SENTENCE_END, text).map((match) => match.index);
    const work = all(BEFORE_WORD, small);
    const starts = [0, ...ends.map((end) => end + 1)];
@@ -235,13 +380,15 @@ index d4beb107b..9175cc4a0 100644
 +    return made;
 +  };
 +  return (at, start, end) => {
-+    const isParty = IS_PARTY.test(small.slice(start, end));
-+    if (!isParty && OF_NOBODY.test(text.slice(Math.max(0, start - 40), start))) return false;
-+    if (OF_THINGS.test(text.slice(end, end + 14))) return false;
 +    const { named, anybody, from } = sentence(at);
++    const last = firstPlace((place) => place.start >= start) - 1;
++    if (!named && !isTitle && last < from) return false;
++    const before = text.slice(Math.max(0, start - 24), start);
++    if (OF_THE_READER.test(before)) return false;
++    if (FOR_THEM.test(before) && OF_MANY.test(small.slice(start, end))) return false;
++    if (OF_THINGS.test(text.slice(end, end + 14))) return false;
 +    if (named) return true;
 +    // The nearest names before the word; a sentence with more of them is a list.
-+    const last = firstPlace((place) => place.start >= start) - 1;
 +    for (let i = last; i >= from && i > last - 4; i -= 1) {
 +      const place = places[i];
 +      if (place === undefined || (place.kind === 'told' && anybody)) continue;
@@ -258,7 +405,7 @@ index d4beb107b..9175cc4a0 100644
  // ---------------------------------------------------------------------------------------------
  
  /** Why a fact is a person's matter and not the business's, or null when it may be stored. */
-@@ -573,7 +755,9 @@ export function personalFact(
+@@ -573,7 +759,9 @@ export function personalFact(
    const team = fact.category === 'team';
    if (holdsPersonalNumber(small)) return 'personal_number';
    if (team && from === 'public') return 'team_elsewhere';
@@ -547,8 +694,38 @@ index 000000000..2847a9951
 +  }
 +  return found.sort((a, b) => a.start - b.start);
 +}
+diff --git a/packages/knowledge/test/profile/brand.test.ts b/packages/knowledge/test/profile/brand.test.ts
+index 764bb1697..e5a686588 100644
+--- a/packages/knowledge/test/profile/brand.test.ts
++++ b/packages/knowledge/test/profile/brand.test.ts
+@@ -560,6 +560,25 @@ describe('logos', () => {
+     expect(addresses(`<header>${picture(0)}${html}</header>`)).toHaveLength(6);
+     expect(addresses(`<header>${picture(0)}${picture(0)}</header>`)).toHaveLength(1);
+   });
++  // TWS11-S07b-8: the text of a picture is a text about people too.
++  it.each([
++    ['a name and a role stay', 'Anna Berg, owner', 'Anna Berg, owner'],
++    ['the work stays', 'Dr Berg treats dogs with cancer', 'Dr Berg treats dogs with cancer'],
++    ['a telephone number', 'Anna Berg, 070-174 06 05', null],
++    ['a mail address', 'Anna Berg anna.berg@summit.example', null],
++    ['an illness', 'Anna Berg, on sick leave', null],
++    ['a personal number', 'Anna Berg 987-65-4321 (SSN)', null],
++    ['a number the end of the text cuts in two', `${'x '.repeat(146)}070-174 06 05`, null],
++  ])('keep no private detail of a person in the text alternative: %s', (_, alt, expected) => {
++    const [logo] = logos(`<header><img src="/a.png" alt="${alt}"></header>`);
++    expect(logo?.value).toMatch(/a\.png$/);
++    expect(logo?.alt).toBe(expected);
++    const picture = `<main><img src="/b.jpg" alt="${alt}"></main>`;
++    expect(picturesOf(picture, URL_)).toEqual([
++      { src: 'https://www.bjorkdala.example/b.jpg', alt: expected },
++    ]);
++  });
++
+   it('have a text alternative of 300 characters on one line', () => {
+     const alt = (text: string) =>
+       logos(`<header><img src="/a.png" alt="${text}"></header>`)[0]?.alt;
 diff --git a/packages/knowledge/test/profile/people.test.ts b/packages/knowledge/test/profile/people.test.ts
-index 307e4a8f9..1747c7a18 100644
+index 307e4a8f9..b2dff3565 100644
 --- a/packages/knowledge/test/profile/people.test.ts
 +++ b/packages/knowledge/test/profile/people.test.ts
 @@ -5,7 +5,7 @@
@@ -600,7 +777,7 @@ index 307e4a8f9..1747c7a18 100644
    });
  
    it.each([
-@@ -344,6 +357,173 @@ describe('sensitive', () => {
+@@ -344,6 +357,175 @@ describe('sensitive', () => {
    });
  });
  
@@ -668,6 +845,8 @@ index 307e4a8f9..1747c7a18 100644
 +      'Hans Will has epilepsy.',
 +      'Will and Way has disability access.',
 +    ],
++    ['a medicine', 'Anna Berg takes medicine for depression.', 'Pad Thai is made for diabetics.'],
++    ['free of it', 'Mrs Berg is cancer free.', 'Mrs Berg wrote a cancer awareness guide.'],
 +    ['a list', 'Anna Berg (sick leave until May)', 'Berg & Lund (closed for sick leave until May)'],
 +  ])('%s: refuses what is said of a person, keeps the business', (_, person, business) => {
 +    expect(reasons(person), person).toEqual(['sensitive']);
@@ -774,7 +953,7 @@ index 307e4a8f9..1747c7a18 100644
  describe('the closed lists', () => {
    // Every form of every word. In a sentence that says nothing of work, each of them is refused.
    const words: Record<string, string> = {
-@@ -841,6 +1021,11 @@ describe('long input', () => {
+@@ -841,6 +1023,11 @@ describe('long input', () => {
      ['a short word of the lists', 'union. '],
      ['the same behind a title', 'fru convict '],
      ['digits, signs and letters', '0707@Stär 08'],
@@ -786,3 +965,2608 @@ index 307e4a8f9..1747c7a18 100644
    ];
    it.each(pieces)('takes at most 5 ms for 4,000 characters each: %s', (_, piece) => {
      const text = { title: 'About us', content: fill(piece), quote: fill(piece) };
+diff --git a/packages/server-admin/src/lifecycle/export.ts b/packages/server-admin/src/lifecycle/export.ts
+index 0a5ab19a7..1526dec86 100644
+--- a/packages/server-admin/src/lifecycle/export.ts
++++ b/packages/server-admin/src/lifecycle/export.ts
+@@ -24,9 +24,7 @@
+ //   files     the bytes of `tenant.files` as `files/<id>`, then those of the object store (T03)
+ //             of every `tenant.file_objects` row not deleted as `file_objects/<id>` (read after
+ //             the read transaction of their ids, under this tenant's prefix only; a missing object
+-//             has no entry; without an object store the rows are in and the bytes are not), then
+-//             in the same way those of every `tenant.knowledge_images` row, hidden or not, as
+-//             `knowledge_images/<id>`.
++//             has no entry; without an object store the rows are in and the bytes are not).
+ //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
+ //             one entry per table, read live (small).
+ //   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
+@@ -41,7 +39,6 @@
+ // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
+ import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+ import { type ObjectStore, objectStore } from '@erp/server/adapters';
+-import { storedPictureIds } from '@erp/server/knowledge/brand-pictures';
+ import { exportAuthRows } from '../auth/tenant-data.ts';
+ import { exportSource } from './branch.ts';
+ import { jsonLines, LineBuffer } from './jsonl.ts';
+@@ -112,20 +109,6 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
+ 
+ const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+ 
+-/** The parts of the files phase in the object store: the table whose ids name the files. */
+-const STORED_FILES = { objects: 'file_objects', pictures: 'knowledge_images' } as const;
+-
+-/** The ids of a unit of `tenant.file_objects`, those not deleted. */
+-async function fileObjectIds(tx: TenantReadTx, after: string | null): Promise<string[]> {
+-  const rows = await tx.query<{ id: string }>(
+-    `select id::text as id from tenant.file_objects
+-      where deleted_at is null and ($1::uuid is null or id > $1::uuid)
+-      order by id limit $2`,
+-    [after, EXPORT_FILES_PER_UNIT],
+-  );
+-  return rows.map((row) => row.id);
+-}
+-
+ /** The tenant's own tables the archive holds, from the catalog, in name order. */
+ export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
+   const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, unusedRecordTable(tx.storage)];
+@@ -243,11 +226,11 @@ interface ExportCursor {
+   after: string[] | null;
+   /** The number of that table's next entry, from 1. */
+   entry: number;
+-  /** The files phase: `tenant.files` first, then the object store's files, then its pictures. */
+-  files: { part: 'files' | 'objects' | 'pictures'; after: string | null };
++  /** The files phase: `tenant.files` first, then the object store's files. */
++  files: { part: 'files' | 'objects'; after: string | null };
+   /** Rows per table: `tenant.<t>`, `platform.<t>`, `auth.<n>`. */
+   counts: Record<string, number>;
+-  /** Tar entries per table, and `files`, `file_objects` and `knowledge_images` (one per file). */
++  /** Tar entries per table, and `files` and `file_objects` (one entry per file). */
+   entries: Record<string, number>;
+ }
+ 
+@@ -292,8 +275,7 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
+     tables: c.tables.length,
+     tablesDone: Math.min(c.table, c.tables.length),
+     rows: sumOf(tenantRows.map(([, n]) => n)),
+-    files:
+-      (c.entries.files ?? 0) + (c.entries.file_objects ?? 0) + (c.entries.knowledge_images ?? 0),
++    files: (c.entries.files ?? 0) + (c.entries.file_objects ?? 0),
+     bytes: c.writer?.bytes ?? 0,
+   };
+ }
+@@ -488,7 +470,6 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
+         case 'files': {
+           c.entries.files ??= 0;
+           c.entries.file_objects ??= 0;
+-          c.entries.knowledge_images ??= 0;
+           if (c.files.part === 'files') {
+             const after = c.files.after;
+             const ids = await db().read((tx) =>
+@@ -534,41 +515,37 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
+             await save();
+             break;
+           }
+-          const part = c.files.part;
+-          const table = STORED_FILES[part];
+           const after = c.files.after;
+           const ids = await db().read((tx) =>
+-            part === 'objects'
+-              ? fileObjectIds(tx, after)
+-              : storedPictureIds(tx, after, EXPORT_FILES_PER_UNIT),
++            tx.query<{ id: string }>(
++              `select id::text as id from tenant.file_objects
++                where deleted_at is null and ($1::uuid is null or id > $1::uuid)
++                order by id limit $2`,
++              [after, EXPORT_FILES_PER_UNIT],
++            ),
+           );
+           if (ids.length === 0) {
+-            if (part === 'objects' && c.tables.includes(STORED_FILES.pictures)) {
+-              c.files = { part: 'pictures', after: null };
+-            } else {
+-              c.phase = 'platform';
+-            }
++            c.phase = 'platform';
+             await save();
+             break;
+           }
+           // Read after the read transaction, so a slow store holds no database connection; only
+-          // the exported tenant's objects: the key is `t/<this tenant>/<file>`, never what a row
+-          // names (`knowledge_images.object_key`).
++          // the exported tenant's objects: the key is `t/<this tenant>/<file>`.
+           const owner = tenantId.toLowerCase();
+           let size = 0;
+           let last = after;
+-          for (const id of ids) {
++          for (const { id } of ids) {
+             const bytes = await objects.read({ tenantId: owner, fileId: id });
+             last = id;
+             if (bytes !== null) {
+               const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+-              await append(tarEntry(`${table}/${id}`, data, mtime()));
+-              c.entries[table] = (c.entries[table] ?? 0) + 1;
++              await append(tarEntry(`file_objects/${id}`, data, mtime()));
++              c.entries.file_objects += 1;
+               size += data.byteLength;
+             }
+             if (size >= EXPORT_UNIT_BYTES) break;
+           }
+-          c.files = { part, after: last };
++          c.files = { part: 'objects', after: last };
+           await commit('files');
+           break;
+         }
+diff --git a/packages/server-admin/src/restore/versions.ts b/packages/server-admin/src/restore/versions.ts
+index 40e7d6a99..8406e919a 100644
+--- a/packages/server-admin/src/restore/versions.ts
++++ b/packages/server-admin/src/restore/versions.ts
+@@ -31,6 +31,8 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
+  */
+ export const REMOVALS: Readonly<Record<string, string>> = {
+   import_schedules: 'import_schedule.remove',
++  // The job that deletes the rows of pictures that were cleared away; its version is the greatest.
++  knowledge_images: 'knowledge.pictures.clear',
+   knowledge_playbook_overrides: 'knowledge.playbook.reset',
+   knowledge_sources: 'knowledge.source.remove',
+   tax_registrations: 'finance.tax.registration.remove',
+diff --git a/packages/server/package.json b/packages/server/package.json
+index 26e234783..5709adc64 100644
+--- a/packages/server/package.json
++++ b/packages/server/package.json
+@@ -20,7 +20,6 @@
+     "./print": "./src/print/index.ts",
+     "./domain": "./src/domain.ts",
+     "./experiments": "./src/experiments/index.ts",
+-    "./knowledge/brand-pictures": "./src/knowledge/brand-pictures.ts",
+     "./knowledge/restore": "./src/knowledge/restore.ts",
+     "./portal": "./src/portal/index.ts",
+     "./shutdown": "./src/shutdown.ts",
+diff --git a/packages/server/src/knowledge/brand-pictures.ts b/packages/server/src/knowledge/brand-pictures.ts
+index b03e4f68f..427e4aa90 100644
+--- a/packages/server/src/knowledge/brand-pictures.ts
++++ b/packages/server/src/knowledge/brand-pictures.ts
+@@ -16,8 +16,13 @@
+ //
+ // Locks are taken in the order of the extraction (./extract.ts): the source, the pages, then the
+ // tenant's knowledge lock.
++//
++// Its file has a row of `tenant.file_objects` of its own (./pictures.ts), written in the same change,
++// so it counts as stored bytes. A picture a person hid or removed stays so whatever a reading finds.
++// When every place is taken, one that the site dropped goes for the new one, and only then.
+ import { createHash } from 'node:crypto';
+ import type { Change, Json, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
++import { platformApi } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { EgressError, type EgressPolicy } from '@erp/egress';
+ import type { JobContext, JobResult } from '@erp/jobs';
+@@ -26,19 +31,28 @@ import { egress } from '../adapters/egress.ts';
+ import { type ObjectStore, objectKey, objectStore } from '../adapters/object-store.ts';
+ import { MAX_PICTURE_BYTES } from '../images/header.ts';
+ import { safePicture } from '../images/safe.ts';
++import { storageLeft } from '../kept-files/storage.ts';
++import { tenantAllowance } from '../middleware/allowance.ts';
+ import type { PictureCandidate } from './brand.ts';
+ import { askRobots, MAX_REDIRECT_HOPS, nextHop, REDIRECTS, type RobotsVerdict } from './crawl.ts';
+ import { commitOf, crawlUserAgent, holdSource, readSourceRow, sourceIdOf } from './crawl-job.ts';
+ import { KnowledgeNotFoundError } from './errors.ts';
+ import { lockActiveItems } from './items.ts';
++import {
++  clearEvents,
++  clearPicture,
++  droppedPicture,
++  MAX_WEBSITE_PICTURES,
++  PICTURE_FILE_KIND,
++  PICTURE_FILE_NAME,
++  shownPictures,
++} from './pictures.ts';
+ import { readProfile, saveProfile } from './profile.ts';
+ import { type Site, siteOf, sitePolicy } from './site.ts';
+ 
+ /** One event per change of a website's pictures: `{ sourceId }`. */
+ export const KNOWLEDGE_PICTURES_UPDATED = 'knowledge.pictures.updated';
+ 
+-/** A tenant shows at most this many pictures of its website. */
+-export const MAX_WEBSITE_PICTURES = 60;
+ /**
+  * How many may be shown before one more is taken: the last place is kept for a logo, so a website
+  * with many photos can still get the new one it has later.
+@@ -77,6 +91,13 @@ interface Candidate {
+   image: string | null;
+ }
+ 
++/** What the tenant shows of its website, and whether one of those can go for a new one. */
++interface Places {
++  shown: number;
++  /** One that the site dropped, once a reading is whole. */
++  canClear: boolean;
++}
++
+ type PageRow = { address: string; pictures: PictureCandidate[] };
+ 
+ /** The pages of the last reading that name pictures, the nearest to the start page first. */
+@@ -119,25 +140,36 @@ function candidatesOf(pages: readonly PageRow[]): Candidate[] {
+   return [...out.values()];
+ }
+ 
+-const isStoredLogo = ({ role, image }: Candidate): boolean => role === 'logo' && image !== null;
++/** A logo that is stored and shown: one that a person hid or removed is none. */
++const isShownLogo =
++  (visible: ReadonlySet<string>) =>
++  ({ role, image }: Candidate): boolean =>
++    role === 'logo' && image !== null && visible.has(image);
+ 
+ /**
+  * The candidate that is next: untried ones first, while the reading may ask for more of them. While
+- * `shown` leaves the last place only, that is a logo better than the one that is stored.
++ * `shown` leaves the last place only, that is a logo better than the one that is stored; without a
++ * place there is none, unless one of the pictures can go for it.
+  */
+-function nextOf(candidates: readonly Candidate[], shown: number): Candidate | undefined {
++function nextOf(
++  candidates: readonly Candidate[],
++  visible: ReadonlySet<string>,
++  { shown, canClear }: Places,
++): Candidate | undefined {
+   const isTried = ({ tries, busy }: Candidate) => tries > 0 || busy > 0;
+-  const logoAt = candidates.findIndex(isStoredLogo);
+-  const wanted = shown < PLACES.photo || logoAt === -1 ? candidates : candidates.slice(0, logoAt);
++  const logoAt = candidates.findIndex(isShownLogo(visible));
++  const isRoomy = shown < PLACES.photo || canClear;
++  const wanted = isRoomy || logoAt === -1 ? candidates : candidates.slice(0, logoAt);
+   const open = wanted.filter(
+-    ({ role, state, busy }) => state === 'new' && busy < MAX_BUSY && shown < PLACES[role],
++    ({ role, state, busy }) =>
++      state === 'new' && busy < MAX_BUSY && (canClear || shown < PLACES[role]),
+   );
+   const mayStart = candidates.filter(isTried).length < MAX_CANDIDATES;
+   return (mayStart ? open.find((one) => !isTried(one)) : undefined) ?? open.find(isTried);
+ }
+ 
+ /** Whether the last reading is over and went well: its pages are all there. */
+-async function isReadWhole(tx: TenantReadTx, sourceId: string): Promise<boolean> {
++async function isReadWhole(tx: TenantReadTx | TenantWriteTx, sourceId: string): Promise<boolean> {
+   const rows = await tx.query(
+     `select id from tenant.knowledge_sources
+       where tenant_id = $1::uuid and id = $2::uuid and status = 'ready'`,
+@@ -146,14 +178,18 @@ async function isReadWhole(tx: TenantReadTx, sourceId: string): Promise<boolean>
+   return rows.length > 0;
+ }
+ 
+-/** The pictures of its website the tenant shows. */
+-async function shownPictures(tx: TenantReadTx | TenantWriteTx): Promise<number> {
+-  const [row] = await tx.query<{ n: number }>(
+-    `select count(*)::int as n from tenant.knowledge_images
+-      where tenant_id = $1::uuid and source = 'website' and not hidden`,
+-    [tx.tenantId],
++/** Of the pictures the candidates name, those a reader gets. */
++async function visibleOf(
++  tx: TenantReadTx,
++  candidates: readonly Candidate[],
++): Promise<ReadonlySet<string>> {
++  const images = candidates.flatMap(({ image }) => (image === null ? [] : [image]));
++  const rows = await tx.query<{ id: string }>(
++    `select id::text from tenant.knowledge_images
++      where tenant_id = $1::uuid and id::text = any($2::text[]) and not hidden`,
++    [tx.tenantId, images],
+   );
+-  return Number(row?.n ?? 0);
++  return new Set(rows.map(({ id }) => id));
+ }
+ 
+ // ---------- the changes ----------
+@@ -272,25 +308,21 @@ interface StoredFile {
+   height: number;
+ }
+ 
+-type KnownRow = { id: string; source: string; hidden: boolean };
+-
+-/** The tenant's row of a file with these bytes. */
+-async function knownRow(tx: TenantWriteTx, sha256: string): Promise<KnownRow | undefined> {
+-  const [row] = await tx.query<KnownRow>(
+-    `select id::text, source, hidden from tenant.knowledge_images
++/** The tenant's picture with these bytes, also one that a person hid or removed. */
++async function knownId(tx: TenantWriteTx, sha256: string): Promise<string | undefined> {
++  const [row] = await tx.query<{ id: string }>(
++    `select id::text from tenant.knowledge_images
+       where tenant_id = $1::uuid and sha256 = $2 for update`,
+     [tx.tenantId, sha256],
+   );
+-  return row;
++  return row?.id;
+ }
+ 
+-/** Whether removing the website hid it: what else is hidden stays so. */
+-const isWithdrawn = ({ source, hidden }: KnownRow): boolean => hidden && source === 'website';
+-
+ /**
+- * The change that gives the written object `fileId` its row and marks the candidate as stored; `Full`
+- * at the limit. Bytes the tenant has already get no second row: resolves to the id of the row that
+- * holds them.
++ * The change that gives the written object `fileId` its two rows and marks the candidate as stored;
++ * `Full` when every place is taken and the site shows all it had. Else the one it dropped first goes
++ * for it. Bytes the tenant has already get no second row and need no place: resolves to the id of
++ * the row that holds them, and what a person hid or removed stays so.
+  */
+ function storedChange(
+   ctx: JobContext,
+@@ -301,7 +333,8 @@ function storedChange(
+ ): Change<string> {
+   const { src, alt, role, page } = candidate;
+   const sha256 = createHash('sha256').update(file.bytes).digest('hex');
+-  let known: KnownRow | undefined;
++  let known: string | undefined;
++  let cleared: string | null = null;
+   return {
+     actor: ctx.actor,
+     action: 'knowledge.pictures.store',
+@@ -310,9 +343,11 @@ function storedChange(
+     validate: async (tx) => {
+       await holdCandidate(tx, sourceId, src);
+       await lockActiveItems(tx);
+-      known = await knownRow(tx, sha256);
+-      if (known !== undefined && !isWithdrawn(known)) return;
+-      if ((await shownPictures(tx)) >= PLACES[role]) throw new Full();
++      known = await knownId(tx, sha256);
++      if (known !== undefined || (await shownPictures(tx)) < PLACES[role]) return;
++      // `holdCandidate` holds the source, so no new reading begins before the end of this change.
++      cleared = (await isReadWhole(tx, sourceId)) ? await droppedPicture(tx, sourceId) : null;
++      if (cleared === null) throw new Full();
+     },
+     apply: async (tx) => {
+       if (known === undefined) {
+@@ -335,17 +370,26 @@ function storedChange(
+           ],
+         );
+         // Nothing added: a writer without the lock (an uploaded file) came first.
+-        if (added.length === 0) known = await knownRow(tx, sha256);
+-      }
+-      if (known !== undefined && isWithdrawn(known)) {
+-        await tx.query(
+-          `update tenant.knowledge_images
+-              set hidden = false, version = version + 1, updated_at = now()
+-            where tenant_id = $1::uuid and id = $2::uuid`,
+-          [tx.tenantId, known.id],
+-        );
++        if (added.length === 0) known = await knownId(tx, sha256);
++        else {
++          await tx.query(
++            `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, sha256,
++               status, uploaded_by)
++             values ($1::uuid, $2::uuid, $3, $4, 'image/webp', $5::bigint, $6, 'clean', null)`,
++            [
++              tx.tenantId,
++              fileId,
++              PICTURE_FILE_KIND,
++              PICTURE_FILE_NAME,
++              file.bytes.byteLength,
++              sha256,
++            ],
++          );
++        }
+       }
+-      const image = known?.id ?? fileId;
++      if (known !== undefined) cleared = null;
++      if (cleared !== null) await clearPicture(tx, cleared);
++      const image = known ?? fileId;
+       // A refusal another run wrote meanwhile is out of date: the picture is there.
+       await writeOutcome(tx, sourceId, src, ['new', 'refused'], {
+         state: 'stored',
+@@ -354,8 +398,18 @@ function storedChange(
+       });
+       return image;
+     },
+-    audit: (image) => ({ picture: nameOf(src), image, sha256, role, added: image === fileId }),
+-    events: () => [{ topic: KNOWLEDGE_PICTURES_UPDATED, payload: { sourceId } }],
++    audit: (image) => ({
++      picture: nameOf(src),
++      image,
++      sha256,
++      role,
++      added: image === fileId,
++      ...(cleared === null ? {} : { cleared }),
++    }),
++    events: () => [
++      { topic: KNOWLEDGE_PICTURES_UPDATED, payload: { sourceId } },
++      ...(cleared === null ? [] : clearEvents([cleared])),
++    ],
+   };
+ }
+ 
+@@ -374,25 +428,7 @@ async function hasRow(db: TenantDb, id: string): Promise<boolean> {
+   return rows.length > 0;
+ }
+ 
+-/**
+- * The ids of the tenant's stored pictures after `after`, hidden ones too, in id order: for the staff
+- * export, which copies each one's file. Ids alone, never a picture's facts or its key.
+- */
+-export async function storedPictureIds(
+-  tx: TenantReadTx,
+-  after: string | null,
+-  limit: number,
+-): Promise<string[]> {
+-  const rows = await tx.query<{ id: string }>(
+-    `select id::text as id from tenant.knowledge_images
+-      where tenant_id = $1::uuid and ($2::uuid is null or id > $2::uuid)
+-      order by id limit $3`,
+-    [tx.tenantId, after, limit],
+-  );
+-  return rows.map((row) => row.id);
+-}
+-
+-/** Writes the file and then its row. The object goes again when no row names it. */
++/** Writes the file and then its rows. The object goes again when no row names it. */
+ async function storePicture(
+   ctx: JobContext,
+   store: ObjectStore,
+@@ -504,7 +540,8 @@ async function fileOf(
+ }
+ 
+ /**
+- * The best stored logo becomes the profile's, unless a person or an answer gave one. A stored
++ * The best shown logo becomes the profile's, unless a person or an answer gave one; so another takes
++ * the place of one that a person hid or removed. A stored
+  * address is not asked for again, so another picture here is one of another address. While the
+  * website is read again (`isRead` false) not all of its pages are among the candidates: then one
+  * that is there stays, since no job comes after a reading that finds nothing new.
+@@ -512,9 +549,10 @@ async function fileOf(
+ async function chooseLogo(
+   ctx: JobContext,
+   candidates: readonly Candidate[],
++  visible: ReadonlySet<string>,
+   isRead: boolean,
+ ): Promise<void> {
+-  const best = candidates.find(isStoredLogo);
++  const best = candidates.find(isShownLogo(visible));
+   if (best === undefined || ctx.signal.aborted) return;
+   const { profile } = await readProfile(ctx.db);
+   if (profile.logoId?.value === best.image) return;
+@@ -524,6 +562,17 @@ async function chooseLogo(
+   });
+ }
+ 
++/** The code of a run that ended because the tenant may store no more. */
++const STORAGE_FULL = 'storage_full';
++
++/** Whether `bytes` more would pass the tenant's limit of stored bytes, by the sum of this moment. */
++async function isStorageFull(ctx: JobContext, bytes: number): Promise<boolean> {
++  const runtime = await platformApi().tenant_runtime(ctx.tenantId);
++  if (!runtime) return false;
++  const { limits } = await tenantAllowance(ctx.tenantId, runtime);
++  return (await storageLeft({ tenantId: ctx.tenantId, limits }, ctx.db, bytes)) !== null;
++}
++
+ // ---------- the job ----------
+ 
+ async function loadPictures(
+@@ -536,17 +585,24 @@ async function loadPictures(
+   const ask = askerOf(site);
+   let isLogoChosen = false;
+   for (let step = 0; ; step += 1) {
+-    const { candidates, shown, isRead } = await ctx.db.read(async (tx) => ({
+-      candidates: candidatesOf(await pagesOf(tx, sourceId)),
++    const { candidates, visible, places, isRead } = await ctx.db.read(async (tx) => {
++      const found = candidatesOf(await pagesOf(tx, sourceId));
+       // After the pages: a new reading that begins between the two is seen here.
+-      isRead: await isReadWhole(tx, sourceId),
+-      shown: await shownPictures(tx),
+-    }));
+-    const next = nextOf(candidates, shown);
++      const isWhole = await isReadWhole(tx, sourceId);
++      const shown = await shownPictures(tx);
++      const isTight = isWhole && shown >= PLACES.photo;
++      return {
++        candidates: found,
++        isRead: isWhole,
++        visible: await visibleOf(tx, found),
++        places: { shown, canClear: isTight && (await droppedPicture(tx, sourceId)) !== null },
++      };
++    });
++    const next = nextOf(candidates, visible, places);
+     const isOver = next === undefined;
+     // Once the untried logos are through, and again at the end: one tried twice may have come last.
+     if (isOver || (next.role === 'photo' && !isLogoChosen)) {
+-      await chooseLogo(ctx, candidates, isRead);
++      await chooseLogo(ctx, candidates, visible, isRead);
+       isLogoChosen = true;
+     }
+     if (isOver) return;
+@@ -569,6 +625,10 @@ async function loadPictures(
+       await commit(stopped(ctx, sourceId, 'no_store'));
+       return;
+     }
++    if (await isStorageFull(ctx, 1)) {
++      await commit(stopped(ctx, sourceId, STORAGE_FULL));
++      return;
++    }
+     try {
+       if (next.tries >= MAX_TRIES) {
+         await refuse('cut_off', next);
+@@ -586,6 +646,10 @@ async function loadPictures(
+     const answer = await ask(next.src);
+     const file = 'code' in answer ? answer : await fileOf(answer, next.role);
+     if (!('code' in file)) {
++      if (await isStorageFull(ctx, file.bytes.byteLength)) {
++        await commit(stopped(ctx, sourceId, STORAGE_FULL));
++        return;
++      }
+       try {
+         await storePicture(ctx, store, sourceId, next, file);
+       } catch (error) {
+@@ -612,8 +676,8 @@ async function loadPictures(
+ /**
+  * The handler of `knowledge.pictures`: as many pictures as fit into a run, then `{ again: {} }` while
+  * candidates remain. Ends without a request for a source that is gone, not confirmed or no website,
+- * and with an audit row of the source without an object store (`no_store`) or picture maker
+- * (`picture_unavailable`).
++ * and with an audit row of the source without an object store (`no_store`), a picture maker
++ * (`picture_unavailable`) or room for more stored bytes (`storage_full`).
+  */
+ export async function runKnowledgePictures(ctx: JobContext): Promise<JobResult> {
+   const started = performance.now();
+diff --git a/packages/server/src/knowledge/jobs.ts b/packages/server/src/knowledge/jobs.ts
+index 6b813beb2..eeda53166 100644
+--- a/packages/server/src/knowledge/jobs.ts
++++ b/packages/server/src/knowledge/jobs.ts
+@@ -5,7 +5,10 @@
+ // first makes the facts of a file that is internal now internal too, whatever becomes of the run
+ // (narrow.ts), then asks the setting `ai.sends` (extract-gate.ts). `knowledge.pictures` is started
+ // by its own topic `job.knowledge.pictures { sourceId }`, which the end of a website's reading writes.
+-import { defineJob, jobByName, onEvent } from '@erp/jobs';
++// `knowledge.pictures.clear { fileIds }` removes the files of pictures that are gone; it also runs
++// once a day for those whose event was lost. It keeps stored bytes in order whatever the plan says,
++// so it names the feature `core`, as `files.sweep` does.
++import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
+ import { runKnowledgePictures } from './brand-pictures.ts';
+ import {
+   KNOWLEDGE_PAGE_CHANGED,
+@@ -16,6 +19,11 @@ import {
+ import { changedPageOf, KNOWLEDGE_EXTRACT_JOB } from './extract.ts';
+ import { runKnowledgeExtractIfAllowed } from './extract-gate.ts';
+ import { narrowForPage } from './narrow.ts';
++import {
++  clearPictures,
++  KNOWLEDGE_PICTURES_CLEAR_JOB,
++  PICTURES_CLEAR_EVERY_SECONDS,
++} from './pictures.ts';
+ import { KNOWLEDGE_CRAWL_JOB } from './sources.ts';
+ 
+ /** Defines the knowledge jobs, unless this process knows them already. */
+@@ -48,4 +56,17 @@ export function registerKnowledgeJobs(): void {
+       handler: (ctx) => runKnowledgePictures(ctx),
+     });
+   }
++  if (!jobByName(KNOWLEDGE_PICTURES_CLEAR_JOB)) {
++    const job = defineJob({
++      name: KNOWLEDGE_PICTURES_CLEAR_JOB,
++      queue: 'bulk',
++      feature: 'core',
++      handler: (ctx) => clearPictures(ctx),
++    });
++    defineSchedule({
++      name: KNOWLEDGE_PICTURES_CLEAR_JOB,
++      job,
++      everySeconds: PICTURES_CLEAR_EVERY_SECONDS,
++    });
++  }
+ }
+diff --git a/packages/server/src/knowledge/pictures.ts b/packages/server/src/knowledge/pictures.ts
+new file mode 100644
+index 000000000..400cc23be
+--- /dev/null
++++ b/packages/server/src/knowledge/pictures.ts
+@@ -0,0 +1,435 @@
++// What a person does with the pictures of the own website, and how one goes for good
++// (docs/design/part-45.md section 6; TWS11S06b). The job that brings them in is ./brand-pictures.ts.
++//
++// A picture is a row of `tenant.knowledge_images` and, with the same id, a file: the object of the
++// store and its row of `tenant.file_objects` (kind `knowledge_image`), so the stored bytes, the
++// staff export, the restore's look for missing objects and the tenant's deletion cover it.
++//   shown               not hidden; its file is there; one of the 60 of a website.
++//   hidden by a person  its file stays; it leaves its place.
++//   removed by a person hidden, `object_key` says `removed`, no text and no address. The row stays
++//                       for its `sha256`: the same bytes never come back by themselves.
++//   cleared away        the site dropped it and another needed its place, or the website was
++//                       removed: nothing is left of it, and the site may show it again.
++// Nothing but a person hides a picture, and nothing but a person shows one again.
++//
++// Bytes go by the job `knowledge.pictures.clear { fileIds }`, never inside a change: the object
++// first, then `deleted_at`, so no row says "gone" of bytes that are there. A change that clears a
++// picture away leaves its row with `cleared` in `object_key` until the job deletes it: that is the
++// one place a row of the table is deleted, so one audit action names the last version of every one
++// (`REMOVALS` of the tenant restore, docs/DECISIONS.md KR3-18). The row holds the picture's hash no
++// longer, so the same bytes can have a new row at once.
++//
++// Every write here holds the tenant's knowledge lock (`lockActiveItems`), under which the pictures
++// are counted. Audit rows and events carry ids and states only.
++import {
++  type Actor,
++  type Change,
++  commitChange,
++  type Json,
++  type OutboxEvent,
++  type TenantDb,
++  type TenantReadTx,
++  type TenantWriteTx,
++  ValidationError,
++} from '@erp/db';
++import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
++import { type ObjectStore, objectStore } from '../adapters/object-store.ts';
++import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
++import { lockActiveItems } from './items.ts';
++
++/** The kind of a picture's row of `tenant.file_objects`. No reader hands one out by its id. */
++export const PICTURE_FILE_KIND = 'knowledge_image';
++/** Its name there: nothing of the page. */
++export const PICTURE_FILE_NAME = 'picture.webp';
++/** A tenant shows at most this many pictures of its website. */
++export const MAX_WEBSITE_PICTURES = 60;
++/** What `object_key` says of a picture whose file is gone or about to go. */
++const REMOVED = 'removed';
++const CLEARED = 'cleared';
++/** The job that removes the files; also run once a day for those whose event was lost. */
++export const KNOWLEDGE_PICTURES_CLEAR_JOB = 'knowledge.pictures.clear';
++/** The audit action of that job's change: the one that deletes rows (`REMOVALS`). */
++export const PICTURES_CLEAR_ACTION = 'knowledge.pictures.clear';
++export const PICTURES_CLEAR_EVERY_SECONDS = 86_400;
++/** Pictures one event, and one change of the job, names. */
++export const CLEAR_PAGE = 100;
++/** Objects removed at the same time. */
++const REMOVE_CONCURRENCY = 8;
++/** After this much of its 20 s a run starts no further page. */
++const CLEAR_WITHIN_MS = 10_000;
++/** Pictures a person is shown in one list. */
++export const MAX_LISTED = 200;
++/** How long the link to a picture works: that of an attachment. */
++const LINK_SECONDS = 60;
++
++/** One event per change of a picture by a person: `{ id }`. */
++export const KNOWLEDGE_PICTURE_CHANGED = 'knowledge.picture.changed';
++/** One event per page of files that are gone: `{ fileIds }`. */
++export const KNOWLEDGE_PICTURES_CLEARED = 'knowledge.pictures.cleared';
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++
++// ---------- counting and clearing, inside another change ----------
++
++/** The pictures of its website the tenant shows. */
++export async function shownPictures(tx: TenantReadTx | TenantWriteTx): Promise<number> {
++  const [row] = await tx.query<{ n: number }>(
++    `select count(*)::int as n from tenant.knowledge_images
++      where tenant_id = $1::uuid and source = 'website' and not hidden`,
++    [tx.tenantId],
++  );
++  return Number(row?.n ?? 0);
++}
++
++/**
++ * The picture that goes first when a new one needs its place: shown, of the website, named by no
++ * page of it whatever became of that page, and not the profile's logo. Photos before logos, then
++ * the one longest there. Null when the site still shows them all.
++ */
++export async function droppedPicture(
++  tx: TenantReadTx | TenantWriteTx,
++  sourceId: string,
++): Promise<string | null> {
++  const [row] = await tx.query<{ id: string }>(
++    `select i.id::text from tenant.knowledge_images i
++      where i.tenant_id = $1::uuid and i.source = 'website' and not i.hidden
++        and not exists (select 1 from tenant.knowledge_crawl_pages p
++                         where p.tenant_id = i.tenant_id and p.source_id = $2::uuid
++                           and p.pictures @> jsonb_build_array(jsonb_build_object('image', i.id::text)))
++        and not exists (select 1 from tenant.knowledge_profile f
++                         where f.tenant_id = i.tenant_id
++                           and lower(f.fields #>> '{logoId,value}') = i.id::text)
++      order by i.role = 'logo', i.created_at, i.id limit 1`,
++    [tx.tenantId, sourceId],
++  );
++  return row?.id ?? null;
++}
++
++const GONE_COLUMNS = `hidden = true, alt = null, page_url = null, version = i.version + 1,
++  updated_at = now()`;
++/** The hash of a cleared row is that of its id: the picture's own is free again. */
++const CLEARED_COLUMNS = `${GONE_COLUMNS}, object_key = '${CLEARED}',
++  sha256 = encode(sha256(convert_to(i.id::text, 'UTF8')), 'hex')`;
++
++/** Clears one shown picture away for another; its file goes by the job (`clearEvents`). */
++export async function clearPicture(tx: TenantWriteTx, id: string): Promise<void> {
++  await tx.query(
++    `update tenant.knowledge_images i set ${CLEARED_COLUMNS}
++      where i.tenant_id = $1::uuid and i.id = $2::uuid and not i.hidden`,
++    [tx.tenantId, id],
++  );
++}
++
++/**
++ * What removing the website does with its pictures, under the knowledge lock: the shown ones are
++ * cleared away but for the logo a person chose, the ones a person hid become removed. Answers the
++ * ids of both; their files go by the job.
++ */
++export async function dropWebsitePictures(
++  tx: TenantWriteTx,
++): Promise<{ cleared: string[]; removed: string[] }> {
++  const removed = await tx.query<{ id: string }>(
++    `update tenant.knowledge_images i set ${GONE_COLUMNS}, object_key = '${REMOVED}'
++      where i.tenant_id = $1::uuid and i.source = 'website' and i.hidden
++        and i.object_key not in ('${REMOVED}', '${CLEARED}')
++      returning i.id::text`,
++    [tx.tenantId],
++  );
++  const cleared = await tx.query<{ id: string }>(
++    `update tenant.knowledge_images i set ${CLEARED_COLUMNS}
++      where i.tenant_id = $1::uuid and i.source = 'website' and not i.hidden
++        and not exists (select 1 from tenant.knowledge_profile p
++                         where p.tenant_id = i.tenant_id
++                           and p.fields #>> '{logoId,from}' = 'person'
++                           and lower(p.fields #>> '{logoId,value}') = i.id::text)
++      returning i.id::text`,
++    [tx.tenantId],
++  );
++  return { cleared: cleared.map(({ id }) => id), removed: removed.map(({ id }) => id) };
++}
++
++/** The events that ask for the files of these pictures to go. */
++export function clearEvents(ids: readonly string[]): OutboxEvent[] {
++  const events: OutboxEvent[] = [];
++  for (let at = 0; at < ids.length; at += CLEAR_PAGE) {
++    events.push(
++      jobEvent(KNOWLEDGE_PICTURES_CLEAR_JOB, { fileIds: ids.slice(at, at + CLEAR_PAGE) }),
++    );
++  }
++  return events;
++}
++
++// ---------- what a person sees and does ----------
++
++/** A picture as a person sees it; never where its file lies or the hash of its bytes. */
++export interface ListedPicture {
++  id: string;
++  source: 'website' | 'file';
++  role: string;
++  alt: string | null;
++  width: number;
++  height: number;
++  pageUrl: string | null;
++  hidden: boolean;
++  version: number;
++  /** Ends soon; null without an object store. */
++  url: string | null;
++}
++
++/** The tenant's pictures but the removed ones: those shown first, each part oldest first. */
++export async function listPictures(db: TenantDb): Promise<ListedPicture[]> {
++  const rows = await db.read((tx) =>
++    tx.query<{ [K in keyof Omit<ListedPicture, 'url'>]: ListedPicture[K] }>(
++      `select id::text, source, role, alt, width, height, page_url as "pageUrl", hidden, version
++         from tenant.knowledge_images
++        where tenant_id = $1::uuid and object_key not in ('${REMOVED}', '${CLEARED}')
++        order by hidden, created_at, id limit ${MAX_LISTED}`,
++      [tx.tenantId],
++    ),
++  );
++  const store = objectStore();
++  // The key is made of the tenant of the handle and the id of its own row, never of a stored key.
++  const linkOf = async (fileId: string): Promise<string | null> => {
++    if (store === null) return null;
++    const { url } = await store.signDownload({
++      tenantId: db.tenantId,
++      fileId,
++      fileName: PICTURE_FILE_NAME,
++      contentType: 'image/webp',
++      inline: true,
++      expiresInS: LINK_SECONDS,
++    });
++    return url;
++  };
++  return Promise.all(
++    rows.map(async (row) => ({
++      ...row,
++      version: Number(row.version),
++      url: await linkOf(row.id),
++    })),
++  );
++}
++
++type PictureRow = { source: string; hidden: boolean; version: number };
++
++/** Locks a picture that is not gone, under the knowledge lock; `NOT_FOUND`, then `CONFLICT`. */
++async function lockPicture(
++  tx: TenantWriteTx,
++  id: string,
++  expectedVersion: number,
++): Promise<PictureRow> {
++  if (!UUID.test(id)) throw new KnowledgeNotFoundError();
++  await lockActiveItems(tx);
++  const [row] = await tx.query<PictureRow>(
++    `select source, hidden, version from tenant.knowledge_images
++      where tenant_id = $1::uuid and id = $2::uuid
++        and object_key not in ('${REMOVED}', '${CLEARED}') for update`,
++    [tx.tenantId, id],
++  );
++  if (row === undefined) throw new KnowledgeNotFoundError();
++  if (Number(row.version) !== expectedVersion) throw new KnowledgeConflictError();
++  return row;
++}
++
++/**
++ * Hides a picture from every reader, or shows it again. Showing one of the website needs a free
++ * place (`knowledge_picture_limit`) and clears nothing away for it.
++ */
++export async function hidePicture(
++  db: TenantDb,
++  actor: Actor,
++  input: { id: string; expectedVersion: number; hidden: boolean },
++): Promise<{ id: string; hidden: boolean; version: number }> {
++  const { hidden, expectedVersion } = input;
++  const id = input.id.toLowerCase();
++  return commitChange(db, {
++    actor,
++    action: 'knowledge.picture.hide',
++    object: { kind: 'knowledge_image', id },
++    authorize: async () => {},
++    validate: async (tx) => {
++      const row = await lockPicture(tx, id, expectedVersion);
++      if (hidden || !row.hidden || row.source !== 'website') return;
++      if ((await shownPictures(tx)) >= MAX_WEBSITE_PICTURES) {
++        throw new ValidationError([{ path: 'hidden', code: 'knowledge_picture_limit' }]);
++      }
++    },
++    apply: async (tx) => {
++      const [row] = await tx.query<{ id: string; version: number }>(
++        `update tenant.knowledge_images
++            set hidden = $3::boolean, version = version + 1, updated_at = now(),
++                updated_by = $4::uuid
++          where tenant_id = $1::uuid and id = $2::uuid
++          returning id::text, version`,
++        [tx.tenantId, id, hidden, actor.userId],
++      );
++      if (row === undefined) throw new KnowledgeNotFoundError();
++      return { id: row.id, hidden, version: Number(row.version) };
++    },
++    audit: () => ({ hidden }),
++    events: () => [{ topic: KNOWLEDGE_PICTURE_CHANGED, payload: { id } }],
++  });
++}
++
++/** Removes a picture for good, the logo too: only the hash of its bytes stays, so none comes back. */
++export async function removePicture(
++  db: TenantDb,
++  actor: Actor,
++  input: { id: string; expectedVersion: number },
++): Promise<{ id: string }> {
++  const { expectedVersion } = input;
++  const id = input.id.toLowerCase();
++  return commitChange(db, {
++    actor,
++    action: 'knowledge.picture.remove',
++    object: { kind: 'knowledge_image', id },
++    authorize: async () => {},
++    validate: async (tx) => {
++      await lockPicture(tx, id, expectedVersion);
++    },
++    apply: async (tx) => {
++      const [row] = await tx.query<{ id: string }>(
++        `update tenant.knowledge_images i
++            set ${GONE_COLUMNS}, object_key = '${REMOVED}', updated_by = $3::uuid
++          where i.tenant_id = $1::uuid and i.id = $2::uuid
++          returning i.id::text`,
++        [tx.tenantId, id, actor.userId],
++      );
++      if (row === undefined) throw new KnowledgeNotFoundError();
++      return { id: row.id };
++    },
++    audit: () => ({ state: REMOVED }),
++    events: (row) => [
++      { topic: KNOWLEDGE_PICTURE_CHANGED, payload: { id: row.id } },
++      ...clearEvents([row.id]),
++    ],
++  });
++}
++
++// ---------- the job that removes the files ----------
++
++/** The files an event names: at most `CLEAR_PAGE` ids; null for the daily run, which has none. */
++function filesOf(payload: Json | undefined): string[] | null {
++  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
++  const { fileIds } = payload as Record<string, unknown>;
++  if (!Array.isArray(fileIds)) return null;
++  return fileIds
++    .filter((id): id is string => typeof id === 'string' && UUID.test(id))
++    .slice(0, CLEAR_PAGE);
++}
++
++/** A picture that is shown or only hidden names the file `f`: its bytes stay. */
++const IS_NAMED = `exists (select 1 from tenant.knowledge_images n
++  where n.tenant_id = f.tenant_id and n.id = f.id
++    and n.object_key not in ('${REMOVED}', '${CLEARED}'))`;
++
++/**
++ * The tenant's pictures of which something is left to go, among `ids` or (null) all: files that no
++ * picture names any more, and rows that were cleared away.
++ */
++async function toClear(
++  ctx: JobContext,
++  ids: readonly string[] | null,
++  skip: readonly string[],
++): Promise<string[]> {
++  const rows = await ctx.db.read((tx) =>
++    tx.query<{ id: string }>(
++      `select id::text from (
++         select f.id from tenant.file_objects f
++          where f.tenant_id = $1::uuid and f.kind = '${PICTURE_FILE_KIND}' and f.deleted_at is null
++            and not ${IS_NAMED}
++         union
++         select i.id from tenant.knowledge_images i
++          where i.tenant_id = $1::uuid and i.object_key = '${CLEARED}') as left_over
++        where ($2::uuid[] is null or id = any($2::uuid[])) and id <> all($3::uuid[])
++        order by id limit ${CLEAR_PAGE}`,
++      [tx.tenantId, ids === null ? null : [...ids], [...skip]],
++    ),
++  );
++  return rows.map(({ id }) => id);
++}
++
++/** Removes the objects, a few at a time; answers those the store failed at, and its first error. */
++async function removeObjects(store: ObjectStore, tenantId: string, ids: readonly string[]) {
++  const failed: string[] = [];
++  let error: unknown;
++  let next = 0;
++  const worker = async () => {
++    while (next < ids.length) {
++      const fileId = ids[next++] as string;
++      try {
++        await store.remove({ tenantId, fileId });
++      } catch (reason) {
++        error ??= reason;
++        failed.push(fileId);
++      }
++    }
++  };
++  await Promise.all(Array.from({ length: Math.min(REMOVE_CONCURRENCY, ids.length) }, worker));
++  return { failed, error };
++}
++
++/** After the objects: the file rows say so, and the rows that were cleared away are deleted. */
++function clearedChange(ctx: JobContext, ids: readonly string[]): Change<number> {
++  return {
++    actor: ctx.actor,
++    action: PICTURES_CLEAR_ACTION,
++    object: { kind: 'knowledge_image', id: ctx.tenantId },
++    authorize: async () => {},
++    validate: (tx) => lockActiveItems(tx),
++    apply: async (tx) => {
++      await tx.query(
++        `update tenant.file_objects f set deleted_at = now()
++          where f.tenant_id = $1::uuid and f.id = any($2::uuid[])
++            and f.kind = '${PICTURE_FILE_KIND}' and f.deleted_at is null and not ${IS_NAMED}`,
++        [tx.tenantId, [...ids]],
++      );
++      const rows = await tx.query<{ version: number }>(
++        `delete from tenant.knowledge_images
++          where tenant_id = $1::uuid and id = any($2::uuid[]) and object_key = '${CLEARED}'
++          returning version`,
++        [tx.tenantId, [...ids]],
++      );
++      return Math.max(0, ...rows.map(({ version }) => Number(version)));
++    },
++    // The greatest version of the deleted rows, 0 without one: a tenant restore that brings one
++    // back reads it here (`REMOVALS`), so it comes back above it.
++    audit: (version) => ({ fileIds: [...ids], version }),
++    events: () => [{ topic: KNOWLEDGE_PICTURES_CLEARED, payload: { fileIds: [...ids] } }],
++  };
++}
++
++/**
++ * The handler of `knowledge.pictures.clear`: removes the objects of the pictures the event names, or
++ * in the daily run of all that were left behind, then writes that they are gone. Only for pictures
++ * of the job's own tenant that nothing shows and nobody could show again. An object the store fails
++ * to remove keeps its rows, and the run fails with the store's error once the others are done, so it
++ * is tried again. A second run finds nothing.
++ */
++export async function clearPictures(
++  ctx: JobContext,
++  options: { store?: () => ObjectStore | null } = {},
++): Promise<JobResult> {
++  const started = performance.now();
++  const named = ctx.event ? (filesOf(ctx.event.payload) ?? []) : null;
++  const store = (options.store ?? objectStore)();
++  // Nothing was ever stored without one; the daily run finds what is left once there is one again.
++  if (store === null) return;
++  const failed: string[] = [];
++  let error: unknown;
++  for (let page = 0; ; page += 1) {
++    if (page > 0 && (ctx.signal.aborted || performance.now() - started > CLEAR_WITHIN_MS)) {
++      return { again: {} };
++    }
++    const ids = await toClear(ctx, named, failed);
++    if (ids.length === 0) break;
++    const removal = await removeObjects(store, ctx.tenantId, ids);
++    error ??= removal.error;
++    failed.push(...removal.failed);
++    const gone = ids.filter((id) => !removal.failed.includes(id));
++    if (gone.length === 0) continue;
++    if (ctx.signal.aborted) throw new Error(`${ctx.job}: run cut off`);
++    await commitChange(ctx.db, clearedChange(ctx, gone));
++  }
++  if (failed.length > 0) throw error;
++}
+diff --git a/packages/server/src/knowledge/sources.ts b/packages/server/src/knowledge/sources.ts
+index 31539e108..0cf0d8160 100644
+--- a/packages/server/src/knowledge/sources.ts
++++ b/packages/server/src/knowledge/sources.ts
+@@ -11,8 +11,8 @@
+ // (Q45.1107); `confirmed_at` and `confirmed_by` keep that for as long as the source is there.
+ // The table also holds public pages about the business (`public_page`): every function here is for
+ // one kind, the website unless told otherwise, and a source of the other kind is not there.
+-// Removing a source deletes its pages, archives the website facts no person edited and hides the
+-// website's pictures but the logo a person chose.
++// Removing a source deletes its pages, archives the website facts no person edited and clears the
++// website's pictures away but the logo a person chose (./pictures.ts).
+ // Adapted from `requestWebsiteCrawl` of packages/knowledge/src/crawl/job.ts of the owner's
+ // repository (THIRD_PARTY.md): the open-run check reads the source row, not an import run.
+ import {
+@@ -26,7 +26,8 @@ import { newId } from '@erp/db/id';
+ import { jobEvent } from '@erp/jobs';
+ import { egress } from '../adapters/egress.ts';
+ import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
+-import { KNOWLEDGE_ITEM_CHANGED } from './items.ts';
++import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems } from './items.ts';
++import { clearEvents, dropWebsitePictures } from './pictures.ts';
+ import { siteOf, sitePolicy } from './site.ts';
+ 
+ /** The topic of every change of a source; its payload is `{ id }` only. */
+@@ -318,22 +319,6 @@ export async function requestCrawl(
+ 
+ // ---------- remove ----------
+ 
+-/** Hides the website's pictures but the one a person chose as the logo; resolves to their number. */
+-async function hidePictures(tx: TenantWriteTx): Promise<number> {
+-  const rows = await tx.query(
+-    `update tenant.knowledge_images i
+-        set hidden = true, version = i.version + 1, updated_at = now()
+-      where i.tenant_id = $1::uuid and i.source = 'website' and not i.hidden
+-        and not exists (select 1 from tenant.knowledge_profile p
+-                         where p.tenant_id = i.tenant_id
+-                           and p.fields #>> '{logoId,from}' = 'person'
+-                           and lower(p.fields #>> '{logoId,value}') = i.id::text)
+-      returning i.id`,
+-    [tx.tenantId],
+-  );
+-  return rows.length;
+-}
+-
+ /**
+  * Removes the source at its expected version: its pages are deleted and the facts read there that
+  * no person edited (`edited_by is null`) are archived; facts a person edited stay as they are. The
+@@ -349,7 +334,7 @@ export async function removeSource(
+   const id = idOf(input?.id);
+   const kind = input.kind ?? 'website';
+   let archived: string[] = [];
+-  let hidden = 0;
++  let pictures: { cleared: string[]; removed: string[] } = { cleared: [], removed: [] };
+   return commitChange(db, {
+     actor,
+     action: 'knowledge.source.remove',
+@@ -364,6 +349,11 @@ export async function removeSource(
+         `delete from tenant.knowledge_crawl_pages where tenant_id = $1::uuid and source_id = $2::uuid`,
+         [tx.tenantId, id],
+       );
++      // Under the knowledge lock, which is taken before a fact's row (./items.ts).
++      if (kind === 'website') {
++        await lockActiveItems(tx);
++        pictures = await dropWebsitePictures(tx);
++      }
+       const items = await tx.query<{ id: string }>(
+         `update tenant.knowledge_items
+             set archived_at = now(), version = version + 1, updated_at = now()
+@@ -373,7 +363,6 @@ export async function removeSource(
+         [tx.tenantId, id, kind === 'public_page' ? 'public' : 'website'],
+       );
+       archived = items.map((r) => r.id);
+-      if (kind === 'website') hidden = await hidePictures(tx);
+       await tx.query(
+         `delete from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
+         [tx.tenantId, id],
+@@ -385,11 +374,13 @@ export async function removeSource(
+     audit: (result) => ({
+       archivedItems: result.archivedItems,
+       version: input.expectedVersion,
+-      ...(hidden > 0 ? { hiddenPictures: hidden } : {}),
++      ...(pictures.cleared.length > 0 ? { clearedPictures: pictures.cleared.length } : {}),
++      ...(pictures.removed.length > 0 ? { removedPictures: pictures.removed.length } : {}),
+     }),
+     events: () => [
+       { topic: KNOWLEDGE_SOURCE_UPDATED, payload: { id } },
+       ...archived.map((itemId) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id: itemId } })),
++      ...clearEvents([...pictures.cleared, ...pictures.removed]),
+     ],
+   });
+ }
+diff --git a/packages/server/src/procedures/knowledge.ts b/packages/server/src/procedures/knowledge.ts
+index ed5235115..29dc85f55 100644
+--- a/packages/server/src/procedures/knowledge.ts
++++ b/packages/server/src/procedures/knowledge.ts
+@@ -1,9 +1,11 @@
+ // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
+ // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
+-// source, `knowledge.playbooks` for the playbook, `knowledge.core` for the facts, the profile and
++// source, `knowledge.playbooks` for the playbook, `knowledge.profile` for the pictures,
++// `knowledge.core` for the facts, the profile and
+ // the search) and, for every procedure but `knowledge.search`, the grant `customize` before a
+ // handler runs. The handlers are thin: the source store (`../knowledge/sources.ts`), the fact store
+-// (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`) and the one way to read
++// (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`), the picture store
++// (`../knowledge/pictures.ts`) and the one way to read
+ // (`../knowledge/read.ts`) do the work in the caller's tenant only, so an id of another tenant is
+ // `NOT_FOUND` and changes nothing.
+ //
+@@ -39,6 +41,7 @@ import {
+   pinItem,
+   updateItem,
+ } from '../knowledge/items.ts';
++import { hidePicture, listPictures, removePicture } from '../knowledge/pictures.ts';
+ import {
+   publishedPlaybook,
+   readOverrides,
+@@ -268,6 +271,26 @@ export const knowledge = {
+     }),
+   },
+ 
++  images: {
++    list: impl.knowledge.images.list.handler(async ({ context }) => {
++      const t = tenantContext(context);
++      return { images: await listPictures(t.db) };
++    }),
++
++    hide: impl.knowledge.images.hide.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, () => hidePicture(t.db, t.actor, input));
++    }),
++
++    remove: impl.knowledge.images.remove.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, async () => {
++        await removePicture(t.db, t.actor, input);
++        return { removed: true as const };
++      });
++    }),
++  },
++
+   items: {
+     list: impl.knowledge.items.list.handler(async ({ context, input }) => {
+       const t = tenantContext(context);
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 7cffe7816..43a681f6f 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -145,6 +145,7 @@ describe('the classification of the contract', () => {
+       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
+       schedule.calendars.list
+       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search knowledge.profile.get
++      knowledge.images.list
+       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
+       signin.directoryMapGet money.context money.entities.list money.currencies.list
+diff --git a/packages/server/test/isolation-inputs/knowledge.ts b/packages/server/test/isolation-inputs/knowledge.ts
+index 61c8dba40..fc41f029b 100644
+--- a/packages/server/test/isolation-inputs/knowledge.ts
++++ b/packages/server/test/isolation-inputs/knowledge.ts
+@@ -13,10 +13,12 @@
+ // call asks for A's own fact. `knowledge.profile.*` has no id either: the valid `update`, called
+ // once, writes A's first profile. `knowledge.playbook.*` (TKNW2S07) takes no id, no tenant and no
+ // segment either: the valid `override` writes A's own section, which the valid `reset` removes.
++// `knowledge.images.*` (TWS11S06b) works on a picture of the world (`knowledgePictureId`), which the
++// `prepare` of `hide` and `remove` puts back as it was seeded.
+ //
+ // The world has every feature on, `knowledge.profile` too: `add` and `crawl` confirm that the website
+ // is the business's own (`own`), without which a valid call is refused `knowledge_confirm_own`.
+-import { seedKnowledge } from '../isolation/world.ts';
++import { seedKnowledge, seedKnowledgePicture } from '../isolation/world.ts';
+ import type { PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
+ 
+ /** A's world source back in place (`ready`, same id, same fact) when a call removed it. */
+@@ -35,6 +37,13 @@ const bySource = (
+   prepare: ensureSource,
+ });
+ 
++/** A's world picture as it was seeded: the version of a call and its swap to B's is 1. */
++const byPicture = (extra: Record<string, unknown> = {}): ProcedureEntry => ({
++  input: (t) => ({ id: t.knowledgePictureId, expectedVersion: 1, ...extra }),
++  swap: { knowledgePictureId: 'knowledgePictureId' },
++  prepare: (_call, t) => seedKnowledgePicture(t.tenantId, t.subdomain, t.knowledgePictureId),
++});
++
+ const byItem = (extra: (t: TenantIds) => Record<string, unknown> = () => ({})): ProcedureEntry => ({
+   input: (t) => ({ id: t.knowledgeItemId, expectedVersion: t.knowledgeItemVersion, ...extra(t) }),
+   swap: { knowledgeItemId: 'knowledgeItemId' },
+@@ -57,6 +66,9 @@ export const procedures: ProcedureInputs = {
+     input: (t) => ({ expectedVersion: null, fields: { names: [`${t.subdomain} Roofing`] } }),
+     swap: {},
+   },
++  'knowledge.images.list': { input: () => undefined, swap: {} },
++  'knowledge.images.hide': byPicture({ hidden: true }),
++  'knowledge.images.remove': byPicture(),
+   'knowledge.items.list': { input: () => ({ includeArchived: true }), swap: {} },
+   // The valid call adds a second fact of A.
+   'knowledge.items.create': {
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 351fc0579..55194042a 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -134,6 +134,8 @@ export interface TenantIds {
+   knowledgeItemId: string;
+   /** Read again before every call: the `version` of `knowledgeItemId`. */
+   knowledgeItemVersion: number;
++  /** A picture of this tenant alone (`knowledge.images.*`), shown, at version 1; it names the tenant. */
++  knowledgePictureId: string;
+   /** A published configuration version; tenant B has versions tenant A does not have. */
+   version: number;
+   /** Read again before every call: the open draft's `rev`. */
+diff --git a/packages/server/test/isolation-jobs/knowledge.ts b/packages/server/test/isolation-jobs/knowledge.ts
+index f4bf97d5a..f5d382fd4 100644
+--- a/packages/server/test/isolation-jobs/knowledge.ts
++++ b/packages/server/test/isolation-jobs/knowledge.ts
+@@ -21,6 +21,12 @@
+ // server. A's event is the control: its picture must be asked for and stored in A. The same event
+ // naming B's source (alone and with B's tenant id beside it) and C's tenant id finds no source in A.
+ // `produced` is what was asked for, with the rows of A and the names of all stored files.
++//
++// `knowledge.pictures.clear` (TWS11S06b) runs on `job.knowledge.pictures.clear { fileIds }` and once a
++// day without an event. A and B each hold a picture a person removed and one that was cleared away,
++// files and bytes still there. A's event is the control: both files must be gone in A. The same event
++// naming B's files (alone and with B's tenant id beside them) and C's tenant id finds nothing in A, and
++// B's bytes stay.
+ import { createHash } from 'node:crypto';
+ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+@@ -30,6 +36,7 @@ import { withConn } from '@erp/db/testing';
+ import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
++import { objectStore } from '../../src/adapters/object-store.ts';
+ import { extractHooks } from '../../src/knowledge/extract.ts';
+ import { pngOfRaster, quarters } from '../images/files.ts';
+ import type { JobCaseEvent, JobInputs } from './types.ts';
+@@ -37,6 +44,7 @@ import type { JobCaseEvent, JobInputs } from './types.ts';
+ const CRAWL_TOPIC = 'job.knowledge.crawl';
+ const CHANGED_TOPIC = 'knowledge.page.changed';
+ const PICTURES_TOPIC = 'job.knowledge.pictures';
++const CLEAR_TOPIC = 'job.knowledge.pictures.clear';
+ 
+ const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+ 
+@@ -146,6 +154,44 @@ async function seedPicture(tenantId: string, page: SeededPage): Promise<void> {
+   });
+ }
+ 
++/** The pictures of the clearing case, made in `setup`: one removed, one cleared away. */
++let leftOver: { a: [string, string]; b: [string, string] } | null = null;
++
++const stored = async (tenantId: string, fileId: string): Promise<boolean> => {
++  const stat = await objectStore()?.stat({ tenantId, fileId });
++  return stat !== null && stat !== undefined;
++};
++
++/** Writes a tenant's two pictures that are gone, with their file rows and bytes. */
++async function seedLeftOver(tenantId: string, ids: readonly [string, string]): Promise<void> {
++  for (const fileId of ids) {
++    await objectStore()?.write({
++      tenantId,
++      fileId,
++      contentType: 'image/webp',
++      bytes: new Uint8Array(Buffer.from(`picture ${fileId}`)),
++    });
++  }
++  await withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    for (const [i, id] of ids.entries()) {
++      await c.query(
++        `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
++         values ($1::uuid, $2::uuid, 'knowledge_image', 'picture.webp', 'image/webp', 44, 'clean')`,
++        [tenantId, id],
++      );
++      await c.query(
++        `insert into tenant.knowledge_images
++           (tenant_id, id, source, object_key, sha256, width, height, role, hidden, version)
++         values ($1::uuid, $2::uuid, 'file', $3, $4, 1, 1, 'photo', true, 2)`,
++        [tenantId, id, i === 0 ? 'removed' : 'cleared', sha256(id)],
++      );
++    }
++    await c.query('commit');
++  });
++}
++
+ export const jobs: JobInputs = {
+   'knowledge.crawl': {
+     events: ({ a, b, c }) => [
+@@ -289,4 +335,56 @@ export const jobs: JobInputs = {
+       return { requests, files, rows };
+     },
+   },
++  'knowledge.pictures.clear': {
++    setup: async ({ b }) => {
++      leftOver = { a: [newId(), newId()], b: [newId(), newId()] };
++      await seedLeftOver(b.tenantId, leftOver.b);
++    },
++    prepare: async ({ a }) => {
++      if (leftOver !== null) await seedLeftOver(a.tenantId, leftOver.a);
++    },
++    events: ({ b, c }) => {
++      if (leftOver === null) throw new Error('knowledge.pictures.clear: setup did not run');
++      return [
++        { topic: CLEAR_TOPIC, payload: { fileIds: leftOver.b } },
++        { topic: CLEAR_TOPIC, payload: { fileIds: leftOver.b, tenantId: b.tenantId } },
++        { topic: CLEAR_TOPIC, payload: { fileIds: [c.tenantId], tenantId: c.tenantId } },
++        { topic: CLEAR_TOPIC, payload: { fileIds: leftOver.a } },
++      ];
++    },
++    produced: async ({ a, b }) => {
++      if (leftOver === null) throw new Error('knowledge.pictures.clear: setup did not run');
++      const rows = await withConn('migrator', 'tenant', async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
++        const left = await c.query(
++          `select f.id::text, f.deleted_at is not null as gone, i.object_key
++             from tenant.file_objects f
++             left join tenant.knowledge_images i on i.tenant_id = f.tenant_id and i.id = f.id
++            where f.tenant_id = $1::uuid and f.id = any($2::uuid[])`,
++          [a.tenantId, leftOver?.a],
++        );
++        await c.query('commit');
++        return left;
++      });
++      // The control: both files of A are gone, and so is the row that was cleared away.
++      const kept = await Promise.all(leftOver.a.map((id) => stored(a.tenantId, id)));
++      const states = rows.map((row) => row.object_key).sort();
++      if (
++        rows.some((row) => row.gone !== true) ||
++        kept.includes(true) ||
++        JSON.stringify(states) !== JSON.stringify([null, 'removed'].sort())
++      ) {
++        throw new Error(
++          `knowledge.pictures.clear left A's files: ${JSON.stringify({ rows, kept })}`,
++        );
++      }
++      for (const id of leftOver.b) {
++        if (!(await stored(b.tenantId, id))) {
++          throw new Error("knowledge.pictures.clear of A removed B's bytes");
++        }
++      }
++      return { rows };
++    },
++  },
+ };
+diff --git a/packages/server/test/isolation/knowledge.test.ts b/packages/server/test/isolation/knowledge.test.ts
+index 62fe8c034..b5b80369d 100644
+--- a/packages/server/test/isolation/knowledge.test.ts
++++ b/packages/server/test/isolation/knowledge.test.ts
+@@ -1043,6 +1043,8 @@ describe('K1 knowledge: attacks of tenant A', () => {
+                    from tenant.knowledge_sources where tenant_id = $1::uuid) as sources,
+                 (select string_agg(id::text || ':' || version, ',' order by id)
+                    from tenant.knowledge_items where tenant_id = $1::uuid) as items,
++                (select string_agg(id::text || ':' || version || ':' || hidden, ',' order by id)
++                   from tenant.knowledge_images where tenant_id = $1::uuid) as images,
+                 (select version || ':' || fields::text
+                    from tenant.knowledge_profile where tenant_id = $1::uuid) as profile`,
+       );
+@@ -1054,6 +1056,9 @@ describe('K1 knowledge: attacks of tenant A', () => {
+       'knowledge.sources.crawl': { id: sourceId },
+       'knowledge.profile.get': undefined,
+       'knowledge.profile.update': { expectedVersion: null, fields: { phone: '+1 555 010 0199' } },
++      'knowledge.images.list': undefined,
++      'knowledge.images.hide': { id: a.ids.knowledgePictureId, expectedVersion: 1, hidden: true },
++      'knowledge.images.remove': { id: a.ids.knowledgePictureId, expectedVersion: 1 },
+       'knowledge.items.list': {},
+       'knowledge.items.create': { category: 'faq', title: 'K1 spare', content: 'K1 spare.' },
+       'knowledge.items.update': { id: a.ids.knowledgeItemId, expectedVersion: 1, title: 'K1' },
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index 48ebcc772..9d85466db 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -1026,6 +1026,8 @@ async function buildTenant(
+   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
+   const schedule = await seedSchedule(db, as, sentinel);
+   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
++  const knowledgePictureId = newId();
++  await seedKnowledgePicture(seeded.tenantId, sentinel, knowledgePictureId);
+   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
+   // and a spare connection of another number of the same business account.
+   await useWorldGraph();
+@@ -1677,6 +1679,7 @@ async function buildTenant(
+     knowledgeSourceVersion: 1,
+     knowledgeItemId: knowledge.itemId,
+     knowledgeItemVersion: 1,
++    knowledgePictureId,
+     version: Math.max(...versions.map((v) => v.version)),
+     draftRev: 0,
+     latestVersion: 0,
+@@ -1782,6 +1785,7 @@ async function buildTenant(
+       ids.inboxFailedMessageId,
+       ids.knowledgeSourceId,
+       ids.knowledgeItemId,
++      ids.knowledgePictureId,
+       draftType.id,
+       ids.orgUnitId,
+       ids.groupId,
+@@ -1989,6 +1993,39 @@ export async function seedKnowledge(
+   return ids;
+ }
+ 
++/**
++ * A picture of the tenant (TWS11S06b): one a person uploaded, shown, at version 1, with its file's
++ * row and no bytes. Called again it is as it was before a call hid or removed it.
++ */
++export async function seedKnowledgePicture(
++  tenantId: string,
++  sentinel: string,
++  pictureId: string,
++): Promise<void> {
++  await onHeld('tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    await c.query(
++      `insert into tenant.file_objects
++         (tenant_id, id, kind, name, content_type, size, sha256, status)
++       values ($1::uuid, $2::uuid, 'knowledge_image', 'picture.webp', 'image/webp', 10,
++               encode(sha256($2::text::bytea), 'hex'), 'clean')
++       on conflict (tenant_id, id) do update set deleted_at = null`,
++      [tenantId, pictureId],
++    );
++    await c.query(
++      `insert into tenant.knowledge_images
++         (tenant_id, id, source, object_key, sha256, width, height, role, alt)
++       values ($1::uuid, $2::uuid, 'file', 't/' || $1::text || '/' || $2::text,
++               encode(sha256($2::text::bytea), 'hex'), 40, 30, 'photo', $3)
++       on conflict (tenant_id, id) do update
++         set object_key = excluded.object_key, alt = excluded.alt, hidden = false, version = 1`,
++      [tenantId, pictureId, `${sentinel} roof`],
++    );
++    await c.query('commit');
++  });
++}
++
+ /**
+  * The files the owner handed to the assistant (TAS9): one read and one whose row is expired. One
+  * statement of plain SQL on the migrator's held connection, no bytes in the store; the same rows
+diff --git a/packages/server/test/knowledge/brand-pictures.test.ts b/packages/server/test/knowledge/brand-pictures.test.ts
+index 17cd41dbf..d835c434e 100644
+--- a/packages/server/test/knowledge/brand-pictures.test.ts
++++ b/packages/server/test/knowledge/brand-pictures.test.ts
+@@ -9,9 +9,11 @@ import https from 'node:https';
+ import type { AddressInfo } from 'node:net';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
++import { FAIR_USE } from '@erp/config';
+ import type * as Db from '@erp/db';
+ import { type Change, commitChange } from '@erp/db';
+ import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
+ import { createTestEgress } from '@erp/egress/testing';
+ import type { JobContext, JobResult } from '@erp/jobs';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+@@ -19,16 +21,21 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
+ import type * as Safe from '../../src/images/safe.ts';
+ import { onPageRead, type PictureCandidate } from '../../src/knowledge/brand.ts';
++import { MAX_CANDIDATES, runKnowledgePictures } from '../../src/knowledge/brand-pictures.ts';
++import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
+ import {
+-  MAX_CANDIDATES,
++  clearPictures,
++  hidePicture,
++  type ListedPicture,
++  listPictures,
+   MAX_WEBSITE_PICTURES,
+-  runKnowledgePictures,
+-} from '../../src/knowledge/brand-pictures.ts';
+-import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
++  removePicture,
++} from '../../src/knowledge/pictures.ts';
+ import { readProfile, saveProfile } from '../../src/knowledge/profile.ts';
+ import { readKnowledge } from '../../src/knowledge/read.ts';
+ import { websiteReader } from '../../src/knowledge/readers.ts';
+ import { addSource, readSource, removeSource, requestCrawl } from '../../src/knowledge/sources.ts';
++import { measureTenantUsage } from '../../src/usage-sweep.ts';
+ import {
+   exif,
+   gradient,
+@@ -370,17 +377,30 @@ const queuedJobs = async (t: KnowledgeTenant) =>
+       where tenant_id = $1::uuid and topic = 'job.knowledge.pictures'`,
+   );
+ 
+-/** Rows of pictures the tenant has from its website already. */
+-const addImages = (t: KnowledgeTenant, count: number) =>
+-  inChange(t.db, (tx) =>
+-    tx.query(
++/** Rows of pictures the tenant has from its website already; the pages of `source` name them. */
++async function addImages(t: KnowledgeTenant, source: string, count: number) {
++  const ids = await inChange(t.db, (tx) =>
++    tx.query<{ id: string }>(
+       `insert into tenant.knowledge_images (tenant_id, id, source, object_key, sha256, width, height, role)
+        select $1::uuid, gen_random_uuid(), 'website', 'images/' || n, lpad(to_hex(n), 64, '0'), n, 1,
+               'photo'
+-         from generate_series(1, $2::int) as n`,
++         from generate_series(1, $2::int) as n
++       returning id::text`,
+       [tx.tenantId, count],
+     ),
+   );
++  const pictures = ids.map(({ id }, i) =>
++    candidate(at(`/known${i}`), { state: 'stored', image: id }),
++  );
++  for (let i = 0; i < pictures.length; i += 20) {
++    await addPages(t, source, [{ url: at(`/known-${i}`), pictures: pictures.slice(i, i + 20) }]);
++  }
++}
++/** What became of these paths, over all pages. */
++const outcomeOf = async (t: KnowledgeTenant, paths: readonly string[]) => {
++  const states = await statesOf(t);
++  return paths.map((path) => states[path]?.[0]?.[0]);
++};
+ 
+ const photo = (seed = 0, width = 420, height = 400) => pngOfRaster(quarters(width + seed, height));
+ 
+@@ -681,7 +701,6 @@ describe('what is not stored', () => {
+   it('a 60th photo, also when two runs come to it at once, and a 61st picture', async () => {
+     const t = await tenant();
+     await patientMaker();
+-    await addImages(t, MAX_WEBSITE_PICTURES - 2);
+     const paths = ['/a.png', '/b.png', '/c.png'];
+     paths.forEach((path, i) => {
+       site[path] = photo(i);
+@@ -690,12 +709,12 @@ describe('what is not stored', () => {
+       t,
+       paths.map((path) => candidate(at(path))),
+     );
++    await addImages(t, source, MAX_WEBSITE_PICTURES - 2);
+     await Promise.all([load(t, source), load(t, source)]);
+     const stored = await imagesOf(t);
+     expect(stored).toHaveLength(MAX_WEBSITE_PICTURES - 1);
+     expect(objectsOf(t)).toEqual([stored.at(-1)?.id]);
+-    const states = Object.values(await statesOf(t)).map(([one]) => one?.[0]);
+-    expect(states.sort()).toEqual(['new', 'new', 'stored']);
++    expect((await outcomeOf(t, paths)).sort()).toEqual(['new', 'new', 'stored']);
+     // At the limit a job asks for no photo.
+     asked = [];
+     await load(t, source);
+@@ -723,7 +742,7 @@ describe('what is not stored', () => {
+     site = { '/a.png': photo(), '/b.png': photo(1), '/c.png': photo(2) };
+     const source = await website(t, [logo(at('/a.png'))]);
+     await load(t, source);
+-    await addImages(t, MAX_WEBSITE_PICTURES - 2);
++    await addImages(t, source, MAX_WEBSITE_PICTURES - 2);
+     await addPages(t, source, [
+       { url: at('/b'), pictures: [candidate(at('/x')), logo(at('/b.png'))] },
+     ]);
+@@ -1266,71 +1285,497 @@ describe('runs that are cut off, fail or meet', () => {
+   });
+ });
+ 
+-describe('removing the website', () => {
+-  it('hides its pictures but the logo a person chose, and reading it again shows them', async () => {
++/** What the tenant stores by the daily count of the usage sweep. */
++const storedBytes = async (t: KnowledgeTenant) =>
++  (await measureTenantUsage(t.tenantId, { seatsOf: async () => 0 })).storageBytes;
++const sizeOf = (row: ImageRow | undefined) => bytesOf(row as ImageRow).byteLength;
++
++/** The files the changes since `from` asked the clearing job to remove, one entry an event. */
++const clearsOf = async (t: KnowledgeTenant) =>
++  (
++    await asMigrator<{ payload: { fileIds: string[] } }>(
++      t,
++      `select payload from tenant.outbox
++        where tenant_id = $1::uuid and topic = 'job.knowledge.pictures.clear' order by id`,
++    )
++  ).map(({ payload }) => payload.fileIds);
++/** Runs the clearing job for every event that is written so far. */
++async function clear(t: KnowledgeTenant) {
++  for (const fileIds of await clearsOf(t)) {
++    const ctx = jobContext(t, newId());
++    const event = { ...(ctx.event as NonNullable<JobContext['event']>), payload: { fileIds } };
++    expect(await clearPictures({ ...ctx, job: 'knowledge.pictures.clear', event })).toBe(undefined);
++  }
++}
++/** Each picture's file row: its state and size. */
++const filesOf = (t: KnowledgeTenant) =>
++  rows<{ id: string; kind: string; name: string; status: string; size: number; gone: boolean }>(
++    t,
++    `select id::text, kind, name, status, size::int, deleted_at is not null as gone
++       from tenant.file_objects where tenant_id = $1::uuid order by created_at, id`,
++  );
++/** Reads a page anew: it names these pictures, those it named before keep what became of them. */
++const readAgain = (t: KnowledgeTenant, source: string, pictures: readonly PictureCandidate[]) =>
++  inChange(t.db, async (tx) => {
++    const [page] = await tx.query<{ pictures: PictureCandidate[] }>(
++      `select pictures from tenant.knowledge_crawl_pages
++        where tenant_id = $1::uuid and source_id = $2::uuid and url = $3`,
++      [tx.tenantId, source, SITE_URL],
++    );
++    const known = new Map(page?.pictures.map((one) => [one.src, one]));
++    await tx.query(
++      `update tenant.knowledge_crawl_pages set pictures = $4::jsonb
++        where tenant_id = $1::uuid and source_id = $2::uuid and url = $3`,
++      [
++        tx.tenantId,
++        source,
++        SITE_URL,
++        JSON.stringify(pictures.map((one) => known.get(one.src) ?? one)),
++      ],
++    );
++  });
++
++describe('the file of a picture', () => {
++  it('has one row that counts as stored bytes, also when the picture comes twice or fails', async () => {
++    const t = await tenant();
++    site = { '/a.png': photo(), '/b.png': photo(), '/c.png': photo(1), '/d.png': photo(2) };
++    expect(await storedBytes(t)).toBe(0);
++    const source = await website(t, [candidate(at('/a.png'))]);
++    await load(t, source);
++    const [first] = await imagesOf(t);
++    const [file] = await filesOf(t);
++    expect(file).toEqual({
++      id: first?.id,
++      kind: 'knowledge_image',
++      name: 'picture.webp',
++      status: 'clean',
++      size: sizeOf(first),
++      gone: false,
++    });
++    const one = await storedBytes(t);
++    expect(one).toBe(sizeOf(first));
++    // The same bytes at another address, and a picture whose change fails: nothing is added.
++    await readAgain(t, source, [candidate(at('/a.png')), candidate(at('/b.png'))]);
++    await load(t, source);
++    expect([await storedBytes(t), (await filesOf(t)).length]).toEqual([one, 1]);
++    instead.commit = (change) =>
++      change.action === 'knowledge.pictures.store' ? Promise.reject(new Error('no')) : undefined;
++    await readAgain(t, source, [candidate(at('/a.png')), candidate(at('/c.png'))]);
++    await expect(runKnowledgePictures(jobContext(t, source))).rejects.toThrow('no');
++    instead.commit = null;
++    expect([await storedBytes(t), objectsOf(t)]).toEqual([one, [first?.id]]);
++    await load(t, source);
++    const [, second] = await imagesOf(t);
++    expect(await storedBytes(t)).toBe(one + sizeOf(second));
++    // Hidden it still counts; removed it goes once the job has run.
++    const [a, c] = (await listPictures(t.db)) as [ListedPicture, ListedPicture];
++    await hidePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1, hidden: true });
++    expect(await storedBytes(t)).toBe(one + sizeOf(second));
++    const size = sizeOf(second);
++    await removePicture(t.db, t.actor(), { id: c.id, expectedVersion: 1 });
++    expect(await storedBytes(t)).toBe(one + size);
++    await clear(t);
++    expect(await storedBytes(t)).toBe(one);
++    expect(objectsOf(t)).toEqual([a.id]);
++  });
++
++  it.each([
++    ['nothing more', 1],
++    ['less than the next picture', 200],
++  ])('is not made for a tenant with room for %s: the run says so and ends', async (_name, room) => {
+     const t = await tenant();
+-    site = { '/logo.png': photo(), '/a.png': photo(1), '/b.png': photo(2) };
+-    const candidates = [logo(at('/logo.png')), candidate(at('/a.png')), candidate(at('/b.png'))];
+-    const first = await website(t, candidates);
+-    await load(t, first);
+-    const [mark, a] = await imagesOf(t);
+-    await saveProfile(t.db, t.actor(), { logoId: { value: a?.id as string, from: 'person' } });
+-    await removeSource(t.db, t.actor(), { id: first, expectedVersion: 1 });
+-    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([true, false, true]);
++    site = { '/a.png': photo(), '/b.png': photo(1), '/c.png': photo(2) };
++    const source = await website(t, [candidate(at('/a.png'))]);
++    await load(t, source);
++    const used = await storedBytes(t);
++    await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `update platform.tenant_overrides set limits = limits || $2::jsonb where tenant_id = $1`,
++        [
++          t.tenantId,
++          JSON.stringify({ 'storage.bytes': used + room - 1, [FAIR_USE.limitsEnforce.key]: 1 }),
++        ],
++      ),
++    );
++    await readAgain(t, source, [candidate(at('/a.png')), candidate(at('/b.png'))]);
++    asked = [];
++    expect(await load(t, source)).toHaveLength(1);
++    // Without any room the site is not even asked.
++    expect(asked).toEqual(room === 1 ? [] : ['/b.png']);
++    expect(await imagesOf(t)).toHaveLength(1);
++    expect(objectsOf(t)).toHaveLength(1);
++    expect(await storedBytes(t)).toBe(used);
++    expect((await auditOf(t, 'knowledge.pictures.stop')).map(({ detail }) => detail)).toEqual([
++      { code: 'storage_full' },
++    ]);
++    expect(await outcomeOf(t, ['/b.png'])).toEqual(['new']);
++  });
++});
++
++describe('what a person hid or removed', () => {
++  const paths = ['/shown.png', '/hidden.png', '/removed.png'];
++
++  /** A read website with one picture shown, one hidden and one removed by a person. */
++  async function threeStates() {
++    const t = await tenant();
++    paths.forEach((path, i) => {
++      site[path] = photo(i);
++      // The same bytes at another address, for a later reading.
++      site[`/other${path}`] = photo(i);
++    });
++    const all = paths.map((path) => candidate(at(path), { alt: `Bild ${path}` }));
++    const source = await website(t, all);
++    await load(t, source);
++    const [shown, hidden, removed] = (await imagesOf(t)) as [ImageRow, ImageRow, ImageRow];
++    await hidePicture(t.db, t.actor(), { id: hidden.id, expectedVersion: 1, hidden: true });
++    await removePicture(t.db, t.actor(), { id: removed.id, expectedVersion: 1 });
++    await clear(t);
++    return { t, source, all, shown, hidden, removed };
++  }
++  const stateOf = async (t: KnowledgeTenant) => {
++    const files = new Map((await filesOf(t)).map((file) => [file.id, file.gone]));
++    return (await imagesOf(t)).map((i) => [i.sha256, i.hidden, files.get(i.id), i.alt, i.page_url]);
++  };
++  const others = paths.map((path) => candidate(at(`/other${path}`), { alt: 'Ny' }));
++
++  it('stays so when the website is read again, also with the same bytes at another address', async () => {
++    const { t, source, all, shown, hidden, removed } = await threeStates();
++    const before = [
++      [shown.sha256, false, false, 'Bild /shown.png', SITE_URL],
++      [hidden.sha256, true, false, 'Bild /hidden.png', SITE_URL],
++      [removed.sha256, true, true, null, null],
++    ];
++    expect(await stateOf(t)).toEqual(before);
++    expect(objectsOf(t).sort()).toEqual([shown.id, hidden.id].sort());
++    asked = [];
++    await load(t, source);
++    expect(asked).toEqual([]);
++    await readAgain(t, source, [...all, ...others]);
++    await load(t, source);
++    expect(asked).toEqual(others.map(({ src }) => new URL(src).pathname));
++    expect(await stateOf(t)).toEqual(before);
++    expect(objectsOf(t).sort()).toEqual([shown.id, hidden.id].sort());
++    expect((await readKnowledge(t.db, websiteReader, { images: true })).images).toHaveLength(1);
++  });
++
++  it.each([
++    ['the same website', (all: PictureCandidate[]) => all],
++    ['another one with the same bytes', () => others],
++  ])('stays gone when the website is removed and %s is added', async (_name, next) => {
++    const { t, source, all, shown, hidden, removed } = await threeStates();
++    await removeSource(t.db, t.actor(), { id: source, expectedVersion: 1 });
+     expect((await auditOf(t, 'knowledge.source.remove')).at(-1)?.detail).toEqual({
+       archivedItems: 0,
+-      // The restore reads it (docs/DECISIONS.md KR3-18).
+       version: 1,
+-      hiddenPictures: 2,
++      clearedPictures: 1,
++      removedPictures: 1,
+     });
+-    expect(
+-      await rows(t, 'select 1 from tenant.knowledge_crawl_pages where tenant_id = $1'),
+-    ).toEqual([]);
+-
+-    const before = objectsOf(t);
+-    await load(t, await website(t, candidates));
+-    const again = await imagesOf(t);
+-    expect(again.map((i) => [i.id === mark?.id, i.hidden])).toEqual([
+-      [true, false],
+-      [false, false],
+-      [false, false],
+-    ]);
+-    expect(objectsOf(t)).toEqual(before);
++    await clear(t);
++    // The shown one is cleared away; of those a person hid or removed only the hash stays.
++    const gone = [
++      [hidden.sha256, true, true, null, null],
++      [removed.sha256, true, true, null, null],
++    ];
++    expect(await stateOf(t)).toEqual(gone);
++    expect([objectsOf(t), await storedBytes(t)]).toEqual([[], 0]);
++    await load(t, await website(t, next(all)));
++    const after = await imagesOf(t);
++    expect(after.filter((i) => !i.hidden).map((i) => i.sha256)).toEqual([shown.sha256]);
++    expect(after.some((i) => i.id === shown.id)).toBe(false);
++    expect(after).toHaveLength(3);
++    expect(objectsOf(t)).toEqual(after.filter((i) => !i.hidden).map((i) => i.id));
+   });
+ 
+-  it('a logo the website gave is hidden with it; removing a public page hides nothing', async () => {
++  it('removing the website keeps the logo a person chose; removing a public page changes nothing', async () => {
+     const t = await tenant();
+-    site = { '/logo.png': photo() };
+-    const source = await website(t, [logo(at('/logo.png'))]);
++    site = { '/logo.png': photo(), '/a.png': photo(1) };
++    const source = await website(t, [logo(at('/logo.png')), candidate(at('/a.png'))]);
+     await load(t, source);
++    const [mark, a] = (await imagesOf(t)) as [ImageRow, ImageRow];
+     const other = await website(t, [], { kind: 'public_page' });
+     await removeSource(t.db, t.actor(), { id: other, expectedVersion: 1, kind: 'public_page' });
+-    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([false]);
++    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([false, false]);
++    expect(await clearsOf(t)).toEqual([]);
++    await saveProfile(t.db, t.actor(), { logoId: { value: a.id, from: 'person' } });
++    await removeSource(t.db, t.actor(), { id: source, expectedVersion: 1 });
++    expect(await clearsOf(t)).toEqual([[mark.id]]);
++    await clear(t);
++    expect((await imagesOf(t)).map((i) => [i.id, i.hidden])).toEqual([[a.id, false]]);
++    expect(objectsOf(t)).toEqual([a.id]);
++    const { profile } = await readKnowledge(t.db, websiteReader, { profile: true });
++    expect(profile?.logoId?.value).toBe(a.id);
++  });
++
++  it('a website read again right after it was removed gets its pictures, before the old files are gone', async () => {
++    const t = await tenant();
++    site = { '/logo.png': photo() };
++    const pictures = [logo(at('/logo.png'))];
++    const source = await website(t, pictures);
++    await load(t, source);
++    const [old] = (await imagesOf(t)) as [ImageRow];
+     await removeSource(t.db, t.actor(), { id: source, expectedVersion: 1 });
+-    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([true]);
+-    // The profile still names it, no reader gets it, and the next website's logo takes its place.
++    // The profile still names it, and no reader gets it.
+     const given = () => readKnowledge(t.db, websiteReader, { profile: true, images: true });
+-    expect((await logoOf(t))?.value).toBe((await imagesOf(t))[0]?.id);
+-    expect(await given()).toMatchObject({ images: [], profile: {} });
++    expect((await logoOf(t))?.value).toBe(old.id);
++    expect(await given()).toMatchObject({ images: [] });
+     expect((await given()).profile).not.toHaveProperty('logoId');
+-    site = { '/new.png': photo(1) };
+-    await load(t, await website(t, [logo(at('/new.png'))]));
+-    const shown = (await imagesOf(t)).filter((i) => !i.hidden);
+-    expect(shown).toHaveLength(1);
+-    expect((await given()).profile?.logoId?.value).toBe(shown[0]?.id);
++    await load(t, await website(t, pictures));
++    const [now] = (await imagesOf(t)).filter((i) => !i.hidden);
++    expect(now?.id).not.toBe(old.id);
++    expect(now?.sha256).toBe(old.sha256);
++    expect((await given()).profile?.logoId?.value).toBe(now?.id);
++    await clear(t);
++    expect((await imagesOf(t)).map((i) => i.id)).toEqual([now?.id]);
++    expect(objectsOf(t)).toEqual([now?.id]);
++  });
++});
++
++describe('the logo a person hid or removed', () => {
++  it.each(['hide', 'remove'])(
++    'gives its place to the best one that is shown (%s)',
++    async (action) => {
++      const t = await tenant();
++      site = { '/a.png': photo(1), '/b.png': photo(2) };
++      const source = await website(t, [logo(at('/a.png')), logo(at('/b.png'))]);
++      await load(t, source);
++      const [a, b] = (await imagesOf(t)) as [ImageRow, ImageRow];
++      expect((await logoOf(t))?.value).toBe(a.id);
++      const given = async () =>
++        (await readKnowledge(t.db, websiteReader, { profile: true })).profile;
++      if (action === 'hide') {
++        await hidePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1, hidden: true });
++      } else await removePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1 });
++      // Until the next run readers get none.
++      expect(await given()).not.toHaveProperty('logoId');
++      await load(t, source);
++      expect((await given())?.logoId?.value).toBe(b.id);
++      // With none left the profile has none.
++      await hidePicture(t.db, t.actor(), { id: b.id, expectedVersion: 1, hidden: true });
++      await load(t, source);
++      expect(await given()).not.toHaveProperty('logoId');
++    },
++  );
++
++  it('stays none when a person had chosen it', async () => {
++    const t = await tenant();
++    site = { '/a.png': photo(1), '/b.png': photo(2) };
++    const source = await website(t, [logo(at('/a.png')), logo(at('/b.png'))]);
++    await load(t, source);
++    const [a] = (await imagesOf(t)) as [ImageRow];
++    await saveProfile(t.db, t.actor(), { logoId: { value: a.id, from: 'person' } });
++    await hidePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1, hidden: true });
++    await load(t, source);
++    expect(await logoOf(t)).toMatchObject({ value: a.id, from: 'person' });
++    const { profile } = await readKnowledge(t.db, websiteReader, { profile: true });
++    expect(profile).not.toHaveProperty('logoId');
+   });
++});
+ 
+-  it('counts what is shown: hidden pictures leave room, and none comes back over the limit', async () => {
++describe('room for a new picture', () => {
++  /** A read website with every place taken: its logo and 59 photos, and a new photo on a page. */
++  async function full() {
+     const t = await tenant();
+-    site = { '/a.png': photo(), '/b.png': photo(1) };
+-    const first = await website(t, [candidate(at('/a.png'))]);
+-    await load(t, first);
+-    await removeSource(t.db, t.actor(), { id: first, expectedVersion: 1 });
+-    await addImages(t, MAX_WEBSITE_PICTURES - 2);
+-    await load(t, await website(t, [candidate(at('/b.png')), candidate(at('/a.png'))]));
+-    const all = await imagesOf(t);
+-    expect(all.filter((i) => !i.hidden)).toHaveLength(MAX_WEBSITE_PICTURES - 1);
+-    expect(all).toHaveLength(MAX_WEBSITE_PICTURES);
++    site = { '/logo.png': photo(), '/new.png': photo(1), '/new2.png': photo(2) };
++    const source = await website(t, [logo(at('/logo.png'))]);
++    await load(t, source);
++    await addImages(t, source, MAX_WEBSITE_PICTURES - 1);
++    await addPages(t, source, [{ url: at('/ny'), pictures: [candidate(at('/new.png'))] }]);
++    asked = [];
++    return { t, source, before: await imagesOf(t) };
++  }
++  /** The page that named these pictures names them no longer. */
++  const drop = (t: KnowledgeTenant, ids: readonly string[]) =>
++    inChange(t.db, (tx) =>
++      tx.query(
++        `update tenant.knowledge_crawl_pages
++            set pictures = (select coalesce(jsonb_agg(e), '[]') from jsonb_array_elements(pictures) e
++                             where not coalesce(e->>'image' = any($2::text[]), false))
++          where tenant_id = $1::uuid`,
++        [tx.tenantId, [...ids]],
++      ),
++    );
++  const setAt = (t: KnowledgeTenant, id: string, created: string) =>
++    inChange(t.db, (tx) =>
++      tx.query(
++        `update tenant.knowledge_images set created_at = $3::timestamptz
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [tx.tenantId, id, created],
++      ),
++    );
++  const shownOf = async (t: KnowledgeTenant) =>
++    (await imagesOf(t)).filter((i) => !i.hidden).map((i) => i.id);
++  const newOnes = (all: readonly string[], before: readonly ImageRow[]) =>
++    all.filter((id) => !before.some((row) => row.id === id));
++
++  it('comes from the one that the site dropped, and from no other', async () => {
++    const { t, source, before } = await full();
++    const dropped = before[30]?.id as string;
++    await drop(t, [dropped]);
++    await load(t, source);
++    expect(asked).toEqual(['/new.png']);
++    const after = await shownOf(t);
++    expect(after).toHaveLength(MAX_WEBSITE_PICTURES);
++    expect(before.filter((row) => !after.includes(row.id)).map((row) => row.id)).toEqual([dropped]);
++    expect(newOnes(after, before)).toHaveLength(1);
++    expect((await auditOf(t, 'knowledge.pictures.store')).at(-1)?.detail).toMatchObject({
++      image: newOnes(after, before)[0],
++      cleared: dropped,
++      added: true,
++    });
++    expect(await clearsOf(t)).toEqual([[dropped]]);
++    await clear(t);
++    expect((await imagesOf(t)).map((i) => i.id)).not.toContain(dropped);
++    // A further one finds nothing dropped any more.
++    await addPages(t, source, [{ url: at('/ny2'), pictures: [candidate(at('/new2.png'))] }]);
++    asked = [];
++    await load(t, source);
++    expect(asked).toEqual([]);
++    expect(await shownOf(t)).toEqual(after);
++  });
++
++  it('is not made while the site shows them all: nothing is asked for', async () => {
++    const { t, source, before } = await full();
++    await load(t, source);
++    expect(asked).toEqual([]);
++    expect(await imagesOf(t)).toEqual(before);
++    expect(await outcomeOf(t, ['/new.png'])).toEqual(['new']);
++  });
++
++  it('is not made for a page that only failed, nor before the reading is whole', async () => {
++    const { t, source, before } = await full();
++    await inChange(t.db, (tx) =>
++      tx.query(
++        `update tenant.knowledge_crawl_pages set state = 'failed'
++          where tenant_id = $1::uuid and url like '%/known-%'`,
++        [tx.tenantId],
++      ),
++    );
++    await load(t, source);
++    expect([asked, await imagesOf(t)]).toEqual([[], before]);
++    await drop(t, [before[5]?.id as string]);
++    for (const status of ['queued', 'crawling', 'failed']) {
++      await inChange(t.db, (tx) =>
++        tx.query(`update tenant.knowledge_sources set status = $2 where tenant_id = $1::uuid`, [
++          tx.tenantId,
++          status,
++        ]),
++      );
++      await load(t, source);
++      expect([status, asked, await imagesOf(t)]).toEqual([status, [], before]);
++    }
++  });
++
++  it('a reading that begins while the picture is on its way takes none of the old ones', async () => {
++    const { t, source, before } = await full();
++    await drop(t, [before[5]?.id as string]);
++    const { safePicture } = await vi.importActual<typeof Safe>('../../src/images/safe.ts');
++    instead.safePicture = async (bytes, options) => {
++      await inChange(t.db, (tx) =>
++        tx.query(
++          `update tenant.knowledge_sources set status = 'queued' where tenant_id = $1::uuid`,
++          [tx.tenantId],
++        ),
++      );
++      return safePicture(bytes, options);
++    };
++    await load(t, source);
++    expect(asked).toEqual(['/new.png']);
++    expect(await imagesOf(t)).toEqual(before);
++    expect(objectsOf(t)).toHaveLength(1);
++  });
++
++  it('photos go before logos, the longest there first; never the profile logo or a file', async () => {
++    const { t, source, before } = await full();
++    const [mark, ...photos] = before.map((row) => row.id) as [string, ...string[]];
++    const [oldest, old, late, second, uploaded] = photos as [
++      string,
++      string,
++      string,
++      string,
++      string,
++    ];
++    await setAt(t, oldest, '2020-01-01');
++    await setAt(t, old, '2021-01-01');
++    await setAt(t, second, '2019-01-01');
++    await setAt(t, uploaded, '2018-01-01');
++    await setAt(t, mark, '2017-01-01');
++    await inChange(t.db, (tx) =>
++      tx.query(
++        `update tenant.knowledge_images
++            set role = case when id = $2::uuid then 'logo' else role end,
++                source = case when id = $3::uuid then 'file' else source end
++          where tenant_id = $1::uuid`,
++        [tx.tenantId, second, uploaded],
++      ),
++    );
++    // Everything is dropped; the uploaded one leaves a place of its own.
++    await drop(t, [mark, oldest, old, late, second, uploaded]);
++    const next = Array.from({ length: 6 }, (_, i) => `/n${i}.png`);
++    next.forEach((path, i) => {
++      site[path] = photo(20 + i);
++    });
++    await addPages(t, source, [{ url: at('/n'), pictures: next.map((p) => candidate(at(p))) }]);
++    await load(t, source);
++    const cleared = (await auditOf(t, 'knowledge.pictures.store')).flatMap(({ detail }) =>
++      detail.cleared === undefined ? [] : [detail.cleared],
++    );
++    // `late` and the rest of them have the same time as the others of `addImages`.
++    expect(cleared).toEqual([oldest, old, late, second]);
++    expect(await shownOf(t)).toEqual(expect.arrayContaining([mark, uploaded]));
++    expect((await imagesOf(t)).filter((i) => !i.hidden && i.source === 'website')).toHaveLength(59);
++  });
++
++  it('a new logo takes the 60th place first, and a dropped one only when that is taken', async () => {
++    const { t, source, before } = await full();
++    const dropped = before[7]?.id as string;
++    await hidePicture(t.db, t.actor(), {
++      id: before[8]?.id as string,
++      expectedVersion: 1,
++      hidden: true,
++    });
++    await drop(t, [dropped, before[8]?.id as string]);
++    site['/logo2.png'] = photo(5);
++    site['/logo3.png'] = photo(6);
++    await readAgain(t, source, [
++      logo(at('/logo2.png')),
++      logo(at('/logo3.png')),
++      logo(at('/logo.png')),
++    ]);
++    await load(t, source);
++    // The first logo has the free place; the second one that of the dropped photo; the new photo none.
++    expect(asked).toEqual(['/logo2.png', '/logo3.png']);
++    expect(await clearsOf(t)).toEqual([[dropped]]);
++    expect(await shownOf(t)).toHaveLength(MAX_WEBSITE_PICTURES);
++  });
++
++  it('never more than 60 beside a person who shows a hidden one again', async () => {
++    for (let round = 0; round < 3; round += 1) {
++      const { t, source, before } = await full();
++      const [hidden, dropped] = [before[8]?.id as string, before[9]?.id as string];
++      await hidePicture(t.db, t.actor(), { id: hidden, expectedVersion: 1, hidden: true });
++      await drop(t, [dropped]);
++      const show = () =>
++        hidePicture(t.db, t.actor(), { id: hidden, expectedVersion: 2, hidden: false });
++      instead.afterWrite = () => {
++        instead.afterWrite = null;
++        shown = show().then(
++          () => 'shown',
++          (error: { issues?: unknown }) => error.issues,
++        );
++      };
++      let shown: Promise<unknown> = Promise.resolve('never asked');
++      await load(t, source);
++      const became = await shown;
++      const all = await shownOf(t);
++      expect(all.length).toBeLessThanOrEqual(MAX_WEBSITE_PICTURES);
++      expect(all.length).toBe(MAX_WEBSITE_PICTURES);
++      // The place is one: whoever came first has it, and the other had the dropped one's or none.
++      expect(['shown', [{ path: 'hidden', code: 'knowledge_picture_limit' }]]).toContainEqual(
++        became,
++      );
++      expect(newOnes(all, before)).toHaveLength(1);
++      expect(all.includes(hidden)).toBe(became === 'shown');
++    }
+   });
+ });
+ 
+diff --git a/packages/server/test/knowledge/pictures.test.ts b/packages/server/test/knowledge/pictures.test.ts
+new file mode 100644
+index 000000000..f7578fe66
+--- /dev/null
++++ b/packages/server/test/knowledge/pictures.test.ts
+@@ -0,0 +1,463 @@
++// What a person does with the pictures of the own website, and the job that removes their files
++// (TWS11S06b; docs/design/part-45.md section 6): what is listed, hidden, shown again and removed,
++// the limit of 60, and `knowledge.pictures.clear`: cut off between object and row, twice at once, with
++// a store that fails, without the event, with the knowledge features off, and with ids of
++// another tenant. The job that brings pictures in is brand-pictures.test.ts.
++import { createHash } from 'node:crypto';
++import { mkdtempSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { commitChange, type Json } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { type JobContext, registeredSchedules } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import {
++  CLEAR_PAGE,
++  clearEvents,
++  clearPicture,
++  clearPictures,
++  dropWebsitePictures,
++  hidePicture,
++  listPictures,
++  MAX_WEBSITE_PICTURES,
++  removePicture,
++} from '../../src/knowledge/pictures.ts';
++import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
++
++vi.setConfig({ testTimeout: 60_000 });
++
++let objects = '';
++beforeEach(() => {
++  objects = mkdtempSync(join(tmpdir(), 'knowledge-clear-'));
++  vi.stubEnv('FILES_DIR', objects);
++  vi.stubEnv('FILES_S3_BUCKET', '');
++});
++afterEach(() => {
++  resetJobs();
++  vi.unstubAllEnvs();
++  rmSync(objects, { recursive: true, force: true });
++});
++afterAll(closeJobsHarness);
++
++const store = () => objectStore() as ObjectStore;
++const has = async (t: KnowledgeTenant, fileId: string) =>
++  (await store().stat({ tenantId: t.tenantId, fileId })) !== null;
++
++/** Pictures as the loading job leaves them: the object, its file row and its picture row. */
++async function pictures(
++  t: KnowledgeTenant,
++  count: number,
++  { source = 'website', hidden = false } = {},
++): Promise<string[]> {
++  const ids = Array.from({ length: count }, () => newId());
++  for (const id of ids) {
++    await store().write({
++      tenantId: t.tenantId,
++      fileId: id,
++      contentType: 'image/webp',
++      bytes: new Uint8Array(Buffer.from(`picture ${id}`)),
++    });
++  }
++  await inChange(t.db, async (tx) => {
++    await tx.query(
++      `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, sha256, status)
++       select $1::uuid, id, 'knowledge_image', 'picture.webp', 'image/webp', 44, null, 'clean'
++         from unnest($2::uuid[]) as id`,
++      [tx.tenantId, ids],
++    );
++    await tx.query(
++      `insert into tenant.knowledge_images (tenant_id, id, source, page_url, object_key, sha256,
++         width, height, role, alt, hidden)
++       select $1::uuid, id, $4, 'https://example.test/om', 't/' || $1 || '/' || id, sha, 40, 30,
++              'photo', 'Ett tak', $5::boolean
++         from unnest($2::uuid[], $3::text[]) as p(id, sha)`,
++      [
++        tx.tenantId,
++        ids,
++        ids.map((id) => createHash('sha256').update(`bytes ${id}`).digest('hex')),
++        source,
++        hidden,
++      ],
++    );
++  });
++  return ids;
++}
++
++const imagesOf = (t: KnowledgeTenant) =>
++  rows<{ id: string; object_key: string; hidden: boolean; version: number }>(
++    t,
++    `select id::text, object_key, hidden, version from tenant.knowledge_images
++      where tenant_id = $1::uuid order by created_at, id`,
++  );
++/** The files that are not marked gone. */
++const liveFiles = async (t: KnowledgeTenant) =>
++  (
++    await rows<{ id: string }>(
++      t,
++      `select id::text from tenant.file_objects
++        where tenant_id = $1::uuid and deleted_at is null order by id`,
++    )
++  ).map(({ id }) => id);
++const auditOf = (t: KnowledgeTenant) =>
++  asMigrator<{ action: string; object_id: string; actor_user_id: string | null; detail: Json }>(
++    t,
++    `select action, object_id::text, actor_user_id::text, detail from tenant.audit_log
++      where tenant_id = $1::uuid and action like 'knowledge.picture%' order by at, id`,
++  );
++const eventsOf = (t: KnowledgeTenant) =>
++  asMigrator<{ topic: string; payload: Json }>(
++    t,
++    `select topic, payload from tenant.outbox
++      where tenant_id = $1::uuid and topic like '%knowledge.picture%' order by id`,
++  );
++
++/** The job's context: for an event with this payload, or without one as its schedule starts it. */
++function context(t: KnowledgeTenant, payload?: Json, signal?: AbortSignal): JobContext {
++  const id = newId();
++  return {
++    job: 'knowledge.pictures.clear',
++    tenantId: t.tenantId,
++    attempt: 1,
++    lastAttempt: false,
++    signal: signal ?? new AbortController().signal,
++    db: t.db,
++    actor: { userId: null, staffId: null, requestId: `job:clear-test-${id}` },
++    ...(payload === undefined
++      ? {}
++      : {
++          event: { id, topic: 'job.knowledge.pictures.clear', payload, createdAt: new Date() },
++        }),
++    idempotencyKey: `knowledge.pictures.clear:${id}`,
++    commit: (change) => commitChange(t.db, change),
++  };
++}
++const remove = (t: KnowledgeTenant, id: string) =>
++  removePicture(t.db, t.actor(), { id, expectedVersion: 1 });
++/** Clears pictures away as another one's change does. */
++const clearAway = (t: KnowledgeTenant, ids: readonly string[]) =>
++  inChange(t.db, async (tx) => {
++    for (const id of ids) await clearPicture(tx, id);
++  });
++
++describe('what a person sees and does', () => {
++  it('lists the shown ones, then the hidden ones, with a link that ends soon, none that is gone', async () => {
++    const t = await knowledgeTenant('kpl');
++    const [first, second, third, away] = (await pictures(t, 4)) as [string, string, string, string];
++    await hidePicture(t.db, t.actor(), { id: first, expectedVersion: 1, hidden: true });
++    await remove(t, third);
++    await clearAway(t, [away]);
++    const list = await listPictures(t.db);
++    expect(list.map(({ id, hidden, version }) => [id, hidden, version])).toEqual([
++      [second, false, 1],
++      [first, true, 2],
++    ]);
++    expect(list[0]).toEqual({
++      id: second,
++      source: 'website',
++      role: 'photo',
++      alt: 'Ett tak',
++      width: 40,
++      height: 30,
++      pageUrl: 'https://example.test/om',
++      hidden: false,
++      version: 1,
++      url: expect.stringContaining('/api/files/local/download/'),
++    });
++    // The link is of this picture, shown in the page, and ends within the minute.
++    const token = list[0]?.url?.split('/').at(-1)?.split('.')[0] ?? '';
++    const link = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
++    expect(link).toMatchObject({ t: t.tenantId, f: second, c: 'image/webp' });
++    expect(link.d).toMatch(/^inline/);
++    expect(link.e * 1000 - Date.now()).toBeLessThanOrEqual(61_000);
++    vi.stubEnv('FILES_DIR', '');
++    expect((await listPictures(t.db)).map(({ url }) => url)).toEqual([null, null]);
++  });
++
++  it('writes one audit row and one event a change, with ids and states only', async () => {
++    const t = await knowledgeTenant('kpa');
++    const [id] = (await pictures(t, 1)) as [string];
++    expect(await hidePicture(t.db, t.actor(), { id, expectedVersion: 1, hidden: true })).toEqual({
++      id,
++      hidden: true,
++      version: 2,
++    });
++    await hidePicture(t.db, t.actor(), { id: id.toUpperCase(), expectedVersion: 2, hidden: false });
++    expect(await removePicture(t.db, t.actor(), { id, expectedVersion: 3 })).toEqual({ id });
++    const row = { object_id: id, actor_user_id: t.userId };
++    expect(await auditOf(t)).toEqual([
++      { ...row, action: 'knowledge.picture.hide', detail: { hidden: true } },
++      { ...row, action: 'knowledge.picture.hide', detail: { hidden: false } },
++      { ...row, action: 'knowledge.picture.remove', detail: { state: 'removed' } },
++    ]);
++    const changed = { topic: 'knowledge.picture.changed', payload: { id } };
++    expect(await eventsOf(t)).toEqual([
++      changed,
++      changed,
++      changed,
++      { topic: 'job.knowledge.pictures.clear', payload: { fileIds: [id] } },
++    ]);
++  });
++
++  it('knows no picture that is gone, of another tenant or that never was, and refuses an old version', async () => {
++    const [t, other] = [await knowledgeTenant('kpn'), await knowledgeTenant('kpo')];
++    const [mine, gone, away] = (await pictures(t, 3)) as [string, string, string];
++    const [theirs] = (await pictures(other, 1)) as [string];
++    await remove(t, gone);
++    await clearAway(t, [away]);
++    const before = [await imagesOf(t), await imagesOf(other), await auditOf(t)];
++    const both = (id: string, expectedVersion: number) => [
++      () => hidePicture(t.db, t.actor(), { id, expectedVersion, hidden: true }),
++      () => removePicture(t.db, t.actor(), { id, expectedVersion }),
++    ];
++    for (const id of [gone, away, theirs, newId(), 'no-id', '']) {
++      for (const version of [1, 2]) {
++        for (const call of both(id, version)) {
++          await expect(call(), id).rejects.toMatchObject({ name: 'KnowledgeNotFoundError' });
++        }
++      }
++    }
++    for (const call of both(mine, 7)) {
++      await expect(call()).rejects.toMatchObject({ name: 'KnowledgeConflictError' });
++    }
++    expect([await imagesOf(t), await imagesOf(other), await auditOf(t)]).toEqual(before);
++  });
++
++  it('shows no 61st of the website and clears nothing away for it; an uploaded one has its own place', async () => {
++    const t = await knowledgeTenant('kpm');
++    const shown = await pictures(t, MAX_WEBSITE_PICTURES);
++    const [hidden] = (await pictures(t, 1, { hidden: true })) as [string];
++    const [uploaded] = (await pictures(t, 1, { source: 'file', hidden: true })) as [string];
++    const show = (id: string) =>
++      hidePicture(t.db, t.actor(), { id, expectedVersion: 1, hidden: false });
++    await expect(show(hidden)).rejects.toMatchObject({
++      issues: [{ path: 'hidden', code: 'knowledge_picture_limit' }],
++    });
++    expect((await imagesOf(t)).filter((row) => !row.hidden)).toHaveLength(MAX_WEBSITE_PICTURES);
++    expect(await show(uploaded)).toMatchObject({ hidden: false });
++    // "Show" of one that is shown is no 61st.
++    expect(await show(shown[0] as string)).toMatchObject({ hidden: false, version: 2 });
++    await hidePicture(t.db, t.actor(), {
++      id: shown[1] as string,
++      expectedVersion: 1,
++      hidden: true,
++    });
++    expect(await show(hidden)).toMatchObject({ hidden: false });
++  });
++
++  it('two people who show two hidden ones at once get one place', async () => {
++    const t = await knowledgeTenant('kpt');
++    await pictures(t, MAX_WEBSITE_PICTURES - 1);
++    const hidden = await pictures(t, 2, { hidden: true });
++    const done = await Promise.allSettled(
++      hidden.map((id) => hidePicture(t.db, t.actor(), { id, expectedVersion: 1, hidden: false })),
++    );
++    expect(done.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
++    expect((await imagesOf(t)).filter((row) => !row.hidden)).toHaveLength(MAX_WEBSITE_PICTURES);
++  });
++});
++
++describe('the job that removes the files', () => {
++  it('removes what is gone, keeps the hash of a removed one and says once that they are gone', async () => {
++    const t = await knowledgeTenant('kjc');
++    const [stay, hidden, gone, away] = (await pictures(t, 4)) as [string, string, string, string];
++    await hidePicture(t.db, t.actor(), { id: hidden, expectedVersion: 1, hidden: true });
++    await remove(t, gone);
++    await clearAway(t, [away]);
++    // An event that names those that stay too takes only the others.
++    const fileIds = [stay, hidden, gone, away];
++    await clearPictures(context(t, { fileIds }));
++    expect(await Promise.all(fileIds.map((id) => has(t, id)))).toEqual([true, true, false, false]);
++    expect(await liveFiles(t)).toEqual([stay, hidden].sort());
++    expect((await imagesOf(t)).map(({ id }) => id).sort()).toEqual([stay, hidden, gone].sort());
++    const ids = [gone, away].sort();
++    const written = async () => ({
++      audit: (await auditOf(t)).filter((row) => row.action === 'knowledge.pictures.clear'),
++      events: (await eventsOf(t)).filter((row) => row.topic === 'knowledge.pictures.cleared'),
++    });
++    const once = await written();
++    expect(once).toEqual({
++      audit: [
++        {
++          action: 'knowledge.pictures.clear',
++          object_id: t.tenantId,
++          actor_user_id: null,
++          detail: { fileIds: ids, version: 2 },
++        },
++      ],
++      events: [{ topic: 'knowledge.pictures.cleared', payload: { fileIds: ids } }],
++    });
++    await clearPictures(context(t, { fileIds }));
++    await clearPictures(context(t));
++    expect(await written()).toEqual(once);
++  });
++
++  it('cut off after the object and before the row, the next run ends it', async () => {
++    const t = await knowledgeTenant('kjo');
++    const [gone, away] = (await pictures(t, 2)) as [string, string];
++    await remove(t, gone);
++    await clearAway(t, [away]);
++    const cut = new AbortController();
++    const cutting: ObjectStore = {
++      ...store(),
++      remove: async (ref) => {
++        await store().remove(ref);
++        cut.abort();
++      },
++    };
++    const event = { fileIds: [gone, away] };
++    await expect(
++      clearPictures(context(t, event, cut.signal), { store: () => cutting }),
++    ).rejects.toThrow('run cut off');
++    // The bytes are gone and no row says so yet: never the other way round.
++    expect([await has(t, gone), await has(t, away)]).toEqual([false, false]);
++    expect(await liveFiles(t)).toEqual([gone, away].sort());
++    await clearPictures(context(t, event));
++    expect(await liveFiles(t)).toEqual([]);
++    expect((await imagesOf(t)).map(({ id }) => id)).toEqual([gone]);
++  });
++
++  it('two runs at once end as one', async () => {
++    const t = await knowledgeTenant('kj2');
++    const ids = await pictures(t, 12);
++    for (const id of ids.slice(0, 6)) await remove(t, id);
++    await clearAway(t, ids.slice(6));
++    await Promise.all([1, 2, 3].map(() => clearPictures(context(t, { fileIds: ids }))));
++    expect(await liveFiles(t)).toEqual([]);
++    expect((await imagesOf(t)).map(({ id }) => id).sort()).toEqual(ids.slice(0, 6).sort());
++    expect(await Promise.all(ids.map((id) => has(t, id)))).toEqual(ids.map(() => false));
++  });
++
++  it('a store that fails at one keeps its rows, does the others and fails, so it is tried again', async () => {
++    const t = await knowledgeTenant('kjf');
++    const ids = await pictures(t, 5);
++    await clearAway(t, ids);
++    const bad = ids[2] as string;
++    const failing: ObjectStore = {
++      ...store(),
++      remove: (ref) =>
++        ref.fileId === bad ? Promise.reject(new Error('the store is away')) : store().remove(ref),
++    };
++    const run = () => clearPictures(context(t, { fileIds: ids }), { store: () => failing });
++    await expect(run()).rejects.toThrow('the store is away');
++    expect(await liveFiles(t)).toEqual([bad]);
++    expect((await imagesOf(t)).map(({ id }) => id)).toEqual([bad]);
++    expect(await has(t, bad)).toBe(true);
++    await expect(run()).rejects.toThrow('the store is away');
++    await clearPictures(context(t, { fileIds: ids }));
++    expect([await liveFiles(t), await imagesOf(t), await has(t, bad)]).toEqual([[], [], false]);
++  });
++
++  it('without a store it touches no row; without its event the daily run finds all, page by page', async () => {
++    const t = await knowledgeTenant('kjd');
++    const [stay, ...gone] = await pictures(t, 4);
++    await clearAway(t, gone);
++    // Many files that no picture names any more, more than one page of them.
++    const lost = await inChange(t.db, (tx) =>
++      tx.query<{ id: string }>(
++        `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
++         select $1::uuid, gen_random_uuid(), 'knowledge_image', 'picture.webp', 'image/webp', 1, 'clean'
++           from generate_series(1, $2::int) returning id::text`,
++        [tx.tenantId, CLEAR_PAGE + 5],
++      ),
++    );
++    // A file of another kind is none of its business.
++    const [logo] = await inChange(t.db, (tx) =>
++      tx.query<{ id: string }>(
++        `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
++         values ($1::uuid, gen_random_uuid(), 'logo', 'logo', 'image/png', 1, 'clean')
++         returning id::text`,
++        [tx.tenantId],
++      ),
++    );
++    await clearPictures(context(t), { store: () => null });
++    expect(await liveFiles(t)).toHaveLength(4 + lost.length + 1);
++    await clearPictures(context(t));
++    expect(await liveFiles(t)).toEqual([stay, logo?.id].sort());
++    expect((await imagesOf(t)).map(({ id }) => id)).toEqual([stay]);
++    registerServerJobs();
++    expect(
++      registeredSchedules().find((one) => one.name === 'knowledge.pictures.clear'),
++    ).toMatchObject({ everySeconds: 86_400, job: { queue: 'bulk', feature: 'core' } });
++  });
++
++  it('takes nothing of another tenant, whatever its event names', async () => {
++    const [t, other] = [await knowledgeTenant('kja'), await knowledgeTenant('kjb')];
++    const [mine] = (await pictures(t, 1)) as [string];
++    const theirs = await pictures(other, 2);
++    await remove(other, theirs[0] as string);
++    await clearAway(other, [theirs[1] as string]);
++    // A row of this tenant whose key names the other one's object: its own object goes, not that.
++    await inChange(t.db, (tx) =>
++      tx.query(`update tenant.knowledge_images set object_key = $2 where tenant_id = $1::uuid`, [
++        tx.tenantId,
++        `t/${other.tenantId}/${theirs[0]}`,
++      ]),
++    );
++    await remove(t, mine);
++    const before = [await imagesOf(other), await liveFiles(other)];
++    for (const payload of [
++      { fileIds: theirs },
++      { fileIds: theirs, tenantId: other.tenantId },
++      { fileIds: [other.tenantId, 'x', 7, null] },
++      { fileIds: 'x' },
++      {},
++      null,
++    ] as Json[]) {
++      await clearPictures(context(t, payload));
++    }
++    expect(await liveFiles(t)).toEqual([mine]);
++    await clearPictures(context(t, { fileIds: [mine, ...theirs] }));
++    await clearPictures(context(t));
++    expect(await liveFiles(t)).toEqual([]);
++    expect([await imagesOf(other), await liveFiles(other)]).toEqual(before);
++    expect(await Promise.all(theirs.map((id) => has(other, id)))).toEqual([true, true]);
++  });
++
++  it('runs also when the plan has no knowledge feature any more', async () => {
++    const t = await knowledgeTenant('kjk');
++    const [gone, away] = (await pictures(t, 2)) as [string, string];
++    await remove(t, gone);
++    await clearAway(t, [away]);
++    await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `update platform.tenant_overrides
++            set features = (select jsonb_object_agg(key, false) from platform.features
++                             where key like 'knowledge.%')
++          where tenant_id = $1::uuid`,
++        [t.tenantId],
++      ),
++    );
++    registerServerJobs();
++    const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
++    expect(ran.filter(({ job }) => job === 'knowledge.pictures.clear')).toMatchObject([
++      { outcome: 'done' },
++    ]);
++    expect([await has(t, gone), await has(t, away)]).toEqual([false, true]);
++    await clearPictures(context(t));
++    expect([await liveFiles(t), await has(t, away)]).toEqual([[], false]);
++  });
++
++  it('removing a website of many pictures asks for all of them, a page an event', async () => {
++    const t = await knowledgeTenant('kjm');
++    const ids = await pictures(t, 3);
++    const hidden = await pictures(t, 2, { hidden: true });
++    const { cleared, removed } = await inChange(t.db, (tx) => dropWebsitePictures(tx));
++    expect([cleared.sort(), removed.sort()]).toEqual([ids.sort(), hidden.sort()]);
++    // Once more there is nothing left to do.
++    expect(await inChange(t.db, (tx) => dropWebsitePictures(tx))).toEqual({
++      cleared: [],
++      removed: [],
++    });
++    const many = Array.from({ length: 2 * CLEAR_PAGE + 1 }, () => newId());
++    const events = clearEvents(many).map(
++      ({ payload }) => (payload as { fileIds: string[] }).fileIds,
++    );
++    expect(events.map((page) => page.length)).toEqual([CLEAR_PAGE, CLEAR_PAGE, 1]);
++    expect(events.flat()).toEqual(many);
++    expect(clearEvents([])).toEqual([]);
++  });
++});
+diff --git a/tools/checks/knowledge-door-allow.json b/tools/checks/knowledge-door-allow.json
+index e9abea206..fe24102cf 100644
+--- a/tools/checks/knowledge-door-allow.json
++++ b/tools/checks/knowledge-door-allow.json
+@@ -40,6 +40,10 @@
+       "file": "packages/server/src/knowledge/brand-pictures.ts",
+       "reason": "The pictures job: reads the candidates of the website's pages, writes what became of them and the rows of the stored pictures."
+     },
++    {
++      "file": "packages/server/src/knowledge/pictures.ts",
++      "reason": "What a person does with the pictures (list, hide, remove), how one gives its place to another and how its rows and files go."
++    },
+     {
+       "file": "packages/server/src/knowledge/extract.ts",
+       "reason": "The extraction job: reads the source, its pages and the facts it already holds, and writes website facts."
