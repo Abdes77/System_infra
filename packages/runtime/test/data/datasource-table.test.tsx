@@ -130,6 +130,8 @@ describe('datasource.table through the runtime', () => {
   it.each([
     ['NOT_FOUND', undefined],
     ['FORBIDDEN', undefined],
+    ['VALIDATION', [{ path: 'dataSource', code: 'connection_disabled' }]],
+    ['VALIDATION', [{ path: 'dataSource', code: 'connection_missing' }]],
     ['VALIDATION', [{ path: 'params.about', code: 'param_missing' }]],
     [
       'VALIDATION',

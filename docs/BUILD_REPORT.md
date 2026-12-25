@@ -7704,6 +7704,11 @@ K2 were run with `--gate`, their seconds are the command's own):
 | The track's own browser specs | pass | 8 passed (57.2 s) | met |
 | `pnpm test:e2e`, the whole suite | 2,400 s | 216 of 216, 0 flaky, 2,179.7 s | met |
 
+After the last merge of main (f91b68c121, 25 December 2026): the first load is 326.88 kB gzip, main alone at that commit 324.64
+(`pnpm bundle:report` on both), so the track adds 2.24 kB: 1.24 kB over its allowance of 1 kB, NOT MET; the hard limit of 350
+holds. K1 was run again; its reading is in pull request 247. The full `pnpm verify`, K2, the navigation time and the browser suites
+were not repeated here; the review of the merge is `autobuild/archive/TUI06/reports/TUI06MERGE2.review.md`.
+
 The browser seconds the track adds (step TUI06S15c, the median of three runs for each; limit 60 in all): money journey 10.6, the import
 of 1,000 rows 13.0, outside data 18.0, the accessibility file 13.5 (over its share of 9); the median of the three sums is 57.0.
 Import timing with 1,000 rows (TUI06S08): the progress bar after 0.13 s (limit 3 s), the list 0.01 s after the end (limit
