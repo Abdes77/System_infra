@@ -2,9 +2,11 @@
 // rule that need no request. Tickets have a secret hidden from the holder; what a write makes a
 // default, a show-when condition or a rule read of it is refused, however it gets there, and what
 // it leaves as it was is not. Through the API: `publish-hidden-fields.test.ts`.
-import type { ConfigStack } from '@erp/config';
+import { type ConfigStack, effectiveConfig, rolesOf, toSchemaView } from '@erp/config';
+import { buildAccessPolicy } from '@erp/permissions';
+import type { SchemaView } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
-import { formulaPublishIssues } from '../../src/procedures/formula-publish.ts';
+import { fieldsShown, formulaPublishIssues } from '../../src/procedures/formula-publish.ts';
 import { publishedHolder } from '../../src/workflows/publish-check.ts';
 
 const id = (n: number): string => `0190f810-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -64,13 +66,32 @@ const stack = (objects: Obj[], layer?: Obj[]): ConfigStack => ({
     : [],
   doc: { schemaVersion: 1, objects },
 });
+const rightsOf = (side: ConfigStack) => (schema: SchemaView) =>
+  buildAccessPolicy(
+    rolesOf(effectiveConfig(side), [EDITOR], () => schema),
+    { id: id(50) },
+  );
+const schemaOf = (side: ConfigStack) => toSchemaView(effectiveConfig(side));
+const shown = (before: ConfigStack, after: ConfigStack, earlier?: [string, ConfigStack][]) =>
+  fieldsShown({
+    prev: schemaOf(before),
+    next: schemaOf(after),
+    rights: { was: rightsOf(before), now: rightsOf(after) },
+    ...(earlier ? { earlier: new Map(earlier.map(([f, s]) => [f, schemaOf(s)])) } : {}),
+  });
+/** Both checks of a write, as `publishCheck` asks them. */
 const judged = (before: ConfigStack, after: ConfigStack, newTypeIds: string[] = []) =>
-  formulaPublishIssues({
-    holder: publishedHolder(before, [EDITOR], id(50), null),
-    before,
-    after,
-    newTypeIds,
-  }).map((i) => `${i.path} ${i.code}`);
+  [
+    ...formulaPublishIssues({
+      holder: publishedHolder(before, [EDITOR], id(50), null),
+      before,
+      after,
+      newTypeIds,
+    }),
+    ...shown(before, after),
+  ]
+    .map((i) => `${i.path} ${i.code}`)
+    .sort();
 const invalid = (objectId: string) => `objects.${objectId} invalid_formula`;
 const opened = (objectId: string) => `objects.${objectId} exceeds_own_rights`;
 
@@ -169,5 +190,48 @@ describe('formulaPublishIssues', () => {
     expect(formulaPublishIssues({ holder: nobody, before, after }).map((i) => i.path)).toEqual([
       `objects.${TICKET}`,
     ]);
+  });
+
+  it('compares the whole of both definitions: a field read, a tag, a role, a field brought back', () => {
+    const over = field(F.other, 'x_other', { computed: { formula: 'x_calc' } });
+    const before = stack([...BASE, ticket(), calc('x_secret'), over]);
+    // The field itself is not touched: what it reads is.
+    const after = stack([...BASE, ticket(), calc('x_subject'), over]);
+    expect(shown(before, after).map((i) => i.path)).toEqual([
+      `objects.${F.calc}`,
+      `objects.${F.other}`,
+    ]);
+    expect(shown(before, after)[0]?.message).toBe('field_shown');
+
+    const roleWith = (rule: Obj, more: Obj = {}): Obj => ({
+      ...role,
+      body: {
+        ...(role.body as Obj),
+        rules: { [TICKET]: { read: { allow: true }, ...rule } },
+        ...more,
+      },
+    });
+    const rest = BASE.filter((o) => o !== role);
+    const tagged = (tags: string[]) => field(F.other, 'x_other', tags.length > 0 ? { tags } : {});
+    const byTag = roleWith({}, { tagRules: { pii: 'hidden' } });
+    const withTag = (tags: string[]) => stack([...rest, byTag, ticket(), tagged(tags)]);
+    expect(shown(withTag(['pii']), withTag([])).map((i) => i.path)).toEqual([`objects.${F.other}`]);
+    expect(shown(withTag([]), withTag(['pii']))).toEqual([]);
+
+    const open = stack([...rest, roleWith({}), ticket()]);
+    expect(shown(stack([...BASE, ticket()]), open).map((i) => i.path)).toEqual([
+      `objects.${F.secret}`,
+    ]);
+
+    // Gone in between: judged by the version that last held it.
+    const gone = stack([...BASE, ticket()]);
+    const back = stack([...BASE, ticket(), field(F.calc, 'x_calc')]);
+    expect(shown(gone, back)).toEqual([]);
+    expect(shown(gone, back, [[F.calc, before]]).map((i) => i.path)).toEqual([`objects.${F.calc}`]);
+    expect(shown(gone, back, [[F.calc, back]])).toEqual([]);
+    // Hidden by its tag then and now: not opened.
+    const [had, none] = [withTag(['pii']), stack([...rest, byTag, ticket()])];
+    expect(shown(none, had, [[F.other, had]])).toEqual([]);
+    expect(shown(none, withTag([]), [[F.other, had]])).toHaveLength(1);
   });
 });

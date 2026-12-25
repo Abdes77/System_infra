@@ -22,6 +22,7 @@ import {
   type ConfigLayer,
   type ConfigStack,
   changeIssues,
+  effectiveConfig,
   ID_PATTERN,
   NOTE_MAX,
   PINS_MAX,
@@ -245,6 +246,30 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
   };
 }
 
+/** `lastLive` of a publish check (§7.3): asked only about objects a write brings back, so rarely. */
+function lastLiveIn(tx: TenantTx): (ids: readonly string[]) => Promise<Map<string, ConfigStack>> {
+  return async (ids) => {
+    const wanted = new Set(ids);
+    const found = new Map<string, ConfigStack>();
+    if (wanted.size === 0) return found;
+    const versions = await tx.query(
+      `select version, pins from tenant.config_versions
+        where tenant_id = $1::uuid order by version desc`,
+      [tx.tenantId],
+    );
+    for (const row of versions) {
+      const doc = await readVersionDoc(tx, Number(row.version));
+      if (!doc) continue;
+      const stack = { layers: await layersOf(json<Pin[]>(row.pins)), doc };
+      for (const { id } of effectiveConfig(stack).objects) {
+        if (wanted.delete(id)) found.set(id, stack);
+      }
+      if (wanted.size === 0) break;
+    }
+    return found;
+  };
+}
+
 /**
  * Runs the caller's check of a publish or a rollback (§7.3, §7.14, §7.15), if it gave one: last,
  * under the lock, in the write's transaction; what it throws refuses the write.
@@ -266,6 +291,7 @@ async function runPublishCheck(
     roleIdsOf: roleIdsIn(tx),
     inTransaction: (run) => run(tx),
     neverHeld: neverHeldIn(tx),
+    lastLive: lastLiveIn(tx),
   });
 }
 

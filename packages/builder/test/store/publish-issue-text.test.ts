@@ -5,14 +5,18 @@ import en from '../../../i18n/locales/en.json';
 import { describeError, publishIssueText } from '../../src/store.ts';
 
 const texts = en.builder.publishIssue;
-const t = (key: string) => texts[key.replace('publishIssue.', '') as keyof typeof texts];
+const t = (key: string, values: Record<string, string> = {}) =>
+  texts[key.replace('publishIssue.', '') as keyof typeof texts].replace(
+    '{{field}}',
+    values.field ?? '',
+  );
 const said = (codes: string[]) =>
   describeError(
     {
       message: 'Invalid input',
       data: { issues: codes.map((code) => ({ path: 'objects.1', code })) },
     },
-    (code) => publishIssueText(t, code),
+    (issue) => publishIssueText(t, issue, (id) => (id === '7' ? 'Total' : undefined)),
   );
 
 describe('the text of a refused publish', () => {
@@ -26,5 +30,15 @@ describe('the text of a refused publish', () => {
   });
   it("is the error's own message for any other code", () => {
     expect(said(['last_admin'])).toBe('Invalid input (objects.1: last_admin)');
+  });
+
+  it('names the field a refusal is about, by its name in the draft or else by its id', () => {
+    const at = (path: string) =>
+      describeError(
+        { data: { issues: [{ path, code: 'exceeds_own_rights', message: 'field_shown' }] } },
+        (issue) => publishIssueText(t, issue, (id) => (id === '7' ? 'Total' : undefined)),
+      );
+    expect(at('objects.7')).toContain('in the field “Total”, which is hidden from you');
+    expect(at('objects.8')).toContain('in the field “8”');
   });
 });

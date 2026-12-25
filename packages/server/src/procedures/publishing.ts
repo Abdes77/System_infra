@@ -9,12 +9,15 @@ import {
   effectiveConfig,
   isMemberRole,
   roleDelegationIssues,
+  rolesOf,
+  toSchemaView,
 } from '@erp/config';
 import { holderAttributes, type PublishCheck, publish, rollback } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import { grantsOf, type RoleDef } from '@erp/permissions';
+import { buildAccessPolicy, grantsOf, type RoleDef } from '@erp/permissions';
 import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
 import { typesWrittenByOthers } from '@erp/records';
+import type { SchemaView } from '@erp/records/model';
 import { listTenantMembers } from '../auth/index.ts';
 import { tenantContext } from '../middleware/context.ts';
 import {
@@ -24,7 +27,7 @@ import {
 } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 import { mapped } from './builder.ts';
-import { formulaPublishIssues } from './formula-publish.ts';
+import { fieldsAdded, fieldsShown, formulaPublishIssues } from './formula-publish.ts';
 
 /** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
 const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
@@ -65,14 +68,15 @@ function managersOf(effective: EffectiveConfig): string[] {
  * may edit record types counts as allowed the four actions (without that no member could make a
  * type of their own usable).
  * Formulas of record types (`formulaPublishIssues`), for the same people: a default, a show-when
- * condition or a rule the write changes may not read what is hidden from that member, and the
- * write may not take away the formula that keeps a field hidden from them.
+ * condition or a rule the write changes may not read what is hidden from that member.
+ * Fields (`fieldsShown`), for the same people: no field that was hidden from that member may be
+ * one they see once the write is live, whatever of the write opens it.
  * Then, given `memberIds` (reads the tenant's current members, called only when a role loses
  * `manageMembers`, before the lock; the staff API gives none), `last_admin`: under the per-tenant
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
  * none holds one after, each such role that lost the grant or was removed is refused.
  *
- * Every issue is reported together (workflows, then formulas, then roles, then `last_admin`) and
+ * Every issue is reported together (workflows, then formulas, then roles, then fields, then `last_admin`) and
  * refuses the write with VALIDATION; nothing is written.
  */
 export function publishCheck(
@@ -82,7 +86,7 @@ export function publishCheck(
   memberIds?: () => Promise<readonly string[]>,
 ): PublishCheck {
   const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf, inTransaction, neverHeld }) => {
+  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastLive }) => {
     const staff = actor.staffId !== null && actor.staffId !== undefined;
     const userId = actor.userId ?? null;
     const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
@@ -128,6 +132,27 @@ export function publishCheck(
         const newTypeIds = fresh.filter((id) => !others.has(id));
         exceeding = judged(newTypeIds);
       }
+      // Nothing the write does may show this member a field that was hidden from them. A role that
+      // is refused already is not looked through as well: it is why the field would be seen.
+      const [prev, next] = [toSchemaView(was), toSchemaView(now)];
+      const rightsIn = (side: EffectiveConfig) => (schema: SchemaView) =>
+        buildAccessPolicy(
+          rolesOf(side, heldRoleIds ?? [], () => schema),
+          { id: userId ?? '' },
+        );
+      const roles = new Set(
+        now.objects.flatMap((o) => (o.kind === 'role' ? [`objects.${o.id}`] : [])),
+      );
+      const refused = exceeding.some((i) => roles.has(i.path));
+      const rights = { was: rightsIn(was), ...(refused ? {} : { now: rightsIn(now) }) };
+      // A field that comes back under its id shows what is stored under it: judged by the newest
+      // version that held it. Read only when a field is added that they would see.
+      const back = new Set(fieldsAdded(prev, next, rightsIn(now)(next)));
+      if (back.size > 0) for (const id of await neverHeld([...back])) back.delete(id);
+      const earlier = new Map(
+        [...(await lastLive([...back]))].map(([id, s]) => [id, toSchemaView(effectiveConfig(s))]),
+      );
+      exceeding.push(...fieldsShown({ prev, next, rights, earlier }));
       issues.push(...exceeding);
     }
     if (memberIds !== undefined) {

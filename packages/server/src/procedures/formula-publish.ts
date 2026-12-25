@@ -16,6 +16,7 @@ import {
 } from '@erp/config';
 import type { ValidationIssue } from '@erp/db';
 import {
+  type AccessPolicy,
   changedFormulas,
   effectivePolicy,
   type FormulaPlace,
@@ -40,6 +41,84 @@ export interface FormulaPublishInput {
    * their fields count as seen. Absent: none.
    */
   newTypeIds?: readonly string[];
+}
+
+/** Why a field is refused with `exceeds_own_rights`: the `message` of the issue. */
+export type FieldRefusal = 'field_shown';
+
+const refusal = (fieldId: string, message: FieldRefusal): ValidationIssue => ({
+  path: `objects.${fieldId}`,
+  code: 'exceeds_own_rights',
+  message,
+});
+
+const byPath = (a: ValidationIssue, b: ValidationIssue): number =>
+  a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+
+type Seen = (typeId: string, fieldId: string) => boolean;
+/** What a policy hides in a schema, with what is hidden by what it reads. */
+const hiddenIn = (policy: AccessPolicy, schema: SchemaView): Seen =>
+  hiddenFor({ policy: effectivePolicy(policy, schema) });
+/** The record type of every field of a schema. */
+const homesOf = (schema: SchemaView): Map<string, string> =>
+  new Map(schema.types.flatMap((t) => t.fields.map((f) => [f.id, t.id] as const)));
+
+export interface FieldsShownInput {
+  /** The schemas of the published stack and of the one the write makes live. */
+  prev: SchemaView;
+  next: SchemaView;
+  /**
+   * The policy the publisher's roles of a configuration give them in a schema (their tag rules
+   * read with its tags): `was` with the roles as published, `now` as the write leaves them (absent
+   * when a role of the write is refused already).
+   */
+  rights: { was: (schema: SchemaView) => AccessPolicy; now?: (schema: SchemaView) => AccessPolicy };
+  /** The schema of the newest version that held each field `next` has and `prev` has not. */
+  earlier?: ReadonlyMap<string, SchemaView>;
+}
+
+/**
+ * `exceeds_own_rights` (`field_shown`) at each field that was hidden from the publisher and that
+ * they see once the write is live: in the published version, or, for a field the write brings back
+ * under its id, in the newest version that held it. The whole of both definitions is compared, so
+ * it does not matter what opens the field: its own formula, default or number pattern, those of a
+ * field it reads, a tag or a role. The values stored in it stay, and so does their history.
+ */
+export function fieldsShown({ prev, next, rights, earlier }: FieldsShownInput): ValidationIssue[] {
+  const before = hiddenIn(rights.was(prev), prev);
+  // The published roles on the new schema, and the roles the write leaves: a tag or a role that
+  // the write changes opens a field as a formula does. With a role refused, what it or a tag would
+  // open is said already: only what a formula opens is added.
+  const after =
+    rights.now === undefined
+      ? [hiddenIn(rights.was(prev), next)]
+      : [rights.was, rights.now].map((policy) => hiddenIn(policy(next), next));
+  const home = homesOf(prev);
+  const issues: ValidationIssue[] = [];
+  for (const type of next.types) {
+    for (const { id } of type.fields) {
+      let was = home.get(id);
+      let hidden = before;
+      const old = was === undefined ? earlier?.get(id) : undefined;
+      if (old !== undefined) {
+        was = homesOf(old).get(id);
+        hidden = hiddenIn(rights.was(old), old);
+      }
+      if (was === undefined || !hidden(was, id)) continue;
+      if (after.every((stillHidden) => stillHidden(type.id, id))) continue;
+      issues.push(refusal(id, 'field_shown'));
+    }
+  }
+  return issues.sort(byPath);
+}
+
+/** The fields `next` has and `prev` has not, and that `policy` shows: what may be brought back. */
+export function fieldsAdded(prev: SchemaView, next: SchemaView, policy: AccessPolicy): string[] {
+  const home = homesOf(prev);
+  const hidden = hiddenIn(policy, next);
+  return next.types.flatMap((t) =>
+    t.fields.flatMap((f) => (home.has(f.id) || hidden(t.id, f.id) ? [] : [f.id])),
+  );
 }
 
 /** A formula of a schema: its type, its place and the id of its field or rule. */
@@ -75,10 +154,6 @@ const placeOf = ({ typeId, place, id }: Placed): { object: string; path: string 
  *   JSON of the places in the body, each `unknown_name`, as `formulas.check` answers a name the
  *   caller cannot see. One that says the same in the template layers of `after` alone is staff's
  *   work and is not judged, as a template's workflow is not.
- * - `exceeds_own_rights` at `objects.<field id>` for each field that the published configuration
- *   hides from the holder only because of what its formula, its default or its number pattern reads,
- *   and that `after` would show them: the values stored under the old formula stay, and so does
- *   their history.
  *
  * What is hidden is judged by `draftPolicy` over the published rights and `after`'s schema, so
  * a field the published configuration hides stays hidden wherever `after` has it.
@@ -138,18 +213,5 @@ export function formulaPublishIssues(input: FormulaPublishInput): ValidationIssu
       });
     }
   }
-
-  const seenIn = (schema: SchemaView) =>
-    hiddenFor({ policy: effectivePolicy(holder.policy, schema) });
-  const [hiddenBefore, hiddenAfter] = [seenIn(prev), seenIn(next)];
-  const home = new Map(prev.types.flatMap((t) => t.fields.map((f) => [f.id, t.id] as const)));
-  for (const type of next.types) {
-    for (const field of type.fields) {
-      const was = home.get(field.id);
-      if (was === undefined || !hiddenBefore(was, field.id)) continue;
-      if (hiddenAfter(type.id, field.id)) continue;
-      issues.push({ path: `objects.${field.id}`, code: 'exceeds_own_rights' });
-    }
-  }
-  return issues.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return issues.sort(byPath);
 }

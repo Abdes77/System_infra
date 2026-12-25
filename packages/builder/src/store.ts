@@ -65,28 +65,59 @@ export interface DraftStore {
 
 const EMPTY_DOC: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
-/** The text of a refusal's code, from the catalog; undefined for a code without one. */
-export type IssueText = (code: string) => string | undefined;
+/** One issue of a refusal, as the server sends it. */
+export interface RefusalIssue {
+  path?: unknown;
+  code?: unknown;
+  message?: unknown;
+}
+/** What an issue means, from the catalog; undefined for one without a text. */
+export type IssueText = (issue: RefusalIssue) => string | undefined;
 
-/** The codes of a refused publish or rollback that `builder.publishIssue` has a text for. */
+/** The codes, and the messages of `exceeds_own_rights`, that `builder.publishIssue` has a text for. */
 const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights'];
-
-/** The `IssueText` of a publish or a rollback; `t` translates in the namespace `builder`. */
-export const publishIssueText = (t: (key: string) => string, code: string): string | undefined =>
-  PUBLISH_ISSUES.includes(code) ? t(`publishIssue.${code}`) : undefined;
+const FIELD_REFUSALS = ['field_shown'];
 
 /**
- * An error as one line of text: what the codes of its issues mean (`issueText`), each once, or
- * without such a text the error's own message; then the reason or the issues themselves.
+ * The `IssueText` of a publish or a rollback; `t` translates in the namespace `builder`, and
+ * `nameOf` gives the name of an object of the draft. A refusal about a field names that field,
+ * which the draft shows anyway, and never what is hidden.
+ */
+export function publishIssueText(
+  t: (key: string, values?: Record<string, string>) => string,
+  issue: RefusalIssue,
+  nameOf: (id: string) => string | undefined = () => undefined,
+): string | undefined {
+  const code = String(issue.code);
+  if (!PUBLISH_ISSUES.includes(code)) return undefined;
+  const message = String(issue.message);
+  if (!FIELD_REFUSALS.includes(message)) return t(`publishIssue.${code}`);
+  const id = String(issue.path).replace(/^objects\./, '');
+  return t(`publishIssue.${message}`, { field: nameOf(id) ?? id });
+}
+
+/** The name of a live object in `language`, else in English, else its key. */
+export function objectName(
+  objects: readonly LiveObject[],
+  id: string,
+  language: string,
+): string | undefined {
+  const object = objects.find((o) => o.id === id);
+  if (object === undefined) return undefined;
+  const { name } = object.body as { name?: Record<string, string> };
+  return name?.[language] ?? name?.en ?? object.key;
+}
+
+/**
+ * An error as one line of text: what its issues mean (`issueText`), each text once, or without
+ * such a text the error's own message; then the reason or the issues themselves.
  */
 export function describeError(error: unknown, issueText?: IssueText): string {
   const e = error as { message?: unknown; data?: { issues?: unknown; reason?: unknown } } | null;
   const message = typeof e?.message === 'string' ? e.message : String(error);
-  const found = Array.isArray(e?.data?.issues)
-    ? (e.data.issues as { path?: unknown; code?: unknown }[])
-    : [];
+  const found = Array.isArray(e?.data?.issues) ? (e.data.issues as RefusalIssue[]) : [];
   const issues = found.map((i) => `${String(i.path)}: ${String(i.code)}`).join(', ');
-  const texts = new Set(found.flatMap((i) => issueText?.(String(i.code)) ?? []));
+  const texts = new Set(found.flatMap((i) => issueText?.(i) ?? []));
   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
   return (
     [texts.size > 0 ? [...texts].join(' ') : message, reason, issues].filter(Boolean).join(' (') +
@@ -136,7 +167,10 @@ function startOf(source: DraftSource): {
   return { status: 'loading', state: null, base: new Map(), error: null };
 }
 
-export function useDraftStore(source: DraftSource, issueText?: IssueText): DraftStore {
+export function useDraftStore(
+  source: DraftSource,
+  issueText?: (issue: RefusalIssue, objects: readonly LiveObject[]) => string | undefined,
+): DraftStore {
   // A source handed a loaded draft (or its load error) starts there and loads nothing on mount.
   const [start] = useState(() => startOf(source));
   const preloaded = start.status !== 'loading';
@@ -330,7 +364,9 @@ export function useDraftStore(source: DraftSource, issueText?: IssueText): Draft
         await sourceRef.current.publish(now, note);
       } catch (e) {
         await reload();
-        setError(describeError(e, issueTextRef.current));
+        setError(
+          describeError(e, (issue) => issueTextRef.current?.(issue, liveObjects(stateRef.current))),
+        );
         return false;
       }
       await reload();

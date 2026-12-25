@@ -87,3 +87,35 @@ describe('neverHeld', () => {
     expect(await neverHeld(t, [...asked, second, third, 'no id'])).toEqual(fresh);
   }, 60_000);
 });
+
+// `lastLive` (§7.3): the newest version that had an object live, in both forms.
+describe('lastLive', () => {
+  it('gives the stack of the newest version that had each id live, before and after a move', async () => {
+    const [kept, gone, never] = [newId(), newId(), newId()];
+    const t = await tenantWith(docOf(type(kept)));
+    await publish(t.db, staffActor, await draftWith(t, [add(gone)]));
+    await publish(t.db, staffActor, await draftWith(t, [{ op: 'remove', id: gone }]));
+    const asked = async () => {
+      const stop = new Error('stop');
+      let got = new Map<string, { doc: unknown }>();
+      const view = await draftWith(t, [add(newId())]);
+      await expect(
+        publish(t.db, staffActor, view, async (input) => {
+          got = await input.lastLive([kept, gone, never]);
+          throw stop;
+        }),
+      ).rejects.toBe(stop);
+      return [kept, gone, never].map((id) => {
+        const doc = got.get(id)?.doc as ConfigDoc | undefined;
+        return doc?.objects
+          .filter((o) => !('removed' in o))
+          .map((o) => o.id)
+          .sort();
+      });
+    };
+    const expected = [[kept], [kept, gone].sort(), undefined];
+    expect(await asked()).toEqual(expected);
+    await toRows(t.db);
+    expect(await asked()).toEqual(expected);
+  });
+});

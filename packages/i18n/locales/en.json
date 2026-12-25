@@ -1036,7 +1036,8 @@
     "issuesTitle": "The draft has problems that stop publishing",
     "publishIssue": {
       "invalid_formula": "A formula does not work, or uses a field that is hidden from you. Someone who can see that field can publish it.",
-      "exceeds_own_rights": "This goes beyond your own permissions, or it uses or opens a field that is hidden from you. Someone with those permissions can publish it."
+      "exceeds_own_rights": "This goes beyond your own permissions, or it uses or opens a field that is hidden from you. Someone with those permissions can publish it.",
+      "field_shown": "This would show you the values stored in the field “{{field}}”, which is hidden from you. Someone who can see it can publish this."
     },
     "notAllowed": "Your workspace does not have the builder, or you may not change its configuration.",
     "sections": {
