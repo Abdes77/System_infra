@@ -12,6 +12,9 @@ import type { DatabaseEntry } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { commandEnv, loadDbEnv } from '../../db/src/env.ts';
+import { connect } from '../../db/src/migrate.ts';
+import { setDatabase } from '../../db/src/registry-write.ts';
 import { credentialAad, sealSecret } from '../../db/src/seal.ts';
 import { changesSomething, type StaffAuditEntry } from '../src/audit.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
@@ -59,6 +62,20 @@ const addVersion = (name: string, applied: number, sha: string, at = '2026-12-01
     [id(name), applied, `${name}_latest.sql`, sha, at],
   );
 
+/** What a passed gate of `pnpm db:databases` leaves for staff. */
+const addCheck = (name: string) =>
+  sql('insert into platform.database_checks (database_id) values ($1)', [id(name)]);
+
+/** `pnpm db:databases set --state <state>`: the operator's own way, not SQL past it. */
+async function park(name: string, state: 'draining' | 'disabled'): Promise<void> {
+  const owned = connect(loadDbEnv('migrator', commandEnv(undefined)).platformUrl);
+  try {
+    await setDatabase(owned, { id: id(name), state });
+  } finally {
+    await owned.end({ timeout: 5 });
+  }
+}
+
 const stored = async (name: string) =>
   (await sql('select * from platform.databases where id = $1', [id(name)]))[0];
 const auditOf = (name: string) =>
@@ -99,6 +116,7 @@ afterAll(async () => {
   );
   await sql('delete from platform.tenants where database_id like $1', like);
   await sql('delete from platform.database_versions where database_id like $1', like);
+  await sql('delete from platform.database_checks where database_id like $1', like);
   await sql('delete from platform.database_credentials where database_id like $1', like);
   await sql('delete from platform.databases where id like $1', like);
 }, 60_000);
@@ -200,6 +218,8 @@ describe('databases.list', () => {
 describe('databases.update', () => {
   it('changes every setting, with one audit row of what they were and are', async () => {
     await addDatabase('all', { note: 'Old', updated_at: '2026-01-01T00:00:00Z' });
+    await addVersion('all', MOST, `${run}-most`);
+    await addCheck('all');
     const change = {
       acceptsNew: true,
       state: 'draining',
@@ -315,9 +335,63 @@ describe('databases.update', () => {
     }
     // The operator's command has looked at it and opened it: from then on it is like any other.
     await sql(`update platform.databases set state = 'active' where id = $1`, [id('twice')]);
+    await addCheck('twice');
     await accepted('twice', { state: 'disabled' });
     await accepted('twice', { state: 'active', acceptsNew: false });
     expect((await stored('twice'))?.state).toBe('active');
+  });
+
+  it('a creation the operator gave up is not opened by staff, although its schema is ok', async () => {
+    await addDatabase('cli', { state: 'preparing' });
+    await addVersion('cli', MOST, `${run}-most`);
+    await park('cli', 'disabled');
+    for (const change of [{ state: 'active' }, { state: 'draining' }, { acceptsNew: true }]) {
+      await refused('cli', change, 'DATABASE_NOT_READY');
+    }
+    expect((await stored('cli'))?.state).toBe('disabled');
+  });
+
+  it('a database in draining that never passed the gate is not opened by staff, and is closed', async () => {
+    await addDatabase('drain', { state: 'preparing' });
+    await addVersion('drain', MOST, `${run}-most`);
+    await expect(park('drain', 'draining')).rejects.toThrow(/_URL is not set$/);
+    expect((await stored('drain'))?.state).toBe('preparing');
+    // By SQL, past the command.
+    await sql(`update platform.databases set state = 'draining' where id = $1`, [id('drain')]);
+    await refused('drain', { state: 'active' }, 'DATABASE_NOT_READY');
+    await refused('drain', { acceptsNew: true }, 'DATABASE_NOT_READY');
+    await accepted('drain', { state: 'disabled' });
+  });
+
+  it('staff close a database whatever is known of it: no version, no passed gate, a credential that does not open', async () => {
+    await addDatabase('shut', { accepts_new: true });
+    await sql(
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ($1, 'client', 'x', 'gone')`,
+      [id('shut')],
+    );
+    await accepted('shut', { acceptsNew: false });
+    await accepted('shut', { state: 'draining' });
+    await accepted('shut', { state: 'disabled' });
+    await addDatabase('shut2', { accepts_new: true });
+    await accepted('shut2', { state: 'disabled', acceptsNew: false });
+    expect(await stored('shut2')).toMatchObject({ state: 'disabled', accepts_new: false });
+  });
+
+  it('refuses new tenants for an active database whose schema is not ok (DATABASE_BEHIND)', async () => {
+    await addDatabase('open', { state: 'active' });
+    await addCheck('open');
+    await refused('open', { acceptsNew: true }, 'DATABASE_BEHIND');
+    await addVersion('open', MOST - 1, `${run}-fewer`);
+    await refused('open', { acceptsNew: true }, 'DATABASE_BEHIND');
+    await sql(
+      `update platform.database_versions set applied = $2, files_sha256 = $3 where database_id = $1`,
+      [id('open'), MOST, `${run}-most`],
+    );
+    await accepted('open', { acceptsNew: true });
+    // Open already: a call that changes nothing asks for nothing.
+    await sql('delete from platform.database_checks where database_id = $1', [id('open')]);
+    await accepted('open', { acceptsNew: true });
   });
 
   it('refuses every change of state of a retired database, also when its removal has begun', async () => {
@@ -391,6 +465,7 @@ describe('databases.update', () => {
       `update platform.database_versions set applied = $2, files_sha256 = $3 where database_id = $1`,
       [id('bfewer'), MOST, `${run}-most`],
     );
+    await addCheck('bfewer');
     await accepted('bfewer', { state: 'active' });
     await accepted('bfewer', { state: 'disabled' });
     await accepted('bfewer', { state: 'draining' });

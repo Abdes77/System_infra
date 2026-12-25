@@ -100,6 +100,15 @@ export const databaseVersions = platformSchema.table('database_versions', {
   migratedAt: at('migrated_at').notNull().defaultNow(),
 });
 
+// Which databases passed the gate of the registry (migration 3011): written by `setDatabase` as the
+// migrator when it opens one; erp_admin only reads it.
+export const databaseChecks = platformSchema.table('database_checks', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id, { onDelete: 'cascade' }),
+  checkedAt: at('checked_at').notNull().defaultNow(),
+});
+
 /**
  * The regions (migration 3110): `serving_region` is the region whose deployment serves it. Only
  * the migrator writes here.

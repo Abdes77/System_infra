@@ -1,7 +1,7 @@
 // Placement of a new tenant and the two guards of the registry (TS6AS02, migration 3002,
 // docs/design/part-30.md 2.6, 3.1 and 5.1 case 9): the trigger `platform.tenants_place` picks the
 // database of every new tenant row whatever path inserts it, `platform.databases_state_guard`
-// keeps a database that serves a tenant from being disabled or retired, and
+// keeps a database that serves a tenant from being disabled, retired or set back to `preparing`, and
 // `platform.tenants_route_guard` keeps a tenant from being repointed at a database that may not
 // hold it.
 //
@@ -14,6 +14,7 @@
 // until `pg_locks` shows the second waiting (never a sleep); every waiting connection has a
 // `lock_timeout` of a few seconds and every case an explicit timeout.
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PlatformApiError } from '../../src/contract.ts';
@@ -433,9 +434,9 @@ describe('platform.tenants_place (migration 3002)', () => {
   );
 });
 
-describe('platform.databases_state_guard (migration 3002)', () => {
+describe('platform.databases_state_guard (migrations 3002 and 3012)', () => {
   it(
-    'hosting: 9. DATABASE_IN_USE for disabled and retired while a tenant row points at it',
+    'hosting: 9. DATABASE_IN_USE for disabled, retired and preparing while a tenant row points at it',
     async () => {
       const r = id('g');
       await addDatabases([
@@ -444,12 +445,13 @@ describe('platform.databases_state_guard (migration 3002)', () => {
       ]);
       // A closed tenant still points at its database.
       expect((await place(owner(), id('g1'), { status: 'closed' })).database_id).toBe(id('g1'));
-      for (const state of ['disabled', 'retired']) {
+      // `preparing` too: such a row is no database yet for a release and its gate.
+      for (const state of ['disabled', 'retired', 'preparing']) {
         expect(await refusal(setState(owner(), id('g1'), state)), state).toBe('DATABASE_IN_USE');
       }
       expect(await stateOf(id('g1'))).toBe('active');
       // Draining serves its tenants and takes no new one; other columns change freely.
-      for (const state of ['draining', 'preparing', 'active']) {
+      for (const state of ['draining', 'active']) {
         expect(await refusal(setState(owner(), id('g1'), state)), state).toBe('accepted');
       }
       expect(
@@ -460,9 +462,189 @@ describe('platform.databases_state_guard (migration 3002)', () => {
         ),
       ).toBe('accepted');
       // An empty database may be disabled and retired.
-      for (const state of ['disabled', 'retired']) {
+      for (const state of ['disabled', 'retired', 'preparing']) {
         expect(await refusal(setState(owner(), id('g2'), state)), state).toBe('accepted');
       }
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it(
+    'DATABASE_REMOVING for every state but retired once the removal of the database has begun, typed by hand',
+    async () => {
+      await addDatabases([{ id: id('gm'), region: id('gm'), state: 'retired', acceptsNew: false }]);
+      await owner().unsafe(
+        `update platform.databases set provider_ref = '{"projectId": "p", "removing": "true"}'
+          where id = $1`,
+        [id('gm')],
+      );
+      for (const state of ['active', 'draining', 'disabled', 'preparing']) {
+        expect(await refusal(setState(owner(), id('gm'), state)), state).toBe('DATABASE_REMOVING');
+        // Not in one statement with the mark either.
+        const both = owner().unsafe(
+          `update platform.databases set state = $2, provider_ref = '{}' where id = $1`,
+          [id('gm'), state],
+        );
+        expect(await refusal(both), state).toBe('DATABASE_REMOVING');
+      }
+      expect(await stateOf(id('gm'))).toBe('retired');
+      expect(await refusal(setState(owner(), id('gm'), 'retired'))).toBe('accepted');
+      // The end of the removal writes the reference and no state.
+      await owner().unsafe(`update platform.databases set provider_ref = '{}' where id = $1`, [
+        id('gm'),
+      ]);
+    },
+    CASE_TIMEOUT_MS,
+  );
+});
+
+describe('what erp_admin may do with platform.databases (migrations 3011 to 3013)', () => {
+  const admin = (() => {
+    let sql: Sql | undefined;
+    return () => {
+      if (!sql) {
+        sql = postgres(platformUrlFor('admin', scratch).toString(), { max: 1, onnotice: () => {} });
+        opened.push(sql);
+      }
+      return sql;
+    };
+  })();
+  const check = (database: string) =>
+    owner().unsafe('insert into platform.database_checks (database_id) values ($1)', [database]);
+  const code = async (work: Promise<unknown>): Promise<string> =>
+    (await refusal(work)).split(' ')[0] as string;
+
+  it(
+    'gets 42501 on the reference, the host and the kind, and opens no database with an insert',
+    async () => {
+      await addDatabases([{ id: id('ad'), region: id('ad') }]);
+      for (const change of [
+        `provider_ref = '{"removing": "true", "projectId": "other"}'`,
+        `host = 'neon'`,
+        `kind = 'restore'`,
+        `created_at = now()`,
+      ]) {
+        const update = admin().unsafe(`update platform.databases set ${change} where id = $1`, [
+          id('ad'),
+        ]);
+        expect(await code(update), change).toBe('42501');
+      }
+      for (const text of [
+        `insert into platform.databases (id, region, provider_ref) values ('${id('ax')}', 'eu', '{}')`,
+        `delete from platform.databases where id = '${id('ad')}'`,
+        `truncate platform.databases`,
+        `insert into platform.database_checks (database_id) values ('${id('ad')}')`,
+        `update platform.database_checks set checked_at = now()`,
+        `delete from platform.database_checks`,
+        `truncate platform.database_checks`,
+      ]) {
+        expect(await code(admin().unsafe(text)), text).toBe('42501');
+      }
+      // A row of its own is never in service, as the defaults of the columns would have it.
+      for (const [columns, values] of [
+        ['', ''],
+        [', state', `, 'draining'`],
+        [', state, accepts_new', `, 'preparing', true`],
+        [', state, accepts_new', `, 'active', false`],
+      ]) {
+        const insert = admin().unsafe(
+          `insert into platform.databases (id, region${columns}) values ('${id('ax')}', 'eu'${values})`,
+        );
+        expect(await refusal(insert), columns).toBe('DATABASE_NOT_CHECKED');
+      }
+      // What the staff server and its tick write.
+      const allowed = admin().unsafe(
+        `update platform.databases set max_tenants = 3, max_bytes = 4, note = 'n', size_bytes = 5,
+                size_measured_at = now(), touched_at = now(), updated_at = now() where id = $1`,
+        [id('ad')],
+      );
+      expect(await refusal(allowed)).toBe('accepted');
+      expect(
+        await admin().unsafe('select 1 from platform.databases where id = $1 for update', [
+          id('ad'),
+        ]),
+      ).toHaveLength(1);
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it(
+    'DATABASE_NOT_CHECKED: opens no database without a passed gate by SQL of its own, and closes any',
+    async () => {
+      const db = id('ag');
+      await addDatabases([{ id: db, region: id('ag'), state: 'disabled', acceptsNew: false }]);
+      const change = (set: string) =>
+        refusal(admin().unsafe(`update platform.databases set ${set} where id = $1`, [db]));
+      const as = (state: string, accepts = false) =>
+        owner().unsafe('update platform.databases set state = $2, accepts_new = $3 where id = $1', [
+          db,
+          state,
+          accepts,
+        ]);
+      const NOT = 'DATABASE_NOT_CHECKED';
+      for (const from of ['preparing', 'disabled', 'retired']) {
+        await as(from);
+        for (const set of [`state = 'active'`, `state = 'draining'`, 'accepts_new = true']) {
+          expect(await change(set), `${from}: ${set}`).toBe(NOT);
+        }
+      }
+      await as('draining');
+      expect(await change(`state = 'active'`)).toBe(NOT);
+      expect(await change('accepts_new = true')).toBe(NOT);
+      // Out of service without one.
+      await as('active', true);
+      for (const set of ['accepts_new = false', `state = 'draining'`, `state = 'disabled'`]) {
+        expect(await change(set), set).toBe('accepted');
+      }
+      // With one it opens what the owner's gate opened before.
+      await check(db);
+      for (const set of [`state = 'active'`, 'accepts_new = true']) {
+        expect(await change(set), set).toBe('accepted');
+      }
+      // It ends with `preparing` and `retired`; what erp_admin, which may not write there, sets to one
+      // of them does not come back by its hand either.
+      for (const state of ['preparing', 'retired']) {
+        const checks = () =>
+          owner().unsafe('select 1 from platform.database_checks where database_id = $1', [db]);
+        await as('disabled');
+        if ((await checks()).length === 0) await check(db);
+        expect(await change(`state = '${state}'`)).toBe('accepted');
+        for (const set of [`state = 'active'`, `state = 'draining'`, 'accepts_new = true']) {
+          expect(await change(set), `${state}: ${set}`).toBe(NOT);
+        }
+        await as('disabled');
+        expect(await checks()).toHaveLength(0);
+        await check(db);
+        await as(state);
+        expect(await checks()).toHaveLength(0);
+      }
+    },
+    CASE_TIMEOUT_MS,
+  );
+
+  it(
+    'the migration takes the databases in use as checked, and no other',
+    async () => {
+      const text = readFileSync(
+        new URL('../../migrations/platform/3011_database_checks.sql', import.meta.url),
+        'utf8',
+      );
+      const states = ['preparing', 'active', 'draining', 'disabled', 'retired'] as const;
+      await addDatabases(states.map((state) => ({ id: id(`m${state}`), region: id('m'), state })));
+      const { sql } = await connect();
+      const undone = new Error('undone');
+      const seen: string[] = [];
+      const run = sql.begin(async (tx) => {
+        await tx.unsafe('drop table platform.database_checks');
+        await tx.unsafe(text).simple();
+        const rows = await tx.unsafe('select database_id from platform.database_checks');
+        seen.push(...rows.map((r) => String(r.database_id)));
+        throw undone;
+      });
+      await expect(run).rejects.toBe(undone);
+      expect(seen.filter((d) => d === 'main' || d.startsWith(id('m'))).sort()).toEqual(
+        ['main', id('mactive'), id('mdraining')].sort(),
+      );
     },
     CASE_TIMEOUT_MS,
   );

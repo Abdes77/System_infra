@@ -4,6 +4,7 @@
 // is local to its transaction, and a live read only asks whether a row exists, never for one.
 import type { DbRole } from './contract.ts';
 import type { Env } from './env.ts';
+import { DATABASE_ROLES, type DatabaseRole } from './hosts/database-roles.ts';
 import { newId } from './id.ts';
 import { tenantDatabaseIds } from './registry.ts';
 import { openTenantPool, type Sql } from './tenant-db.ts';
@@ -48,9 +49,23 @@ export interface IsolationProbeOptions {
   env?: Env;
   /** The app roles checked against §1.1; default every `erp_*` role but `erp_migrator`. */
   appRoles?: string[];
+  /**
+   * The roles compared with a line of their own instead of §1.1: they must have exactly the
+   * attributes and memberships it names, no more and no less, and own nothing. Default: the lines
+   * of `DATABASE_ROLES` that are no app role's, so `erp_backup`. Every other `erp_*` role, the owner
+   * role of a hosted project too, stays under §1.1.
+   */
+  roleLines?: readonly RoleLine[];
   /** The role checked against §1.5; default `erp_client`. */
   clientRole?: string;
 }
+
+export type RoleLine = Pick<DatabaseRole, 'name' | 'bypassRls' | 'memberOf'>;
+
+/** `erp_backup`, which reads every tenant's rows for the nightly copy. */
+const ROLE_LINES: readonly RoleLine[] = DATABASE_ROLES.filter(
+  (role) => role.bypassRls || role.memberOf.length > 0,
+);
 
 const ROLES: readonly DbRole[] = ['admin', 'client', 'migrator'];
 // tenancy §2.2; PostgreSQL prints it with extra brackets and `::text`, so compare without them
@@ -240,11 +255,12 @@ function relationDefects(r: Relation): IsolationDefect[] {
   return out;
 }
 
-/** What breaks tenancy §1.1 for one app role. */
-function roleDefects(r: RoleFacts): IsolationDefect[] {
+/** What breaks tenancy §1.1 for one app role, or its own line for a role that has one. */
+function roleDefects(r: RoleFacts, line?: RoleLine): IsolationDefect[] {
   const attributes: [boolean, string][] = [
     [r.superuser, 'is a superuser'],
-    [r.bypassrls, 'has BYPASSRLS'],
+    [r.bypassrls && !line?.bypassRls, 'has BYPASSRLS'],
+    [!r.bypassrls && line?.bypassRls === true, 'lacks BYPASSRLS, which its line names'],
     [r.createrole, 'has CREATEROLE'],
     [r.createdb, 'has CREATEDB'],
     [r.replication, 'has REPLICATION'],
@@ -257,7 +273,16 @@ function roleDefects(r: RoleFacts): IsolationDefect[] {
       role: r.name,
       detail: `Role ${r.name} ${what} (§1.1).`,
     }));
+  for (const group of line?.memberOf ?? []) {
+    if (r.member_of.includes(group)) continue;
+    out.push({
+      code: 'role_attribute',
+      role: r.name,
+      detail: `Role ${r.name} is no member of role ${group}, which its line names (§1.1).`,
+    });
+  }
   for (const group of r.member_of) {
+    if (line?.memberOf.includes(group)) continue;
     out.push({
       code: 'role_attribute',
       role: r.name,
@@ -378,6 +403,7 @@ async function probeDatabase(
   opts: IsolationProbeOptions,
 ): Promise<{ relations: number; defects: IsolationDefect[] }> {
   const clientRole = opts.clientRole ?? 'erp_client';
+  const roleLines = opts.roleLines ?? ROLE_LINES;
   const catalog = await sql.begin('read only', async (tx) => {
     const schemas = opts.schemas ?? (await tx.unsafe(SCHEMAS)).map((row) => String(row.name));
     const relations = (await tx.unsafe(RELATIONS, [JSON.stringify(schemas)])).map((row) => ({
@@ -395,7 +421,12 @@ async function probeDatabase(
   });
   const defects: IsolationDefect[] = [
     ...catalog.relations.flatMap(relationDefects),
-    ...catalog.roles.flatMap(roleDefects),
+    ...catalog.roles.flatMap((r) =>
+      roleDefects(
+        r,
+        roleLines.find((line) => line.name === r.name),
+      ),
+    ),
     ...clientDefects(clientRole, catalog.grants),
   ];
   for (const r of catalog.relations) {

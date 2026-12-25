@@ -632,7 +632,8 @@ describe('refused before the run leaves a trace', { timeout: CASE_MS }, () => {
     }
     expect(await s.row(id)).toEqual(before);
     for (const state of ['draining', 'disabled', 'retired'] as const) {
-      await setDatabase(s.sql, { id, state });
+      // By SQL: the command takes a database that was never looked at to no state of use.
+      await s.sql`update platform.databases set state = ${state} where id = ${id}`;
       expect(await sentence(s.create({ id }))).toBe(
         `database ${id} is ${state}; an id is never used for a second database`,
       );
@@ -659,6 +660,75 @@ it(
     }
     expect(told).toEqual([STANDBY_WARNING, ...STAGES]);
     await expectActive(id, localName(id));
+  },
+  CASE_MS,
+);
+
+it(
+  'ends without opening a database whose state another session changes during its last look',
+  async () => {
+    const id = s.id();
+    let held: Promise<unknown> = Promise.resolve();
+    let commit = () => {};
+    const committed = new Promise<void>((done) => {
+      commit = done;
+    });
+    const run = refusal(
+      s.create(
+        { id },
+        {
+          onStage: async (stage) => {
+            if (stage !== 'safe') return;
+            // Not committed yet: the run reads `preparing`, looks once more, and then waits here.
+            await new Promise<void>((written, failed) => {
+              held = on(superuserUrl(s.platform), (sql) =>
+                sql.begin(async (tx) => {
+                  await tx`update platform.databases set state = 'disabled' where id = ${id}`;
+                  written();
+                  await expect
+                    .poll(
+                      async () => {
+                        const [row] = await tx`select count(*)::int as n from pg_stat_activity
+                          where pg_backend_pid() = any(pg_blocking_pids(pid))`;
+                        return row?.n;
+                      },
+                      { timeout: 20_000 },
+                    )
+                    .toBe(1);
+                  commit();
+                }),
+              );
+              held.catch(failed);
+            });
+          },
+        },
+      ),
+    );
+    await committed;
+    await held;
+    expect((await run).message).toBe(`the state of database ${id} was changed during the run`);
+    expect(await s.row(id)).toMatchObject({ state: 'disabled', accepts_new: false });
+  },
+  CASE_MS,
+);
+
+it(
+  'ends before "safe" in a checkout older than the databases of the platform',
+  async () => {
+    const [peer, id] = [s.id(), s.id()];
+    await addDatabase(s.sql, { id: peer, kind: 'shared', region: 'eu', host: 'local' });
+    await s.sql`insert into platform.database_versions (database_id, applied, latest, files_sha256)
+                values (${peer}, 1000000, '9999_newer.sql', 'other')`;
+    try {
+      expect(await sentence(s.create({ id }))).toBe(
+        `database ${peer} has more or other tenant migrations than this checkout; use the checkout of the running release`,
+      );
+      expect(await s.row(id)).toMatchObject({ state: 'preparing' });
+    } finally {
+      await s.sql`delete from platform.database_versions where database_id = ${peer}`;
+      await s.sql`delete from platform.databases where id = ${peer}`;
+    }
+    expect(await s.create({ id })).toMatchObject({ already: false });
   },
   CASE_MS,
 );

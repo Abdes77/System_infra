@@ -1645,9 +1645,11 @@ const databases = {
    * Changes the given settings of one row, with a staff audit row of what they were and are. An id
    * that is not there is `VALIDATION` `unknown_database`. `CONFLICT` with `DATABASE_IN_USE` (disabling
    * a database that has tenants), `DATABASE_NOT_READY` (a change of state, or accepting tenants, of
-   * a database that is `preparing` or `retired`, or that staff took from `preparing` to `disabled`,
-   * which is allowed) or `DATABASE_BEHIND` (taking a `disabled` one back into use while its schema
-   * is not `ok`).
+   * a database that is `preparing` or `retired`, but for giving a creation up: `preparing` to
+   * `disabled`; or bringing one into service that never passed the gate of the operator's command, or
+   * whose credentials changed since: `pnpm db:databases set --state active` runs it) or
+   * `DATABASE_BEHIND` (bringing one into service, or letting it take new tenants, while its schema is
+   * not `ok`). Closing a database is refused for its tenants only.
    */
   update: adminProcedure('databases.manage')
     .input(databaseUpdateInputSchema)

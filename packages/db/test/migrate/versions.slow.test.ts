@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { main as databases } from '../../../../tools/db/databases.mjs';
 import { main } from '../../../../tools/db/versions.mjs';
 import type { DatabaseState } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
@@ -161,6 +162,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await sql().unsafe('delete from platform.database_credentials');
+  await sql().unsafe('delete from platform.tenants');
   await sql().unsafe(`delete from platform.databases where id <> 'main'`);
   warned = [];
   vi.spyOn(console, 'warn').mockImplementation((...args) => void warned.push(args.join(' ')));
@@ -411,6 +413,40 @@ describe('pnpm db:versions', () => {
       expect(warned).toEqual(['db.migrate_skipped {"ids":["making"]}']);
       // Without the gate the same answer is only told.
       expect(await command([])).toEqual({ code: 0, out, err: '' });
+    },
+    RUN_MS,
+  );
+
+  it(
+    'a database that serves tenants is not set to preparing, and one that is there all the same holds the gate',
+    async () => {
+      await register(sql(), 'second', { state: 'active' });
+      await sql().unsafe(
+        `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict do nothing`,
+      );
+      await sql().unsafe(`update platform.databases set accepts_new = true where id = 'second'`);
+      await sql().unsafe(
+        `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+         select gen_random_uuid(), 'Served', 'versions-served', 'active', region, id, 'testing'
+           from platform.databases where id = 'second'`,
+      );
+      await sql().unsafe(`update platform.databases set accepts_new = false where id = 'second'`);
+      const said: string[] = [];
+      const to = { write: (t: string) => void said.push(t) };
+      const park = ['set', '--id', 'second', '--state', 'preparing'];
+      expect(await databases(park, { stdout: to, stderr: to }, env())).toBe(1);
+      expect(said.join('')).toMatch(/^db:databases: database second still serves tenants, so it /);
+      const refused = 'db:versions: without the migrations of this build: second (unreachable)\n';
+      expect(await command(['--gate'])).toMatchObject({ code: 1, err: refused });
+
+      // Set before the guard knew the state: the row stays in the list as long as a tenant names it.
+      await sql().begin(async (tx) => {
+        await tx.unsafe('alter table platform.databases disable trigger databases_state_guard');
+        await tx.unsafe(`update platform.databases set state = 'preparing' where id = 'second'`);
+        await tx.unsafe('alter table platform.databases enable trigger databases_state_guard');
+      });
+      expect(await command(['--gate'])).toMatchObject({ code: 1, err: refused });
+      expect(warned).toEqual([]);
     },
     RUN_MS,
   );

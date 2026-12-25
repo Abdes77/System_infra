@@ -12,8 +12,8 @@
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
-// record and no tenant row is read. A database that cannot be read throws, so the rule writes and
-// resolves nothing; a database without an admin connection is left out.
+// record and no tenant row is read. A database that cannot be read is named in the log and its open
+// alerts stay as they are, while the others are judged; so is one without an admin connection.
 import {
   authDb,
   type DatedPartsWarning,
@@ -28,7 +28,7 @@ import {
   defineAlertRule,
   fitsParamKind,
 } from '../fleet/alerts.ts';
-import { servedDatabaseIds } from '../fleet/databases.ts';
+import { askEach, servedDatabaseIds } from '../fleet/databases.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86_400_000;
@@ -141,8 +141,20 @@ export const ARCHIVE_REFUSED_RULE: AlertRule = defineAlertRule({
 /** The databases the parts rules read: the restriction, else those in use. */
 async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
   const ids = ctx.databaseIds ?? (await servedDatabaseIds());
-  const configured = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
-  return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
+  return ids.filter((id) => fitsParamKind('databaseId', id));
+}
+
+/**
+ * Whether a database has an admin connection. Their list fails as a whole for one credential that
+ * does not open; then every database counts as having one, and each is asked.
+ */
+async function adminConnections(): Promise<(databaseId: string) => boolean> {
+  try {
+    const ids = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
+    return (databaseId) => ids.has(databaseId.toLowerCase());
+  } catch {
+    return () => true;
+  }
 }
 
 /** The warnings `code` of every database's report at `ctx.now`, of the registered parents. */
@@ -151,18 +163,27 @@ async function partsWarnings(
   code: DatedPartsWarning['code'],
 ): Promise<{ databaseId: string; table: string; warning: DatedPartsWarning }[]> {
   const out: { databaseId: string; table: string; warning: DatedPartsWarning }[] = [];
-  for (const databaseId of await partsDatabasesOf(ctx)) {
-    const report = datedPartsReport(await datedPartsStatus(databaseId), ctx.now);
-    for (const warning of report.warnings) {
-      if (warning.code !== code) continue;
-      const table = warning.table.replace(/^tenant\./, '');
-      if (!DATED_TABLES.includes(table)) {
-        console.error(`fleet: ${code}.unknown_table left out`);
-        continue;
+  const connected = await adminConnections();
+  await askEach(
+    ctx,
+    code === 'overflow' ? 'default_rows' : 'partitions_short',
+    await partsDatabasesOf(ctx),
+    async (databaseId) => {
+      if (!connected(databaseId)) {
+        throw Object.assign(new Error('no admin connection'), { code: 'no_admin_connection' });
       }
-      out.push({ databaseId, table, warning });
-    }
-  }
+      const report = datedPartsReport(await datedPartsStatus(databaseId), ctx.now);
+      for (const warning of report.warnings) {
+        if (warning.code !== code) continue;
+        const table = warning.table.replace(/^tenant\./, '');
+        if (!DATED_TABLES.includes(table)) {
+          console.error(`fleet: ${code}.unknown_table left out`);
+          continue;
+        }
+        out.push({ databaseId, table, warning });
+      }
+    },
+  );
   return out;
 }
 

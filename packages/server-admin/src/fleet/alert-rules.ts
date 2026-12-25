@@ -40,7 +40,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
-import { servedDatabaseIds } from './databases.ts';
+import { askEach, servedDatabaseIds } from './databases.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
@@ -174,8 +174,8 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
       now: ctx.now,
       ...(ctx.workerIds !== undefined ? { ids: ctx.workerIds } : {}),
     };
-    for (const databaseId of await queueDatabasesOf(ctx, 'worker_down')) {
-      if (!fitsDatabaseId(databaseId)) continue;
+    const ids = (await queueDatabasesOf(ctx, 'worker_down')).filter(fitsDatabaseId);
+    await askEach(ctx, 'worker_down', ids, async (databaseId) => {
       const queue = await queueOf(databaseId);
       for (const kind of WATCHED_WORKER_KINDS) {
         // A kind never seen in 24 hours is not watched (a database without that worker).
@@ -187,7 +187,7 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
           params: { databaseId, kind },
         });
       }
-    }
+    });
     return out;
   },
 });
@@ -202,13 +202,17 @@ export const JOBS_FAILING_RULE: AlertRule = defineAlertRule({
     const queueOf = queueOpener(ctx);
     if (!queueOf) return [];
     let open = 0;
-    for (const databaseId of await queueDatabasesOf(ctx, 'jobs_failing')) {
+    const ids = await queueDatabasesOf(ctx, 'jobs_failing');
+    const all = await askEach(ctx, 'jobs_failing', ids, async (databaseId) => {
       const queue = await queueOf(databaseId);
       open += (await queue.failures.openCounts(ctx.tenantIds)).total;
+    });
+    if (open >= JOBS_FAILING_OPEN) {
+      return [{ key: 'jobs_failing', subjectId: null, params: { open } }];
     }
-    return open >= JOBS_FAILING_OPEN
-      ? [{ key: 'jobs_failing', subjectId: null, params: { open } }]
-      : [];
+    // Too few in a part of the databases do not say that there are too few in all: no open alert ends.
+    if (!all) throw new Error('jobs_failing: not every database could be asked');
+    return [];
   },
 });
 

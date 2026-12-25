@@ -145,19 +145,15 @@ async function schemaIsOk(tx: SqlRunner, id: string): Promise<boolean> {
 }
 
 /**
- * Whether the last state staff gave `id` was `disabled` from `preparing`: a creation that was given
- * up. Its schema can be `ok` (the migrations come before the look at the login roles), but no one
- * ever looked at it whole, so only `pnpm db:databases set`, which does, may open it. The staff log
- * is what remembers it: `erp_admin` can only add rows there.
+ * Whether `id` passed the gate of `pnpm db:databases` or `pnpm db:create`, which logs in to the
+ * database with every stored credential, and nothing ended that since. Staff cannot run the gate, so
+ * they open only such a database. `erp_admin` reads the table and cannot write it (migration 3011).
  */
-async function wasGivenUp(tx: SqlRunner, id: string): Promise<boolean> {
-  const [last] = await tx.query<{ was: string | null }>(
-    `select detail->'before'->>'state' as was from platform.staff_audit
-      where action = 'databases.update' and target = $1 and detail->'after' ? 'state'
-      order by at desc, id desc limit 1`,
-    [`database:${id}`],
-  );
-  return last?.was === 'preparing';
+async function passedTheGate(tx: SqlRunner, id: string): Promise<boolean> {
+  const rows = await tx.query('select 1 from platform.database_checks where database_id = $1', [
+    id,
+  ]);
+  return rows.length === 1;
 }
 
 export const databasesUpdate = impl.databases.update.handler(async ({ input, errors, context }) => {
@@ -186,12 +182,16 @@ export const databasesUpdate = impl.databases.update.handler(async ({ input, err
         now.state === 'preparing' && newState === 'disabled' && wanted.acceptsNew !== true;
       const notReady = now.state === 'preparing' || now.state === 'retired';
       if (opens && (removing || (notReady && !givesUp))) conflict(errors, 'DATABASE_NOT_READY');
-      // `pnpm db:migrate --all` leaves disabled databases out, so one may lack the newest files.
-      if (newState !== undefined && now.state === 'disabled' && !(await schemaIsOk(tx, id))) {
-        conflict(errors, 'DATABASE_BEHIND');
-      }
-      if (opens && now.state === 'disabled' && (await wasGivenUp(tx, id))) {
-        conflict(errors, 'DATABASE_NOT_READY');
+      // Into service as `platform.databases_service_guard` counts it. Every other change only closes
+      // the database and asks nothing. `pnpm db:migrate --all` leaves disabled databases out, so one
+      // may lack the newest files.
+      const comesIntoService =
+        newState === 'active' ||
+        (newState === 'draining' && now.state !== 'active') ||
+        (changed.includes('acceptsNew') && wanted.acceptsNew === true);
+      if (comesIntoService) {
+        if (!(await schemaIsOk(tx, id))) conflict(errors, 'DATABASE_BEHIND');
+        if (!(await passedTheGate(tx, id))) conflict(errors, 'DATABASE_NOT_READY');
       }
 
       if (changed.length > 0) {
