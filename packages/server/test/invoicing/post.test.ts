@@ -5,6 +5,7 @@
 import type { ConfigObject } from '@erp/config';
 import { commitChange, type JsonObject, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { invoiceEntry } from '@erp/ledger';
 import { convertAmount } from '@erp/money';
 import type { RoleDef } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
@@ -835,6 +836,78 @@ describe('the total the poster was shown', () => {
     }
     expect(await traces(id)).toEqual(before);
   });
+});
+
+// ---------- generated invoices ----------
+
+describe('30 generated invoices', () => {
+  /** A seeded generator (mulberry32): the same invoices on every run. */
+  const generator = (seed: number) => {
+    let state = seed >>> 0;
+    return (low: number, high: number): number => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return low + Math.floor((((t ^ (t >>> 14)) >>> 0) / 4_294_967_296) * (high - low + 1));
+    };
+  };
+
+  it('balance in the company`s currency, and the ledger takes each as an entry', async () => {
+    const next = generator(20_260_615);
+    const pick = <T>(of: readonly T[]) => of[next(0, of.length - 1)] as T;
+    const seen = { currencies: new Set<string>(), several: 0, discounts: 0 };
+    for (let n = 0; n < 30; n += 1) {
+      const currency = pick(['SEK', 'EUR', 'JPY', 'KWD'] as const);
+      const lines = Array.from({ length: next(1, 12) }, () => ({
+        quantity: next(1, 9_999) / 1_000,
+        unit_price: { amount: next(1, 1_000_000), currency },
+        // Buyers at home only: what a consumer abroad is charged is no matter of the balance.
+        tax_code: pick(['S25', 'S12', 'S6', 'E']),
+        ...(next(0, 2) === 0 ? { discount_percent: next(1, 9_900) / 100 } : {}),
+      }));
+      const { id } = await draft({ currency }, lines);
+      const rate = `${next(0, 20)}.${String(next(1, 999_999)).padStart(6, '0')}`;
+      // `post` checks the sums of the stored base amounts.
+      const { refused } = await post(admin, {
+        id,
+        ...(currency === 'SEK' ? {} : { exchangeRate: rate }),
+      });
+      const what = `invoice ${n}: ${currency} ${rate} ${JSON.stringify(lines)}`;
+      expect(refused, what).toBeNull();
+
+      const [header, own, taxes] = [await invoice(id), await linesOf(id), await taxesOf(id)];
+      const entry = invoiceEntry(
+        {
+          kind: 'invoice',
+          customerId: null,
+          buyerVatNumber: null,
+          totalBase: Number(header.total_base),
+          lines: own.map((line) => ({
+            netBase: Number(line.net_base),
+            taxCode: String(line.posted_tax_code),
+            category: String(line.tax_category),
+            supply: 'goods' as const,
+            revenueAccountId: null,
+          })),
+          taxRows: taxes.map((row) => ({
+            taxCode: String(row.tax_code),
+            category: String(row.category),
+            taxableBase: Number(row.taxable_base),
+            taxBase: Number(row.tax_base),
+          })),
+        },
+        { role: (key) => key, taxAccount: () => null },
+      );
+      expect(entry, what).toMatchObject({ ok: true });
+      seen.currencies.add(currency);
+      if (taxes.length > 1) seen.several += 1;
+      if (lines.some((line) => 'discount_percent' in line)) seen.discounts += 1;
+    }
+    // The seed gives what the case is about.
+    expect(seen.currencies.size).toBe(4);
+    expect(Math.min(seen.several, seen.discounts)).toBeGreaterThan(10);
+  }, 60_000);
 });
 
 // ---------- currencies ----------
