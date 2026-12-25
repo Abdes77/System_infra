@@ -4,9 +4,9 @@ Written: 24 December 2026, after TUP5S08. Branch `claude/final-build-tup5`. Sess
 
 ## Where it stands
 - Closed and reviewed: S01 (e7d170c42), S02 (4b322514b), S03 (the commit "TUP5S03: review"), S04 (a1ef03543), S05 (c1e1a53e6), S05a (45ba0d4c7), S06 (e6fcd9f85), S07 (8a18aa38a), S08 (the commit "TUP5S08: review"). 14 steps in `autobuild/plan.json`; S10 (switch screens) was added before S09.
-- `main` f7bb759b8 merged after S02 (aaffa6cca); each brief ends with a note on what that changed.
+- `main` f7bb759b8 merged after S02 (aaffa6cca), 2e056ed73 after S08 (cb441ab8a); each brief ends with a note on what that changed.
 - Next: S08a, S10, S09, S09a, S09b, one after another.
-- Unreviewed: nothing.
+- Unreviewed: the hand-made part of cb441ab8a (apps/client/src/api.ts, packages/runtime/src/data/index.ts): S08a's reviewer and S09 read it.
 
 ## Rulings, and where they are built
 - The switch screens are this track's: S10. Staff page: a route of its own in apps/admin wired like main's pages. "When TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)"; whichever track lands second does it. Also goes into the pull request.
@@ -15,7 +15,7 @@ Written: 24 December 2026, after TUP5S08. Branch `claude/final-build-tup5`. Sess
 - KUP13's verdict rests on `interactive` and `automation`; the wait on `bulk` is reported as a number.
 - No agent on Fable. S09 writes the owed review into `autobuild/FABLE_OWED.md`.
 
-- Two users of one browser (order 387): what the client keeps is keyed by the user id; the runtime's own gap is chain C's repair, S05a and S10 report whether it can show A's personal value to B.
+- Two users of one browser (order 387): what the client keeps is keyed by the user id; the runtime's own gap is repaired in main since cb441ab8a.
 
 ## Owed to others
 - Chain session: the reviewed commits of `markPersonal` (S02) and `forgetPersonal`, `forgetPersonalIn` (S07), for TUP1 to TUP4 and T12I.
@@ -38,6 +38,7 @@ Written: 24 December 2026, after TUP5S08. Branch `claude/final-build-tup5`. Sess
 - `frozen.mjs --reviewed` is red in a shallow clone: `git fetch --unshallow` first.
 
 - Pull request 184 makes K1 stricter: a platform or auth table with `tenant_id`, `organization_id` or `reference_id` needs an entry in `readFingerprint` (world.ts) or a reason in `NOT_COMPARED` (whole.ts). `platform.personal_switch` has no such column. Never take a table out of the fingerprint.
+- `pnpm kpi:k1 --gate` took 303 s here after the merge (suite limit 240 s): S09a measures it against main.
 
 ## Go on
 `git checkout claude/final-build-tup5 && git pull`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `node autobuild/ab.mjs takeover`, then `autobuild/ORCHESTRATOR.md`, "The loop".

@@ -55,3 +55,7 @@ the file that has it), `Read:` (the files read whole) and `Numbers:` (each numbe
 ## Out of scope
 
 - Repairs, new readings, the merge of `main`, the pull request, the archive: the track session and the chain session.
+
+## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
+
+docs/HOWTO.md and docs/ARCHITECTURE.md grew by the merge: read their last sections again for the form. C47-6 is still open in docs/OPEN_QUESTIONS.md.

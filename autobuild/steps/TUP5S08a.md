@@ -83,3 +83,7 @@ autobuild/kpi.json?
 ## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
 
 The constants of kup4.mjs name commit aaffa6cca, not 640ee88df (see the reports of TUP5S05 and TUP5S05a). The suite limit of `kpi:jobs` is 490 s, not 600.
+
+## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
+
+Nothing this brief names was moved. The constants of KUP4 (`Statements:` of TUP5S05 and TUP5S05a, counted on aaffa6cca) should still hold; count both once more on the merged code with the features off, and if a number differs, find out whether main or this track moved it before you write it down. Your reviewer also reads the merge: `git show --remerge-diff cb441ab8a -- apps packages`, above all apps/client/src/api.ts (`readMe`), apps/client/src/views/shell.tsx and packages/runtime/src/data/index.ts (`ownerOf`), resolved by hand.

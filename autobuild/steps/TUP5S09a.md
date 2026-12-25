@@ -67,3 +67,7 @@ The report holds, each at the start of a line: `KUP3:`, `K1 seconds:`, `Selftest
 ## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
 
 The limit of the self-test suite is 70 s, not 60. `frozen.mjs --reviewed` needs the whole history: the track session ran `git fetch --unshallow`; if `git rev-parse --is-shallow-repository` says true, run it.
+
+## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
+
+The self-test has more fixtures (226 of 42 checks), its limit is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a whole command on this container after the merge, more than the 240 s of the suite in tools/accept/suites.json: write `K1 seconds:` with the number, measure `origin/main` alone once in a scratch clone if there is room, and put both numbers under `For the chain session:`. No limit is raised.

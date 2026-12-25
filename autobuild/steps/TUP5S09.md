@@ -76,3 +76,7 @@ You review the repairs, the attacks and every line `Reviewed here:`, and you hav
 Read the track with `git diff origin/main...HEAD` (three dots), never from 640ee88df: that would show all of `main`.
 
 Two users of one browser: read the shell and S10's pages with this question too (A's personal value kept in the client after B of the same role signed in); the runtime's own cache is chain C's repair, name it only.
+
+## After the second merge of main (25 December 2026, commit cb441ab8a; this wins over the text above)
+
+Two merges of `main` were made (aaffa6cca, cb441ab8a). Review as part of the track what was resolved by hand: `git show --remerge-diff cb441ab8a -- apps packages`, above all apps/client/src/api.ts (`readMe` drops a configuration held while nobody was known, `followOwner` of main empties the app's client when `me` names another user) and the export `ownerOf` in packages/runtime/src/data/index.ts. They are part of the wall between two users: plant a fault in each (the condition on `ownerOf` dropped; `followOwner` not called) and see a test go red. The runtime's gap that the text above calls chain C's repair is repaired in `main`: judge the two together. packages/db/src/platform-api.ts and packages/server/src/testing.ts also hold code of other tracks.
