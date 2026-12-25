@@ -14,7 +14,7 @@ import { newId } from '@erp/db/id';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { rereadType, watchImportJobs } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
-import { importJobKey, importJobsPrefix } from './keys.ts';
+import { importJobKey, importJobsPrefix, ME_KEY } from './keys.ts';
 import type { ImportJobEntry, ImportJobsOf } from './use-import-jobs.ts';
 
 /** The pace of reading: every 2 seconds, and every 10 from two minutes after the start. */
@@ -77,6 +77,17 @@ export function createImportJobs({
 
   const readers = new Map<string, Reader>();
 
+  /**
+   * Reads who is signed in; false when that could not be read. The client is emptied before this
+   * answers when it is somebody else.
+   */
+  async function readMe(): Promise<boolean> {
+    const answers = () => client.getQueryState(ME_KEY)?.dataUpdateCount ?? 0;
+    const before = answers();
+    await client.refetchQueries({ queryKey: ME_KEY, exact: true });
+    return answers() > before;
+  }
+
   async function read(typeId: string, reader: Reader): Promise<void> {
     reader.inFlight = true;
     reader.again = false;
@@ -89,8 +100,11 @@ export function createImportJobs({
       change = { status, rows, done, created, updated, failed, errors };
     } catch (error) {
       reader.notBefore = Date.now() + namedWait(error);
-      // `NOT_FOUND`: the server no longer knows the import, so no later read can tell more.
-      change = errorCodeOf(error) === 'NOT_FOUND' ? { status: 'failed' } : { unreachable: true };
+      // `NOT_FOUND`: the server no longer knows the import, so no later read can tell more. It says
+      // the same to somebody who signed in in another tab, whose cookie this read carried: who it
+      // is comes first, before anything is shown or read again in their name.
+      const gone = errorCodeOf(error) === 'NOT_FOUND' && cache.mine() && (await readMe());
+      change = gone ? { status: 'failed' } : { unreachable: true };
     }
     reader.inFlight = false;
     const held = entryOf(typeId);

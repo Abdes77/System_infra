@@ -1,5 +1,5 @@
 # CI: runs on pull requests and on pushes to `main`. `pnpm verify` is split over machines: `static`
-# (typecheck, lint, check) and `tests` (the test files in three equal parts, a machine and a
+# (typecheck, lint, check) and `tests` (the test files in eight parts, a machine and a
 # PostgreSQL each); `verify` is green only when all of them are. In the same way `browser` runs the
 # browser suite in three parts and `e2e` is green only when all of them are. Then `migrate` (main
 # only) and `deploy` (main only, after verify, e2e and migrate).
@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
@@ -128,7 +128,7 @@ jobs:
         run: pnpm db:migrate
 
       - name: Tests
-        run: node tools/verify.mjs --only test --shard ${{ matrix.shard }}/5
+        run: node tools/verify.mjs --only test --shard ${{ matrix.shard }}/8
 
   # The name pull requests, `migrate` and `deploy` wait for. It must always run: GitHub takes a
   # skipped job for a passed one. A part that failed, was skipped or was cancelled makes it red.

@@ -468,6 +468,7 @@ export const FEATURES = [
     description:
       'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
   },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
   {
     key: 'personal.layout',
     description:
