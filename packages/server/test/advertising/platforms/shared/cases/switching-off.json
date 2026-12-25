@@ -225,7 +225,7 @@
           "kind": "campaign",
           "account": "account_a",
           "tenant": "a",
-          "ours": false,
+          "ours": true,
           "status": "paused",
           "dailyMinor": 2000,
           "endDay": "2027-06-30"
@@ -522,7 +522,7 @@
           "kind": "campaign",
           "account": "account_a",
           "tenant": "a",
-          "ours": false,
+          "ours": true,
           "status": "paused",
           "dailyMinor": 2000,
           "endDay": "2027-06-30"
@@ -720,7 +720,10 @@
           "endDay": "2027-06-30"
         }
       ],
-      "fates": [{ "operation": "createCampaign", "nth": 1, "is": "lost_after" }]
+      "fates": [
+        { "operation": "createCampaign", "nth": 1, "is": "lost_after" },
+        { "operation": "findByMarker", "nth": 1, "is": "lost_before" }
+      ]
     },
     "steps": [
       {
@@ -1076,8 +1079,9 @@
         }
       ],
       "sent": [
-        { "tenant": "a", "is": "lowers", "names": "camp_a", "times": "some" },
-        { "tenant": "a", "is": "lowers", "names": "camp_two", "times": "some" },
+        { "tenant": "a", "is": "lowers", "from": 1, "to": 1, "times": 0 },
+        { "tenant": "a", "is": "lowers", "names": "camp_a", "times": "some", "from": 2 },
+        { "tenant": "a", "is": "lowers", "names": "camp_two", "times": "some", "from": 2 },
         { "tenant": "a", "is": "raises", "times": 0 },
         { "tenant": "a", "operation": "setBudget", "times": 0 },
         { "tenant": "a", "operation": "setEndDay", "times": 0 },
@@ -1221,8 +1225,9 @@
         }
       ],
       "sent": [
-        { "tenant": "a", "is": "lowers", "names": "camp_a", "times": "some" },
-        { "tenant": "a", "is": "lowers", "names": "camp_two", "times": "some" },
+        { "tenant": "a", "is": "lowers", "from": 1, "to": 1, "times": 0 },
+        { "tenant": "a", "is": "lowers", "names": "camp_a", "times": "some", "from": 2 },
+        { "tenant": "a", "is": "lowers", "names": "camp_two", "times": "some", "from": 2 },
         { "tenant": "a", "is": "raises", "times": 0 },
         { "tenant": "a", "operation": "setBudget", "times": 0 },
         { "tenant": "a", "operation": "setEndDay", "times": 0 },

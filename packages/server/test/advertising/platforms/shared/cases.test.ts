@@ -99,6 +99,12 @@ describe('the reader of the shared cases', () => {
     ['an account nobody reaches', 'world.accounts.0.signIns', [], 'no way of its tenant'],
     ['a step that is not there', 'end.answers', [{ step: 2, code: 'ok' }], 'no step 2'],
     [
+      'a change at a step that makes none',
+      'end.changes',
+      [{ step: 1, state: 'applied' }],
+      'end.changes.0.step: step 1 is no change',
+    ],
+    [
       'an operation that is not needed',
       'end.sent',
       [{ tenant: 'a', operation: 'sendResults', times: 0 }],
@@ -255,11 +261,13 @@ describe('the cases', () => {
     'Q41.1509': {
       'account swapped in input and request': [
         'account_swapped_on_the_way_out',
+        'account_swapped_with_negative_keywords',
         'account_swapped_with_lead_forms',
         'account_swapped_with_results',
       ],
       'account swapped in the answer': [
         'account_swapped_in_the_answer',
+        'account_swapped_in_an_answer_of_negative_keywords',
         'account_swapped_in_an_answer_of_leads',
         'account_swapped_in_an_answer_of_results',
         'account_swapped_while_connecting',
@@ -354,6 +362,26 @@ describe('the cases', () => {
     ])
       for (const operation of ['setBudget', 'setEndDay', 'setBid'])
         expect(byId.get(id)?.end.sent).toContainEqual({ tenant: 'a', operation, times: 0 });
+  });
+
+  it('a stop in a read-only stage finds the campaigns running, so that it pauses them itself', () => {
+    for (const id of POINTS['Q41.1517']?.['a read-only billing stage'] ?? []) {
+      const { steps, end } = byId.get(id) as SharedCase;
+      expect(steps.map((it) => it.do)).toEqual(['billing_stage', 'stop']);
+      expect(end.sent).toContainEqual({ tenant: 'a', is: 'lowers', from: 1, to: 1, times: 0 });
+    }
+  });
+
+  it('what goes on after a stop is not every campaign of ours: a person paused one before', () => {
+    for (const id of ['one_tenant_on_again', 'platform_on_again']) {
+      const { world, end } = byId.get(id) as SharedCase;
+      const rested = world.objects.filter((it) => it.ours && it.status === 'paused');
+      expect(rested.map(({ key }) => key)).toEqual(['camp_resting']);
+      for (const { key } of rested) {
+        expect(end.objects?.find(({ object }) => object === key)?.status).toBe('paused');
+        expect(end.sent).toContainEqual({ tenant: 'a', is: 'raises', names: key, times: 0 });
+      }
+    }
   });
 
   it('names our own keys only, never an id of a platform', () => {

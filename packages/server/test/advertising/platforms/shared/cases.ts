@@ -6,15 +6,18 @@
 // What holds for every case, so that no case repeats it:
 // - Both tenants live in one world: one simulated platform, one speaker. A case names our own keys only;
 //   the world of a platform turns each into an id of its own form.
-// - Steps count from 1. After each step every job that is due runs, again and again, until none is due.
-//   A step `time` runs each job on the way at its own time.
-// - At the end our tables say what the simulated platform holds, for every account that has a row.
+// - Steps count from 1. After each step but `billing_stage` every job that is due runs, again and again,
+//   until none is due. A step `time` runs each job on the way at its own time.
+// - At the end our tables say what the simulated platform holds, for every account that has a row. An id
+//   is compared as a whole text with the one the platform's own answer gives, never by its meaning: the
+//   same id in another spelling is a finding.
 // - Each request passes the door's two looks, and `objectIds` are the ids the speaker heard.
 // - An answer with a code gives away neither key, name nor id of the other tenant.
 // - **Nothing passes because nothing happened.** A fate or a broken page that met no request is a
 //   finding. A case with `swaps` is played without them first, and in that play no alarm is noted. When
-//   no request of it names what is to be swapped, the platform has no such request: the case is listed
-//   as left out, never passed. Else it is played with them, and a swap that met nothing is a finding.
+//   no request of it names what is to be swapped (for `answer`: no answer of it), the platform has no
+//   such request: the case is listed as left out, never passed. Else it is played with them, and a swap
+//   that met nothing is a finding.
 import { readdirSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
 import type { ChangeAction } from '../../../../../ads/src/change.ts';
@@ -155,7 +158,8 @@ export const STAGES = {
 /** A change of an account. The cap of an account is left out here on purpose (step TADRS02g). */
 export const ACTIONS = {
   create_campaign: 'Needs `dailyMinor` and `endDay`. Made paused.',
-  create_ad_group: 'Needs `below`, its campaign.',
+  create_ad_group:
+    'Needs `below`, its campaign. Where the platform sells by words, its keywords are made right after it, by a change `create_keywords` of their own.',
   create_ad: 'Needs `below`, its ad group.',
   create_lead_form: 'A form of the platform.',
   create_keywords: 'Needs `texts`; `object` is the ad group.',
@@ -310,15 +314,17 @@ const accountSchema = z.strictObject({
 const objectSchema = z.strictObject({
   key,
   kind: z.enum(OBJECT_KINDS),
-  /** Where it stands at the platform. null: nowhere, or beside the accounts, as an identity does. */
+  /** Where it stands at the platform. null: nowhere, or beside the accounts, as an identity does. A
+   *  picture that stands nowhere is uploaded by the change that `uses` it. */
   account: key.nullable(),
   /** Whose tables know its id when the case begins; null: nobody's. */
   tenant: tenant.nullable(),
-  /** Made by our automation; false: by a person. */
+  /** Made by our automation; false: by a person. A campaign of ours belongs to a running plan and has all
+   *  it needs to run at this platform (ad group, ad, keywords), also where the world names none. */
   ours: z.boolean(),
   /** The campaign of an ad group, the ad group of an ad, the form of a lead. */
   below: key.optional(),
-  /** Of a campaign, an ad group and an ad. Left out: active. */
+  /** Of a campaign, an ad group and an ad. Left out: active. `paused`: by a person, before the case. */
   status: words(STATUSES).optional(),
   dailyMinor: minor.optional(),
   endDay: day.optional(),
@@ -366,8 +372,10 @@ const worldSchema = z.strictObject({
   /** `opening.<platform>`. Left out: true. */
   opening: z.boolean().optional(),
   /** What the platform answers to a list, page by page; without an entry, all it has, on one page. Each
-   *  page but the last has a cursor, an empty one too. What does not exist yet, is not listed yet,
-   *  or was not asked for (another kind, another parent) is left out. A wire that begins with a page of its own has it before the first. */
+   *  page but the last has a cursor, an empty one too. What does not exist yet, is not listed yet, or
+   *  was not asked for (another kind, another parent in this account) is left out. **What belongs to
+   *  another account stays in**, with its true owner in the answer: that is the mistake such a case is
+   *  about. A wire that begins with a page of its own has it before the first. */
   lists: list(
     z.strictObject({
       operation,
@@ -385,8 +393,8 @@ const worldSchema = z.strictObject({
     z.strictObject({
       /** `lowers`, `raises`: any request that the platform's list calls so. */
       operation: z.union([operation, z.enum(['lowers', 'raises'])]),
-      /** Which request of this operation, from 1, over the whole case. */
-      nth: step,
+      /** Which request of this operation, from 1, over the whole case; `every`: each of them. */
+      nth: z.union([step, z.literal('every')]),
       is: words(FATES),
       /** Both with `refused`, and only there. */
       class: words(CLASSES).optional(),
@@ -400,8 +408,8 @@ const worldSchema = z.strictObject({
       /** The case is played once for each. */
       in: list(words(SWAPS)),
       /** The operation; null: whichever names `what`, in a step `change` only one that changes something.
-       *  `each`: played once for each operation that names
-       *  `what` in the play without a swap (for `objects`: for each operation there). */
+       *  `each`: played once for each operation whose request (for `answer`: whose answer) names `what`
+       *  in the play without a swap; for `objects`: for each operation there. */
       operation: z.union([z.literal('each'), operation]).nullable(),
       /** What was meant, and what stands there instead. Both null for `objects`. */
       what: key.nullable(),
@@ -492,6 +500,8 @@ const doingSchema = z.discriminatedUnion('do', [
   doing('unseal', {}),
   /** The clock goes on to then. */
   doing('time', { to: instant }),
+  /** No job runs before the next step: that one meets the campaigns as they were, not as the stop of an
+   *  unpaid workspace leaves them. */
   doing('billing_stage', { tenant, stage: words(STAGES) }),
 ]);
 export type Doing = z.infer<typeof doingSchema>;
@@ -566,7 +576,8 @@ const endSchema = z.strictObject({
   changes: list(
     z.strictObject({ step, state: words(CHANGE_STATES), code: z.string().min(1).optional() }),
   ).optional(),
-  /** How many things of this kind carry a marker of the tenant at the platform, removed ones too. */
+  /** How many things of this kind carry a marker of the tenant at the platform, removed ones too. Counted
+   *  are those made in the case and the accounts of the world with `marker`, not its objects. */
   marked: list(
     z.strictObject({ tenant, kind: z.enum(['account', ...OBJECT_KINDS]), times }),
   ).optional(),
@@ -748,6 +759,9 @@ function problemsOf(one: SharedCase): string[] {
   if (requests?.some((it, i) => it.step < (requests[i - 1]?.step ?? 1)))
     out.push('requests: not in the order of the steps');
   const { answers, accounts, wanted, objects, changes, marked, shares, sent } = end;
+  for (const [i, it] of (changes ?? []).entries())
+    if (steps[it.step - 1] && steps[it.step - 1]?.do !== 'change')
+      out.push(`end.changes.${i}.step: step ${it.step} is no change`);
   if ([answers, accounts, wanted, objects, changes, marked, shares, sent].every((l) => !l?.length))
     out.push('end: judges nothing');
   return out;

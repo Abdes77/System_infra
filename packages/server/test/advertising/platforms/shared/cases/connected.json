@@ -939,7 +939,7 @@
   {
     "id": "disconnect_waits_for_the_pause",
     "requirement": "Q41.1505",
-    "about": "While a pause is not confirmed the account is not given back, and another tenant that asks for it is told that it is in use.",
+    "about": "While no pause is confirmed, however often it is tried, the account is not given back, and another tenant that asks for it is told that it is in use.",
     "needs": [],
     "origins": ["connected"],
     "world": {
@@ -974,7 +974,7 @@
       "fates": [
         {
           "operation": "lowers",
-          "nth": 1,
+          "nth": "every",
           "is": "refused",
           "class": "transient",
           "outcome": "not_applied"
@@ -990,7 +990,7 @@
       "answers": [{ "step": 1, "code": "ok" }, { "step": 2, "code": "account_in_use" }],
       "accounts": [{ "account": "account_a", "tenant": "a" }],
       "objects": [{ "object": "camp_one", "tenant": "a", "status": "active" }],
-      "sent": [{ "tenant": "a", "is": "lowers", "names": "camp_one", "times": 1 }],
+      "sent": [{ "tenant": "a", "is": "lowers", "names": "camp_one", "times": "some" }],
       "alarms": []
     }
   }

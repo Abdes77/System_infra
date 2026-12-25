@@ -4,16 +4,7 @@
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01LiNex1XBibiRR4LcrD1CsJ",
   "lean": true,
-  "current": {
-    "id": "TADRS01b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "03360c7ded85b77d74841b6568ff8641b49c1255",
-    "issued": false,
-    "issued_at": "2026-12-25T07:27:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TADRS01b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:37:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADRS01c": {
       "status": "todo",

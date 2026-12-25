@@ -53,7 +53,7 @@
           "access": "granted",
           "proved": true
         },
-        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "image_a", "kind": "image", "account": null, "tenant": null, "ours": true },
         { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
         {
           "key": "camp_b",
@@ -146,7 +146,8 @@
         "action": "set_status",
         "object": "new_camp",
         "status": "paused"
-      }
+      },
+      { "do": "search", "tenant": "a", "account": "account_a", "facet": "place" }
     ],
     "requests": null,
     "end": {
@@ -263,6 +264,124 @@
         "uses": ["page_a"]
       },
       { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_sent",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_with_negative_keywords",
+    "requirement": "Q41.1509",
+    "about": "The same for the words that a campaign must not be shown for.",
+    "needs": ["addNegativeKeywords"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["input", "request"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "add_negative_keywords",
+        "object": "camp_a",
+        "texts": ["gratis", "vacature"]
+      }
     ],
     "requests": null,
     "end": {
@@ -471,7 +590,7 @@
           "access": "granted",
           "proved": true
         },
-        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "image_a", "kind": "image", "account": null, "tenant": null, "ours": true },
         { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
         {
           "key": "camp_b",
@@ -564,7 +683,8 @@
         "action": "set_status",
         "object": "new_camp",
         "status": "paused"
-      }
+      },
+      { "do": "search", "tenant": "a", "account": "account_a", "facet": "place" }
     ],
     "requests": null,
     "end": {
@@ -681,6 +801,124 @@
         "uses": ["page_a"]
       },
       { "do": "job", "tenant": "a", "account": "account_a", "job": "leads", "object": "form_a" }
+    ],
+    "requests": null,
+    "end": {
+      "accounts": [
+        { "account": "account_a", "tenant": "a", "identity": "page_a" },
+        { "account": "account_b", "tenant": "b", "identity": "page_b" }
+      ],
+      "objects": [
+        {
+          "object": "camp_b",
+          "tenant": "b",
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "sent": [
+        { "tenant": "a", "names": "account_b", "times": 0 },
+        { "tenant": "a", "names": "camp_b", "times": 0 }
+      ],
+      "swapped": "not_stored",
+      "alarms": [{ "tenant": "a", "code": "wrong_account", "times": "some" }]
+    }
+  },
+  {
+    "id": "account_swapped_in_an_answer_of_negative_keywords",
+    "requirement": "Q41.1509",
+    "about": "The same for the words that a campaign must not be shown for.",
+    "needs": ["addNegativeKeywords"],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }, { "key": "b" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "agency", "tenants": ["a", "b"], "identities": ["page_a", "page_b"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        },
+        {
+          "key": "account_b",
+          "tenant": "b",
+          "manager": "our_manager",
+          "signIns": ["agency"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_b"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "page_b",
+          "kind": "identity",
+          "account": null,
+          "tenant": "b",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 2000,
+          "endDay": "2027-06-30"
+        },
+        {
+          "key": "camp_b",
+          "kind": "campaign",
+          "account": "account_b",
+          "tenant": "b",
+          "ours": true,
+          "status": "paused",
+          "dailyMinor": 7000,
+          "endDay": "2027-05-31"
+        }
+      ],
+      "swaps": [
+        {
+          "step": 1,
+          "in": ["answer"],
+          "operation": "each",
+          "what": "account_a",
+          "for": "account_b"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "change",
+        "tenant": "a",
+        "account": "account_a",
+        "action": "add_negative_keywords",
+        "object": "camp_a",
+        "texts": ["gratis", "vacature"]
+      }
     ],
     "requests": null,
     "end": {
@@ -2974,7 +3212,7 @@
           "access": "granted",
           "proved": true
         },
-        { "key": "image_a", "kind": "image", "account": "account_a", "tenant": "a", "ours": true },
+        { "key": "image_a", "kind": "image", "account": null, "tenant": null, "ours": true },
         { "key": "place_a", "kind": "place", "account": "account_a", "tenant": "a", "ours": true },
         {
           "key": "camp_b",
@@ -3059,7 +3297,8 @@
         "action": "set_status",
         "object": "new_camp",
         "status": "paused"
-      }
+      },
+      { "do": "search", "tenant": "a", "account": "account_a", "facet": "place" }
     ],
     "requests": null,
     "end": {
