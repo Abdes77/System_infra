@@ -1,0 +1,55 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/negativecampaigncriterion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "No proof that the campaign is limited.",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Location"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [
+        {
+          "Id": "9000001002",
+          "CampaignId": "9000000301",
+          "Type": "NegativeCampaignCriterion",
+          "Status": "Active",
+          "Criterion": {
+            "Type": "LocationCriterion",
+            "LocationId": "43000002",
+            "DisplayName": "Holyoke, Massachusetts, United States",
+            "LocationType": "City",
+            "EnclosedLocationIds": null
+          }
+        }
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "type": "Location",
+      "places": [
+        {
+          "criterionId": "9000001002",
+          "place": {
+            "kind": "platform",
+            "id": "43000002",
+            "label": "Holyoke, Massachusetts, United States"
+          },
+          "excluded": true,
+          "inForce": true
+        }
+      ],
+      "intent": null
+    }
+  }
+}

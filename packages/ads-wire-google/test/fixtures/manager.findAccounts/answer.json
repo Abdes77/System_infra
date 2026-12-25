@@ -1,0 +1,54 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer_client",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The manager on each item is the one that was asked. Google does not say whether an account can pay: `payable` null.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {
+    "cursor": null,
+    "marker": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00273"
+  },
+  "body": {
+    "results": [
+      {
+        "customerClient": {
+          "resourceName": "customers/9876543210/customerClients/1234567890",
+          "id": "1234567890",
+          "descriptiveName": "Example Roofing [abcdefgh2345]",
+          "currencyCode": "EUR",
+          "timeZone": "Europe/Paris",
+          "status": "ENABLED",
+          "manager": false,
+          "level": "1"
+        }
+      }
+    ],
+    "fieldMask": "customerClient.id,customerClient.descriptiveName,customerClient.currencyCode,customerClient.timeZone,customerClient.status,customerClient.manager,customerClient.level"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "1234567890",
+          "managerId": "9876543210",
+          "name": "Example Roofing [abcdefgh2345]",
+          "currency": "EUR",
+          "timeZone": "Europe/Paris",
+          "usable": true,
+          "payable": null,
+          "cap": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

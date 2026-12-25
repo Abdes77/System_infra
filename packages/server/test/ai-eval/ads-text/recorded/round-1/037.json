@@ -1,0 +1,45 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Limpieza de casas Denver",
+        "Limpieza de apartamentos",
+        "Precio fijo por escrito",
+        "Pida su cotización",
+        "Su casa limpia y en orden",
+        "Limpieza en Aurora",
+        "Brillo Norte Limpieza",
+        "Elija el día de la visita"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Precio fijo por escrito. Escríbanos y cuéntenos cómo es su casa.",
+        "Personal con seguro y verificación de antecedentes.",
+        "Cocina, baños, pisos y polvo. Usted nos dice por dónde empezar."
+      ],
+      "primaryTexts": [],
+      "paths": ["casas", "denver"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Limpieza profunda",
+        "Limpieza de mudanza",
+        "Limpieza tras una obra",
+        "Entregue limpio su hogar",
+        "Polvo de construcción",
+        "Solicite una visita",
+        "Limpieza a fondo en Aurora"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Llevamos nuestros propios productos. Usted solo nos abre la puerta.",
+        "¿Se muda? Limpiamos la casa o el apartamento cuando salen las cajas.",
+        "Después de una construcción, quitamos el polvo de ventanas, pisos y rincones."
+      ],
+      "primaryTexts": [],
+      "paths": ["profunda", "mudanzas"],
+      "businessName": ""
+    }
+  ]
+}
