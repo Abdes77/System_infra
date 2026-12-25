@@ -131,8 +131,9 @@ const UNFINISHED: Watch = {
 
 /**
  * A dispute can come for 120 days after a payment, and a refund be made at Stripe at any time. Money
- * that has moved can move again, so such an invoice is read for longer: a refund of ours that had
- * arrived can come back for 30 days more, and a dispute is decided up to three months after it came.
+ * that has moved can move again, so such an invoice is read for longer: a refund of ours can wait for
+ * 45 days, and one that had arrived can come back for 30 days more; a dispute is decided up to three
+ * months after it came.
  */
 const PAID: Watch = {
   which: `exists (select 1 from tenant.ads_funds f
@@ -140,7 +141,7 @@ const PAID: Watch = {
     and (c.created_at > $3::timestamptz - interval '150 days'
       or exists (select 1 from tenant.ads_refunds r
         where r.tenant_id = c.tenant_id and r.charge_id = c.id
-          and r.created_at > $3::timestamptz - interval '60 days')
+          and r.created_at > $3::timestamptz - interval '90 days')
       or c.created_at > $3::timestamptz - interval '300 days'
         and exists (select 1 from tenant.ads_funds f
           where f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'disputed'))`,

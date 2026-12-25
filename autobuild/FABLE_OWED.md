@@ -483,3 +483,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADY | TADYS12b | second look at the end of collection when the feature key stays away (independent review done on Opus at high) | git log --oneline --grep '^TADYS12b' |
 | TADY | TADYS13d | second look at the five staff procedures on one tenant's money (independent review done on Opus at high) | git log --oneline --grep '^TADYS13d' |
 | TADY | TADYS13b | second look at the order of settling, cancelling and removing (independent review done on Opus at high) | git log --oneline --grep '^TADYS13b' |
+| TADY | TADYS15 | second look at the hardening pass of the money track (independent review done on Opus at high) | git log --oneline --grep '^TADYS15' |

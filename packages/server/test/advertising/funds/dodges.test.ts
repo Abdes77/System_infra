@@ -864,6 +864,77 @@ describe('advertising funds: dodges', () => {
     expect(await staffRefund(db, staff(), { ...deps, ticks })).toEqual({ refundMinor: 5_000 });
   });
 
+  it.each([
+    [57, 'staff', ({ db }: FundsTenant) => staffRefund(db, staff(), rig.deps())],
+    [58, 'a deletion', ({ tenantId }: FundsTenant) => settleFundsForDeletion(tenantId, rig.deps())],
+  ] as const)(
+    'TADY dodge %i: more than 20 refunds that have arrived meanwhile: one call with time asks after all, by %s',
+    async (_, by, ask) => {
+      const tenant = await rich(24);
+      const { db } = tenant;
+      await staffRefund(db, staff(), rig.deps());
+      await change(db, (tx) =>
+        tx.query(`update tenant.ads_refunds set state = 'waiting' where tenant_id = $1::uuid`, [
+          tx.tenantId,
+        ]),
+      );
+      // Read a moment ago, so that nothing but the refunds themselves is asked after.
+      for (const { chargeId } of tenant.paid) {
+        await change(db, (tx) => saveCharge(tx, chargeId, { syncedAt: rig.now() }));
+      }
+      if (by === 'a deletion') await closeTenant(tenant.tenantId);
+      await ask(tenant);
+      expect(new Set((await refundRows(db)).map(({ state }) => state))).toEqual(new Set(['done']));
+    },
+  );
+
+  it('TADY dodge 59: a call tries each invoice once, however much time it has', async () => {
+    const tenant = await rich(6);
+    const newest = tenant.paid.slice(-5).map(({ invoiceId }) => invoiceId);
+    const stripe = withCall(rig.stripe, 'creditNotes.preview', (call, args) => {
+      const { invoice } = args[0] as Stripe.CreditNotePreviewParams;
+      if (!newest.includes(invoice as string)) return call(...args);
+      throw new rig.stripe.errors.StripeInvalidRequestError({ statusCode: 400 } as never);
+    });
+    for (const calls of [1, 2]) {
+      await staffRefund(tenant.db, staff(), { ...rig.deps(), stripe });
+      expect(await refundRows(tenant.db)).toHaveLength(1 + 5 * calls);
+      expect(alarms).toHaveLength(5 * calls);
+    }
+  });
+
+  it('TADY dodge 52: many invoices of a stopped tenant whose newest card is closed: staff reach the older ones', async () => {
+    const tenant = await stoppedLongAgo(Array.from({ length: 12 }, () => 10_000));
+    const { db, customer } = tenant;
+    // Every card refund came back, so staff have to try each again.
+    await staffRefund(db, staff(), rig.deps());
+    for (const { id } of moneyBackAt(rig, customer).refunds) {
+      await rig.control(`/mock/refunds/${id}/fail`, { reason: 'insufficient_funds' });
+    }
+    for (const { invoiceId } of tenant.paid) await syncInvoice(invoiceId, rig.deps());
+    expect(await leftOf(db)).toBe(120_000);
+    // The card of the newest eight fails again at once; one call has time for four.
+    const closed = new Set(tenant.paid.slice(-8).map(({ chargeId }) => chargeId));
+    const call = async () => {
+      let sent = 0;
+      const stripe = withCall(rig.stripe, 'refunds.create', async (create, args) => {
+        sent += 1;
+        const refund = (await create(...args)) as Stripe.Refund;
+        const row = (await refundRows(db)).find(({ id }) => id === refund.metadata?.refundId);
+        if (closed.has(String(row?.chargeId))) {
+          await rig.control(`/mock/refunds/${refund.id}/fail`, { reason: 'declined' });
+        }
+        return refund;
+      });
+      return staffRefund(db, staff(), { ...rig.deps(), stripe, ticks: () => sent * 5_000 });
+    };
+    const back: number[] = [];
+    for (const _ of [1, 2, 3]) back.push((await call()).refundMinor);
+    expect(back).toEqual([0, 0, 40_000]);
+    expect(await leftOf(db)).toBe(80_000);
+    await expectAgreed(tenant);
+  });
+
   // ---- To the unit ----
 
   it.each([
@@ -903,6 +974,118 @@ describe('advertising funds: dodges', () => {
       await expectAgreed(tenant);
     },
   );
+
+  it.each([
+    [60, 'it is more than a unit above', {}, 2, false],
+    [61, 'customer credit paid a part of the invoice', { credit: 50_000 }, 1, false],
+    [62, 'a part of the money was spent', { spent: 40_000 }, 1, true],
+  ])(
+    'TADY dodge %i: a note Stripe would make too high does not go out by a refund when %s',
+    async (_, __, options, above, refuses) => {
+      const tenant = await stoppedLongAgo([100_000], options);
+      const { db, customer } = tenant;
+      const [{ invoiceId }] = tenant.paid as [PaidCharge];
+      await rig.control(`/mock/invoices/${invoiceId}/refund`, { amount: 20_000 });
+      await syncInvoice(invoiceId, rig.deps());
+      const { leftMinor, taxMinor } = await db.read(ledgerOf);
+      let previews = 0;
+      const stripe = withCall(rig.stripe, 'creditNotes.preview', async (call, args) => {
+        previews += 1;
+        if (refuses && previews === 1) {
+          throw new rig.stripe.errors.StripeInvalidRequestError({ statusCode: 400 } as never);
+        }
+        const { lines } = args[0] as Stripe.CreditNotePreviewParams;
+        const net = (lines ?? []).reduce((sum, { amount = 0 }) => sum + amount, 0);
+        const total = net + taxMinor + (refuses ? 0 : above);
+        return { ...((await call(...args)) as Stripe.CreditNote), total };
+      });
+      expect(await staffRefund(db, staff(), { ...rig.deps(), stripe })).toEqual({ refundMinor: 0 });
+      expect(await refundRows(db)).toMatchObject([{ via: 'credit_note', state: 'failed' }]);
+      expect(alarms).toMatchObject([{ code: 'refund_failed' }]);
+      expect(await leftOf(db)).toBe(leftMinor);
+      expect(moneyBackAt(rig, customer).refunds).toHaveLength(1);
+      await expectAgreed(tenant);
+    },
+  );
+
+  /**
+   * 600.00 went back by a credit note, 400.00 that were booked as spent are free again, and 100.00
+   * were refunded in the dashboard. `deps`: a Stripe whose note over the rest is a unit too high.
+   */
+  async function unitAboveBeside(fails: 'before' | 'later') {
+    const tenant = await stoppedLongAgo([100_000], { spent: 40_000 });
+    const { db, customer } = tenant;
+    const [{ invoiceId }] = tenant.paid as [PaidCharge];
+    await staffRefund(db, staff(), rig.deps());
+    const [note] = moneyBackAt(rig, customer).refunds;
+    const failNote = async () => {
+      await rig.control(`/mock/refunds/${note?.id}/fail`, { reason: 'insufficient_funds' });
+      await syncInvoice(invoiceId, rig.deps());
+    };
+    if (fails === 'before') await failNote();
+    await spend(db, 0);
+    await rig.control(`/mock/invoices/${invoiceId}/refund`, { amount: 10_000 });
+    await syncInvoice(invoiceId, rig.deps());
+    const { taxMinor } = await db.read(ledgerOf);
+    const restTax = taxMinor - (fails === 'before' ? 17_250 : 0);
+    const stripe = withCall(rig.stripe, 'creditNotes.preview', async (call, args) => {
+      const { lines } = args[0] as Stripe.CreditNotePreviewParams;
+      const net = (lines ?? []).reduce((sum, { amount = 0 }) => sum + amount, 0);
+      return { ...((await call(...args)) as Stripe.CreditNote), total: net + restTax + 1 };
+    });
+    return { ...tenant, failNote, deps: { ...rig.deps(), stripe } satisfies FundsDeps };
+  }
+  const viaOf = async (db: TenantDb) =>
+    (await refundRows(db)).slice(1).map(({ via, refundMinor, state }) => [via, refundMinor, state]);
+
+  it('TADY dodge 53: a note a unit too high beside a refund that fails twice: that one can still go out', async () => {
+    const tenant = await unitAboveBeside('before');
+    const { db, customer, deps } = tenant;
+    const stripe = withCall(deps.stripe as Stripe, 'refunds.create', async (create, args) => {
+      const refund = (await create(...args)) as Stripe.Refund;
+      if (refund.amount === 86_250) await rig.control(`/mock/refunds/${refund.id}/fail`);
+      return refund;
+    });
+    expect(await staffRefund(db, staff(), { ...deps, stripe })).toEqual({ refundMinor: 33_043 });
+    expect(await leftOf(db)).toBe(60_000);
+    expect(await staffRefund(db, staff(), rig.deps())).toEqual({ refundMinor: 60_000 });
+    expect(await viaOf(db)).toEqual([
+      ['refund', 86_250, 'failed'],
+      ['refund', 47_500, 'done'],
+      ['refund', 86_250, 'done'],
+    ]);
+    expect(moneyBackAt(rig, customer).notes).toHaveLength(1);
+    expect(await leftOf(db)).toBe(0);
+    await expectAgreed(tenant);
+  });
+
+  it('TADY dodge 54: a note a unit too high, and an earlier refund comes back after it: it goes out again', async () => {
+    const tenant = await unitAboveBeside('later');
+    const { db, deps, failNote } = tenant;
+    const before = await leftOf(db);
+    expect(await staffRefund(db, staff(), deps)).toEqual({ refundMinor: before });
+    expect(await leftOf(db)).toBe(0);
+    await failNote();
+    expect(await leftOf(db)).toBe(60_000);
+    expect(await staffRefund(db, staff(), rig.deps())).toEqual({ refundMinor: 60_000 });
+    expect((await viaOf(db)).map(([via, , state]) => [via, state])).toEqual([
+      ['refund', 'done'],
+      ['refund', 'done'],
+    ]);
+    await expectAgreed(tenant);
+  });
+
+  it('TADY dodge 55: a note a unit too high beside a failed refund, by the job: refused, and staff send both', async () => {
+    const tenant = await unitAboveBeside('before');
+    const { db, deps } = tenant;
+    await fund(db, { refundAfter: rig.now() });
+    await run(tenant, deps);
+    expect(await viaOf(db)).toEqual([['credit_note', 0, 'failed']]);
+    expect(await leftOf(db)).toBe(93_043);
+    expect(await staffRefund(db, staff(), deps)).toEqual({ refundMinor: 93_043 });
+    expect(await leftOf(db)).toBe(0);
+    await expectAgreed(tenant);
+  });
 
   // ---- One place where money is taken ----
 
@@ -1059,6 +1242,28 @@ describe('advertising funds: dodges', () => {
     await run(tenant);
     expect(await leftOf(tenant.db)).toBe(100_000);
     expect(alarms).toMatchObject([{ code: 'refund_failed', invoiceId: paid.invoiceId }]);
+  });
+
+  it('TADY dodge 56: a refund that waited for 44 days comes back 28 days after it arrived, and no event tells', async () => {
+    const tenant = await stoppedLongAgo([100_000]);
+    await fund(tenant.db, { refundAfter: null });
+    await rig.advance(200 * DAY);
+    await rig.control(`/mock/customers/${tenant.customer}/next-refund`, {
+      pending: 'insufficient_funds',
+    });
+    await beginRefunds(tenant.db, fundsActor(), 'stopped', rig.deps());
+    const [refund] = moneyBackAt(rig, tenant.customer).refunds;
+    await rig.advance(44 * DAY);
+    Object.assign(rig.mock.state.refunds.get(refund?.id as string) as object, {
+      status: 'succeeded',
+    });
+    await run(tenant);
+    expect(await refundRows(tenant.db)).toMatchObject([{ state: 'done' }]);
+    await rig.advance(28 * DAY);
+    await rig.control(`/mock/refunds/${refund?.id}/fail`);
+    await run(tenant);
+    expect(await leftOf(tenant.db)).toBe(100_000);
+    expect(alarms).toMatchObject([{ code: 'refund_failed' }]);
   });
 
   it('TADY dodge 48: a dispute decided long after the payment, and no event tells', async () => {

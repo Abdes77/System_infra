@@ -54,7 +54,7 @@ import type { Parts } from './types.ts';
 const SHARE_ALARM_DAYS = 2;
 /** From here on it is taken for settled, as `spendOpen` waits no longer for spending either. */
 const SHARE_WAIT_DAYS = 35;
-/** A refund that Stripe refused so short a time ago does not stand before the others again. */
+/** A deletion does not try a refund again that Stripe refused so short a time ago. */
 const REFUSED_MS = 60 * 60_000;
 /**
  * So many invoices at once. Each has one request under way at a time, so at 150 ms for an answer
@@ -147,16 +147,17 @@ const RESTS = `select f.charge_id as "chargeId",
   where f.tenant_id = $1::uuid and f.kind in ('received', 'refunded', 'disputed')
   group by f.charge_id, coalesce(c.paid_at, c.created_at)
   having bool_or(f.kind = 'received')`;
-// What failed refunds of credit notes brought back, less what later refunds of it took again. A
-// refund that Stripe refused has no credit note: its money can be credited as before.
-const FAILED = `select r.charge_id as "chargeId", ${sums('f')}
+// What failed refunds of credit notes brought back and what later refunds of it took again, in the
+// order booked. A refund that Stripe refused has no credit note: its money can be credited as before.
+const FAILED = `select r.charge_id as "chargeId", f.media_minor::text as "media",
+    f.fee_minor::text as "fee", f.tax_minor::text as "tax"
   from tenant.ads_refunds r
   join tenant.ads_funds f on f.tenant_id = r.tenant_id and (
     f.source_key = 'refund_failed:' || r.id
       and (r.via = 'refund' or r.stripe_credit_note_id is not null)
     or r.via = 'refund' and f.source_key = 'refund:' || r.id)
   where r.tenant_id = $1::uuid
-  group by r.charge_id`;
+  order by f.id`;
 
 const partsOf = (row: Record<string, unknown> | undefined): Parts => ({
   mediaMinor: readMinor(row?.media ?? '0'),
@@ -164,13 +165,31 @@ const partsOf = (row: Record<string, unknown> | undefined): Parts => ({
   taxMinor: readMinor(row?.tax ?? '0'),
 });
 
+/**
+ * What is to go out again by a refund, by charge. Never below 0: a refund in the place of a credit
+ * note (`quoteNote`) is booked when nothing that failed is left, so what fails after it counts in full.
+ */
+async function failedParts(db: Reader): Promise<ReadonlyMap<unknown, Parts>> {
+  const failed = new Map<unknown, Parts>();
+  for (const row of await db.query(FAILED, [db.tenantId])) {
+    const [had, more] = [failed.get(row.chargeId) ?? partsOf(undefined), partsOf(row)];
+    const after = (part: keyof Parts) => Math.max(0, had[part] + more[part]);
+    failed.set(row.chargeId, {
+      mediaMinor: after('mediaMinor'),
+      feeMinor: after('feeMinor'),
+      taxMinor: after('taxMinor'),
+    });
+  }
+  return failed;
+}
+
 /** Every charge whose money came, also a void one, with what the ledger still has of it. */
 async function paidRests(db: Reader): Promise<PaidRest[]> {
   const rests = await db.query(RESTS, [db.tenantId]);
-  const failures = await db.query(FAILED, [db.tenantId]);
+  const failures = await failedParts(db);
   return rests.map((row) => {
     const rest = partsOf(row);
-    const failed = partsOf(failures.find(({ chargeId }) => chargeId === row.chargeId));
+    const failed = failures.get(row.chargeId) ?? partsOf(undefined);
     // A loss from outside may have taken of the failed part too.
     const within = (part: keyof Parts) => Math.min(Math.max(0, failed[part]), rest[part]);
     return {
@@ -208,7 +227,7 @@ interface Part {
   retry: boolean;
   /** The refunds of at most so many charges. */
   most: number;
-  /** A charge whose refund Stripe refused after that is left out, or for staff the last; null: none. */
+  /** A charge whose refund Stripe refused after that is left out; null: none. Not for staff. */
   refusedSince: Date | null;
   /** The charges this call has written refunds for: none gets a second one by the same call. */
   done: ReadonlySet<string>;
@@ -238,6 +257,22 @@ async function refusedOf(db: Reader, since: Date | null): Promise<ReadonlySet<st
 }
 
 /**
+ * For staff: first the charges of which no refund was refused or came back, then the one tried
+ * longest ago. Else the newest, whose card is closed, would stand before the others in every call.
+ */
+async function triedLast(db: Reader, plan: readonly PlannedRefund[]): Promise<PlannedRefund[]> {
+  const rows = await db.query<{ chargeId: string }>(
+    `select charge_id as "chargeId" from tenant.ads_refunds
+      where tenant_id = $1::uuid and state = 'failed'
+      group by charge_id order by max(id::text)`,
+    [db.tenantId],
+  );
+  const places = new Map(rows.map(({ chargeId }, i) => [chargeId, i]));
+  const placeOf = ({ chargeId }: PlannedRefund) => places.get(chargeId) ?? -1;
+  return plan.toSorted((a, b) => placeOf(a) - placeOf(b));
+}
+
+/**
  * What of the plan is taken up now. What Stripe refused a moment ago would stand before the others
  * in every call: staff, who ask for it again, get it last, and everybody else leaves it out.
  */
@@ -247,10 +282,8 @@ async function pickOf(
   { retry, most, refusedSince, done }: Part,
 ): Promise<Pick<Look, 'plan' | 'isAll'>> {
   const refused = await refusedOf(db, refusedSince);
-  const isRefused = ({ chargeId }: PlannedRefund) => refused.has(chargeId);
-  const open = all.filter(({ chargeId }) => !done.has(chargeId));
-  const inOrder = open.filter((one) => !isRefused(one));
-  if (retry) inOrder.push(...open.filter(isRefused));
+  const open = all.filter(({ chargeId }) => !done.has(chargeId) && !refused.has(chargeId));
+  const inOrder = retry ? await triedLast(db, open) : open;
   const now = [...new Set(inOrder.map(({ chargeId }) => chargeId))].slice(0, most);
   const plan = inOrder.filter(({ chargeId }) => now.includes(chargeId));
   return { plan, isAll: plan.length === inOrder.length };
@@ -415,8 +448,14 @@ async function isUnitAbove(
  *
  * When the note over the whole rest is a unit above the ledger after something was refunded outside,
  * the rest goes back by a refund of the payment, which takes any amount: exactly what the ledger has.
+ * Not while something that failed waits for staff (`isFailedLeft`), for it would be taken for that.
  */
-async function quoteNote(stripe: Stripe, planned: PlannedRefund, rest: PaidRest): Promise<Quote> {
+async function quoteNote(
+  stripe: Stripe,
+  planned: PlannedRefund,
+  rest: PaidRest,
+  isFailedLeft: boolean,
+): Promise<Quote> {
   const { invoiceId, failed } = rest;
   const { invoice, paidMinor, payments } = await factsOf(stripe, invoiceId);
   const note = await previewOf(stripe, invoice, planned);
@@ -440,6 +479,7 @@ async function quoteNote(stripe: Stripe, planned: PlannedRefund, rest: PaidRest)
   const isWhole = planned.mediaMinor === open.mediaMinor && planned.feeMinor === open.feeMinor;
   if (
     isWhole &&
+    !isFailedLeft &&
     refunds.length + notes.length > 0 &&
     cardMinor >= totalOf(open) &&
     (await isUnitAbove(stripe, invoice, note, open))
@@ -787,21 +827,32 @@ async function refusedSinceOf(
   cause: RefundCause,
   deps: FundsDeps,
 ): Promise<Date | null> {
-  if (cause === 'staff' || cause === 'deleted') return new Date(nowOf(deps).getTime() - REFUSED_MS);
+  if (cause === 'staff') return null;
+  if (cause === 'deleted') return new Date(nowOf(deps).getTime() - REFUSED_MS);
   const day = (await db.read(readFunding))?.refundAfter;
   // The first run may come at the very moment.
   return day ? new Date(day.getTime() - 1) : null;
 }
 
-/** What Stripe would give back for each planned refund, in the order of the plan. */
+/**
+ * What Stripe would give back for each planned refund, in the order of the plan; a refund in the
+ * place of a credit note comes last, after the one that takes what had failed (`failedParts`).
+ */
 async function quotesOf(stripe: Stripe, look: Look, lanes: number): Promise<Quote[]> {
+  const { plan } = look;
   const quotes: Quote[] = [];
-  await inLanes([...look.plan.entries()], lanes, async ([i, planned]) => {
+  await inLanes([...plan.entries()], lanes, async ([i, planned]) => {
     const rest = restOf(look, planned);
-    quotes[i] =
-      planned.via === 'refund' ? quoteRetry(planned, rest) : await quoteNote(stripe, planned, rest);
+    if (planned.via === 'refund') {
+      quotes[i] = quoteRetry(planned, rest);
+      return;
+    }
+    const isRetried = plan.some((o) => o.via === 'refund' && o.chargeId === planned.chargeId);
+    const isFailedLeft = !isRetried && totalOf(rest.failed) > 0;
+    quotes[i] = await quoteNote(stripe, planned, rest, isFailedLeft);
   });
-  return quotes;
+  const isInPlace = ({ planned }: Quote, i: number) => planned.via !== plan[i]?.via;
+  return [...quotes.filter((one, i) => !isInPlace(one, i)), ...quotes.filter(isInPlace)];
 }
 
 /** Raises what is refused already, has Stripe make the others, and answers what went back. */
