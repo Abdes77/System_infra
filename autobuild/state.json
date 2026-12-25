@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:48:33Z",
   "runner": "016RdqYiMY5urEvFjpAgqhoc",
   "lean": true,
-  "current": {
-    "id": "TIMPVNS06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "0003d1c6dcb8fdc285ba74d5254a2f76ca5ffe6d",
-    "issued": false,
-    "issued_at": "2026-12-25T03:18:50Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVNS01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TIMPVNS06": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:32:34Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVNS07": {
       "status": "todo",
@@ -104,12 +99,5 @@
   ],
   "watchdog": "trig_019F9obLw5RTvPaqJhcqztHu",
   "runner_started_at": "2026-12-24T23:48:36Z",
-  "last_failure": {
-    "id": "TIMPVNS06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVNS[0-9]{2}[a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|notion)[.]ts$|packages/server/src/intake/sources/(index|notion|notion-cells|notion-window|notion-ids|notion-lists)[.]ts$|packages/server/test/intake/sources/(fakes/notion|registry[.]test|notion[.]test|notion-(fake|fake-tables|connector|cells|window|lists|harden)[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-notion[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/notion-outside.txt; if [ -s .tmp/notion-outside.txt ]; then echo 'files outside the track:'; cat .tmp/notion-outside.txt; exit 1; fi\" exited with code 1 (twice in a row). Last output:\nfiles outside the track:\n.vitest/json/output.json",
-    "log": "autobuild/logs/TIMPVNS06.build.1.log",
-    "at": "2026-12-25T03:18:50Z"
-  }
+  "reason": "briefs"
 }

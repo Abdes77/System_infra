@@ -290,12 +290,52 @@ describe('tables', () => {
     expect(made).toHaveLength(written.length);
   });
 
+  it('has the tables and pages that the notices of the list of tables count', async () => {
+    const w = world();
+    const found = (await search(w, 'data_source')).flat();
+    const named = new Set(found.map((one) => one.id));
+    const pages = (await search(w, 'page')).flat().map((page) => page.parent as JsonObject);
+    const byPage = pages.filter((p) => p.type === 'data_source_id' && !named.has(p.data_source_id));
+    const listed = new Set<unknown>();
+    const parents = [...found.map((one) => one.parent as JsonObject), ...byPage];
+    for (const id of new Set(parents.map((p) => p.database_id).filter(Boolean))) {
+      const { status, body } = await ask(w, `/v1/databases/${id}`);
+      if (status === 200) for (const s of body.data_sources as JsonObject[]) listed.add(s.id);
+    }
+    const refused: unknown[] = [];
+    for (const id of listed) {
+      if ((await ask(w, `/v1/data_sources/${id}`)).status === 404) refused.push(id);
+    }
+    expect(refused).toEqual([SALARIES]);
+    const counts = {
+      table_parent_hidden: [...named].filter((id) => !listed.has(id)).length,
+      table_not_readable: refused.length,
+      pages_outside: pages.filter((p) => p.type !== 'data_source_id').length,
+      list_may_be_short: new Set(byPage.map((p) => p.data_source_id)).size,
+    };
+    expect(Object.fromEntries(listNotices.objects.map((n) => [n.code, n.count]))).toEqual(counts);
+  });
+
+  it('names in a relation the database that its table is in', async () => {
+    const w = world();
+    for (const [table, column] of [
+      [CREWS, 'Links'],
+      [TALLIES, 'Berths'],
+    ] as const) {
+      const relation = (await schemaOf(w, table))[column]?.relation as JsonObject;
+      const target = (await ask(w, `/v1/data_sources/${relation.data_source_id}`)).body;
+      expect((target.parent as JsonObject).database_id).toBe(relation.database_id);
+    }
+  });
+
   it('has for users a person with and without e-mail, one without a name, and a bot', async () => {
     const users = results((await ask(world(), '/v1/users')).body);
     const emails = users.map((user) => (user.person as JsonObject | undefined)?.email);
     expect(emails.filter(Boolean).length).toBeGreaterThan(0);
+    expect(users.some((user, i) => user.type === 'person' && !emails[i])).toBe(true);
     expect(users.some((user) => user.type === 'person' && user.name === null)).toBe(true);
-    expect(users.filter((user) => user.type === 'bot')).toHaveLength(1);
+    const bots = users.filter((user) => user.type === 'bot').length;
+    expect(listNotices.users).toEqual([{ code: 'bots_left_out', count: bots }]);
   });
 });
 
@@ -329,6 +369,10 @@ describe('odd rows', () => {
     expect(among.map((p) => p.object)).toEqual(['page', 'data_source', 'page', 'page']);
     const { fields } = await fieldsIn(w, JOBS);
     expect(rowOf([among[1]], fields).kind).toBe('other');
+    // It takes the place of a row: no answer holds more than was asked for.
+    const { body } = await ask(w, `/v1/data_sources/${JOBS}/query`, { page_size: 2 });
+    expect(results(body).map((p) => p.object)).toEqual(['page', 'data_source']);
+    expect(body.has_more).toBe(true);
   });
 });
 
@@ -458,6 +502,9 @@ describe('wide', () => {
     const rows = await pagesOf(w, WIDE, groups[1] as string[]);
     const minutes = rows.map((row) => String(row.created_time).slice(0, 16));
     expect(Math.max(...minutes.map((m) => minutes.filter((o) => o === m).length))).toBe(12);
+    const from = `${table.since.at.slice(0, 16)}:00.000Z`;
+    const changed = rows.filter((row) => String(row.last_edited_time) >= from);
+    expect(changed.map((row) => row.id)).toEqual(table.since.ids);
     const first = await pagesOf(w, WIDE, ids.slice(0, 100));
     const second = await pagesOf(w, WIDE, ids.slice(100));
     const row = rowOf([first[0], second[0]], fields) as NotionRow;

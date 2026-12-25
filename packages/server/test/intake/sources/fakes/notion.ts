@@ -137,7 +137,10 @@ export interface NotionSettings {
   trashedRow: string | null;
   /** This row is answered by its query without `properties`. */
   bareRow: string | null;
-  /** Every answer to a query holds a data source behind its first row. */
+  /**
+   * Every answer to a query for two or more results holds a data source behind its first row, also
+   * when only pages are asked for (`result_type`), which the vendor would not do.
+   */
   sourceAmongRows: boolean;
   /** Every schema holds one more column, whose id no rule takes. */
   refusedId: boolean;
@@ -928,9 +931,9 @@ function gear(): FakeTable {
   };
 }
 
-const relationTo = (target: string): JsonObject => ({
+const relationTo = (target: string, database: string): JsonObject => ({
   data_source_id: target,
-  database_id: notionId(`database-of/${target}`),
+  database_id: database,
   type: 'single_property',
   single_property: {},
 });
@@ -973,7 +976,12 @@ function crews(): FakeTable {
     unsearched: true,
     columns: [
       { name: 'Name', id: 'title', type: 'title' },
-      { name: 'Links', id: 'lnk1', type: 'relation', config: relationTo(BERTH_LOG) },
+      {
+        name: 'Links',
+        id: 'lnk1',
+        type: 'relation',
+        config: relationTo(BERTH_LOG, BERTH_LOG_DATABASE),
+      },
       { name: 'Crew', id: 'crw1', type: 'people' },
       { name: 'Story', id: 'sto1', type: 'rich_text' },
     ],
@@ -1041,8 +1049,13 @@ function tallies(): FakeTable {
     name: 'Tallies',
     columns: [
       { name: 'Name', id: 'title', type: 'title' },
-      { name: 'Berths', id: 'rel1', type: 'relation', config: relationTo(BERTHS) },
-      { name: 'Pay', id: 'rel2', type: 'relation', config: relationTo(SALARIES) },
+      { name: 'Berths', id: 'rel1', type: 'relation', config: relationTo(BERTHS, BERTHS_DATABASE) },
+      {
+        name: 'Pay',
+        id: 'rel2',
+        type: 'relation',
+        config: relationTo(SALARIES, PROJECTS_DATABASE),
+      },
       { name: 'Word', id: 'fs1', type: 'formula', config: { expression: '' } },
       { name: 'Number', id: 'fn1', type: 'formula', config: { expression: '' } },
       { name: 'Flag', id: 'fb1', type: 'formula', config: { expression: '' } },
@@ -2053,7 +2066,9 @@ function notionWorld(
       named,
     ]);
     const kept = entries.slice(0, settings.queryLimit);
-    const { results, next } = paginate(kept, scope, q.cursor, q.size);
+    // Room for the data source among them, so that the page is not over the size asked.
+    const withSource = settings.sourceAmongRows && q.size > 1;
+    const { results, next } = paginate(kept, scope, q.cursor, withSource ? q.size - 1 : q.size);
     if (next !== null) tied.set(next, byProperties);
     const incomplete = capped && !(settings.incompleteOnLastPage && next !== null);
     const status: JsonObject | null = incomplete
@@ -2072,7 +2087,7 @@ function notionWorld(
       };
     });
     const first = results[0];
-    if (settings.sourceAmongRows && first !== undefined) {
+    if (withSource && first !== undefined) {
       // Of the time of the row before it, so that the order stays.
       const among = { ...dataSource(table), id: notionId('source/among') };
       answered.splice(1, 0, { ...among, created_time: first.created });
