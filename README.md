@@ -772,7 +772,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T02:29Z, orders read 656 of 657; 12 places
 - d: last heard from 2026-12-25T02:20Z, orders read 643 of 657; 14 places
 - e: last heard from 2026-12-25T02:29Z, orders read 657 of 657; 26 places
-- f: last heard from 2026-12-25T02:28Z, orders read 654 of 657; 27 places
+- f: last heard from 2026-12-25T02:29Z, orders read 657 of 657; 27 places
 
 ## Held by the owner
 
