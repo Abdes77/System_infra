@@ -198,7 +198,8 @@ describe('no ring: whoever takes both takes the row of the workspace before the 
     const withdrawal = await holding(TENANT, [third.tenantId], async ({ pid }) => {
       const waiting = withdraw(third.tenantId, third.id);
       await watching('withdrawal', waiting, pid);
-      expect(await removeWorkspace(other.tenantId)).toEqual(DELETED);
+      // Short, as this wait has a limit: the shelf is free, or this waits until the case is over.
+      await holding(SHELF, [], async () => {});
       return { waiting };
     });
     expect(await withdrawal.waiting).toEqual(DONE);

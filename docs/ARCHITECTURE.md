@@ -11619,8 +11619,8 @@ standing offer. `intake_profile_offer` does not take it; it locks only its works
 
 The order is the one of every transaction on a workspace (`packages/server-admin/src/tenant-lock.ts`): the row of the workspace first, then
 the lock of the shelf, then offers, then the profile. Only a withdrawal and the deletion of a workspace take both the row and the shelf, each for
-one workspace, and nobody who holds the shelf asks for the row of a workspace, so no two wait in a ring and nobody at the shelf waits for a
-workspace. A withdrawal waits for the row 5 seconds at most for each transaction that holds it (`platform.intake_profiles_lock_tenant`). Then the
+one workspace, and nobody who holds the shelf asks for the row of a workspace, so no two wait in a ring. A deletion holds the shelf
+to the end of its transaction and may wait there for a moment for its own workspace's other rows. A withdrawal waits for the row 5 seconds at most for each transaction that holds it (`platform.intake_profiles_lock_tenant`). Then the
 call is refused with `SHELF_BUSY`: its transaction changed nothing, and the same call may be made again.
 
 ### Limits

@@ -7378,7 +7378,7 @@ read, change or withdraw another's offers. Repaired, each with a test:
   nothing. A deletion asks before it cancels or removes anything; when the row is held only at its end, the records are gone already, so it tries
   its last part three times before it is refused, and running it again finishes it.
   Changed by the merges of main b069e2035 and 3ba862cac (`docs/DECISIONS.md`): a deletion and a withdrawal lock the row of the workspace first and the
-  shelf after it, so nobody waits for a row while holding the shelf. A deletion no longer asks first and no longer repeats its last part itself. It
+  shelf after it, so nobody asks for the row of a workspace while holding the shelf. A deletion no longer asks first and no longer repeats its last part itself. It
   waits 1 second for the shelf, `tenants.delete` answers `deleted: false`, and the lifecycle tick tries the last part again, five times in all.
 - A search by signature finds nothing when it is asked with more than 20 signatures or with one that is none (`4033`).
 - The staff list of offers reads a page by an index (`4034`). Its order named the text of the id, which no index held; it now names the

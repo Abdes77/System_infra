@@ -155,8 +155,10 @@ export async function cancelTenantSubscriptions(tenantId: string): Promise<void>
 }
 
 /**
- * The most `leaveShelf` waits for the lock of the shelf. Whoever holds it waits for nothing but
- * rows of the shelf, so it is held for moments; a longer wait is the tick's.
+ * The most `leaveShelf` waits for the lock of the shelf. Whoever holds it asks for no row of
+ * platform.tenants it does not hold already, so it is held for moments: a withdrawal and a staff
+ * change wait for rows of the shelf at most, a deletion for its own tenant's other rows too. A
+ * longer wait is the tick's.
  */
 export const SHELF_WAIT_MS = 1_000;
 

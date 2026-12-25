@@ -1293,7 +1293,7 @@ export type PlatformErrorCode =
   | 'ADS_MANAGER_INPUT'
   | 'TOO_MANY_OFFERS'
   | 'INVALID_OFFER'
-  /** The row a change of the shelf of import profiles needs is held: nothing changed, try again. */
+  /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY';
 
 // ---------- write path (tenancy.md §5) ----------
