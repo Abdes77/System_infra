@@ -75,10 +75,10 @@ index 2c3c044f77..1b3d204953 100644
  const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 diff --git a/packages/server-admin/test/export-delete/personal-layer.test.ts b/packages/server-admin/test/export-delete/personal-layer.test.ts
 new file mode 100644
-index 0000000000..aac116a2bc
+index 0000000000..732640e165
 --- /dev/null
 +++ b/packages/server-admin/test/export-delete/personal-layer.test.ts
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,128 @@
 +// The archive of a workspace goes to the customer, whose admin does not get the rows about what a
 +// colleague made of the app for themselves (autobuild/SPEC.md Q47.14; TUP5S09): the archive holds
 +// neither the table that says who has a personal layer, nor the audit rows the log hides
@@ -104,7 +104,11 @@ index 0000000000..aac116a2bc
 +  vi.stubEnv('OPS_S3_BUCKET', '');
 +  vi.stubEnv('OPS_DIR', mkdtempSync(join(tmpdir(), 'erp-personal-ops-')));
 +  const subdomain = `xp${newId().replaceAll('-', '').slice(-12)}`;
-+  ws = await seedTenant({ subdomain, plan: 'standard', users: [] });
++  ws = await seedTenant({
++    subdomain,
++    plan: 'standard',
++    users: [`owner-${newId()}@example.test`],
++  });
 +}, 180_000);
 +afterAll(() => {
 +  vi.unstubAllEnvs();

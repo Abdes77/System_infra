@@ -1,12 +1,13 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 20:48 UTC. Third copy. No planted fault is in the tree. `autobuild/handoff/TUP5/S09-wip.patch` holds:
+Written 25 December 2026, 20:51 UTC. Fourth copy. No planted fault is in the tree (`git status` shows the repairs alone).
+`autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
 (b) the repair of finding 1 (packages/server-admin/src/lifecycle/export.ts `ROWS_KEPT_OUT`, `hiddenFromTenant` exported by
 packages/db/src/index.ts and named in packages/db/test/write-path/exports.test.ts) with the new case
-packages/server-admin/test/export-delete/personal-layer.test.ts, **written and not yet run**: neither red without the repair nor
-green with it has been seen. Typecheck, lint and the full verify have not run on any of it.
+packages/server-admin/test/export-delete/personal-layer.test.ts: green with the repair, red without it (see finding 1).
+Not run on the patch: typecheck, lint, `pnpm check`, packages/db/test/write-path/exports.test.ts, the full verify.
 
 ## Done so far
 
@@ -19,8 +20,9 @@ green with it has been seen. Typecheck, lint and the full verify have not run on
 - Ran, green: `pnpm test packages/server/test/export packages/server/test/jobs/accounts.test.ts packages/server/test/personal`
   (15 files, 194 tests, exit 0); `pnpm test packages/server-admin/test/export-delete packages/server-admin/test/logs
   packages/server-admin/test/restore` (33 files, 288 tests, exit 0); `pnpm test packages/db/test` (193 files, 4644 tests, exit 0); `pnpm test packages/config/test
-  packages/api-contract/test packages/records/test/owner` (2305 tests, exit 0). Running when this was written: billing and
-  client-functions. Before that list:
+  packages/api-contract/test packages/records/test/owner` (2305 tests, exit 0). `pnpm test packages/server/test/billing
+  packages/server/test/isolation/client-functions.test.ts` (30 files, 675 tests, exit 0). So every test of the brief's "Run first"
+  is green on the tree as merged (before the repairs). Before that list:
   config, api-contract, records owner, billing, client-functions (script in the scratchpad, log first.log; not kept).
 - `node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 ... TUP5S10a`: passes, no review was dropped, so no line
   `Reviewed here:` is owed.
@@ -35,7 +37,14 @@ green with it has been seen. Typecheck, lint and the full verify have not run on
    `hiddenFromTenant('t')` (then it must be exported by packages/db/src/index.ts), the outbox by `topic like 'personal.%'`, with a
    case (an archive of a tenant with a row of `personal_users`, a row `personal.changed` and an event `personal.swept` holds none of
    the three, nor the word `has_layout`). `EXPORT_RULE` can stay 1: no archive of `main` ever held such a row.
-   State: **repair written, its case not yet run** (see the head of this file). The events another part writes about a `personal.*`
+   State: **proven and repaired.** `pnpm test packages/server-admin/test/export-delete/personal-layer.test.ts`: 1 passed. Planted
+   (the two `or ${ABOUT_PERSONAL…}` taken out of `ROWS_KEPT_OUT`): red, "expected 'tenant/audit_log/00001.jsonl…' not to contain
+   <id of the row personal.changed>". Restored: green.
+   **Choice 1 of the brief, planted:** `...UNEXPORTED_PERSONAL_TABLES` taken out of `tablesLeftOut`: personal-layer.test.ts,
+   export-delete.test.ts and packages/server/test/export/export-secrets.test.ts stay green (3 files, 39 tests): the table stays out
+   because `TENANT_COLUMNS` does not name it. Planted together with a line `personal_users: '…'` in `TENANT_COLUMNS`: the new case
+   is red ("expected [ 'tenant/personal_users/00001.jsonl' ] to deeply equal []"). So two walls hold the table out and the new case
+   is the one that holds the outcome; no case can show the first wall alone. Both files restored (`git status` checked). The events another part writes about a `personal.*`
    procedure are not covered: only the topic `personal.%` is left out of the outbox tables; whether TAS1's events name the procedure
    in their payload was not looked at.
 2. **A restore's row, cut when read, is whole in two other places.** packages/server-admin/src/restore/swap.ts, lines 712 to 735:
