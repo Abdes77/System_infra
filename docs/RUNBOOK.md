@@ -1125,10 +1125,14 @@ Sentry project is `vanyre-group/vanyre-server` (EU region). Only the names are w
 values never enter the repository. Build sessions do not use these keys: every live check stays
 one the owner starts (`docs/HUMAN_TODO.md`).
 
-The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `restless-cell-39913324`),
-organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
-migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
-against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
+Two Neon projects exist (`docs/ACCOUNTS.md`): the hosted test `vanyre-erp` (id
+`restless-cell-39913324`, organisation Vanyre Group, free plan, created 9 December 2026), and the
+**go-live** project `vanyre-erp` (id `rough-pine-19978355`, organisation `VANYRE AI`, Scale plan,
+created 25 December 2026), both in `aws-eu-central-1` on PostgreSQL 16. The go-live project is
+empty: no roles, migrations or data yet; build sessions do not touch it. Setting it up (roles,
+`pnpm db:migrate` against it) is Claude's step at go-live (`docs/HUMAN_TODO.md` 2.2), run as the
+hosted-test migrations were (a one-off Vercel build, `docs/DECISIONS.md` "Release of main"),
+because the cloud environment reaches only HTTPS hosts and no PostgreSQL port.
 
 ## Resume a workspace's paused email
 

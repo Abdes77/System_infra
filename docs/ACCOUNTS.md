@@ -13,12 +13,18 @@ rest of the setup itself. Values are never written in this repository (it is pub
 - **Vercel**: connected to the owner's cloud environment (`Default`): any session in it can call
   `api.vercel.com` without a key of its own (account `abdes77`, team
   `team_cgwb0KFup5UnDOAKOCe6Fife`, plan Hobby until the owner approves Pro).
+- **Neon (go-live account)**: also connected to the cloud environment `system_infra` as a network
+  secret for `console.neon.tech` (added 25 December 2026): any session in that environment calls
+  the Neon API with any placeholder bearer token and the proxy puts the real key in; no variable
+  and no session ever holds the value. It is an **organization** key of the organization
+  `VANYRE AI` (`org-quiet-sun-13603773`, Scale plan), so `GET /users/me` answers 404 by design.
 - **Every other key**: a Vercel team shared environment variable (encrypted), read with the Vercel
   API (`GET /v1/env?teamId=…`, then `GET /v1/env/<id>?teamId=…`).
 
 | Service | Stored as | State on 9 December 2026 |
 | --- | --- | --- |
-| Neon (database) | `NEON_API_KEY` | Project `vanyre-erp` (`restless-cell-39913324`), org Vanyre Group, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, free plan. Holds the free test deployment since 11 December 2026 (`docs/HUMAN_TODO.md` 11.TDEP-1). A merge into `main` does **not** migrate it (see the rules below) |
+| Neon (database), go-live | network secret of the cloud environment `system_infra` (see above) | **Go-live account** (owner, 25 December 2026): organization `VANYRE AI` (`org-quiet-sun-13603773`), **Scale plan**. Production project `vanyre-erp` (`rough-pine-19978355`), Frankfurt (`aws-eu-central-1`), **PostgreSQL 16** (created by Claude on 25 December 2026, empty: branch `main`, database `neondb`, role `neondb_owner`, endpoint `ep-noisy-dew-bhwr5gdj.c-10.eu-central-1.aws.neon.tech`, autoscaling 0.25 to 2 CU). The organization also holds `my-neon-project` (`sweet-sky-50268211`, PostgreSQL 18, made by the owner in the console the same day, empty): not usable for the build (PostgreSQL 16 is required and a Neon project cannot change major version, `docs/plan/STACK.md`); to be deleted by the owner or at go-live |
+| Neon (database), hosted test | `NEON_API_KEY` (a key of the old account) | Project `vanyre-erp` (`restless-cell-39913324`), org Vanyre Group, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, free plan. Holds the free test deployment since 11 December 2026 (`docs/HUMAN_TODO.md` 11.TDEP-1); test data only, nothing to move to the go-live account. A merge into `main` does **not** migrate it (see the rules below) |
 | Resend (email) | `RESEND_API_KEY` | Full access; no sending domain yet (waits for the domains) |
 | Stripe (payments) | `STRIPE_SECRET_KEY` | Test-mode key stored. Account `Vanyre Group LLC`, registered in the **US** (not Sweden: tax settings follow the account's country); already verified by Stripe (charges and payouts enabled), so no identity step is left |
 | Render (job workers, PDF renderer) | `RENDER_API_KEY` | Workspace "Vanyre Group's workspace"; nothing created yet (paid services need the owner's yes) |
