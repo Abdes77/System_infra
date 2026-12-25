@@ -221,8 +221,8 @@ the last finished stage. Stages:
    `dataUpTo` per pair.
 2. **Fence the old primary.** As `erp_migrator`: `revoke connect on database <db> from public`,
    explicit `grant connect` to `erp_migrator`, `erp_replicator` and `erp_backup`, then
-   `pg_terminate_backend` for every backend of an application role (`erp_client`, `erp_admin`,
-   `erp_dispatch`, `erp_ops` where they exist) on that database. Disaster: best effort, 10
+   `pg_terminate_backend` for every backend on that database whose role is not one of these three
+   (a superuser's excepted, which `erp_migrator` may not end). Disaster: best effort, 10
    seconds per pair, reported as `fenced` or `unreachable`. Planned: required. Rejected:
    `default_transaction_read_only` (the write path opens `begin read write` explicitly,
    `packages/db/src/tenant-db.ts`, which overrides it).

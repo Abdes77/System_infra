@@ -15,6 +15,7 @@ import {
   FENCE_ALLOWED,
   fenceDatabase,
   noServerAnswered,
+  openApplicationRoles,
   SWITCH_APPLICATION_ROLES,
 } from '../fence.mjs';
 import { runSwitch } from '../switch.mjs';
@@ -61,15 +62,19 @@ describe('one fence', () => {
 /** A tagged-template connection that records its statements; `answer` gives each one's rows. */
 function recorded(answer: (text: string) => unknown[]) {
   const statements: string[] = [];
+  const given: unknown[] = [];
   const run = async (text: string) => {
     statements.push(text);
     return answer(text);
   };
   const sql = Object.assign(
-    (parts: TemplateStringsArray, ..._values: unknown[]) => run(parts.join('?')),
+    (parts: TemplateStringsArray, ...values: unknown[]) => {
+      given.push(...values);
+      return run(parts.join('?'));
+    },
     { unsafe: run },
   );
-  return { statements, sql };
+  return { statements, given, sql };
 }
 
 describe('fenceDatabase and endApplicationBackends', () => {
@@ -102,6 +107,15 @@ describe('fenceDatabase and endApplicationBackends', () => {
     await expect(fenceDatabase(sql as never, 'the standby of "main"')).rejects.toThrow(
       'the fence of the standby of "main" leaves erp_admin able to connect',
     );
+  });
+
+  it('judges sessions and roles by the allowed list, not by the application roles alone', async () => {
+    const ended = recorded(() => []);
+    await endApplicationBackends(ended.sql as never, 'x', 1_000);
+    expect(ended.given).toContainEqual([...FENCE_ALLOWED]);
+    const open = recorded(() => []);
+    await openApplicationRoles(open.sql as never);
+    expect(open.given).toContainEqual([...FENCE_ALLOWED]);
   });
 
   it('ends what is there, and asks once when nothing is', async () => {
