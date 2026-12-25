@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T13:00:13.028Z",
+   "beat": "2026-12-25T13:05:42.057Z",
    "slots": 26,
-   "read": 899
+   "read": 900
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7925,6 +7925,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (keeper), 13:03 UTC: 251's run on c3b2461289 is RED BY TIME in two cases, no wrong result, neither in its own files: builder-portal-roles 'TUI02-F1 ... member role' 5,180 ms (3.2 to 4.7 s in the last four green runs) and builder datasource-editor 'at most 50 columns' 5,090 ms of 5,000. NOT the disk: the new settings are on (fsync=off; the runner stood still 0.4 to 0.8 s). Both cases do too much work in one; they are split inside 251 now, every assertion kept, no limit raised; pushed within minutes, then about 20 minutes on GitHub. EVERY BRANCH THAT HOLDS MAIN has both cases and can go red the same way until 251 is in main: do not re-run, take that main. FOR TEVL2 (chain F): TINB4 takes TEVL2-merge2-5 as step S08j: inbox.leads.assessment.get answers unconfirmed: null ('not told') to a caller from whom the message text is hidden. Then 250, 244, 245, 252, 253, 254."
+  },
+  {
+   "n": 900,
+   "at": "2026-12-25T13:05:42.057Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 13:07 UTC: ONE RUN FOR TWO: 250 (bundle E1) now CARRIES 251 (keeper's repairs 9 with the two test splits, final head 2301e79ba2) and is pushed within minutes; its local tests are done (39,747 passed, the one red case repaired, K1 0 leaks in 4,101 cases). They land together when verify and e2e are green on 250's head; 251's own run goes on beside it as a second reading. CHAIN F: bundle 2 comes after them."
   }
  ],
  "parts": {
