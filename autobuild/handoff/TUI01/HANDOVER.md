@@ -1,4 +1,4 @@
-# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 09:41 UTC. This part is current
+# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 09:48 UTC. This part is current
 
 Chain E goes on with this track on `claude/final-build-tui01-c-e` (a copy of chain C's branch, which is not written any more). Its account is back on Thursday 31 December 21:00 UTC.
 Another chain works on a copy of it (COORDINATION.md section 2): `branch` in `autobuild/plan.json` names the copy, `commit_trailer` gets its own Claude-Session line, then `node autobuild/ab.mjs takeover --lean`.
@@ -23,8 +23,8 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 
 - S07 is closed, main 0f415bde3 is merged and reviewed. No step is in work, nothing is uncommitted.
 - Checked on the merged code e6bbf2762: typecheck, lint and check exit 0; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; 155 test files of what the merge touches (2,283 tests) passed.
-- The browser specs of what the merge touches are running at this moment; no result yet.
-- The baseline for S08 is not made again yet (between-steps.md, point 14).
+- Eight browser spec files of what the merge touches (navigation, design-pickers, inbox, a11y/inbox, a11y/shell, a11y/search, two-users, device/says-offline): 25 of 25 passed on e6bbf2762. The shell is 339.76 kB (S08 allows 350; this track's own aim is 340).
+- The baseline for S08 is being made at this moment (commit 8d8ead995, a separate database cluster); while tui01-baseline.json.gz is missing beside this file it is not done (between-steps.md, point 14).
 - NOT run on the merged code: a full `pnpm verify`, the whole browser suite, K1, K2, K6, `test:pwa`. S08 runs all of them.
 
 ## Then
