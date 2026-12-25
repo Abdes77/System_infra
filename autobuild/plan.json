@@ -2585,7 +2585,8 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/signin.spec.ts",
           "timeout_s": 900
-        }
+        },
+        "b=$(git log -1 --format=%H --invert-grep --grep='^TAS5S18: '); x=$(git diff -U0 $b -- packages/i18n/test | grep -E '^[-+]' | grep -vE '^(---|\\+\\+\\+) '; git status --porcelain -- packages/i18n/test | grep '^??'); test \"$x\" = \"+      'sharing',\" || { echo \"under packages/i18n/test exactly the one row 'sharing' may be added; found:\"; echo \"$x\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -2681,7 +2682,12 @@
         "packages/tax",
         "packages/ui",
         "packages/workflow",
-        "packages/experiments"
+        "packages/experiments",
+        "packages/ads",
+        "packages/ads-text",
+        "packages/ads-wire-google",
+        "packages/ads-wire-microsoft",
+        "packages/intake-docs"
       ]
     },
     {
@@ -2867,7 +2873,24 @@
         "packages/runtime/test/data",
         "packages/i18n/src",
         "packages/runtime/tsconfig.json",
-        "packages/experiments"
+        "packages/experiments",
+        "packages/ads",
+        "packages/ads-text",
+        "packages/ads-wire-google",
+        "packages/ads-wire-microsoft",
+        "packages/intake-docs",
+        "packages/runtime/src/data/ahead.ts",
+        "packages/runtime/src/data/inbox.ts",
+        "packages/runtime/src/data/inbox",
+        "packages/runtime/src/data/live",
+        "packages/runtime/src/data/meetings.ts",
+        "packages/runtime/src/data/meetings",
+        "packages/runtime/test/inbox",
+        "packages/runtime/test/live",
+        "packages/runtime/test/meetings",
+        "packages/runtime/test/mount-block.tsx",
+        "packages/runtime/test/mount-block.test.tsx",
+        "packages/i18n/test"
       ]
     },
     {
@@ -2900,7 +2923,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s28.json .tmp/tas5-s28.txt; pnpm exec vitest run packages/runtime/test/share apps/client/test packages/i18n/test --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s28.json >.tmp/tas5-s28.txt 2>&1; test -s .tmp/tas5-s28.json || { tail -n 60 .tmp/tas5-s28.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s28.json 'the share form=24' 'own shares=21' 'the shared page=25' 'back to the shared screen after sign-in=11'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s28.json .tmp/tas5-s28.txt; pnpm exec vitest run packages/runtime/test/share apps/client/test packages/i18n/test --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s28.json >.tmp/tas5-s28.txt 2>&1; test -s .tmp/tas5-s28.json || { tail -n 60 .tmp/tas5-s28.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s28.json 'the share form=24' 'own shares=22' 'the shared page=25' 'back to the shared screen after sign-in=11'",
           "timeout_s": 900
         },
         "node -e 'const fs=require(\"fs\");const d=\"packages/i18n/locales/\";const keys=(o,p)=>Object.entries(o||{}).flatMap(([k,v])=>typeof v===\"object\"?keys(v,p+k+\".\"):[p+k]);const all=fs.readdirSync(d).filter((f)=>f.endsWith(\".json\")).map((f)=>[f,keys(JSON.parse(fs.readFileSync(d+f,\"utf8\")).sharing,\"\").sort().join(\" \")]);const bad=all.filter(([,k])=>k===\"\"||k!==all[0][1]).map(([f])=>f);if(bad.length){console.error(\"the group sharing is missing or differs in \"+bad.join(\", \"));process.exit(1)}'",
@@ -3010,7 +3033,13 @@
         "packages/experiments",
         "apps/client/src/views/login.tsx",
         "apps/client/src/views/root.tsx",
-        "apps/client/src/shared-link.ts"
+        "apps/client/src/shared-link.ts",
+        "packages/ads",
+        "packages/ads-text",
+        "packages/ads-wire-google",
+        "packages/ads-wire-microsoft",
+        "packages/intake-docs",
+        "packages/i18n/test"
       ]
     },
     {
@@ -3241,7 +3270,23 @@
         "e2e/a11y/scan.ts",
         "e2e/a11y/search.spec.ts",
         "packages/experiments",
-        "e2e/dialog-place.spec.ts"
+        "e2e/dialog-place.spec.ts",
+        "packages/ads",
+        "packages/ads-text",
+        "packages/ads-wire-google",
+        "packages/ads-wire-microsoft",
+        "packages/intake-docs",
+        "e2e/inbox.spec.ts",
+        "e2e/inbox-session.ts",
+        "e2e/pictures.ts",
+        "e2e/two-users.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "packages/runtime/test/inbox",
+        "packages/runtime/test/live",
+        "packages/runtime/test/meetings",
+        "packages/runtime/test/mount-block.tsx",
+        "packages/runtime/test/mount-block.test.tsx",
+        "packages/i18n/test"
       ]
     },
     {
@@ -3436,7 +3481,7 @@
         },
         "x=$(git status --porcelain -- e2e | grep -vF 'e2e/a11y/shared-screens.spec.ts'); test -z \"$x\" || { echo \"a browser test that is not this track's was added or changed: $x\"; exit 1; }",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s14c.json .tmp/tas5-s14c.txt; pnpm exec vitest run packages/runtime/test/share packages/runtime/test/render apps/client/test packages/i18n/test --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s14c.json >.tmp/tas5-s14c.txt 2>&1; test -s .tmp/tas5-s14c.json || { tail -n 60 .tmp/tas5-s14c.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s14c.json 'the share form=24' 'own shares=21' 'the shared page=25' 'back to the shared screen after sign-in=11'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s14c.json .tmp/tas5-s14c.txt; pnpm exec vitest run packages/runtime/test/share packages/runtime/test/render apps/client/test packages/i18n/test --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s14c.json >.tmp/tas5-s14c.txt 2>&1; test -s .tmp/tas5-s14c.json || { tail -n 60 .tmp/tas5-s14c.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s14c.json 'the share form=24' 'own shares=22' 'the shared page=25' 'back to the shared screen after sign-in=11'",
           "timeout_s": 900
         },
         {
@@ -3689,7 +3734,30 @@
         "packages/experiments",
         "e2e/dialog-place.spec.ts",
         "apps/client/test/reserved-client-names.test.ts",
-        "apps/client/test/members-roles.test.tsx"
+        "apps/client/test/members-roles.test.tsx",
+        "e2e/inbox.spec.ts",
+        "e2e/inbox-session.ts",
+        "e2e/pictures.ts",
+        "e2e/two-users.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "packages/runtime/src/data/ahead.ts",
+        "packages/runtime/src/data/inbox.ts",
+        "packages/runtime/src/data/inbox",
+        "packages/runtime/src/data/live",
+        "packages/runtime/src/data/meetings.ts",
+        "packages/runtime/src/data/meetings",
+        "packages/runtime/test/inbox",
+        "packages/runtime/test/live",
+        "packages/runtime/test/meetings",
+        "packages/runtime/test/mount-block.tsx",
+        "packages/runtime/test/mount-block.test.tsx",
+        "apps/client/src/views/settings/scheduling.tsx",
+        "apps/client/src/views/settings/scheduling",
+        "apps/client/test/another-user.test.ts",
+        "apps/client/test/shell-other-user.test.tsx",
+        "apps/client/test/scheduling.test.tsx",
+        "apps/client/test/scheduling-model.test.ts",
+        "apps/client/test/scheduling-calendly.test.tsx"
       ]
     },
     {

@@ -71,7 +71,7 @@ reviewer writes. "The strongest model" in `autobuild/ORCHESTRATOR.md` (rescue, r
 ## When TAS10 is merged
 
 **Done on 24 December 2026**: TAS10 came with main d156b873f (`autobuild/reports/merge-main-d156b873f.md`), its run archived and its review with `Verdict: ships`; the briefs TAS5S10r to S17r were compared with the merged code
-(`autobuild/PLAN_REVIEW.md`, "Corrections during the build"). Main b069e2035 was merged after that; the briefs TAS5S11r to S17r were compared with it (`autobuild/PLAN_REVIEW.md`). As it was planned: after TAS5S09r. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
+(`autobuild/PLAN_REVIEW.md`, "Corrections during the build"). Main b069e2035 was merged after that, then main b0f3c081f; the open briefs were compared with each (`autobuild/PLAN_REVIEW.md`). As it was planned: after TAS5S09r. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
 `assistant.screens`, `assistant.share`; `screens: { ...screens, ...sharedScreens }` in both index files), `pnpm install`, commit, push, `resume`. Correct the briefs TAS5S10r to S13r first where TAS5S09r
 or the merged code says they no longer match, then `replan` when a step changed. The first check of TAS5S10r stops the step without the merge.
 
@@ -114,7 +114,7 @@ Planned on 24 December 2026, after the rule of 9 December (no new screen before 
 **What other tracks add.** No page of the app shows a screen the assistant made before TAS7 (Q46.143), which waits for TAS1 and TAS3. So the form is mounted on `/shared/<id>` for the owner today, and TAS7 adds `<ShareScreen screen={screen} />` beside `AnswerScreen`: until then
 a first share can only be made through the API, and there is no use in switching `assistant.share` on for a customer. TUI01 gives `/settings/shared` its menu entry and keeps the search member `shared` of `/login` when it rebuilds the sign-in page. The track session writes both on the board when TAS5S28 is done.
 
-**The browser suite's limit** (`autobuild/CHAIN.md`): one test, in `e2e/a11y/`, run by both suites, at most 120 s; last reading 2,090 of 2,400 s and 377 of 566 s. No limit is raised and no suite is added.
+**The browser suite's limit** (`autobuild/CHAIN.md`): one test, in `e2e/a11y/`, run by both suites, at most 120 s; last reading 1,961 of 2,400 s and 402 of 566 s (24 December 2026). The accessibility suite is the tighter one: this test is made cheap, and what is left goes to the chain session (TAS5S20). No limit is raised and no suite is added.
 
 ## Hardening before the independent review
 
@@ -132,7 +132,7 @@ Four early readings of the code of 24 December 2026 (requirements, security; the
 
 TAS5S11m is no hardening but a repair the merge of main asked for: the register of files that name `owner_id` (`packages/records/test/owner/callers.test.ts`) gets this track's two, the only change of the track under `packages/records`.
 
-TAS5S11r frees taking back from the payment stage (`lockExempt`, feature `core`). Left as it is, with a line each: the number of mails to strangers (a question to the owner, `docs/OPEN_QUESTIONS.md`), the screen that stays in an ended row until the row goes, two small duplications, the chart of report pages, the columns of a board on paper, a row that slips between two pages of a list, what a press can tell about who is a member, the write rights of the client login, a page that stays open after a take back, and other writes of the app that wait for a connection (`autobuild/FINDINGS.md`, F-TAS5-5 to F-TAS5-13).
+TAS5S11r frees taking back from the payment stage (`lockExempt`, feature `core`). Left as it is, with a line each: the number of mails to strangers (a question to the owner, `docs/OPEN_QUESTIONS.md`), the screen that stays in an ended row until the row goes, two small duplications, the chart of report pages, the columns of a board on paper, a row that slips between two pages of a list, what a press can tell about who is a member, the write rights of the client login, and a page that stays open after a take back (`autobuild/FINDINGS.md`, F-TAS5-5 to F-TAS5-12). F-TAS5-13 is closed by main b0f3c081f.
 
 ## Steps
 

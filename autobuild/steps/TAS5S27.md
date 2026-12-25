@@ -52,6 +52,7 @@ opens with and names it. Before this step a workspace with two currencies mailed
 
 ## Rules for this step
 
+- The digits of a currency come only from `minorDigits` and `formatMoney` of the packages (rule of main since b0f3c081f), never from `Intl`.
 - Rules 4, 14, 15 and 16 of `autobuild/RULES.md` hold; no screen belongs to this step (`apps` and `e2e` are protected). Everything here is specific to this product or small glue, so no package search is needed. The report has the lines `Rule 14:` and `Reuse:`.
 - No change of a frozen file, no migration, no new dependency.
 - A test of today is changed only where this brief names it, and the report says why; no limit, count or check is loosened. Where a name differs from this brief, the code wins and the report says so.

@@ -10,7 +10,7 @@ that cuts, and the two readings of the spec: how long opening takes and how long
 - `packages/server/src/share/open.ts` (`openShared`, TAS5S11r), `packages/server/src/share/copy.ts` (TAS5S03r)
 - from TAS10, compared with the merged code: `packages/server/test/assistant/screens-gen.ts` (`generateScreens(seed: number, from: number, count: number): GeneratedScreen[]`, with `role`, `features`, `input` and `planted.markers` (`{ place, value }`); `REFERENCE_PATHS`, 26 of them), `packages/server/test/assistant/screens-support.ts` (`contextOf(role)`, `WORLD_ROLES`, `SEEN`, `READABLE`), and `describe('generated screens')`, `describe('the judge notices')` in `screens.test.ts` (how parts of 200 add up)
 - `packages/server/test/comments/kpi.test.ts` lines 1 to 45 (a time judged only with a variable), `packages/server/test/reports/kpi.test.ts` lines 1 to 40
-- `docs/HOWTO.md` lines 1111 to 1118 and 1249 to 1261 (tests beside the whole suite)
+- `docs/HOWTO.md` lines 1117 to 1124 and 1267 to 1279 (tests beside the whole suite)
 
 ## Owns
 

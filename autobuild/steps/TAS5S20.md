@@ -8,9 +8,9 @@ accessibility, in both directions of writing. The browser suite stays inside its
 
 ## Read
 
-- `e2e/README.md`; `e2e/plan.ts` (`withPlan`) with `e2e/email.ts` (how a feature that is off everywhere is switched on for one test); `e2e/helpers.ts`, `e2e/ui.ts` (`messagesTo`, `emailedCode`), `e2e/a11y/scan.ts`, `e2e/a11y/email-settings.spec.ts`
+- `e2e/README.md`; `e2e/plan.ts` (`withPlan`) with `e2e/email.ts` (how a feature that is off everywhere is switched on for one test); `e2e/helpers.ts`, `e2e/ui.ts` (`messagesTo`, `emailedCode`), `e2e/a11y/scan.ts`, `e2e/a11y/email-settings.spec.ts`, `e2e/a11y/inbox.spec.ts` (scans at 390 px and in the right-to-left language; `chooseLanguage` of `e2e/pictures.ts`). Acme's seed now has the inbox and scheduling features and names for its people: `sales@acme.test` is "Marcus Feld" (`tools/seed/index.mjs`)
 - `apps/client/src/views/shared-screen.tsx`, `apps/client/src/views/settings/shared.tsx`, `packages/runtime/src/share/ShareScreen.tsx`, the group `sharing` of `packages/i18n/locales/en.json`
-- `packages/server/test/assistant/fixtures/screens/every-block.json` (the shape of a screen and its blocks); `docs/HOWTO.md` "Skip or exclude a browser test" and the row of `node tools/accept/run.mjs --floor` (line 627)
+- `packages/server/test/assistant/fixtures/screens/every-block.json` (the shape of a screen and its blocks); `docs/HOWTO.md` "Skip or exclude a browser test" and the row of `node tools/accept/run.mjs --floor` (line 633)
 
 ## Owns
 
@@ -34,14 +34,19 @@ accessibility, in both directions of writing. The browser suite stays inside its
 
 Afterwards the plan is back (`withPlan` does it). The shares left behind belong to nobody else's test.
 
-**Time.** Last reading: `test:e2e` 2,090 s of 2,400, `test:a11y` 377 s of 566 (`docs/acceptance/suites.json`); both readings are of 23 December, before main's `e2e/dialog-place.spec.ts` (five tests), so `test:e2e` takes somewhat longer now. This test takes at most 120 s, most of it the two waits of `withPlan` for the features. The suites grow by this one test and nothing else. No fixed pause of your own; wait for what the page shows.
-Take the scans while the features are on anyway, and sign the sender in once. Should `test:e2e` come out above 2,280 s, make this test faster first; the other browser tests are not yours. Then write under `For the chain session:` the reading and the ten slowest tests of the run with their seconds (from its output), so that the time is found there. Over 2,400 s the suite fails and the step is `BLOCKED` with that list: no case is dropped and no limit is raised.
+**Time.** Last reading: `test:e2e` 1,961 s of 2,400, `test:a11y` 402 s of 566 (`docs/acceptance/suites.json`; look there for a newer one); both are of 24 December and without main's `e2e/two-users.spec.ts` (nine tests) and `e2e/device/says-offline.spec.ts` (four), so `test:e2e` takes longer now, by how much is not measured. `test:a11y` has 164 s left: with 120 s of this test 44 s. This test takes at most 120 s, most of it the two waits of `withPlan` for the features. The suites grow by this one test and nothing else. No fixed pause of your own; wait for what the page shows.
+Take the scans while the features are on anyway, and sign the sender in once. Should `test:e2e` come out above 2,280 s or `test:a11y` above 540 s, make this test faster first; the other browser tests are not yours. Then write under `For the chain session:` the reading and the ten slowest tests of the run with their seconds (from its output), so that the time is found there. Over 2,400 s (`test:a11y`: 566 s) the suite fails and the step is `BLOCKED` with that list: no case is dropped and no limit is raised.
+**The room of `test:a11y`.** `autobuild/CHAIN.md` ("Room in the acceptance time budget") wants a limit that is set anew to be at least 1.5 times the measured time. The 566 s were set for 377 s; for 402 s they are 1.41 times already, so this test cannot keep that room, and no gate asks for it. The limit stays 566 all the same, and what gives way is the cost of this test. In this order, and all of it before the suites are run:
+1. One browser session for each of the two people from the first step to the last: one sign-in each, one `withPlan`, no page opened a second time only to be scanned. Each of the four screens is scanned where the journey stands on it anyway.
+2. One change of language for each screen: where the width at 390 px is measured too, it is measured in the same change (`scan` with `chooseLanguage` of `e2e/pictures.ts` in place of `scanBoth` and a second change), in both languages as above.
+3. `runCron` at once in place of waiting for the next turn of the jobs.
+A screen, a language or a width is never left out for time. Under `For the chain session:` stands in every case what is left: `Room: test:a11y <s> s of 566, <x> times`. Below 1.5 times, but inside the limit, the step is done and that line asks the chain session to find time in the slowest other tests of the suite, never in the limit.
 
 ## Done when
 
 - `pnpm test:e2e e2e/a11y/shared-screens.spec.ts` passes twice in a row on a fresh database each, in at most 120 s; the report has the line `Browser test: <s> s`.
 - The test can fail: with `removed` not drawn, with the sign-in leading to `/`, and with take back doing nothing (three changes tried by hand and put back) it is red each time; the report has the line `Mutations: 3 of 3 red`.
-- `pnpm accept:run --only test:a11y,test:e2e --strict` passes (about 45 minutes, in the background), then `node tools/accept/run.mjs --floor --raise`, and `node tools/accept/run.mjs --floor` exits 0; both `minPassed` are higher than before (`test:e2e` by more than this step's test: main's five of `e2e/dialog-place.spec.ts` are not counted in the 191 yet), nothing else in `tools/accept/suites.json` differs.
+- `pnpm accept:run --only test:a11y,test:e2e --strict` passes (about 45 minutes, in the background), then `node tools/accept/run.mjs --floor --raise`, and `node tools/accept/run.mjs --floor` exits 0; both `minPassed` are higher than before (`test:a11y` 30 by this step's one test; `test:e2e` 199 by more than this step's test: main's nine of `e2e/two-users.spec.ts` and four of `e2e/device/says-offline.spec.ts` are not counted in the 199 yet, unless the merge raised it), nothing else in `tools/accept/suites.json` differs.
 - `node tools/checks/e2e-gate.mjs` passes: nothing skipped, retried or left out of a scan.
 - No browser test but this one is new or changed. The report has the line `Suites: test:e2e <s> s of 2400, test:a11y <s> s of 566`.
 - `Verify:` as in the last section.

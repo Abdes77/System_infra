@@ -219,3 +219,21 @@ An agent that did not write it reviewed this change: 1 must, 5 should, each look
 | 4 | A round of the list can overtake a take back; a failure after closing is lost | right; two cases more, own shares 21 |
 | 5 | After a 5xx the share may exist | right; the text for no answer, the command kept |
 | 6 | A part filtered by a chosen person is missing too | right (`literalStays`); in the sentence of the form |
+
+## The open briefs against main b0f3c081f (25 December 2026)
+
+An agent that did not write the briefs read them against the new main: 3 must, the rest wrong numbers, names and paths. Each was looked up in the git objects before it was taken over. **All applied, none rejected.** More than a correction of fact:
+
+| Finding | Answer | Where |
+| --- | --- | --- |
+| The list of namespaces is pinned by `i18n.test.ts`, which the brief did not let the step edit | one row more is allowed there, nothing else | S18 |
+| An answer that comes after somebody else signed in must not reach their cache (K4R2) | the take back goes through `ownCache`; a case more, own shares 22 | S28, the check of S14r, Q11 |
+| `test:a11y` has less room than 1.5 times its reading (402 of 566 s) | the limit stays; the test is made cheap without leaving out a screen, a language or a width; what is left is reported | S20 |
+| Files that are new on main were not protected | added to `protect` of S18, S19, S28, S20, S14r | plan.json |
+
+A second agent that had not seen the work reviewed this change: no must, 2 should. **Both applied, none rejected.**
+
+| # | Finding | Answer |
+| --- | --- | --- |
+| 1 | The case "somebody else signed in" stays green without `ownCache`: a take back changes a row by its id, and the next one's list has no such row | right; the case now looks at what a plain client would really do: stop the next one's read and ask a second time. Tried by hand it must be red (S28) |
+| 2 | Nothing holds "one row, nothing else" in `packages/i18n/test/i18n.test.ts` | right; `packages/i18n/test` is protected in S19, S28 and S20, and S18 has a check that allows the one added line only |

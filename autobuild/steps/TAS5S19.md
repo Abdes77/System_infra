@@ -28,7 +28,7 @@ A colleague gets no "Share" there: a new share of theirs would go on working aft
 ## Do not change
 
 - The shell, the navigation and the tokens (`views/shell.tsx`, `packages/ui`): track TUI01. No route and no menu entry.
-- `RuntimeApi.ai`, which main b069e2035 widened (`actionConfirm`, `actionDismiss`): the member for screens stands beside it.
+- The other members of `RuntimeApi` (`ai`, and `inbox`, `schedule` and `files`, new with main b0f3c081f): the member for screens stands beside them.
 - `AnswerScreen` and everything in `packages/runtime/src/render`; `packages/server`, `packages/api-contract`; the texts under `records` `share.error`; `e2e` (TAS5S20).
 
 ## Interfaces
@@ -47,7 +47,7 @@ export const ShareScreen: ComponentType<{ screen: ScreenDoc; ownSharesHref?: str
 4. "Share", "Cancel". What the browser can say itself (no address, a sixth, too long) is said at the field before anything is sent; whether an address is right is judged by the server alone.
 5. `lang` is the language of the app, `timeZone` that of the browser. While it is sent both the button and Enter do nothing more.
    **`commandId`** from `newId()`: a new one each time the form is opened, after every answer that made a share, and as soon as a field, the language or the `screen` handed in changed (compared by what it holds: a parent may hand in a new object with the same content at every render); the same only for a further press in the same opening after an error or no answer, with nothing changed. The server answers a known command with the first share without comparing the screen or the texts, also when that share was taken back: an id used too long shows a dead link, or that of another screen, as a success.
-   **Sent at once or failed at once:** `networkMode: 'always'` on the mutation. The default would keep the press without a connection and send it when the connection returns, also after the dialog was closed. Nothing is sent later by itself. An answer that comes after the dialog was closed changes nothing in a form opened since.
+   **Sent at once or failed at once:** `networkMode: 'always'` on the mutation. Main's two query clients do so by default since b0f3c081f; name it here all the same, because a press that is kept and sent later, after the dialog was closed, would share without a word. Nothing is sent later by itself. An answer that comes after the dialog was closed changes nothing in a form opened since.
 6. An answer of `VALIDATION`: the text of `records:share.error.<path>.<code>`, `<path>` up to its first dot or number, at the field it names (`emails`, `note`, `kind`) and else above the buttons; a code without a text gives the general one. For `emails.<n>` the address the form sent at that place stands before the text, on the page only. After `share_no_export` or `share_unavailable` the link stays to be chosen.
    `FORBIDDEN`, `NOT_FOUND`, `TENANT_READ_ONLY` and any other answer of the server below 500: one general text; the input is kept. **No answer at all** (the network), **or a 5xx** (also of a proxy: the share may exist all the same; `endedWithoutAnswer` in `data/errors.ts` calls that an answer, so look at the status too): "It is not known whether this was shared. Press Share again without changing anything: nothing is sent twice." and, with `ownSharesHref`, "Or look at what you have shared first." with the link.
 7. Done: for a link its whole address in a read-only field with "Copy" (which says whether it worked; without a clipboard the address is selected); by e-mail "The mails are being sent", never "sent". With `ownSharesHref` a link "What you have shared". Focus goes to that text.
@@ -71,7 +71,7 @@ Closing the dialog drops everything typed; nothing of it is kept in the browser,
 
 ## Out of scope
 
-- `/settings/shared`, take back and the link "What you have shared" on `/shared/<id>` (TAS5S28); the assistant's panel (TAS7), sharing an ordinary page of the app, "Keep as page" (TAS11), pages shown to named people (TUP4), the browser test (TAS5S20); other writes of the app that wait for a connection (F-TAS5-13).
+- `/settings/shared`, take back and the link "What you have shared" on `/shared/<id>` (TAS5S28); the assistant's panel (TAS7), sharing an ordinary page of the app, "Keep as page" (TAS11), pages shown to named people (TUP4), the browser test (TAS5S20).
 
 ## Rules for this step
 
