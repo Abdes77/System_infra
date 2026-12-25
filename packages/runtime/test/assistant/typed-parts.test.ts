@@ -261,6 +261,34 @@ describe('edits keep the marks', () => {
     expect(f.typed()).toEqual(['a']);
   });
 
+  it('backspace in a composed word that begins with a pasted letter', () => {
+    const f = field();
+    f.paste('e');
+    f.keys('ee');
+    expect(f.parts.snapshot().typed).toEqual([{ from: 1, to: 3 }]);
+    // `start` is where the composed word starts, not where the letter went.
+    f.change('deleteContentBackward', 2, 3, '', null, 0);
+    expect(f.parts.snapshot().typed).toEqual([{ from: 1, to: 2 }]);
+  });
+
+  it('a deleted line, with the caret inside it, before a pasted one that is alike', () => {
+    const f = field();
+    f.keys('a');
+    f.change('insertLineBreak', 1, 1, '\n', null);
+    f.paste('a\n');
+    f.change('deleteEntireSoftLine', 0, 2, '', null, 1);
+    expect(f.text()).toBe('a\n');
+    expect(f.typed()).toEqual([]);
+  });
+
+  it('a paste whose data is empty although it put text in', () => {
+    const f = field();
+    f.keys('aab');
+    f.change('insertFromPaste', 0, 2, 'a', '');
+    expect(f.text()).toBe('ab');
+    expect(f.typed()).toEqual([]);
+  });
+
   it('undo of a deleted paste does not bring it back as typed', () => {
     const f = field();
     f.keys('ab');
@@ -411,6 +439,38 @@ describe('spoken text', () => {
     f.back(f.text().length, 40);
     expect(f.parts.snapshot().spokenPart).toBe(true);
     f.cut(0, 2);
+    expect(f.parts.snapshot().spokenPart).toBe(false);
+  });
+
+  it.each([
+    ['undo', 'historyUndo', null],
+    ['a paste of what was cut', 'insertFromPaste', 'yes'],
+  ])('stays spoken when %s brings it back into the empty field', (_, type, data) => {
+    const f = field();
+    f.insert('insertFromSpeech', 'yes');
+    f.parts.spoken(0, 3);
+    f.cut(0, 3);
+    expect(f.parts.snapshot().spokenPart).toBe(false);
+    f.change(type, 0, 0, 'yes', data);
+    expect(f.parts.snapshot()).toEqual({ text: 'yes', typed: [], spokenPart: true });
+  });
+
+  it('is forgotten by an empty field that is typed in again, and by reset', () => {
+    const f = field();
+    f.insert('insertFromSpeech', 'yes');
+    f.parts.spoken(0, 3);
+    f.cut(0, 3);
+    f.keys('yess');
+    f.back();
+    expect(f.parts.snapshot()).toMatchObject({ typed: [{ from: 0, to: 3 }], spokenPart: false });
+    f.parts.reset();
+    f.parts.input({
+      inputType: 'insertFromPaste',
+      data: 'x',
+      before: '',
+      after: 'x',
+      start: 0,
+    });
     expect(f.parts.snapshot().spokenPart).toBe(false);
   });
 

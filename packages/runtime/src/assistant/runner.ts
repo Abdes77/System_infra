@@ -170,17 +170,7 @@ export function createAssistantRunner(
     const goOn = () => port.continue({ turnId });
     const ask = () => port.turn({ turnId });
 
-    /** Cancels, so that nothing saved stays untold; `error` is thrown when that fails too. */
-    const giveUp = async (error?: unknown): Promise<AssistantTurn> => {
-      try {
-        const turn = await port.cancel({ turnId });
-        if (entry.cancelled) return entry.cancelled.answer;
-        report(turn);
-        return turn;
-      } catch (cancelError) {
-        throw error ?? cancelError;
-      }
-    };
+    const stoppedAnswer = () => (entry.cancelled as NonNullable<Running['cancelled']>).answer;
     /** False when the waits of this turn are over. */
     const pause = async (ms: number): Promise<boolean> => {
       if (waited + ms > MAX_WAITED_MS) return false;
@@ -189,7 +179,25 @@ export function createAssistantRunner(
       return true;
     };
 
-    const stoppedAnswer = () => (entry.cancelled as NonNullable<Running['cancelled']>).answer;
+    /** Cancels, so that nothing saved stays untold; `error` is thrown when that fails too. */
+    const giveUp = async (error?: unknown): Promise<AssistantTurn> => {
+      for (;;) {
+        let turn: AssistantTurn;
+        try {
+          turn = await port.cancel({ turnId });
+        } catch (cancelError) {
+          // A busy server is asked again while there is time left to wait.
+          const later =
+            !entry.cancelled && BUSY.has(codeOf(cancelError)) && (await pause(busyMs(cancelError)));
+          if (entry.cancelled) return stoppedAnswer();
+          if (later) continue;
+          throw error ?? cancelError;
+        }
+        if (entry.cancelled) return stoppedAnswer();
+        report(turn);
+        return turn;
+      }
+    };
 
     for (;;) {
       if (entry.cancelled) return stoppedAnswer();
@@ -289,6 +297,7 @@ export function createAssistantRunner(
           if (!entry) throw error;
           // The message may still be on its way: cancel again once it has arrived or failed.
           await entry.inFlight?.catch(() => {});
+          if (BUSY.has(codeOf(error))) await wait(Math.min(busyMs(error), MAX_WAITED_MS));
           try {
             turn = await port.cancel({ turnId });
           } catch (again) {

@@ -154,6 +154,23 @@ describe('going on', () => {
     expect(s.names()).toEqual(['send', 'continue', 'continue', 'cancel']);
   });
 
+  it('asks a busy server again to cancel, inside the 60 seconds', async () => {
+    const stopped = turn({ state: 'cancelled' });
+    const busy = () => refusal('TENANT_BUSY', { retryAfterSeconds: 2 });
+    const six = () => Array.from({ length: 6 }, () => working());
+    const s = setup({ send: [working()], continue: six(), cancel: [busy(), stopped] });
+    await expect(s.runner.send(question)).resolves.toEqual(stopped);
+    expect(s.waits).toEqual([2000]);
+
+    const error = busy();
+    const over = setup({ send: [working(59_000)], continue: six().concat(working()) });
+    over.port.cancel = async () => {
+      throw error;
+    };
+    await expect(over.runner.send(question)).rejects.toBe(error);
+    expect(over.waits).toEqual([59_000]);
+  });
+
   it('uses the whole 60 seconds', async () => {
     const s = setup({ send: [working(30_000)], continue: [working(30_000), turn()] });
     await expect(s.runner.send(question)).resolves.toEqual(turn());
@@ -320,6 +337,37 @@ describe('cancel', () => {
     late.resolve(working());
     await expect(cancelled).rejects.toBe(error);
     await expect(sent).rejects.toBe(error);
+  });
+
+  it('while the runner gives up: answers what the cancel of the user gives', async () => {
+    const own = deferred<Error>();
+    const s = setup({ send: [working(60_001)], cancel: [own.promise, stopped] });
+    const sent = s.runner.send(question);
+    await tick();
+    const cancelled = s.runner.cancel(TURN);
+    own.resolve(lost());
+    await expect(cancelled).resolves.toEqual(stopped);
+    await expect(sent).resolves.toEqual(stopped);
+    expect(s.told.filter((t) => t.state === 'cancelled')).toHaveLength(1);
+  });
+
+  it('that a busy server refuses is asked again after the wait it names', async () => {
+    const waits: number[] = [];
+    const s = setup(
+      {
+        send: [working(5000)],
+        cancel: [refusal('TENANT_BUSY', { retryAfterSeconds: 2 }), stopped],
+      },
+      (ms) => {
+        waits.push(ms);
+        return ms === 5000 ? new Promise<void>(() => {}) : Promise.resolve();
+      },
+    );
+    const sent = s.runner.send(question);
+    await tick();
+    await expect(s.runner.cancel(TURN)).resolves.toEqual(stopped);
+    await expect(sent).resolves.toEqual(stopped);
+    expect(waits).toEqual([5000, 2000]);
   });
 
   it('without a turn under way is passed on', async () => {
