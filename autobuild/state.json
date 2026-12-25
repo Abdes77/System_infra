@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS10b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8b7d92dc91b7ba9ffff7912202a191ce11f323da",
+    "issued": false,
+    "issued_at": "2026-12-25T08:18:38Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -123,7 +132,10 @@
     },
     "TS6DS10b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate"
+      ]
     },
     "TS6DS10c": {
       "status": "todo",
@@ -273,6 +285,5 @@
   ],
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z",
-  "reason": "milestone refresh after TS6DS08b"
+  "taken_over_at": "2026-12-24T21:52:54Z"
 }

@@ -986,8 +986,12 @@ describe('without a key or an app', () => {
 });
 
 describe('adsManagersJob', () => {
-  it('stands in the cron list just before the rates fetch', () => {
-    expect(jobs.at(-2)?.name).toBe(ADS_MANAGERS_JOB);
+  it('stands in the cron list just before the notices of moves and the rates fetch', () => {
+    expect(jobs.slice(-3).map((j) => j.name)).toEqual([
+      ADS_MANAGERS_JOB,
+      'hosting-notice',
+      'money-rates-fetch',
+    ]);
     expect(ADS_MANAGERS_JOB).toBe('ads-managers');
   });
 

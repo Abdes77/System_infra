@@ -694,6 +694,16 @@ From `cleanup_after` on (seven days after the switch) `runMove` empties the sour
 its `moved` row stays. Rows go only through `emptyTenant`; when it refuses, its code is in `error` and a
 person has to look.
 
+A move is announced by the cron entry `hosting-notice` (`packages/server/src/hosting/notice-sweep.ts`; the
+whole installation, at most once a minute, cursor `hosting.notice`): for each of
+`tenant_moves_due_notices(50)` one `commitChange` in that move's tenant (audit action and event
+`hosting.move_scheduled`, `{ moveId, windowAt, expectedMinutes }`), then `tenant_move_notice_sent` with the
+window that was announced, so a stop repeats the event and a reschedule stays due. The handler
+`move-notice.ts` mails each admin once per move and window. A tenant that fails is one log line and comes
+last in the next run. The procedure `hosting.notice` (feature `core`, every member) answers the caller's
+own move from 24 hours before the window until the switch, else null; its texts are the catalog namespace
+`hosting`.
+
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
 region or else that of the named database: (1) the named database when it is `shared`, `active`,
@@ -2919,6 +2929,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
+| `hosting` | `notice` (the announced move of the caller's workspace: `{ windowAt, expectedMinutes, state }` or null, §3) |
 | `publicApi` (feature `api.keys`) | `self`, `schema` (T09AS07, design part 9 2.13: for an API key at `/api/v1` only, a session gets `NOT_FOUND`; no grant, no input; `self` answers `{ key: { id, name, expiresAt }, role: { id, name }, tenant: { id, name } }`; `schema` answers `{ recordTypes }`, what the key's role may see of the published configuration, in the shape of `config.resolved`) |
 | `apiKeys` (feature `api.keys`, grant `manageMembers`) | `create`, `rename`, `usage` (T09AS09, design part 9 4.2: `create` and `rename` are `FORBIDDEN` in a support session and in a preview and need a sign-in no older than 15 minutes; `create` judges the caller's roles, read in its own transaction, against the role of the key (`run_as_exceeds`), counts the active keys under a lock per tenant (`too_many_keys`, `api.keys_max`) and is the only answer that ever holds the key; `rename` takes `expectedVersion`; `usage` gives the hours of one key over 1 to 30 days) |
 | `apiKeys` (grant `manageMembers`, lock-exempt) | `list`, `revoke` (they answer in a read-only or shut workspace and without `api.keys`, so a leaked key can be found and stopped there; `list` holds no hash; a revoked key is refused from its next request) |

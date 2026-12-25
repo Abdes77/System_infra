@@ -22,6 +22,7 @@ import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
 import { formulas } from './formulas.ts';
+import { hosting } from './hosting.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
@@ -94,6 +95,7 @@ export const contract = {
   files,
   assistantFiles,
   inbox,
+  hosting,
   limits,
   schedule,
   knowledge,

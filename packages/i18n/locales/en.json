@@ -3419,5 +3419,13 @@
   },
   "money": {
     "unknownEntity": "Unknown company"
+  },
+  "hosting": {
+    "notice": {
+      "before_one": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for about {{count}} minute.",
+      "before_other": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for about {{count}} minutes.",
+      "beforeUnmeasured": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for a few minutes.",
+      "during": "This workspace is being moved. You can read everything; saving is paused for a few minutes."
+    }
   }
 }

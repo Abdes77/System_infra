@@ -24,6 +24,7 @@ export const NAMESPACES = [
   'offline',
   'assistantFiles',
   'money',
+  'hosting',
 ] as const;
 
 export type InitOptions = {

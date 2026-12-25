@@ -41,6 +41,7 @@ describe('catalogs', () => {
       'offline',
       'assistantFiles',
       'money',
+      'hosting',
     ]);
   });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {

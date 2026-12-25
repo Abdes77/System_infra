@@ -10,6 +10,7 @@ import { domainDeactivated, domainExpired, domainFailing } from './domain-events
 import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
 import { hostingMoveScheduled } from './hosting/move-notice.ts';
+import { hostingNoticeSweepJob } from './hosting/notice-sweep.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
 import { SSO_METHOD } from './sso/connections.ts';
 import { staffAccessStarted } from './staff-access.ts';
@@ -95,6 +96,7 @@ export const jobs: readonly CronJob[] = [
   billingAdvanceJob(),
   feedExpireJob(),
   adsManagersJob(),
+  hostingNoticeSweepJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).
   fxFetchJob(),
 ];
