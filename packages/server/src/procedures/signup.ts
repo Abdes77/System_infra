@@ -27,6 +27,7 @@ import {
   handoffPolicy,
   isMember,
   noteTrialRefused,
+  proxiedClientIp,
   sendSignupCode,
   sessionProof,
   trialWasRefused,
@@ -47,7 +48,6 @@ import {
 } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import { rateStore } from '../limits/rate.ts';
-import { clientIp } from '../middleware/client-ip.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
@@ -223,9 +223,12 @@ async function paymentOf(signupId: string): ReturnType<typeof signupPayment> {
   }
 }
 
+/** The form of an id; the database refuses anything else with an error. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** The signup of the signed-in user by its id; null for an unknown or another user's one. */
 async function ownSignup(platform: PlatformApi, signupId: string, userId: string) {
-  if (!/^[0-9a-f-]{36}$/.test(signupId)) return null;
+  if (!UUID.test(signupId)) return null;
   const found = await platform.signup_get(signupId);
   return found && found.userId === userId ? found : null;
 }
@@ -256,9 +259,11 @@ export const signup = {
     const store = context.rateStore ?? rateStore();
     const within = async (bucket: string, limit: number) =>
       (await store.hit(`signup.${bucket}`, limit)).ok;
-    // The host always sends the address; only local runs and tests come without one (as
-    // ../middleware/route-limiter.ts), and they are not counted as one office.
-    const address = clientIp({ headers: context.headers }) && clientAddressHash(context.headers);
+    // A request without an address our proxies wrote (`proxiedClientIp`) is not counted here: the host
+    // always sends one, only local runs and tests come without (as ../middleware/route-limiter.ts), and
+    // they are not one office. An address the caller names himself (`x-real-ip`) is none. The two limits
+    // per user hold all the same, and the trials of `verify` do count such requests, all together.
+    const address = proxiedClientIp(context.headers) && clientAddressHash(context.headers);
     if (
       !(await within(`start:${user.id}`, STARTS_PER_MINUTE)) ||
       (code && !(await within(`offer:${user.id}`, OFFER_TRIES_PER_MINUTE))) ||

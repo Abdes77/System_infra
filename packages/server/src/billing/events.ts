@@ -434,7 +434,8 @@ export async function attachTenantCheckout(
  * sessions of one tenant completing at once only one is kept. Anything else is logged and ignored,
  * and a subscription not kept because the tenant has another current one, for no other reason, is
  * cancelled at once (`cancelDuplicate`): nobody pays twice for one workspace. One that charges for
- * this tenant and can be neither attached nor cancelled is told to staff (`billing_unattached_open`).
+ * this tenant and can be neither attached nor cancelled is told to staff (`billing_unattached_open`),
+ * and so is one bought for a tenant that was deleted meanwhile (`billing_unmatched_open`).
  * Then the subscription is kept (`keepSubscription`),
  * the tenant's plan follows the price's lookup key and the request path reads the change. The
  * trial's `trial_ends_at` stays as history: with a row in `auth.subscription` `billing_state` no
@@ -453,7 +454,17 @@ async function attachPaid(
   if (!subscriptionId) return ignored(session.id, 'no subscription');
   for (let round = 0; round < ROUNDS; round += 1) {
     const runtime = await api.tenant_runtime(tenantId);
-    if (!runtime) return ignored(session.id, 'no open tenant');
+    if (!runtime) {
+      // Deleted while its payment page was open: nothing here ends what was bought, so staff do.
+      await api.billing_unmatched_open({
+        sessionId: session.id,
+        signupId: null,
+        subscriptionId,
+        invoiceId: idOf(session.invoice),
+        reason: 'other_reference',
+      });
+      return ignored(session.id, 'no open tenant');
+    }
     // Before Stripe is asked: a save over anything written after this is refused.
     const token = await tokenOf(api, subscriptionId);
     const sub = await subscriptionNow(deps, subscriptionId);

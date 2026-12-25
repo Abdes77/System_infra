@@ -4,7 +4,9 @@
 // close and which are refused; the note and the audit row of the same transaction, and neither
 // after a refusal or a failure; the state judged under the lock that writes it; and when the same
 // condition opens an alert again (migration 5982).
-import { ALERT_NOTE_MAX } from '@erp/api-contract-admin';
+import { readFileSync } from 'node:fs';
+import { contract } from '@erp/api-contract';
+import { ALERT_NOTE_MAX, type AlertEntry } from '@erp/api-contract-admin';
 import {
   type BillingUnattachedReason,
   platformApi,
@@ -15,6 +17,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffAudit } from '../../src/audit.ts';
+import { ensureStaffUser } from '../../src/auth/users.ts';
 import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
 import {
   type Alert,
@@ -26,7 +29,7 @@ import {
   resolveAlert,
   resolveAlertByHand,
 } from '../../src/fleet/alerts.ts';
-import { type AdminCallResult, adminTestApp } from '../../src/testing.ts';
+import { type AdminCallResult, adminTestApp, staffTestAuth } from '../../src/testing.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const CODE = `tui08_close${SUFFIX}`;
@@ -39,6 +42,7 @@ const sql = (text: string, params: unknown[] = []) =>
 const tenants: string[] = [];
 const signups: string[] = [];
 const sessions: string[] = [];
+const staffIds: string[] = [];
 const stripeId = () => `sub_close_${newId().replaceAll('-', '')}`;
 
 const appOf = (staffId: string) =>
@@ -241,6 +245,7 @@ afterAll(async () => {
   await sql('delete from auth.subscription where reference_id = any($1::uuid[])', [tenants]);
   await sql('delete from auth.organization where id = any($1::uuid[])', [tenants]);
   await sql('delete from platform.signups where id = any($1::uuid[])', [signups]);
+  await sql('delete from staff."user" where id = any($1::uuid[])', [staffIds]);
   for (const id of tenants) await purgeTenant(id);
 }, 30_000);
 
@@ -716,5 +721,126 @@ describe('the same condition again', () => {
     );
     expect(await raiseAlert(rule, condition, { now: new Date() })).toMatchObject({ opened: true });
     expect((await alertsOf(condition.key)).map((a) => a.resolved)).toEqual([true, false]);
+  });
+});
+
+describe('alerts.list says who closed an alert by hand, and the note', () => {
+  const listOf = async (who: typeof app, tenantId: string | undefined) =>
+    ((await who.call('alerts.list', { tenantId, state: 'all' })).data as { items: AlertEntry[] })
+      .items;
+  /** An alert of a tenant of its own, closed by a staff member who exists. */
+  async function closedByAda() {
+    const staffId = await ensureStaffUser(
+      { email: `ada.${newId()}@example.test`, name: 'Ada', roleKey: 'support', totpSecret: null },
+      staffTestAuth(),
+    );
+    staffIds.push(staffId);
+    const { id } = await unattached();
+    expect((await appOf(staffId).call('alerts.resolve', { id, note: NOTE })).status).toBe(200);
+    return { id, staffId, tenantId: (await getAlert(id))?.subjectId ?? undefined };
+  }
+
+  it('the staff member, their name and the whole note; a name that is gone is null', async () => {
+    const { id, staffId, tenantId } = await closedByAda();
+    const [item] = await listOf(app, tenantId);
+    expect(item).toEqual({
+      ...(await getAlert(id)),
+      closedBy: { staffId, name: 'Ada', note: NOTE },
+    });
+    await sql('delete from staff."user" where id = $1::uuid', [staffId]);
+    expect((await listOf(app, tenantId))[0]?.closedBy).toEqual({ staffId, name: null, note: NOTE });
+  });
+
+  it('nothing for one that is open, or that ended by itself', async () => {
+    const t = await tenant();
+    const [open, ended] = [stripeId(), stripeId()];
+    for (const sub of [open, ended]) await api().billing_duplicate_open(t, sub, null);
+    // Seen by a person first, which leaves an audit row of the same target.
+    const seen = await app.call('alerts.acknowledge', { id: await newest(duplicateKey(ended)) });
+    expect(seen.status).toBe(200);
+    await sql('update platform.alerts set resolved_at = now() where key = $1', [
+      duplicateKey(ended),
+    ]);
+    const items = await listOf(app, t);
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(item).not.toHaveProperty('closedBy');
+  });
+
+  it('nothing for a caller who may not read the audit log', async () => {
+    const { id, tenantId } = await closedByAda();
+    const reader = adminTestApp({
+      session: { staffId: newId(), roleKey: 'watcher', secondFactor: true },
+      rolePermissions: async () => ['fleet.read'],
+    });
+    const [item] = await listOf(reader, tenantId);
+    expect(item).toEqual(await getAlert(id));
+    expect(JSON.stringify(item)).not.toContain(NOTE);
+  });
+
+  it('never for a customer: no such call in their API, no right in their database role', async () => {
+    expect(Object.keys(contract)).not.toContain('alerts');
+    for (const table of ['staff_audit', 'alerts'])
+      await expect(
+        withConn('client', 'platform', (c) => c.query(`select 1 from platform.${table} limit 1`)),
+      ).rejects.toThrow('permission denied');
+  });
+});
+
+// Until the staff app has its page of alerts, this query is how staff learn of a payment to settle.
+describe('the daily list of docs/RUNBOOK.md', () => {
+  const runbook = readFileSync(new URL('../../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
+  const [, query = ''] =
+    /look at the open payment alerts\.\*\*[\s\S]*?```sql\n([\s\S]*?)```/.exec(runbook) ?? [];
+
+  it('shows every rule and reason, each with its ids and what to do', async () => {
+    const [twice, late, pending, latePending] = [
+      await duplicate('cancelled'),
+      await duplicate('cancelled', true),
+      await duplicate('not_cancelled_yet'),
+      await duplicate('not_cancelled_yet', true),
+    ];
+    // Typed as a whole: a reason that is added or renamed in the code does not compile here.
+    const attach: Record<BillingUnattachedReason, RegExp> = {
+      workspace_closed: /closed workspace.*refund/,
+      other_customer: /another Stripe customer.*refund/,
+      customer_of_another_workspace: /another workspace.*refund/,
+    };
+    const match: Record<UnmatchedPayment['reason'], RegExp> = {
+      other_reference: /other_reference means/,
+      unknown_signup: /unknown_signup means/,
+      other_subscription: /other_subscription means/,
+      other_purchase: /other_purchase means/,
+    };
+    const expected: [key: string, why: string, todo: RegExp][] = [
+      [twice.key, 'cancelled', /^refund the invoice.*write to him/],
+      [late.key, 'cancelled', /which period/],
+      [pending.key, 'not_cancelled_yet', /^wait a day.*refund/],
+      [latePending.key, 'not_cancelled_yet', /^wait a day; then cancel/],
+      [(await unprovisioned('address_taken')).key, 'address_taken', /refund every paid invoice/],
+      [(await unprovisioned('failed')).key, 'failed', /no refund before that/],
+    ];
+    for (const [why, todo] of Object.entries(attach))
+      expected.push([(await unattached(why as BillingUnattachedReason)).key, why, todo]);
+    for (const [why, todo] of Object.entries(match))
+      expected.push([(await unmatched(why as UnmatchedPayment['reason'])).key, why, todo]);
+    const closed = await unattached();
+    expect((await close(closed.id)).status).toBe(200);
+
+    const rows = (await sql(query)) as Record<string, string | null>[];
+    // The list names no key: a row is found by the id at the end of it.
+    const rowsOf = (key: string) => {
+      const id = key.slice(key.indexOf(':') + 1);
+      return rows.filter((r) => [r.subscription, r.signup, r.payment_page].includes(id));
+    };
+    for (const [key, why, todo] of expected) {
+      const found = rowsOf(key);
+      expect(found, key).toHaveLength(1);
+      expect(found[0]).toMatchObject({ why, invoice: 'in_1' });
+      expect(found[0]?.subscription, key).toMatch(/^sub_/);
+      expect(found[0]?.what_to_do, key).toMatch(todo);
+    }
+    for (const key of [twice.key, late.key, pending.key, latePending.key])
+      expect(rowsOf(key)[0]?.keep_this_one).toMatch(/^sub_/);
+    expect(rowsOf(closed.key)).toEqual([]);
   });
 });

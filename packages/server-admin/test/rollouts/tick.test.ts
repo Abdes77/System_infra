@@ -324,7 +324,7 @@ describe('the admin cron route', () => {
       return ROLLOUTS;
     });
     const started = Date.now();
-    const res = await call(createAdminApp({ fleetTick, rolloutTick }));
+    const res = await call(createAdminApp({ fleetTick, rolloutTick, lifecycleTick: false }));
     const spent = Date.now() - started;
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -342,7 +342,9 @@ describe('the admin cron route', () => {
   it('with the seam false no rollout tick runs and rollouts is null; a failed tick answers null too', async () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const off = await call(createAdminApp({ fleetTick: false, rolloutTick: false }));
+    const off = await call(
+      createAdminApp({ fleetTick: false, rolloutTick: false, lifecycleTick: false }),
+    );
     expect(await off.json()).toEqual({
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
@@ -351,6 +353,7 @@ describe('the admin cron route', () => {
     const failing = await call(
       createAdminApp({
         reportError: () => {},
+        lifecycleTick: false,
         fleetTick: async () => FLEET,
         rolloutTick: async () => {
           throw new Error('boom');
@@ -422,6 +425,14 @@ describe('the staff worker loops', () => {
     const alone = { id: 'w-alone', stop: vi.fn(async () => {}) };
     await withFleetTicks(alone, []).stop();
     expect(alone.stop).toHaveBeenCalledTimes(1);
+    // The staff worker's list (merge of T11F): the fleet and the rollout loop, then the lifecycle
+    // loop, or null under LIFECYCLE_TICKS=off.
+    const stops = [vi.fn(async () => {}), vi.fn(async () => {}), vi.fn(async () => {})];
+    const three = stops.map((stop) => ({ stop }));
+    await withFleetTicks(alone, three).stop();
+    await withFleetTicks(alone, [...three.slice(0, 2), null]).stop();
+    expect(stops.map((stop) => stop.mock.calls.length)).toEqual([2, 2, 1]);
+    expect(alone.stop).toHaveBeenCalledTimes(3);
   });
 });
 

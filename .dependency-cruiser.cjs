@@ -8,6 +8,7 @@ const folders = [
   'apps/portal',
   'apps/worker',
   'packages/ads-signals',
+  'packages/experiments',
   'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
   'packages/ads-wire-tiktok',
@@ -72,6 +73,7 @@ const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/ads-signals': [],
   'packages/experiment-rules': [T('ads-signals')],
+  'packages/experiments': [],
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
@@ -122,6 +124,8 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('config'),
     T('formula', { subs: ['parse', 'check', 'eval'] }),
+    // The digits of a currency (`currencyDigits`): one table for every place that shows money.
+    T('money'),
   ],
   'packages/api-contract': [
     T('records', { subs: exprModel }),
@@ -197,7 +201,9 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('experiments'),
     T('site'),
+    T('intake'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -213,6 +219,7 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiments'),
     T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
@@ -481,6 +488,19 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
+// and notes a unit, so nobody goes round its limits. Tests and the measurements may too.
+forbidden.push({
+  name: 'experiment-units-only-guard',
+  comment:
+    'packages/server/src/experiments/units.ts may be imported only by arm.ts beside it, by tests and by tools/kpi',
+  severity: 'error',
+  from: {
+    pathNot: '^(packages/server/src/experiments/arm\\.ts$|(packages|apps)/[^/]+/test/|tools/kpi/)',
+  },
+  to: { path: '^packages/server/src/experiments/units\\.ts$' },
 });
 
 const ruleSet = {

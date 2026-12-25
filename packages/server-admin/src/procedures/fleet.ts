@@ -12,9 +12,11 @@
 // (`detail.note`; the summary of the input cuts it), which stands nowhere else.
 // No answer carries record data or a value of tenant data: health is numbers, codes and dates, and
 // an alert's text comes from the server's catalog, filled with the parameters its rule declared.
-import { ALERT_NOTE_MAX, ALERT_NOTE_MIN } from '@erp/api-contract-admin';
+import { ALERT_NOTE_MAX, ALERT_NOTE_MIN, type AlertEntry } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
+import { staffNames } from '../auth/names.ts';
 import {
+  type Alert,
   AlertCursorError,
   acknowledgeAlert,
   listAlerts,
@@ -43,7 +45,7 @@ export const FLEET_DEFAULT_DAYS = 30;
 const refuse = (errors: unknown, issues: Issue[]): void => {
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } }) as Error;
 };
-const idIssues = (value: string | undefined, path: string): Issue[] =>
+export const idIssues = (value: string | undefined, path: string): Issue[] =>
   value === undefined || UUID.test(value) ? [] : [{ path, code: 'invalid_id' }];
 
 const iso = (value: unknown): string => new Date(value as string | Date).toISOString();
@@ -118,16 +120,41 @@ export const fleetHealth = impl.fleet.health.handler(async ({ input, errors }) =
 
 // ---- alerts ----
 
-export const alertsList = impl.alerts.list.handler(async ({ input, errors }) => {
+/** `alerts` with who closed one by hand and the note, both of the audit row `alerts.resolve` wrote. */
+async function withClosedBy(alerts: Alert[]): Promise<AlertEntry[]> {
+  const targets = alerts.filter((a) => a.params.resolvedBy === 'staff').map((a) => `alert:${a.id}`);
+  if (targets.length === 0) return alerts;
+  const rows = await authDb('admin').query<{ target: string; staff: string; note: string | null }>(
+    `select target, staff_id::text as staff, detail ->> 'note' as note from platform.staff_audit
+      where action = 'alerts.resolve' and target = any($1::text[]) and staff_id is not null`,
+    [targets],
+  );
+  const names = await staffNames(rows.map((r) => r.staff));
+  const by = new Map(
+    rows.map((r) => [
+      r.target,
+      { staffId: r.staff, name: names.get(r.staff) ?? null, note: r.note ?? '' },
+    ]),
+  );
+  return alerts.map((a) => {
+    const closedBy = by.get(`alert:${a.id}`);
+    return closedBy ? { ...a, closedBy } : a;
+  });
+}
+
+export const alertsList = impl.alerts.list.handler(async ({ input, errors, context }) => {
   refuse(errors, idIssues(input.tenantId, 'tenantId'));
   try {
-    return await listAlerts({
+    const page = await listAlerts({
       ...(input.state ? { state: input.state } : {}),
       ...(input.severity ? { severity: input.severity } : {}),
       ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       cursor: input.cursor ?? null,
       limit: input.limit ?? FLEET_DEFAULT_LIMIT,
     });
+    // The note stands in the audit log: whoever may not read that does not get it here either.
+    if (!context.permissions.includes('audit.read')) return page;
+    return { ...page, items: await withClosedBy(page.items) };
   } catch (error) {
     // The cursor is read before the alerts are: nothing was looked up.
     if (error instanceof AlertCursorError)

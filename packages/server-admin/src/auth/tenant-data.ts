@@ -70,6 +70,20 @@ export async function openStripeSubscriptionIds(
 }
 
 /**
+ * True while no payment of the tenant ever came: the condition of rule 3 of `billing_state` (0641), a
+ * trial without a card. A subscription whose first payment never came does not count as one.
+ */
+export async function neverPaid(conn: SqlRunner, tenantId: string): Promise<boolean> {
+  const [paid] = await conn.query(
+    `select 1 from auth.subscription
+      where reference_id = $1::uuid and status not in ('incomplete', 'incomplete_expired', 'paused')
+      limit 1`,
+    [tenantId],
+  );
+  return paid === undefined;
+}
+
+/**
  * Removes the sign-in rows of the tenant on `conn` (call it inside the transaction that removes
  * the platform rows): its subscriptions first (they reference the organization), then invitations,
  * members, sessions issued for it and the organization. A user who then belongs to no tenant, who
@@ -131,4 +145,13 @@ export async function deleteAuthRows(conn: SqlRunner, tenantId: string): Promise
       .filter((id): id is string => typeof id === 'string' && id !== ''),
     deletedUsers: users.length,
   };
+}
+
+/** The email address of a user (the tenant's person responsible for payment); null without one. */
+export async function userEmail(conn: SqlRunner, userId: string): Promise<string | null> {
+  const [row] = await conn.query<{ email: string | null }>(
+    'select email from auth."user" where id = $1::uuid',
+    [userId],
+  );
+  return row?.email ?? null;
 }
