@@ -1,5 +1,5 @@
-// A second, plain calculation of the check digit of a 17-character identification number, to compare the
-// real one with. It imports nothing and is written another way on purpose.
+// A second, plain calculation of the check digit of a 17-character identification number and of the spelling
+// of an identifier, to compare the real ones with. It imports nothing and is written another way on purpose.
 
 /** Rows of nine: a letter's value is its place in its row. */
 const ROWS = 'ABCDEFGH.JKLMN.P.R.STUVWXYZ';
@@ -39,4 +39,20 @@ export function referenceCheck(number: string): {
   const compulsory =
     '12345L'.includes(first) || (first === '7' && !'ABCDE'.includes(number.charAt(1)));
   return { result: compulsory ? 'wrong' : 'none', expected };
+}
+
+/** The spelling of an identifier; `null` when it is too long. Character by character. */
+export function referenceSpelling(text: string): string | null {
+  // Judged on the raw text, before any work.
+  if (text.length > 1000) return null;
+  const cased = text.normalize('NFKC').toLowerCase().toUpperCase().normalize('NFKC');
+  const kept: string[] = [];
+  for (const character of cased) {
+    // The two Korean fillers, which show nothing, though they count as letters.
+    const code = character.codePointAt(0);
+    if (code === 0x115f || code === 0x1160) continue;
+    if (/\p{L}/u.test(character) || /\p{Nd}/u.test(character)) kept.push(character);
+  }
+  const joined = kept.join('').normalize('NFKC');
+  return Array.from(joined).length > 64 ? null : joined;
 }

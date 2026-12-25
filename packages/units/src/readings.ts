@@ -28,7 +28,9 @@ export type ReadingJudged = {
 
 /** Digits, optionally a point and digits: no sign, comma, exponent or group sign. */
 const VALUE = /^(\d+)(?:\.(\d+))?$/;
-const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** The ranges of month, day, hour, minute and second; whether a month has the day is not asked. */
+const TIME =
+  /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}Z$/;
 const WHOLE_DIGITS = 12;
 const DECIMAL_DIGITS = 6;
 

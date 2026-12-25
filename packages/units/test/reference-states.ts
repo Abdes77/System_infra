@@ -96,6 +96,7 @@ export function referenceMove(from: string, to: string, asked: ReferenceAsked): 
     if (to === 'for_sale' || to === 'reserved' || to === 'sold') return 'not_ours';
     if (row === 'archived > expected') return 'not_ours';
     if (row === 'sold > back') return 'not_ours';
+    if (row === 'reserved > back' && asked.backTo === 'for_sale') return 'not_ours';
   }
   if (row === 'delivered > received' && asked.holding === 'none') return 'not_ours';
   if (row === 'archived > received' && asked.holding === 'none') return 'not_ours';

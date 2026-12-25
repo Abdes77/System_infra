@@ -131,6 +131,17 @@ describe('a change of hands', () => {
     });
   });
 
+  it('takes the same id under another type for another holder', () => {
+    const other = customer({ typeId: 'company_record', id: ANNA.id });
+    const got = change([holding('a', customer(), day(1))], day(5), other, 'b');
+    expect(got).toMatchObject({ opened: 'b', closed: 'a' });
+  });
+
+  it('opens a new holding for a named party after one without a party', () => {
+    const nobody = holding('a', { kind: 'customer', party: null, legalEntityId: 'e1' }, day(1));
+    expect(change([nobody], day(5), customer(), 'b')).toMatchObject({ opened: 'b', closed: 'a' });
+  });
+
   it('allows a gap', () => {
     const periods = [holding('a', own(), day(1), day(5))];
     expect(short(change(periods, day(9), own(), 'b').periods)).toEqual([
@@ -307,6 +318,7 @@ describe('in stock, on its way, days held', () => {
     expect(onItsWay({ ...way, state: 'delivered' })).toBe(false);
     expect(onItsWay({ ...way, receivedOn: day(1) })).toBe(false);
     expect(onItsWay({ ...way, holding: 'customer' })).toBe(false);
+    expect(onItsWay({ ...way, holding: 'consigned' })).toBe(false);
   });
 
   it('counts days from the later of the first day and the holding’s own day of receipt', () => {
@@ -369,6 +381,28 @@ describe('an order called off', () => {
       ok: false,
       reason: 'not_on_its_way',
     });
+  });
+
+  it('finds the owner of a unit that was passed on before it came', () => {
+    const passed = [
+      holding('a', customer(), day(1), day(5)),
+      holding('b', own(), day(5), day(7), null),
+      holding('c', own('e2'), day(7), null, null),
+    ];
+    const got = callOff(passed, day(9), false);
+    expect(got).toMatchObject({ opened: 'again', closed: 'c' });
+    expect(short(got.periods)).toEqual([
+      'a 2026-03-01..2026-03-05',
+      'b 2026-03-05..2026-03-07',
+      'c 2026-03-07..2026-03-09',
+      'again 2026-03-09..',
+    ]);
+    expect(got.periods[3]).toEqual(holding('again', customer(), day(9), null, null));
+    // Not across a gap, nor across one of ours that had the unit here.
+    const gap = [passed[0], holding('b', own(), day(5), day(6), null), passed[2]] as UnitHolding[];
+    expect(callOff(gap, day(9), false).opened).toBeNull();
+    const here = [passed[0], holding('b', own(), day(5), day(7)), passed[2]] as UnitHolding[];
+    expect(callOff(here, day(9), false).opened).toBeNull();
   });
 
   it('is refused before the day ours began', () => {
@@ -446,6 +480,17 @@ describe('a sale undone', () => {
     ['we never held it', [holding('b', customer(), day(5))], [sale('s', 'a')], 's'],
   ])('is sale_not_last when %s', (_name, holdings, sales, id) => {
     expect(reasonOf(holdings, sales, id)).toBe('sale_not_last');
+  });
+
+  it.each([null, undefined])('does not take two later holders of party %s for one', (party) => {
+    const anon = (id: string, from: number, to: string | null): UnitHolding => ({
+      ...holding(id, { kind: 'customer', party: null, legalEntityId: 'e1' }, day(from), to),
+      party,
+    });
+    const two = [holding('a', own(), day(1), day(5)), anon('b', 5, day(8)), anon('c', 8, null)];
+    expect(reasonOf(two, [sale('s', 'a')], 's')).toBe('sale_not_last');
+    const one = [holding('a', own(), day(1), day(5)), anon('b', 5, null)];
+    expect(reasonOf(one, [sale('s', 'a')], 's')).toBe('ok');
   });
 
   it('is internal_sale after a sale to a sister entity that holds the unit already', () => {

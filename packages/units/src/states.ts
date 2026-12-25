@@ -109,6 +109,8 @@ function canMoveBack(from: UnitState, asked: MoveAsked): MoveAnswer {
   const to = asked.backTo;
   if (!UNIT_MOVES[from].back || !to) return refused('not_allowed');
   if (from === 'sold' && (asked.holderChanged || !ours(asked.holding))) return refused('not_ours');
+  // As the named move to `for_sale` asks.
+  if (to === 'for_sale' && !ours(asked.holding)) return refused('not_ours');
   if (asked.onHold && stoppedByHold(to)) return refused('on_hold');
   return { ok: true, to };
 }

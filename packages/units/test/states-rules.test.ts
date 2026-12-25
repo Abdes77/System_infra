@@ -44,6 +44,12 @@ describe('UNIT_MOVES', () => {
     expect(Object.keys(UNIT_MOVES)).toEqual([...UNIT_STATES]);
     expect(unfrozen(UNIT_MOVES)).toBe(0);
   });
+
+  it('only delivered has a target for an order, and it is expected', () => {
+    const ordered = UNIT_STATES.filter((state) => UNIT_MOVES[state].order.length > 0);
+    expect(ordered).toEqual(['delivered']);
+    expect(UNIT_MOVES.delivered.order).toEqual(['expected']);
+  });
 });
 
 describe('a pack only takes away, and nothing that is given changes', () => {
@@ -157,6 +163,16 @@ describe('canMove: a case for each rule and for their order', () => {
     expect(answer('sold', 'back', { backTo: 'ready', holderChanged: true })).toBe('not_ours');
     expect(answer('sold', 'back', { backTo: 'ready', holding: 'customer' })).toBe('not_ours');
     expect(answer('reserved', 'back', { backTo: 'for_sale', onHold: true })).toBe('on_hold');
+    // Back to "for sale" asks whose it is, as the named move does.
+    for (const holding of ['customer', 'stored', 'none'] as const) {
+      expect(answer('reserved', 'back', { backTo: 'for_sale', holding, onHold: true })).toBe(
+        'not_ours',
+      );
+      expect(answer('reserved', 'for_sale', { holding })).toBe('not_ours');
+    }
+    expect(answer('reserved', 'back', { backTo: 'for_sale', holding: 'consigned' })).toBe(
+      'ok for_sale',
+    );
     const pack: PackMoves = { hidden: ['ready'], forbidden: [['sold', 'ready']] };
     const undo = { backTo: 'ready' as const, pack, onHold: true, missing: ['colour'] };
     expect(answer('sold', 'back', undo)).toBe('ok ready');

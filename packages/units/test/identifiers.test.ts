@@ -1,10 +1,13 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkDigit } from '../src/check-digit.ts';
 import { IDENTIFIER_LIMIT, normaliseIdentifier } from '../src/identifiers.ts';
 import { UnitRefusal } from '../src/refusal.ts';
 import { mulberry32 } from './random.ts';
-import { referenceCheck } from './reference-identifiers.ts';
+import { referenceCheck, referenceSpelling } from './reference-identifiers.ts';
 
 /** The code of the refusal of `value`, or what came out. */
 function outcome(value: string): string {
@@ -30,6 +33,59 @@ describe('normaliseIdentifier', () => {
     ['', ''],
   ])('%j gives %j', (value, plain) => {
     expect(normaliseIdentifier(value)).toBe(plain);
+  });
+
+  it('refuses a raw text of more than 1,000 units before anything is done with it', () => {
+    // Quadratic in the normalisation of the run of marks, were it looked at.
+    expect(outcome(`A${'\u0301\u0316'.repeat(80_000)}`)).toBe('identifier_too_long');
+    expect(outcome(`a${'-'.repeat(999)}`)).toBe('ok:A');
+    expect(outcome(`a${'-'.repeat(1000)}`)).toBe('identifier_too_long');
+    expect(outcome(' '.repeat(1001))).toBe('identifier_too_long');
+  });
+
+  it('drops the Korean letters that show nothing, and still composes the others', () => {
+    for (const filler of ['\u115f', '\u1160', '\u3164', '\uffa0']) {
+      expect(normaliseIdentifier(`ABC${filler}`)).toBe('ABC');
+      expect(normaliseIdentifier(filler)).toBe('');
+    }
+    expect(normaliseIdentifier('\u1100\u1160\u1161')).toBe('\uac00');
+    expect(normaliseIdentifier('\u1100-\u1161')).toBe('\uac00');
+  });
+
+  it('meets the two sharp s, and keeps the composed letters', () => {
+    for (const value of ['\u1e9e1', '\u00df1', 'ss1']) {
+      expect(normaliseIdentifier(value)).toBe('SS1');
+    }
+    expect(normaliseIdentifier('i\u0307')).toBe('\u0130');
+    expect(normaliseIdentifier('\u0390')).toBe('\u03aa');
+  });
+
+  it('spells as the second calculation does', () => {
+    const random = mulberry32(906);
+    const pieces = ['\u1e9e', '\u00df', '\u115f', '\u1160', '\u3164', '\uffa0', '\u1100', '\u1161'];
+    pieces.push('i', 'I', '\u0130', '\u0307', '\u0390', '\u03a3', 'a', '7', '-', ' ', '\u0301');
+    let differences = 0;
+    for (let n = 0; n < 5000; n++) {
+      let value = '';
+      for (let i = Math.floor(random() * 30); i > 0; i--) {
+        value +=
+          random() < 0.3
+            ? String.fromCodePoint(Math.floor(random() * 0x30000))
+            : pick(random, pieces);
+      }
+      const want = referenceSpelling(value);
+      if (outcome(value) !== (want === null ? 'identifier_too_long' : `ok:${want}`)) differences++;
+    }
+    expect(differences).toBe(0);
+    expect(referenceSpelling(' '.repeat(1001))).toBeNull();
+  });
+
+  it('never changes case by a locale', () => {
+    const file = join(dirname(fileURLToPath(import.meta.url)), '../src/identifiers.ts');
+    const source = readFileSync(file, 'utf8');
+    for (const forbidden of ['toLocaleUpperCase', 'toLocaleLowerCase']) {
+      expect(source.includes(forbidden), forbidden).toBe(false);
+    }
   });
 
   it('lets 64 code points pass and refuses 65', () => {

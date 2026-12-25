@@ -44,6 +44,11 @@ describe('checkDigit iso3779', () => {
     expect(checkDigit('iso3779', '7A111111011111111').expected).not.toBeNull();
   });
 
+  it('answers a very long text as any text that is too long', () => {
+    expect(checkDigit('iso3779', `A${'\u0301\u0316'.repeat(80_000)}`)).toEqual(none);
+    expect(checkDigit('iso3779', `1M8GDM9AXKP042788${' '.repeat(1000)}`)).toEqual(none);
+  });
+
   it('a right digit is right in every region', () => {
     const found = checkDigit('iso3779', 'WVWZZZ1J0XW000001');
     expect(found).toEqual({ result: 'right', expected: '0' });

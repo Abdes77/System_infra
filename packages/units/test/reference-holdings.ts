@@ -26,6 +26,23 @@ export type RefLog = (Change | CallOff | RefSale)[];
 type Painted = RefHolding & { openedBy: number; closedBy: number };
 
 const ours = (h: RefHolder) => h.kind === 'own' || h.kind === 'consigned';
+/**
+ * Who had the unit before the order that `list` ends with: back from the end, over holdings of ours that
+ * follow on each other and never had it here.
+ */
+function orderedFrom(list: RefHolding[]): { owner: RefHolding | null; passedOn: boolean } {
+  let began = (list[list.length - 1] as RefHolding).from;
+  let passedOn = false;
+  for (const h of list.slice(0, -1).reverse()) {
+    if (h.to !== began) break;
+    if (!ours(h)) return { owner: h, passedOn };
+    if (h.receivedOn !== null) break;
+    began = h.from;
+    passedOn = true;
+  }
+  return { owner: null, passedOn };
+}
+
 const sameParty = (a: Subject | null, b: Subject | null) =>
   a === null || b === null ? a === b : a.typeId === b.typeId && a.id === b.id;
 const sameHolder = (a: RefHolder, b: RefHolder) =>
@@ -48,9 +65,9 @@ function replay(log: RefLog): Painted[] {
       return;
     }
     // An order called off that stays in the replay: ours ends, and an owner before has a new holding.
-    const before = list[list.length - 2];
+    const before = orderedFrom(list).owner;
     Object.assign(open as Painted, { to: entry.day, closedBy: at });
-    if (before && !ours(before) && before.to === (open as Painted).from) {
+    if (before) {
       list.push({
         id: entry.newId,
         kind: before.kind,
@@ -98,10 +115,11 @@ export function refCallOff(
   const open = list[list.length - 1];
   if (!open || open.to !== null || !ours(open) || open.receivedOn !== null) return 'not_on_its_way';
   if (day < open.from) return 'day_before_last';
-  const before = list[list.length - 2];
-  if (!hasCosts && before && !ours(before) && before.to === open.from) {
+  const { owner, passedOn } = orderedFrom(list);
+  if (!hasCosts && !passedOn && owner) {
     // As if it had never been ordered: nothing from the end of the owner's holding on happened.
-    return log.filter((e, at) => e.t === 'sale' || at < before.closedBy);
+    const { closedBy } = owner as Painted;
+    return log.filter((e, at) => e.t === 'sale' || at < closedBy);
   }
   return [...log, { t: 'callOff', day, newId }];
 }
@@ -119,6 +137,8 @@ export function refUndoSale(log: RefLog, id: string): RefLog | 'sale_not_last' |
   if (soldOfMine[soldOfMine.length - 1] !== sale) return 'sale_not_last';
   const after = list.slice(list.indexOf(mine) + 1);
   const buyer = after[0];
+  // Two holders without a name are not known to be one.
+  if (after.length > 1 && buyer?.party === null) return 'sale_not_last';
   if (buyer && after.some((h) => !sameParty(h.party, buyer.party))) return 'sale_not_last';
   // As if never sold: neither the sale nor anything that happened to the holder after ours began.
   return log.filter((e, at) => (e.t === 'sale' ? e !== sale : at <= mine.openedBy));

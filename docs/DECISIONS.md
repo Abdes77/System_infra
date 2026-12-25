@@ -12670,3 +12670,12 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TIP9S04: a customer's unit that was for sale and never came is `expected`, not `archived`: it is still coming.
 - TIP9S04: `applyHolding` judges the day before it looks at the holder, so an earlier day is refused also when the holder stays the same or `to` is `null` with nothing open; `callOffOrder` refuses a day before ours began with `day_before_last`.
 - TIP9S04: an undone holding has `holderOf` `unknown` and `daysHeld` 0; an open holding without `until` has `daysHeld` `null` also when the unit never came.
+- TIP9S06: the readers of the net price get the price already in the currency of the holding's legal entity, and answer in it: a tax on the margin compares the price with a purchase in that currency.
+- TIP9S06: with tax open the margin is still a figure, of the whole price, marked by the state, as D22 says; `incomplete` comes before `tax_open`, because it has no figure at all.
+- TIP9S06: D22's "each kind with the larger of the two" is for kinds something is expected of; else a negative real entry (part 55 moves value off a unit with one) would vanish from the outlook.
+- TIP9S06: an expected entry of 0 is an expectation; a taking back has the day of the entry it takes back; mixed holdings are refused and not silently added.
+- TIP9S06: only `base` is judged when costs are added up, since `amount` is never added; `reverseOf` negates both and refuses either when it is no safe integer. A scheme of `netOf` that is not in the list throws before a promise is made.
+- TIP9S06 (repair of S03): more than 1,000 blanks or signs are refused as `identifier_too_long` too, where the answer was `''`; the raw length is judged first, because normalising a long run of marks takes quadratic time.
+- TIP9S06 (repair of S03): the Korean filler letters are dropped, and the lower case is taken before the upper case, so that both sharp s meet; a time of a reading is judged by ranges, so 30 February passes.
+- TIP9S06 (repair of S04): calling off an order walks back over our holdings that never had the unit here, to the owner before the first of them (design 10.2: "a customer who held the unit until then holds it again"); when any was walked over, ours ends and a new holding of the owner begins, as with costs.
+- TIP9S06 (repair of S04): several holders after a sale are one buyer only by a named party; `back` to `for_sale` asks whose the unit is, as the named move does.

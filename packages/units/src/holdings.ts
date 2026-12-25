@@ -254,7 +254,10 @@ export function stateAfterHolder(
   return state;
 }
 
-/** The holdings after an order is called off; `newId` is for a holding that has to begin again. */
+/**
+ * The holdings after an order is called off; `newId` is for a holding that has to begin again. A unit of
+ * ours that was passed on before it came goes back to who had it before the first of our holdings.
+ */
 export function callOffOrder(
   periods: readonly UnitHolding[],
   i: { onDate: string; hasCosts: boolean; newId: string },
@@ -265,9 +268,18 @@ export function callOffOrder(
     return { ok: false, reason: 'not_on_its_way' };
   }
   if (i.onDate < ours.from) return { ok: false, reason: 'day_before_last' };
-  const before = all.at(-2);
-  const owner = before && !isOurs(before.kind) && before.to === ours.from ? before : null;
-  if (owner && !i.hasCosts) {
+  // Back over our holdings that follow on each other and never had the unit here.
+  let first = ours;
+  let at = all.length - 2;
+  for (; at >= 0; at -= 1) {
+    const h = all[at] as UnitHolding;
+    if (!isOurs(h.kind) || h.receivedOn !== null || h.to !== first.from) break;
+    first = h;
+  }
+  const before = all[at];
+  const owner = before && !isOurs(before.kind) && before.to === first.from ? before : null;
+  // A holding of ours in between cannot be undone with it, so it ends as one with costs does.
+  if (owner && !i.hasCosts && first === ours) {
     const next = periods.map((p) => {
       if (p === ours) return { ...p, undone: true };
       return p === owner ? { ...p, to: null } : p;
@@ -300,7 +312,14 @@ export function undoSale(
   if (lastSale !== period) return notLast;
   const after = new Set(counting(holdings.slice(holdings.indexOf(ours) + 1)));
   const [buyer] = after;
-  if (buyer && [...after].some((p) => !sameParty(p.party, buyer.party))) return notLast;
+  // Several holders are one buyer only by a party that is named.
+  if (
+    buyer &&
+    after.size > 1 &&
+    (!buyer.party || [...after].some((p) => !sameParty(p.party, buyer.party)))
+  ) {
+    return notLast;
+  }
   return {
     ok: true,
     holdings: holdings.map((p) => {

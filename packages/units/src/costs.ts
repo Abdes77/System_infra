@@ -1,6 +1,6 @@
 // The costs of a holding (design part 48, D21). `amount` may be in any currency and is never added up;
-// `base` is. The signatures are final (TIP9S01); TIP9S06 writes the rules.
-import { pending } from './pending.ts';
+// `base` is, in `BigInt`, so that no sum is ever rounded.
+import { UnitRefusal } from './refusal.ts';
 import type { Money, UnitCostEntry, UnitCostKind } from './types.ts';
 
 /** `expected` and `over` are `null` while no expected entry stands. A kind is there when an entry of it does. */
@@ -12,6 +12,33 @@ export type UnitCostTotals = {
   byKind: Partial<Record<UnitCostKind, { total: Money; expected: Money | null }>>;
 };
 
+/** An amount as `BigInt`. `UnitRefusal`: `amount_invalid`. */
+export function exactAmount(amount: number): bigint {
+  if (!Number.isSafeInteger(amount)) throw new UnitRefusal('amount_invalid');
+  return BigInt(amount);
+}
+
+/** A result as money; `-0` cannot come out of a `BigInt`. `UnitRefusal`: `amount_too_large`. */
+export function exactMoney(amount: bigint, currency: string): Money {
+  const value = Number(amount);
+  if (!Number.isSafeInteger(value)) throw new UnitRefusal('amount_too_large');
+  return { amount: value, currency };
+}
+
+/** The sums of real and of expected entries, and which of the two have an entry that stands. */
+type Sums = { real: bigint; expected: bigint; stands: boolean; expects: boolean };
+
+const noSums = (): Sums => ({ real: 0n, expected: 0n, stands: false, expects: false });
+
+function add(sums: Sums, entry: UnitCostEntry, base: bigint): void {
+  if (entry.expected) sums.expected += base;
+  else sums.real += base;
+  if (stands(entry)) {
+    sums.stands = true;
+    if (entry.expected) sums.expects = true;
+  }
+}
+
 /**
  * The totals of one holding. `UnitRefusal`: `mixed_holdings`, `other_currency`, `amount_invalid`,
  * `amount_too_large`.
@@ -21,23 +48,83 @@ export function totalsOf(
   currency: string,
   holdingId?: string,
 ): UnitCostTotals {
-  return pending('TIP9S06', entries, currency, holdingId);
+  const own = holdingId === undefined ? entries : entries.filter((e) => e.holdingId === holdingId);
+  if (own.some((e) => e.holdingId !== own[0]?.holdingId)) {
+    throw new UnitRefusal('mixed_holdings');
+  }
+
+  const all = noSums();
+  const kinds = new Map<UnitCostKind, Sums>();
+  let incomplete = false;
+  for (const entry of own) {
+    if (entry.base !== null && entry.base.currency !== currency) {
+      throw new UnitRefusal('other_currency');
+    }
+    if (entry.base === null && stands(entry)) incomplete = true;
+    const base = entry.base === null ? 0n : exactAmount(entry.base.amount);
+    const kind = kinds.get(entry.kind) ?? noSums();
+    kinds.set(entry.kind, kind);
+    add(all, entry, base);
+    add(kind, entry, base);
+  }
+
+  const byKind: UnitCostTotals['byKind'] = {};
+  for (const [kind, sums] of kinds) {
+    if (!sums.stands) continue;
+    byKind[kind] = {
+      total: exactMoney(sums.real, currency),
+      expected: sums.expects ? exactMoney(sums.expected, currency) : null,
+    };
+  }
+  return {
+    total: exactMoney(all.real, currency),
+    expected: all.expects ? exactMoney(all.expected, currency) : null,
+    over: all.expects ? exactMoney(all.real - all.expected, currency) : null,
+    incomplete,
+    byKind,
+  };
 }
 
 /** The outlook: each kind something is expected of with the larger of real and expected. */
 export function expectedCosts(totals: UnitCostTotals): Money | null {
-  return pending('TIP9S06', totals);
+  if (totals.expected === null) return null;
+  let sum = 0n;
+  for (const { total, expected } of Object.values(totals.byKind)) {
+    const real = exactAmount(total.amount);
+    const planned = expected === null ? null : exactAmount(expected.amount);
+    sum += planned !== null && planned > real ? planned : real;
+  }
+  return exactMoney(sum, totals.total.currency);
 }
 
 /** Neither taken back nor a taking back. */
 export function stands(entry: UnitCostEntry): boolean {
-  return pending('TIP9S06', entry);
+  return entry.reverses === null && !entry.reversed;
 }
 
-/** The entry that takes `entry` back. `UnitRefusal`: `is_reversal`, `already_reversed`. */
+/** The same money with the opposite sign. */
+function negated(money: Money): Money {
+  return exactMoney(-exactAmount(money.amount), money.currency);
+}
+
+/**
+ * The entry that takes `entry` back: everything a caller's row has besides, such as the rate and its day, is
+ * copied. `UnitRefusal`: `is_reversal`, `already_reversed`, `amount_invalid`.
+ */
 export function reverseOf<T extends UnitCostEntry>(
   entry: T,
   i: { id: string; at: string; note?: string },
 ): T {
-  return pending('TIP9S06', entry, i);
+  if (entry.reverses !== null) throw new UnitRefusal('is_reversal');
+  if (entry.reversed) throw new UnitRefusal('already_reversed');
+  return {
+    ...entry,
+    id: i.id,
+    at: i.at,
+    note: i.note ?? null,
+    amount: negated(entry.amount),
+    base: entry.base === null ? null : negated(entry.base),
+    reverses: entry.id,
+    reversed: false,
+  };
 }

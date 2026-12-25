@@ -132,6 +132,31 @@ describe('the form of a value', () => {
     expect(compareReadings(a, b)).toBe(order);
   });
 
+  it('a higher reading at the same time becomes the last one', () => {
+    const got = judgeReading(reading('10', NOON), reading('11', NOON));
+    expect(got.last).toEqual(reading('11', NOON));
+    expect(got.lowerThanLast).toBe(false);
+  });
+
+  it.each([
+    '2026-13-01T12:00:00.000Z',
+    '2026-00-01T12:00:00.000Z',
+    '2026-01-45T12:00:00.000Z',
+    '2026-01-00T12:00:00.000Z',
+    '2026-01-01T24:00:00.000Z',
+    '2026-01-01T12:60:00.000Z',
+    '2026-01-01T12:00:60.000Z',
+  ])('refuses the time %s, which cannot be', (at) => {
+    expect(refusal(() => judgeReading(null, reading('1', at)))).toBe('reading_invalid');
+    expect(refusal(() => judgeReading(reading('1', at), reading('2', NOON)))).toBe(
+      'reading_invalid',
+    );
+  });
+
+  it.each(['2026-12-31T23:59:59.999Z', '2026-01-01T00:00:00.000Z'])('takes the time %s', (at) => {
+    expect(judgeReading(null, reading('1', at)).accepted).toBe(true);
+  });
+
   it('is never read as a floating-point number', () => {
     const file = join(dirname(fileURLToPath(import.meta.url)), '../src/readings.ts');
     const source = readFileSync(file, 'utf8');
