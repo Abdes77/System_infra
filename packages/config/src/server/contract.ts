@@ -104,6 +104,13 @@ export interface PublishCheckInput {
    * only the draft had until §8.3 gave previews the published types.
    */
   neverHeld(ids: readonly string[]): Promise<string[]>;
+  /**
+   * For each id of `ids` that a version of the tenant had live as a field: the stack of the newest
+   * such version for every record type the field ever belonged to, newest first. Another object
+   * under the id counts for nothing; an id that never was a field has no entry. Read in the write's
+   * transaction with one pass over what the versions store under these ids.
+   */
+  lastFields(ids: readonly string[]): Promise<Map<string, ConfigStack[]>>;
 }
 /** The write's transaction as a publish check sees it: queries of the tenant of the write. */
 export type PublishCheckTx = SqlRunner & { readonly tenantId: string };

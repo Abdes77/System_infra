@@ -15,8 +15,8 @@ import {
   ACCESS_RULES_FEATURE,
   featureIssue,
   portalRoleIssue,
-  publishCheck,
 } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures, type View } from '../permissions/support.ts';
 import {

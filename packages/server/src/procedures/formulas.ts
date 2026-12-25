@@ -7,15 +7,19 @@
 //   published configuration (as `workflows.check` reads them, never `ctx.policy`, which a preview
 //   header replaces): a record type the caller cannot read and a field hidden from them (a computed
 //   field over a hidden input included, `effectivePolicy`) are taken out of the draft schema
-//   first, so each is answered exactly like one that does not exist. Staff's work is checked
-//   against the whole draft. It writes nothing.
+//   first, so each is answered exactly like one that does not exist, also where the draft moved
+//   such a field to a type they read (`draftPolicy`). A record type that stands only
+//   in the draft has no published rights: it is shown to a holder of `config.edit.data` where the
+//   feature `builder` is on, as `builder.draftGet` shows it (`draftPolicy`; step TUI05S11b).
+//   Staff's work is checked against the whole draft. It writes nothing.
 // - `functions` is the function list of the language.
 // - `plans` sends plans to the browser: per record type the caller may read, only the plans whose
 //   every input (own fields, `via` hops and targets, rollup sources, measures and conditions) the
 //   caller's effective policy shows, and rule messages only of readable types. Never the text.
 // - `status` reads `tenant.computed_fields`; `retry` restarts a `failed` field in one
 //   `commitChange` that also queues `formula.recalc` for its type.
-import { type ConfigStack, type EffectiveConfig, effectiveConfig, toSchemaView } from '@erp/config';
+import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
+import { loadConfigInput } from '@erp/config/server';
 import { type Change, commitChange, ValidationError } from '@erp/db';
 import type { FormulaIssue, FType, Node, Plan } from '@erp/formula';
 import { toExpr } from '@erp/formula/expr';
@@ -38,17 +42,22 @@ import {
 import { FORMULA_RECALC_JOB } from '../jobs/formula-recalc.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { callerHolder } from '../workflows/caller-holder.ts';
-import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
+import { draftPolicy } from '../workflows/draft-policy.ts';
+import { hiddenFor } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 import { draftStackOf } from './builder.ts';
 import { mapped } from './records.ts';
 import { visibleSchema } from './workflows.ts';
+
+export { draftPolicy };
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Hidden = (typeId: string, fieldId: string) => boolean;
 
 /** Not a field id: `hidden(typeId, NO_FIELD)` is true exactly when the type cannot be read. */
 const NO_FIELD = '';
+/** The feature that shows a member the draft (`builder.draftGet`). */
+const BUILDER_FEATURE = 'builder';
 
 /**
  * The formula type a default of a field of this type must have; a type that is absent (a
@@ -186,13 +195,6 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
     if (translated.ok) out.expr = translated.expr;
   }
   return out;
-}
-
-/** The draft schema as the holder may see it (the whole one for staff). */
-function draftSchemaFor(effective: EffectiveConfig, holder: PublishHolder | null): SchemaView {
-  const all = toSchemaView(effective);
-  if (holder === null) return all;
-  return visibleSchema(all, hiddenFor({ policy: effectivePolicy(holder.policy, all) }));
 }
 
 export interface TypePlansOut {
@@ -347,7 +349,19 @@ export const formulas = {
       const found = await draftStackOf(t.db);
       if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
       const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
-      const schema = draftSchemaFor(effectiveConfig(draft), await callerHolder(t));
+      const holder = await callerHolder(t);
+      const all = toSchemaView(effectiveConfig(draft));
+      // Staff's work is checked against the whole draft.
+      if (holder === null) return formulaCheck(all, input);
+      // Kept per version by the loader, so this and the read of `callerHolder` give one object.
+      const published = await loadConfigInput(t.db.tenantId);
+      const policy = draftPolicy(published, all, holder, {
+        builder: t.features.includes(BUILDER_FEATURE),
+        // A version published since the request began could make what the draft had taken from the
+        // published configuration look like something that was never in it.
+        settled: published.version === t.configVersion,
+      });
+      const schema = visibleSchema(all, hiddenFor({ policy: effectivePolicy(policy, all) }));
       return formulaCheck(schema, input);
     }),
   ),

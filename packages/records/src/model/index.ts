@@ -41,6 +41,7 @@ export {
 } from '../contract.ts';
 export {
   changedFieldValues,
+  changedFormulas,
   effectivePolicy,
   type FormulaPlace,
   formulaReadsHidden,

@@ -43,6 +43,7 @@ import type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+import { lastFieldsIn } from './last-fields.ts';
 import { takeConfigTurn } from './turn.ts';
 import { ConfigStorageMoved, readVersionDoc, type TenantTx } from './version-doc.ts';
 
@@ -327,6 +328,7 @@ async function runPublishCheck(
     roleIdsOf: roleIdsIn(tx),
     inTransaction: (run) => run(tx),
     neverHeld: neverHeldIn(tx),
+    lastFields: lastFieldsIn(tx, layersOf),
   });
 }
 

@@ -38,6 +38,7 @@ import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { publicApi } from './public-api.ts';
+import { publishing } from './publishing.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
@@ -68,7 +69,7 @@ export const procedures = {
   me,
   billing,
   branding,
-  builder,
+  builder: { ...builder, ...publishing },
   changes,
   comments,
   config,
