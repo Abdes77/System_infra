@@ -26,8 +26,16 @@
 - The fourth shape: sum of `price` by `status`, then `assignee`, answered by the tool's rollup B (dimensions `assignee` and `status`, measure `price`). As for the others: 200 calls after 5 to warm up, through the record store with a person's compiled policy; every call must carry `computedAt`; one answer equals the live one, else no reading.
 - `TS9B-KT1` stays one entry; its `detail` names each shape with its p95, this one as `sum by two keys`. The reading is the worst of the four.
 - Reuse the tool's own loop: one more entry at the **end** of `questions(state)` (the lag part takes `questions(state)[1]`), no second harness. What counts to three follows: `answersReading` (`shapes.length !== 3`), the text of `TARGETS['TS9B-KT1']`, the head comments of both files, and in totals.test.ts the made-up stages with three shapes and the expectation `[3, 3, 3]`.
+- `answersPart` always asks `questions(state)` today. It gets an optional last argument, the questions to ask (default `questions(state)`), so that `two-keys-live:` can give it another one.
 
 ## In this order
+
+Every order that takes more than a few minutes (3, 4, 5, each new measurement of 6, and `pnpm test:rollups`) runs in the background with a log of its own and a last line `TS9C-EXIT <code>`, polled in calls under ten minutes, one at a time. Variables stand in front, the command after the second `sh`:
+
+```
+mkdir -p .tmp; K3_STEP=TS9CS08 nohup sh -c '"$@"; echo "TS9C-EXIT $?"' sh pnpm kpi:k3 > .tmp/ts9c-k3.log 2>&1 &
+timeout 580 sh -c 'until grep -q "^TS9C-EXIT" .tmp/ts9c-k3.log; do sleep 5; done'; tail -n 5 .tmp/ts9c-k3.log
+```
 
 1. The tool and its test with small data.
 2. `df -h /`. Under 20 GB free **and** no database `erp_perf`: do not seed; `TS9B_STEP=TS9CS08 pnpm kpi:totals --answers` then writes "not measured" itself. Type no reading. With `erp_perf` there the disk does not matter: go on.
@@ -39,13 +47,14 @@
 
 ## Tests, names with these tags
 
-- `two-keys-shape:` the list has four shapes and the small run gives the fourth a time; `two-keys-live:` an answer without `computedAt` gives no reading
+- `two-keys-shape:` the list has four shapes and the small run gives the fourth a time; `two-keys-live:` an answer without `computedAt` gives no reading: in the small run `answersPart` gets the two-key question with a second key that is a dimension of no rollup (`category`) and refuses, because the call "was computed on the records"
 
 ## Done when
 
 - `pnpm test tools/kpi/test` passes; if packages/records/src changed, `pnpm test:rollups` passes too (the gate runs it then)
-- autobuild/kpi.json holds `TS9B-KT1` of this step (`detail` starts with `TS9CS08`), with `sum by two keys` in it, or "not measured" with the tool's reason
-- docs/acceptance/k3-vs-base.json names that base commit; when it could not be seeded for lack of disk space K3 is "not measured" instead
+- autobuild/kpi.json holds `TS9B-KT1` of this step (`detail` starts with `TS9CS08`), with `sum by two keys` in it, or "not measured" with the tool's reason of too little disk space: `not measured: database erp_perf is missing and <n> GB are free, under the 20 GB its data set needs (TS9CS08 <time>)`
+- any other entry without a value is not done, and the gate refuses it: `not measured: started ...` (the tool writes it before it measures, so a crash leaves it there), `stopped by ...`, a failed or missing part. Start the command of order 5 again: it goes on with the parts left
+- docs/acceptance/k3-vs-base.json names that base commit; when it could not be seeded for lack of disk space K3 is "not measured" instead, with that same reason of the tool (no step behind it) and no other
 - no worker is left running, and `erp_perf` holds no rollup
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` pass
 - the report has `Verify: exit 0`, `Reused:`, `Deviations:`, `TS9B-KT1:` (each shape's p95), `K3 against the start:` and `Tuning:`

@@ -352,8 +352,8 @@
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS03.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
         "bash -c 'for x in table pivot chart compare; do grep -q \"defineTotalsShapes(.report\\.$x.\" packages/server/src/totals/shapes.ts || { echo \"no extractor for report.$x\"; exit 1; }; done'",
-        "bash -c 'f=packages/server/test/totals/shapes.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"report-shapes:\" \"report-malformed:\" \"report-computed:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
-        "bash -c 'f=packages/server/test/background/totals-plan.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"plan-report-page:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/totals/shapes.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"report-shapes:\" \"report-malformed:\" \"report-computed:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/background/totals-plan.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"plan-report-page:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         {
           "cmd": "pnpm test packages/server/test/totals packages/server/test/background/totals-plan.test.ts",
           "timeout_s": 900
@@ -455,8 +455,8 @@
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS04.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Stored cases:\" \"Frozen files:\" \"Time added:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
         "bash -c 'if tr \"\\n\" \" \" < docs/contracts/records.md | grep -qE \"thenBy. is always computed\"; then echo \"docs/contracts/records.md still says that thenBy is always computed on the records\"; exit 1; fi'",
-        "bash -c 'f=packages/records/test/rollup/store-then-by.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"thenby-cases:\" \"thenby-refusals:\" \"thenby-policy:\" \"thenby-limit:\" \"thenby-money:\" \"thenby-range:\" \"thenby-range-live:\" \"thenby-live:\" \"unknown-member-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
-        "bash -c 'f=packages/server/test/totals/request.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"convert-two-keys:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/records/test/rollup/store-then-by.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"thenby-cases:\" \"thenby-refusals:\" \"thenby-policy:\" \"thenby-limit:\" \"thenby-money:\" \"thenby-range:\" \"thenby-range-live:\" \"thenby-live:\" \"thenby-kinds:\" \"unknown-member-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/totals/request.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"convert-two-keys:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         {
           "cmd": "pnpm test packages/server/test/totals/request.test.ts",
           "timeout_s": 900
@@ -579,9 +579,9 @@
       ],
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS05b.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Frozen files:\" \"Replica:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
-        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"stored-export:\" \"stored-no-copy:\" \"stored-hidden:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
-        "bash -c 'f=packages/records/test/rollup/store-answer.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"computed-at-copy:\" \"reporting-handle-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
-        "bash -c 'f=packages/records/test/rollup/store.replica.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"replica-two-keys:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"stored-export:\" \"stored-no-copy:\" \"stored-hidden:\" \"stored-copy-rerun:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/records/test/rollup/store-answer.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"computed-at-copy:\" \"reporting-handle-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/records/test/rollup/store.replica.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"replica-two-keys:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         "bash -c 'grep -qF \"store.replica.test.ts\" tools/db/replica.mjs || { echo \"pnpm test:replica does not run store.replica.test.ts\"; exit 1; }; for f in docs/contracts/permissions.md docs/contracts/records.md; do tr \"\\n\" \" \" < $f | grep -qE \"reporting copy.{0,160}asOf\" || { echo \"$f does not say how old a stored total read on the reporting copy may be\"; exit 1; }; done; f=packages/server/src/reports/export.ts; grep -q \"rollups\" $f || { echo \"the export does not switch stored totals on\"; exit 1; }; if grep -q explainTotals $f; then echo \"an export must not ask for advice\"; exit 1; fi'",
         {
           "cmd": "bash -c 'pnpm test:replica; s=$?; [ $s -eq 0 ] && exit 0; if [ $s -eq 3 ] && grep -qF \"TS9CS05b: the local standby could not run in this sandbox\" docs/DECISIONS.md; then echo \"the sandbox refused the standby: recorded, not run\"; exit 0; fi; exit 1'",
@@ -680,6 +680,117 @@
       ]
     },
     {
+      "id": "TS9CS05c",
+      "title": "The copy never costs an export its file",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two builds share one deadline across a copy and the database (concurrency), and it decides whose state a file shows, so Opus at high with an independent Opus review.",
+      "depends_on": [
+        "TS9CS05b"
+      ],
+      "covers": [
+        "Q32.53"
+      ],
+      "checks": [
+        "bash -c 'f=autobuild/reports/TS9CS05c.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Red first:\" \"Replica:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"copy-late-refusal:\" \"copy-slow:\" \"no-copy-time:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/reports/export.replica.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"replica-rights:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        {
+          "cmd": "bash -c 'pnpm test:replica; s=$?; [ $s -eq 0 ] && exit 0; if [ $s -eq 3 ] && grep -qF \"TS9CS05c: the local standby could not run in this sandbox\" docs/DECISIONS.md; then echo \"the sandbox refused the standby: recorded, not run\"; exit 0; fi; exit 1'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/reports packages/server/test/isolation/reports.test.ts packages/server/test/isolation/reports-copy.test.ts",
+          "timeout_s": 1200
+        },
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/SPEC.md",
+        "docs/plan",
+        "docs/design",
+        "docs/research",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/UI_DEFERRED.md",
+        ".claude",
+        ".github",
+        "contracts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/test",
+        "tools/contract",
+        "tools/accept",
+        "tools/checks",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "turbo.json",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/ui",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/runtime",
+        "packages/db/migrations",
+        "packages/db/online",
+        "tools/perf",
+        "tools/seed",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "tools/kpi",
+        "docs/contracts/tenancy.md",
+        "packages/db/src",
+        "packages/permissions/test/matrix/part-10b.test.ts",
+        "packages/permissions/test/matrix/part-10b-oracle.ts",
+        "packages/server/src/jobs/reports-export.ts",
+        "packages/server/src/notifications",
+        "packages/server/src/context.ts",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/records/src"
+      ]
+    },
+    {
       "id": "TS9CS06",
       "title": "Staff see the reporting copy (reporting.status)",
       "milestone": "M4",
@@ -695,7 +806,8 @@
       ],
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS06.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
-        "bash -c 'f=packages/server-admin/test/reporting-status.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"status-none:\" \"status-usable:\" \"status-lag:\" \"status-error:\" \"status-roles:\" \"status-holds-nothing:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server-admin/test/reporting-status.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"status-none:\" \"status-usable:\" \"status-lag:\" \"status-error:\" \"status-roles:\" \"status-holds-nothing:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'grep -qE \"^ +.reporting\\.status.,$\" packages/server-admin/src/audit.ts || { echo \"packages/server-admin/src/audit.ts does not list reporting.status in READ_ONLY_PROCEDURES\"; exit 1; }'",
         {
           "cmd": "pnpm test packages/server-admin/test/reporting-status.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts",
           "timeout_s": 1500
@@ -793,6 +905,7 @@
         "TS9CS03",
         "TS9CS04",
         "TS9CS05b",
+        "TS9CS05c",
         "TS9CS06"
       ],
       "covers": [
@@ -800,8 +913,8 @@
       ],
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS07.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Suite times:\" \"Stored answers:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
-        "bash -c 'f=packages/permissions/test/matrix/part-32-reports.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"part-32-reports matrix\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
-        "bash -c 'f=packages/server/test/isolation/part-32-reports.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"TS9C case 2:\" \"TS9C case 4:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/permissions/test/matrix/part-32-reports.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"part-32-reports matrix\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/isolation/part-32-reports.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"TS9C case 2:\" \"TS9C case 4:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         {
           "cmd": "RECORDS_TEST_LAYOUT=legacy ERP_CONTRACT=1 pnpm exec vitest run packages/server/test/isolation/part-32-reports.test.ts",
           "timeout_s": 900
@@ -909,15 +1022,15 @@
       ],
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS08.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"TS9B-KT1:\" \"K3 against the start:\" \"Tuning:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
-        "bash -c 'f=tools/kpi/test/totals.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"two-keys-shape:\" \"two-keys-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=tools/kpi/test/totals.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"two-keys-shape:\" \"two-keys-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         {
           "cmd": "pnpm test tools/kpi/test",
           "timeout_s": 900
         },
-        "node -e 'const k=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\"));const bad=[];for(const id of [\"TS9B-KT1\"]){const e=k[id];if(!e||!String(e.detail).includes(\"TS9CS08\"))bad.push(id+\": no entry of TS9CS08\");else if(e.value===null&&!/not measured/i.test(String(e.detail)))bad.push(id+\": no value and no reason\");else if(id===\"TS9B-KT1\"&&e.value!==null&&!String(e.detail).includes(\"sum by two keys\"))bad.push(id+\": the fourth shape is missing\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(\"readings of TS9CS08 are there\")'",
-        "node -e 'const fs=require(\"node:fs\"),cp=require(\"node:child_process\");const g=(c)=>cp.execSync(c,{encoding:\"utf8\"}).trim();const k=JSON.parse(fs.readFileSync(\"autobuild/kpi.json\",\"utf8\")).K3;if(k&&k.value===null&&/not measured/i.test(String(k.detail))){console.log(\"K3 is not measured: \"+k.detail);process.exit(0)}const r=JSON.parse(fs.readFileSync(\"docs/acceptance/k3-vs-base.json\",\"utf8\"));const base=g(\"git log -1 --format=%H --grep=^TS9CS02:\");const want=[\"TS9CS08\"];if(!base||r.base.commit!==base||!want.includes(r.step)){console.error(\"docs/acceptance/k3-vs-base.json is not a comparison of \"+want.join(\" or \")+\" with \"+base);process.exit(1)}console.log(\"K3 \"+r.verdict+\" than before the track\")'",
+        "node -e 'const k=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\"));const bad=[];for(const id of [\"TS9B-KT1\"]){const e=k[id];if(!e||!String(e.detail).includes(\"TS9CS08\"))bad.push(id+\": no entry of TS9CS08\");else if(e.value===null&&!/^not measured: database erp_perf is missing and \\d+ GB are free, under the 20 GB its data set needs \\(TS9CS08/.test(String(e.detail)))bad.push(id+\": no value, and the reason is not too little disk space: \"+e.detail);else if(id===\"TS9B-KT1\"&&e.value!==null&&!String(e.detail).includes(\"sum by two keys\"))bad.push(id+\": the fourth shape is missing\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(\"readings of TS9CS08 are there\")'",
+        "node -e 'const fs=require(\"node:fs\"),cp=require(\"node:child_process\");const g=(c)=>cp.execSync(c,{encoding:\"utf8\"}).trim();const k=JSON.parse(fs.readFileSync(\"autobuild/kpi.json\",\"utf8\")).K3;if(k&&k.value===null&&/^not measured: database erp_perf is missing and \\d+ GB are free, under the 20 GB its data set needs$/.test(String(k.detail))){console.log(\"K3 is not measured: \"+k.detail);process.exit(0)}const r=JSON.parse(fs.readFileSync(\"docs/acceptance/k3-vs-base.json\",\"utf8\"));const base=g(\"git log -1 --format=%H --grep=^TS9CS02:\");const want=[\"TS9CS08\"];if(!base||r.base.commit!==base||!want.includes(r.step)){console.error(\"docs/acceptance/k3-vs-base.json is not a comparison of \"+want.join(\" or \")+\" with \"+base);process.exit(1)}console.log(\"K3 \"+r.verdict+\" than before the track\")'",
         {
-          "cmd": "bash -c 'c=$(git log -1 --format=%H --invert-grep -E --grep=\"^TS9CS08[a-z]?: \"); if git diff --quiet $c -- packages/records/src; then echo \"not tuned\"; else pnpm test:rollups; fi'",
+          "cmd": "bash -c 'f=$(git log --reverse --format=%H -E --grep=\"^TS9CS08[a-z]?: \" | head -n 1); c=${f:+$f^}; c=${c:-HEAD}; if git diff --quiet $c -- packages/records/src; then echo \"not tuned\"; else pnpm test:rollups; fi'",
           "timeout_s": 1800
         },
         {
@@ -1155,7 +1268,7 @@
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS12.md; for l in \"Shared documents:\" \"For the chain session:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
         "bash -c 'grep -qF \"## Report pages and exports on stored totals (track TS9C)\" docs/ARCHITECTURE.md && grep -qF \"## Is the reporting copy used?\" docs/RUNBOOK.md && grep -qF \"## Final build, track TS9C\" docs/BUILD_REPORT.md && grep -qF \"TS9C-1\" docs/HUMAN_TODO.md || { echo \"a section is missing\"; exit 1; }; s=$(sed -n \"/^## Report pages and exports on stored totals (track TS9C)/,/^## /p\" docs/ARCHITECTURE.md); for w in thenBy storeDeps reporting.status \"Figures as of\" \"Data as of\"; do echo \"$s\" | grep -qF \"$w\" || { echo \"the ARCHITECTURE section does not name $w\"; exit 1; }; done; s=$(sed -n \"/^## Final build, track TS9C/,/^## /p\" docs/BUILD_REPORT.md); for q in Q32.50 Q32.51 Q32.52 Q32.53 Q32.54 Q32.55 Q32.56 Q32.57 TS9B-KT1 TS9B-KT2; do echo \"$s\" | grep -qF \"$q\" || { echo \"the BUILD_REPORT section does not name $q\"; exit 1; }; done'",
-        "bash -c 'b=$(git log -1 --format=%H --invert-grep --grep=\"^TS9CS12\"); git diff --numstat $b -- docs | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed in docs/: only added lines are allowed\"; exit 1; }'",
+        "bash -c 'f=$(git log --reverse --format=%H --grep=\"^TS9CS12: \" | head -n 1); b=${f:+$f^}; b=${b:-HEAD}; git diff --numstat $b -- docs | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed in docs/: only added lines are allowed\"; exit 1; }'",
         "bash -c 'x=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -vE \"^(autobuild/|docs/(ARCHITECTURE|RUNBOOK|BUILD_REPORT|HUMAN_TODO|DECISIONS)\\.md$)\" ); [ -z \"$x\" ] || { echo \"changed outside this step (documents only):\"; echo \"$x\"; exit 1; }'",
         "bash -c 'b=$(git log -1 --format=%H --grep=\"^TS9CS02:\"); [ -n \"$b\" ] || { echo \"the commit of TS9CS02 is not here: git fetch --unshallow origin\"; exit 1; }; t=$(mktemp -d); for f in docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/acceptance/suites.json autobuild/kpi.json tools/accept/suites.json; do mkdir -p $t/$(dirname $f); git show $b:$f > $t/$f || exit 1; done; node tools/checks/report.mjs $t 2>&1 | sort -u > $t/was; node tools/checks/report.mjs 2>&1 | sort -u > $t/now; x=$(comm -13 $t/was $t/now | grep -v \"^report\"); [ -z \"$x\" ] || { echo \"report.mjs says what it did not say before this track:\"; echo \"$x\"; exit 1; }'",
         "node tools/checks/findings.mjs --schema && node tools/checks/runbook.mjs",

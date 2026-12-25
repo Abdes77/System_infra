@@ -34,9 +34,9 @@ is not used. The answer holds database ids, numbers and times, nothing of a tena
 ## Tests, names with these tags
 
 - `status-none:` no variable: every database `configured: false`, `usable: false`, `asOf: null`
-- `status-usable:` the stand-in for `main`: usable, lag 0, `asOf` an ISO instant; `status-lag:` the probe says 400 s behind: not usable, `reason: 'lag'`, the lag and the time; `status-error:` a URL that is not `erp_client` on that database: `error`, `asOf: null`
-- `status-roles:` owner and support get it; a role without `jobs.read` 403; no session 401
-- `status-holds-nothing:` with tenants, records and a password in the URL: the answer has the six members only, and no tenant id, host, user or password
+- `status-usable:` the stand-in for `main`: usable, lag 0, `asOf` an ISO instant; `status-lag:` the probe itself returns `{ usable: false, lagSeconds: 400, reason: 'lag', asOf }` (`reportingState` gives a probe's state as it is and does not judge its lag): not usable, `reason: 'lag'`, the 400 and that very time; `status-error:` a URL that is not `erp_client` on that database: `error`, `asOf: null`
+- `status-roles:` owner and support get it; a role without `jobs.read` 403; no session 401. A 200 leaves no row of `reporting.status` in `platform.staff_audit` (asked by `staff_id` and `action`, as in record-storage.test.ts)
+- `status-holds-nothing:` with tenants, records and a password in the URL, in each of the states usable, lag and error: the answer has the six members only, and no tenant id, host, user or password
 - in staff.test.ts: a session of the client app is refused, as for the other staff procedures (exists: the case is made for every procedure of the contract; show in the report that it ran for `reporting.status`)
 
 ## Done when

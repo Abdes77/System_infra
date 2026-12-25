@@ -48,6 +48,9 @@ A mistake here would show a person a total they may not see.
 - in request.test.ts `convert-two-keys:` one `records.totals` with `convert` and `thenBy` through the API: stored, and equal to the converted live answer
 - `thenby-range:` the range of report blocks, `{ op: 'and', args: [<own filter>, gte A, lt B] }`, on a date field (dates) and on a date-time field with midnights of whole-hour time zones (Europe/Amsterdam over a clock change, America/New_York), with one and two keys and ungrouped: stored
 - `thenby-range-live:` midnights of Asia/Kolkata (a half hour): live, equal, advice `filter`
+- `thenby-kinds:` a second key that is a reference whose target the person may not read, a legal entity, or a choice with a since removed option: stored and equal to live; a stored computed field, or a rule with `via`: live; a rule `in` on the second key itself: stored, and no pair of another value exists
+- `unknown-member-live:` also covers one level down: `groupBy: {field, period, x: 1}`, `thenBy: {field, x: 1}`, `measures: [{fn: 'count', x: 1}]` are live (the type-checked constant names the members of `GroupBy` and `Measure` too)
+- the oracle's persons (`SHAPES` in oracle-support.ts) get the shape `read and export`: `{ op: 'and', args: [a, b] }` of two rules drawn from own records, a choice and an id list (the same field, two fields, a contradiction), as `actionPolicy` joins `read` with `export`; it is in `ANSWERED`, so it must be answered from stored totals, with one and with two keys
 - the generator of the oracle also draws `thenBy` (a dimension or a period); the slow file still makes at least 5,000 stored comparisons, and its second line (`TS9B-KT2 coverage: ...`) says how many had two keys; the first line stays word for word, `tools/kpi/totals.mjs` parses it
 
 **Cost.** This folder also runs in `pnpm verify` and `pnpm test:legacy`: at most 6 s more in one layout, one shared set-up. `pnpm test:rollups` took TS9B 106 s of its suite's 160 s.

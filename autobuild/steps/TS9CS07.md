@@ -9,7 +9,7 @@ with stored totals as without.
 
 - autobuild/steps/TS9C-common.md
 - packages/permissions/test/matrix/part-10b.test.ts and the head and exports of part-10b-oracle.ts (the reference model; do not change it)
-- packages/permissions/test/matrix/part-32.test.ts and packages/server/test/isolation/part-32.test.ts (TS9B: how rollups are planned, built and synced in a test); packages/server/test/background/totals-support.ts (`seams.from`, `totalsJobs`, `runByEvent`)
+- packages/permissions/test/matrix/part-32.test.ts and packages/server/test/isolation/part-32.test.ts (TS9B: how rollups are planned, built and synced in a test); packages/server/test/background/totals-support.ts (`seams.from`, `totalsJobs`, `runByEvent`); packages/server/test/background/totals-plan.test.ts, `deals` and the hooks before `planOnce` (`totals.plan` over a published configuration)
 - packages/server/test/isolation/reports.test.ts (T10B cases 1 to 5), packages/server/test/isolation-jobs/reports.ts, world.ts
 - packages/server/test/isolation/reporting-copy.test.ts, "TS9A case 6" (an export through the stand-in)
 - packages/server/src/print/load.ts, the part `need.kind === 'totals'` (`keysOnly`); packages/server/test/reports/export-reporting.test.ts (TS9CS05a and b: its set-up), packages/server/test/isolation/reports-copy.test.ts (`TS9C case 1` and `case 3`, done: an export of A through the copy beside B; roles taken away after asking), packages/server/test/totals/request.test.ts (a tenant with the key)
@@ -24,6 +24,12 @@ with stored totals as without.
 
 - packages/*/test/contract, part-10b-oracle.ts, the titles, number (352) and expectations of part 10b's cases, the tests of earlier steps, tools/kpi
 
+## Set-up with totals-support.ts
+
+- `totalsJobs()` sets `seams.schemaOf` to its own sample type in a `beforeAll`. `delete seams.schemaOf` in a later `beforeAll`, as totals-plan.test.ts does; else the jobs work on the sample type and not on the published ones.
+- The plan finds the large types in `tenant.record_counts`: run `RECORD_COUNTS_JOB` by event (`runByEvent`) before it, and set `seams.from` to at most 5 (part 10b's `json` type has five live records).
+- Sync until `pending` is false, as `synced` in request.test.ts: an open transaction of another test file holds the horizon back, and one pass is then not enough.
+
 ## The matrix: at least 100 cases, the number asserted, titles starting `part-32-reports matrix`
 
 The persons, roles, records, blocks and expected answers of part 10b's oracle on `json` storage, blocks `report.table`, `report.pivot`, `report.chart`, `report.compare`, on screen (`records.totals` with the person's session) and in the spreadsheet (`exportReport`). The tenant has `totals.rollups`; the
@@ -35,7 +41,8 @@ rollups come from the plan job over the published report pages (`from` of `PlanT
 
 ## Isolation: `part-32-reports.test.ts`, names with these tags
 
-- `TS9C case 2:` a two-key total of A over stored rows, on screen and in both export jobs through the stand-in, while B holds the same type ids, pages and rollup definitions with other values: A's figures only, equal to those without stored totals and without a copy; B's output id makes nothing
+- `TS9C case 2:` a two-key total of A over stored rows, on screen and in both export jobs through the stand-in, while B holds the same type ids, pages and rollup definitions with other values: A's figures only, equal to those without stored totals and without a copy; B's output id makes nothing. The case asserts that both were used: B's rollup is live as A's is; the screen answer carries `computedAt`; each file, pdf and xlsx, says "Figures as of" and "Data as of"; the control file (feature off, no copy) says neither
+- `TS9C case 2:` also for a person of A whose role is narrowed between asking and the job, to a rule stored totals can answer (`eq` on a dimension of the rollup): the file has the figures of the new role and still says "Figures as of"
 - `TS9C case 4:` `reporting.status` while A and B hold marker texts: no marker, no tenant id
 
 Say in the report where each case of design 5.4 is proven.
