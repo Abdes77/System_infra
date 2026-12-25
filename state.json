@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T00:12:21.042Z",
+   "beat": "2026-12-25T00:20:22.383Z",
    "slots": 26,
    "read": 536
   },
@@ -732,6 +732,14 @@
    "chain": "e",
    "deploy": "platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on",
    "at": "2026-12-25T00:11:11.921Z"
+  },
+  {
+   "pr": 128,
+   "what": "Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132",
+   "branch": "claude/friendly-knuth-ssi1kl",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T00:20:22.383Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
