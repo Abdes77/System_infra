@@ -40,6 +40,8 @@ export function videoOf(t: SendPlan): SendMedia {
   if (!Number.isSafeInteger(video.bytes) || video.bytes < 1) {
     throw new TypeError('a video must have bytes');
   }
+  // Rule `in_text`; asked here, so that no byte is sent for a post that cannot go out.
+  if (t.link !== null) throw new TypeError('the link of a post with a video stands in its text');
   return video;
 }
 

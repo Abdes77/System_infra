@@ -21,12 +21,11 @@ export const prepare: PostWire['prepare'] = (t, done) =>
 export const readPrepare: PostWire['readPrepare'] = (r, t, done) =>
   isVideo(t) ? readVideo(r, t, done) : readPictures(r, t, done);
 
-/** `content.media` of a video that LinkedIn called ready. A link stands in the text (rule `in_text`). */
+/** `content.media` of a video that LinkedIn called ready. */
 function videoContent(t: SendPlan, done: Prepared): object {
   const { alt } = videoOf(t);
   const id = videoUrn(done.values.video);
   if (id === null || done.values.ready !== '1') throw new TypeError('the video is not ready');
-  if (t.link !== null) throw new TypeError('the link of a post with a video stands in its text');
   return { id, ...(alt === '' ? {} : { altText: alt }), ...(t.title ? { title: t.title } : {}) };
 }
 

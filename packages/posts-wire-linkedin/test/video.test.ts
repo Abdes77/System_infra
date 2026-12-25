@@ -332,11 +332,32 @@ describe('a part', () => {
     ['"a"b"', 'a"b'],
     ['"abc', '"abc'],
     ['x'.repeat(2000), 'x'.repeat(2000)],
+    [`"${'x'.repeat(2000)}"`, 'x'.repeat(2000)],
   ])('keeps the etag %s', (etag, kept) => {
     expect(read(bare(200, { etag }))).toMatchObject({
       ok: true,
       value: { values: { 'etag.0': kept } },
     });
+  });
+});
+
+describe('a start that LinkedIn refuses', () => {
+  const read = (r: WireResponse) => readPrepare(r, t, EMPTY);
+
+  // Nothing is public yet, so neither can be a post that stands there after all.
+  it.each([
+    [404, 'no_right'],
+    [422, 'invalid'],
+  ] as const)('by %d is refused', (status, code) => {
+    expect(read(readable(status))).toStrictEqual(failed('refused', code));
+  });
+
+  it('is unclear by a status the page does not promise', () => {
+    const body = {
+      value: { video: VIDEO, uploadToken: '', uploadInstructions: instructionsFor(5) },
+    };
+    expect(read(json(200, body)).ok).toBe(true);
+    expect(read(json(201, body))).toStrictEqual(failed('unclear', 'unclear'));
   });
 });
 
@@ -405,6 +426,17 @@ describe('the state of the video', () => {
   ])('is unclear for %s', (_name, answer) => {
     expect(read(answer)).toStrictEqual(failed('unclear', 'strange_answer'));
   });
+
+  it('is not ready by a status the page does not promise', () => {
+    for (const status of [201, 202, 203, 206]) {
+      const said = read(json(status, { id: VIDEO, status: 'AVAILABLE' }));
+      expect(said).toStrictEqual(failed('unclear', 'unclear'));
+    }
+  });
+
+  it('is begun anew where LinkedIn no longer knows the video', () => {
+    expect(read(readable(404))).toStrictEqual(failed('not_found', 'upload_gone'));
+  });
 });
 
 describe('what a builder refuses', () => {
@@ -421,6 +453,8 @@ describe('what a builder refuses', () => {
     const done = before(4);
     const link = { url: 'https://example.com/a', title: 'A' };
     expect(() => publish({ ...t, link }, done, 'k')).toThrow(TypeError);
+    // Before anything is sent, not after the whole film is up.
+    expect(() => prepare({ ...t, link }, EMPTY)).toThrow(TypeError);
     expect(() => publish(t, ASKING, 'k')).toThrow(TypeError);
   });
 
