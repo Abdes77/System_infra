@@ -4,7 +4,9 @@ The merge of `origin/main` 25691b4a5 into `claude/final-build-tws18-e` is whole 
 left, nothing is committed, and git still lists the 21 files as unmerged until they are added. The full `pnpm verify` was
 left out: a message of the coordinator changed the brief (main moved to 0f415bde37; the verify runs once, after that merge).
 
-Verify: not run yet, by order
+Verify: exit 0 in 3228 s
+
+(Added by the orchestrating session: run on 1e87863c1, which also holds main 0f415bde3; 2,658 files and 114,826 tests passed, 63 skipped, 0 failed. `lifecycle-sweep.test.ts`, red below, passed in it; `erp_test` had been rebuilt with `vacuumdb --full --analyze` before.)
 
 **One red test for the full verify:** `packages/server/test/background/lifecycle-sweep.test.ts`, "2,500 sweepable rows take
 three batches and again twice", failed twice, the second time alone (`TransactionTimeoutError: the tenant transaction ran
