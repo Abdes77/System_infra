@@ -410,6 +410,16 @@ export const FEATURES = [
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.airtable',
+    description:
+      "Reading a customer's tables from Airtable for an import, by signing in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.airtable_token',
+    description:
+      'Connecting to Airtable with a pasted token too, only beside intake.airtable and with the permission of Airtable, never writing; off unless granted',
+  },
+  {
     key: 'ai.actions',
     description:
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',

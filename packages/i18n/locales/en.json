@@ -2636,6 +2636,38 @@
         }
       }
     },
+    "airtable_signin": {
+      "name": "Airtable (sign in)"
+    },
+    "airtable": {
+      "name": "Airtable (access token)",
+      "secrets": {
+        "token": "Personal access token (only if Airtable has allowed it)"
+      },
+      "operations": {
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "import_bases": {
+          "label": "Read the list of bases"
+        },
+        "import_tables": {
+          "label": "Read the tables of a base"
+        },
+        "import_page": {
+          "label": "Read a page of records"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "base": "Base id",
+          "table": "Table id",
+          "size": "Records per page",
+          "offset": "Next page mark"
+        }
+      }
+    },
     "google_ads": {
       "name": "Google Ads"
     },
