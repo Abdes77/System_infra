@@ -7767,3 +7767,16 @@ Known and open (details in the step reports, `autobuild/reports/`):
 Not verified: a real iPhone's safe area, a real screen reader, Safari, a real Stripe price; the pictures for the owner's page were taken before main 0f415bde3 was merged.
 
 Deploy: nothing to set. `pnpm seed:templates`, then the template upgrade of existing workspaces.
+
+## Keeper's repairs 10: two people in one browser, and the names in an import's errors (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 10"; the state:
+`autobuild/handoff/KEEPER10/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+## Keeper's repairs 11: two people in one browser, second part (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 11".
+
+Deploy: no migration, no variable, no start-up check, no online step.

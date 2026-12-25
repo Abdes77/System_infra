@@ -58,3 +58,10 @@ Left as it is: `views/settings/parts/PageFrame.tsx` (TUI06) draws its own title,
 
 - `pnpm verify` as a whole, the whole browser suite, `pnpm test:a11y` as a whole, `pnpm test:pwa`, any KPI (`kpi.json` holds main's readings; K1 and K6 were touched by this track and are to be taken again), any picture.
 - Afterwards, as CHAIN.md asks: the track's suites with `pnpm accept:run --only <suite>`, then `node tools/accept/run.mjs --floor --raise`: main's and our new browser tests together are more than either floor. The time limit of the browser suite is to be watched: both sides added tests.
+
+## Second step: 215b525ba (pull request 254, keeper's repairs 10 to 12)
+
+- `apps/client/test/navigation.test.tsx`: both sides compile the app before the first test; ours (`compileAppFirst`) stays, the other hook goes, by the chain session's ruling.
+- `autobuild/FINDINGS.md`: both sides; TUI06-close-12, 13 and 14 stood twice, the repaired lines stay.
+- `docs/BUILD_REPORT.md`: both sides' sections.
+- Everything else merged by itself.

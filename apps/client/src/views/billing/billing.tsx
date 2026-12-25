@@ -4,8 +4,9 @@
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { api, meQuery, queryClient, signOut } from '../../api';
+import { ownWork } from '../../own-api';
 
 const POLL_MS = 5_000;
 
@@ -28,8 +29,10 @@ export function BillingPage() {
     },
     queryClient,
   );
+  // The address is made for the payer who asks: nobody after them is taken there.
+  const [work] = useState(ownWork);
   const portal = useMutation({
-    mutationFn: () => api.billing.portal(),
+    mutationFn: () => work.api.billing.portal(),
     onSuccess: ({ url }) => window.location.assign(url),
   });
   const data = status.data;
