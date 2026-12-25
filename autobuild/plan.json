@@ -1337,9 +1337,9 @@
       "title": "The independent review of the whole track, and hardening",
       "milestone": "M4",
       "kind": "harden",
-      "model": "opus",
+      "model": "fable",
       "effort": "high",
-      "why": "The review of the whole wall by an agent that did not see the work, on opus at high as section 13 allows before the look on fable that is recorded as owed; apart from the readings, because a repair would make every one of them stale.",
+      "why": "The review of the whole wall by an agent that did not see the work, on fable at high as section 13, point 1, of autobuild/COORDINATION.md requires for permissions and each user's own fields and pages, so nothing is owed; its repairs are reviewed on opus; apart from the readings, because a repair would make every one of them stale.",
       "depends_on": [
         "TUP5S08",
         "TUP5S08a",
@@ -1358,7 +1358,6 @@
       "checks": [
         "node autobuild/steps/tup5-checks.mjs lines TUP5S09 'Findings:' 'Existing case:' 'Callers:' 'Exports:' 'For the chain session:'",
         "node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 TUP5S02 TUP5S03 TUP5S04 TUP5S05 TUP5S05a TUP5S06 TUP5S07 TUP5S08 TUP5S08a TUP5S10 TUP5S10a",
-        "node autobuild/steps/tup5-checks.mjs owed TUP5S09",
         "node autobuild/steps/tup5-checks.mjs surface",
         "node autobuild/steps/tup5-checks.mjs merges TUP5S09 b60069848",
         "node tools/checks/frozen.mjs --reviewed",

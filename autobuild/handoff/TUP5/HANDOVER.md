@@ -1,6 +1,15 @@
 # TUP5, hand-over (written again at every push)
 
-Written: 25 December 2026, about 15:05 UTC, PARKED by chain E (its account is near the weekly limit; reset Thursday 31 December 21:10 UTC). 10 of 14 steps closed, S10 is next and NOT begun. Branch `claude/final-build-tup5-e` (a copy of chain D's `claude/final-build-tup5`, which ends at 2a2c6c8b1 and is wholly in it). Runner: session `session_01LiNex21BxDDRGS9jHoxzaX` of chain E; chain session `session_01LiNex3EWvEKm6pVDSwp3dq`. Enough is here to go on without asking.
+Written: 25 December 2026, 20:45 UTC, chain F, session `session_016RdqYiYTuMBQvD7vyTe5LA`, branch `claude/final-build-tup5-f`; check-in `trig_0199jgLXJqXHoMbtQaapZVNi` (minute 41). The account nears its weekly limit (reset Thursday 31 December 13:00 UTC). **This section wins over everything below it.**
+
+- 12 of 15 steps closed. S10 (be67debf9), then S10a (new step: S10's page in main's new shell; dca920f552, review ab7b509994). Full verifies: S10's review exit 0 in 3,087 s; S10a exit 0 in 4,954 s with main d6a2ca746 in it.
+- Merged after S10a: main 67c333883b (bundle 2) and 44bf6a0d12, commit 51eb6b3d66. On it: typecheck, lint, check and 1,619 tests in 82 files green; the full verify on it is S09's.
+- Next: S09 on fable (allowed while the account's Fable week is under 70 percent; else set its model to opus in plan.json and let it write the FABLE_OWED row). `fable` stands in `models` of plan.json for S09 ONLY: `ab.mjs pause` BEFORE S09's last gate (the review's); then take `fable` out, set S09's `model` back to opus with a `why` saying that it ran on fable, `ab.mjs replan`, `resume`. Otherwise other steps may escalate to fable.
+- Then S09a (KUP4, KUP7, KUP8, KUP13, QUIET, K1 with 141 tables, K2, browser suite; tools/kpi/personal/shared.mjs changed in S10a), S09b, closing by CHAIN.md step 6 with CHAIN_F.md, draft pull request, "ready" to the chain session. TUP1, TUP2 and TUP3 wait for this track.
+- For the pull request, word for word: "when TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)".
+- Open question that S09 decides: whether a company's export keeps the audit rows `personal.changed` and the events `personal.*`.
+
+What follows is the older hand-over of chain E; its places, rulings and traps still hold where the lines above do not speak.
 
 ## Wake rule (first thing after any stop of more than two hours, before any work)
 1. `git fetch origin`; `node autobuild/coord.mjs board`; read the board's claim of TUP5.
