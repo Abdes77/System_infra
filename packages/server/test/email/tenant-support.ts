@@ -41,13 +41,16 @@ export async function dropTenant(tenantId: string | undefined): Promise<void> {
 /** Kept open between the changes: many cases set limits, and opening one costs more. */
 const migrator = heldConn('migrator', 'platform');
 
-/** Sets members of the tenant's override limits (`platform.tenant_overrides.limits`). */
-export async function setLimits(tenantId: string, limits: Record<string, number>): Promise<void> {
+/** Sets members of the tenant's override limits (`platform.tenant_overrides.limits`); null takes one out. */
+export async function setLimits(
+  tenantId: string,
+  limits: Record<string, number | null>,
+): Promise<void> {
   await migrator.run((c) =>
     c.query(
-      `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
+      `insert into platform.tenant_overrides (tenant_id, limits) values ($1, jsonb_strip_nulls($2::jsonb))
        on conflict (tenant_id) do update
-         set limits = platform.tenant_overrides.limits || $2::jsonb`,
+         set limits = jsonb_strip_nulls(platform.tenant_overrides.limits || $2::jsonb)`,
       [tenantId, JSON.stringify(limits)],
     ),
   );

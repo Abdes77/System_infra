@@ -48,6 +48,8 @@ export {
   type ConfigLimits,
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+  limitOr,
 } from './limits.ts';
 export { lockedModules, type ModuleLock } from './locked-modules.ts';
 export {

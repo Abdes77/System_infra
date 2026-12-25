@@ -49,7 +49,8 @@ function convert(value: Money, money: MoneyState): { amount: Money; staleDay?: s
 
 /** "1,234.00 SEK": always with the code, from the exact decimal text and not a floating number. */
 function amountText(m: Money, lang: string): string {
-  const major = minorToMajor(m.amount, m.currency);
+  // With the point, as `Intl.NumberFormat` reads a decimal text.
+  const major = minorToMajor(m.amount, m.currency, 'en');
   const digits = minorDigits(m.currency);
   const number = new Intl.NumberFormat(lang, {
     minimumFractionDigits: digits,

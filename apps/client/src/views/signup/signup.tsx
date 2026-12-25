@@ -2,8 +2,10 @@
 // visitor is then sent to Checkout. A failed payment comes back here with `?cancelled=1`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
+import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, sendCode, verifyCode } from '../../api';
+import { api, sendCode, signInWithCode } from '../../api';
+import { toChallenge } from '../../next-path';
 import { showSwitch } from '../login';
 import { forgetSession } from '../root';
 import { issuesOf, subdomainProblem, suggestSubdomain } from './rules';
@@ -48,6 +50,7 @@ async function signedIn(): Promise<boolean> {
 
 export function SignupPage({ cancelled }: { cancelled: boolean }) {
   const { t } = useTranslation(['billing', 'auth']);
+  const router = useRouter();
   const [step, setStep] = useState<Step>('checking');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -78,12 +81,13 @@ export function SignupPage({ cancelled }: { cancelled: boolean }) {
       if (step === 'email') {
         if (await sendCode(email.trim())) setStep('code');
         else setProblem('sendFailed');
-      } else if (await verifyCode(email.trim(), code.trim())) {
-        forgetSession();
-        setStep('workspace');
-      } else {
-        setProblem('codeRefused');
+        return;
       }
+      const result = await signInWithCode(email.trim(), code.trim());
+      if (result === 'refused') return setProblem('codeRefused');
+      if (result === 'challenge') return toChallenge(router.history, '/signup');
+      forgetSession();
+      setStep('workspace');
     } finally {
       setBusy(false);
     }

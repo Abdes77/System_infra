@@ -482,6 +482,24 @@ export interface PlatformApi {
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
   /**
+   * Takes a payment event for the run `token` (an id of `newId()` made for this run; migration
+   * 0647). `run`: the caller holds the event, does the work and then calls
+   * `billing_event_finish`, or `billing_event_release` when the work failed. `busy`: another run
+   * took it less than 300 seconds ago and has not answered; the caller does nothing and the
+   * sender must come again. `done`: its work was finished.
+   */
+  billing_event_begin(eventId: string, token: string): Promise<BillingEventClaim>;
+  /**
+   * The work of the event is finished: it is recorded and every later `billing_event_begin`
+   * answers `done`. False, and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_finish(eventId: string, token: string): Promise<boolean>;
+  /**
+   * The run failed: no run holds the event, so the next delivery does its work at once. False,
+   * and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_release(eventId: string, token: string): Promise<boolean>;
+  /**
    * Stores what companies paid (`platform.revenue_entries`, migration 4312): at most 500 rows, each
    * written once and never changed. The database finds the company and the person of a row itself.
    * `added`: the rows that are new. `unknown`: rows of a subscription no company has; nothing is
@@ -983,6 +1001,18 @@ export interface PlatformApi {
    * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
    */
   ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  /**
+   * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
+   * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
+   */
+  oauth_client_refusal_note(connector: string, code: string): Promise<void>;
+  /**
+   * Notes that a refresh of the connector type worked (`refreshed`) or was refused with a code
+   * nobody listed, for the staff alert `oauth_refusal_unlisted`; names no tenant.
+   */
+  oauth_refresh_outcome_note(connector: string, outcome: string): Promise<void>;
+  /** When a refresh of the connector type last worked, for any customer; null for never. */
+  oauth_refreshed_at(connector: string): Promise<Date | null>;
   /**
    * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
    * (`inbox`); null without a row. This and the next four are the client role's alone.
@@ -1736,6 +1766,9 @@ export class TenantNotFoundError extends Error {
     this.name = 'TenantNotFoundError';
   }
 }
+/** What `billing_event_begin` answers. */
+export type BillingEventClaim = 'run' | 'busy' | 'done';
+
 export class PlatformApiError extends Error {
   constructor(readonly code: PlatformErrorCode) {
     super(code);

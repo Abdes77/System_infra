@@ -101,7 +101,7 @@ beforeEach(async () => {
   await setLimits(ws.tenantId, {
     'voice.user_day_seconds': 80_000,
     'limits.enforce': 0,
-    'storage.bytes': 0,
+    'storage.bytes': null,
   });
   await setKeeping(ws.tenantId, true);
 });
