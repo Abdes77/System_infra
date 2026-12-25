@@ -1,4 +1,4 @@
-# TADM: hand-over (kept current; last change 25 December 2026, 10:12 UTC)
+# TADM: hand-over (kept current; last change 25 December 2026, 10:20 UTC)
 
 Branch `claude/final-build-tadm-e`, track TADM of chain E. Plan: 79 steps, 21 closed (last: TADMS07c). Not in `main`: TADS, for which 39 steps wait.
 Read first: `autobuild/steps/TADM-contract.md` sections 1, 3, 5 and 6; `autobuild/PLAN_REVIEW.md`, the part of 25 December 2026.
@@ -7,7 +7,7 @@ Read first: `autobuild/steps/TADM-contract.md` sections 1, 3, 5 and 6; `autobuil
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS05d with TADM-F34 | built, reviewed; joins now | `TADMS05d.patch`, then `F34-wire.patch` |
+| TADMS05d with TADM-F34 | built, reviewed, issued; its full verify goes since 10:15 UTC | `TADMS05d.patch` (as it stands in the main checkout, F34 included) |
 | TADMS20e | built, reviewed (Fable) | `TADMS20e.patch` |
 | TADMS05e | built, reviewed | `TADMS05e.patch` |
 | TADMS26a, 14a, 16d, 16c | built, reviewed; start from TADMS05d | their patches |
@@ -32,3 +32,5 @@ A full run takes about an hour and has the machine alone. After a machine restar
 - `pending-brief-edits.md`: work it into the briefs before the step it names is built.
 - Order then: 18d, 20d (money, Fable reviews), 16c, 16d, 06b, 14a, 23c, 24a, 11b, 26b, 18e, 25a, 25b, 26c, 06c; then merge `main` and pause for TADS.
 - `autobuild/specs/TADM2/SPEC.md`: the invoice comparison, a track of its own after TADM and TADY.
+
+The six patches after TADMS05d apply on it and on each other in the order above without a conflict (tried on 25 December 2026, 10:17 UTC).

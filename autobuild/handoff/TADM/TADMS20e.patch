@@ -148,10 +148,10 @@ index 0000000000..8db6d65703
 +- TADMS20e (note, holds back a part of the monthly limit, never sends more): when a TikTok credit still lies in the account at the turn of the month while spending is not in the figures yet, the base of the month is too low by as much as the credit hides. That part of the new month's limit is lost until 7 days before the next month (2 of 30 in the history of seed 3000016).
 diff --git a/autobuild/reports/TADMS20e.review.md b/autobuild/reports/TADMS20e.review.md
 new file mode 100644
-index 0000000000..17883986d0
+index 0000000000..ffa9d82b57
 --- /dev/null
 +++ b/autobuild/reports/TADMS20e.review.md
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,113 @@
 +# TADMS20e · Review
 +
 +Two ways were left in which more reached a customer's accounts than the customer had paid. Both are mended in the rules, each with a
@@ -261,8 +261,12 @@ index 0000000000..17883986d0
 +
 +Ran: the seven paths of the brief before any change (256 passed) and at the end (264 passed, exit 0); `MANAGED_MODEL_RUNS=5000` on the model twice, the second time on the final tree (649 passed; `5000 histories: over 0, out 0, starved 0, loss_stands 0, unseen 0, over_month 0, left 0`; every drawn fault found); `autobuild/steps/phases.sh` (typecheck, lint, check: exit 0 each); `tadm-checks` `needs tadh`, `apart`, `contract`, `scope TADMS20e` (ok each); four red runs before their repairs (outputs above); `biome check --write` on the files I changed; 22 planted faults, one test run of the seven paths each; my own model in 20 batches of 3,000 histories with seeds of their own (builder's and final rules; three ways of reading the list; three kinds of staff; with and without transfers by hand, suspensions and larger amounts) and 12 single histories replayed step by step; 30 direct calls of the rules with boundary values. Every Node run through `lane.sh run 2`. Nothing ran after the last change of a file but this report.
 +Read: the brief; contract sections 1 to 4, 6 (points 10, 14, 17, 29, 30, 31, 36), 7 (deposit-amount, deposit-gap, deposit-match, deposit-loss, deposit-store, deposit-settle) and 8; Q41.1202, Q41.1240 to Q41.1243, Q41.1282; the builder's report; `git diff HEAD` of the four source files and of every test and model file, and `deposit-gap.ts` and its test whole; `look-times.ts`; the model (`books.ts`, `world.ts`, `platform.ts`, `random.ts`, `rules.ts`, `timeline.ts`, `model.test.ts`) whole; `money.json` old against new, state by state; `attacks/money-4.json`; the research note "Sign and tax" and the note `manager.readBalance`; the briefs of TADMS18d and TADMS20d and the lines on money in TADMS19b, 20c, 21, 23b, 27; TADM-F7, F20, F21. Callers of the changed functions: none outside the four files and the tests (no job or procedure is built yet).
++
++After the builder's correction: right by Q41.1240 ("a balance below 0 counts as 0"), and it loosens nothing that is real. The one changed line is `given()` in `world.ts`: with a balance of -1 it said 35 were given where 36 were spent, less than the spending itself, while the same function's callers already counted the balance as 0; the funds side of `starved` is unchanged by it, only the month's room, and only by the size of the debt. No rule changed (`deposit-amount.ts` is byte for byte as I left it).
++Planted, 5,000 histories each, taken out again and both files compared: the model as it was before: the new named test is red, as the builder says; a rule that counts a debt as money lying there: `starved` in 6 tests; a rule that never counts the next month: `starved` in 42 tests and the named test (the 8 do not go in); a rule that holds back exactly the debt in the month once the balance is below 0, the very place of the correction: `starved` in 3 batches. The model on the clean tree: 44 passed.
++What the history also shows and the correction does not touch: 2 units wait 23 days because TikTok's credit hid 2 of unreported spending at the month's turn, so the base is 2 too low. `starved` has never counted that (the model grants the rule the spending that no figure had at the turn, since TADMS20b); it holds money, ends by itself 7 days before the month's end and sends nothing. It is the other side of TADM-F20 and belongs with it to TADMS19a and 19b.
 diff --git a/packages/server/src/advertising/managed/deposit-amount.ts b/packages/server/src/advertising/managed/deposit-amount.ts
-index a6947d491e..b403076587 100644
+index a6947d491e..339c343f93 100644
 --- a/packages/server/src/advertising/managed/deposit-amount.ts
 +++ b/packages/server/src/advertising/managed/deposit-amount.ts
 @@ -1,7 +1,8 @@
@@ -289,16 +293,15 @@ index a6947d491e..b403076587 100644
  }
  
  /** One TikTok account. seenMinor null: never read, or left out (Q41.1243). */
-@@ -57,9 +65,23 @@ export function min(first: bigint, ...others: bigint[]): bigint {
+@@ -57,10 +65,24 @@ export function min(first: bigint, ...others: bigint[]): bigint {
    return lowest;
  }
  
 -const abs = (amount: bigint) => (amount < 0n ? -amount : amount);
 +export const abs = (amount: bigint) => (amount < 0n ? -amount : amount);
  /** A balance below 0 counts as 0. */
--const balanceOf = (balanceMinor: number) => max(0n, big(balanceMinor));
-+const balanceOf = (balanceMinor: number) => abs(big(balanceMinor));
-+
+ const balanceOf = (balanceMinor: number) => max(0n, big(balanceMinor));
+ 
 +/**
 + * What a row counts for, above 0. Money in: what TikTok says arrived without tax, once its entry is found;
 + * until then, and for an entry that says that nothing arrived, the higher of what was asked for and what was
@@ -312,9 +315,10 @@ index a6947d491e..b403076587 100644
 +  const least = min(abs(delta), abs(moved));
 +  return net === null ? least : min(least, max(0n, -net));
 +}
- 
++
  /**
   * The first count, our own rows. `claimed`: money in that is in doubt counts as arrived and money
+  * back in doubt as not returned. `arrived`, for a reading of the balance: the other way round.
 @@ -73,7 +95,6 @@ function ourRows(
    let sum = 0n;
    for (const row of rows) {

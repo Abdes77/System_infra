@@ -1,5 +1,5 @@
 diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
-index fa025e133..46272cb40 100644
+index fa025e1330..46272cb404 100644
 --- a/.dependency-cruiser.cjs
 +++ b/.dependency-cruiser.cjs
 @@ -211,6 +211,7 @@ const allowed = {
@@ -10,25 +10,22 @@ index fa025e133..46272cb40 100644
      T('ads-text'),
      T('experiments'),
      T('site'),
-diff --git a/autobuild/kpi.json b/autobuild/kpi.json
-index f117e240e..13345b41c 100644
---- a/autobuild/kpi.json
-+++ b/autobuild/kpi.json
-@@ -3,7 +3,7 @@
-     "value": 0,
-     "target": "0 leaks over >= 40 cases",
-     "pass": true,
--    "detail": "3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
-+    "detail": "3912 cases, 0 failed; tenant tables covered 134 of 134; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
-   },
-   "K2": {
-     "value": 100,
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index 9ad5777a87..eaca206839 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -519,3 +519,5 @@ that touches the code named, which repairs the cause with a test and never loose
+ - TADM-F36, TADMS07c (review; open, for TADMS09): `sendForSlot` lets Meta's `spend_cap` pass for the slot's own account at any amount above 0. The finished request does not show what the account has spent, so this door cannot tell a cap that closes from one that opens (the same reason `reduces.ts` gives for taking no cap). `moreMinor` 0 in `askSlot` does not close it alone, because `spentMinor` comes from the same caller. To do in `askSlot`: take `spentMinor` only from the `getAccount` that this run read through `sendForSlot` for the same slot, as a campaign must be one that `listObjects` named in this run; no such reading, no cap; and one test with a `spentMinor` above the one read: nothing is sent.
+ - TADM-F37, TADMS07c (tests of TADMS04 and TADMS05a to 05c; repaired): the full verify was red once in `packages/server-admin/test/export-delete/ads-tasks-races.test.ts`, "the deletion first, held at ads_slots" (2 waiting connections, expected 1). The stranger was `create index concurrently` of `packages/db/test/migrate/invalid-index.test.ts`, which ran beside it: it waits for every older open transaction of the database, whatever tables that uses. Shown with a session that builds and drops an index in a loop: 7 and 11 of 42 tests red before, none in three runs after. The four files `ads-*-races.test.ts` now wait for their own deletion and call by connection (`races-support.ts` beside them). Not changed: two waits in `export-delete.test.ts` there (`waited`, `somebodyWaitsFor`) still take any waiter; a stranger does not hold them up but can let them go on too early.
+ - TADM-F38, TADMS07c (repaired in `main`, not of this track): the second full verify was red in `packages/records/test/rollup/store-answer.test.ts`, "memory-separate" (5 s; alone 47 of 47 pass). The repair of `main` (9bd16328a) is taken in.
++- TADM-F39, TADMS05d (tests outside the track): two tests passed their limit of 5 s in `pnpm test packages/db`, once each, while another run of the same lane went beside it: `packages/db/test/migrate/migrate.test.ts`, "builds an index concurrently while a second runner waits, and both end without an error" (5,044 ms), and `packages/db/test/migrate/online.test.ts`, "loads the step files of packages/db/online in order" (5,184 ms). Each file passes alone (17 of 17, 10 of 10). The folder was run four times: two runs red by these, two green, the last with 4,373 of 4,373.
++- TADM-F34, TADMS05d (mended): the repair built and reviewed with TADMS07c joined with TADMS05d.
 diff --git a/autobuild/reports/TADMS05d.md b/autobuild/reports/TADMS05d.md
 new file mode 100644
-index 000000000..3cbc46ba6
+index 0000000000..8ac1efe946
 --- /dev/null
 +++ b/autobuild/reports/TADMS05d.md
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,70 @@
 +STATUS: DONE
 +
 +# TADMS05d · One correction of our tables, and what the wave needs
@@ -97,91 +94,97 @@ index 000000000..3cbc46ba6
 +
 +Lines for autobuild/FINDINGS.md:
 +- TADMS05d (tests outside the track): two tests passed their limit of 5 s in `pnpm test packages/db`, once each, while another run of the same lane went beside it: `packages/db/test/migrate/migrate.test.ts`, "builds an index concurrently while a second runner waits, and both end without an error" (5,044 ms), and `packages/db/test/migrate/online.test.ts`, "loads the step files of packages/db/online in order" (5,184 ms). Each file passes alone (17 of 17, 10 of 10). The folder was run four times: two runs red by these, two green, the last with 4,373 of 4,373.
-diff --git a/autobuild/reports/TADMS05d.review.md b/autobuild/reports/TADMS05d.review.md
-new file mode 100644
-index 000000000..8f0d8d63f
---- /dev/null
-+++ b/autobuild/reports/TADMS05d.review.md
-@@ -0,0 +1,77 @@
-+# TADMS05d · Review
 +
-+No fault in the two migrations, nothing in them was changed. One test proved less than it said and is mended. Five things the table cannot say for the
-+later steps are listed under "For later steps".
-+
-+No frozen contract file changed, nothing was copied, no package was added.
-+
-+## Found and mended
-+
-+1. **Low: the attack case "the client role reads no new column" could not fail for one column.** `erp_client` has no right on the schema `platform`, so
-+   every read is refused there, and a grant on a single column changed nothing in `ads-daily-look.test.ts`. It now asks for the right on each column
-+   itself (`has_column_privilege`). Red with `grant select (accepted_note) … to erp_client`, green without. The frozen `client-role.test.ts` caught that
-+   grant before too, so there was no hole in the gate.
-+
-+Changed: packages/db/test/ads-daily-look.test.ts
-+
-+## The questions
-+
-+(a) Columns for the later free steps: every column and value that TADMS16d, 18d, 20d, 20e, 25a, 25b and 26a name is there, and no check refuses one that
-+they must write. All snake_case names in the briefs of the track and in the spec of TADM2 were also held against the migrations by a script: no column is
-+missing. The 21 readings of 18d fit in 4 KiB in their longest form; the 11 codes of `InvoiceWhy` fit the form and the limit of 20. What a writer has to
-+decide itself before the write stands under "For later steps", 1 to 5.
-+
-+(b) `outside` needs `sent_at`: right to refuse. The only planned writer is `insertRow` of 18d, used by 20d and 20c; it has the entry, whose `at` is never
-+missing (the wire refuses a list with an entry without a readable time). Settling such a row (20d, 27) does not touch `sent_at`. No writer makes an
-+`outside` row without an entry: `transaction_id` was demanded before.
-+
-+(c) Signs of `net_minor`: right for money in, money back, tax on top (59.50 went, 50.00 arrived) and tax inside (50.00 went, less arrived); 0, the other
-+sign and more than `moved_minor` are refused in both directions. The wire rounds both amounts the same way, so rounding cannot turn them round.
-+
-+(d) No row is quoted to the client role: tried as `erp_client` with a note in the refused row of `ads_deposits`: the error names the check and has no
-+detail, because row security is on. No function of `erp_client` writes `ads_invoice_lines`. Of the functions in 4123 that write `ads_slots` or the
-+settings, each input that a check of the table could refuse is refused before the write.
-+
-+(e) Compared with the old files: no check, comment or grant was lost or loosened. Two old checks demand more than before
-+(`identity_absent`, `compared_check`); `-- The staff user.` was replaced by a longer comment. All old constraint names stand.
-+
-+(f) The lock file: three lines, in the right place and in the form of the entry of `@erp/ads-text`; `pnpm install --frozen-lockfile --offline
-+--lockfile-only` accepts it and leaves it as it is.
-+
-+Agreed with the builder: `ok` true beside a code in `why` is not refused, because the plan does not say whether `not_booked` alone makes a line wrong.
-+Also not refused: `ok` false without a code. The rule (25a) has to prove both.
-+
-+## For later steps
-+
-+1. **TADMS18d, 20d: an entry whose amount without tax is 0** (only tax moved; the wire lets it pass) cannot be written as it is: `delta_minor` is never 0.
-+   **One whose amount without tax is larger than the whole** is refused by `ads_deposits_net_range`, one with a whole of 0 by `moved_sign`. Any of them,
-+   written as `net_minor` = the entry's `deltaMinor`, fails the whole list at every read. Decide it before the write: the table takes `delta_minor` = the
-+   whole amount and `net_minor` null.
-+2. **TADMS19b: at most 4 deposits in a day.** An `outside` row now has a `sent_at` and is `done`: leave `outside` and `loss` out of the count.
-+3. **TADMS25b: another currency.** The line has one `currency`. Counted or booked amounts in another one must not go into `counted_minor` or
-+   `ledger_minor`: null, with the code `currency` in `why`. No check can see that.
-+4. **TADMS25b: a line that is replaced** must set `accepted_by`, `accepted_at` and `accepted_note` to null, unless what was accepted is unchanged. The
-+   table keeps an old acceptance beside new amounts.
-+5. **TADMS16d: asked once.** `identity_asked_at` is cleared when a Page is replaced (contract section 6, point 18), so a customer who names Page A, then B,
-+   then A again in one round makes us ask A's owner twice, and no column remembers it. Setting the same Page again should at least change nothing.
-+
-+## Checked
-+
-+Planted faults, each taken out again; both files are byte for byte as before, and the databases of the lane were made anew from them:
-+
-+- **Loosened, 13 checks in one round, each one named by a failing case:** `net_found` without `transaction_id`; `net_range` letting 0 in, and one unit too
-+  much back; `outside_dated` for done rows only; `identity_absent` without `identity_looked_at`; `looks_finite` for one column only; `readings` of 4,097
-+  bytes; a reading of 0.5; a fee one above the invoice; `counted_minor` without a comparison; 21 codes; an endless `accepted_at`; an empty note;
-+  version 0.
-+- **Tightened, 9 in one round:** `net_range` by one at each end, `identity_absent` with `look_asked_at`, `readings` of 4,096 bytes, a wrong default of
-+  `readings` and of `version`, and the note counted in bytes were named by a failing case. A fee equal to the invoice and 20 codes were not seen by
-+  themselves: they stand in the same test as the note, which failed first.
-+- **`beginAgain`:** `look_asked_at` cleared: 2 tests red; `identity_looked_at` kept as well: 4 red.
-+- **Types:** `ads_watch_next` back to `string`: typecheck red at both cases.
-+- **A right on one column for `erp_client`:** see 1.
-+
-+Not done again: the comparison of an empty database with one migrated from `main` (nothing in the migrations changed since the builder's), all of
-+`packages/db/test`, and the planted fault in the rule of imports.
-+
-+Ran: `rebuild.sh` (5 times, exit 0, the last with the files as they stand); `phases.sh`: typecheck, lint and check exit 0; `ads-managed-tables`, `ads-daily-look`, `client-role` (both), `tenant-tables`, `request`, `free-half`, `client-functions` and the folder `export-delete`: 319 of 320 green, one test of `export-delete.test.ts` over its limit of 5 s under load, that file alone: exit 0; `pnpm db:migrate --target test` once more: exit 0; `needs tadh tadk`, `apart`, `contract`, `scope TADMS05d`: ok; `pnpm kpi:k1 --gate`: 0 leaks in 3,912 cases, 134 of 134 tenant tables; the lock file check; the refused insert as `erp_client`.
-+Read: 4120 and 4123 whole; the tables of 4121 and the checks of 4122 and 4126; the whole diff; the briefs TADMS05d, 16d, 18d, 20d, 20e, 25a, 25b, 26a, 26c whole, 16e and 19b in part; the contract, sections 3 to 5, points 6.10, 6.13, 6.14, 6.16 to 6.18, 6.22, 6.27, 6.29 to 6.31, 6.33, 6.34, 6.36, 6.37 and the parts of section 7 about deposits, invoices, identities and views; Q41.1201, 1202, 1230 to 1232, 1234, 1262; the spec of TADM2 where it names invoices; `deposit-match.ts`; `transactions.ts` of TikTok's wire and its research note; `request.ts` in the diff.
++TADM-F34 joins with this step (added by the orchestrator at the join): the repair of `packages/ads-wire-tiktok/src/account-of.ts`, its two test files and the two tests of `packages/server/test/advertising/transport/managed.test.ts`, built and reviewed on the stronger model with TADMS07c, applied here unchanged (`autobuild/handoff/TADM/F34-wire.patch`).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 35ce266bcc..bd7dbe14bc 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12191,3 +12191,8 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TADMS05d (coordinator): `ads_invoice_lines.accepted_note` holds the note of staff who accept a line's tax rate, because free text of staff never goes into an audit row (contract section 4); it may be missing, and stands only where somebody accepted the line.
+ - TADMS05d: `ManagedAdsPlatform` is written out in `packages/db/src/contract.ts` and not derived from `AdsPlatformKey`, so that a platform added there does not become a managed one unseen.
+ - TADM (25 December 2026, orchestrator): the check `apart` of `autobuild/steps/tadm-checks.mjs` allows two more tables of TADH, `platform.ads_alarms` and `platform.ads_holds`, beside `ads_managers` and `ads_pace`: all are in `main`, and the test of TADMS07c names the first. It still refuses every name of TADS and TADY.
++- TADMS05d: `ads_deposits.net_minor` stands only with `moved_minor` and `transaction_id`, because the match writes the three together; an `outside` deposit must have `sent_at`, the time of its entry.
++- TADMS05d: the entries of `ads_balances.readings` are checked for their three members and forms, since a write-off follows from them; further members are let through, because no later step may change the migration.
++- TADMS05d: `ads_invoice_lines.why` is checked for the form of its codes and not against the list, as `reason` of a request is; `counted_minor` and `unexplained_minor` may be below 0, a named fee may not be above what was invoiced.
++- TADMS05d (coordinator): `ads_invoice_lines.accepted_note` holds the note of staff who accept a line's tax rate, because free text of staff never goes into an audit row (contract section 4); it may be missing, and stands only where somebody accepted the line.
++- TADMS05d: `ManagedAdsPlatform` is written out in `packages/db/src/contract.ts` and not derived from `AdsPlatformKey`, so that a platform added there does not become a managed one unseen.
+diff --git a/packages/ads-wire-tiktok/src/account-of.ts b/packages/ads-wire-tiktok/src/account-of.ts
+index 31aa59268b..688bee8dd1 100644
+--- a/packages/ads-wire-tiktok/src/account-of.ts
++++ b/packages/ads-wire-tiktok/src/account-of.ts
+@@ -8,8 +8,8 @@ type Owner = 'advertiser' | 'bc' | 'library';
+ /** Host and prefix as `request.ts` writes them; what follows is TikTok's path, then the query. */
+ const URL_FORM =
+   /^https:\/\/business-api\.tiktok\.com\/open_api\/v1\.3((?:\/[a-z0-9_]+)+\/)(?:\?(.*))?$/;
+-/** The two paths that name no account. */
+-const NO_ACCOUNT = ['/bc/get/', '/event/track/'];
++/** The three paths that name no account. */
++const NO_ACCOUNT = ['/bc/get/', '/bc/industry/get/', '/event/track/'];
+ const FIELD_NAME = /^[a-z][a-z0-9_]*$/;
+ 
+ /**
+@@ -25,7 +25,7 @@ function ownerOf(key: string): Owner | undefined {
+ }
+ 
+ /**
+- * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the two
++ * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the three
+  * paths that name no account. A transfer also names the account that gets the money, and other
+  * paths of `/bc/` the account they change: the answer is the Business Center. TikTok names no
+  * account in a header. Throws a `TypeError` for every request that names two, none where one
+diff --git a/packages/ads-wire-tiktok/test/account-of.test.ts b/packages/ads-wire-tiktok/test/account-of.test.ts
+index c619e3ca20..a2ceacd69d 100644
+--- a/packages/ads-wire-tiktok/test/account-of.test.ts
++++ b/packages/ads-wire-tiktok/test/account-of.test.ts
+@@ -82,6 +82,7 @@ describe('the account of a request', () => {
+       CENTER,
+     ],
+     ['none for the list of Business Centers', get('/bc/get/', { page: 1 }), null],
++    ['none for the list of trades', get('/bc/industry/get/', { lang: 'en' }), null],
+     [
+       'none for events, which name an event set',
+       post('/event/track/', { event_source: 'crm', event_source_id: '7200000000000000001' }),
+@@ -307,6 +308,16 @@ describe('a tampered request', () => {
+       'a form library',
+     ],
+     ['an account on /bc/get/', get('/bc/get/', { bc_id: CENTER }), 'where none belongs'],
++    [
++      'a Business Center on /bc/industry/get/',
++      get('/bc/industry/get/', { lang: 'en', bc_id: CENTER }),
++      'where none belongs',
++    ],
++    [
++      'an account on /bc/industry/get/',
++      get('/bc/industry/get/', { lang: 'en', advertiser_id: OURS }),
++      'where none belongs',
++    ],
+     [
+       'an account on /event/track/',
+       post('/event/track/', { event_source: 'crm', data: [{ advertiser_id: OTHER }] }),
+diff --git a/packages/ads-wire-tiktok/test/transactions.test.ts b/packages/ads-wire-tiktok/test/transactions.test.ts
+index 91328b8e0e..047f012afd 100644
+--- a/packages/ads-wire-tiktok/test/transactions.test.ts
++++ b/packages/ads-wire-tiktok/test/transactions.test.ts
+@@ -278,13 +278,9 @@ describe('the requests', () => {
+     expect(targetOf(built)).toBe(target);
+     expect(EXTRA_NOTES[name]?.page).toBe(`${DOCS}${page}`);
+     expect(operation.effect).toBe(name === 'closeAccount' ? 'change' : 'read');
+-    // What `accountOf` says of it: the Business Center, or the advertiser of the identities.
+-    if (name === 'listTrades') {
+-      // TADT's `accountOf` knows no such path, so it refuses: nothing is sent for it yet.
+-      expect(() => wire.accountOf(built)).toThrow('no account');
+-    } else {
+-      expect(wire.accountOf(built)).toBe(name === 'listLinkedIdentities' ? ACCOUNT : BC);
+-    }
++    // What `accountOf` says of it: the Business Center, the advertiser of the identities, or nobody.
++    const said: Record<string, string | null> = { listLinkedIdentities: ACCOUNT, listTrades: null };
++    expect(wire.accountOf(built)).toBe(name in said ? said[name] : BC);
+   });
+ 
+   it('have notes that say what is not confirmed', () => {
 diff --git a/packages/db/migrations/platform/4123_ads_daily_look.sql b/packages/db/migrations/platform/4123_ads_daily_look.sql
-index 39a42db43..68e3f7e0c 100644
+index 39a42db436..68e3f7e0cb 100644
 --- a/packages/db/migrations/platform/4123_ads_daily_look.sql
 +++ b/packages/db/migrations/platform/4123_ads_daily_look.sql
 @@ -10,7 +10,9 @@
@@ -261,7 +264,7 @@ index 39a42db43..68e3f7e0c 100644
  create index ads_invoice_lines_tenant_idx on platform.ads_invoice_lines (tenant_id);
  
 diff --git a/packages/db/migrations/tenant/4120_ads_managed.sql b/packages/db/migrations/tenant/4120_ads_managed.sql
-index c755240b2..0b270e064 100644
+index c755240b2e..0b270e064d 100644
 --- a/packages/db/migrations/tenant/4120_ads_managed.sql
 +++ b/packages/db/migrations/tenant/4120_ads_managed.sql
 @@ -121,6 +121,12 @@ create table tenant.ads_account_requests (
@@ -365,7 +368,7 @@ index c755240b2..0b270e064 100644
    constraint ads_deposits_failed_check check ((state = 'failed') = (failed_how is not null)),
 diff --git a/packages/db/src/ads-platform.type-cases.ts b/packages/db/src/ads-platform.type-cases.ts
 new file mode 100644
-index 000000000..93a79223c
+index 0000000000..93a79223c8
 --- /dev/null
 +++ b/packages/db/src/ads-platform.type-cases.ts
 @@ -0,0 +1,44 @@
@@ -414,7 +417,7 @@ index 000000000..93a79223c
 +  return api.ads_need_sum('amazon');
 +}
 diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
-index 75bceb3ba..9366f9b46 100644
+index 75bceb3ba1..9366f9b467 100644
 --- a/packages/db/src/contract.ts
 +++ b/packages/db/src/contract.ts
 @@ -837,7 +837,7 @@ export interface PlatformApi {
@@ -568,7 +571,7 @@ index 75bceb3ba..9366f9b46 100644
    /** Null: the tenant is deleted, was closed by force, or this was a second account. */
    tenantId: string | null;
 diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
-index 3f3faec57..a48f7173b 100644
+index 3f3faec570..a48f7173b4 100644
 --- a/packages/db/src/platform-api.ts
 +++ b/packages/db/src/platform-api.ts
 @@ -33,6 +33,7 @@ import type {
@@ -598,7 +601,7 @@ index 3f3faec57..a48f7173b 100644
          tenantId: r.tenant_id as string | null,
          currency: r.currency as string | null,
 diff --git a/packages/db/src/schema/platform.ts b/packages/db/src/schema/platform.ts
-index 27569ff1b..3a3de0b3a 100644
+index 27569ff1b7..3a3de0b3a9 100644
 --- a/packages/db/src/schema/platform.ts
 +++ b/packages/db/src/schema/platform.ts
 @@ -944,8 +944,8 @@ export const adsTasks = platformSchema.table(
@@ -665,7 +668,7 @@ index 27569ff1b..3a3de0b3a 100644
    ],
  );
 diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
-index 1c120a509..3c211d354 100644
+index 1c120a5097..3c211d354c 100644
 --- a/packages/db/src/schema/tenant.ts
 +++ b/packages/db/src/schema/tenant.ts
 @@ -2660,6 +2660,8 @@ export const adsAccountRequests = tenantSchema.table(
@@ -750,7 +753,7 @@ index 1c120a509..3c211d354 100644
      check('ads_deposits_failed_how_check', sql`${t.failedHow} in ('answer', 'silence', 'staff')`),
      check('ads_deposits_failed_check', sql`(${t.state} = 'failed') = (${t.failedHow} is not null)`),
 diff --git a/packages/db/test/ads-daily-look.test.ts b/packages/db/test/ads-daily-look.test.ts
-index a2576ef49..f085df7a4 100644
+index a2576ef490..f085df7a45 100644
 --- a/packages/db/test/ads-daily-look.test.ts
 +++ b/packages/db/test/ads-daily-look.test.ts
 @@ -2,6 +2,7 @@
@@ -965,7 +968,7 @@ index a2576ef49..f085df7a4 100644
    it('answers those of the given ids that no slot of the platform has, each once, whatever became of the slot', async () => {
      const tenantId = await tenant();
 diff --git a/packages/db/test/ads-managed-tables.test.ts b/packages/db/test/ads-managed-tables.test.ts
-index a17be8f0c..7e9ab766b 100644
+index a17be8f0c6..7e9ab766b3 100644
 --- a/packages/db/test/ads-managed-tables.test.ts
 +++ b/packages/db/test/ads-managed-tables.test.ts
 @@ -72,10 +72,19 @@ const full = { text: 'x'.repeat(16_384 - 12) };
@@ -1195,7 +1198,7 @@ index a17be8f0c..7e9ab766b 100644
      for (const { id, target } of tenantDatabases()) {
        for (const role of ['client', 'admin'] as const) {
 diff --git a/packages/server/package.json b/packages/server/package.json
-index 209b06821..8430c4936 100644
+index 209b068219..8430c49368 100644
 --- a/packages/server/package.json
 +++ b/packages/server/package.json
 @@ -34,6 +34,7 @@
@@ -1207,7 +1210,7 @@ index 209b06821..8430c4936 100644
      "@erp/api-contract": "workspace:*",
      "@erp/config": "workspace:*",
 diff --git a/packages/server/src/advertising/managed/request.ts b/packages/server/src/advertising/managed/request.ts
-index 48e966632..4dbf2628b 100644
+index 48e966632c..4dbf2628bb 100644
 --- a/packages/server/src/advertising/managed/request.ts
 +++ b/packages/server/src/advertising/managed/request.ts
 @@ -84,6 +84,10 @@ export interface RequestRow {
@@ -1255,7 +1258,7 @@ index 48e966632..4dbf2628b 100644
  function freshRound(before: RequestRow, input: BeginAgainInput): Omit<RequestRow, Kept> {
    const now = instant(input.now);
 diff --git a/packages/server/test/advertising/managed/request.test.ts b/packages/server/test/advertising/managed/request.test.ts
-index 17177eb93..b56187629 100644
+index 17177eb936..b561876298 100644
 --- a/packages/server/test/advertising/managed/request.test.ts
 +++ b/packages/server/test/advertising/managed/request.test.ts
 @@ -1,6 +1,7 @@
@@ -1317,8 +1320,78 @@ index 17177eb93..b56187629 100644
    it('starts its attempts with no counted pause', async () => {
      const t = await withRequest(FULL);
      await begin(t);
+diff --git a/packages/server/test/advertising/transport/managed.test.ts b/packages/server/test/advertising/transport/managed.test.ts
+index 21e84ce2f7..f30c882d17 100644
+--- a/packages/server/test/advertising/transport/managed.test.ts
++++ b/packages/server/test/advertising/transport/managed.test.ts
+@@ -6,6 +6,7 @@ import { createHmac } from 'node:crypto';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { managedExtras, wire as tiktokWire } from '../../../../ads-wire-tiktok/src/index.ts';
+ import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
+ import { setEgressForTests } from '../../../src/adapters/egress.ts';
+ import {
+@@ -1066,6 +1067,57 @@ describe('with a row of our manager', () => {
+         expect(await alone(list)).toEqual(refused('not_available'));
+         nothingSent();
+       });
++
++      it('TikTok’s list of trades as its real wire builds it, without a target', async () => {
++        const ctx = {
++          accountId: MANAGERS.tiktok,
++          managerId: MANAGERS.tiktok,
++          currency: 'EUR',
++          currencyDigits: 2,
++          timeZone: 'Europe/Berlin',
++          identityId: null,
++          now: '2026-12-25T00:00:00Z',
++        };
++        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
++        if (request === undefined) throw new Error('no list of trades');
++        const input = {
++          platform: 'tiktok',
++          hosts: tiktokWire.hosts,
++          request,
++          accountOf: tiktokWire.accountOf,
++        } as const;
++        for (const tenantId of [null, a.tenantId]) {
++          setPaceScopeForTests(`${newId()}:`);
++          expect((await sendManager({ ...input, tenantId })).kind).toBe('answered');
++        }
++        expect(world.api).toHaveLength(2);
++        expect(log).not.toHaveBeenCalled();
++      });
++
++      it('TikTok’s list of trades names no account, and opens no door of a tenant with that', async () => {
++        const ctx = {
++          accountId: MANAGERS.tiktok,
++          managerId: MANAGERS.tiktok,
++          currency: 'EUR',
++          currencyDigits: 2,
++          timeZone: 'Europe/Berlin',
++          identityId: null,
++          now: '2026-12-25T00:00:00Z',
++        };
++        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
++        if (request === undefined) throw new Error('no list of trades');
++        const { accountOf } = tiktokWire;
++        expect(accountOf(request)).toBeNull();
++        const { connectionId } = await signIn(a, 'tiktok');
++        // An account under our manager, and one of the tenant's own: both with every feature.
++        for (const row of [managedRow('tiktok'), rowOf('tiktok', connectionId)])
++          expect(await sendWire(inputFor(a, row, { request, accountOf })), row.origin).toEqual(
++            refused('wrong_account'),
++          );
++        const discovery = discoveryFor(a, 'tiktok', connectionId, { request });
++        await expect(sendDiscovery(discovery)).rejects.toThrow('not for discovery (manager_call)');
++        nothingSent();
++      });
+     });
+ 
+     it('a stop of our manager holds its calls, and no account of a tenant', async () => {
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index bb53c2bcb..7fbde602a 100644
+index bb53c2bcbd..7fbde602af 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
 @@ -1168,12 +1168,16 @@ async function buildTenant(
@@ -1343,7 +1416,7 @@ index bb53c2bcb..7fbde602a 100644
      // Tests with real visitors (TAB1S04): one running platform test that both tenants share, the
      // tenant's owner as a unit of it, the staff index row of a test with the id of the tenant's
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index b0469cce8..6b9341e42 100644
+index b0469cce8a..6b9341e42a 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -1547,6 +1547,9 @@ importers:

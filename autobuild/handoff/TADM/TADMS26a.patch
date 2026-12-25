@@ -1,6 +1,6 @@
 diff --git a/autobuild/reports/TADMS26a.md b/autobuild/reports/TADMS26a.md
 new file mode 100644
-index 000000000..be1cc5d7f
+index 0000000000..be1cc5d7f4
 --- /dev/null
 +++ b/autobuild/reports/TADMS26a.md
 @@ -0,0 +1,47 @@
@@ -53,7 +53,7 @@ index 000000000..be1cc5d7f
 +Lines for autobuild/FINDINGS.md: none
 diff --git a/autobuild/reports/TADMS26a.review.md b/autobuild/reports/TADMS26a.review.md
 new file mode 100644
-index 000000000..c69aee516
+index 0000000000..c69aee5169
 --- /dev/null
 +++ b/autobuild/reports/TADMS26a.review.md
 @@ -0,0 +1,59 @@
@@ -118,7 +118,7 @@ index 000000000..c69aee516
 +Read: the briefs TADMS26a, 26, 26b, 26c, 25b, 27, 35, 36, part of 25a and 20d; contract sections 3, 6 (points 6, 10, 14, 16, 24, 25, 29, 30, 31, 33, 36, 37), 7 (views, invoice-rules, invoices, spending-gate, deposit-gap, deposit-settle) and 8; Q41.1204, 1215, 1226, 1243, 1250, 1253, 1260, 1262, 1266; TADM2 Q41.1290 to 1296; the builder's report; the whole diff and its three test files; `managed/{tasks,text,members,settings}.ts`, part of `request.ts`; `managers.ts` of contract and procedures; `AdsClosedAccount`; migrations 4120, 4121, 4122, 4123 in part; `currencyDigits`; `lane.sh`, `phases.sh`.
 diff --git a/packages/api-contract-admin/src/advertising/managed.ts b/packages/api-contract-admin/src/advertising/managed.ts
 new file mode 100644
-index 000000000..daa35144f
+index 0000000000..daa35144f4
 --- /dev/null
 +++ b/packages/api-contract-admin/src/advertising/managed.ts
 @@ -0,0 +1,753 @@
@@ -876,7 +876,7 @@ index 000000000..daa35144f
 +});
 +export type SettingsView = z.infer<typeof settingsViewSchema>;
 diff --git a/packages/api-contract-admin/src/index.ts b/packages/api-contract-admin/src/index.ts
-index 4fa3179f5..64dcce314 100644
+index 4fa3179f58..64dcce3145 100644
 --- a/packages/api-contract-admin/src/index.ts
 +++ b/packages/api-contract-admin/src/index.ts
 @@ -1,6 +1,43 @@
@@ -925,7 +925,7 @@ index 4fa3179f5..64dcce314 100644
    type AdvertisingManager,
 diff --git a/packages/api-contract-admin/test/advertising-managed.test.ts b/packages/api-contract-admin/test/advertising-managed.test.ts
 new file mode 100644
-index 000000000..a2d3adfcb
+index 0000000000..a2d3adfcb4
 --- /dev/null
 +++ b/packages/api-contract-admin/test/advertising-managed.test.ts
 @@ -0,0 +1,514 @@
@@ -1445,7 +1445,7 @@ index 000000000..a2d3adfcb
 +});
 diff --git a/packages/server-admin/src/advertising/views.ts b/packages/server-admin/src/advertising/views.ts
 new file mode 100644
-index 000000000..a85609288
+index 0000000000..a856092888
 --- /dev/null
 +++ b/packages/server-admin/src/advertising/views.ts
 @@ -0,0 +1,353 @@
@@ -1804,7 +1804,7 @@ index 000000000..a85609288
 +}
 diff --git a/packages/server-admin/test/advertising/views.test.ts b/packages/server-admin/test/advertising/views.test.ts
 new file mode 100644
-index 000000000..1e642910d
+index 0000000000..1e642910d9
 --- /dev/null
 +++ b/packages/server-admin/test/advertising/views.test.ts
 @@ -0,0 +1,481 @@
@@ -2291,7 +2291,7 @@ index 000000000..1e642910d
 +});
 diff --git a/packages/server/src/advertising/managed/links.ts b/packages/server/src/advertising/managed/links.ts
 new file mode 100644
-index 000000000..930edb83a
+index 0000000000..930edb83aa
 --- /dev/null
 +++ b/packages/server/src/advertising/managed/links.ts
 @@ -0,0 +1,145 @@
@@ -2441,7 +2441,7 @@ index 000000000..930edb83a
 +  return screen === null ? null : (SCREENS[platform][screen] ?? null);
 +}
 diff --git a/packages/server/src/advertising/managed/locales/en.json b/packages/server/src/advertising/managed/locales/en.json
-index faf164f9f..30e815779 100644
+index faf164f9f8..30e8157796 100644
 --- a/packages/server/src/advertising/managed/locales/en.json
 +++ b/packages/server/src/advertising/managed/locales/en.json
 @@ -20,7 +20,7 @@
@@ -2692,7 +2692,7 @@ index faf164f9f..30e815779 100644
    }
  }
 diff --git a/packages/server/src/advertising/managed/settings.ts b/packages/server/src/advertising/managed/settings.ts
-index a2d9ee270..cb51c31a1 100644
+index a2d9ee270e..cb51c31a1d 100644
 --- a/packages/server/src/advertising/managed/settings.ts
 +++ b/packages/server/src/advertising/managed/settings.ts
 @@ -114,14 +114,23 @@ const readers: { [K in SettingKey]: Reader<K> } = {
@@ -2726,7 +2726,7 @@ index a2d9ee270..cb51c31a1 100644
 +  return value;
  }
 diff --git a/packages/server/src/index.ts b/packages/server/src/index.ts
-index 1b9482215..9453fe4be 100644
+index 1b94822153..9453fe4be4 100644
 --- a/packages/server/src/index.ts
 +++ b/packages/server/src/index.ts
 @@ -1,5 +1,25 @@
@@ -2757,7 +2757,7 @@ index 1b9482215..9453fe4be 100644
    BUILDER_MAX_STEPS,
 diff --git a/packages/server/test/advertising/managed/links.test.ts b/packages/server/test/advertising/managed/links.test.ts
 new file mode 100644
-index 000000000..6d5863104
+index 0000000000..6d5863104d
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/links.test.ts
 @@ -0,0 +1,99 @@

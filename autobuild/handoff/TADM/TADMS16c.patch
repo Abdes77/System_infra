@@ -39,7 +39,7 @@ index 0000000000..021c79d1c9
 +Skipped: none
 diff --git a/autobuild/reports/TADMS16c.review.md b/autobuild/reports/TADMS16c.review.md
 new file mode 100644
-index 0000000000..17d4630ad7
+index 0000000000..54da275028
 --- /dev/null
 +++ b/autobuild/reports/TADMS16c.review.md
 @@ -0,0 +1,91 @@
@@ -115,7 +115,7 @@ index 0000000000..17d4630ad7
 +  every 20 hours the window is normally under 20 hours; when lists break off it is up to 48.
 +- The text does not say what a later list of the same run leaves behind. That was the root of (a).
 +
-+## Lines for docs/DECISIONS.md
++Lines for docs/DECISIONS.md:
 +
 +These replace the builder's second line ("the order of two overlapping answers can change `proofOf`"); its other lines stand.
 +
