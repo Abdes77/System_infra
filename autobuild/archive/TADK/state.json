@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T00:43:15Z",
+  "runner": "01Mqro967D3xQYnPr4p7B3BF",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TADKS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:05:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TADKS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:46:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T04:09:23Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TADKS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T04:57:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T05:32:39Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TADKS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T06:13:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:12:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T09:33:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:27:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS09B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T11:36:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:51:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:40:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:39:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS13": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T19:59:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:19:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:05:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS16": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "flaky_checks": [
+        "node autobuild/steps/tadk-checks.mjs time 24"
+      ],
+      "done_at": "2026-12-24T01:57:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS16B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:46:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS17": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T12:01:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS17B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T13:38:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T20:42:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:29:41Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS07A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T08:16:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS13A": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T23:07:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS13B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:55:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS13C": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:59:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS15B": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-23T19:34:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADKS15C": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:01:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TADKS01",
+    "TADKS02",
+    "TADKS03",
+    "TADKS04",
+    "TADKS05",
+    "TADKS06",
+    "TADKS07",
+    "TADKS07A",
+    "TADKS08",
+    "TADKS09",
+    "TADKS09B",
+    "TADKS10",
+    "TADKS11",
+    "TADKS12",
+    "TADKS13",
+    "TADKS13A",
+    "TADKS13B",
+    "TADKS13C",
+    "TADKS14",
+    "TADKS15",
+    "TADKS15B",
+    "TADKS15C",
+    "TADKS16",
+    "TADKS16B",
+    "TADKS17",
+    "TADKS17B",
+    "TADKS18",
+    "TADKS19"
+  ],
+  "watchdog": "trig_01UixXaknxwn2khy4S7T5KU1",
+  "runner_started_at": "2026-12-22T00:43:19Z",
+  "taken_over_at": "2026-12-23T16:20:37Z",
+  "finished_at": "2026-12-24T21:29:48Z"
+}

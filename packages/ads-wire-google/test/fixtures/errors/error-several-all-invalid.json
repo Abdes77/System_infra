@@ -1,0 +1,85 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/understand-api-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "All are `invalid`, so the first decides. Google's page shows a failure with several errors. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00051"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "fieldError": "REQUIRED"
+              },
+              "message": "The required field was not present.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "name"
+                  }
+                ]
+              }
+            },
+            {
+              "errorCode": {
+                "stringLengthError": "TOO_SHORT"
+              },
+              "message": "The provided string is too short.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "ad_group_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "name"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00051"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "fieldError.REQUIRED",
+      "message": "The required field was not present.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_operation.create.name",
+      "outcome": "not_applied"
+    }
+  }
+}

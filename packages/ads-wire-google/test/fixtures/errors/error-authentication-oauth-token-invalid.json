@@ -1,0 +1,45 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The token is cut out. After the cut and the removal, white space in a row is one space and the ends are trimmed. The code is in the definition, the text is not Google's own. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 401,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00046"
+  },
+  "body": {
+    "error": {
+      "code": 401,
+      "message": "Request is missing required authentication credential.",
+      "status": "UNAUTHENTICATED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "authenticationError": "OAUTH_TOKEN_INVALID"
+              },
+              "message": "OAuth token ya29.invented in the header is not valid."
+            }
+          ],
+          "requestId": "exampleRequestId00046"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "auth",
+      "code": "authenticationError.OAUTH_TOKEN_INVALID",
+      "message": "OAuth token in the header is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

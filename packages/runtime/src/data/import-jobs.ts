@@ -11,7 +11,7 @@
 import type { CsvImportJob, CsvImportJobs } from '@erp/blocks';
 import { newId } from '@erp/db/id';
 import { type QueryClient, replaceEqualDeep } from '@tanstack/react-query';
-import { rereadType, watchImportJobs } from './cache.ts';
+import { ownCache, rereadType, watchImportJobs } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { importJobKey, importJobsPrefix } from './keys.ts';
 import type { ImportApi, ImportJobEntry } from './use-import-jobs.ts';
@@ -63,6 +63,7 @@ export function createImportJobs({
   userId: string;
 }): ImportJobsAccess {
   const cache = client.getQueryCache();
+  const own = ownCache(client);
   const keyOf = (typeId: string) => importJobKey(tenantId, userId, typeId);
   const entryOf = (typeId: string) => client.getQueryData<ImportJobEntry>(keyOf(typeId));
 
@@ -103,7 +104,7 @@ export function createImportJobs({
     const job: CsvImportJob = { ...known, ...change };
     put(typeId, { ...held, job });
     if (runs(job)) plan(typeId, reader);
-    else rereadType(client, tenantId, typeId);
+    else rereadType(client, own, tenantId, typeId);
   }
 
   /** Reads now, or when the pace and a named wait allow it; never in a hidden tab. */
