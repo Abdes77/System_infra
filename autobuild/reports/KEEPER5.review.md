@@ -171,3 +171,22 @@ Round 3:
 - The `bigint` half of L1.
 - Round 3: the changed lines of docs/DECISIONS.md (they agree with what I ran: "up to 8,997,000 rows" is the number I saw). That a waiter without a lock timeout is ended by the case's own statement limits (N6). That no other chain's work alters `tenant.rt_sample` during tests: searched this checkout only.
 - Not run in any round: `pnpm verify`, the whole of `pnpm test:legacy`, the slow guard timing test, browser suites.
+
+# The clock left in 2103 (`packages/db/test/id/id.test.ts`): a second reviewer
+
+Reviewed at 6b8aee76d against 059ff2e65, without sight of the work. **Verdict: sound, no blocking finding.** `packages/db/src/id.ts` and `vitest.config.ts` are unchanged; the file still shares its worker.
+
+- Low, left: the added case needs the earlier cases of its file (run alone with `-t` it is red); the file depended on its order before too.
+- Low, left: a leak of under 10 minutes passes (the bound is 600,000 ms; 5 minutes ahead stays green, one hour is red).
+
+| Plant | Result |
+| --- | --- |
+| None, with `staff-access-flow`, seeds 1 to 4 | green, 11 of 11 |
+| Test file of 059ff2e65 back | red in `staff-access-flow` with seeds 1, 2, 4; green with 3 (id test second) |
+| Leak back, with and without the `not.toBe` line | red in the added case, seeds 1 and 3 |
+| Leak back and the added case removed | red in `staff-access-flow` with seed 1; green with 3 |
+| Shared generator one hour ahead / five minutes ahead | red / green |
+| `id.ts` changed (version digit) | red, so the own instance is the real source |
+| An earlier file moves the shared generator to 2050 | green in every order |
+
+Proved by running: the table; typecheck of `packages/db` and lint of the file; 79 files that move a clock, one without an undo (`packages/db/test/dated/uuid7.test.ts`, isolated). Only read: whether the two files that set the clock ahead in a shared worker make an id meanwhile was not checked; `packages/runtime` and `apps/*` were not looked at.
