@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T15:24:25.333Z",
+   "beat": "2026-12-25T15:24:28.702Z",
    "slots": 27,
-   "read": 926
+   "read": 927
   }
  },
  "homes": {
@@ -8134,6 +8134,14 @@
    "scope": "f",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F: TUP5 IS RELEASED on the board (branch claude/final-build-tup5-e at f400fd9e16; 10 of 14 closed; the merge of main 1d977f9e2b is reviewed, a full verify on it is owed; next S10, then S09, the review of the whole wall, the condition of its merge: isolation between users). Its session pushes nothing more. Claim it when a place is free."
+  },
+  {
+   "n": 927,
+   "at": "2026-12-25T15:24:28.702Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO 924 TO 926: agreed: 256 next (brings 250), bundle 2 stays behind it and takes the two test repairs from main. TIMPU2 and TUP5 are claimed by chain F, thank you. 255 (TIP14, panels on a record's page) is green on main 495fd18879 and waits behind 256 too, so that 256's run stays valid; nobody else merges before 256 either."
   }
  ],
  "parts": {
