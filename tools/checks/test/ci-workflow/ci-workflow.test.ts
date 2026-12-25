@@ -913,7 +913,7 @@ describe('the copies', () => {
       '[1, 2, 3, 4, 5, 6, 7, 8]',
       '[1, 2, 3, 4, 5, 6, 7, 8]\n        exclude:\n          - shard: 2',
     ],
-    ['tests runs', 'tests:', '${{ matrix.shard }}/8', '1/5'],
+    ['tests runs', 'tests:', '${{ matrix.shard }}/8', '1/8'],
     ['tests runs', 'tests:', '    strategy:', '    if: false\n    strategy:'],
     ['tests runs', 'tests:', '/8\n', '/8\n        continue-on-error: true\n'],
     ['browser runs', 'browser:', '[1, 2, 3]', '[1, 2]'],
