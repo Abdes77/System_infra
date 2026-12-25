@@ -333,8 +333,9 @@ export async function openTenantPool(databaseId: string, role: DbRole, env?: Env
  * credential and answers the pool of the credential read once more; else undefined. A pool a
  * concurrent caller already dropped (or one evicted meanwhile) is not dropped twice: this caller
  * gets the pool of the credential as it is now, itself read once more on another 28P01.
+ * Internal to this package (purge.ts, for a transaction of its own).
  */
-async function poolAfterAuthFailure(
+export async function poolAfterAuthFailure(
   sql: Sql,
   failure: unknown,
   databaseId: string,
@@ -932,6 +933,8 @@ async function transactionOn<T>(
   if (placeHolder === 'self') scope.placeHolder = scope;
   let result: T;
   try {
+    // Read committed, the server's own level, and it must stay so: `hosting.enter` sees a mark set while
+    // it waited for the hosting lock only because its look takes a new snapshot.
     result = (await sql.begin(mode, (tx) => {
       const started = performance.now();
       const beganAt = new Date();

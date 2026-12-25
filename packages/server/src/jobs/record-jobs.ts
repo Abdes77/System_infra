@@ -26,6 +26,7 @@ import {
   type SchemaView,
   UNIQUE_BUILD_JOB,
 } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 
 export const COMMANDS_SWEEP_JOB = 'records.commands.sweep';
@@ -42,6 +43,9 @@ export async function sweepCommandLog(ctx: JobContext): Promise<void> {
 }
 
 export const LINKS_APPLY_JOB = 'records.links.apply';
+// Never a reason to ask before a save: the job applies the delete rules and takes
+// `record.deleted` only, which no save writes.
+registerRecordReaction(LINKS_APPLY_JOB, async () => false);
 /** The pointing records handled per call of `applyDeleteRules`. */
 export const LINKS_APPLY_PAGE = 200;
 /** The work of one run: well within the runner's time limit of 20 seconds. */
@@ -60,15 +64,22 @@ export interface LinksApplyOptions {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The deleted record an event names: `{ typeId, id }` (`record.deleted`) or `{ typeId, recordId }`. */
-function deletedOf(ctx: JobContext): { typeId: string; recordId: string } | null {
+/**
+ * The deleted record an event names: `{ typeId, id }` (`record.deleted`) or `{ typeId, recordId }`.
+ * A tenant restore adds `cascade`, the only records the rule may still delete (F12-18).
+ */
+function deletedOf(
+  ctx: JobContext,
+): { typeId: string; recordId: string; cascade?: string[] } | null {
   const payload = ctx.event?.payload;
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
-  const { typeId, id, recordId } = payload as Record<string, unknown>;
+  const { typeId, id, recordId, cascade } = payload as Record<string, unknown>;
   const record = id ?? recordId;
   if (typeof typeId !== 'string' || !UUID.test(typeId)) return null;
   if (typeof record !== 'string' || !UUID.test(record)) return null;
-  return { typeId, recordId: record };
+  if (!Array.isArray(cascade)) return { typeId, recordId: record };
+  const only = cascade.filter((v): v is string => typeof v === 'string' && UUID.test(v));
+  return { typeId, recordId: record, cascade: only };
 }
 
 /**

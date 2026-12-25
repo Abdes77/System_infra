@@ -7,7 +7,8 @@ import type { ValidationIssue } from '@erp/db';
 import type { CheckOptions, FormulaIssue, FType, Node, Plan } from '@erp/formula';
 import { checkFormula } from '@erp/formula/check';
 import { parseFormula } from '@erp/formula/parse';
-import type { FieldDef, RecordTypeDef, SchemaView } from '../contract.ts';
+import type { FieldDef, RecordTypeDef, SchemaView, SystemFieldName } from '../contract.ts';
+import { columnDefOf, typedTableOf } from '../model/typed-tables.ts';
 import { type FormulaEnvOptions, formulaEnv } from './env.ts';
 
 export const FORMULA_PURPOSES = [
@@ -137,17 +138,48 @@ export interface FormulaPlans {
   fields: Map<string, { typeId: string; reads: string[] }>;
 }
 
+/** The names a formula reads the last change of its own record by. */
+const LAST_CHANGE: ReadonlySet<string> = new Set<SystemFieldName>(['updatedAt', 'updatedBy']);
+
+/**
+ * What posting asks of a computed formula of `type` that reads the fields `reads` (ids and system
+ * names; docs/design/part-15.md D3). On a document or line table `neverStored`: a job would have
+ * to write the row after it was posted. `readsLater`: the formula reads a value of the record that
+ * still changes after posting, an operational field, or on a document table the time or author of
+ * the last change, which every payment and reversal sets; it is computed when read, so no stored
+ * value goes stale. Field ids are unique in a schema, and a formula that reads another record is
+ * computed when read already, so it does not matter which record of the type an id was read from.
+ */
+export function postingRule(
+  type: RecordTypeDef,
+  reads: Iterable<string>,
+): { neverStored: boolean; readsLater: boolean } {
+  const table = typedTableOf(type);
+  if (table === null || (table.document === undefined && table.parent === undefined)) {
+    return { neverStored: false, readsLater: false };
+  }
+  const later = new Set(
+    type.fields.filter((f) => columnDefOf(type, f)?.operational === true).map((f) => f.id),
+  );
+  const readsLater = [...reads].some(
+    (id) => later.has(id) || (table.document !== undefined && LAST_CHANGE.has(id)),
+  );
+  return { neverStored: true, readsLater };
+}
+
 /**
  * The mode of one computed formula (design 2.21), or null where `stored: true` is refused: on a
  * formula that reads only its own record, reads something volatile, or reads a `read` field
  * (whose value exists only when read, so no stored value can follow it).
- * `readsReadField`: the formula reads a computed field whose mode is `read`.
+ * `readsReadField`: the formula reads a computed field whose mode is `read`, or a value that
+ * changes after posting (`postingRule`), which is treated alike. `neverStored`: `postingRule`.
  */
 export function formulaMode(
   plan: Plan,
-  opts: { stored?: boolean; readsReadField?: boolean } = {},
+  opts: { stored?: boolean; readsReadField?: boolean; neverStored?: boolean } = {},
 ): FormulaMode | null {
   const stored = opts.stored === true;
+  if (stored && opts.neverStored === true) return null;
   if (plan.volatile || opts.readsReadField === true) return stored ? null : 'read';
   if (plan.cross || plan.needs.length > 0) return stored ? 'job' : 'read';
   return stored ? null : 'save';
@@ -586,9 +618,14 @@ function analyze(schema: SchemaView): Analysis {
     }
     const c = candidates.get(first) as Candidate;
     const reads = (edges.get(first) ?? []).filter((d) => modes.has(d));
+    const posting = postingRule(
+      c.type,
+      c.walked.reads.map((r) => r.fieldId),
+    );
     const mode = formulaMode(c.plan, {
       ...(c.stored === undefined ? {} : { stored: c.stored }),
-      readsReadField: reads.some((d) => modes.get(d) === 'read'),
+      readsReadField: reads.some((d) => modes.get(d) === 'read') || posting.readsLater,
+      neverStored: posting.neverStored,
     });
     if (mode === null) {
       issues.add(c.path, 'invalid_setting');

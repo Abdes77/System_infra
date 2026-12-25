@@ -15,6 +15,16 @@
     "reason": "Invented examples of an evaluation."
   },
   {
+    "file": "packages/config/src/nav-icons.ts",
+    "words": { "truck": 1, "car": 1 },
+    "reason": "Names of general icons a company may choose for its menu."
+  },
+  {
+    "file": "packages/finder/src/data/general-addresses.json",
+    "words": { "verkstad": 1 },
+    "reason": "A list of general mailbox names: the word is the content of the list."
+  },
+  {
     "file": "packages/intake/dictionaries/sv.json",
     "words": { "registreringsnummer": 1 },
     "reason": "Part of the header for a company's registration number."
@@ -28,6 +38,11 @@
     "file": "packages/knowledge/src/rank.ts",
     "words": { "dealer": 1 },
     "reason": "A word list for ranking."
+  },
+  {
+    "file": "packages/posts/src/stand-in/contract-whole.ts",
+    "words": { "boat": 1 },
+    "reason": "An invented offer code in a test contract."
   },
   {
     "file": "packages/server/src/adapters/pdf.ts",
@@ -84,6 +99,11 @@
     "file": "packages/site/src/parts/legal/sample.ts",
     "words": { "workshop": 1 },
     "reason": "A sample text of a website."
+  },
+  {
+    "file": "packages/ui/src/layout/nav-icons.ts",
+    "words": { "car": 2, "truck": 2 },
+    "reason": "Names of general icons a company may choose for its menu."
   },
   {
     "file": "templates/crm/intake/profiles/google-contacts.json",

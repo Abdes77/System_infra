@@ -1,0 +1,53 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "POST",
+    "host": "mybusiness.googleapis.com",
+    "path": "/v4/accounts/1001/locations/2002/localPosts",
+    "query": {},
+    "headers": {
+      "x-goog-api-format-version": "2",
+      "content-type": "application/json"
+    },
+    "body": {
+      "languageCode": "en",
+      "summary": "A warm welcome this winter.",
+      "topicType": "OFFER",
+      "event": {
+        "title": "Winter offer",
+        "schedule": {
+          "startDate": {
+            "year": 2027,
+            "month": 1,
+            "day": 4
+          },
+          "startTime": {
+            "hours": 0,
+            "minutes": 0,
+            "seconds": 0,
+            "nanos": 0
+          },
+          "endDate": {
+            "year": 2027,
+            "month": 1,
+            "day": 10
+          },
+          "endTime": {
+            "hours": 23,
+            "minutes": 59,
+            "seconds": 59,
+            "nanos": 0
+          }
+        }
+      },
+      "offer": {
+        "couponCode": "WINTER",
+        "termsConditions": "While it lasts.",
+        "redeemOnlineUrl": "https://example.com/offer?utm_campaign=ef34gh"
+      }
+    }
+  }
+}

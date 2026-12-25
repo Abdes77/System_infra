@@ -14,6 +14,7 @@ export type {
   DraftOpsCheck,
   DraftOpsTarget,
   DraftView,
+  PastStack,
   PublishCheck,
   PublishCheckInput,
   PublishCheckTx,
@@ -58,4 +59,5 @@ export {
   publish,
   rollback,
 } from './store.ts';
-export { layersOf, roleIdsIn } from './tenant-store.ts';
+export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
+export { holdPublishedVersion } from './turn.ts';

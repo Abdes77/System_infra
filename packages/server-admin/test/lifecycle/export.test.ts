@@ -9,20 +9,30 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { lockPeriod, put } from '../../../db/test/documents/support.ts';
 import {
   createExportExpiry,
   createExportRunner,
   type ExportPhase,
   exportKeyOf,
 } from '../../src/lifecycle/export.ts';
+import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
 import { cancelOperation, createOperation } from '../../src/lifecycle/operations.ts';
 import { createS3OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { ADMIN_TEST_HOST, signInStaff, staffApp } from '../../src/testing.ts';
-import { inTenant, newTenant, operationRow, stubStores, unique } from './delete-support.ts';
+import {
+  inTenant,
+  newTenant,
+  operationRow,
+  plantInvoice,
+  stubStores,
+  unique,
+} from './delete-support.ts';
 import { checkTables, exportedFile, lines, readArchive, runExport } from './export-support.ts';
 import { fakeS3, MiB } from './support.ts';
 
@@ -59,13 +69,19 @@ async function plantFiles(tenantId: string, n: number, text: string): Promise<st
 }
 
 /** A stored file of the object store with its row. */
-async function plantObject(tenantId: string, bytes: Buffer): Promise<string> {
+async function plantObject(
+  tenantId: string,
+  bytes: Buffer,
+  status = 'clean',
+  detail: string | null = null,
+): Promise<string> {
   const id = newId();
   await inTenant(tenantId, (q) =>
     q(
-      `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
-       values ($1, $2, 'attachment', 'f.bin', 'application/octet-stream', $3, 'clean')`,
-      [tenantId, id, bytes.length],
+      `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status,
+                                       scan_detail)
+       values ($1, $2, 'attachment', 'f.bin', 'application/octet-stream', $3, $4, $5)`,
+      [tenantId, id, bytes.length, status, detail],
     ),
   );
   await stores.objects.write({
@@ -115,6 +131,7 @@ describe('the export operation (T11FS07)', () => {
       bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
       fileName: `tenant-${a.subdomain}.tar.gz`,
+      rule: EXPORT_RULE,
     });
     // Several gzip members, read as one stream.
     const writer = row?.cursor.writer as { members: number } | undefined;
@@ -144,6 +161,61 @@ describe('the export operation (T11FS07)', () => {
     expect(text).toContain(a.tenantId);
     for (const value of [markerOfB, b.tenantId, b.subdomain]) expect(text).not.toContain(value);
     expect(row?.progress).toMatchObject({ phase: 'finish', rows: expect.any(Number) });
+  });
+
+  it('holds a posted invoice with its line, its tax row, its stored file and the closed period', async () => {
+    const t = await newTenant('exi', 'active');
+    const made = await plantInvoice(t.tenantId, 'posted');
+    const fileId = await plantObject(t.tenantId, Buffer.from('%PDF of the invoice'));
+    await inTenant(t.tenantId, async (query) => {
+      const c = { query } as SqlRunner;
+      await put(c, 'document_renders', {
+        tenant_id: t.tenantId,
+        id: newId(),
+        type_id: newId(),
+        document_id: made.invoice,
+        kind: 'pdf',
+        file_id: fileId,
+        content_type: 'application/pdf',
+        bytes: 19,
+        sha256: createHash('sha256').update('%PDF of the invoice').digest('hex'),
+      });
+      await lockPeriod(c, t.tenantId, made.entity, '2026-03-31');
+    });
+    const op = await createOperation(t.tenantId, 'export', { notBefore: START });
+    expect((await runExport(op.id, { runner: runner(), start: START })).state).toBe('done');
+    const store = opsStore();
+    if (!store) throw new Error('no ops store');
+    const archive = readArchive(await exportedFile(op.id, store));
+    await checkTables(archive, t.tenantId, ENTRY_ROWS);
+    const rows = (table: string) =>
+      archive.names
+        .filter((n) => n.startsWith(`tenant/${table}/`))
+        .flatMap((n) => lines(archive.entries.get(n)));
+    expect(rows('rt_invoice')).toMatchObject([
+      { id: made.invoice, status: 'posted', legal_entity_id: made.entity },
+    ]);
+    expect(rows('rt_invoice')[0]?.number).toMatch(/^F-/);
+    expect(rows('rt_invoice_line')).toMatchObject([{ id: made.line, invoice_id: made.invoice }]);
+    expect(rows('rt_invoice_tax')).toMatchObject([{ id: made.tax, invoice_id: made.invoice }]);
+    expect(rows('document_renders')).toMatchObject([
+      { document_id: made.invoice, file_id: fileId, kind: 'pdf' },
+    ]);
+    expect(rows('period_locks')).toMatchObject([
+      {
+        legal_entity_id: made.entity,
+        area: 'sales',
+        locked_through: expect.stringMatching(/^2026-03-31/),
+      },
+    ]);
+    expect(archive.entries.get(`file_objects/${fileId}`)?.toString('utf8')).toBe(
+      '%PDF of the invoice',
+    );
+    // Nothing of these tables is held back.
+    const own = ['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax', 'document_renders'];
+    for (const table of [...own, 'period_locks']) {
+      expect(archive.manifest.leftOut.filter((x) => x.table === `tenant.${table}`)).toEqual([]);
+    }
   });
 
   it('writes the same bytes when slices are cut off after an append and resumed', async () => {
@@ -215,6 +287,40 @@ describe('the export operation (T11FS07)', () => {
     }
   });
 
+  it('says in the manifest how many of its files the scanner has not found clean', async () => {
+    const c = await newTenant('exc', 'active');
+    const plant = (text: string, status?: string, detail?: string) =>
+      plantObject(c.tenantId, Buffer.from(text), status, detail);
+    await plant('clean');
+    const kept = [
+      await plant('locked 1', 'failed', 'cannot be scanned'),
+      await plant('locked 2', 'failed', 'cannot be scanned'),
+      await plant('waiting', 'scanning'),
+    ];
+    // Without bytes there is no entry, so nothing to warn of.
+    const gone = await plant('gone', 'failed');
+    await stores.objects.remove({ tenantId: c.tenantId, fileId: gone });
+    const op = await createOperation(c.tenantId, 'export', { notBefore: START });
+    // Cut off once after files were appended (those read again are counted once) and once after
+    // the count was saved (it is read back from the operation's row).
+    const died: ExportPhase[] = [];
+    const cut = runner({
+      afterAppend: (phase) => {
+        if ((phase !== 'files' && phase !== 'platform') || died.includes(phase)) return;
+        died.push(phase);
+        throw new Error('cut off');
+      },
+    });
+    const ran = await runExport(op.id, { runner: cut, start: START, step: 50 });
+    expect(ran.state).toBe('done');
+    expect(died).toEqual(['files', 'platform']);
+    const { entries, manifest } = readArchive(await exportedFile(op.id, opsStore() as never));
+    for (const id of kept) expect(entries.has(`file_objects/${id}`)).toBe(true);
+    expect(entries.has(`file_objects/${gone}`)).toBe(false);
+    expect(manifest.entries.file_objects).toBe(4);
+    expect(manifest.notClean).toEqual({ failed: 2, scanning: 1 });
+  });
+
   it('starts an export with tenants.export and hands out its link with lifecycle.exportLink', async () => {
     const owner = await signInStaff('owner');
     const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
@@ -282,6 +388,23 @@ describe('the export operation (T11FS07)', () => {
     expect(await expiry(at(6 * 86_400_000))).toEqual({ ran: true, units: 0 });
     expect(existsSync(join(stores.opsDir, String(done?.key)))).toBe(true);
     expect((await call('lifecycle.exportLink', { operationId })).status).toBe(200);
+    // A file of another rule, or of a release without one, may hold hashes: no link, though it is there.
+    const ruled = (rule: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `update platform.tenant_operations
+              set result = result - 'rule' || jsonb_strip_nulls(jsonb_build_object('rule', $2::int))
+            where id = $1::uuid`,
+          [operationId, rule],
+        ),
+      );
+    for (const rule of [null, EXPORT_RULE + 1]) {
+      await ruled(rule);
+      const refused = await call('lifecycle.exportLink', { operationId });
+      expect(refused.status).toBe(404);
+      expect(refused.data).toMatchObject({ code: 'NOT_FOUND', message: 'export_expired' });
+    }
+    await ruled(EXPORT_RULE);
     const later = at(7 * 86_400_000 + 60_000);
     expect(await expiry(later)).toEqual({ ran: true, units: 1 });
     expect(existsSync(join(stores.opsDir, String(done?.key)))).toBe(false);

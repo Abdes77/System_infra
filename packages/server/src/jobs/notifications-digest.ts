@@ -16,6 +16,7 @@ import type { Json } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { textDir } from '@erp/print';
 import { sendEmail } from '../adapters/email.ts';
+import { canSendEmail } from '../adapters/email-provider.ts';
 import { digestMessage } from '../emails/index.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import { type RenderRow, renderMany } from '../notifications/render.ts';
@@ -209,9 +210,6 @@ async function itemsOf(
   });
 }
 
-/** Whether an email can leave this process: a Resend key or a fake inbox. */
-const canSend = (): boolean => Boolean(process.env.RESEND_API_KEY || process.env.FAKE_INBOX_DIR);
-
 /** Step 2, outside any transaction: the summary of `rows` for its recipient. */
 async function sendDigest(
   ctx: JobContext,
@@ -220,7 +218,7 @@ async function sendDigest(
   total: number,
 ): Promise<DigestResult> {
   const recipient = await recipientAccess(ctx.db, ctx.tenantId, user.userId, ctx.actor.requestId);
-  if (!recipient || recipient.email === '' || !canSend()) return 'skipped';
+  if (!recipient || recipient.email === '' || !canSendEmail()) return 'skipped';
   const rendered = await renderMany(rows, recipient.store, recipient.locale, ctx.tenantId);
   try {
     const inboxLink = await tenantLink(ctx.tenantId, '/inbox');

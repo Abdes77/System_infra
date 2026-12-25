@@ -80,7 +80,9 @@
         "TIP2",
         "TIP11",
         "TIP14",
-        "TUI01"
+        "TUI01",
+        "TBLK5",
+        "TBLK6"
       ],
       "steps_estimate": 13,
       "branch": "claude/final-build-tip12",
@@ -92,7 +94,9 @@
       "name": "Costs and prices of one unit with its margin and sales periods, its equipment by paste, set or source, with their screens (B: 04.08, 04.09)",
       "needs": [
         "TIP2",
-        "TIP14"
+        "TIP14",
+        "TBLK5",
+        "TBLK6"
       ],
       "steps_estimate": 18,
       "branch": "claude/final-build-tip3",
@@ -127,7 +131,8 @@
       "name": "Staff create a signup link for one template: whoever signs up through it gets a workspace with industry, modules, plan and offer already configured, with the link's public page",
       "needs": [
         "TIP4",
-        "TOF1"
+        "TOF1",
+        "TBLK11"
       ],
       "steps_estimate": 10,
       "branch": "claude/final-build-tip5",
@@ -152,7 +157,9 @@
       "name": "Suppliers chosen by the industry pack, each with a stand-in: official registers and data suppliers, risk checks that hold a unit until a decision, the trade's own systems, a connection per branch, with their screens (B: 03.04, 03.05, 03.08, 04.03, 04.04)",
       "needs": [
         "TIP2",
-        "TIP14"
+        "TIP14",
+        "TBLK5",
+        "TBLK6"
       ],
       "steps_estimate": 16,
       "branch": "claude/final-build-tip7",

@@ -90,7 +90,7 @@ export async function commentCaller(
     requestId: `comments-test-${newId()}`,
   };
   const features = options.features ?? ws.features;
-  const { store } = await accessFor({
+  const { store, schema, policy } = await accessFor({
     tenantId: ws.tenantId,
     user: { id: userId },
     features,
@@ -100,6 +100,7 @@ export async function commentCaller(
   return {
     db: ws.db,
     store,
+    access: { schema, policy },
     actor,
     features,
     lang: options.lang ?? 'en',

@@ -1,0 +1,1 @@
+tools/checks/knowledge-door-allow.json:4: packages/server/src/procedures/knowledge.ts no longer uses readSource; remove it from the entry; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")

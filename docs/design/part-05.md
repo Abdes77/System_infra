@@ -106,7 +106,8 @@ routing hint, never a permission).
    need their client id and secret; without them the name is ignored and a warning is logged.
 2. **Feature key `signin.methods`** (per tenant, through plan or override): the tenant's own
    page offers and accepts the deployed methods, and offers "Stay signed in".
-3. **Feature key `signin.policy`** (per tenant): admins can set the policy.
+3. **Feature key `signin.policy`** (per tenant): admins can set the policy. A saved policy holds
+   without it (J-3, 25 December 2026): the key opens the editor, not the rule.
 
 Reason for the first switch: the platform address belongs to no tenant, so a feature key
 cannot gate it, and a release must change nothing until the owner acts. Rejected: gating the
@@ -123,16 +124,17 @@ One pure function, `effectivePolicy(row, features, deployed)` in
 
 | Case | Methods accepted | Second factor | Limits |
 | --- | --- | --- | --- |
-| Tenant with neither key (*legacy*) | `email-code` | optional | every session counts as "stay signed in": idle 30 days, total 90 days; no box |
-| Tenant with a key, no row (or no `signin.policy`) | all five | optional | idle 12 hours; with "Stay signed in" 30 days; total 90 days |
-| Tenant with `signin.policy` and a row | the row's | the row's | the row's |
+| Tenant with neither key and no row (*legacy*) | `email-code` | optional | every session counts as "stay signed in": idle 30 days, total 90 days; no box |
+| Tenant with a key, no row | all five | optional | idle 12 hours; with "Stay signed in" 30 days; total 90 days |
+| Tenant with a row, whatever keys | the row's | the row's | the row's |
 | Platform address, dormant | `email-code` | optional | as legacy |
 | Platform address, not dormant | `email-code` plus the deployed first factors | optional | idle 12 hours; "Stay signed in" 30 days; total 90 days |
 
-Then, for a tenant: methods are cut down to `email-code` plus (only with `signin.methods`)
-the deployed first factors. If nothing is left, the result is `email-code` (a tenant is never
-locked out by a plan change or a switch). `required` falls back to `optional` when neither
-`totp` nor `passkey` is deployed.
+Then, for a tenant: methods are cut down to `email-code` plus the deployed first factors (without a
+row only with `signin.methods`). A saved row is never read as less than it says (J-3): if none of its
+methods is deployed nobody can sign in, and `required` stays `required`. Only a row of `sso` alone
+without an active connection becomes `email-code`. Such a rule is refused when it is saved, counted
+by the staff alert `signin_rule_unmet` and loosened with `signin.policyLoosen`.
 
 The numbers are decision 014's: 30 days from last use when the person chose to stay signed in,
 12 hours otherwise, never more than 90 days in total.
@@ -299,7 +301,9 @@ library's hashing. Rules, the same for every tenant (decision 014):
 - Limits: 10 wrong passwords an hour per address (`limitPasswordTries` in
   `packages/server/src/auth/rate-limit.ts`, beside `limitCodeRequests`), then the same answer
   without checking; reset codes share the 5 an hour per address of sign-in codes. A stranger
-  can so block a person's password for an hour; the emailed code still works.
+  can so block a person's password for an hour; the emailed code still works, unless the stranger
+  also asks for the person's five codes of the hour (each is mailed; a request that mails nothing
+  whatever the address is not counted: `docs/THREAT_MODEL.md`, "Sign-in limits behind a proxy").
 
 Rejected: a lookup of leaked passwords (a call to an outside service on every password); a
 tenant that wants more requires a second factor or accepts passkeys only.
@@ -485,7 +489,7 @@ environments only). The staff API needs none: its passkeys are on whenever the c
 | File | Holds |
 | --- | --- |
 | `signin-methods.ts` | `BUILT_METHODS` (the names this build can serve; each method step adds its name, so a half-built method cannot be switched on), `deployedMethods()` (parses `SIGNIN_METHODS`, drops unconfigured providers, throws on unknown names), `dormant()` |
-| `signin-policy.ts` | `SigninPolicy`, `DEFAULT_POLICY`, `effectivePolicy`, `policyOf(tenantId \| null)` (the features through a runtime reader that `AuthDeps` in `types.ts` gains; the row through `getTenantDb`, read only when the tenant has `signin.policy`), `satisfies(policy, methods)`, `limitsFor(policy, remember, authenticatedAt, now)` |
+| `signin-policy.ts` | `SigninPolicy`, `DEFAULT_POLICY`, `effectivePolicy`, `policyOf(tenantId \| null)` (the features through a runtime reader that `AuthDeps` in `types.ts` gains; the row through `getTenantDb`), `satisfies(policy, methods)`, `limitsFor(policy, remember, authenticatedAt, now)` |
 | `signin-session.ts` | What a new session gets (below), `touchIfDue(session)`, `sessionState(session, user)` giving `full`, `pending` or `insufficient`, `assertFreshSignIn(session, seconds)` |
 | `signin-step.ts` | The `erp.signin_step` cookie: `writeStep`, `readStep`, `clearStep` |
 | `signin-hooks.ts` | The before and after hooks of section 4.3 |
@@ -611,8 +615,9 @@ rememberIdleDays: number | null, absoluteHours: number }`.
 
 | Procedure | Meta | Input | Output |
 | --- | --- | --- | --- |
-| `signin.policyGet` | feature `signin.policy`, scope `tenant`, grant `manageMembers`, effect `read` | none | `{ policy: Policy, isDefault: boolean, version: number, available: { methods: Method[], secondFactor: boolean } }` |
+| `signin.policyGet` | feature `core`, scope `tenant`, grant `manageMembers`, effect `read`, `lockExempt` | none | `{ policy: Policy, isDefault: boolean, version: number, editable: boolean, available: { methods: Method[], secondFactor: boolean } }` |
 | `signin.policySet` | feature `signin.policy`, scope `tenant`, grant `manageMembers`, effect `change` | `{ policy: Policy, version: number, dryRun?: boolean }` | `{ version: number, applied: boolean, sessionsEnded: number }` |
+| `signin.policyLoosen` | feature `core`, scope `tenant`, grant `manageMembers`, effect `change`, `lockExempt` | `{ version: number, drop: ('secondFactor' \| 'ssoRequired' \| 'methods' \| 'limits')[], reason?: string }` | `{ version: number }` |
 | `signin.sessionsEnd` | feature `core`, scope `tenant`, grant `manageMembers`, effect `change`, `lockExempt` | `{ userId: string }` | `{ ended: number }` |
 | `signin.account` | feature `core`, scope `app`, effect `read` | none | `{ email: string, deployed: string[], password: boolean, authenticator: boolean, providers: ('google' \| 'microsoft')[], passkeys: { id: string, name: string \| null, createdAt: string, deviceType: string, backedUp: boolean }[], fresh: boolean }` |
 | `signin.devices` | feature `core`, scope `app`, effect `read` | none | `{ devices: { id: string, host: string \| null, workspace: string \| null, userAgent: string \| null, createdAt: string, lastActiveAt: string, expiresAt: string, methods: string[], current: boolean }[] }` |
@@ -632,6 +637,10 @@ rememberIdleDays: number | null, absoluteHours: number }`.
   `applyPolicy(tenantId, <caller's token>)`. The outbox handler
   `outboxHandlers['signin.policy_changed']` (`packages/server/src/cron.ts`) calls
   `applyPolicy(tenantId)` again, so a crash between commit and apply loses nothing.
+- `signin.policyLoosen` (J-3): drops parts of the saved policy, with or without `signin.policy`; no value
+  gets stricter. Without `signin.sso`, dropping what made the rule rely on company sign-on ends that way
+  in and its sessions, and the emailed code is accepted instead. `NOT_FOUND` without a row, `SIGNIN_REQUIRED` and `CONFLICT` as above; a
+  support session must give a `reason`, which the workspace's audit log keeps.
 - `signin.sessionsEnd`: `NOT_FOUND` when the user is not a member of this tenant; a
   `commitChange` that writes only the audit row (action `signin.sessions_ended`, object kind
   `member`), then `signin_sessions_end_in_tenant`. It is `lockExempt`: ending sessions is safe
@@ -780,7 +789,8 @@ K2 is the record store's matrix (frozen, 737 cases). This part adds no case and 
 at 100 %. The grant and step-up checks of the three procedures are in
 `packages/server/test/procedures/signin.test.ts`: a member without `manageMembers` gets
 `FORBIDDEN` on all three; a stale sign-in gets `SIGNIN_REQUIRED` on `policySet`; a stale
-`version` gets `CONFLICT`; a tenant without `signin.policy` gets `NOT_FOUND`.
+`version` gets `CONFLICT`; a tenant without `signin.policy` gets `NOT_FOUND`
+(on `policyGet` only while nothing is saved: `signin-loosen.test.ts`).
 
 ### 5.4 The takeover matrix (`packages/server/test/auth/signin-takeover.test.ts`)
 
