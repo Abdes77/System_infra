@@ -64,6 +64,9 @@ corrected where a name differs, and whatever is missing is known before a line i
      - **`owned`** answers by kind and id for every platform (order 456): the shape in the code, and that a video's id is no answer for a form's.
      - **For contract 5.27**: where `nextStep` learns that a row is managed, and whether the facts of a `set_status` hold the places of every ad group;
        and what the core keeps of a found place: its id alone, or TikTok's country too (order 529).
+     - **From the board, order 545** (name each under `For the chain session:` when it is so): two account caps proposed on one day with the same
+       `moreMinor` get the same change key (TikTok has no such cap, so our run does not meet it); and a fee or a tax is booked as our cost, never through
+       `bookSpend` against the customer's prepaid money (contract 5.26: TADT2S13 proves it).
      - **For contract 5.28**: where `watchSpend` is asked again before a raise, and whether a raise that waited over 60 minutes is judged anew.
      What is missing stands under `For the chain session:` too.
   2. **The points 1 to 10 of Q41.1519**, and what contract 5.16 calls TADS's: the wait of `unknown_budget`, `budget_unknown`, `budget_unreadable`,

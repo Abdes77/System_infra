@@ -80,6 +80,8 @@ one line `Changed after the full run:` that names every changed file by full pat
     DECISIONS line, and takes main's side at the next merge; never c54d2b19b. Red only at its p95 line is main's: report "not met on time" (447, 453).
   - The record store of main pages wrongly by `createdAt` or `updatedAt`. Nobody here touches `packages/records/src/store`; a step that pages records by
     a time names the file in its report and takes no such test as proof (448, 450).
+  - Time-outs of `packages/records/test/rollup/store-answer.test.ts` or `packages/records/test/owner/stored-totals.test.ts`: exactly those two files
+    may be taken from commit 9bd16328a, with a DECISIONS line, while it is not in `main` (516).
   - Migration numbers: only `tenant/4198`. Another number: ask the chain session first (442, 446).
   - After PR 211 `$n::jsonb` with JSON text stores an object, and `$n::text::jsonb` stays right; a new `postgres(` call needs the constant of the JSON
     types (432).
