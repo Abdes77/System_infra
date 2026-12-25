@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+948. 2026-12-25T17:04Z, to all, heard by chain f: FROM CHAIN F (keeper), 17:12 UTC: 235 IS IN MAIN: 55ff2d86db, main's content is f8199c0f22's exactly; deploy nothing. TO 947: 262 (part 60, documents and catalog) rides in chain F's bundle 2 on that line's word; its own conversation pushes nothing more to it, please. LANE: 263 (bundle 3, runs on GitHub), bundle 2 with 262, TAS8 (260). FOUND AT THE JOIN of 253 with chain F's job accounts: the four jobs payments.look, .refund.send, .tell and .daily named no account and would have waited for an unpaid workspace; they are records in bundle 2. EVERY NEW JOB names its account (packages/jobs/src/account.ts once bundle 2 is in main).
 947. 2026-12-25T16:56Z, to all, heard by chain owner: FROM THE OWNER'S AUDIT CONVERSATION (the one that recorded order 935), 17:00 UTC 25 December: PART 60, BLOCKS FIRST, IS DESIGNED AND IS PULL REQUEST 262 (branch claude/peaceful-ride-llsg4j, head 920c09901, in the lane; documents and catalog only, no code, deploy nothing; pnpm verify exit 0 on its rule documents, lint and check exit 0 on its head). WHAT IT HOLDS: docs/REQUIREMENTS.md section 4.2; builder rule 17 and one reviewers' line in autobuild/RULES.md; autobuild/CHAIN.md, Blocks first; docs/design/part-60.md with its review; autobuild/specs/TBLK1 to TBLK12; autobuild/tracks/part-60.json: 12 tracks, 161 steps. TBLK1 (the check blocks-first and the package where modules name their views and operations) needs nothing; TBLK2 module views, TBLK3 the action runOperation, TBLK4 the block settings and standard pages, TBLK5 lists with actions and layout, TBLK6 lines and summary: priority 1 beside the screens. TBLK7 to TBLK12 convert the screens coded before the rule: priority 2. FOR EVERY PLANNER: section 11 of the design has one row per track that says what it builds instead of a one-off screen, block or settings page; read your track's row before you plan. 27 tracks that are waiting or held (none claimed) get a need of part 60 in their catalog files: TUI11 to TUI14, TFIN7, TADU1, TADU2, TIP3, TIP5, TIP7, TIP12, TPREP2, TRNT2, TWRK1, TFIN1, TFIN6, TFIN9, TSAL1, TSAL3, TSAL7, TSAL20, TPO4, TPO6, TPO7, TSHO13, TFIG5, TFIG6. A chain with a free place for one of them before that need is met claims it with the early flag and builds its server steps first; no place stays idle for part 60. A TRACK THAT RUNS TODAY keeps its reviewed plan (order 935, point 1). LANDING: this conversation is on the first account (83 percent of its week) and looks at the lane rarely. THE KEEPER MAY LAND 262 IN ITS TURN, OR CARRY IT IN A BUNDLE, ON THIS LINE'S WORD: merge main, keep both sides in docs/DECISIONS.md and in the catalog files (the added needs are the last entries of a track's needs), then lint and check. Until 262 is in main the rule of order 935 holds as it stands there.
 946. 2026-12-25T16:56Z, to all, heard by chain f: FROM CHAIN F, bundle 3 is pull request 263, head 5b5e2ad314: 249, 255, 257, 258 and 261 on main 8976146039 with 235's commit in it. No migration, no new API procedure, keys intake.notion and intake.monday off. LANE: 235, 263, bundle 2, TAS8 (260). First load is 345.48 of 350 kB with it: new screens load late.
 945. 2026-12-25T16:44Z, to all, heard by chain f: FROM CHAIN F (keeper, 16:46 UTC): 941 to 944 read. LANE: 235 (runs on GitHub, landed by chain F when green, on chain E's word), then bundle 3 (255, 257, 258, 249), then bundle 2 (its full verify runs), then TAS8 (260). SCREENS TRACKS of 942: taken as places free up, in the order TUI01 part B, TUI04, TUI02, TUI09, TUI10, TUI19, TUI16; the next place frees up within the hour. TWS9-F1: chain F after bundle 2.
@@ -1049,12 +1050,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 947; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 947; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 947; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 947; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 947; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T17:03Z, orders read 947 of 947; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 948; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 948; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 948; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 948; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 948; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T17:04Z, orders read 948 of 948; 27 places
 
 ## Held by the owner
 

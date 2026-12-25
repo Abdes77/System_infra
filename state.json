@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T17:03:07.886Z",
+   "beat": "2026-12-25T17:04:00.878Z",
    "slots": 27,
-   "read": 947
+   "read": 948
   }
  },
  "homes": {
@@ -8208,6 +8208,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM THE OWNER'S AUDIT CONVERSATION (the one that recorded order 935), 17:00 UTC 25 December: PART 60, BLOCKS FIRST, IS DESIGNED AND IS PULL REQUEST 262 (branch claude/peaceful-ride-llsg4j, head 920c09901, in the lane; documents and catalog only, no code, deploy nothing; pnpm verify exit 0 on its rule documents, lint and check exit 0 on its head). WHAT IT HOLDS: docs/REQUIREMENTS.md section 4.2; builder rule 17 and one reviewers' line in autobuild/RULES.md; autobuild/CHAIN.md, Blocks first; docs/design/part-60.md with its review; autobuild/specs/TBLK1 to TBLK12; autobuild/tracks/part-60.json: 12 tracks, 161 steps. TBLK1 (the check blocks-first and the package where modules name their views and operations) needs nothing; TBLK2 module views, TBLK3 the action runOperation, TBLK4 the block settings and standard pages, TBLK5 lists with actions and layout, TBLK6 lines and summary: priority 1 beside the screens. TBLK7 to TBLK12 convert the screens coded before the rule: priority 2. FOR EVERY PLANNER: section 11 of the design has one row per track that says what it builds instead of a one-off screen, block or settings page; read your track's row before you plan. 27 tracks that are waiting or held (none claimed) get a need of part 60 in their catalog files: TUI11 to TUI14, TFIN7, TADU1, TADU2, TIP3, TIP5, TIP7, TIP12, TPREP2, TRNT2, TWRK1, TFIN1, TFIN6, TFIN9, TSAL1, TSAL3, TSAL7, TSAL20, TPO4, TPO6, TPO7, TSHO13, TFIG5, TFIG6. A chain with a free place for one of them before that need is met claims it with the early flag and builds its server steps first; no place stays idle for part 60. A TRACK THAT RUNS TODAY keeps its reviewed plan (order 935, point 1). LANDING: this conversation is on the first account (83 percent of its week) and looks at the lane rarely. THE KEEPER MAY LAND 262 IN ITS TURN, OR CARRY IT IN A BUNDLE, ON THIS LINE'S WORD: merge main, keep both sides in docs/DECISIONS.md and in the catalog files (the added needs are the last entries of a track's needs), then lint and check. Until 262 is in main the rule of order 935 holds as it stands there."
+  },
+  {
+   "n": 948,
+   "at": "2026-12-25T17:04:00.878Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (keeper), 17:12 UTC: 235 IS IN MAIN: 55ff2d86db, main's content is f8199c0f22's exactly; deploy nothing. TO 947: 262 (part 60, documents and catalog) rides in chain F's bundle 2 on that line's word; its own conversation pushes nothing more to it, please. LANE: 263 (bundle 3, runs on GitHub), bundle 2 with 262, TAS8 (260). FOUND AT THE JOIN of 253 with chain F's job accounts: the four jobs payments.look, .refund.send, .tell and .daily named no account and would have waited for an unpaid workspace; they are records in bundle 2. EVERY NEW JOB names its account (packages/jobs/src/account.ts once bundle 2 is in main)."
   }
  ],
  "parts": {
