@@ -13,7 +13,7 @@ Three critics read the first plan: completeness and architecture (A, 11 findings
 | A5 MUST | `text_words_never` silently misses phrases, hyphens, `iPhone` | Applied, with one addition: the fact holds the saved entries that occur (read through the kind's reader) **and** the text's own runs of 1 to 5 words. The critic's way alone would miss a list that is being saved: `saveLimits` judges what is in use while the reader still answers the old list (policy.ts, `broken`). 14 frozen lists in S01a |
 | A6 MUST | A retry after changed wording is never proven end to end | Applied: the fake refuses a key with another payload as Resend does (S04a); story 6 (S01b) and at least 10 kills with a changed wording in KTB13 (S07), both counted |
 | A7 SHOULD | A deployment that edits built-in words changes a running test unnoticed | Applied: `builtIn`, a check sum in the content (common page, S03a, S05b); start and apply answer `changed_since`, the watcher ends the test; HOWTO line in S08b |
-| A8 SHOULD | A deleted tenant stays in `platform.experiment_units` | Applied: S05b deletes the unit rows of tests of texts in the deletion's transaction, with a test; the `RESTORE_OUTSIDE` line is looked at there |
+| A8 SHOULD | A deleted tenant stays in `platform.experiment_units` | Applied in another form: S05b replaces the id in the rows of tests of texts and keeps the rows. Deleting them, as proposed, does not hold: the companies that get deleted are those that did not pay, so each side would keep only its payers and the better wording would look worse. The proposal's worry (an open unit is measured as 0) is the right value for them. The `RESTORE_OUTSIDE` line is looked at there |
 | A9 SHOULD | `experiments.texts.goals` ships without a review | Applied: the procedure and its entries moved to S05b (reviewed); S09b has a review too; at least 10 payers, caps rounded, no figure equals one company's |
 | A10 SHOULD | "The words in use" is wrong for `watching` | Applied: holds (guard.ts, `wantedVersion`). Stories 8 and 9 tell `running` and `watching` apart |
 | A11 SHOULD | Where the staff package registers is not said | Applied: `registerTexts()` in experiments/texts.ts, called by index.ts (S05b) |
@@ -59,7 +59,11 @@ Not applied: nothing.
 
 ## After round 1: `Proposer` changes in TAB4 (25 December 2026)
 
-Checked on origin/claude/final-build-tab4 (b5c3c5529: TAB4S03a, S04b). TAB6S06 holds both forms and builds the one in the tree; TAB6 does not change kinds.ts. Two things follow from TAB4's rules and were changed with it: `builtIn` is optional, because a version keeps the content a model wrote to the letter (only version `a` needs it); and `textFacts` takes the stand-in `ref` `proposal:<id>` for the act `use`, which would else refuse every proposal for a text (S03a, S05a). The group **stays** in the content: it stands there for the kind's own `facts`, which still gets no subject; `Proposer.facts` had one before too.
+Checked on origin/claude/final-build-tab4 (b5c3c5529: TAB4S03a, S04b; TAB6-common.md, difference 9). TAB6S06 holds both forms and builds the one in the tree; TAB6 does not change kinds.ts. Two things follow from TAB4's rules and were changed with it: `builtIn` is optional, because a version keeps the content a model wrote to the letter (only version `a` needs it); and `textFacts` takes the stand-in `ref` `proposal:<id>` for the act `use`, which would else refuse every proposal for a text (S03a, S05a). The group **stays** in the content: it stands there for the kind's own `facts`, which still gets no subject; `Proposer.facts` had one before too.
+
+## TAB2 at 15774e4fd (25 December 2026)
+
+baseline.ts, goals/revenue.ts and row.ts were compared with 314955bcb. No signature that TAB6 uses changed (revenue.ts and row.ts: comments). Two consequences: the baseline of S05b, read from `billing_notices`, had the fault TAB2 has just repaired in its own (deleted companies that paid nothing are missing), so it now counts `platform.deleted_signups`; and the limit for companies as units is written down (TAB6-common.md, difference 8). S10 names the head, and what to do when the branch has gone on (it stood at 085b19193, with `main` 3ba862cac merged, when this was written).
 
 ## Warnings of `ab.mjs validate`
 

@@ -9,6 +9,8 @@
 
 While it exits 1 this step does not start, and neither does any step after it (TAB6-session.md, point 2). **A builder who is started all the same and finds exit 1 changes nothing and writes no report**: not BLOCKED, not a line. The gate then answers `no_work`, and no attempt is lost.
 
+**TAB2's head**: at least 15774e4fd of origin/claude/final-build-tab2-e (order 542 of the board: it holds `main` b069e2035, and its second independent review passed; no full verify, browser suite or KPI had run on it). `remote` prints the newest commit of the branch. When that is a later one, look at `git log --first-parent 15774e4fd..<it>`: only merges of `main` and changes whose review is named there or on the board (`node autobuild/coord.mjs board`); else merge 15774e4fd or the last commit the board names. Because no full verify had run on it, a failing test may be TAB2's own: run it on the head alone (`git worktree` under `.tmp/`, removed afterwards) before you look for the fault in the join.
+
 Why case B waits for TAB3 to have joined `main`: on 24 December 2026 the two conflicted in 22 code files (contract.ts, platform-api.ts, tenant tables, isolation inputs, delete.ts). Settling them here too would make a second version of reviewed security code. That join belongs to TAB3.
 
 ## Outcome
@@ -72,7 +74,7 @@ A retry keeps the tree and the merge commits. If `git log --merges` shows a merg
 
 ## The briefs that wait
 
-They were written against TAB3 at eb3fc7780, before its steps S10a to S14b. Compare every interface, name, file and line that TAB6-common.md and the briefs S05b, S01b, S04b, S06, S09b and S07 quote with the merged tree: `armFor`, `Arm`, `ApplyFns`, `registerPlatformApply`, `TestKind`, `Proposer` (two forms: TAB6S06; TAB4's is right when it is there, and no reason for a line), `Reader`, `openTests`, `forgetOpenTests`, `isInUse`, `experiment_policy`, `revenueGoal`, `paidGoal`, `measureRevenue`, `figuresOfSample`, `figuresWithoutPayers`, `experiments.{create,start,stop,list,report}` with their refusals and `confirm`, `wantedVersion`, the entry `KTB10`, lifecycle/delete.ts. Each difference is one line under `Plan changes needed:` (brief, what it says, what is true now); none: `Plan changes needed: none`. The session changes the briefs, not you.
+They were written against TAB3 at eb3fc7780, before its steps S10a to S14b. Compare every interface, name, file and line that TAB6-common.md and the briefs S05b, S01b, S04b, S06, S09b and S07 quote with the merged tree: `armFor`, `Arm`, `ApplyFns`, `registerPlatformApply`, `TestKind`, `Proposer` (two forms: TAB6S06; TAB4's is right when it is there, and no reason for a line), `Reader`, `openTests`, `forgetOpenTests`, `isInUse`, `experiment_policy`, `revenueGoal`, `paidGoal`, `measureRevenue` (at 15774e4fd as quoted; only comments changed since 314955bcb), `figuresOfSample`, `platform.deleted_signups`, `figuresWithoutPayers`, `experiments.{create,start,stop,list,report}` with their refusals and `confirm`, `wantedVersion`, the entry `KTB10`, lifecycle/delete.ts. Each difference is one line under `Plan changes needed:` (brief, what it says, what is true now); none: `Plan changes needed: none`. The session changes the briefs, not you.
 
 ## Done when
 
