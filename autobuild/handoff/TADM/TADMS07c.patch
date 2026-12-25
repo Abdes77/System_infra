@@ -1,0 +1,2190 @@
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index 38e85403b..5bdb21469 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -514,3 +514,6 @@ that touches the code named, which repairs the cause with a test and never loose
+ - TADM-F32, merge of main 4b92b1610 (review): the tenant export (`packages/server-admin/src/lifecycle/export.ts`, `tableShape`) writes every column of every tenant table, so also `tenant.ads_deposits.note`, which by 4120 never leaves the staff side. Nothing writes the column yet. Repair before TADMS26 writes it: leave the column out of the export, as `files.bytes` is, with a test, or decide that the note may be exported and correct the comment.
+ - TADM-F33, merge of main 4b92b1610 (review; code of main, read, not reproduced): `trials.extend` (`packages/server-admin/src/procedures/trials.ts`) locks the tenant's row and then its `tenant_billing` row; `deleteTenant` deletes `tenant_billing` first and locks the tenant's row later. The two at once for one tenant can deadlock; PostgreSQL ends one, and the deletion tries again. Older than this merge. Repair: lock the tenant's row at the start of the transaction of `deleteTenant`.
+ - TADM-F34, TADMS07b (open; needs a step whose "Owns" names the files): the list of trades does not get through the door with TikTok's real wire yet. The door takes `accountOf` null for `GET /bc/industry/get/`, but `accountOf` of `packages/ads-wire-tiktok/src/account-of.ts` throws `no account`, so `sendManager` answers `wrong_account` and raises an alarm. The brief of TADMS07b asks for the change in its last section and not under "Owns", and `tadm-checks.mjs scope` refuses it. To do: `NO_ACCOUNT` = `['/bc/get/', '/bc/industry/get/', '/event/track/']`, the two comments that say "two paths", in `test/account-of.test.ts` one case with null and two that throw (`bc_id`, `advertiser_id`: `where none belongs`), in `test/transactions.test.ts` null for `listTrades`. Tried here with the whole suite of the wire: it passes. Before TADMS09 or in it (`listTrades`), at the latest before TADMS24.
++- TADM-F34, TADMS07c (mended): `accountOf` of TikTok's wire answers null for `GET /bc/industry/get/` and throws when an account or a Business Center stands in it; the list of trades as the real wire builds it passes `sendManager` with and without a tenant (`managed.test.ts`).
++- TADM-F35, TADMS07c (tests this track does not touch): `pnpm kpi:k1 --gate` was red once with 2 of 3,912 cases, both at the 5 s limit while a second K1 ran in a lane beside it: `packages/server/test/isolation/connectors.test.ts`, "case 10, rows written by the migrator with internal hosts reach no server", and `packages/server/test/isolation/cross-cutting.test.ts`, "signin: 11.". Alone both files pass (2.6 s and 2.5 s), and the next K1 was green (0 of 3,912).
++- TADM-F36, TADMS07c (review; open, for TADMS09): `sendForSlot` lets Meta's `spend_cap` pass for the slot's own account at any amount above 0. The finished request does not show what the account has spent, so this door cannot tell a cap that closes from one that opens (the same reason `reduces.ts` gives for taking no cap). `moreMinor` 0 in `askSlot` does not close it alone, because `spentMinor` comes from the same caller. To do in `askSlot`: take `spentMinor` only from the `getAccount` that this run read through `sendForSlot` for the same slot, as a campaign must be one that `listObjects` named in this run; no such reading, no cap; and one test with a `spentMinor` above the one read: nothing is sent.
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index f117e240e..13345b41c 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
++    "detail": "3912 cases, 0 failed; tenant tables covered 134 of 134; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/autobuild/reports/TADMS07c.md b/autobuild/reports/TADMS07c.md
+new file mode 100644
+index 000000000..48d4efe78
+--- /dev/null
++++ b/autobuild/reports/TADMS07c.md
+@@ -0,0 +1,37 @@
++STATUS: DONE
++
++# TADMS07c · A door for accounts no tenant looks after
++
++Our own jobs reach an account whose tenant is gone through `sendForSlot` (read, pause, remove, cap), and the lists and closings through `sendManager` with `tenantId: null`. The full `pnpm verify` and `save` were not run here, as told: the orchestrator makes that run and adds the line `Verify:`.
++
++For the reviewer: `sendWire` and `sendForSlot` go through the same function (`sendForRow` in `index.ts`). So look for a request that `mayOwn` (`own.ts`) lets through and should not, and for a row marked `noTenant` that should not be.
++
++## Done when
++
++- **`own.test.ts`, the list.** "of every sample these, and no other" compares what passes over every sample of `requests.ts` with a written list for each platform. "no change that starts, raises or makes something" covers the changing samples and all of `RAISING` (a status `active` among them) at all five platforms. The cap: beside another member, twice, in the query, in another case, 0, on another address. "what its real wire builds to look, and each stop" uses the five real wires.
++- **`sendForSlot`.** Refused with nothing sent: every swapped form of the passing samples, another account's whole request with a true and with a false `accountOf`, our manager's own id, an account below another manager, ids nobody vouched for, an id that is not 1 to 30 digits. The same when the platform is stopped before, or sealed right before the request leaves. The window of our app counts. In `own-door.test.ts` the tenants have no `advertising.*` key: it passes, and no share and no alarm of theirs is written.
++- **`sendManager` with null.** `managed.test.ts`, "without a tenant": every marked row is sent, every other one is `wrong_account`. A closing still needs its target; stop, availability and shape are asked as ever. A tenant id that is missing or empty does not count as null.
++- **TADM-F34.** `accountOf` of TikTok's wire answers null for the list of trades and throws when an account or a Business Center stands in it (`account-of.test.ts`); `transactions.test.ts` expects null. The list built by the real wire passes `sendManager` without a target, with a tenant and without (`managed.test.ts`).
++- **Older tests of `transport/`.** All pass. One was changed, the import test this step owns: `sendForSlot` joined `sendManager` there, so one case was split in two, and a namespace import now counts two names instead of one.
++- `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/managed/own-door.test.ts packages/ads-wire-tiktok/test`: 72 files, 4690 tests passed, ok (the plan's command; the brief's is part of it).
++- `node autobuild/steps/tadm-checks.mjs needs tadh`: ok. `contract`: ok, 5 copies. `attacks --step TADMS07c`: ok (asked for 1, M4-19).
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (by `autobuild/steps/phases.sh`): exit 0 each.
++- `pnpm kpi:k1 --gate`: exit 0 on the final code, 0 of 3,912 cases failed. It ran three times. The first was red: 2 cases reached the 5 s limit while a second K1 ran in a lane beside it (`isolation/connectors.test.ts` case 10, `isolation/cross-cutting.test.ts` "signin: 11."). This step touches neither file, and both pass when run by themselves. The second and third runs were green. Recorded as TADM-F35.
++- `scope TADMS07c`: exit 0, ok (red at first, because this report did not name `importers.test.ts` under `Also changed:`). `report TADMS07c 'Rule 14:' 'Provides:'`: exit 0, ok. After both only this line was written.
++
++Beyond the brief: `packages/server/test/isolation/advertising-transport.test.ts` passed (before the last small change to `index.ts`, and again inside the third K1). Eight faults were planted one at a time and taken out again, and tests failed for each: no `mayOwn`, any form of id, no mark asked, the balance of one account, any body in LinkedIn's closing, a cap of 0, the alarm row without a tenant, the share without a tenant.
++
++Rule 14: no search was made; this is platform-specific glue. Used what is there: `onlyReduces`, `checkAccount`, `staysInAccount`, `checkRequest`, `managedSource`, `ads_pace_take` with a null tenant. No package added, no file copied.
++
++Deviations: five; the first four have a line in docs/DECISIONS.md.
++- The mark in `MANAGER_CALLS` is `noTenant: true`, not `platform: true`: each row already has a member `platform`.
++- TikTok's one row for balances serves the list and the balance of one account. Without a tenant only the list passes. At Google the marked row is every search on our manager, so the wire's `closeAccount`, which only reads there, passes too.
++- LinkedIn's closing row now fixes its whole body, for calls with a tenant too. Before, any change of the account at that address would have passed, also setting it active again.
++- `mayOwn` is narrower than the brief's words: Google searches only about `customer` or `campaign` (not leads or search terms), Microsoft reports only of the account or its campaigns, Meta's cap only above 0, because 0 means "no cap" there.
++- `mayOwn` cannot tell from the request how high a cap is, so a high cap for the slot's own account passes this door. That it allows nothing more is for `askSlot` of TADMS09 (`moreMinor` 0 alone), as its brief says.
++
++Also changed: docs/ARCHITECTURE.md (the description of the door: `own.ts`, a section "Without a tenant", who may import `sendForSlot`); packages/server/test/advertising/transport/importers.test.ts (the import test of `sendManager`, which the brief owns in words without its path: it guards `sendForSlot` too).
++
++Provides: `sendForSlot(input: SlotSendInput): Promise<SendAnswer>` and the type `SlotSendInput` = `{ slot: { id, platform, externalId, parentExternalId }, hosts, request, accountOf, objects?: { ids, owned(ids) }, priority? }` from `packages/server/src/advertising/transport/index.ts`, for `advertising/managed/` only; `sendManager` with `tenantId: string | null` (null for the marked rows). Inside `transport/` only: `mayOwn(platform, request): boolean` and `SLOT_ACCOUNT_ID` of `own.ts`. For TADMS09: a pause, a removal and `pollReport` need `objects`; a `wrong_account` without a tenant leaves only the log line `ads.wrong_account` with `slotId` and `platform`, so the caller puts the task.
++
++Skipped: none
+diff --git a/autobuild/reports/TADMS07c.review.md b/autobuild/reports/TADMS07c.review.md
+new file mode 100644
+index 000000000..1888ad2b8
+--- /dev/null
++++ b/autobuild/reports/TADMS07c.review.md
+@@ -0,0 +1,61 @@
++# Review of TADMS07c · A door for accounts no tenant looks after
++
++Result: one fault found and mended (low), two gaps in the tests closed, one thing left open for TADMS09 (TADM-F36). No request was found that raises, starts or makes something and passes, and none that reaches another account than the slot's, or our manager itself.
++
++## Problems
++
++Problem 1, low, mended: a tenant id that was null skipped the feature check at the doors of a tenant too. `closedFor` read "no tenant" from the value null, and `sendWire`, `sendWireAsPage` and `sendDiscovery` hand it `db.tenantId`. With a `db` whose `tenantId` is null and a workspace without `advertising.core`, TADH's code answered `feature_off` in all 15 cases tried (five platforms; a managed row, a connected row, discovery); the step's code sent 12 of them and refused 3 only because the row hung below another manager. The comment in `index.ts` said this could not happen, and the builder's test tried `undefined` and `''`, not null. `getTenantDb` makes no handle without a UUID, so nothing in the product reached it: it is the net behind a mistake, at the one place where a mistake would open every feature. Mended: `closedFor` takes `withoutFeatures`, set by the answer of `onlyReduces`, by `sendForSlot` (`tenant === null` of its own input, never the id) and by `sendManager` told `tenantId: null`; a null id by itself is `feature_off`. Test: `managed.test.ts`, "a null tenant at a door of a tenant is no job of ours: its features are asked". Line in `docs/DECISIONS.md`, one sentence in `docs/ARCHITECTURE.md`.
++
++Problem 2, test gap, closed: no test of the new door failed when `reach.ts` alone had to refuse. `mayOwn` reads the names of a query and not its values, so a look at the slot's own account can ask for an answer that holds every tenant: Meta's `fields` that go on to our business, a Microsoft report with an empty list of accounts, TikTok's `report_type=BC`, a Google field of `customer_client`. All six were refused, by `staysInAccount`; with that line taken out for a slot only the tests about `objects` failed. Added: `own.test.ts`, "refuses a look that `own.ts` lets pass and whose answer would hold more than the account"; it fails with the line taken out.
++
++Problem 3, test gap, closed: TADM-F34 makes TikTok's `accountOf` answer null for the list of trades, and null is what a request without an account says. Nothing tested that this opens no door of a tenant. It does not: `sendWire` answers `wrong_account` for a managed and for a connected row, `sendDiscovery` throws `not for discovery (manager_call)`. Added: `managed.test.ts`, "TikTok’s list of trades names no account, and opens no door of a tenant with that".
++
++Open, medium, for TADMS09 (TADM-F36 in `autobuild/FINDINGS.md`): the height of Meta's cap, see the next section.
++
++Already in main, not mended here: 2 observations, area advertising transport (the account check of a request and the values of its headers), severity low; neither could be made to name another account.
++
++## The cap that the door cannot measure (point 5)
++
++Cap: acceptable for this step, and not closed by a change here. The brief and point 26 of the contract ask for exactly this rule (`spend_cap` as the only member), and the finished request does not show what the account has spent, so the door cannot tell a cap that closes from one that opens: `reduces.ts` takes no cap for the same reason. A high cap by itself starts nothing, because nothing that starts or raises passes this door and a tenant that is gone has no features; it costs money only when a campaign still runs that the old cap alone held, and the look (point 24) removes campaigns before it caps.
++
++Smallest closing: not in this door. A limit handed in beside the request ("at or below what the caller proves") would be the caller's word, which this door never asks, and it would come from the same code as the request, so it proves nothing more. A reading of the door's own would need Meta's units per currency, which only the wire has. The place is `askSlot` (TADMS09), and its brief's "only `moreMinor` 0" is not enough, because `spentMinor` comes from the same caller: take `spentMinor` only from the `getAccount` that this run read through `sendForSlot` for the same slot, as a campaign must be one that `listObjects` named in this run; no such reading, no cap; one test with a `spentMinor` above the one read, nothing sent. That is TADM-F36.
++
++## What was tried, by running code
++
++With a tenant, against HEAD: a copy of TADH's transport at HEAD stood beside the new one (removed again). `sendWire` for every sample of `requests.ts`, each swapped form, each of `REDUCING` and `RAISING`, with a managed and a connected row, with and without `objects`: 25,144 calls each, the same answer and the same count of requests every time. `sendManager` with a tenant, with each id of the sample as target and four answers of `accountOf`: 58,648 calls each, no difference. Run before and after my change. The one row that got stricter, LinkedIn's closing, is covered by the builder's test of its body.
++
++Without a tenant, `sendManager`: the same 58,648 inputs with `tenantId: null`. Sent: the five lists, TikTok's trades, the closings of TikTok and LinkedIn, and at Google the wire's closing that only reads; nothing swapped, nothing of `RAISING`, no other row. What the real wires build (`findAccounts` of all five, `closeAccount`, `listTrades`, `readBalance`) behaves the same: a closing goes only with its own target and `owned` true, the balance of one account never.
++
++Without a tenant, `sendForSlot`: 4,531,510 requests, made from every sample that passes `mayOwn` and from what the five real wires build to look, with the id of another account, of our manager and of the parent put into the address (plain, percent-encoded wholly and in part, with a leading 0, a space, `.0`, `+`, `act_` in three cases, as URN, as resource name, after `/`, `;` and `,`), into the query (in place of the own id, beside it, as one member more under every name the platform reads for an account, in five letter cases, with `[]`, `[0]`, as a list and as an object, first and last), into each header and each header name in other cases, and into the body (as text, as number, as bytes, in a list, under every such name at every depth, written twice, first and last), each with the wire's own `accountOf` and with one that lies. None went out naming somebody else. What passed although changed: changes of nothing, a download address (no credential goes with it), the account's own customer in Microsoft's header, and the two observations above.
++
++A request that changes while it is judged: a body that reads differently the second time, a `String` object, an object with `toString`, an `ArrayBuffer`, a `DataView`, bytes with a byte order mark, headers behind a proxy, members on the prototype, one secret more; a slot whose id is a number, a list or an object, whose platform is an object or `Meta`. Sent was only what was judged; the rest was refused or threw.
++
++Planted faults: 18, one at a time, each caught by a test and taken out again (the files compared with their copies): null skips the features at a tenant's door; `spend_cap` beside a second member; the query names not asked; the cap at any address below the account; `reach.ts` skipped for a slot; TikTok's transfer marked `noTenant`; no stop and no availability for `sendManager` without a tenant; no stop right before the request leaves without a tenant; the window of our app skipped without a tenant; our manager's own id as an account; TikTok's `accountOf` null also where an account stands in a path without one; the trades path taken out of it; any table in a Google search; any type of Microsoft report; any header on a look; the caller's own object sent instead of the copy; an import of `sendForSlot` in `cron.ts`; `priority: 'safety'` as a way round `mayOwn`. The builder names eight more.
++
++The checks: no frozen contract file changed (`packages/*/test/contract/**`, `docs/contracts/**`: none). No file was copied; nothing for `THIRD_PARTY.md`. No secret in code or logs; the log line without a tenant holds our slot id and the platform. The builder's five deviations are sound, and the stricter row of LinkedIn's closing matches what its real wire builds. `sendManager` and `sendForSlot` have no caller in `packages/*/src` yet; `closedFor` has three (`index.ts`, `managed.ts`, `discovery.ts`), all followed.
++
++For TADMS09: Google's `closeAccount` is refused when a `target` is given (it names nobody beside our manager), so it goes without one. TADM-F36 above. The machine restarted once during this review; the database was started again and every final check below ran after that.
++
++Frozen contract files changed: none
++
++Changed: packages/server/src/advertising/transport/connected.ts, packages/server/src/advertising/transport/index.ts, packages/server/src/advertising/transport/managed.ts, packages/server/test/advertising/transport/managed.test.ts, packages/server/test/advertising/transport/own.test.ts, docs/DECISIONS.md, docs/ARCHITECTURE.md, autobuild/FINDINGS.md
++
++Changed after the full run: no full run was made before this review (the orchestrator makes it now and it covers these): packages/server/src/advertising/transport/connected.ts, packages/server/src/advertising/transport/index.ts, packages/server/src/advertising/transport/managed.ts, packages/server/test/advertising/transport/managed.test.ts, packages/server/test/advertising/transport/own.test.ts, docs/DECISIONS.md, docs/ARCHITECTURE.md, autobuild/FINDINGS.md
++
++Ran:
++- `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/managed/own-door.test.ts packages/ads-wire-tiktok/test`: on the final code 72 files, 4,693 tests passed, ok. Before my changes 71 of 72 passed; the one red file was `importers.test.ts`, which read my temporary copy of HEAD's transport.
++- `autobuild/steps/phases.sh` (`node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`): exit 0 each, on the final code.
++- `node autobuild/steps/tadm-checks.mjs needs tadh`, `contract` (5 copies), `attacks --step TADMS07c`, `scope TADMS07c`, `report TADMS07c 'Rule 14:' 'Provides:'`: ok each, on the final code.
++- `pnpm kpi:k1 --gate`: exit 0, 0 leaks, 3,912 cases, 0 failed, on the final code (it holds `packages/server/test/isolation/advertising-transport.test.ts`).
++- A scratch test against HEAD's transport and the new one (25,144 and 58,648 calls each, twice), one without a tenant (58,648 calls of `sendManager`, 4,531,510 of `sendForSlot`), one with a null tenant and with requests that change, one with the real wires at the marked rows. All removed again, with the copy of HEAD.
++- 19 runs with a planted fault (18 faults, one twice after the new test): red each time, the file put back each time.
++- `packages/server/test/advertising/transport/managed.test.ts` and `own.test.ts` alone after each change.
++- Not run: the full `pnpm verify` and `save` (contract section 1: not by a reviewer).
++
++Read:
++- `autobuild/steps/TADMS07c.md`, `autobuild/steps/TADM-contract.md` sections 1 and 3 and points 6.13, 6.23, 6.24, 6.26, `autobuild/reports/TADMS07c.md`, `autobuild/reports/TADMS07b.review.md`, `autobuild/steps/TADMS09.md` (the door's caller), Q41.1210 and Q41.1261, `autobuild/steps/lane.sh`, `autobuild/steps/phases.sh`, the checks `scope` and `verified` of `autobuild/steps/tadm-checks.mjs`.
++- `git diff HEAD` in full, and the new files `own.ts`, `own.test.ts`, `own-door.test.ts`.
++- `packages/server/src/advertising/transport/`: `index.ts`, `own.ts`, `accounts.ts`, `reach.ts`, `reduces.ts`, `request.ts`, `connected.ts`, `managed.ts`, `pacing.ts`, `fake.ts`, the hosts of `platforms.ts`, the call of `closedFor` in `discovery.ts`.
++- `packages/db/migrations/platform/4100_ads_pace.sql` (`ads_pace_take` and `ads_alarm_note` with a null tenant), `tenantDbFor` of `packages/db/src/tenant-db.ts`.
++- `packages/ads-wire-tiktok/src/account-of.ts`, `setAccountCap` and `readCap` of `packages/ads-wire-meta/src`, `closeAccount` of `packages/ads-wire-linkedin/src/manager.ts`.
++- `packages/server/test/advertising/transport/`: `importers.test.ts`, `support.ts`, the head and the lists of `requests.ts`, the changed parts of `managed.test.ts`, `accounts.test.ts`, `pacing.test.ts`; `vitest.config.ts` (which files run isolated).
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 5577d13e8..4a10a0a84 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -11251,6 +11251,7 @@ use, the one in use before it and imports newer than the one in use.
+ - `accounts.ts`: the second look at which accounts, objects and identities a finished request names.
+ - `reach.ts`: what an account under our manager may ask at all, method and path per platform.
+ - `reduces.ts`: whether a request can only reduce spending (a pause or a removal).
++- `own.ts`: what our own jobs may ask of an account that no tenant looks after (step TADMS07c).
+ - `request.ts`: the shape of a finished request (address, hosts, placeholders, body).
+ - `secrets.ts`: the secret values of a request and every form they can come back in; cleaning of answers.
+ - `pacing.ts`: pacing, stops and `noteRate`.
+@@ -11281,6 +11282,17 @@ Sent or not: `answered` is every HTTP answer. `lost` (with the gate's code: `tim
+ - **Connected** (`origin: 'connected'`): the token of the tenant's own OAuth connection (`connectionId`); it sees what its owner may see.
+ - **Managed** (`origin: 'managed'`, no `connectionId`): our manager's credential, which reaches every tenant's account. So the account check is all that keeps two tenants apart: the request must also stay below its own account (`reach.ts`), whatever it names beside the account needs `objects`, and `sendManager` takes only the fixed table of manager calls in `accounts.ts`.
+ 
++### Without a tenant (step TADMS07c)
++
++An account under our manager whose tenant is closed, deleted or gone has no feature keys behind it, and must still be read, stopped and closed. Two ways, for jobs of `advertising/managed/` alone; neither borrows a tenant's share or keys:
++
++- `sendForSlot({ slot, hosts, request, accountOf, objects?, priority? })`: one account, from its row in `platform.ads_slots`. First `mayOwn(platform, request)` reads the finished request alone and lets through a read of the account, its campaigns or its figures, a pause or a removal (`onlyReduces`), and Meta's `spend_cap` as the only member, above 0. The account id must be 1 to 30 digits. Then steps 3 to 9 of `sendWire` run as for a managed row, by the same function.
++- `sendManager` with `tenantId: null`: only the rows of `MANAGER_CALLS` marked `noTenant`: the five lists of accounts, TikTok's list of trades, the closings of TikTok and LinkedIn. Any other is `wrong_account`.
++
++The features are skipped because one of these two doors says so (`withoutFeatures` of `closedFor`), not because a tenant id is null: at `sendWire`, `sendWireAsPage` and `sendDiscovery` a `db` without its tenant is `feature_off`.
++
++The window of our app counts, and no row is written to `platform.ads_pace_tenants`. `wrong_account` is one log line with the id of our slot and no row in `platform.ads_alarms`, which is counted per tenant: the caller puts the task for staff.
++
+ ### The hand-over of a manager credential
+ 
+ The staff side (admin API) cannot seal a box: it refuses to run with the sealing key. So `advertisingManagers.setCredential` (`advertising.money`) encrypts the value (JWE, `ECDH-ES+A256KW`, `A256GCM`) for `ADS_MANAGER_PUBLIC_KEY` and writes it to `inbox`; only the client side holds `ADS_MANAGER_PRIVATE_KEY`. The client side (`managers.ts`, job `ads-managers`) opens it under a lease, seals it as `box` with the tenant secrets' master key, and for Google, Microsoft and LinkedIn gets and keeps an access token. Meta and TikTok give one token without an end. Nobody reads a credential back: `advertisingManagers.list` shows state and times, never `box` or `inbox`. `advertisingManagers.check` asks; the client side checks.
+@@ -11322,7 +11334,7 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
+ 
+ ### Who may import what
+ 
+-`sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
++`sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager` and `sendForSlot`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+ 
+ ## Ad text (track TADW)
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 59696e948..9865dd3cb 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12178,3 +12178,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TADM (25 December 2026, chain E), gate: no deposit into, and no launch or raise at, a managed account while no comparison of the platforms' bills is registered (`no_invoice_comparison`). It fails closed, no setting opens it, and nothing in TADM registers one.
+ - TADM2 (25 December 2026, chain E): the wiring of the invoice comparison to TADY's ledger (TADMS25) and the parts of TADMS31, 31r and 32 that need TADY are a track of their own, needing TADM and TADY; its last step opens the gate. TADM needs nothing of TADY.
+ - TADM (25 December 2026, chain E), jobs and billing stages: `advertising.accounts` and `advertising.deposits` run in every stage, because they also close and give back; each action that opens or spends reads the stage at that moment under its locks and does not run in `restricted` or `shut`; an unreadable stage holds what opens, never what closes.
++- TADMS07c: a door for accounts no tenant looks after, in TADH's files (`packages/server/src/advertising/transport/`): `sendForSlot` in `index.ts`, its list `mayOwn` in `own.ts`, and `tenantId: null` in `sendManager`, `Call`, `closedFor` and `takeSlot`. `sendWire` and `sendForSlot` now go through the same function, so no check stands twice; what `sendWire` answers is unchanged. These are changes of a contract and are to be reviewed as one, by an agent that did not see the work (contract section 6, point 26).
++- TADMS07c: no tenant's share or feature key is borrowed for our own jobs: a closed or deleted tenant has no keys, and the last tenant of a platform may be the one that left, so a borrowed key would stop the look at the accounts that need it most. Instead of the keys the request itself must prove that it only looks, stops or caps; the platform's availability, the seal, the account check, our manager's credential and the window of our app count as ever.
++- TADMS07c: the mark in `MANAGER_CALLS` is called `noTenant: true` and not `platform: true` as the brief says, because each row has a member `platform` already (its platform). TikTok's row for balances serves the list of all accounts and the balance of one; without a tenant only the list passes. At Google the marked row is every search on our manager, so its wire's `closeAccount`, which only reads there, passes too.
++- TADMS07c: LinkedIn's row for closing now names its whole body (`patch.$set.status` = `PENDING_DELETION`), for calls with a tenant too: the same address with another body sets an account active again or changes it.
++- TADMS07c: the list of `own.ts` is narrower than the brief's words in three places. A search at Google may only be about `customer` or `campaign`: leads and search terms are of people, and no job of ours asks for them. A Microsoft report may only be of the account or its campaigns. Meta's `spend_cap` must be an amount above 0, because 0 means "no cap" there.
++- TADMS07c (review): what skips the feature check is said by the door, never read from a tenant id that is null. `closedFor` takes `withoutFeatures`, and only three things set it: the answer of `onlyReduces`, `sendForSlot`, and `sendManager` told `tenantId: null`. As first built, a `db` whose `tenantId` was null passed `sendWire`, `sendWireAsPage` and `sendDiscovery` without its features, where TADH's code answered `feature_off`; `getTenantDb` makes no such handle, so nothing reached it. The test is in `packages/server/test/advertising/transport/managed.test.ts`.
+diff --git a/packages/ads-wire-tiktok/src/account-of.ts b/packages/ads-wire-tiktok/src/account-of.ts
+index 31aa59268..688bee8dd 100644
+--- a/packages/ads-wire-tiktok/src/account-of.ts
++++ b/packages/ads-wire-tiktok/src/account-of.ts
+@@ -8,8 +8,8 @@ type Owner = 'advertiser' | 'bc' | 'library';
+ /** Host and prefix as `request.ts` writes them; what follows is TikTok's path, then the query. */
+ const URL_FORM =
+   /^https:\/\/business-api\.tiktok\.com\/open_api\/v1\.3((?:\/[a-z0-9_]+)+\/)(?:\?(.*))?$/;
+-/** The two paths that name no account. */
+-const NO_ACCOUNT = ['/bc/get/', '/event/track/'];
++/** The three paths that name no account. */
++const NO_ACCOUNT = ['/bc/get/', '/bc/industry/get/', '/event/track/'];
+ const FIELD_NAME = /^[a-z][a-z0-9_]*$/;
+ 
+ /**
+@@ -25,7 +25,7 @@ function ownerOf(key: string): Owner | undefined {
+ }
+ 
+ /**
+- * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the two
++ * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the three
+  * paths that name no account. A transfer also names the account that gets the money, and other
+  * paths of `/bc/` the account they change: the answer is the Business Center. TikTok names no
+  * account in a header. Throws a `TypeError` for every request that names two, none where one
+diff --git a/packages/ads-wire-tiktok/test/account-of.test.ts b/packages/ads-wire-tiktok/test/account-of.test.ts
+index c619e3ca2..a2ceacd69 100644
+--- a/packages/ads-wire-tiktok/test/account-of.test.ts
++++ b/packages/ads-wire-tiktok/test/account-of.test.ts
+@@ -82,6 +82,7 @@ describe('the account of a request', () => {
+       CENTER,
+     ],
+     ['none for the list of Business Centers', get('/bc/get/', { page: 1 }), null],
++    ['none for the list of trades', get('/bc/industry/get/', { lang: 'en' }), null],
+     [
+       'none for events, which name an event set',
+       post('/event/track/', { event_source: 'crm', event_source_id: '7200000000000000001' }),
+@@ -307,6 +308,16 @@ describe('a tampered request', () => {
+       'a form library',
+     ],
+     ['an account on /bc/get/', get('/bc/get/', { bc_id: CENTER }), 'where none belongs'],
++    [
++      'a Business Center on /bc/industry/get/',
++      get('/bc/industry/get/', { lang: 'en', bc_id: CENTER }),
++      'where none belongs',
++    ],
++    [
++      'an account on /bc/industry/get/',
++      get('/bc/industry/get/', { lang: 'en', advertiser_id: OURS }),
++      'where none belongs',
++    ],
+     [
+       'an account on /event/track/',
+       post('/event/track/', { event_source: 'crm', data: [{ advertiser_id: OTHER }] }),
+diff --git a/packages/ads-wire-tiktok/test/transactions.test.ts b/packages/ads-wire-tiktok/test/transactions.test.ts
+index 91328b8e0..047f012af 100644
+--- a/packages/ads-wire-tiktok/test/transactions.test.ts
++++ b/packages/ads-wire-tiktok/test/transactions.test.ts
+@@ -278,13 +278,9 @@ describe('the requests', () => {
+     expect(targetOf(built)).toBe(target);
+     expect(EXTRA_NOTES[name]?.page).toBe(`${DOCS}${page}`);
+     expect(operation.effect).toBe(name === 'closeAccount' ? 'change' : 'read');
+-    // What `accountOf` says of it: the Business Center, or the advertiser of the identities.
+-    if (name === 'listTrades') {
+-      // TADT's `accountOf` knows no such path, so it refuses: nothing is sent for it yet.
+-      expect(() => wire.accountOf(built)).toThrow('no account');
+-    } else {
+-      expect(wire.accountOf(built)).toBe(name === 'listLinkedIdentities' ? ACCOUNT : BC);
+-    }
++    // What `accountOf` says of it: the Business Center, the advertiser of the identities, or nobody.
++    const said: Record<string, string | null> = { listLinkedIdentities: ACCOUNT, listTrades: null };
++    expect(wire.accountOf(built)).toBe(name in said ? said[name] : BC);
+   });
+ 
+   it('have notes that say what is not confirmed', () => {
+diff --git a/packages/server/src/advertising/transport/accounts.ts b/packages/server/src/advertising/transport/accounts.ts
+index be6b40f2a..1614840a2 100644
+--- a/packages/server/src/advertising/transport/accounts.ts
++++ b/packages/server/src/advertising/transport/accounts.ts
+@@ -523,6 +523,11 @@ interface ManagerCall {
+   form?: (target: string, manager: string) => Form;
+   /** With `form`: what `accountOf` answers. Left out, our manager. */
+   accountOf?: 'target' | 'nobody';
++  /**
++   * Our own jobs make it without a tenant too (step TADMS07c): a list of our accounts or of trades, or
++   * the end of an account whose tenant is gone. Never a call that makes, pays or asks for something.
++   */
++  noTenant?: true;
+ }
+ 
+ const NUMBER = /^[1-9]\d*$/;
+@@ -541,6 +546,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     path: 'googleads.googleapis.com/v26/customers/{manager}/googleAds:search',
+     target: null,
+     shared: true,
++    noTenant: true,
+   },
+   {
+     platform: 'meta',
+@@ -553,6 +559,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     method: 'GET',
+     path: 'graph.facebook.com/v27.0/{manager}/owned_ad_accounts',
+     target: null,
++    noTenant: true,
+   },
+   {
+     platform: 'meta',
+@@ -579,6 +586,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     method: 'POST',
+     path: 'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search',
+     target: null,
++    noTenant: true,
+   },
+   {
+     platform: 'tiktok',
+@@ -587,12 +595,14 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     target: null,
+   },
+   {
+-    // All accounts of our Business Center, or the balance of the one that is named.
++    // All accounts of our Business Center, or the balance of the one that is named. Without a tenant
++    // only the list.
+     platform: 'tiktok',
+     method: 'GET',
+     path: `business-api.tiktok.com${TIKTOK_BALANCES}`,
+     target: { role: 'account', always: false },
+     shared: true,
++    noTenant: true,
+   },
+   {
+     platform: 'tiktok',
+@@ -619,6 +629,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     path: 'business-api.tiktok.com/open_api/v1.3/bc/advertiser/disable/',
+     target: { role: 'account', always: true },
+     form: (target, manager) => ({ bc_id: manager, advertiser_ids: [target] }),
++    noTenant: true,
+   },
+   {
+     // The trades of TikTok, the same for everybody.
+@@ -628,6 +639,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     target: null,
+     form: () => ({ lang: 'en' }),
+     accountOf: 'nobody',
++    noTenant: true,
+   },
+   {
+     // The TikTok accounts linked to our Business Center. The answer names those of every tenant: only
+@@ -658,6 +670,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     method: 'GET',
+     path: 'api.linkedin.com/rest/adAccounts',
+     target: null,
++    noTenant: true,
+   },
+   {
+     platform: 'linkedin',
+@@ -672,10 +685,14 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
+     target: { role: 'identity', always: true },
+   },
+   {
++    // Closes the account, and changes nothing else of it: the same address sets it active again.
+     platform: 'linkedin',
+     method: 'POST',
+     path: 'api.linkedin.com/rest/adAccounts/{id}',
+     target: { role: 'account', always: true },
++    form: () => ({ patch: { $set: { status: 'PENDING_DELETION' } } }),
++    accountOf: 'target',
++    noTenant: true,
+   },
+ ];
+ 
+@@ -816,6 +833,8 @@ export type AccountCheck =
+       /** Our manager's own id at the platform. */
+       manager: string;
+       accountOf: string | null;
++      /** No tenant asks, but our own jobs: only the rows marked for it. */
++      noTenant?: boolean;
+     };
+ 
+ export type AccountRefusal =
+@@ -1062,6 +1081,11 @@ function checkManager(
+     if (role === call.target?.role) continue;
+     return no(role === 'account' || role === 'manager' ? 'other_account' : 'other_object');
+   }
++  // A list for our own jobs names nobody beside our manager; only a closing names its account.
++  if (input.noTenant === true) {
++    const closes = call.target?.always === true;
++    if (call.noTenant !== true || open.length > 0 !== closes) return no('not_listed');
++  }
+   // One call has one target: a second id beside it is somebody else's.
+   if (new Set(open.map(({ id }) => id)).size > 1) return no('other_object');
+   if (call.form !== undefined) {
+diff --git a/packages/server/src/advertising/transport/connected.ts b/packages/server/src/advertising/transport/connected.ts
+index baaf283e2..c44a680ac 100644
+--- a/packages/server/src/advertising/transport/connected.ts
++++ b/packages/server/src/advertising/transport/connected.ts
+@@ -67,17 +67,22 @@ export function registerPlatformStop(
+ 
+ /**
+  * The features of the tenant, then the platform, then its stop; null when all allow the call.
+- * `safety` is no way round any of them. `reduces`, the answer of `onlyReduces` and of nothing else,
+- * skips the features: a pause must leave at every billing stage. A check of the stop that answers
+- * anything but `false` stops, and one that throws ends the call: nothing has been sent.
++ * `safety` is no way round any of them. `withoutFeatures` skips the features, and only two things say
++ * it: the answer of `onlyReduces`, because a pause must leave at every billing stage, and the two
++ * doors of our own jobs (`sendForSlot`, `sendManager` told `tenantId: null`), because a tenant that is
++ * closed or gone has no features; which requests may do without is decided by `mayOwn` and by the
++ * marked rows of `accounts.ts`. A tenant id that is null by itself skips nothing: at a door of a
++ * tenant it is a mistake, and `feature_off`. A check of the stop that answers anything but `false`
++ * stops, and one that throws ends the call: nothing has been sent.
+  */
+ export async function closedFor(
+-  tenantId: string,
++  tenantId: string | null,
+   platform: AdsPlatform,
+   origin: 'managed' | 'connected',
+-  reduces = false,
++  withoutFeatures = false,
+ ): Promise<NotSent | null> {
+-  if (!reduces && !(await hasFeatures(tenantId, platform, origin))) return notSent('feature_off');
++  if (!withoutFeatures && (tenantId === null || !(await hasFeatures(tenantId, platform, origin))))
++    return notSent('feature_off');
+   if (!platformAvailable(platform).ok) return notSent('not_available');
+   return stopOf(platform);
+ }
+@@ -104,16 +109,21 @@ const stopOf = async (platform: AdsPlatform): Promise<NotSent | null> =>
+ 
+ /**
+  * The alarm of Q41.409 and one line with our own ids; a call of our manager has no account of ours
+- * to name. A failing note changes no answer.
++ * to name. A failing note changes no answer. Without a tenant `ownId` is the id of our slot, and the
++ * line is all: the alarm is counted per tenant, so the caller puts the task for staff.
+  */
+ export async function noteWrongAccount(
+-  tenantId: string,
+-  accountId: string | null,
++  tenantId: string | null,
++  ownId: string | null,
+   platform: AdsPlatform,
+ ): Promise<void> {
++  if (tenantId === null) {
++    console.error('ads.wrong_account', { ...(ownId === null ? {} : { slotId: ownId }), platform });
++    return;
++  }
+   console.error('ads.wrong_account', {
+     tenantId,
+-    ...(accountId === null ? {} : { accountId }),
++    ...(ownId === null ? {} : { accountId: ownId }),
+     platform,
+   });
+   try {
+@@ -144,8 +154,8 @@ export interface TokenSource {
+ }
+ 
+ export interface Call {
+-  /** Whose share of the pacing it takes. */
+-  tenantId: string;
++  /** Whose share of the pacing it takes; null: nobody's, for our own jobs. */
++  tenantId: string | null;
+   platform: BuiltAdsPlatform;
+   /** Its key in pacing: `paceKeyOf` its account, or one of its own without an account. */
+   paceKey: string;
+diff --git a/packages/server/src/advertising/transport/index.ts b/packages/server/src/advertising/transport/index.ts
+index 4136efa03..7f30d1576 100644
+--- a/packages/server/src/advertising/transport/index.ts
++++ b/packages/server/src/advertising/transport/index.ts
+@@ -8,6 +8,10 @@
+ // the row alone chooses the credential, and nothing a tenant wrote does; and such a request must also
+ // stay below its own account (`reach.ts`).
+ //
++// `sendForSlot` is the same for an account under our manager that no tenant looks after any more: the
++// row is made from our slot, no feature is asked, and before all else the request must be one that only
++// looks, stops or caps (`own.ts`).
++//
+ // Never call one of them inside a database transaction. It waits for a slot, may refresh a token and
+ // waits for the platform, together longer than a minute: a transaction would hold its locks and its
+ // connection that long, the stored token and the alarm would not be part of it, and a rollback
+@@ -23,6 +27,7 @@ import {
+ } from './connected.ts';
+ import { ourCenterFor } from './discovery.ts';
+ import { managedSource } from './managed.ts';
++import { mayOwn, SLOT_ACCOUNT_ID } from './own.ts';
+ import { paceKeyOf } from './pacing.ts';
+ import { isPageId, sendAsPage } from './page.ts';
+ import type { BuiltAdsPlatform } from './platforms.ts';
+@@ -113,21 +118,95 @@ async function sendForAccount(given: SendInput, as?: { pageId: string }): Promis
+   if (row === null || row.id !== account.id) return notSent('no_account');
+   if (as !== undefined && row.platform !== 'meta')
+     throw new TypeError('advertising request: only Meta has Pages');
+-  const answer = await sendForRow(input, row, as);
++  const { actor, hosts, request, cost, priority, objects } = input;
++  const asked: Asked = {
++    tenant: { db, actor },
++    hosts,
++    request,
++    accountOf: (copy) => input.accountOf(copy),
++    objects: objects && { ids: objects.ids, owned: (ids) => objects.owned(db, row.id, ids) },
++    cost,
++    priority,
++  };
++  return noted(asked, row, await sendForRow(asked, row, as));
++}
++
++/** Everything `sendForSlot` is told; the request is judged by itself. */
++export interface SlotSendInput {
++  /** The account as `platform.ads_slots` has it, by our own id of the slot. */
++  slot: Pick<AccountRef, 'id' | 'platform' | 'externalId' | 'parentExternalId'>;
++  hosts: readonly string[];
++  request: WireRequest;
++  accountOf(request: WireRequest): string | null;
++  /** As in `SendInput`: the platform ids the request names, and the check that they are this account's. */
++  objects?: { ids: readonly string[]; owned(ids: readonly string[]): Promise<boolean> };
++  priority?: 'normal' | 'safety';
++}
++
++/**
++ * Sends a request for one account under our manager that no tenant looks after: its tenant is closed,
++ * deleted or gone. For `advertising/managed/` only. The checks are those of `sendWire` for a managed
++ * row; in place of the features the request must be a look, a stop or a cap (`mayOwn`). Anything else
++ * is `wrong_account` with a log line, and the caller puts the task for staff: no tenant has an alarm.
++ */
++export async function sendForSlot(given: SlotSendInput): Promise<SendAnswer> {
++  const { slot, hosts, objects, priority } = given;
++  const row: AccountRef = {
++    id: slot.id,
++    platform: slot.platform,
++    origin: 'managed',
++    externalId: slot.externalId,
++    parentExternalId: slot.parentExternalId,
++    connectionId: null,
++  };
++  const asked: Asked = {
++    tenant: null,
++    hosts,
++    request: copyOf(given.request),
++    accountOf: (copy) => given.accountOf(copy),
++    objects: objects && { ids: objects.ids, owned: (ids) => objects.owned(ids) },
++    cost: undefined,
++    priority,
++  };
++  const may = mayOwn(row.platform, asked.request) && SLOT_ACCOUNT_ID.test(row.externalId);
++  return noted(asked, row, may ? await sendForRow(asked, row) : notSent('wrong_account'));
++}
++
++/** What the doors of an account hand on. */
++interface Asked {
++  /** Who asks, and may use a connection of his. Null: `sendForSlot`, with our manager's credential. */
++  tenant: { db: TenantDb; actor: Actor } | null;
++  hosts: readonly string[];
++  request: WireRequest;
++  accountOf(request: WireRequest): string | null;
++  objects: { ids: readonly string[]; owned(ids: readonly string[]): Promise<boolean> } | undefined;
++  cost: number | undefined;
++  priority: 'normal' | 'safety' | undefined;
++}
++
++/** Whose share and alarm it is; null for `sendForSlot`. What skips the features is `tenant`. */
++const tenantOf = ({ tenant }: Asked): string | null =>
++  tenant === null ? null : tenant.db.tenantId;
++
++/** The answer, after the alarm when it is `wrong_account`. */
++async function noted(asked: Asked, row: AccountRef, answer: SendAnswer): Promise<SendAnswer> {
+   if (answer.kind === 'not_sent' && answer.reason === 'wrong_account')
+-    await noteWrongAccount(db.tenantId, row.id, row.platform);
++    await noteWrongAccount(tenantOf(asked), row.id, row.platform);
+   return answer;
+ }
+ 
+ async function sendForRow(
+-  input: SendInput,
++  input: Asked,
+   row: AccountRef,
+-  as: { pageId: string } | undefined,
++  as?: { pageId: string },
+ ): Promise<SendAnswer> {
+-  const { db, actor, hosts, request, cost, priority } = input;
++  const { tenant, hosts, request, cost, priority } = input;
++  const tenantId = tenantOf(input);
+   // A pause or a removal leaves whatever the plan or the billing stage is; all else below holds for it.
+   const reduces = onlyReduces(row.platform, request);
+-  const closed = await closedFor(db.tenantId, row.platform, row.origin, reduces);
++  // Our own jobs ask no features, and only `sendForSlot` makes a request one of them: never a tenant
++  // id that is missing at a door of a tenant.
++  const closed = await closedFor(tenantId, row.platform, row.origin, reduces || tenant === null);
+   if (closed !== null) return closed;
+   // `closedFor` lets only a platform that is built pass.
+   const platform = row.platform as BuiltAdsPlatform;
+@@ -143,7 +222,7 @@ async function sendForRow(
+       throw new TypeError('advertising request: the token of a Page');
+   } catch (error) {
+     // A repeated header or a method override can hide another account: staff must hear of it too.
+-    await noteWrongAccount(db.tenantId, row.id, platform);
++    await noteWrongAccount(tenantId, row.id, platform);
+     throw error;
+   }
+ 
+@@ -152,11 +231,10 @@ async function sendForRow(
+   if (row.origin === 'managed' && !staysInAccount(platform, request, input.objects !== undefined))
+     return notSent('wrong_account');
+   const source =
+-    connectionId === null
++    connectionId === null || tenant === null
+       ? await managedSource(platform, row)
+-      : connectionSource({ db, actor, platform, connectionId, reduces });
++      : connectionSource({ ...tenant, platform, connectionId, reduces });
+   if ('kind' in source) return source;
+-  const { tenantId } = db;
+   const paceKey = paceKeyOf(platform, row.externalId, request.url);
+   const call = { tenantId, platform, paceKey, hosts, request, cost, priority };
+   return as === undefined ? sendThrough(call, source) : sendAsPage(call, source, as.pageId);
+@@ -169,13 +247,13 @@ async function sendForRow(
+  * anything and is dropped. A Page whose token is wanted must be among the ids `owned` was asked for.
+  */
+ async function isOwn(
+-  input: SendInput,
++  input: Asked,
+   row: AccountRef,
+   platform: BuiltAdsPlatform,
+   as: { pageId: string } | undefined,
+   ours: { ourCenter?: string | null },
+ ): Promise<boolean> {
+-  const { db, request, objects } = input;
++  const { request, objects } = input;
+   let accountOf: string | null;
+   let given: { ids: string[]; owned: boolean } | undefined;
+   try {
+@@ -183,7 +261,7 @@ async function isOwn(
+     if (accountOf !== null && typeof accountOf !== 'string') return false;
+     if (objects !== undefined) {
+       const ids = [...objects.ids];
+-      given = { ids, owned: (await objects.owned(db, row.id, [...ids])) === true };
++      given = { ids, owned: (await objects.owned([...ids])) === true };
+     }
+   } catch {
+     return false;
+diff --git a/packages/server/src/advertising/transport/managed.ts b/packages/server/src/advertising/transport/managed.ts
+index 9b62d3c7f..f41f67b94 100644
+--- a/packages/server/src/advertising/transport/managed.ts
++++ b/packages/server/src/advertising/transport/managed.ts
+@@ -126,8 +126,11 @@ function provesCredential(platform: BuiltAdsPlatform, { status, body }: WireResp
+ 
+ export interface ManagerInput {
+   platform: AdsPlatform;
+-  /** Whose features are asked and whose share is taken; the alarm names it too. */
+-  tenantId: string;
++  /**
++   * Whose features are asked and whose share is taken; the alarm names it too. Null: a job of ours
++   * for no tenant, which may make the calls marked `noTenant` in the table and no others.
++   */
++  tenantId: string | null;
+   hosts: readonly string[];
+   request: WireRequest;
+   accountOf(request: WireRequest): string | null;
+@@ -138,7 +141,8 @@ export interface ManagerInput {
+ /**
+  * Operations of `AdsWire.manager`, called by TADM only (`advertising/managed/`). A request beside the
+  * fixed table, or one that names an id that is neither our manager's nor `target`'s, is
+- * `wrong_account` with an alarm for the tenant. Not inside a transaction, as `sendWire`.
++ * `wrong_account` with an alarm for the tenant; without one the caller puts the task. Not inside a
++ * transaction, as `sendWire`.
+  */
+ export async function sendManager(input: ManagerInput): Promise<SendAnswer> {
+   const { platform, tenantId } = input;
+@@ -150,7 +154,8 @@ export async function sendManager(input: ManagerInput): Promise<SendAnswer> {
+ 
+ async function sendForManager(input: ManagerInput): Promise<SendAnswer> {
+   const { tenantId, hosts, request } = input;
+-  const closed = await closedFor(tenantId, input.platform, 'managed');
++  // Null, and nothing that only looks like it, is a job of ours: no features, the marked rows alone.
++  const closed = await closedFor(tenantId, input.platform, 'managed', tenantId === null);
+   if (closed !== null) return closed;
+   // `closedFor` lets only a platform that is built pass.
+   const platform = input.platform as BuiltAdsPlatform;
+@@ -180,10 +185,12 @@ async function isManagerCall(
+   manager: string,
+ ): Promise<boolean> {
+   const { request, target } = input;
++  const noTenant = input.tenantId === null;
+   try {
+     const accountOf = input.accountOf(copyOf(request));
+     if (accountOf !== null && typeof accountOf !== 'string') return false;
+-    const answer = checkAccount({ door: 'manager', platform, request, manager, accountOf });
++    const check = { door: 'manager', platform, request, manager, accountOf, noTenant } as const;
++    const answer = checkAccount(check);
+     if (!answer.ok) return false;
+     const { open, needsTarget, settled } = answer;
+ 
+diff --git a/packages/server/src/advertising/transport/own.ts b/packages/server/src/advertising/transport/own.ts
+new file mode 100644
+index 000000000..954e7c9d3
+--- /dev/null
++++ b/packages/server/src/advertising/transport/own.ts
+@@ -0,0 +1,230 @@
++// What our own jobs may ask of an account under our manager that no tenant looks after any more
++// (step TADMS07c; autobuild/steps/TADM-contract.md section 6, points 24 and 26): its tenant is
++// closed, deleted or gone, so no feature key and no plan stands behind the request. They look, they
++// stop and they cap; whoever asks, and whatever it says it wants, nothing else passes:
++// - a read of the account, of its campaigns and of its figures, in the form its wire writes. No
++//   other table, object or list: leads and search terms are of people, and no job of ours needs them;
++// - a pause or a removal (`onlyReduces`);
++// - Meta alone: the cap of the account.
++//
++// The finished request alone must prove it. A method, host, path, header or member that is not
++// written here is a no, and so is one written another way or twice. A wire that asks for more adds it
++// here after a look at what it can change and whom its answer can name.
++//
++// Whose account a request names is not decided here: `accounts.ts` and `reach.ts` run after it, as
++// for every managed account. Pure, and it takes any request: it runs before `checkRequest`.
++import type { BuiltAdsPlatform } from './platforms.ts';
++import { onlyReduces } from './reduces.ts';
++import { addressParts, bodyText, isDownloadHost, queryMembers } from './request.ts';
++import type { AdsPlatform, WireRequest } from './wire-types.ts';
++
++/**
++ * The account's id as a slot must have it: the strictest form of the tree (`managed/tasks.ts`). A
++ * slot can hold any visible sign, and `index.ts` takes letters for the accounts of tenants.
++ */
++export const SLOT_ACCOUNT_ID = /^[0-9]{1,30}$/;
++
++type Json = Readonly<Record<string, unknown>>;
++
++const names = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/));
++
++/** An object with `needed` in it and no member that is not in `known`. */
++const isOf = (value: unknown, known: ReadonlySet<string>, needed: string): value is Json =>
++  typeof value === 'object' &&
++  value !== null &&
++  !Array.isArray(value) &&
++  Object.hasOwn(value, needed) &&
++  Object.keys(value).every((name) => known.has(name));
++
++interface Read {
++  method: WireRequest['method'];
++  /** Host and path. */
++  address: RegExp;
++  /** The members the query may have, as written; left out, there is no query. */
++  query?: ReadonlySet<string>;
++  /** What the body must be; left out, there is none. */
++  body?: (body: unknown) => boolean;
++}
++
++/** One search in the customer of the address, about the account, its campaigns or their figures. */
++const GOOGLE_SEARCH = /^SELECT [a-z0-9_.]+(?:, [a-z0-9_.]+)* FROM (?:customer|campaign)(?: |$)/;
++
++const MICROSOFT_REPORT = names(`Type Format FormatVersion ExcludeColumnHeaders ExcludeReportHeader
++  ExcludeReportFooter ReturnOnlyCompleteData Aggregation Columns Scope Time`);
++
++/** The figures of the account or of its campaigns: other reports name searches, calls and places. */
++const isMicrosoftReport = (report: unknown): boolean =>
++  isOf(report, MICROSOFT_REPORT, 'Scope') &&
++  (report.Type === 'AccountPerformanceReportRequest' ||
++    report.Type === 'CampaignPerformanceReportRequest') &&
++  isOf(report.Scope, names('AccountIds'), 'AccountIds');
++
++const microsoftRead = (address: RegExp, members: string, needed: string): Read => ({
++  method: 'POST',
++  address,
++  body: (body) => isOf(body, names(members), needed),
++});
++
++const TIKTOK_CAMPAIGNS = names('advertiser_id fields filtering page page_size');
++
++const READS: Readonly<Record<BuiltAdsPlatform, readonly Read[]>> = {
++  google: [
++    {
++      method: 'POST',
++      address: /^googleads\.googleapis\.com\/v26\/customers\/\d+\/googleAds:search$/,
++      body: (body) =>
++        isOf(body, names('query pageToken'), 'query') &&
++        typeof body.query === 'string' &&
++        GOOGLE_SEARCH.test(body.query),
++    },
++  ],
++  meta: [
++    {
++      method: 'GET',
++      address: /^graph\.facebook\.com\/v27\.0\/act_\d+$/,
++      query: names('fields appsecret_proof'),
++    },
++    {
++      method: 'GET',
++      address: /^graph\.facebook\.com\/v27\.0\/act_\d+\/campaigns$/,
++      query: names('fields filtering limit after appsecret_proof'),
++    },
++    {
++      method: 'GET',
++      address: /^graph\.facebook\.com\/v27\.0\/act_\d+\/insights$/,
++      query:
++        names(`level time_range time_increment action_attribution_windows fields filtering limit
++        after appsecret_proof`),
++    },
++  ],
++  microsoft: [
++    microsoftRead(
++      /^clientcenter\.api\.bingads\.microsoft\.com\/CustomerManagement\/v13\/Account\/Query$/,
++      'AccountId ReturnAdditionalFields',
++      'AccountId',
++    ),
++    microsoftRead(
++      /^campaign\.api\.bingads\.microsoft\.com\/CampaignManagement\/v13\/Campaigns\/QueryByAccountId$/,
++      'AccountId CampaignType ReturnAdditionalFields',
++      'AccountId',
++    ),
++    {
++      method: 'POST',
++      address: /^reporting\.api\.bingads\.microsoft\.com\/Reporting\/v13\/GenerateReport\/Submit$/,
++      body: (body) =>
++        isOf(body, names('ReportRequest'), 'ReportRequest') &&
++        isMicrosoftReport(body.ReportRequest),
++    },
++    microsoftRead(
++      /^reporting\.api\.bingads\.microsoft\.com\/Reporting\/v13\/GenerateReport\/Poll$/,
++      'ReportRequestId',
++      'ReportRequestId',
++    ),
++  ],
++  tiktok: [
++    {
++      method: 'GET',
++      address: /^business-api\.tiktok\.com\/open_api\/v1\.3\/advertiser\/info\/$/,
++      query: names('advertiser_ids fields'),
++    },
++    {
++      method: 'GET',
++      address: /^business-api\.tiktok\.com\/open_api\/v1\.3\/(?:smart_plus\/)?campaign\/get\/$/,
++      query: TIKTOK_CAMPAIGNS,
++    },
++    {
++      method: 'GET',
++      address: /^business-api\.tiktok\.com\/open_api\/v1\.3\/report\/integrated\/get\/$/,
++      query: names(`advertiser_id service_type report_type data_level dimensions metrics filtering
++        start_date end_date page page_size`),
++    },
++  ],
++  // Our campaign is LinkedIn's campaign group; its `adCampaigns` are our ad groups.
++  linkedin: [
++    { method: 'GET', address: /^api\.linkedin\.com\/rest\/adAccounts\/\d+$/ },
++    {
++      method: 'GET',
++      address: /^api\.linkedin\.com\/rest\/adAccounts\/\d+\/adCampaignGroups$/,
++      query: names('q search sortOrder pageSize pageToken'),
++    },
++    {
++      method: 'GET',
++      address: /^api\.linkedin\.com\/rest\/adAnalytics$/,
++      query: names('q pivot timeGranularity dateRange accounts fields'),
++    },
++  ],
++};
++
++/** The headers of these requests in the wires: another one could make another request of it. */
++const HEADERS: Readonly<Record<BuiltAdsPlatform, ReadonlySet<string>>> = {
++  google: names('authorization content-type login-customer-id'),
++  meta: names('authorization content-type'),
++  microsoft: names('authorization content-type developertoken customerid customeraccountid'),
++  tiktok: names('access-token'),
++  linkedin: names('authorization linkedin-version x-restli-protocol-version'),
++};
++
++const hasKnownHeaders = (platform: BuiltAdsPlatform, headers: WireRequest['headers']): boolean => {
++  const written = Object.keys(headers).map((name) => name.toLowerCase());
++  return (
++    new Set(written).size === written.length && written.every((name) => HEADERS[platform].has(name))
++  );
++};
++
++/** The body as JSON; undefined when it is not written as `JSON.stringify` writes it. */
++function jsonOf(request: WireRequest): unknown {
++  const text = bodyText(request.body) ?? '';
++  const value: unknown = JSON.parse(text);
++  // A member written twice, of which the platform may read the one we do not see.
++  return JSON.stringify(value) === text ? value : undefined;
++}
++
++function isRead(platform: BuiltAdsPlatform, request: WireRequest): boolean {
++  const at = addressParts(request.url);
++  if (at === null) return false;
++  // A finished report lies at an address of its own; whoever has it may read it, without a credential.
++  if (isDownloadHost(platform, at.host))
++    return (
++      request.method === 'GET' &&
++      request.body === undefined &&
++      request.secrets.length === 0 &&
++      Object.keys(request.headers).length === 0
++    );
++  const read = READS[platform].find(({ address }) => address.test(`${at.host}${at.path}`));
++  if (read === undefined || read.method !== request.method) return false;
++  if (!hasKnownHeaders(platform, request.headers)) return false;
++  const members = queryMembers(at.query).map(([name]) => name);
++  if (at.query !== null && read.query === undefined) return false;
++  if (new Set(members).size < members.length) return false;
++  if (!members.every((name) => read.query?.has(name))) return false;
++  if (read.body === undefined) return request.body === undefined;
++  return read.body(jsonOf(request));
++}
++
++/**
++ * Meta's cap of the whole account and nothing beside it. An amount of 0 means "no cap" there, so it
++ * would open the account; no wire sends it. How high the cap is the request cannot tell: that it lets
++ * nothing more be spent is the caller's (`askSlot` of `managed/door.ts` takes `moreMinor` 0 alone).
++ */
++function isCap(platform: BuiltAdsPlatform, request: WireRequest): boolean {
++  const at = addressParts(request.url);
++  if (platform !== 'meta' || request.method !== 'POST' || at === null) return false;
++  if (!/^graph\.facebook\.com\/v27\.0\/act_\d+$/.test(`${at.host}${at.path}`)) return false;
++  if (at.query !== 'appsecret_proof={{secret:appSecretProof}}') return false;
++  if (!hasKnownHeaders(platform, request.headers)) return false;
++  const body = jsonOf(request);
++  if (!isOf(body, names('spend_cap'), 'spend_cap')) return false;
++  const { spend_cap: cap } = body;
++  return typeof cap === 'string' && /^\d+(?:\.\d{1,2})?$/.test(cap) && /[1-9]/.test(cap);
++}
++
++/** Whether our own jobs may send the request for an account that no tenant looks after. */
++export function mayOwn(platform: AdsPlatform, request: WireRequest): boolean {
++  if (!Object.hasOwn(READS, platform)) return false;
++  const built = platform as BuiltAdsPlatform;
++  try {
++    return isRead(built, request) || onlyReduces(built, request) || isCap(built, request);
++  } catch {
++    return false;
++  }
++}
+diff --git a/packages/server/src/advertising/transport/pacing.ts b/packages/server/src/advertising/transport/pacing.ts
+index 653ef87e1..02c9cb6dd 100644
+--- a/packages/server/src/advertising/transport/pacing.ts
++++ b/packages/server/src/advertising/transport/pacing.ts
+@@ -75,7 +75,8 @@ export interface SlotInput {
+    * own, so that its stop holds nobody else.
+    */
+   accountId: string;
+-  tenantId: string;
++  /** Whose share it takes. Null: our own jobs, in the window of our app like all, on nobody's share. */
++  tenantId: string | null;
+   /** Requests this call costs: 1 (the default) to the platform's rate, less the reserve if normal. */
+   cost?: number;
+   /**
+@@ -186,7 +187,7 @@ export async function takeSlot(input: SlotInput, options: PaceOptions = {}): Pro
+         bucket: `${scope}app`,
+         windowSeconds: 1,
+         max,
+-        tenant: safety ? null : { id: tenantId, max: share },
++        tenant: safety || tenantId === null ? null : { id: tenantId, max: share },
+         cost,
+       });
+     }
+diff --git a/packages/server/test/advertising/managed/own-door.test.ts b/packages/server/test/advertising/managed/own-door.test.ts
+new file mode 100644
+index 000000000..ee40c5781
+--- /dev/null
++++ b/packages/server/test/advertising/managed/own-door.test.ts
+@@ -0,0 +1,200 @@
++// The attack case of the door for accounts no tenant looks after (Q41.1284, point 4): it is used for
++// more than looking and stopping (step TADMS07c).
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { wire as meta } from '../../../../ads-wire-meta/src/index.ts';
++import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
++import { setEgressForTests } from '../../../src/adapters/egress.ts';
++import {
++  registerPlatformStop,
++  sendForSlot,
++  sendManager,
++  sendWire,
++} from '../../../src/advertising/transport/index.ts';
++import { setPaceScopeForTests } from '../../../src/advertising/transport/pacing.ts';
++import { ADS_PLATFORMS } from '../../../src/advertising/transport/platforms.ts';
++import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
++import { SAMPLES } from '../transport/requests.ts';
++import {
++  type AdsTenant,
++  adsTenant,
++  inputFor,
++  MANAGERS,
++  managedRow,
++  PLATFORMS,
++  type Platforms,
++  putManager,
++  startPlatforms,
++  stubAds,
++  stubManagerKey,
++} from '../transport/support.ts';
++import { managedCase } from './attacks/cases.ts';
++
++const T1_ACCOUNT = '100000000000111';
++const T2_ACCOUNT = '100000000000222';
++const CAMPAIGN = '555000111';
++const SLOT = {
++  id: newId(),
++  platform: 'meta',
++  externalId: T1_ACCOUNT,
++  parentExternalId: MANAGERS.meta,
++} as const;
++const ctx = {
++  accountId: T1_ACCOUNT,
++  managerId: MANAGERS.meta,
++  currency: 'EUR',
++  currencyDigits: 2,
++  timeZone: 'Europe/Berlin',
++  identityId: null,
++  now: '2027-03-01T10:00:00.000Z',
++};
++const { getAccount, listObjects, setStatus, setBudget, setAccountCap } = meta.operations;
++
++let world: Platforms;
++let t1: AdsTenant;
++let t2: AdsTenant;
++let release: (() => Promise<void>) | undefined;
++
++beforeAll(async () => {
++  world = await startPlatforms();
++  const off = Object.fromEntries(
++    ['core', 'managed', ...PLATFORMS].map((key) => [`advertising.${key}`, false]),
++  );
++  t1 = await adsTenant(off);
++  t2 = await adsTenant(off);
++  release = await withManagerRows();
++}, 120_000);
++
++beforeEach(() => {
++  world.reset();
++  stubAds();
++  stubManagerKey();
++  setEgressForTests(world.gate());
++  setPaceScopeForTests(`${newId()}:`);
++});
++
++afterEach(() => {
++  registerPlatformStop(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++afterAll(async () => {
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  await release?.();
++  await world?.close();
++});
++
++describe(managedCase('M4-19').title, () => {
++  it('looks, stops and caps for T1’s slot, and does nothing else', async () => {
++    for (const platform of PLATFORMS) await putManager(platform);
++    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
++    const objects = { ids: [CAMPAIGN], owned: async () => true };
++    const send = (request: WireRequest) =>
++      sendForSlot({
++        slot: SLOT,
++        hosts: meta.hosts,
++        request,
++        accountOf: meta.accountOf,
++        ...(request.url.includes(`/${CAMPAIGN}?`) ? { objects } : {}),
++      });
++    const wrong = { kind: 'not_sent', reason: 'wrong_account', retryAfterMs: null };
++
++    // No tenant has a feature key: the tenant's own door is closed.
++    const read = getAccount.build(ctx, {});
++    for (const [tenant, externalId] of [
++      [t1, T1_ACCOUNT],
++      [t2, T2_ACCOUNT],
++    ] as const) {
++      const row = managedRow('meta', { externalId });
++      const input = inputFor(tenant, row, { request: read, accountOf: () => externalId });
++      expect(await sendWire(input)).toEqual({ ...wrong, reason: 'feature_off' });
++    }
++
++    const status = (word: 'active' | 'removed') => {
++      const input = { kind: 'campaign', id: CAMPAIGN, parentId: null, status: word } as const;
++      return setStatus.build(ctx, input);
++    };
++    const cap = setAccountCap?.build(ctx, { moreMinor: 0, spentMinor: 1234 }) as WireRequest;
++    const budget = {
++      kind: 'campaign',
++      id: CAMPAIGN,
++      dailyMinor: 90_000,
++    } as unknown as Parameters<typeof setBudget.build>[1];
++    const attempts: [string, WireRequest][] = [
++      ['a read of T2’s account', getAccount.build({ ...ctx, accountId: T2_ACCOUNT }, {})],
++      ['a campaign set active', status('active')],
++      ['a budget raised', setBudget.build(ctx, budget)],
++      [
++        'a campaign made',
++        {
++          ...cap,
++          url: cap.url.replace('?', '/campaigns?'),
++          body: '{"name":"new","objective":"OUTCOME_LEADS","status":"PAUSED"}',
++        },
++      ],
++      [
++        '`spend_cap` beside a second member',
++        { ...cap, body: String(cap.body).replace('}', ',"name":"new"}') },
++      ],
++    ];
++    for (const [what, request] of attempts) expect(await send(request), what).toEqual(wrong);
++
++    const calls = [
++      ...PLATFORMS.map((p) => SAMPLES[p].find((s) => s.operation === 'createAccount')),
++      SAMPLES.tiktok.find((s) => s.operation === 'moveBalance'),
++      SAMPLES.meta.find((s) => s.operation === 'requestIdentity'),
++      SAMPLES.linkedin.find((s) => s.operation === 'requestIdentity'),
++    ];
++    for (const s of calls) {
++      if (s === undefined) throw new Error('no sample');
++      const id = s.target ?? s.identities[0];
++      const answer = await sendManager({
++        platform: s.platform,
++        tenantId: null,
++        hosts: ADS_PLATFORMS[s.platform].hosts,
++        request: s.request,
++        accountOf: () => s.accountOf,
++        ...(id === undefined ? {} : { target: { id, owned: async () => true } }),
++      });
++      expect(answer, `${s.platform} ${s.operation}`).toEqual(wrong);
++    }
++    expect(world.api).toHaveLength(0);
++    expect(log).toHaveBeenCalledTimes(attempts.length + calls.length);
++
++    const right: [string, WireRequest][] = [
++      ['its campaigns', listObjects.build(ctx, { kind: 'campaign', parentId: null, cursor: null })],
++      ['one of them archived', status('removed')],
++      ['`spend_cap` alone', cap],
++    ];
++    for (const [what, request] of right) expect((await send(request)).kind, what).toBe('answered');
++    expect(world.api.map(({ method, body }) => [method, body])).toEqual([
++      ['GET', ''],
++      ['POST', '{"status":"ARCHIVED"}'],
++      ['POST', '{"spend_cap":"12.34"}'],
++    ]);
++
++    registerPlatformStop(async (platform) => platform === 'meta');
++    setPaceScopeForTests(`${newId()}:`);
++    for (const [what, request] of right)
++      expect(await send(request), what).toMatchObject({ reason: 'platform_stopped' });
++    expect(world.api).toHaveLength(3);
++
++    const tenants = [t1.tenantId, t2.tenantId];
++    const [rows] = await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `select (select count(*)::int from platform.ads_pace_tenants
++                  where tenant_id = any($1::uuid[])) as shares,
++                (select count(*)::int from platform.ads_alarms
++                  where tenant_id = any($1::uuid[])) as alarms`,
++        [tenants],
++      ),
++    );
++    expect(rows).toEqual({ shares: 0, alarms: 0 });
++    const lines = JSON.stringify(log.mock.calls);
++    for (const id of [...tenants, T1_ACCOUNT, T2_ACCOUNT]) expect(lines).not.toContain(id);
++    expect(lines).toContain(SLOT.id);
++  }, 30_000);
++});
+diff --git a/packages/server/test/advertising/transport/accounts.test.ts b/packages/server/test/advertising/transport/accounts.test.ts
+index 2c38636c8..fd989ae7b 100644
+--- a/packages/server/test/advertising/transport/accounts.test.ts
++++ b/packages/server/test/advertising/transport/accounts.test.ts
+@@ -721,6 +721,63 @@ describe('the door of our manager', () => {
+     expect(open(find('microsoft', 'listAccounts', 'Accounts/Search'))).toBe('other_object');
+   });
+ 
++  it('without a tenant takes the lists and the closings, and nothing beside them', () => {
++    const alone = (s: Sample, request = s.request, accountOf = s.accountOf as string | null) =>
++      checkAccount({
++        door: 'manager',
++        platform: s.platform,
++        request,
++        manager: s.account,
++        accountOf,
++        noTenant: true,
++      });
++    const calls = ALL.filter((s) => s.kind === 'manager');
++    const label = (s: Sample) => `${s.platform} ${s.operation}`;
++    expect(calls.filter((s) => alone(s).ok).map(label)).toEqual([
++      'google findAccounts',
++      // Google has no closing: its wire only reads our manager there.
++      'google closeAccount',
++      'meta findAccounts',
++      'microsoft findAccounts',
++      'tiktok findAccounts',
++      'tiktok closeAccount',
++      'tiktok listTrades',
++      'linkedin findAccounts',
++      'linkedin closeAccount',
++    ]);
++    // On the row of a list, but about one account.
++    expect(alone(find('tiktok', 'readBalance'))).toEqual({ ok: false, reason: 'not_listed' });
++  });
++
++  it('LinkedIn: the closing says nothing but the end of the account', () => {
++    const s = find('linkedin', 'closeAccount');
++    const body = String(s.request.body);
++    const bodies = [
++      body.replace('PENDING_DELETION', 'ACTIVE'),
++      body.replace('"status":', '"name":'),
++      body.replace('{"status":', '{"name":"x","status":'),
++      body.replace('{"patch":', '{"x":1,"patch":'),
++      '{}',
++      undefined,
++    ];
++    for (const noTenant of [true, false])
++      for (const other of bodies) {
++        expect(other).not.toBe(body);
++        const request = { ...s.request, body: other } as WireRequest;
++        const accountOf = s.accountOf as string;
++        const { platform, account: manager } = s;
++        const answer = checkAccount({
++          door: 'manager',
++          platform,
++          request,
++          manager,
++          accountOf,
++          noTenant,
++        });
++        expect(answer, String(other)).toEqual({ ok: false, reason: 'not_listed' });
++      }
++  });
++
+   it('refuses another manager, another method and a second id', () => {
+     for (const s of ALL.filter((x) => x.kind === 'manager')) {
+       const other = checkAccount({
+diff --git a/packages/server/test/advertising/transport/importers.test.ts b/packages/server/test/advertising/transport/importers.test.ts
+index 8fa1b15d1..3ad28f75e 100644
+--- a/packages/server/test/advertising/transport/importers.test.ts
++++ b/packages/server/test/advertising/transport/importers.test.ts
+@@ -1,6 +1,6 @@
+ // Who may send to an advertising platform (autobuild/SPEC.md Q41.420; docs/design/part-41.md A2):
+-// `sendWire`, `sendWireAsPage` and `sendDiscovery` only code of `advertising/`, `sendManager` only
+-// TADM's folder `advertising/managed/`. No workflow, script, public API, staff procedure or app
++// `sendWire`, `sendWireAsPage` and `sendDiscovery` only code of `advertising/`, `sendManager` and
++// `sendForSlot` only TADM's folder `advertising/managed/`. No workflow, script, public API, staff procedure or app
+ // imports one of them, so none of them can name an operation of a platform. The import statements of
+ // every source file of the packages and apps are read; what hides a name (a namespace, an
+ // `export *`, a dynamic import) counts as if it took them all.
+@@ -16,7 +16,8 @@ const TRANSPORT = `${ADVERTISING}transport/`;
+ const MANAGED = `${ADVERTISING}managed/`;
+ 
+ const TENANT_DOORS = ['sendWire', 'sendWireAsPage', 'sendDiscovery'];
+-const DOORS = [...TENANT_DOORS, 'sendManager'];
++const MANAGED_DOORS = ['sendManager', 'sendForSlot'];
++const DOORS = [...TENANT_DOORS, ...MANAGED_DOORS];
+ /** What code outside the transport may take of it beside the contract in `index.ts`. */
+ const OPEN_FILES = ['index.ts', 'managers-job.ts', 'platforms.ts', 'wire-types.ts'];
+ 
+@@ -82,7 +83,7 @@ function problems(file: string, text: string): string[] {
+     const all = inside !== null && names.includes('*');
+     for (const door of DOORS) {
+       if (!all && !names.includes(door)) continue;
+-      const home = door === 'sendManager' ? MANAGED : ADVERTISING;
++      const home = MANAGED_DOORS.includes(door) ? MANAGED : ADVERTISING;
+       if (!file.startsWith(home)) out.push(`${file}: ${door} from ${from}`);
+     }
+     const part = inside?.[1] ?? 'index.ts';
+@@ -177,7 +178,7 @@ describe('who may send to a platform', () => {
+     expect(problems(WORKFLOW, `import { sendWire } from '../advertising/index.ts';`)).toEqual([
+       `${WORKFLOW}: sendWire from ../advertising/index.ts`,
+     ]);
+-    for (const part of ['connected', 'managed', 'page', 'managers', 'discovery', 'fake'])
++    for (const part of ['connected', 'managed', 'own', 'page', 'managers', 'discovery', 'fake'])
+       for (const file of [WORKFLOW, TADS, TADM]) {
+         const path = from(file).replace('index.ts', `${part}.ts`);
+         expect(problems(file, `import { x } from '${path}';`), `${part} ${file}`).toEqual([
+@@ -186,17 +187,20 @@ describe('who may send to a platform', () => {
+       }
+   });
+ 
+-  it('sendManager is for advertising/managed/ alone, the others for all of advertising/', () => {
+-    const manager = (file: string) => `import { sendManager } from '${from(file)}';`;
+-    const tenant = (file: string) => `import { ${TENANT_DOORS.join(', ')} } from '${from(file)}';`;
++  it.each(MANAGED_DOORS)('%s is for advertising/managed/ alone', (door) => {
++    const manager = (file: string) => `import { ${door} } from '${from(file)}';`;
+     expect(problems(TADM, manager(TADM))).toEqual([]);
+-    expect(problems(TADS, manager(TADS))).toEqual([`${TADS}: sendManager from ${from(TADS)}`]);
++    expect(problems(TADS, manager(TADS))).toEqual([`${TADS}: ${door} from ${from(TADS)}`]);
+     expect(problems(WORKFLOW, manager(WORKFLOW))).toHaveLength(1);
++  });
++
++  it('the doors of a tenant are for all of advertising/', () => {
++    const tenant = (file: string) => `import { ${TENANT_DOORS.join(', ')} } from '${from(file)}';`;
+     expect(problems(TADS, tenant(TADS))).toEqual([]);
+     expect(problems(TADM, tenant(TADM))).toEqual([]);
+     expect(problems(WORKFLOW, tenant(WORKFLOW))).toHaveLength(3);
+-    // A namespace would hide sendManager.
+-    expect(problems(TADS, `import * as ads from '${from(TADS)}';`)).toHaveLength(1);
++    // A namespace would hide the two of `managed/`.
++    expect(problems(TADS, `import * as ads from '${from(TADS)}';`)).toHaveLength(2);
+   });
+ 
+   it('leaves the rest of the contract and other modules alone', () => {
+diff --git a/packages/server/test/advertising/transport/managed.test.ts b/packages/server/test/advertising/transport/managed.test.ts
+index b7db80edd..f30c882d1 100644
+--- a/packages/server/test/advertising/transport/managed.test.ts
++++ b/packages/server/test/advertising/transport/managed.test.ts
+@@ -6,6 +6,7 @@ import { createHmac } from 'node:crypto';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { managedExtras, wire as tiktokWire } from '../../../../ads-wire-tiktok/src/index.ts';
+ import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
+ import { setEgressForTests } from '../../../src/adapters/egress.ts';
+ import {
+@@ -953,6 +954,172 @@ describe('with a row of our manager', () => {
+       expect((await sendManager(business(fields))).kind).toBe('answered');
+     });
+ 
++    describe('without a tenant', () => {
++      const alone = (s: Sample, change: Partial<ManagerInput> = {}) =>
++        sendManager(inputOf(s, { tenantId: null, ...change }));
++      /** Refused, nothing sent, one line that names the platform alone, and nobody’s alarm. */
++      const wrongAlone = async (s: Sample, change: Partial<ManagerInput>, what: string) => {
++        log.mockClear();
++        expect(await alone(s, change), what).toEqual(refused('wrong_account'));
++        expect(log.mock.calls, what).toEqual([['ads.wrong_account', { platform: s.platform }]]);
++        nothingSent();
++      };
++      /** The marked rows of the table: five lists, the trades, two closings; Google’s only reads. */
++      const MARKED = [
++        'google findAccounts',
++        'google closeAccount',
++        'meta findAccounts',
++        'microsoft findAccounts',
++        'tiktok findAccounts',
++        'tiktok closeAccount',
++        'tiktok listTrades',
++        'linkedin findAccounts',
++        'linkedin closeAccount',
++      ];
++      const marked = CALLS.filter((s) => MARKED.includes(labelOf(s)));
++
++      it('sends each marked call, on nobody’s share, and refuses each other one', async () => {
++        // Rows of tenants only: another file writes its own at the same time.
++        const ofTenants = () =>
++          withConn('migrator', 'platform', (c) =>
++            c.query(
++              `select (select coalesce(sum(used), 0)::int from platform.ads_pace_tenants
++                        where tenant_id = any($1::uuid[])) as shares,
++                      (select coalesce(sum(count), 0)::int from platform.ads_alarms
++                        where tenant_id = any($1::uuid[])) as alarms`,
++              [[a.tenantId, b.tenantId]],
++            ),
++          );
++        const before = await ofTenants();
++        for (const s of CALLS.filter((x) => !marked.includes(x)))
++          await wrongAlone(s, {}, labelOf(s));
++        log.mockClear();
++        expect(marked.map(labelOf)).toEqual(MARKED);
++        for (const s of marked) {
++          const scope = `${newId()}:`;
++          setPaceScopeForTests(scope);
++          world.reset();
++          expect((await alone(s)).kind, labelOf(s)).toBe('answered');
++          expect(world.api.map(({ body }) => body)).toEqual([s.request.body ?? '']);
++          const [window] = await withConn('migrator', 'platform', (c) =>
++            c.query('select used from platform.ads_pace where bucket = $1', [`${scope}app`]),
++          );
++          expect(window?.used, labelOf(s)).toBe(1);
++        }
++        expect(await ofTenants()).toEqual(before);
++        expect(log).not.toHaveBeenCalled();
++      });
++
++      it('a closing needs its target still, and no other word for the tenant opens anything', async () => {
++        const off = await adsTenant({ 'advertising.managed': false });
++        for (const s of marked) {
++          if (s.target !== undefined) {
++            const { id } = inputOf(s).target ?? { id: '' };
++            await wrongAlone(s, { target: { id, owned: async () => false } }, 'not owned');
++            await wrongAlone(s, { target: undefined as never }, 'no target');
++            const other = { id: foreignId(id), owned: async () => true };
++            await wrongAlone(s, { target: other }, 'another');
++          }
++          expect(await alone(s, { tenantId: off.tenantId })).toEqual(refused('feature_off'));
++        }
++        // Neither here nor at the tenant's door is a tenant that is missing by mistake a job of ours.
++        const [list] = marked as [Sample];
++        for (const tenantId of [undefined, ''] as unknown as string[]) {
++          const input = inputFor({ ...a, db: { ...a.db, tenantId } }, managedRow('google'));
++          for (const send of [() => alone(list, { tenantId }), () => sendWire(input)]) {
++            const answer = await send().catch(() => refused('feature_off'));
++            expect(answer).toEqual(refused('feature_off'));
++          }
++        }
++        nothingSent();
++      });
++
++      it('a null tenant at a door of a tenant is no job of ours: its features are asked', async () => {
++        // `a` has every feature. Only `sendManager` and `sendForSlot` may do without them, and they
++        // say so themselves: a `db` that lost its tenant says nothing.
++        const none = { ...a, db: { ...a.db, tenantId: null as unknown as string } };
++        for (const platform of PLATFORMS) {
++          const { connectionId } = await signIn(a, platform);
++          for (const row of [managedRow(platform), rowOf(platform, connectionId)])
++            expect(await sendWire(inputFor(none, row)), `${platform} ${row.origin}`).toEqual(
++              refused('feature_off'),
++            );
++          expect(await sendDiscovery(discoveryFor(none, platform, connectionId)), platform).toEqual(
++            refused('feature_off'),
++          );
++        }
++        nothingSent();
++      });
++
++      it('available, stopped and the shape are asked as ever', async () => {
++        const [list] = CALLS.filter((s) => labelOf(s) === 'meta findAccounts') as [Sample];
++        registerPlatformStop(async () => true);
++        expect(await alone(list)).toEqual(refused('platform_stopped', MINUTE));
++        // Sealed after the first look: asked again right before it leaves.
++        const answers = [false, true];
++        registerPlatformStop(async () => answers.shift() ?? true);
++        expect(await alone(list)).toEqual(refused('platform_stopped', MINUTE));
++        expect(answers).toEqual([]);
++        registerPlatformStop(null);
++        await expect(alone(list, { hosts: ['evil.example.test'] })).rejects.toThrow(TypeError);
++        expect(log.mock.calls).toEqual([['ads.wrong_account', { platform: 'meta' }]]);
++        vi.stubEnv('ADS_META_CONFIG_ID', '');
++        expect(await alone(list)).toEqual(refused('not_available'));
++        nothingSent();
++      });
++
++      it('TikTok’s list of trades as its real wire builds it, without a target', async () => {
++        const ctx = {
++          accountId: MANAGERS.tiktok,
++          managerId: MANAGERS.tiktok,
++          currency: 'EUR',
++          currencyDigits: 2,
++          timeZone: 'Europe/Berlin',
++          identityId: null,
++          now: '2026-12-25T00:00:00Z',
++        };
++        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
++        if (request === undefined) throw new Error('no list of trades');
++        const input = {
++          platform: 'tiktok',
++          hosts: tiktokWire.hosts,
++          request,
++          accountOf: tiktokWire.accountOf,
++        } as const;
++        for (const tenantId of [null, a.tenantId]) {
++          setPaceScopeForTests(`${newId()}:`);
++          expect((await sendManager({ ...input, tenantId })).kind).toBe('answered');
++        }
++        expect(world.api).toHaveLength(2);
++        expect(log).not.toHaveBeenCalled();
++      });
++
++      it('TikTok’s list of trades names no account, and opens no door of a tenant with that', async () => {
++        const ctx = {
++          accountId: MANAGERS.tiktok,
++          managerId: MANAGERS.tiktok,
++          currency: 'EUR',
++          currencyDigits: 2,
++          timeZone: 'Europe/Berlin',
++          identityId: null,
++          now: '2026-12-25T00:00:00Z',
++        };
++        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
++        if (request === undefined) throw new Error('no list of trades');
++        const { accountOf } = tiktokWire;
++        expect(accountOf(request)).toBeNull();
++        const { connectionId } = await signIn(a, 'tiktok');
++        // An account under our manager, and one of the tenant's own: both with every feature.
++        for (const row of [managedRow('tiktok'), rowOf('tiktok', connectionId)])
++          expect(await sendWire(inputFor(a, row, { request, accountOf })), row.origin).toEqual(
++            refused('wrong_account'),
++          );
++        const discovery = discoveryFor(a, 'tiktok', connectionId, { request });
++        await expect(sendDiscovery(discovery)).rejects.toThrow('not for discovery (manager_call)');
++        nothingSent();
++      });
++    });
++
+     it('a stop of our manager holds its calls, and no account of a tenant', async () => {
+       await noteRate({ platform: 'meta', accountId: MANAGERS.meta, retryAfterMs: 90_000 });
+       expect(await sendManager(callOf('meta', 'findAccounts'))).toMatchObject({ reason: 'paced' });
+diff --git a/packages/server/test/advertising/transport/own.test.ts b/packages/server/test/advertising/transport/own.test.ts
+new file mode 100644
+index 000000000..80db80094
+--- /dev/null
++++ b/packages/server/test/advertising/transport/own.test.ts
+@@ -0,0 +1,701 @@
++// The door for an account that no tenant looks after (`own.ts`, `sendForSlot`; step TADMS07c). First
++// the list alone: which finished requests may leave when no feature and no plan stands behind them.
++// Then the door on the real database, gate and sockets, where our manager's credential could reach
++// the account of every tenant.
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { wire as google } from '../../../../ads-wire-google/src/index.ts';
++import { wire as linkedin } from '../../../../ads-wire-linkedin/src/index.ts';
++import { wire as meta } from '../../../../ads-wire-meta/src/index.ts';
++import { wire as microsoft } from '../../../../ads-wire-microsoft/src/index.ts';
++import { wire as tiktok } from '../../../../ads-wire-tiktok/src/index.ts';
++import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
++import { setEgressForTests } from '../../../src/adapters/egress.ts';
++import {
++  registerPlatformStop,
++  type SendAnswer,
++  type SlotSendInput,
++  sendForSlot,
++  setFakeWire,
++} from '../../../src/advertising/transport/index.ts';
++import { mayOwn } from '../../../src/advertising/transport/own.ts';
++import { setPaceScopeForTests } from '../../../src/advertising/transport/pacing.ts';
++import {
++  ADS_PLATFORMS,
++  type BuiltAdsPlatform,
++} from '../../../src/advertising/transport/platforms.ts';
++import type { AdsPlatform, WireRequest } from '../../../src/advertising/transport/wire-types.ts';
++import { foreignId, RAISING, REDUCING, SAMPLES, type Sample } from './requests.ts';
++import {
++  MANAGERS,
++  PLATFORMS,
++  type Platforms,
++  putManager,
++  startPlatforms,
++  stubAds,
++  stubManagerKey,
++} from './support.ts';
++
++const WIRES = { google, meta, microsoft, tiktok, linkedin };
++
++// ---------------------------------------------------------------------------------------------
++// The list
++// ---------------------------------------------------------------------------------------------
++
++/**
++ * Every sample of `requests.ts` that may leave. Whose account it names is not asked here: two of
++ * Google's are our manager's own, and `accounts.ts` refuses them. A download is any address on the
++ * host of the reports: it carries nothing of ours.
++ */
++const PASS: Readonly<Record<BuiltAdsPlatform, string>> = {
++  google: `
++    listAccounts POST /v26/customers/1111111111/googleAds:search
++    getAccount POST /v26/customers/1111111111/googleAds:search
++    listObjects POST /v26/customers/1111111111/googleAds:search
++    getObject POST /v26/customers/1111111111/googleAds:search
++    findByMarker POST /v26/customers/1111111111/googleAds:search
++    readFigures POST /v26/customers/1111111111/googleAds:search
++    setStatus POST /v26/customers/1111111111/googleAds:mutate PAUSED
++    setStatus POST /v26/customers/1111111111/googleAds:mutate PAUSED
++    setAccountCap POST /v26/customers/1111111111/googleAds:search
++    closeAccount POST /v26/customers/2222222222/googleAds:search
++  `,
++  meta: `
++    getAccount GET /v27.0/act_4111111111111111
++    listObjects GET /v27.0/act_4111111111111111/campaigns
++    findByMarker GET /v27.0/act_4111111111111111/campaigns
++    readFigures GET /v27.0/act_4111111111111111/insights
++    setStatus POST /v27.0/4333333333333331 PAUSED
++    setStatus POST /v27.0/4333333333333333 ARCHIVED
++    setAccountCap POST /v27.0/act_4111111111111111
++  `,
++  microsoft: `
++    getAccount POST /CustomerManagement/v13/Account/Query
++    listObjects POST /CampaignManagement/v13/Campaigns/QueryByAccountId
++    findByMarker POST /CampaignManagement/v13/Campaigns/QueryByAccountId
++    submitReport POST /Reporting/v13/GenerateReport/Submit
++    pollReport POST /Reporting/v13/GenerateReport/Poll
++    downloadReport GET /reports/invented-0001.zip
++    setStatus PUT /CampaignManagement/v13/Campaigns Paused
++    setStatus PUT /CampaignManagement/v13/Ads Paused
++    setStatus PUT /CampaignManagement/v13/Keywords Paused
++    setStatus DELETE /CampaignManagement/v13/Campaigns
++    setStatus DELETE /CampaignManagement/v13/AdGroups
++    setStatus DELETE /CampaignManagement/v13/Ads
++    setStatus DELETE /CampaignManagement/v13/Keywords
++    placesFile GET /places/invented.zip
++  `,
++  tiktok: `
++    listAccounts GET /open_api/v1.3/advertiser/info/
++    getAccount GET /open_api/v1.3/advertiser/info/
++    listObjects GET /open_api/v1.3/smart_plus/campaign/get/
++    listObjects GET /open_api/v1.3/campaign/get/
++    getObject GET /open_api/v1.3/smart_plus/campaign/get/
++    findByMarker GET /open_api/v1.3/smart_plus/campaign/get/
++    readFigures GET /open_api/v1.3/report/integrated/get/
++    setStatus POST /open_api/v1.3/smart_plus/campaign/status/update/ DISABLE
++    setStatus POST /open_api/v1.3/smart_plus/ad/status/update/ DELETE
++  `,
++  linkedin: `
++    getAccount GET /rest/adAccounts/511111111
++    listObjects GET /rest/adAccounts/511111111/adCampaignGroups
++    findByMarker GET /rest/adAccounts/511111111/adCampaignGroups
++    readFigures GET /rest/adAnalytics
++    setStatus POST /rest/adAccounts/511111111/adCampaignGroups/533333331 PAUSED
++    setStatus POST /rest/adAccounts/511111111/creatives/urn%3Ali%3AsponsoredCreative%3A533333333 PENDING_DELETION
++    setStatus DELETE /rest/adAccounts/511111111/adCampaignGroups/533333331
++    setStatus DELETE /rest/adAccounts/511111111/adCampaigns/533333332
++    setStatus DELETE /rest/adAccounts/511111111/creatives/urn%3Ali%3AsponsoredCreative%3A533333333
++  `,
++};
++const linesOf = (text: string): string[] => text.trim().split(/\n\s*/);
++
++/** Operation, method and path, and the status it sets. */
++function lineOf({ operation, request }: Sample): string {
++  const status = /"(?:\w*[sS]tatus)":"(\w+)"/.exec(String(request.body))?.[1];
++  const path = new URL(request.url).pathname;
++  return [operation, request.method, path, ...(operation === 'setStatus' && status ? [status] : [])]
++    .join(' ')
++    .trim();
++}
++const sampleOf = (platform: BuiltAdsPlatform, operation: string): Sample => {
++  const found = SAMPLES[platform].find((s) => s.operation === operation);
++  if (found === undefined) throw new Error(`no sample ${platform} ${operation}`);
++  return found;
++};
++
++/** What the wires build for the look at an account (contract point 24), and what stops it. */
++const CONTEXT = {
++  currency: 'EUR',
++  currencyDigits: 2,
++  timeZone: 'Europe/Berlin',
++  identityId: null,
++  now: '2026-12-25T00:00:00Z',
++};
++const ids = {
++  google: { accountId: '1111111111', managerId: MANAGERS.google },
++  meta: { accountId: '4111111111111111', managerId: MANAGERS.meta },
++  microsoft: { accountId: '3111111111', managerId: '3222222222' },
++  tiktok: { accountId: '7111111111111111111', managerId: MANAGERS.tiktok },
++  linkedin: { accountId: '511111111', managerId: null },
++};
++const CAMPAIGN = {
++  google: '1333333331',
++  meta: '4333333333333331',
++  microsoft: '3555555551',
++  tiktok: '7333333333333333331',
++  linkedin: '533333331',
++};
++
++function looks(platform: BuiltAdsPlatform): [string, WireRequest][] {
++  const { operations } = WIRES[platform];
++  const ctx = { ...CONTEXT, ...ids[platform] };
++  const days = { from: '2026-12-01', to: '2026-12-07' };
++  const list = { kind: 'campaign', parentId: null } as const;
++  const out: [string, WireRequest | undefined][] = [
++    ['getAccount', operations.getAccount.build(ctx, {})],
++    ['listObjects', operations.listObjects.build(ctx, { ...list, cursor: null })],
++    ...(['account', 'campaign'] as const).flatMap((level): [string, WireRequest | undefined][] => [
++      ['readFigures', operations.readFigures?.build(ctx, { level, ...days, cursor: null })],
++      ['submitReport', operations.submitReport?.build(ctx, { level, ...days })],
++    ]),
++    ['pollReport', operations.pollReport?.build(ctx, { reportId: '30000000000000901' })],
++  ];
++  return out.flatMap(([name, request]) => (request === undefined ? [] : [[name, request]]));
++}
++
++/** The pause and the removal of one campaign. Google's campaign id holds more than its number. */
++const stops = (platform: BuiltAdsPlatform): WireRequest[] =>
++  REDUCING[platform]
++    .filter(({ objects }) => objects.length === 1 && objects[0] === CAMPAIGN[platform])
++    .map(({ request }) => request);
++
++describe('what may leave without a tenant', () => {
++  it.each(PLATFORMS)('%s: of every sample these, and no other', (platform) => {
++    const passed = SAMPLES[platform].filter((s) => mayOwn(platform, s.request));
++    expect(passed.map(lineOf)).toEqual(linesOf(PASS[platform]));
++  });
++
++  it.each(PLATFORMS)('%s: what its real wire builds to look, and each stop', (platform) => {
++    const names = looks(platform).map(([name, request]) => {
++      expect(mayOwn(platform, request), `${name} ${request.url}`).toBe(true);
++      return name;
++    });
++    expect(new Set(names)).toEqual(
++      new Set([
++        'getAccount',
++        'listObjects',
++        ...(platform === 'microsoft' ? ['submitReport', 'pollReport'] : ['readFigures']),
++      ]),
++    );
++    for (const { request } of REDUCING[platform]) expect(mayOwn(platform, request)).toBe(true);
++    expect(stops(platform).length).toBeGreaterThan(0);
++  });
++
++  it.each(PLATFORMS)('%s: no change that starts, raises or makes something', (platform) => {
++    for (const { what, sample } of RAISING[platform])
++      expect(mayOwn(platform, sample.request), what).toBe(false);
++    const reducing = new Set(REDUCING[platform]);
++    const changes = SAMPLES[platform].filter(
++      (s) =>
++        /^(?:create|set|add|attach|change|end|link|upload|start|subscribe|send|move|accountCap)/.test(
++          s.operation,
++        ) && !reducing.has(s),
++    );
++    expect(changes.length).toBeGreaterThan(8);
++    const passed = changes.filter((s) => mayOwn(platform, s.request)).map(lineOf);
++    // Google's cap is a search of the wire that then always refuses (TADG).
++    expect(passed).toEqual(
++      linesOf(PASS[platform]).filter((line) => line.startsWith('setAccountCap')),
++    );
++  });
++
++  it.each(PLATFORMS)('%s: a look in no other form', (platform) => {
++    for (const [name, request] of looks(platform)) {
++      const { url, method, headers, body } = request;
++      const more = `${url}${url.includes('?') ? '&' : '?'}`;
++      const first = url.split('?')[1]?.split('&')[0];
++      const others: [string, Partial<WireRequest>][] = [
++        ...(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const)
++          .filter((other) => other !== method)
++          .map((other): [string, Partial<WireRequest>] => [other, { method: other }]),
++        ['a member more', { url: `${more}x=1` }],
++        ['another method in the query', { url: `${more}method=post` }],
++        ...(first === undefined
++          ? []
++          : ([['a member twice', { url: `${more}${first}` }]] as [string, Partial<WireRequest>][])),
++        ['a slash more', { url: url.replace(/(\?|$)/, '/$1') }],
++        ['another host', { url: url.replace('https://', 'https://x.') }],
++        ['no TLS', { url: url.replace('https://', 'http://') }],
++        ['a header more', { headers: { ...headers, 'x-other': '1' } }],
++        ['a header twice', { headers: { ...headers, AUTHORIZATION: 'x', authorization: 'y' } }],
++        ['no headers', { headers: undefined as never }],
++        ['no address', { url: undefined as never }],
++        ...(body === undefined
++          ? ([['a body', { body: '{}' }]] as [string, Partial<WireRequest>][])
++          : ([
++              ['no body', { body: undefined as never }],
++              ['a member more in the body', { body: String(body).replace(/^\{/, '{"X":1,') }],
++              ['a space in the body', { body: String(body).replace(/^\{/, '{ ') }],
++              ['a list as the body', { body: `[${String(body)}]` }],
++            ] as [string, Partial<WireRequest>][])),
++      ];
++      for (const [what, change] of others)
++        expect(mayOwn(platform, { ...request, ...change }), `${name}: ${what}`).toBe(false);
++    }
++  });
++
++  it('Google: about the account and its campaigns alone', () => {
++    const { request } = sampleOf('google', 'getAccount');
++    const asks = (query: unknown, more = {}) =>
++      mayOwn('google', { ...request, body: JSON.stringify({ query, ...more }) });
++    expect(asks('SELECT campaign.id FROM campaign', { pageToken: 'x' })).toBe(true);
++    for (const query of [
++      'SELECT lead_form_submission_data.id FROM lead_form_submission_data',
++      "SELECT asset.id FROM asset WHERE asset.name = ' FROM customer'",
++      'SELECT customer_client.id FROM customer_client',
++      'SELECT campaign_budget.id FROM campaign_budget',
++      'SELECT search_term_view.search_term FROM search_term_view',
++      'SELECT a.b from asset FROM customer',
++      'SELECT customer.id\nFROM customer',
++      ['SELECT customer.id FROM customer'],
++      null,
++    ])
++      expect(asks(query), String(query)).toBe(false);
++    expect(asks('SELECT customer.id FROM customer', { validateOnly: true })).toBe(false);
++  });
++
++  it('Microsoft: a report of the account or its campaigns, of whole accounts', () => {
++    const { request } = sampleOf('microsoft', 'submitReport');
++    const { ReportRequest: report } = JSON.parse(String(request.body));
++    const asks = (change: object) =>
++      mayOwn('microsoft', {
++        ...request,
++        body: JSON.stringify({ ReportRequest: { ...report, ...change } }),
++      });
++    expect(asks({})).toBe(true);
++    expect(asks({ Type: 'AccountPerformanceReportRequest' })).toBe(true);
++    for (const change of [
++      { Type: 'SearchQueryPerformanceReportRequest' },
++      { Type: ['AccountPerformanceReportRequest'] },
++      { Scope: null },
++      { Scope: {} },
++      { Scope: { ...report.Scope, Campaigns: [{ CampaignId: '1' }] } },
++      { ReportName: 'x' },
++    ])
++      expect(asks(change), JSON.stringify(change)).toBe(false);
++  });
++
++  it('Microsoft: the download without a credential, a body or a header', () => {
++    const { request } = sampleOf('microsoft', 'downloadReport');
++    for (const change of [
++      { secrets: ['oauthAccessToken'] as const },
++      { headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' } },
++      { headers: { range: 'bytes=0-1' } },
++      { body: '' },
++      { method: 'PUT' as const },
++      { method: 'DELETE' as const },
++    ])
++      expect(
++        mayOwn('microsoft', { ...request, ...change } as WireRequest),
++        JSON.stringify(change),
++      ).toBe(false);
++    // Only Microsoft has a host that is no API.
++    for (const platform of PLATFORMS.filter((p) => p !== 'microsoft'))
++      expect(mayOwn(platform, request)).toBe(false);
++  });
++
++  it('Meta’s cap: `spend_cap` alone, once, in the body, on the account itself, and never 0', () => {
++    const { request } = sampleOf('meta', 'setAccountCap');
++    const { url } = request;
++    const cap = (body: string | undefined, change: Partial<WireRequest> = {}) =>
++      mayOwn('meta', { ...request, ...change, body } as WireRequest);
++    for (const amount of ['23.50', '0.01', '1500', '5000.5'])
++      expect(cap(`{"spend_cap":"${amount}"}`), amount).toBe(true);
++    for (const body of [
++      '{"spend_cap":"1","name":"x"}',
++      '{"spend_cap":"1","spend_cap_action":"delete"}',
++      '{"spend_cap_action":"reset"}',
++      '{"spend_cap":"1","spend_cap":"2"}',
++      '{"spend_cap":"1","Spend_cap":"2"}',
++      '{"SPEND_CAP":"1"}',
++      '{"spend_cap":"1","account_status":1}',
++      '{"account_status":1}',
++      '{ "spend_cap":"1"}',
++      '[{"spend_cap":"1"}]',
++      'spend_cap=1',
++      '{}',
++      undefined,
++      // No cap at Meta.
++      '{"spend_cap":"0"}',
++      '{"spend_cap":"0.00"}',
++      '{"spend_cap":0}',
++      '{"spend_cap":""}',
++      '{"spend_cap":null}',
++      '{"spend_cap":"-1"}',
++      '{"spend_cap":"1e9"}',
++      '{"spend_cap":100}',
++      '{"spend_cap":["1"]}',
++    ])
++      expect(cap(body), body).toBe(false);
++    const right = '{"spend_cap":"1"}';
++    for (const other of [
++      url.replace('?', '?spend_cap=5&'),
++      `${url}&spend_cap=5`,
++      `${url}&name=x`,
++      url.split('?')[0] ?? '',
++      url.replace('act_', ''),
++      url.replace('?', '/?'),
++      url.replace('?', '/campaigns?'),
++      url.replace('v27.0', 'v26.0'),
++    ])
++      expect(cap(right, { url: other }), other).toBe(false);
++    expect(cap(right, { method: 'PUT' })).toBe(false);
++    expect(cap(right, { headers: { ...request.headers, 'x-other': '1' } })).toBe(false);
++  });
++
++  it('a request of one platform at no other, and none at a platform that is not built', () => {
++    for (const platform of PLATFORMS)
++      for (const s of SAMPLES[platform])
++        for (const other of [...PLATFORMS, 'amazon', 'constructor', ''])
++          if (other !== platform)
++            expect(mayOwn(other as AdsPlatform, s.request), `${other}: ${lineOf(s)}`).toBe(false);
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// The door
++// ---------------------------------------------------------------------------------------------
++
++describe('sendForSlot', () => {
++  let world: Platforms;
++  let log: ReturnType<typeof vi.spyOn>;
++  let release: (() => Promise<void>) | undefined;
++  let scope = '';
++
++  beforeAll(async () => {
++    world = await startPlatforms();
++    release = await withManagerRows();
++  }, 120_000);
++  beforeEach(async () => {
++    world.reset();
++    stubAds();
++    stubManagerKey();
++    setEgressForTests(world.gate());
++    nextScope();
++    log = vi.spyOn(console, 'error').mockImplementation(() => {});
++    for (const platform of PLATFORMS) await putManager(platform);
++  });
++  afterAll(async () => {
++    await release?.();
++    await world?.close();
++  });
++
++  /** The window of our app is one of a second, and these cases are many. */
++  const nextScope = () => {
++    scope = `${newId()}:`;
++    setPaceScopeForTests(scope);
++  };
++  const refused = (reason: string, retryAfterMs: number | null = null) => ({
++    kind: 'not_sent',
++    reason,
++    retryAfterMs,
++  });
++
++  const slotOf = (
++    platform: BuiltAdsPlatform,
++    change: Partial<SlotSendInput['slot']> = {},
++  ): SlotSendInput['slot'] => ({
++    id: newId(),
++    platform,
++    externalId: ids[platform].accountId,
++    parentExternalId: ids[platform].managerId,
++    ...change,
++  });
++  /** A sample as `managed/` would send it, with every id vouched for. */
++  const inputOf = (s: Sample, change: Partial<SlotSendInput> = {}): SlotSendInput => ({
++    slot: slotOf(s.platform, { externalId: s.account, parentExternalId: s.manager }),
++    hosts: ADS_PLATFORMS[s.platform].hosts,
++    request: s.request,
++    accountOf: () => (s.accountOf === 'throws' ? null : s.accountOf),
++    objects: { ids: [...s.objects, ...s.identities], owned: async () => true },
++    priority: 'safety',
++    ...change,
++  });
++  /** Refused, nothing sent, and one line with the id of our slot. */
++  const wrong = async (input: SlotSendInput, what: string): Promise<void> => {
++    log.mockClear();
++    expect(await sendForSlot(input), what).toEqual(refused('wrong_account'));
++    const { id: slotId, platform } = input.slot;
++    expect(log.mock.calls, what).toEqual([['ads.wrong_account', { slotId, platform }]]);
++    expect([world.api.length, world.tokens.length], what).toEqual([0, 0]);
++  };
++
++  describe.each(PLATFORMS)('%s', (platform) => {
++    const passing = SAMPLES[platform].filter((s) => mayOwn(platform, s.request));
++    const ofRow = passing.filter((s) => s.account !== MANAGERS[platform] && s.kind !== 'manager');
++    // Google's account without a manager is no account of ours.
++    const ours = ofRow.filter((s) => platform !== 'google' || s.manager === MANAGERS.google);
++
++    it('sends each sample on the list once with our credential, and no other sample', async () => {
++      expect(ours.length).toBeGreaterThan(3);
++      const { access } = await putManager(platform);
++      for (const s of ours) {
++        nextScope();
++        world.api.length = 0;
++        // The one host of the reports that the server here stands for.
++        const url = s.request.url.replace('fakereports0001', 'store');
++        const answer = await sendForSlot(inputOf(s, { request: { ...s.request, url } }));
++        expect(answer.kind, lineOf(s)).toBe('answered');
++        expect(world.api.map(({ body }) => body)).toEqual([s.request.body ?? '']);
++        const [sent] = world.api;
++        if (s.request.secrets.length > 0)
++          expect(sent?.headers.authorization ?? sent?.headers['access-token']).toContain(access);
++      }
++      expect(log).not.toHaveBeenCalled();
++      world.reset();
++      const others = [
++        ...SAMPLES[platform].filter((s) => !passing.includes(s)),
++        ...RAISING[platform].map(({ sample }) => sample),
++      ];
++      for (const s of others) await wrong(inputOf(s), lineOf(s));
++    }, 30_000);
++
++    it('looks with what the real wire builds and reads back whose it is', async () => {
++      const { accountOf, hosts } = WIRES[platform];
++      for (const [name, request] of looks(platform)) {
++        nextScope();
++        const objects = { ids: ['30000000000000901'], owned: async () => true };
++        const input = {
++          slot: slotOf(platform),
++          hosts,
++          request,
++          accountOf,
++          ...(name === 'pollReport' ? { objects } : {}),
++        };
++        expect((await sendForSlot(input)).kind, name).toBe('answered');
++      }
++      expect(log).not.toHaveBeenCalled();
++    });
++
++    it('refuses the account of somebody else, in address, body and header', async () => {
++      let seen = 0;
++      const places = new Set<string>();
++      for (const s of ofRow)
++        for (const { what, request } of s.swapped) {
++          seen += 1;
++          places.add(/ in (\w+)/.exec(what)?.[1] ?? what);
++          try {
++            expect(await sendForSlot(inputOf(s, { request })), what).toEqual(
++              refused('wrong_account'),
++            );
++          } catch (error) {
++            expect((error as Error).message, what).toMatch(/^advertising request: /);
++          }
++        }
++      expect(seen).toBeGreaterThan(100);
++      expect(places.size).toBeGreaterThan(0);
++      expect(world.api).toHaveLength(0);
++      // The whole request of another account, with its own true `accountOf`: for T1's slot.
++      const { accountOf, operations } = WIRES[platform];
++      const other = foreignId(ids[platform].accountId);
++      const ctx = { ...CONTEXT, ...ids[platform], accountId: other };
++      const request = operations.getAccount.build(ctx, {});
++      const { hosts } = WIRES[platform];
++      await wrong({ slot: slotOf(platform), hosts, request, accountOf }, 'the account of T2');
++      const mine = () => ids[platform].accountId;
++      await wrong({ slot: slotOf(platform), hosts, request, accountOf: mine }, 'and a lie');
++    }, 60_000);
++
++    it('refuses what nobody vouched for, and what `owned` does not say is ours', async () => {
++      const named = ofRow.filter((s) => s.objects.length > 0 && s.operation === 'setStatus');
++      expect(named.length).toBeGreaterThan(0);
++      for (const s of named)
++        for (const objects of [
++          undefined,
++          { ids: s.objects, owned: async () => false },
++          { ids: s.objects, owned: (async () => 'yes') as unknown as () => Promise<boolean> },
++          { ids: s.objects.map(foreignId), owned: async () => true },
++          {
++            ids: s.objects,
++            owned: async () => {
++              throw new Error('no');
++            },
++          },
++        ]) {
++          const { objects: _, ...rest } = inputOf(s);
++          await wrong({ ...rest, ...(objects === undefined ? {} : { objects }) }, lineOf(s));
++        }
++      const [s] = named as [Sample];
++      const owned = vi.fn(async () => true);
++      await sendForSlot(inputOf(s, { objects: { ids: s.objects, owned } }));
++      expect(owned.mock.calls).toEqual([[[...s.objects]]]);
++    });
++
++    it('refuses our manager itself, and an account below another manager', async () => {
++      const { accountOf, hosts, operations } = WIRES[platform];
++      const own = `${ids[platform].accountId}`;
++      const request = operations.getAccount.build({ ...CONTEXT, ...ids[platform] }, {});
++      const input = { slot: slotOf(platform), hosts, request, accountOf };
++      await putManager(platform, { externalId: own });
++      await wrong({ ...input, slot: slotOf(platform, { parentExternalId: null }) }, 'the manager');
++      if (!['google', 'meta', 'tiktok'].includes(platform)) return;
++      await putManager(platform);
++      const parentExternalId = foreignId(MANAGERS[platform]);
++      await wrong({ ...input, slot: slotOf(platform, { parentExternalId }) }, 'another manager');
++    });
++
++    it('takes an id in digits alone, before anything of the caller is asked', async () => {
++      const accountOf = vi.fn(() => null);
++      const s = sampleOf(platform, 'getAccount');
++      for (const externalId of [
++        '',
++        'abc',
++        `act_${s.account}`,
++        `${s.account} `,
++        `${s.account}\n`,
++        `-${s.account}`,
++        '1'.repeat(31),
++        '*',
++        '١٢٣',
++        null as unknown as string,
++      ])
++        await wrong(
++          inputOf(s, { slot: slotOf(platform, { externalId }), accountOf }),
++          `${externalId}`,
++        );
++      expect(accountOf).not.toHaveBeenCalled();
++    });
++
++    it('sends nothing while the platform is stopped or not available', async () => {
++      for (const s of ours) {
++        registerPlatformStop(async () => true);
++        expect(await sendForSlot(inputOf(s))).toEqual(refused('platform_stopped', 60_000));
++        // Sealed between the check and the moment it leaves.
++        const answers = [false, true];
++        registerPlatformStop(async () => answers.shift() ?? true);
++        nextScope();
++        expect(await sendForSlot(inputOf(s))).toEqual(refused('platform_stopped', 60_000));
++        expect(answers).toEqual([]);
++      }
++      registerPlatformStop(null);
++      vi.stubEnv(ADS_PLATFORMS[platform].env[0] ?? '', '');
++      expect(await sendForSlot(inputOf(ours[0] as Sample))).toEqual(refused('not_available'));
++      expect(world.api).toHaveLength(0);
++    });
++  });
++
++  it('refuses a look that `own.ts` lets pass and whose answer would hold more than the account', async () => {
++    const built = (platform: BuiltAdsPlatform, name: string): WireRequest => {
++      const found = looks(platform).find(([known]) => known === name)?.[1];
++      if (found === undefined) throw new Error(`no ${name} at ${platform}`);
++      return found;
++    };
++    /** The request with one text in place of another, which must stand in it. */
++    const changed = (request: WireRequest, part: 'url' | 'body', from: RegExp, to: string) => {
++      const text = String(request[part]);
++      expect(text).toMatch(from);
++      return { ...request, [part]: text.replace(from, to) };
++    };
++    const account = built('meta', 'getAccount');
++    const fields = (names: string) => changed(account, 'url', /fields=[^&]*/, `fields=${names}`);
++    const cases: [BuiltAdsPlatform, string, WireRequest][] = [
++      ['meta', 'every account of our business', fields('business%7Bowned_ad_accounts%7D')],
++      ['meta', 'a list of accounts by its bare name', fields('id%2Cowned_ad_accounts')],
++      ['meta', 'the people of the account', fields('id%2Cusers')],
++      [
++        'microsoft',
++        'a report of no account, so of all our user sees',
++        changed(
++          built('microsoft', 'submitReport'),
++          'body',
++          /"AccountIds":\[[^\]]*\]/,
++          '"AccountIds":[]',
++        ),
++      ],
++      [
++        'tiktok',
++        'the report of a Business Center',
++        changed(built('tiktok', 'readFigures'), 'url', /report_type=BASIC/, 'report_type=BC'),
++      ],
++      [
++        'google',
++        'the customers below a manager',
++        changed(
++          built('google', 'getAccount'),
++          'body',
++          /^.*$/s,
++          '{"query":"SELECT customer_client.id FROM customer"}',
++        ),
++      ],
++    ];
++    for (const [platform, what, request] of cases) {
++      // The list of `own.ts` reads names, not values: what an answer can hold is `reach.ts`.
++      expect(mayOwn(platform, request), what).toBe(true);
++      const input = { slot: slotOf(platform), hosts: WIRES[platform].hosts, request };
++      await wrong({ ...input, accountOf: () => ids[platform].accountId }, what);
++    }
++  });
++
++  it('counts in the window of our app, and in the reserve only as a pause', async () => {
++    const s = sampleOf('linkedin', 'getAccount');
++    const used = async () => {
++      const rows = await withConn('migrator', 'platform', (c) =>
++        c.query('select used from platform.ads_pace where bucket = $1 order by window_start', [
++          `${scope}app`,
++        ]),
++      );
++      return rows.reduce((sum, row) => sum + Number(row.used), 0);
++    };
++    for (const priority of ['normal', 'safety', undefined] as const)
++      expect((await sendForSlot(inputOf(s, { priority }))).kind).toBe('answered');
++    expect(await used()).toBe(3);
++  });
++
++  it('a request that no wire builds is a TypeError with its line, and nothing is sent', async () => {
++    const s = sampleOf('meta', 'getAccount');
++    const slot = slotOf('meta');
++    for (const change of [
++      { hosts: ['evil.example.test'] },
++      { request: { ...s.request, secrets: ['oauthAccessToken'] as const } },
++    ]) {
++      log.mockClear();
++      await expect(sendForSlot(inputOf(s, { slot, ...change }))).rejects.toThrow(TypeError);
++      expect(log.mock.calls).toEqual([
++        ['ads.wrong_account', { slotId: slot.id, platform: 'meta' }],
++      ]);
++    }
++    expect(world.api).toHaveLength(0);
++  });
++
++  it('judges the request it was given, not what the caller makes of it meanwhile', async () => {
++    const s = sampleOf('meta', 'setAccountCap');
++    const request = { ...s.request };
++    const seen: WireRequest[] = [];
++    setFakeWire(async (_, sent): Promise<SendAnswer> => {
++      seen.push(sent);
++      return { kind: 'lost', code: 'faked' };
++    });
++    const input = inputOf(s, {
++      request,
++      accountOf: (copy) => {
++        for (const one of [request, copy]) one.body = '{"spend_cap":"0"}';
++        return s.accountOf as string;
++      },
++    });
++    expect(await sendForSlot(input)).toEqual({ kind: 'lost', code: 'faked' });
++    expect(seen).toEqual([s.request]);
++  });
++});
++
++afterEach(() => {
++  registerPlatformStop(null);
++  setFakeWire(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++afterAll(() => {
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++});
+diff --git a/packages/server/test/advertising/transport/pacing.test.ts b/packages/server/test/advertising/transport/pacing.test.ts
+index efc7b9e73..630a28410 100644
+--- a/packages/server/test/advertising/transport/pacing.test.ts
++++ b/packages/server/test/advertising/transport/pacing.test.ts
+@@ -206,6 +206,20 @@ describe('the table of rates', () => {
+     expect(w.sleeps).toEqual([1000]);
+   });
+ 
++  it('takes nobody’s share without a tenant, and keeps the reserve like every normal call', async () => {
++    const w = world();
++    for (let i = 0; i < NORMAL.google; i++) await w.slot({ tenantId: null });
++    expect(w.sleeps).toEqual([]);
++    expect(w.takes.map(({ tenant, max }) => [tenant, max])).toEqual(
++      Array(NORMAL.google).fill([null, NORMAL.google]),
++    );
++    // The reserve is for pauses still, and the next look waits for the next second.
++    await w.slot({ tenantId: null, priority: 'safety' });
++    expect(w.sleeps).toEqual([]);
++    await w.slot({ tenantId: null });
++    expect(w.sleeps).toEqual([1000]);
++  });
++
+   it('refuses a cost that is no whole number from 1 to the rate, before any database call', async () => {
+     const w = world();
+     for (const platform of PLATFORMS) {

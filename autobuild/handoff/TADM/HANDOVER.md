@@ -7,7 +7,7 @@ Read first: `autobuild/steps/TADM-contract.md` sections 1, 3, 5 and 6; `autobuil
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS07c | built; review on Fable; the current step of `ab.mjs`, so it joins first | main checkout, uncommitted until its full run |
+| TADMS07c | built, reviewed (Fable); the current step of `ab.mjs`; its full run goes since 05:39 UTC | main checkout and `TADMS07c.patch` |
 | TADMS05d | built, reviewed (Opus), joins next | `TADMS05d.patch` |
 | TADMS05e | built, reviewed (Opus) | `TADMS05e.patch` |
 | TADMS20e | built (money repairs), review on Fable running | `TADMS20e.patch`, before its review |
