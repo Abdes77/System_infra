@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016RdqYjSk8pGBf5cNjvpq4C",
   "lean": true,
-  "current": {
-    "id": "T12HS01b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "02f3460ce4e59fc76c222ae5e55cf97240021646",
-    "issued": false,
-    "issued_at": "2026-12-25T03:07:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -108,8 +99,12 @@
       "attempts": 0
     },
     "T12HS01b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:32:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS02a": {
       "status": "todo",
@@ -157,5 +152,6 @@
     "T12HS19"
   ],
   "watchdog": "trig_01ASCpkdMoH1kVLoAZGyJw7S",
-  "runner_started_at": "2026-12-25T01:57:29Z"
+  "runner_started_at": "2026-12-25T01:57:29Z",
+  "reason": "plan change: T12HS01c and corrected briefs, merge of main"
 }
