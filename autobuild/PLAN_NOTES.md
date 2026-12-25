@@ -5,7 +5,7 @@ Written by the planning agent on 23 December 2026, for the chain session and for
 
 ## Shape
 
-32 steps, 13 of them free. The spec's outline has 21; the split (after review round 1, `autobuild/PLAN_REVIEW.md`):
+33 steps, 13 of them free and one (S04g) that needs only what `main` has since fccd63fb6 (TADH, TADK). The spec's outline has 21; the split (after review round 1, `autobuild/PLAN_REVIEW.md`):
 
 | Spec | Here | Why |
 | --- | --- | --- |
@@ -14,10 +14,11 @@ Written by the planning agent on 23 December 2026, for the chain session and for
 | S03, S04 | S03a, S03b, S04a, S04b | 7 reads and the frame; 11 for changes and media; 9 for figures, leads, results; the manager, the extras, errors, planted faults |
 | part of S08, S09, S10 | S04c, S04d [free] | pulled forward, below |
 | (new) | S04e, S04f [free] | the wire's currencies (board orders 477, 502, 508); spending by country (517, 529); both change the wire package, so they stand before S04b, which speaks all 37 operations |
+| part of S05 | S04g [after TADH, in main] | the door that is in `main` over all our requests; the text limits. After a merge of `main` by the chain session |
 | S05 | S05a, S05b | comparing (documents only, then the replan); the speaker's types and the door's test |
 | S09 | S09a, S09b | about twice the size of a step |
 
-**What is free.** S01 to S04 are free, as the spec's writer says: they need the wire in `main` and types quoted in the spec. **Pulled forward:** `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts` (the table of Q41.1553, 4), `P/pages.ts`, `P/us-only.ts` (departure 9) and `P/cap.ts`. They take plain values and no planned type, so they
+**What is free.** S01 to S04 are free, as the spec's writer says: they need the wire in `main` and types quoted in the spec. **Pulled forward:** `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts` (the table of Q41.1553, 4), `P/pages.ts` and `P/cap.ts`. They take plain values and no planned type, so they
 stay as they are; each brief says who calls them later. `P/cap.ts` is a step of its own on opus: since the review it holds what is asked, looks over 15 minutes and three rules stricter than the spec.
 **Not pulled forward:** `raising.ts` (its shape is read by TADR's live frame and import test, not yet written; its expected content is frozen in S01c), `live.json` (TADR's `readLive` decides its form), `onError` (its types are TADS's), `nextStep` (needs `defaultStep`).
 
@@ -37,7 +38,7 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
 
 ## Warnings of `validate`
 
-- "milestone M1 has 13 steps but no integrate step": S04b runs the whole speaker and gathers its open points, S04d closes the free half in its report, and S05a, the first step after the pause, is the `integrate` step that corrects the later briefs.
+- "milestone M1 has 14 steps but no integrate step": S04b runs the whole speaker and gathers its open points, S04d closes the free half in its report, and S05a, the first step after the pause, is the `integrate` step that corrects the later briefs.
 
 ## Departs from the spec
 
@@ -57,10 +58,11 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
 8. **`readDsaDefaults`** takes an answer only with the `id` of its account; the spec names no such check.
 
 9. **Accounts we pay for show ads in the United States only** (a rule of the chain session, board orders 484, 517 and 529; the spec allows every place). Reason: the location fee, below. Creating a campaign or an ad set and starting one is refused with `place_not_allowed` before any request, by the places of the plan and again by Meta's own place data after the search. A circle needs its
-   centre in a coarse box of the 48 states, Alaska or Hawaii and at most 80 km (the kernel's and the wire's limit). The boxes let Toronto, Montréal, Vancouver, Monterrey, Nassau and others pass (S04c lists them); accepted as "coarse". Connected accounts are not touched. Q41.1547 (payor, beneficiary) is built in full, for connected rows and for the day the rule is lifted: its 25 managed cases of `order.json` run with `managedPlaces` `any`. **Starting** is added here to "create and change": a campaign from before the rule would spend too; so are a higher budget and a later end day. What pauses, removes, cuts or ends is never asked for places, also when nobody knows the plan. One constant
-   (`MANAGED_PLACES`) holds the rule; the binding is not registered without it (S08). It lowers the danger and does not end it: Meta also reaches people elsewhere.
+   centre in a coarse box of the 48 states, Alaska or Hawaii and at most 80 km (the kernel's and the wire's limit). The boxes let Toronto, Montréal, Vancouver, Monterrey, Nassau and others pass (TADR lists them); accepted as "coarse". Connected accounts are not touched. Q41.1547 (payor, beneficiary) is built in full, for connected rows and for the day the rule is lifted: its 25 managed cases of `order.json` run with `managedPlaces` `any`. **The rule is held once, in TADR's `platforms/managed-places.ts`, which wraps every binding (order 616); this track writes no copy.** Ours are `isUsPlace` (S04c, `P/countries.ts`) and the cases of `order.json`, played through the wrapped binding (S08, S09a, S09b). **Starting** is added here to "create and change": a campaign from before the rule would spend too; so are a higher budget and a later end day. What pauses, removes, cuts or ends is never asked for places, also when nobody knows the plan. One constant
+   (`MANAGED_PLACES`, TADR's) holds the rule; the shared start registers no binding without it, and S05a ends BLOCKED when a raise abroad could leave. It lowers the danger and does not end it: Meta also reaches people elsewhere.
 10. **An unknown currency is never an amount** (orders 477, 502, 508): stricter than Q41.710 as built, where the wire let one pass. S04e.
 11. **One minor unit less where Meta counts finer than we do** (PKR; the chain session's strict line). Q41.1548 asks for spent plus the share; what we read as spent is rounded up, so up to 0.99 rupee more would be left. S04d takes one rupee off; the least share is two rupees there; `pkr_share_1` of `cap.json` is corrected.
+12. **No text that either check refuses** (order 577): a main text above 1,024 characters is refused with `text_too_long` before an upload, though Q41.1550 and `checkPlan` (2,200) let it pass. S04c (cases), S04g (`P/texts.ts`), S09a, S12. It is S09a that makes ads, not S09b.
 
 ## The location fee
 
@@ -69,8 +71,14 @@ Türkiye 5 % through 31 December 2026, then 2.5 %, United Kingdom 2 %. It goes b
 
 **Not confirmed, two facts:** (1) whether `amount_spent` and the daily figures hold the fee; (2) how VAT on top is reckoned (on the ads, or on ads and fee). No tool can ask: both show on a bill only. TADF2-9 of `docs/HUMAN_TODO.md` (written by S04e). S16 prints the spending by country beside the account's figures.
 
-**Whose work.** TADS holds one dated table of rates per platform, and `shareLeft` and the funds hold back the **dearest rate of the table, whatever the plan names**: by the plan's countries it would be 0 % for every managed plan (100.00 left is a limit of 95.23 more). Orders 494 and 517 say "of the plan's countries"; the chain session corrected that on 25 December 2026. While surcharges are our cost, the fee stays out of the customer's `bookSpend`. Looked for on 25 December 2026 in the briefs and code of `claude/final-build-tads`, `-tads-c`, `-tadm`, `-tady`: nothing yet. S05a ends BLOCKED when it is missing. The binding reckons nothing; the wire gives it
+**Whose work.** TADS holds one dated table of rates per platform, and `shareLeft` and the funds hold back the **dearest rate of the table, whatever the plan names**: by the plan's countries it would be 0 % for every managed plan (100.00 left is a limit of 95.23 more). Orders 494 and 517 say "of the plan's countries"; the chain session corrected that on 25 December 2026. While surcharges are our cost, the fee stays out of the customer's `bookSpend`. Looked for on 25 December 2026 in the briefs and code of the tracks of TADS, TADM and TADY: nothing yet, and again nothing in `claude/final-build-tads-e` at b302a2a51. S05a ends BLOCKED when it is missing. The binding reckons nothing; the wire gives it
 `metaAds.readSpendByCountry` and `splitByCountry` (S04f), in the shape of TikTok's track (`claude/final-build-tadt2`, 13b1a1a93, TADT2S02b). `known` is false in every row until `country_served` is confirmed by a bill (`COUNTRY_IS_SERVED`, TADF2-10). Two places differ from there: for the day the constant is true, `known` comes from the list of ISO 3166-1, not from two letters; and `differs` leaves out what rounding explains.
+
+## What of S05a and S08 to S10 could come forward (looked at on 25 December 2026, after TADH and TADK landed)
+
+- **Taken:** the door over all requests, the ids it wants, the text limits, the proof that `PlanPlace` fits our pure files (S04g).
+- **Not taken:** `nextStep` with `defaultStep` and `refuse` (S08 to S10: TADS's), `raising.ts`, `live.json` and the registration (TADR's `raising-list`, `live-file`, `index`: planned, not merged), `onError` (TADS's types), the speaker's types (TADR's TADRS01a, in work). Each would be written again.
+- **The rule of the United States** (order 616, decided 25 December 2026): `P/us-only.ts` and `raisesSpending` were taken out of S04c before it was built. What stays with us is `isUsPlace`.
 
 ## Does not fit
 
@@ -92,7 +100,7 @@ Where the spec does not fit the code in `main` (or the contracts of the other tr
    must hand over the world first.
 8. **A refused Page call, Q41.1551, 2.** `Speaker` can throw or translate a result, but the simulated platform acts in between: a form asked for without the Page's token would exist there. Done: `refusalOf(heard, look)`, asked before the world acts (S04a, S11). An ask of TADR.
 9. **Lists without their marker.** `findByMarker` and `findAccounts` send no marker (`wire/src/objects.ts`, `manager.ts`); the wire filters by itself. The simulated platform must answer such a `Heard` with all objects, archived ones too. An ask of TADR.
-10. **Is there a cap on the bid now, Q41.1549 (`bid_no_way_back`).** Nothing at Meta says it: `WireObject` has no bid (`wire/src/wire.ts`), and the kernel's `set_bid` holds only the new one (`packages/ads/src/change.ts` on claude/final-build-tadk). Done: the last applied bid of our journal (S09b); unknown or changed by a person: refused. Harmless while `bid_unit`
+10. **Is there a cap on the bid now, Q41.1549 (`bid_no_way_back`).** Nothing at Meta says it: `WireObject` has no bid (`wire/src/wire.ts`), and the kernel's `set_bid` holds only the new one (`packages/ads/src/change.ts` in `main`). Done: the last applied bid of our journal (S09b); unknown or changed by a person: refused. Harmless while `bid_unit`
     is open, because every amount is refused.
 11. **Rounded budgets.** In TWD, CRC, BHD and JOD a budget reads back lower than set. TADS has it now in both places: the read-back (TADSS17) and `changes/outside.ts` (TADSS14b, "the fraction a currency loses"). S05a looks. **Not** there: a lead ad reads back `https://fb.me/` as its address (`wire/src/ad.ts`, `FORM_LINK`), which Q41.1550, 4 says is no change
     by a person.
@@ -108,12 +116,12 @@ Where the spec does not fit the code in `main` (or the contracts of the other tr
 20. **A new ad set beside ad sets without an end day, Q41.1546, 5.** When none of them has one and the change names a day, the spec can be read as `end_day_unknown` or as the day of the change (review of S01a). Settled: `end_day_unknown`, nothing sent. When some have one, the earliest known counts. Cases in S01c, code in S09a (`P/end-days.ts`), used by S09b.
 
 21. **What `checkPlan` lets pass and the wire throws on** (TADK's ready message, point 8): an amount that rounds to 0 in Meta's unit, an ad with a form and a phone. S05a, point 15 settles the code, S09a refuses. An address in capitals: repaired in the wire (S04e, TADK-F4); half a character in an address is TADK's (TADK-F5).
-22. **The door and `breakdowns`.** `transport/reach.ts` in `main` lets `/act_<id>/insights` through and looks at `fields`; I found no rule on `breakdowns`. Read, not run: S05a, point 12, and `merged.test.ts` of S05b run it. An entry, if one is needed, is a step of its own under the door's review.
+22. **The door and `breakdowns`.** Run on 25 December 2026 over all 105 build fixtures with the door of fccd63fb6: `readSpendByCountry` passes. Refused are `readPageInstagram` and `createPageInstagram` alone, as the spec has it. No entry is needed. S04g makes a test of it.
 23. **Places the core looks up.** The rule of the United States needs the found places in `facts` before the next step is asked for. Whether the merged core gives them: S05a, point 11.
 
 ## Asks of other tracks
 
-For the chain session to pass on; nothing here was sent by this agent. TADS as read at c96fa22df, TADR's spec at f985cb64d. **On 25 December 2026** the asks 1 to 7 stand in the briefs of `claude/final-build-tads-c` (270c4ba64): 1 in TADSS22a (09b, 13b, 16), 2 in TADSS20b, 3 in TADSS08c, 4 in 03b, 10c, 15a and 17 (`open_step`), 5 in 15a, 15c, 18b, 19c, 20b and 24a, 6 in 14b, 7 in 13b, 15b and 23b. S05a looks them up in the code.
+For the chain session to pass on; nothing here was sent by this agent. TADS as read at c96fa22df, TADR's spec at f985cb64d. **On 25 December 2026** the asks 1 to 7 stand in the briefs of `claude/final-build-tads-c` (270c4ba64), which chain E goes on with as `claude/final-build-tads-e` (b302a2a51; TADM: `claude/final-build-tadm-e`, TADR: `claude/final-build-tadr`; the older branches of these three are not built on any more): 1 in TADSS22a (09b, 13b, 16), 2 in TADSS20b, 3 in TADSS08c, 4 in 03b, 10c, 15a and 17 (`open_step`), 5 in 15a, 15c, 18b, 19c, 20b and 24a, 6 in 14b, 7 in 13b, 15b and 23b. S05a looks them up in the code.
 
 **TADS**
 
@@ -140,3 +148,12 @@ For the chain session to pass on; nothing here was sent by this agent. TADS as r
 10. A speaker may refuse a request before the simulated platform acts: `refusalOf` (point 8).
 11. `findByMarker` and `findAccounts` may arrive without their marker; the simulated platform then answers with all objects (point 9).
 12. Planted faults can be registered per platform, faults of the binding and of the core included (point 19); and the names under which `ads-bindings.mjs` writes a platform's readings to `autobuild/kpi.json` (`kpis` accepts `KAD26` and `KAD26:meta`).
+
+**TADR, for its shared rule of the places** (`platforms/managed-places.ts`, order 616; its draft at 6a79b0478 has 17 to 19), six lines to send on
+
+17. Asked for places at a create, **a start (any object), a higher budget and a later end day**; by the end days of all ad sets that stand (one that ends before the new day is enough), never by the change's own `fromDay`.
+18. Never asked: pause, removal, equal or lower budget, equal, earlier or first end day, **also when `facts` holds no plan**; what raises without a known plan is refused.
+19. Meta's widest circle is 80 km; `isUsPlace({ id, label })` comes from our entry (`P/countries.ts`), and it is asked for every found place in the input of `createCampaign` and `createAdGroup`, whichever step looked it up.
+20. No binding can be registered past the wrapper: `registerAdsBinding` with a bare one is refused, or a test over every caller fails (not in the draft).
+21. A step in doubt that is rebuilt for its read-back is not refused by the rule: else a start that may have arrived stays `unknown` for good (not in the draft).
+22. The 24 new managed cases of our `order.json` are played through your wrapper in TADF2S08; please keep a way to play a binding without it in a test, for the day the rule is lifted.

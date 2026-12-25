@@ -74,7 +74,7 @@ Round 1, 23 December 2026: three independent critics (money and completeness, st
 
 ## Warnings of `validate`
 
-- "milestone M1 has 13 steps but no integrate step": answered in `autobuild/PLAN_NOTES.md`.
+- "milestone M1 has 14 steps but no integrate step": answered in `autobuild/PLAN_NOTES.md`.
 
 ## Replan of 25 December 2026
 
@@ -99,3 +99,11 @@ Each finding was checked against the code first; all eight held.
 | 6 cases without places | S04c, S09a |
 | 7 80 km, the cities, Alaska | S04c |
 | 8 | S19 |
+
+### Small replan of 25 December 2026, after TADH and TADK landed
+
+- Two attempts of S04f failed on the report and the log alone. Every remaining brief begins "Done when" with the log's path and the report's lines, and `tadf2-checks.mjs paper <step> <copy>` asks for the same as the gate, from `plan.json`.
+- New step TADF2S04g; S05b loses the door. Text limits (order 577): S04c, S04g, S09a, S12, S05a point 16.
+- From S04e's report and review: `invalid` `bad_currency` for a wrong pair, an empty list too (S05a point 13, S08). From S04f's report: the form of a row with `country` is invented (S16). S04f's review was not finished when this was written.
+- TADR's plan (draft, 6a79b0478) takes all our points "For TADR", some in another form: `kit.ts`, `SpeakerLook`, `changed` in the place of `HEARD_AS` (S05a point 7, S05b).
+- **Order 616** (the rule of the United States once, in TADR's shared ground): `P/us-only.ts` and `raisesSpending` are out of S04c before they were built; S04g, S05a, S05b, S08, S09a, S09b, S12, S13, S17 to S21 follow the shared rule. The cases of `order.json` stay as the proof. The tables above name the older form.

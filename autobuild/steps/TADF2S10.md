@@ -37,6 +37,7 @@ Brief to be corrected from TADF2S05a.
 
 ## Done when
 
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S10.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S10 <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `Provides:`
 - every case of `order.json` runs; `OPEN` is empty and removed
 - each answer lost, before and after, at each step; `paced` between any two; the share falls and rises between two runs; a wait of three minutes, of 16, and over the 1st of a month
 - over 2,000 generated histories against that limit: never more than two requests that set it in one change, repeats after a lost answer apart; never more asked than the spent amount just read plus the smaller of `moreMinor` and the share ; no such request with less than one whole unit left; after `applied` the account can spend at most its share
@@ -45,7 +46,6 @@ Brief to be corrected from TADF2S05a.
 - `T` passes, and `node autobuild/steps/tadf2-checks.mjs tests` with the three test files
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S10` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`
 
 ## Out of scope
 

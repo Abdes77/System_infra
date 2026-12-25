@@ -45,6 +45,7 @@ At Meta no managed campaign starts without a working limit on its account, only 
 
 ## Done when
 
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S07.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S07 <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `Provides:`, `Lines in files of other tracks:`
 - a launch without an applied cap proposes one; the start waits while one is open, after a **failed** one, after a cancelled one, and for 15 minutes after the account's first; it goes on by itself when the next cap is applied
 - a start under a limit that is too high: a new cap, then the start; the third time in a day it waits for the daily job; two workers at once
 - three open caps: one is claimed, the others are cancelled; one with `cap` in its journal stays and the newest waits; one older than 24 hours is cancelled with its alarm
@@ -54,7 +55,6 @@ At Meta no managed campaign starts without a working limit on its account, only 
 - **50.00, 0.40 and 50.00 left on one day:** the first limit, the pause, then a **second** limit with the same `moreMinor` that is written, sent and applied, and the judged start on the same day; the fourth such turn waits for the daily job; the same wish written twice at the same moment is still one change. PKR: 1 rupee left pauses and proposes nothing, 2 rupees ask for 1
 - `pnpm test packages/server/test/advertising` passes; `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` run in full; `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S07` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Lines in files of other tracks:`
 
 ## Out of scope
 

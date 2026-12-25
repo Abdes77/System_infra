@@ -26,13 +26,13 @@ After every error of Meta's tables the account is in the state the spec names, a
 
 ## Done when
 
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S15.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S15 <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `KAD29:`, `KAD30:`, `KAD31:`, `KAD43:`, `Repairs:`
 - every row of `errors.json` runs once and leaves what its `leaves` says; no text of Meta reaches a tenant, a notification or a log line
 - a fifth budget of campaign A in an hour: at once a pause of A, a lower budget of B and the watchdog's pause leave; `cap_again` 5 seconds after `cap` waits 30 seconds and goes on
 - `node tools/kpi/ads-bindings.mjs --platform meta` with `--only KAD43 --gate`, `--only KAD29 --gate`, `--only KAD30 --gate`, `--only KAD31 --gate` passes; the requests per account and day, by kind, stand in `docs/KPI_LOG.md` beside the spec's estimate (47 to 79)
 - `T` passes, and `node autobuild/steps/tadf2-checks.mjs tests` with the four test files
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S15` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `KAD29:`, `KAD30:`, `KAD31:`, `KAD43:`, `Repairs:`
 
 ## Out of scope
 

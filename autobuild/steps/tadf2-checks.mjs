@@ -3,12 +3,13 @@
 //   req <id...>              prints requirements of autobuild/SPEC.md, or one point: req Q41.1546 Q41.1519.4
 //   fixtures <operation...>  prints the wire's fixtures of these operations, short (reading aid)
 //   free                     nothing of the track names a missing need or adds a file where one will build
-//   needs                    the needs are in origin/main and in this checkout (steps after the pause)
+//   needs [track...]         these needs (none named: all) are in origin/main and in this checkout
 //   untouched                wire.ts, registry.ts and account-of.ts of the wire equal origin/main
 //   scope <step>             only the paths under "## Owns" of the step's brief changed
 //   tests <file...>          each file exists, is collected, and every test in it passes
 //   types                    tsc over the track's own code and tests in packages/server (no other gate types tests)
 //   report <step> <label...> the report has each label at the start of a line, with an answer
+//   paper <step> [<file>]    all the gate asks of the report, by plan.json; <file>: a copy, before it is handed in
 //   verified <step>          the report has the one line "Verify: exit 0", and .tmp/tadf2-verify-<step>.log ends so
 //   fullrun <step>           the record of that full run: every test file passed, and it is newer than the code
 //   kpis <step> <KPI...>     the readings this step recorded in kpi.json and KPI_LOG.md passed; after --if-core the
@@ -48,6 +49,9 @@ const ofTrack = () => {
   return [...new Set([...lines(git('diff', '--name-only', '--no-renames', base)), ...uncommitted()])].sort();
 };
 
+/** Set by `paper`: a copy that is looked at in the place of the report. */
+let draft;
+const reportOf = (step) => draft ?? `autobuild/reports/${step}.md`;
 const reviewed = (step) => existsSync(`autobuild/reports/${step}.review.md`);
 const isCode = (f) => !/^(autobuild|docs)\//.test(f) && !f.endsWith('.md');
 /** The instant of the newest change of code: the last commit that holds some, or a file not committed yet. */
@@ -122,8 +126,10 @@ const commands = {
     }
   },
 
-  needs() {
+  needs(...tracks) {
+    for (const t of tracks) if (!Object.hasOwn(NEEDS, t)) bad.push(`${t} is no need`);
     for (const [track, f] of Object.entries(NEEDS)) {
+      if (tracks.length && !tracks.includes(track)) continue;
       if (spawnSync('git', ['cat-file', '-e', `origin/main:${f}`]).status !== 0) bad.push(`${track}: ${f} is not in origin/main, so this step may not start`);
       else if (!existsSync(f)) bad.push(`${track}: ${f} is not in this checkout: merge origin/main first`);
     }
@@ -179,13 +185,27 @@ const commands = {
   },
 
   report(step, ...labels) {
-    const text = read(`autobuild/reports/${step}.md`);
-    for (const l of labels) if (!under(text, l)) bad.push(`autobuild/reports/${step}.md has no "${l}" with an answer (write "none")`);
+    const file = reportOf(step);
+    const text = read(file);
+    for (const l of labels) if (!under(text, l)) bad.push(`${file} has no "${l}" with an answer (write "none")`);
+  },
+
+  paper(step, copy) {
+    const found = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === step);
+    if (!found) return bad.push(`${step} is no step of autobuild/plan.json`);
+    draft = copy;
+    if (!existsSync(reportOf(step))) return bad.push(`${reportOf(step)} does not exist`);
+    if (!/^STATUS: (DONE|BLOCKED)$/.test(read(reportOf(step)).split('\n')[0])) bad.push(`${reportOf(step)}: line 1 must be STATUS: DONE or STATUS: BLOCKED`);
+    for (const check of found.checks) {
+      const [, name, rest] = /^node autobuild\/steps\/tadf2-checks\.mjs (report|verified|fullrun) \S+(.*)$/.exec(check.cmd ?? check) ?? [];
+      if (name) commands[name](step, ...[...rest.matchAll(/'([^']+)'/g)].map((m) => m[1]));
+    }
   },
 
   verified(step) {
-    const found = read(`autobuild/reports/${step}.md`).split('\n').filter((l) => l.startsWith('Verify:'));
-    if (found.length !== 1 || found[0].trimEnd() !== 'Verify: exit 0') bad.push(`autobuild/reports/${step}.md needs the one line "Verify: exit 0" (found: ${found.join(' / ') || 'none'})`);
+    const file = reportOf(step);
+    const found = read(file).split('\n').filter((l) => l.startsWith('Verify:'));
+    if (found.length !== 1 || found[0].trimEnd() !== 'Verify: exit 0') bad.push(`${file} needs the one line "Verify: exit 0" (found: ${found.join(' / ') || 'none'})`);
     // The log is the builder's. After the review it may be older than the code, or gone with the container.
     if (reviewed(step)) return;
     const log = `.tmp/tadf2-verify-${step}.log`;

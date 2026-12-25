@@ -1,10 +1,10 @@
-# TADF2S05b · [after TADR] The speaker joins the shared frame, and the door is run over every request
+# TADF2S05b · [after TADR] The speaker joins the shared frame
 
 Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
-The speaker uses TADR's types and check where these do as much, and a test proves that both looks of the door let every request of the wire through, and no other.
+The speaker uses TADR's types and check where these do as much, and is handed over in the form its frame asks for. The door still takes every request it took in TADF2S04g.
 
 ## Read
 
@@ -14,21 +14,21 @@ The speaker uses TADR's types and check where these do as much, and a test prove
 
 ## Owns
 
-- `PT/*.test.ts` (only what a newer fast-check or type asks for), `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/speaker-check.ts`, `PT/speaker*.test.ts`, `PT/unheard.json`, `PT/merged.test.ts`; `PT/fixtures.ts` (repairs only)
+- `PT/*.test.ts` (only what a newer fast-check or type asks for), `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/speaker-check.ts`, `PT/speaker*.test.ts`, `PT/unheard.json`, `PT/kit.ts` (the entry TADR's frame reads, when S05a finds that it does; the rule of the United States is not in it), `PT/merged.test.ts` (only when the door has changed, by S05a, point 12); `PT/fixtures.ts` (repairs only)
 
 ## Settled
 
 - `PT/speaker/types.ts` becomes an import of TADR's types. What TADR's check cannot do (`HEARD_AS`, names for one fixture, `look`, `refusalOf`) stays local and is named. No rule of the local check is lost. `lookOf` answers the same owner for every id, so this check proves no account (review of TADF2S03b); `findByMarker` that compares no marker is not seen by it either: both belong to TADF2S12 and TADF2S13.
 - What fast-check 5 and the merged types ask of our tests, as `TADF2S05a` names it.
-- `PT/merged.test.ts` runs `checkAccount` and `staysInAccount` over every build fixture of the 27, the four, the three of `metaAds`, managed and connected. `listAccounts` and `listIdentities` go through discovery, the four through the manager's calls. The path `page_backed_instagram_accounts` is refused.
+- `PT/merged.test.ts` (TADF2S04g) passes as it is over the newly merged door.
 
 ## Done when
 
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S05b.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S05b <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `Provides:`, `Stays local:`
 - `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/merged.test.ts packages/server/test/advertising/platforms/meta/speaker.test.ts` and `T` pass; the four planted faults of S04b are still found
 - a request the door refuses is `STATUS: BLOCKED` with the request and the look that refused it
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S05b` pass
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0 (the first one over the merged `main`)
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Stays local:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0 (over the newly merged `main`)
 
 ## Out of scope
 

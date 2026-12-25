@@ -62,6 +62,7 @@ export function mayStartUnder(cap: Cap, shareLeftMinor: number | null, wholeUnit
 
 ## Done when
 
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S04d.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S04d <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `Provides:`, `Cases corrected:` (each id, before and after), `Free half:` (what stands, for the pause: files, open points, what S05a must look at first)
 - `cap.test.ts`: every case of `cap.json`; 2,000 generated accounts (seeded; USD, JPY, TWD, BHD, PKR): what is asked is never above spent plus the smaller of the two; **and what Meta then lets the account spend, reckoned in Meta's own unit from its own count, is never more than the share, in no currency and without an exception** (Meta's count drawn in hundredths, PKR with every rest from 0 to 99); with less than `leastShareMinor` nothing is asked; never above `atMost`; and what the wire's `getAccount` reads from Meta's answer to it is judged right
 - a generated account whose count starts anew at the first limit, at once or up to 14 minutes later, or once more at the second, is never left with more than was meant when the judgment says `done`; one that starts anew only after a `done` cannot be seen here, and `mayStartUnder` then refuses the next start: a case shows it
 - a first limit in PKR over 30 days, each rounded up: `again`, then `done` with no more left than the share
@@ -69,7 +70,6 @@ export function mayStartUnder(cap: Cap, shareLeftMinor: number | null, wholeUnit
 - `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts` and `T` pass
 - `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S04d` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Cases corrected:` (each id, before and after), `Free half:` (what stands, for the pause: files, open points, what S05a must look at first)
 
 ## Out of scope
 

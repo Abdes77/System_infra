@@ -48,6 +48,8 @@ The ten operations that stand in `OPEN` first (the manager's four, the six extra
 
 ## Done when
 
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S04b.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S04b <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `Not confirmed:`, `Provides:`, `For TADR:` (this step gathers the points of S03a to S04a and its own: one list, each with
+  the reason and the smallest addition to Q41.1503 or Q41.1504 that would settle it)
 - the ten operations and with them all 37 pass the check; `OPEN` is empty and the list is removed from the test
 - `speaker-manager.test.ts`: every row of `cases/errors.json` that the wire can answer, said by the speaker and read by the wire's `parse` of its operation, has the class and code of its row
 - `speaker-faults.test.ts`: each of the four faults is found by `checkSpeaker` and named with its operation; the unchanged wire gives no finding; a fifth run plants each fault in every operation
@@ -56,8 +58,6 @@ The ten operations that stand in `OPEN` first (the manager's four, the six extra
   packages/server/test/advertising/platforms/meta/speaker-manager.test.ts packages/server/test/advertising/platforms/meta/speaker-faults.test.ts` and `T` pass
 - `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S04b` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Not confirmed:`, `Provides:`, `For TADR:` (this step gathers the points of S03a to S04a and its own: one list, each with
-  the reason and the smallest addition to Q41.1503 or Q41.1504 that would settle it)
 
 ## Out of scope
 

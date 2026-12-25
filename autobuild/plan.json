@@ -14,11 +14,12 @@
   "notes": [
     "No BUILD attempt ever runs on Fable. A build that the retry ladder sends to fable runs on opus at high effort; the chain session passes that model instead. The tool does not enforce this.",
     "Fable is for the two reviews TADF2S18 and TADF2S19 and for the review of their repairs, TADF2S20. The last runs on opus at high effort when TADF2S20 changed none of the files the two reviews read. While the account's weekly Fable usage is 70 % or more, such a review runs on opus at high effort with a line in autobuild/FABLE_OWED.md, and is repeated on Fable after the reset. A third try of any other review, which the tool gives to the strongest model, runs on opus at high effort too.",
-    "After the last free step (TADF2S04d) the run pauses until origin/main holds TADS, TADM, TADH, TADK and TADR; then main is merged into the branch, and node autobuild/steps/tadf2-checks.mjs needs must pass before TADF2S05a starts.",
+    "After TADF2S04d the chain session merges origin/main, which holds TADH and TADK since fccd63fb6, into the branch; TADF2S04g starts from there (node autobuild/steps/tadf2-checks.mjs needs TADH TADK). Then the run pauses until origin/main holds TADS, TADM and TADR too, built on claude/final-build-tads-e, claude/final-build-tadm-e and claude/final-build-tadr; main is merged again, and node autobuild/steps/tadf2-checks.mjs needs must pass before TADF2S05a starts.",
     "TADF2S05a ends its report with \"Plan changes needed:\". The frozen cases it names and the briefs from TADF2S05b on are corrected from it and the plan is replanned before TADF2S05b starts.",
     "Every step sets skip_verify: a full pnpm verify takes longer here than the gate's 1,000 s, and that limit is never raised. The builder runs it to its end; the gate asks for the line \"Verify: exit 0\" and reads the end of the builder's log. The acceptance step's gate reads the record of that run (fullrun).",
     "Steps run side by side only in separate checkouts: two builders in one working tree break each other's scope check, log and full verify.",
-    "Until the core holds a table of rates for Meta's location fee, accounts we pay for name places in the United States only (P/us-only.ts, TADF2S04c, S08, S09a, S09b). The binding is never registered without that rule; only the chain session lifts it."
+    "Until the core holds a table of rates for Meta's location fee, accounts we pay for name places in the United States only. The rule is held once, in TADR's platforms/managed-places.ts, which wraps every binding (board order 616); this track writes no copy and gives it isUsPlace (P/countries.ts, TADF2S04c). Only the chain session lifts it.",
+    "A builder runs node autobuild/steps/tadf2-checks.mjs paper <step> <copy of the report> before handing in: it asks for exactly what the gate asks of the report and the log."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3DME8oTmo8Gae2jZf",
   "requirements": {
@@ -752,12 +753,12 @@
     },
     {
       "id": "TADF2S04c",
-      "title": "[free] Pure pieces: European places, the two names, codes for a person, the United States only",
+      "title": "[free] Pure pieces: European places, the two names, codes for a person, a place by its id",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Pulled forward from S08 and S09: five pure files; four against frozen cases, the fifth against the table of cases in its brief, so sonnet at medium with an opus review that looks for a place that gets through.",
+      "why": "Pulled forward from S08 and S09: four pure files against frozen cases, and new cases whose ends the brief fixes, so sonnet at medium with an opus review.",
       "depends_on": [
         "TADF2S01a",
         "TADF2S01b",
@@ -775,7 +776,7 @@
         "node autobuild/steps/tadf2-checks.mjs report TADF2S04c 'Rule 14:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S04c",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/countries.test.ts packages/server/test/advertising/platforms/meta/names.test.ts packages/server/test/advertising/platforms/meta/person.test.ts packages/server/test/advertising/platforms/meta/us-only.test.ts packages/server/test/advertising/platforms/meta/cases/order.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/countries.test.ts packages/server/test/advertising/platforms/meta/names.test.ts packages/server/test/advertising/platforms/meta/person.test.ts packages/server/test/advertising/platforms/meta/cases/order.test.ts",
         "pnpm test packages/server/test/advertising/platforms/meta",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -874,6 +875,66 @@
       "skip_verify": true
     },
     {
+      "id": "TADF2S04g",
+      "title": "[after TADH, in main] The door over every request, and the text limits",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two functions of the merged door over all recorded requests, with the expected answers in the brief, and one small pure file: sonnet at medium with an opus review that looks for a request the door lets through and should not.",
+      "depends_on": [
+        "TADF2S04b",
+        "TADF2S04c",
+        "TADF2S04d"
+      ],
+      "covers": [
+        "Q41.1550",
+        "Q41.1552"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf2-checks.mjs needs TADH TADK",
+        "node autobuild/steps/tadf2-checks.mjs untouched",
+        "node autobuild/steps/tadf2-checks.mjs scope TADF2S04g",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04g 'Rule 14:' 'Provides:' 'The door refuses:'",
+        "node autobuild/steps/tadf2-checks.mjs verified TADF2S04g",
+        "node autobuild/steps/tadf2-checks.mjs types",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/merged.test.ts packages/server/test/advertising/platforms/meta/texts.test.ts",
+        "pnpm test packages/server/test/advertising/platforms/meta",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf2-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/meta/cases",
+        "packages/server/test/advertising/platforms/meta/fields.json",
+        "packages/ads",
+        "packages/ads-text",
+        "packages/ads-wire-meta",
+        "packages/server/src/advertising/transport",
+        "packages/server/src/advertising/platforms/meta/countries.ts",
+        "packages/server/src/advertising/platforms/meta/names.ts",
+        "packages/server/src/advertising/platforms/meta/fresh.ts",
+        "packages/server/src/advertising/platforms/meta/person.ts",
+        "packages/server/src/advertising/platforms/meta/cap.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADF2S05a",
       "title": "[after TADR] Compare with what was merged, and correct the plan",
       "milestone": "M2",
@@ -884,7 +945,8 @@
       "depends_on": [
         "TADF2S04b",
         "TADF2S04c",
-        "TADF2S04d"
+        "TADF2S04d",
+        "TADF2S04g"
       ],
       "covers": [
         "Q41.1519",
@@ -912,12 +974,12 @@
     },
     {
       "id": "TADF2S05b",
-      "title": "[after TADR] The speaker joins the shared frame, and the door is run over every request",
+      "title": "[after TADR] The speaker joins the shared frame",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Types become imports and one test runs two functions of the door over all fixtures, by TADF2S05a's findings: sonnet at medium with an opus review.",
+      "why": "Types become imports, by TADF2S05a's findings, and no rule of the check may get lost: sonnet at medium with an opus review.",
       "depends_on": [
         "TADF2S05a"
       ],
@@ -963,7 +1025,7 @@
         "packages/server/src/advertising/platforms/meta/names.ts",
         "packages/server/src/advertising/platforms/meta/fresh.ts",
         "packages/server/src/advertising/platforms/meta/person.ts",
-        "packages/server/src/advertising/platforms/meta/us-only.ts",
+        "packages/server/src/advertising/platforms/meta/texts.ts",
         "packages/server/src/advertising/platforms/meta/pages.ts"
       ],
       "skip_verify": true
@@ -1137,7 +1199,7 @@
         "packages/server/src/advertising/platforms/meta/names.ts",
         "packages/server/src/advertising/platforms/meta/fresh.ts",
         "packages/server/src/advertising/platforms/meta/person.ts",
-        "packages/server/src/advertising/platforms/meta/us-only.ts",
+        "packages/server/src/advertising/platforms/meta/texts.ts",
         "packages/server/src/advertising/platforms/meta/pages.ts"
       ],
       "skip_verify": true
@@ -1200,7 +1262,7 @@
         "packages/server/src/advertising/platforms/meta/names.ts",
         "packages/server/src/advertising/platforms/meta/fresh.ts",
         "packages/server/src/advertising/platforms/meta/person.ts",
-        "packages/server/src/advertising/platforms/meta/us-only.ts",
+        "packages/server/src/advertising/platforms/meta/texts.ts",
         "packages/server/src/advertising/platforms/meta/pages.ts"
       ],
       "skip_verify": true
@@ -1262,7 +1324,7 @@
         "packages/server/src/advertising/platforms/meta/names.ts",
         "packages/server/src/advertising/platforms/meta/fresh.ts",
         "packages/server/src/advertising/platforms/meta/person.ts",
-        "packages/server/src/advertising/platforms/meta/us-only.ts",
+        "packages/server/src/advertising/platforms/meta/texts.ts",
         "packages/server/src/advertising/platforms/meta/pages.ts"
       ],
       "skip_verify": true
@@ -1322,7 +1384,7 @@
         "packages/server/src/advertising/platforms/meta/names.ts",
         "packages/server/src/advertising/platforms/meta/fresh.ts",
         "packages/server/src/advertising/platforms/meta/person.ts",
-        "packages/server/src/advertising/platforms/meta/us-only.ts",
+        "packages/server/src/advertising/platforms/meta/texts.ts",
         "packages/server/src/advertising/platforms/meta/pages.ts"
       ],
       "skip_verify": true

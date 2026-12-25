@@ -21,8 +21,8 @@ A written answer to one question: can one tenant reach another tenant's account,
 
 ## Done when
 
-- the report has `Reviewed on:` (the model), `Read:` (file and commit), `Findings:` (each: how serious, file and line, the way to it, the test that would show it; or "none"), `Looked at and found sound:` (at least eight ways that were tried in thought)
-- the questions are answered one by one: every id of `objectIds`; whose names reach `dsa_set`; a Page that serves two tenants; a list with a stranger's object; `fields` for a connected account; the extras that nothing calls; `readSpendByCountry` (whose money, and `breakdowns` at the door); two ids of one tenant in swapped places. When an entry was added to `reach.ts` for this track (S05a, point 12), this review reads it too
+- **Paper, asked for by the gate word for word.** Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S18 <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Reviewed on:` (the model), `Read:` (file and commit), `Findings:` (each: how serious, file and line, the way to it, the test that would show it; or "none"), `Looked at and found sound:` (at least eight ways that were tried in thought)
+- the questions are answered one by one: every id of `objectIds`; whose names reach `dsa_set`; a Page that serves two tenants; a list with a stranger's object; `fields` for a connected account; the extras that nothing calls; `readSpendByCountry` (whose money, and `breakdowns` at the door); two ids of one tenant in swapped places; whether `isUsPlace` or the shared rule of the places takes anything from one tenant's plan to another's. When an entry was added to `reach.ts` for this track (S05a, point 12), this review reads it too
 - `node autobuild/steps/tadf2-checks.mjs scope TADF2S18`, `untouched` and `T` pass
 
 ## Out of scope

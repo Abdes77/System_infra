@@ -58,6 +58,8 @@ export S=<step id>; pg_ctlcluster 16 main start; mkdir -p .tmp
 nohup sh -c 'pnpm verify > .tmp/tadf2-verify-$S.log 2>&1; R=$?; cp .tmp/verify/vitest.json .tmp/tadf2-full-$S.json; echo "TADF2-EXIT $R" >> .tmp/tadf2-verify-$S.log' >/dev/null 2>&1 &
 ```
 
+**The path of the log is part of the gate:** `.tmp/tadf2-verify-<step id>.log`, last line `TADF2-EXIT 0`. A run written elsewhere does not count, however green, and has to be made again.
+
 Then repeat this (with the step id again) with a tool timeout of 600,000 ms until it prints `TADF2-EXIT`; never end your turn while it runs:
 
 ```
@@ -82,3 +84,5 @@ phases. No full `pnpm verify`, unless you changed a code file outside `P`, `PT` 
 result; then these labels, each at the start of a line with its answer ("none" when there is none):
 `Verify: exit 0`; `Rule 14:`; `Not confirmed:` (what no page of Meta shows, with the page looked at); `Provides:` (exported
 names with signatures); `Deviations:`; and what the brief asks for besides.
+
+**Before you hand it in**, write it to `.tmp/report-<step id>.md` and run `node autobuild/steps/tadf2-checks.mjs paper <step id> .tmp/report-<step id>.md`: it asks for exactly the lines and the log the gate asks for. When it says `ok`, copy the file to `autobuild/reports/`.
