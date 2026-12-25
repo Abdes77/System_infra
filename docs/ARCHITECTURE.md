@@ -45,6 +45,8 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
+| `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
+| `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -58,6 +60,7 @@ money         -> (none)
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
+units         -> (none)
 ads-signals   -> (none)
 ads-text      -> (none)
 finder        -> (none)
@@ -73,6 +76,7 @@ intake-docs   -> (none)
 experiments   -> (none)
 ads-wire-microsoft -> (none)
 ads-wire-google -> (none)
+posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
 ledger        -> (none)
 purchasing    -> (none)
 posts         -> (none)
@@ -177,6 +181,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
+- `packages/units` imports nothing and has no dependency; of the packages it may be imported by `server`, and by
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`; another package adds its line when
+  it needs it (track TIP9).
 - `packages/ads-signals` imports nothing and has no dependency; only `packages/experiment-rules` (track TAB7),
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
@@ -2821,6 +2828,7 @@ interface BlockDefinition<S> {
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
+  shown?(settings: S, view: { features: readonly string[]; recordTypes: readonly ResolvedRecordType[] }): boolean   // false: the block is absent
   component: () => Promise<{ default: ComponentType<BlockProps<S>> }>   // lazy
 }
 type Action =
@@ -13214,3 +13222,604 @@ A screen is one file, `apps/client/src/screens/<address>.tsx`; `screens.tsx` mak
 ### Cost
 
 `me.get` reads nothing more for the entries themselves. A `number` costs what its `count` reads, on every poll (none is registered for a module yet). Locks read only when an entry could be locked: the public plans (kept five minutes in the process), one setting, and the member's configuration again only when a locked module's page is not in it. Stripe is asked only when a module page is opened. In the browser the shell adds no request at its opening; the module page, the screens and the Ask panel are chunks of their own.
+
+## Panels of modules on a record's page (track TIP14)
+
+A module adds a tab to the page of a record with one registration, without touching the page, the
+runtime or another module (docs/design/part-48.md 10.5). How to add one: docs/HOWTO.md, "Add a panel
+to a record's page"; the block: docs/BLOCKS.md, "Panels of a record". No module has a panel yet.
+
+- **Registry** (`packages/blocks/src/panels.ts`, exported by `@erp/blocks`). `registerRecordPanel`
+  takes a `RecordPanel`: `on` (a place of `PANEL_PLACES`, not a record type), `key`, `feature` (of a
+  list one is enough), `labelKey` (`<namespace>:<key>`), `order`, `needs` and `Component`, a loader of
+  the module whose default export is the component, given `typeId` and `recordId`. It returns what
+  takes the panel away. It refuses a broken panel and a second, different panel with the same place
+  and key; the same object again does nothing. `recordPanels(on)` lists a place by order, then key.
+- **Block** `module_panels` (`packages/blocks/src/blocks/module_panels/`, feature `core`). Settings
+  `on`, `typeId`, `recordId`, and optional `order` and `hidden`. One tab per panel the person is
+  given; only the open panel is mounted, and its code is loaded when its tab is first opened. A failed
+  load or an error while drawing stays in its tab, with "Try again". The pages `company_detail`
+  (place `customer`), `contact_detail` (place `person`) and `deal_detail` (place `sale`) of
+  `templates/crm` carry one block each, directly after the detail block.
+- **Absent blocks.** `BlockDefinition.shown(settings, view)` answers false when this person has
+  nothing to see; `blockShown` (`packages/blocks/src/Boundary.tsx`) is the one place that asks it,
+  answers true when it cannot tell, and never throws. Three places that load blocks ask it:
+  `Boundary.tsx` draws nothing; `packages/runtime/src/nav/prefetch.ts` loads neither code nor data of
+  an absent block or of blocks inside it; `apps/client/src/device.ts` (the start from the device copy)
+  skips only the block itself and still loads the code of nested ones, no data. The builder's canvas
+  (`BlockView`, `packages/builder/src/puck/config.tsx`) draws a stand-in instead.
+- **Needs** are judged by `panelsFor(on, typeId, view)` from the configuration the server gave this
+  person: the record type of `typeId` must be readable; one of the panel's features is on; every field
+  of `needs.fields` (`cost_total`, or `unit.cost_total` of another type) is among the fields he sees,
+  which hidden fields are not; every type of `needs.types` is readable; every action of
+  `needs.actions` is held, where an action under a condition counts as held and an absent `export`
+  means "as read". `needs.class` (place `unit` only) is judged by `classMet`.
+- **What is absent, and why.** A panel: its feature off or a need not met, or its key in `hidden`.
+  The block: no record id in the scope, or no panel left. Nothing says that something was left out.
+- **The address.** A tab a person chooses is written as `panel.<on>` (one name per place, so a drawer
+  over a page does not share the page's tab), except on a surface that only shows. The first tab
+  counts as opened, and an opened tab is pinned: a panel that arrives later does not move the person.
+- **The class of a unit** comes from a `PanelClassReader`, a React hook set once at start with
+  `setPanelClassReader` (track TIP12 sets it): `undefined` while loading, `null` when there is none or
+  it cannot be read. The panel the address names is waited for up to 3 s (`CLASS_WAIT_MS`), then
+  another one opens. Without a reader a panel that needs a class is not shown.
+- **Locks in the menu.** `lockedModules(modules, features)` (`@erp/config`,
+  `packages/config/src/locked-modules.ts`) answers the modules none of whose features is on, for
+  tracks TUI01 and TIP8. A module that is partly on is not locked.
+- **Showing is not the guard.** Every procedure a panel calls checks the feature, the grant and the
+  hidden fields itself. `shown` and `panelsFor` decide only what is drawn.
+- **Printing** does not ask `shown` (`packages/runtime/src/print/tree.ts`). `module_panels` has no
+  `print`; a block with both `print` and `shown` needs that change first.
+- **The service worker is an exception to "loaded when opened".** `apps/client/src/pwa/sw.ts` fetches
+  every file of the build after installing, lazy chunks too, so a panel's code reaches the device in
+  the background. The page did not ask for it.
+
+## The pure rules of a unit (track TIP9)
+
+A *unit* is one physical thing a company buys, sells, repairs or stores. `packages/units` (`@erp/units`) holds the
+rules about it that need no database: parts that work with units are written and tested against them before the
+server has the unit record, and the server (tracks TIP2, TIP3, TIP7) asks the same rules. It imports nothing, has no
+dependency and no `node:` module, so it runs in a browser too. It adds no table, procedure, screen or feature key.
+Where section 18 of `docs/design/part-48.md` and its section 10.2 differ, section 18 wins. The decisions are in
+`docs/DECISIONS.md`, "Track TIP9".
+
+The entry `@erp/units`, file by file:
+
+- `src/types.ts`: the types `Money`, `Subject`, `LocalizedText`, `FieldValue`, `UnitIssue`, `UnitState`,
+  `HoldingKind`, `HoldingValue`, `UnitCostKind`, `UnitMeasure`, `UnitHolder`, `UnitHolderAsked`, `UnitProfile`,
+  `UnitClass`, `UnitHolding`, `UnitCostEntry`, `UnitSalePeriod`, `UnitMargin`, `UnitHow`, `BringIn` and the lists
+  `UNIT_STATES`, `HOLDING_KINDS`, `UNIT_COST_KINDS`. A member whose field is hidden from the caller is absent; `null`
+  says there is none.
+- `src/api.ts`: the types `UnitsApi`, `UnitsHandles`, `UnitMoved` (below).
+- `src/states.ts`: `UNIT_MOVES`, `canMove`, `backState`, `forSaleOf`, `saleOnMove`, with the types `MoveTargets`,
+  `PackMoves`, `MoveAsked`, `MoveRefusal`, `MoveAnswer`, `SaleNow`: one table says which state leads to which for a
+  person, a module or an order, a pack only takes away, and `canMove` answers with the first reason against a move.
+- `src/identifiers.ts`: `normaliseIdentifier`, `IDENTIFIER_LIMIT`: an identifier is compared as its letters and
+  digits in upper case, at most 64, and a longer one is refused, not cut.
+- `src/check-digit.ts`: `CHECK_DIGITS`, `checkDigit`, `CheckDigitName`, `CheckDigitResult`: a digit that does not
+  fit is `wrong` only where it is compulsory, and is a warning, never a refusal (copied arithmetic: `THIRD_PARTY.md`).
+- `src/days.ts`: `isDay`, `daysBetween`: days are texts `YYYY-MM-DD`; a day that does not exist has no distance.
+- `src/holdings.ts`: `applyHolding`, `holderAt`, `holdingsOn`, `lastOwnHolding`, `holdingFor`, `holderOf`,
+  `inStock`, `inStockSince`, `onItsWay`, `daysHeld`, `arrivalOf`, `orderRefusal`, `stateAfterArrival`, `comingIn`,
+  `stateAfterHolder`, `callOffOrder`, `undoSale`, with the types `Holder`, `HoldingChange`, `HoldingOutcome`,
+  `UnitPlace`, `Arrival`: whose a unit is on which day is a list of holdings, oldest first, never changed in place,
+  and an undone holding counts for nothing.
+- `src/readings.ts`: `UNIT_MEASURES`, `MEASURE_UNITS`, `measureUnitFits`, `normaliseReading`, `compareReadings`,
+  `judgeReading`, `Reading`, `ReadingJudged`: a reading is decimal text, always accepted when it has the form, and a
+  lower one is marked and does not become the last.
+- `src/costs.ts`: `totalsOf`, `expectedCosts`, `stands`, `reverseOf`, `UnitCostTotals`: the converted amounts of one
+  holding are added in `BigInt`, an entry that stands and has no rate yet makes the total `incomplete`, and a taking
+  back negates its entry.
+- `src/margin.ts`: `SALE_NET_ORDER`, `netOf`, `marginOf`, `SaleScheme`, `SaleNet`, `SaleNetReader`, `NetAnswer`: the
+  price without tax is the first answer of the readers in their one order; it is the whole price, marked as tax open,
+  when none answers, when one fails, and when a scheme before the answering one has no reader, unless the answer is
+  `from: 'posted_invoice'`. The margin is that price less the costs of one holding.
+- `src/side-fields.ts`: `SIDE_FIELDS`, `sidesFor`, `withoutHidden`, `SideTable`, `SideField`, `VisibleFields`: which
+  field of the unit opens which side table and which members of an entry need more; a hidden member is absent.
+- `src/refusal.ts`: `UnitRefusal`, `UNIT_REFUSAL_CODES`, `UnitRefusalCode`.
+
+**`UnitsApi`** is the set of functions the server offers for units. `UnitsHandles` names the six types the package
+cannot know (`ctx`, `change`, `tx`, `db`, `schema`, `type`); the server binds them once, `UnitsApi<…>`. It reads
+(`findUnits`, holders, holdings, costs, sales, readings, margin), writes in the caller's change without asking whether
+a person may, has `bringInUnits` and `intakeUnit` with a commit of their own, `unitsJobCtx` and `unitsJobChange` for
+a job, and `registerPurchaseOwner`, `registerSaleOwner`, `registerSaleNet`. The same `key` again changes nothing.
+A change that touches several units calls `lockIdentifiers`, then `lockUnits`, before its first write. An empty answer
+of `unitCostEntries` may mean that costs are hidden: `canSeeUnitCosts` tells. The interface is design 10.2 as it stood
+when TIP9S01 fixed it; the two members the design got later for part 52, `expectedOn` in the answer of `unitForSale`
+(A48-52-4) and `awaitsReturn` of `registerSaleOwner` (A48-52-3), are not in it yet: TIP2 adds them.
+
+**A refusal** is a thrown `UnitRefusal` with a `code` of `UNIT_REFUSAL_CODES`, thrown before the first write, so that
+a caller may catch it in its own transaction and go on; the message is the code, and `unitId` goes with
+`identifier_taken` alone, and only when the caller may read that unit. Answered, not thrown, are only `moveUnitState`,
+`moveUnitToBranch`, `closeSalePeriod`, the `changed` of `setSalePrice` and the `lowerThanLast` of `addUnitReading`.
+
+**The stand-in and the suite** (`@erp/units/testing`, for tests only): `createPretendedUnits` is the whole `UnitsApi`
+in memory and asks the rule files (`PretendedOptions`, `PretendedUnits`, `UnitEvent`). `unitsSuite(harness)` is the
+list of cases (`UnitsCase`) that the stand-in passes and the real functions must pass; a `UnitsHarness` opens a
+`UnitsBench` with `UnitsRegistrations`, and `pretendedHarness` is the stand-in's. TIP2 runs the cases that need
+`unit`, TIP3 those that need `money`, TIP7 those that need `checks`.
+
+**KPIs**, both read from one run, `pnpm vitest run packages/units` (after `node tools/db/ensure.mjs`):
+`TIP9-K1`, 0 states, days and identifiers judged wrongly over 100,000 generated cases against a second, simple
+calculation (`test/reference-*.ts`: 20,000 moves, 30,000 identifiers, 50,000 histories of holdings; 20,000 lists of
+costs come on top); `TIP9-K2`, every case of the shared suite passes on the stand-in.
+
+## Reading from monday.com (track TIMPVD)
+
+The second vendor behind the interface of `## Reading from a connected platform (track TIMPV1)`: the source, the
+runner, `ReadState`, the codes and the limits are described there and not again here. monday.com speaks GraphQL, so
+this section says what is its own. Feature `intake.monday`, off. Nothing in the app starts a read, there is no
+migration, procedure, job or screen, and **no request was ever sent to monday.com**: what is said of the vendor rests
+on its public documentation, or is marked as not confirmed under "Known limits", and what is said of the code was
+tried against a made-up vendor only (`autobuild/archive/TIMPVD/VENDOR_FACTS.md`, `packages/server/test/intake/sources/fakes/monday.ts`).
+
+| File (`packages/server/src/`) | Holds |
+| --- | --- |
+| `connectors/types/monday.ts` | connector `monday`: host `api.monday.com`, secret `token` (a personal token, sent bare in `authorization`), `API-Version` `2026-10`, `POST /v2`, a timeout of 10 s and at most 4,194,304 bytes an answer |
+| `intake/sources/monday.ts` | the source: objects, lists by page number, boards and their cursor, users, account |
+| `intake/sources/monday-cells.ts` | pure: columns as fields, values as cells, notice codes |
+| `intake/sources/monday-long.ts` | pure: rows that move, long boards, the refusal |
+| `intake/sources/monday-subitems.ts` | the object `<parent>.<child>` |
+
+### Documents and operations
+
+The token can write, so the promise only to read is kept in the connector: every query is one of 13 constant texts,
+`DOCUMENTS` (`objects`, `objects_next`, `fields`, `fields_child`, `page`, `page_levels`, `page_group`, `children`,
+`children_group`, `items`, `users`, `users_next`, `account`), none of which changes anything. A value from an input
+goes into `variables`, never into a text, and `{{` is refused in a cursor, a group id or a column id.
+
+Operations: `import_objects` (at most 100 boards a page), `import_fields`, `import_page` (at most 500 items; with
+`all_levels` or `group`, not both), `import_children` (at most 100 parents), `import_items` (1 to 100 ids),
+`import_users` (at most 1,000), `import_account`, and `current_user` for the connection test.
+
+### What the connector judges, and what the source judges
+
+The connector reads one answer and nothing else (it keeps nothing between `build` and `read`):
+
+- Errors come inside a 200, also beside good data, also in an older form (`error_code`, `error_message`). An answer
+  with an error gives our own code and no row. No word of the vendor leaves the connector.
+- `data.me` of `null` is `signed_out`; a board that is not in the answer is `not_found`; more than one board, a list
+  holding `null` or a page without a `cursor` member is `bad_answer`. Only `cursor: null` is the end. A group that is
+  gone is said as `group_gone`.
+- An empty body is `{ empty }`; the source decides what it means.
+- From the `RateLimit` and `RateLimit-Policy` headers: `waitMs` (at most 60 s, beside the rows) when less than a
+  tenth of a minute's calls or points is left, fewer than 3 calls, or fewer points than the page just read cost.
+
+The source judges what needs the question: the board's id and state and that it is an ordinary board, the board of
+every row, the group asked for against the group answered, no more rows than asked, a cursor other than the one just
+used, the hierarchy and the saved columns' types against the saved fields, the last id of the page before, and for
+subitems that the parent's column of subtasks names the child board. It makes one call a page (`maxCalls` 1,
+250 ms between calls).
+
+| What the vendor says (inside a 200) | Code |
+| --- | --- |
+| `Unauthorized`, "Not Authenticated" | `signed_out` |
+| `UserUnauthorizedException`, `USER_ACCESS_DENIED`, `missingRequiredPermissions`, "Your ip is restricted" | `not_allowed` |
+| `DAILY_LIMIT_EXCEEDED` | `quota_spent` |
+| the limits of minute, concurrency and address, `API_TEMPORARILY_BLOCKED`, `COMPLEXITY_BUDGET_EXHAUSTED` | `rate_limited` |
+| `COMPLEXITY_BUDGET_EXHAUSTED` while the same answer's header shows the budget at least nine tenths full; `REQUEST_MAX_COMPLEXITY_EXCEEDED`, `maxComplexityExceeded` | `too_large` |
+| `CursorExpiredError` | `cursor_expired` |
+| `ResourceNotFoundException` | `not_found` |
+| `InvalidArgumentException`, `CursorException`, `API_VERSION_REQUIRED`, "Bad request" | `refused` |
+| `FIELD_LIMIT_EXCEEDED`, as the only error | the source asks for fewer rows (`too_large`); at one row `rate_limited` |
+| anything else | `bad_answer` |
+
+Of several errors the first of this order counts: `signed_out`, `not_allowed`, `quota_spent`, `rate_limited`,
+`too_large`, `cursor_expired`, `not_found`, `refused`, `bad_answer`. With an HTTP status of 400 or more the runner
+goes by the status alone.
+
+### Boards, subitems and levels as objects
+
+- Every active board of type `board` is an object, keyed by its id. Documents and custom objects are counted in
+  `boards_left_out`. Boards are asked for with `state: active`.
+- The subitems of a classic board stand on a hidden board. They are the object `<parent>.<child>`, named by the
+  parent's column of subtasks, with a field `parent_item`. Two columns that name one board make one object.
+- A multi-level board holds its lower levels itself: one object, every level a row, with `parent_item`.
+- Fields: `item.id`, `item.name`, `item.created_at`, `item.updated_at`, `item.group` (not for subitems; the groups as
+  options), `item.parent_item`, then one for each column that is not archived. Mirror, formula, progress, auto number,
+  button, last updated, creation log, item id, subtasks, file and doc columns are not asked for and are counted. A
+  link, e-mail, timeline or week column has a second field. At most 500 fields.
+- A cell the vendor calculated from lower levels (a column with a rollup, `is_leaf` false) is empty and counted.
+  Links are the vendor's ids joined by `|`.
+
+### A list the vendor cut
+
+A page of subitems is a page of parents with their subitems nested. Each parent also gives `subitems_ids`. Ids without
+a row wait in the cursor, and the next pages ask for them with `import_items` before the next parents: 100 at once,
+after `too_large` 50, 25, 5 and 1, and never more than the parents the budget pays for. A page hands on at most 1,000
+subitems: where several parents name more, the page is `too_large` and fewer parents are asked for; of one parent alone
+the rest waits, at most 2,000 ids, and beyond that the object stops with `too_large`. An id that does not come back as
+a subitem of this board is `subitems_not_given`; a parent that names no ids at all is `subitems_not_compared`.
+
+### The cursor, long boards and rows that move
+
+The cursor of this source is ours. It holds the object, the vendor's cursor, the time of its first request, the
+largest page the budget pays (from the cost of the first page: eight tenths of the budget of a minute, which counts
+for at most 5,000,000 points, and for 1,000,000 where the answer names none), a digest of the saved columns' types,
+the group that is read, what was counted and the ids of the last page. It holds no text of the customer's. Under
+another object it is refused without a request (`cursor_expired`). The vendor's cursor in it counts as dead 60 minutes
+after its first request, also without asking; what follows is below. A change of a saved column's type or of the
+hierarchy is `cursor_expired` too, but the subitems of a board that became multi-level are `not_found`.
+
+A board is **long** when it needs more than 100 calls, or more than 48 pages for each page a minute's budget pays. A
+long classic board is read group by group, each group with its own cursor; a dead cursor then costs that group alone,
+and it begins anew once. A board that cannot be read so (a multi-level board, no groups, a group id that cannot be
+asked for, about as many groups as calls) is read as one and also begins anew once. It is **refused**, with the notice
+`board_too_long` and then `too_large`, when a board read as one would take, or one group has taken, more than 1,500
+calls, when the vendor counts over 250,000 items on a board that takes more than one page (not for subitems, where
+the number is of parents), or when the cursor of one group, or of a long board read as one, dies twice. A board that
+is not long and whose cursor dies is `cursor_expired`.
+
+Rows can move while they are read, and no page of the vendor says that a cursor freezes its list. So the vendor's
+`items_count` from the first answer is held against the rows handed on that were made before the read, were not
+changed since and were not on the page before. What is short is `rows_moved` ("at most so many are missing": a row
+edited or deleted meanwhile counts too); where the comparison cannot be made it is `rows_not_compared`. A read of one
+answer is compared too, with all its rows. For subitems the parents are counted.
+
+### Lists by page number
+
+Boards (100 a page) and users (500 a page) are read by number, and such a list moves when an entry comes or goes. Each
+later page also asks for the ids of the page before; if its last one is not the last one handed on, the list is
+`cursor_expired`. A list ends at an empty page. After `too_large` the page is made smaller (500, 100, 50, 25, 5, 1)
+from the same place. An empty body is `bad_answer` for a list.
+
+### Changes are read in full
+
+Every object says `full`: no page of the vendor confirms a whole-day filter on the last update. Each row still has
+its `updated_at`, so a caller can compare. A read of changes therefore costs a whole read.
+
+### The calls a read takes
+
+- The account: one. The list of boards: one for each 100 boards and one for the empty page; users the same with 500.
+- A board: one for its fields, one for a first page of 100 rows, then one for each 500 rows or fewer. The first page
+  is small because it shows what a row costs before a large page is asked for.
+- Subitems: one for each 100 parents or fewer, and one for each 100 subitems the vendor cut from its nested lists.
+- `objects` gives `calls_needed` when the pages of rows alone are over 100. A dear row lowers the page and a
+  `too_large` halves it for the rest of the object, so a read can take more.
+- The vendor limits calls a day by plan (by its pages: Free 200, Standard and Basic 1,000, Pro and Trial 10,000,
+  Enterprise 25,000) and no header shows what is left.
+
+### Notices
+
+A notice is `{ code, object?, column?, count }`, never a cell's text; the sentence is
+`connectors:importNotices.<code>`. What a person should do about each is in `autobuild/archive/TIMPVD/handoff/NOTICES.md`.
+
+| Code | Meaning |
+| --- | --- |
+| `boards_left_out` | documents and custom objects in the list of boards |
+| `calls_needed` | the calls a large object takes, said before it is read |
+| `columns_calculated`, `columns_held_elsewhere`, `columns_with_files` | columns that are not read, by the reason |
+| `column_type_unknown` | read as text |
+| `links_to_several_boards` | the column has no single target object |
+| `number_unit` | the column has a currency or unit that is not carried over |
+| `settings_unreadable` | a column's settings (choices, links, the board of subitems) or the groups cannot be read |
+| `too_many_fields` | fields beyond 500 |
+| `option_unknown` | cells with a choice the saved fields do not have |
+| `cells_calculated` | cells left empty because the vendor calculated them |
+| `cell_unreadable` | cells left empty because the value is missing, of another type or unreadable |
+| `teams_left_out` | teams and agents in a people cell |
+| `ids_cut` | links, people or tags that did not fit in a cell |
+| `rows_moved` | at most this many rows (for subitems: parents) may be missing |
+| `rows_not_compared` | rows (parents) that could be held against no number; 1 for an empty answer |
+| `board_too_long` | the object is refused; the number is the calls it would take |
+| `subitems_not_given` | ids that were asked for and did not come back as subitems of this board |
+| `subitems_not_compared` | parents for which the vendor named no ids |
+| `subitems_without_parent` | subitems that name no parent |
+
+### Known limits
+
+- Archived boards, and deleted and archived items, are neither read nor counted.
+- Whether `updated_at` moves with a change of group or place, a link, a comment or a subitem is not known. A move
+  that leaves it alone can be missed, and so can a shift of more than a whole page between two calls, or a cursor
+  that stands for just the row that is moved.
+- What `items_count` counts is not known. If it counts archived items, or is missing for small boards, or if the
+  vendor leaves out empty values, notices appear on boards that lost nothing. If it names top rows only, a loss on a
+  multi-level board can be told too small or not at all.
+- If the vendor's cursor counted in pages of its limit, a smaller page would lose rows; `rows_moved` says so, with a
+  number that can be too small.
+- A spent day answered with HTTP 429 is `rate_limited` to the runner, and `quota_spent` after an hour of waiting.
+- One item with over 3,000 subitems, or with over 2,000 that the vendor cut off, stops its object with `too_large`.
+- An error in the value of one column refuses the page, so one such cell can stop a board.
+- One address for accounts of every region, the largest page of boards and that `boards(ids:)` answers for a board of
+  subitems are not confirmed. Nor is the code of an expired cursor: `CursorExpiredError` comes from reports of users,
+  and under a name that is not in the table above the answer is `bad_answer`, never a silent end.
+- The version `2026-10` leaves "current" on 15 January 2027. From `2027-04` the API takes OAuth 2.1 tokens only, and
+  no page says whether a pasted token still works then.
+- Before the key is granted to anyone: a token sent back in JSON `\u` escapes reaches a page until the `call.ts` of
+  TIMPVG is in `main`, and a workflow step can call the `import_*` operations until `ConnectorOperation.sources`
+  (TIMPVH) is in `main` and these operations name it.
+- For TIMPVW: nothing is to be deleted because a lookup or read says `not_found` alone (a plain HTTP 404 from anything
+  in front of the vendor gives that too). A list of boards may end `cursor_expired` again on a new start, when the
+  vendor gives fewer a page than asked and then answers `too_large`.
+- Points of other tracks, open: **F8** (`intake/sources/run.ts`) a query dearer than the budget, refused with HTTP
+  429, is always waited for and never made smaller, since the runner sees the status only; the rule of the nearly full
+  budget in the table above holds inside a 200 alone. **F9**
+  (`procedures/connections.ts`) the button that tests a connection judges by the HTTP status first, and monday.com
+  refuses a token inside a 200, so by reading the code it would show "OK" for a refused token. The read itself says
+  `signed_out`.
+
+## Reading from Notion (track TIMPVN)
+
+Notion as the second kind of source behind the interface, runner and codes of "Reading from a connected platform
+(track TIMPV1)" above, which are not repeated here. No migration, no procedure, no job, no screen; `intake.notion` is
+off and nothing starts a read. **Nothing here was tried against Notion.** Every fact about Notion below is what its
+pages say (read on 24 December 2026; addresses in the report of TIMPVNS01) or a guess named in
+`docs/HUMAN_TODO.md`, TIMPVN-4. The terms are open (TIMPVN-1).
+
+| File | Holds |
+| --- | --- |
+| `connectors/types/notion.ts` | the connector and every request it can make |
+| `intake/sources/notion.ts` | the source: one page of rows, groups of columns, cut values |
+| `intake/sources/notion-lists.ts` | the lists: tables, columns, people, account |
+| `intake/sources/notion-window.ts` | the window rule; pure |
+| `intake/sources/notion-cells.ts` | columns as fields, rows as cells; pure |
+| `intake/sources/notion-ids.ts` | what a property id and a UUID are, the groups of columns; pure |
+
+### The connector and its requests
+
+Entry `notion`, feature `intake.notion`, host `api.notion.com`, one secret `token` (an internal integration's) sent as
+`Authorization: Bearer`, header `Notion-Version: 2026-12-01`. Every address is built from checked inputs (ids as
+UUIDs, property ids by a fixed pattern, cursors by a fixed pattern); none is taken from an answer. `notionOperations`
+makes the operations, so a sign-in can use the same ones.
+
+| Operation | Request |
+| --- | --- |
+| `import_search` | `POST /v1/search`, tables or pages, sorted by time of last edit |
+| `import_database` | `GET /v1/databases/{id}` |
+| `import_data_source` | `GET /v1/data_sources/{id}` |
+| `import_page` | `POST /v1/data_sources/{id}/query?filter_properties=…`: sorted by `created_time`, `archive_status` `all`, `result_type` `page`, at most 100 rows |
+| `import_values` | `GET /v1/pages/{page}/properties/{property}` |
+| `import_users` | `GET /v1/users` |
+| `import_account`, `current_user` | `GET /v1/users/me`; the second is the connection test |
+
+The two POSTs only read, their paths are constant and their bodies are made member by member. An operation waits
+3 s and takes 4 MiB; only status 200 (or an empty 204 or 304) is read. An answer that would hand on more than 100,000
+texts is `too_large`. Of a search only what a result is and where it stands is handed on; of a row, no styles, icons,
+authors or names and addresses of people. The token is also removed from an answer after it was read
+(`cleanSecrets`). The source is of kind `sheet` (a person says what a table is for), pace 350 ms between calls, 100
+rows a page, at most 4 calls a question.
+
+### How tables are found, and why the list may lack one
+
+Search is the only way to find tables, and Notion says it is no complete inventory, lags behind new shares and changes
+while one pages. So the list is built in steps, kept as ids in our cursor:
+
+1. Search for tables (data sources), pass after pass until one adds nothing (at most 4 passes, 200 pages of results).
+   A search that fits on one page of results is not repeated.
+2. Search for pages (at most 10 pages of results): a page's parent can name a table the first search left out.
+3. Ask every database so found for its tables; a table no search found is asked for before it is given.
+4. Ask the tables no database gave, one by one (`table_parent_hidden`).
+
+A table comes once, with the label `<database> / <table>` or its own name, and the end of its id where that alone would
+not tell it apart. What cannot be read is left out and
+counted, so one broken table does not end the list; only what is wrong with the connection or with Notion as a whole
+ends a question with a code, and asking again loses nothing. A person can miss a table because it was not shared with
+the integration, because search has not caught up, because it moved while the list was read, or because the list
+reached its bound of 2,500 ids (tables and databases together). `list_may_be_short`, `too_many_tables` or
+`table_not_readable` say so only where an answer shows it: a table that no search gives and no page or database names,
+which is how a table that was not shared usually looks, is missing with no notice.
+
+### Columns and cells
+
+Every table has our five columns with the keys `page:id`, `page:created_time`, `page:last_edited_time`,
+`page:is_archived` and `page:url`. A column of the customer has as its key the property's id, and a value is found by
+that id, never by the name. A `date` gives two columns (`<id>` and `<id>:end`), a number in a known currency two
+(the amount, and `<id>:currency.<code>`), a `button` none, a `formula` or `rollup` the type `other`. Relations come
+last, each with the table it links to when that can be read. At most 500 fields and three groups of columns; names are
+made unique. A choice gives the option's saved label, several values are joined by `|`, people and relations give ids,
+a file its name and never an address, a place its address or name. A value that cannot be read is an empty cell **and**
+a notice, never an empty cell that reads as "no value".
+
+### The window rule: why no row is lost or repeated
+
+A query is sorted by `created_time`, which Notion cuts to the minute and which does not change. When a page ends in a
+later minute than it began, the rows of that last minute are held back and a new query starts at that minute: all
+rows before it have been handed on and cannot come again, and the held ones come again and are handed on then, once.
+While one minute fills whole pages, the source follows Notion's cursor and hands them on. So a query that stops at
+10,000 results is simply continued. A minute with more rows than one query gives ends `refused`, never as if complete
+(exactly 10,000 with later rows behind them are refused too, since the answers cannot be told apart). The one
+assumption is that one chain of cursors gives each row once.
+
+### Groups of columns, cut values, sizes
+
+A wide table is asked in up to three groups of at most 100 ids and 6,000 characters, each a query with its own cursor.
+A row is handed on only when every group showed the same row, unchanged, in the same place; after ten differing tries
+the read is `refused`. Notion cuts a list in a row at 25 (links, people, mentions). Its schema allows a list 100
+entries, so 100 text pieces, options or file names are taken as perhaps cut (a guess, TIMPVN-4). The calls left of a
+page fetch the rest from the property endpoint, sure cuts first; options and file names
+have no way to fetch the rest and get `may_be_cut`. A value Notion cannot give at the moment keeps the page back
+twice (30 s each), then stays cut and counted. After a 503 the page size is halved, down to 1, and doubles again after
+ten good pages. A page is at most 64,000,000 characters of cells.
+
+### Changes
+
+`changes` is `since`: the query filters `last_edited_time` on or after the minute of `since.at`. The five minutes of
+overlap of the design are the caller's to subtract. A row in Notion's trash never comes from a query, so **a row
+deleted in Notion does not come in a read of changes**. A change of a formula, a rollup or the other side of a relation
+probably moves no time of the row (no page read says so; TIMPVN-4), so it may be missing too.
+
+### Notices
+
+Codes, column names and counts, never a value.
+
+| Notice | What it means to a person |
+| --- | --- |
+| `list_may_be_short` | there may be tables that are not listed |
+| `too_many_tables` | more tables than one list takes; the rest are not listed |
+| `table_not_readable` | a table was found but cannot be read |
+| `table_parent_hidden` | the table is listed, but the database around it was not shared or not found |
+| `pages_outside` | pages that are in no table were left out |
+| `column_not_readable` | a column of the table is left out |
+| `too_many_columns`, `too_many_fields` | the table has more columns than we read |
+| `column_missing` | a column did not come with some rows: deleted meanwhile, or not given (a new name alone does no harm) |
+| `relation_not_shared` | a link column's other table is not shared, so links cannot be matched |
+| `relation_hidden` | a link column is hidden because its table is not shared; only a rollup shows it |
+| `computed_columns` | formula and rollup columns: their changes may be missing from a read of changes |
+| `currency_not_sure` | the column's currency is not certain, so it is a plain number |
+| `options_cut` | not all choices of a column are listed |
+| `values_cut` | a cell certainly holds only part of its values |
+| `may_be_cut` | a cell may hold only part of its values |
+| `value_not_read`, `date_not_read` | a value or date could not be read and the cell is empty; or a part of it is left out (a file named by an address, the end of a date) |
+| `person_is_group` | a people cell names a group, not a person |
+| `rows_gone` | rows held back for the next query no longer came (deleted or moved meanwhile) |
+| `not_a_row` | something in a table's results was not a row and was left out |
+| `bots_left_out`, `user_not_readable` | accounts of programs, and people without a usable id, are not in the list of people |
+
+### Codes
+
+| Code | From Notion |
+| --- | --- |
+| `signed_out` | 401: the token is wrong or revoked |
+| `not_allowed` | 403: the integration lacks a right |
+| `not_found` | 404 (also: not shared), or a table that is in the trash |
+| `rate_limited` | 429; waited for |
+| `unavailable` | 409, a 5xx (503 and 529 among them) or a timeout; waited for |
+| `cursor_expired` | 400 on a request with Notion's cursor, or a cursor that is not ours: read the object anew |
+| `refused` | 400 without a cursor, any other refusal, too many rows in one minute, groups that never agree, more columns asked than three groups take |
+| `too_large` | over 4 MiB, 100,000 texts or 64,000,000 characters of cells, at the smallest size too |
+| `bad_answer` | an answer of another shape, or a cursor our pattern does not take |
+| `connection_off`, `quota_spent`, `too_many_rows`, `too_many_bytes` | the runner's, as above |
+
+### Known limits
+
+- A row edited between two groups of columns within the minute of its last edit can hold values of both states, and a
+  list fetched by a second call can be newer than its row, or, over 100 values, hold values of both states; the next
+  read of changes gives the row again.
+- A row restored from the trash is missed by reads of changes if Notion does not move its time of last edit then.
+- A table whose groups order rows of one minute differently is refused. Cursors that take turns inside one minute
+  would repeat rows until the limit of 250,000 rows.
+- A formula over more than 25 links counts 25; a rollup of texts over 25 stays cut; at most three further calls a
+  page, the other cuts stay and are counted. A row that takes Notion more than 3 s by itself never comes.
+- One partial row (without a time) ends a table with `bad_answer`, and so does a page that lacks all of three or more
+  columns asked for. A wrong empty first answer is an empty table. A currency changed during a read keeps the old code.
+- A **single row** of more than 100,000 texts ends the read of its table with `too_large`; so does a table whose
+  description alone has that many (about 12,500 options). An ordinary page of 100 rows with 100 choice columns is over
+  it too and is read in pages of 50.
+- Of two columns whose names are cleaned to the same text, one is lost. Numbers past 2^53 lose their last digits.
+- The cursor of a read names no table. A new form of cursor at Notion stops reads with `bad_answer`. A token removed
+  during a run ends `refused`.
+- The runner drops the wait Notion asks for after a 429 and uses its own.
+- A table moved while the list is read, named by its database only, can be missing without a notice.
+- A token split over two pieces of a text, or with U+0000 inside, is joined in a cell (`docs/THREAT_MODEL.md`,
+  "Data from a connected platform"); only who has the token can write it there.
+- The KPIs of the track (KIMP20 to KIMP22) do not cover wide tables; `notion.test.ts` does.
+
+### What TIMPVW has to do with this
+
+- **Deletions need a full read now and then, and a comparison of ids.**
+- Show `list_may_be_short` with its reason above, and let the person check that the table and its parent are shared.
+- Pace the lists itself: `Paged` has no `waitMs`.
+- `not_allowed` of `users` does not stop an import: rows can be read without the list of people.
+- `computed_columns` means "changes may be missing" for those columns.
+- Match people by id: one can come twice when Notion's list of people moves while it is read.
+- Subtract the five minutes from `since.at`, and give every notice and code its own text.
+
+## Posts on channels: the wire for Google Business Profile (track TPO12)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6 and 7.2. What Google's pages say, each fact with page, day and
+`confirmed`, is in `docs/research/posting-google.md`. Google's interfaces were never called.
+
+**What it is.** `packages/posts-wire-google` (`@erp/posts-wire-google`) exports exactly `google`, a `PostWire` of
+`@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into requests and read the answers. It
+imports types from `@erp/posts` and the two values `NO_ACCOUNT_FACTS` and `normalText`; no Node module, clock or chance
+(`test/pure.test.ts`). The token stands in a request as `{{secret:oauthAccessToken}}` in the header `authorization`; no
+gate for posts exists yet, and the one that is built must fill placeholders for Google in headers only, never in a body
+(a customer can write that text into a post). The wire has neither `comments` nor `figures`: Google has none for a post.
+No app and no other package imports it yet.
+
+| File in `src` | Holds |
+| `index.ts`, `constants.ts` | the object `google`; the three hosts |
+| `request.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address; forms of ids, addresses and page tokens; JSON with long numbers kept; instants and days |
+| `errors.ts` | `errorOf`, the closed list `CODES`, `readAnswer` |
+| `accounts.ts`, `account-of.ts` | `accounts`, `readAccounts`, `facts`, `readFacts`; `accountOf` |
+| `post.ts` | `prepare`, `readPrepare`, `publish`, `readPublish` |
+| `look.ts`, `change.ts` | `look`, `readLook`; `edit`, `remove` |
+
+**Ids.** An account is `accounts/<id>` (`parentExternalId`), a place `locations/<id>` (`externalId`, never with the
+account in front: a place can be reached through two accounts), a post Google's `name`,
+`accounts/<id>/locations/<id>/localPosts/<id>`. The address of a post is built from the channel's own two ids and the
+last part of the post's id; a post of another place throws a `TypeError`.
+
+**The calls.**
+
+- **Accounts.** `accounts(page)` walks two levels: the accounts (20 a page), then the places of each (100 a page).
+  `page` is a JSON step that is read strictly. A place without `metadata.hasVoiceOfMerchant: true` is listed with
+  `blocked: 'not_verified'`. One entry that cannot be read (also a place without a title) makes the whole answer
+  `unclear`. Whether a place shared with a person as a manager is in the list, no page says.
+- **One place by its name** (`facts`, `readFacts`). Its answer proves that this sign-in reads this place now, and no
+  more: not that a post may go there, not that the stored account is still right (none stands in the address), and it is
+  the same for an unverified place. A 404 (`not_found`) says "not there now, for this project", not that the place is
+  gone: call it missing only when the whole list of its account, read to its end, does not name it either.
+- **A post** (`publish`): one `POST`, `STANDARD`, `OFFER` or `EVENT`, with a button (`learn_more`, `book`, `call`; none
+  on an offer; a link without a chosen button gets `learn_more`), at most one picture by address, and whole days for an
+  offer or event. Google has no draft and no request id, so `prepare` returns null and only throws what `publish` would
+  throw. `readPublish`: a public state is `published`; every other named post is `accepted` with its id; a readable 404
+  is `refused`, `place_gone`.
+- **A look** (`look`, `readLook`): by id once it is known, else page by page through the list of the place (100 a page),
+  to its end, for no page names the order. By id only the post asked for, with a known state, is an answer.
+- **A change** (`edit`): `PATCH` with `updateMask=summary`; only the text. **A removal** (`remove`): `DELETE`. Both have
+  no reader: `errorOf(r, sent)` calls a change done only when the answer names the post and the new words, a removal only
+  when the answer is exactly `{}`.
+
+**States.** `LIVE` and `RECURRING` are published; `PROCESSING` and `SCHEDULED` are `not_yet`; `REJECTED` is refused
+(`rejected`). An unknown or missing state is `unclear` in a look by id and `working` in a candidate of a list: never
+published, and it hides no other post. A candidate is `ours: null`, for Google names no app.
+
+**Errors.** `errorOf` is asked first by every reader. Of all statuses 200 alone is a success. A 4xx is believed only
+when its body is JSON that repeats the status in `error.code` and names a word of this table:
+
+| Answer | Class, code |
+| 401 `UNAUTHENTICATED` | `sign_in`, `signed_out` (also a token that has merely run out) |
+| 403 `PERMISSION_DENIED` | `refused`, `no_right` |
+| 403 or 429 with `PERMISSION_DENIED` or `RESOURCE_EXHAUSTED`, and `quota_limit_value` `"0"` in the details | `refused`, `not_approved` (an assumption: no page shows that member) |
+| 404 `NOT_FOUND` | `not_found`, `gone` (`refused`, `place_gone` from `readPublish`) |
+| 429 `RESOURCE_EXHAUSTED` | `later`, `rate`; a header `retry-after` of 1 s to 24 h is taken (our choice) |
+| 400 `INVALID_ARGUMENT`, `FAILED_PRECONDITION` | `refused`, `invalid` |
+
+Everything else is `unclear` (`unknown` or `unreadable`): 408, 409, every 5xx, another 2xx or 3xx, a 200 with an `error`
+member or a broken body. So little is believed because Google knows no key against doubling: an answer read as "nothing
+was done" leads to a second post, and one read as "done" or "gone" leaves a post standing that nobody looks for. No
+message or other text of Google or of the customer goes into an error. In answer to a look, `refused` and `not_found`
+say nothing about the sending before it. A 404 to a removal is booked as removed only after a look by the list of the
+place (a plan with `externalId` null) answered to its end without the post. A `sent` that is no request of the wire is
+never done and never `not_found`.
+
+**Whose place** (`accountOf`): `locations/<id>` read from the address alone, compared as raw text; null for the two
+lists of accounts and places, for an upload and for any other address or method; a `TypeError` when `account` of the
+request names another place. **The account in an address is compared by nobody.** A wrong account beside the right place
+passes, so `parentExternalId` is stored from Google's own list and never taken from a caller.
+
+**What the wire refuses to build** (a `TypeError` with fixed words; nothing was sent): an unknown or blank option, or
+one that does not belong to the topic; the button `call` with a link; `learn_more` or `book` without a link; an offer
+with a link or a button; an offer or event without heading and both days, with a last day before the first, or that is
+over everywhere (36 hours after the last day began in UTC); more than one picture, a video, a lost picture; an address
+that is no plain `https` address or is too long (link and `redeem_at` 2,048, picture 8,000); missing text or language;
+an account without a place and its account; a day that does not exist; half a character (a cut emoji); a body over
+262,144 bytes; a look, change or removal of a post of another place; a page token that is no step.
+
+**What the caller must do himself.**
+
+- Put the address that carries the link code of an offer into the option `redeem_at` (an offer has no `link`; the bare
+  code is no address and is refused). A post without an address is found by its text alone.
+- Treat a `TypeError` of `prepare` or `publish` as "this call sent nothing". `publish` can throw where `prepare` did not,
+  because `now` moved on.
+- After a 401 renew the token once before the sign-in counts as lost; after `later` without a wait use an own pause.
+- Never send again while the post may stand: a candidate that is `working` or `refused` and holds our code is ours.
+  `{}` to a look is `unclear`, also if a place without a post should answer so (no page says): tell a person.
+- After *send it again* look before every single try, also after a 429 or a new sign-in, and send only when that look was
+  read to its end and shows nothing of ours. A refusal, a `TypeError` or the end of these tries leaves the target
+  `unsure`, never `refused` or `waiting`: the first post may stand.
+- Stop the walk of accounts and the list of posts after a fixed number of steps (tokens can go round in a ring). A place
+  reached through two accounts comes twice: keep the first.
+- Look after a change. Compare posts by place and last id: a place can move, and then one post has two names.
+
+**Recorded answers.** For each of the 11 forms (`accounts`, `places`, `place`, `post.standard`, `post.call`,
+`post.offer`, `post.event`, `look.one`, `look.list`, `edit`, `remove`) a folder of `test/recorded/` holds the request,
+the good answers and the errors, each with `page`, `read` and `confirmed`; `test/recorded.test.ts` runs them
+(`pnpm test packages/posts-wire-google`). They are written from the pages, not recorded from Google. **To correct one
+fact** after Google's pages or the live check were read: first `docs/research/posting-google.md`, then the recorded file
+(it says of page, day and `confirmed` what its section, or for an error its row of `## Errors`, says), see the test fail,
+then the code, then the rule file `packages/posts/src/rules/google_business.json` where the fact is also a rule.
+
+**Live check.** `tools/posts/live-google.mjs` asks the open questions on a place of our own
+(`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Google.

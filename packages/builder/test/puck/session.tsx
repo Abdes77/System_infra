@@ -146,3 +146,10 @@ export async function openSession(page: PageBody): Promise<Session> {
   }
   return session;
 }
+
+/**
+ * For the end of a file that shows the visual editor: Puck starts a timer of 500 ms when it is
+ * shown and never clears it. When the file ends sooner, the timer fires after the test's page is
+ * gone, and the whole run is red with every case green.
+ */
+export const puckTimersOver = () => new Promise<void>((done) => setTimeout(done, 600));
