@@ -620,6 +620,33 @@ export async function listDeliveries(
 
 const REDELIVERABLE: ReadonlySet<string> = new Set(['failed', 'expired', 'delivered', 'held']);
 
+/** Whose a delivery is and what it is about; null for an id the tenant has not. */
+export async function readDelivery(
+  db: TenantDb,
+  id: string,
+): Promise<{
+  endpointId: string;
+  topic: string;
+  typeId: string | null;
+  recordId: string | null;
+} | null> {
+  if (!UUID.test(id.toLowerCase())) return null;
+  const [row] = await db.read((tx) =>
+    tx.query<{
+      endpointId: string;
+      topic: string;
+      typeId: string | null;
+      recordId: string | null;
+    }>(
+      `select endpoint_id::text as "endpointId", topic, type_id::text as "typeId",
+              record_id::text as "recordId"
+         from tenant.webhook_deliveries where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, id],
+    ),
+  );
+  return row ?? null;
+}
+
 /**
  * Queues a delivery again from its first attempt (`webhook.redeliver`), with a new job. Refused for
  * one that waits or was skipped, for one whose endpoint is not active, and for a test event, which
@@ -627,15 +654,9 @@ const REDELIVERABLE: ReadonlySet<string> = new Set(['failed', 'expired', 'delive
  */
 export async function redeliver(db: TenantDb, actor: Actor, deliveryId: string): Promise<void> {
   const unknown = () => new NotFoundError('unknown webhook delivery');
-  const [found] = await db.read((tx) =>
-    tx.query<{ endpoint_id: string }>(
-      `select endpoint_id::text as endpoint_id from tenant.webhook_deliveries
-        where tenant_id = $1::uuid and id = $2::uuid`,
-      [tx.tenantId, deliveryId],
-    ),
-  );
+  const found = await readDelivery(db, deliveryId);
   if (!found) throw unknown();
-  const endpointId = found.endpoint_id;
+  const { endpointId } = found;
   await commitWebhook(
     db,
     actor,

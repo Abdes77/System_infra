@@ -223,9 +223,14 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   totals_rollups: { restore: 'keep' },
   // T15K: the VAT checks, a record of what was asked outside.
   tax_vat_checks: { restore: 'keep' },
+  // T15D: the closed periods of each legal entity; a restore must never open one again.
+  period_locks: { restore: 'keep' },
   // TAS3: a recording its speaker removed must not come back with a restore, and one made after
   // the snapshot must stay listed, so that the sweep still removes its sound.
   voice_recordings: { restore: 'keep' },
+  // TAS8: a user's own assistant settings; a restore must never switch a user's "ask before
+  // saving" off again.
+  assistant_settings: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
@@ -238,6 +243,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // their rows.
   record_type_placements: { restore: 'guard' },
   record_type_columns: { restore: 'guard' },
+  // T15D: invoices with their lines and tax rows, and the stored files of posted documents.
+  rt_invoice: { restore: 'guard' },
+  rt_invoice_line: { restore: 'guard' },
+  rt_invoice_tax: { restore: 'guard' },
+  document_renders: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content.
   restore_stage: { restore: 'transient' },

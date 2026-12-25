@@ -1,3 +1,29 @@
+# TUI01, part B (sign-in and one's own account): hand-over, 25 December 2026, 21:05 UTC. This part is current
+
+Chain F, branch `claude/final-build-tui01-f`, session session_016RdqYhPNveq7C5s6uKTR7F. The account's week ends at about 21:10 UTC; it opens again on Thursday
+31 December 13:00 UTC. The check-in (minute 37) stays on and restarts the work. Another chain that takes over: a copy of the branch, `node autobuild/ab.mjs takeover`.
+
+## Where it stands
+- Plan: 15 steps S10 to S23, reviewed in two rounds (`autobuild/PLAN_REVIEW.md`); shared rules `autobuild/steps/TUI01B-DESIGN.md`, section 7 = duties of the track session.
+- **S10** (tabs tell each other of sign-in and sign-out) is DONE: built, reviewed on Fable (approved with one repair), both gates green, 21:01 UTC.
+  One small gap named there and left: on a workspace, a message that comes before `Root` has loaded the code is not heard; focus and polls cover it.
+- `ab.mjs` is PAUSED (this is only the week's end): after the reset run `node autobuild/ab.mjs resume`. S11 was issued and never started: no agent works on it.
+- **First load, S11a** (texts of the feature keys out of the shell, 347.96 -> 344.2 kB): stands alone as 695c6cd61 on main c235e15c79, merged here by ba63b2a8a, given to the
+  chain session to land. Reviewed at d9ad4c7e8 (`TUI01S11a.md`, `TUI01S11a.review.md` here); the merges and the three added keys after it are not. No full verify and no browser suite ran on it.
+- Baseline of the tests: `tui01b-baseline.txt` and `.json.gz` here (138,365 tests, 3,123 files, f85fe13866).
+
+## Next
+1. DONE 25 December: the branch is one again (the merge of S11a and main c235e15c79 with S10). On the joined code nothing has run yet but what stands below.
+2. Between S10 and S11: `node autobuild/steps/tui01-checks.mjs shell-now` (the "before" is now about 344.4 kB, not 347.96), commit it. Then plan the budgets anew: S11's MINUS 1.8 kB was
+   needed only while 2.0 kB were left; the late sign-in page is still wanted. Budgets in tui01-checks.mjs (`BUDGET`), the design's section 7, SPEC.md (K6), S11's brief.
+3. The loop goes on with S11. The full verify of group 1 (`tui01-checks.mjs full TUI01S12`) comes after S12's review: 88 minutes on this machine.
+
+## Known
+- The first builder of S11a ran three connector tests against the local `erp_dev`: up to 3 plans `plan<hex>` and 3 tenants `kit<hex>` may lie there. Only this container's own database; harmless.
+- No pull request is open for part B yet: it comes at the closing.
+
+---
+
 # TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 13:29 UTC. This part is current
 
 Chain E goes on with this track on `claude/final-build-tui01-c-e` (a copy of chain C's branch, which is not written any more). Its account is back on Thursday 31 December 21:00 UTC.
