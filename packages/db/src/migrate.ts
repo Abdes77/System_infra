@@ -392,22 +392,38 @@ async function runStatement(sql: postgres.Sql, file: MigrationFile): Promise<voi
   if (left) throw new IndexNotValidError(left);
 }
 
-async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): Promise<void> {
+/** Throws `LockLostError` when the connection is no longer the one that took the lock. */
+async function requireLock(sql: postgres.Sql | postgres.TransactionSql, holder: number) {
+  const [row] = await sql.unsafe('select pg_backend_pid() as backend');
+  assertLockHolder(holder, row?.backend);
+}
+
+/** Applies one file and records it, on the connection `holder` that holds the lock or not at all. */
+async function applyFile(
+  sql: postgres.Sql,
+  file: MigrationFile,
+  s: Settings,
+  holder: number,
+): Promise<void> {
   const record = `insert into ${quoteIdent(s.schema)}.schema_migrations (kind, name, checksum)
     values ($1, $2, $3)`;
   const params = [file.kind, file.name, file.checksum];
   if (file.noTransaction) {
     await sql.unsafe(`set lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
     try {
+      await requireLock(sql, holder);
       await runStatement(sql, file);
     } finally {
       await sql.unsafe('reset lock_timeout').simple();
     }
+    // The statement can repeat (`if not exists`): without the lock it is left to the next try.
+    await requireLock(sql, holder);
     await sql.unsafe(record, params);
     return;
   }
   await sql.begin(async (tx) => {
     await tx.unsafe(`set local lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
+    await requireLock(tx, holder);
     await tx.unsafe(file.sql).simple();
     await tx.unsafe(record, params);
   });
@@ -527,7 +543,7 @@ async function migrateDatabase(
   try {
     // The lock comes first: a second runner waits here, then finds every file recorded. It waits
     // without a snapshot, as the generated phase that may hold the lock builds indexes concurrently.
-    const work = async (): Promise<void> => {
+    const work = async (holder: number): Promise<void> => {
       await ensureMetaTables(sql, s.schema);
       const rows = await sql.unsafe(
         `select kind, name, checksum from ${quoteIdent(s.schema)}.schema_migrations`,
@@ -543,10 +559,10 @@ async function migrateDatabase(
           }
           for (let attempt = 0; ; attempt++) {
             try {
-              await applyFile(sql, file, s);
+              await applyFile(sql, file, s, holder);
               break;
             } catch (e) {
-              if (attempt >= s.retries || !isTransient(e)) throw e;
+              if (e instanceof LockLostError || attempt >= s.retries || !isTransient(e)) throw e;
               result.retries++;
               const pause = s.retryPauseMs * (attempt + 1);
               s.log(`migrate: ${key} failed (${(e as Error).message}); retrying in ${pause} ms`);
@@ -558,14 +574,26 @@ async function migrateDatabase(
         }
       }
       // After the tenant files, still under the lock: the database's own id.
+      await requireLock(sql, holder);
       if (databaseId !== undefined) await writeDatabaseIdentity(sql, url, databaseId);
       if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
         await maintainParts(sql, database, s);
       }
     };
-    await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
-      s.log(`migrate: ${database}: another run holds the migration lock; waiting for it`),
-    );
+    // The driver opens a new connection when one is cut, and the lock is gone with the old one:
+    // it is taken again, behind a run that has it by now, and `work` reads anew what is applied.
+    for (let lost = 0; ; lost++) {
+      try {
+        await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
+          s.log(`migrate: ${database}: another run holds the migration lock; waiting for it`),
+        );
+        break;
+      } catch (e) {
+        if (!(e instanceof LockLostError) || lost >= s.retries) throw e;
+        result.retries++;
+        s.log(`migrate: ${database}: ${e.message}; taking the lock again`);
+      }
+    }
   } finally {
     await sql.end({ timeout: 5 });
   }
