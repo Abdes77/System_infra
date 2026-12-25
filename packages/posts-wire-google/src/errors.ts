@@ -1,0 +1,107 @@
+// What an answer of Google that is no success means (docs/research/posting-google.md, `## Errors`).
+// Only the HTTP status, `error.status`, `error.code` and the quota member decide, and the header
+// `retry-after`; no message of Google or word of the customer goes into an error.
+import type { WireAnswer, WireError, WireErrorClass, WireResponse } from '@erp/posts';
+import { readJson } from './json.ts';
+import { at } from './read.ts';
+
+/** Every code of this package. The last three are given by later steps, never by `errorOf`. */
+export const CODES = [
+  'unknown',
+  'unreadable',
+  'not_approved',
+  'signed_out',
+  'no_right',
+  'gone',
+  'rate',
+  'invalid',
+  'place_gone',
+  'rejected',
+  'not_verified',
+] as const;
+
+export type Code = (typeof CODES)[number];
+
+/** Seconds; a longer wait is broken and would stop an account. */
+const MAX_WAIT_S = 24 * 3600;
+
+/** An answer that is no success, as a reader returns it. */
+export const failed = (
+  kind: WireErrorClass,
+  code: Code,
+  retryAfterMs: number | null = null,
+): { ok: false; error: WireError } => ({
+  ok: false,
+  error: { class: kind, code, retryAfterMs },
+});
+
+const errorFor = (kind: WireErrorClass, code: Code, wait: number | null = null) =>
+  failed(kind, code, wait).error;
+
+/** The classes and codes of a 4xx whose JSON names its own status, by `<status> <error.status>`. */
+const ROWS: ReadonlyMap<string, readonly [WireErrorClass, Code]> = new Map([
+  ['401 UNAUTHENTICATED', ['sign_in', 'signed_out']],
+  ['403 PERMISSION_DENIED', ['refused', 'no_right']],
+  ['404 NOT_FOUND', ['not_found', 'gone']],
+  ['429 RESOURCE_EXHAUSTED', ['later', 'rate']],
+  ['400 INVALID_ARGUMENT', ['refused', 'invalid']],
+  ['400 FAILED_PRECONDITION', ['refused', 'invalid']],
+]);
+
+/** A quota of 0 means the project has no access. It is read from this member, never from a sentence. */
+const hasNoQuota = (details: unknown): boolean =>
+  Array.isArray(details) &&
+  details.some((detail) => at(detail, 'metadata', 'quota_limit_value') === '0');
+
+/** The wait the header `retry-after` names in seconds, in milliseconds; null for anything else. */
+function waitOf(headers: unknown): number | null {
+  const text = at(headers, 'retry-after');
+  if (typeof text !== 'string' || !/^\d+$/.test(text)) return null;
+  const seconds = Number(text);
+  return seconds <= MAX_WAIT_S ? seconds * 1000 : null;
+}
+
+const isJsonObject = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/**
+ * null: the answer is a success. Never throws.
+ *
+ * A class speaks of the one request that was answered. In answer to a look, neither `refused` nor
+ * `not_found` says anything about the sending before it: the post may have been made all the same.
+ */
+export function errorOf(r: WireResponse): WireError | null {
+  const { status } = r;
+  const isSuccess = status >= 200 && status < 300;
+  const isRefusal = status >= 400 && status < 500 && status !== 408;
+  // Decided before the body is looked at: with any other status the thing may have been done.
+  if (!isSuccess && !isRefusal) return errorFor('unclear', 'unknown');
+
+  const json = readJson(r.body);
+  if (!isJsonObject(json)) return errorFor('unclear', 'unreadable');
+  if (isSuccess) return Object.hasOwn(json, 'error') ? errorFor('unclear', 'unknown') : null;
+
+  // No status is believed by itself: the body has to repeat it and name its word.
+  const word = at(json, 'error', 'status');
+  if (at(json, 'error', 'code') !== status || typeof word !== 'string') {
+    return errorFor('unclear', 'unreadable');
+  }
+  if (
+    (status === 403 || status === 429) &&
+    (word === 'PERMISSION_DENIED' || word === 'RESOURCE_EXHAUSTED') &&
+    hasNoQuota(at(json, 'error', 'details'))
+  ) {
+    return errorFor('refused', 'not_approved');
+  }
+  const row = ROWS.get(`${status} ${word}`);
+  if (row === undefined) return errorFor('unclear', 'unreadable');
+  return errorFor(...row, row[1] === 'rate' ? waitOf(r.headers) : null);
+}
+
+/** The answer of a reader: `errorOf` first, then what `read` makes of the JSON; null is `unreadable`. */
+export function readAnswer<T>(r: WireResponse, read: (json: unknown) => T | null): WireAnswer<T> {
+  const error = errorOf(r);
+  if (error !== null) return { ok: false, error };
+  const value = read(readJson(r.body));
+  return value === null ? failed('unclear', 'unreadable') : { ok: true, value };
+}
