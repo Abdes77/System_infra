@@ -14,6 +14,7 @@ product yet; this is the first one.
 ## Owns
 
 - packages/db/migrations/platform/5804_post_costs.sql; packages/db/src/{schema/platform,contract,platform-api}.ts; packages/db/test/{post-costs.test,post-costs-lock}.ts; one entry in each list TPO1S04 names, `packages/server/test/isolation/world.ts` included (`post_costs`, never `NOT_COMPARED`)
+- packages/server-admin/test/trials/lock-order.test.ts: one row of `post_costs` planted in the case TPO1S04 extended, and none left after the deletion
 
 ## Do not change
 
@@ -50,7 +51,7 @@ Rules, each with its test:
   raises a ceiling or answers an amount.
 - Millionths of a US dollar are no tenant's money, so "minor units with a currency code" does not fit: the name of the column holds the unit (DECISIONS line).
 - **End for a company deleted meanwhile raises**: the reservation stays in `used` in full, a cost above it is lost. Say so in the comment of the function: the caller counts it as booked and does not repeat it.
-- **Tests share the ceiling of the whole test database.** The isolation input passes `k1-<tenant id>` as purpose, as those of `ads_manager_*` do, so it touches no real row; every test that sets a ceiling takes the lock of `post-costs-lock.ts` (form: `ads-managers-lock.ts`).
+- **Tests share the ceiling of the whole test database.** The isolation input passes `k1-<tenant id>` as purpose, as those of `ads_manager_*` do, so it touches no real row; every test that sets a ceiling takes the lock of `post-costs-lock.ts` (form: `ads-managers-lock.ts`). The lock empties `post_cost_limits` only, never `post_costs`: a file deletes only the ledger rows of its own tenants.
 - `RESTORE_OUTSIDE`, and the deletion after the tenant's own row, beside what TPO1S04 put there (`lockTenant` at the start of `deleteTenant` has waited for a begin or end under way): `post_costs`; `post_cost_limits` has no tenant.
 - The frozen test: the two names join the list and the `erp_client` answer of `grantees` that TPO1S04 made; its record line and both reports say so.
 

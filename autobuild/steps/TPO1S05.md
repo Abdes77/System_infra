@@ -11,7 +11,7 @@ needs. Without their variables they say so and nothing stops.
 - docs/HOWTO.md: "Add a sign-in dialect", "Add a connector (with OAuth)"; docs/research/advertising-sign-in.md (Meta, LinkedIn, Google)
 - docs/research/posts-sign-in.md: it wins over design 3.1 and 7.3 where "Differs from the design" says so
 - packages/server/src/connectors/types/{meta,linkedin,google}-ads.ts, types/index.ts; connectors/oauth/{dialects,flow,refresh,store}.ts
-- packages/server/test/connectors/oauth-dialects.test.ts lines 1 to 110 and 525 to 650, registry.test.ts lines 1 to 170; .env.example lines 535 to 580
+- packages/server/test/connectors/oauth-dialects.test.ts lines 1 to 110 and 525 to 650, registry.test.ts lines 1 to 170; .env.example lines 542 to 584
 
 ## Owns
 

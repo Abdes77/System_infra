@@ -12,7 +12,7 @@ A posting sign-in that no channel has used for seven days is taken away, and no 
 
 ## Owns
 
-- the second job in packages/server/src/posts/jobs.ts, its line in packages/server/test/isolation-jobs/posts.ts; in posts/channels/remove.ts two optional arguments: how long the revoke is waited for, and `unusedSince`: under the lock, a connection whose `connected_at` is later than this time is left as it is, and nothing is revoked; packages/server/test/posts/unused.test.ts
+- the second job in packages/server/src/posts/jobs.ts, its line in packages/server/test/isolation-jobs/posts.ts; in posts/channels/remove.ts two optional arguments: how long the revoke is waited for, and `unusedSince`: under the lock, a connection whose `connected_at` is later than this time is left as it is, and nothing is revoked; packages/server/test/posts/unused.test.ts; its name in packages/server/test/background/schedules-may-wait.test.ts, among those that wake
 
 ## Do not change
 
@@ -20,7 +20,7 @@ A posting sign-in that no channel has used for seven days is taken away, and no 
 
 ## What to build
 
-- **Job `posts.sign_ins.unused`**, a job of its own, so that a slow revoke takes no time from the check: feature `posts.core`, queue `bulk`, once a day (a lost claim only means a day more). A company without such a connection costs one read.
+- **Job `posts.sign_ins.unused`**, a job of its own, so that a slow revoke takes no time from the check: feature `posts.core`, queue `bulk`, once a day (a lost claim only means a day more), without `mayWait`: seven days pass by the calendar, not because somebody wrote (docs/HOWTO.md, "Add a schedule", step 5). A company without such a connection costs one read.
 - **What goes** (DECISIONS line: 7 days, since design 7.3 names no time): a **signed-in** connection of a **posting** connector that no channel names, 7 days after its `connected_at`. A channel that is `paused` or `sign_in_again` names it, so it stays. Never one of advertising or of another module; one that never got a token is not this job's.
 - **How**: by the function behind `remove({ connectionId })` alone, with the job's actor: asked again under its lock, **the 7 days too** (`unusedSince`), since somebody can sign in on it anew or add a channel meanwhile; secrets gone with it; revoked at the vendor only when no other connection of that vendor is left. The oldest first, one at a time.
 - **Time.** The delete is committed before the revoke is sent (TPO1S08b), so a revoke that gets no answer only leaves the grant at the vendor, which the audit row already says. One is begun only while 5 s are left before `endsAt`, and its revoke is waited for no longer than until 1 s before it, nor more than its own 10 s.

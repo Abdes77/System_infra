@@ -52,12 +52,11 @@ Nothing that costs the owner's company money leaves without a reservation under 
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Fable, because this limits money (`autobuild/COORDINATION.md` section 13). Find a request to a network with a price that leaves without a reservation, a way to settle less than was spent, and two calls that pass together. **5804 is yours too**: TPO1S04b was reviewed on Opus because nothing called it yet. Read its commits (`git log --oneline --grep '^TPO1S04b'`) and try the ceiling with a script of your own: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This limits money. Find a request to a network with a price that leaves without a reservation, a way to settle less than was spent, and two calls that pass together. **5804 is yours too**: when TPO1S04b was reviewed nothing called it yet. Read its commits (`git log --oneline --grep '^TPO1S04b'`) and try the ceiling with a script of your own: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month.
 - **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S11.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
-- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S11 and its commits.
 
 ## Done when
 

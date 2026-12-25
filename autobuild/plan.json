@@ -369,7 +369,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It limits the owner's money under concurrent calls; nothing calls it before S11, whose Fable review takes both together.",
+      "why": "It limits the owner's money under concurrent calls; nothing calls it before S11, whose review reads both together.",
       "depends_on": [
         "TPO1S04"
       ],
@@ -394,7 +394,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/post-costs.test.ts packages/db/test/contract packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/post-costs.test.ts packages/db/test/contract packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/trials/lock-order.test.ts",
           "timeout_s": 900
         },
         {
@@ -546,7 +546,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -572,7 +572,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The emergency stop: an error, a hang or a cache that counts as \"on\" would send when staff said stop. Fable reviews because staff permissions and a limit of money change.",
+      "why": "The emergency stop: an error, a hang or a cache that counts as \"on\" would send when staff said stop. It adds staff permissions and sets a limit of money.",
       "depends_on": [
         "TPO1S04",
         "TPO1S04b"
@@ -591,8 +591,12 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/switches.test.ts packages/server-admin/test/posts packages/server-admin/test/staff-roles packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/coverage.test.ts packages/server-admin/test/trials/lock-order.test.ts packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/switches.test.ts packages/server-admin/test/posts packages/server-admin/test/staff-roles packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/coverage.test.ts packages/server-admin/test/trials/lock-order.test.ts packages/db/test/platform/staff-roles.test.ts tools/seed/platform.test.ts packages/api-contract-admin/test/contract.test.ts",
           "timeout_s": 900
+        },
+        {
+          "cmd": "grep -q '^- TPO1S10:' docs/DECISIONS.md",
+          "timeout_s": 30
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -620,7 +624,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -638,7 +642,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It changes the code that holds the tokens of every company, advertising's too: a renewal must not leave under a seal, and no caller may widen the gate's policy. Fable reviews because it is the credential path.",
+      "why": "It changes the code that holds the tokens of every company, advertising's too: a renewal must not leave under a seal, and no caller may widen the gate's policy.",
       "depends_on": [
         "TPO1S01",
         "TPO1S02"
@@ -690,7 +694,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -723,7 +727,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Pure rules the door rests on: our own reading of the account a request names decides whose page a company posts on. Nothing is sent before S07, whose Fable review takes both together.",
+      "why": "Pure rules the door rests on: our own reading of the account a request names decides whose page a company posts on. Nothing is sent before S07, whose review reads both together.",
       "depends_on": [
         "TPO1S01",
         "TPO1S01b",
@@ -786,7 +790,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The one door through which a company's token leaves for a network. Fable reviews because that is tenant isolation, and takes S07d with it.",
+      "why": "The one door through which a company's token leaves for a network. Its review reads S07d again, since only here something is sent.",
       "depends_on": [
         "TPO1S01",
         "TPO1S01b",
@@ -838,7 +842,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -1003,11 +1007,11 @@
           "timeout_s": 30
         },
         {
-          "cmd": "grep -q posts tools/e2e/reset.mjs && grep -q posts.core tools/seed/index.mjs",
+          "cmd": "grep -q posts tools/e2e/reset.mjs && grep -q posts.core tools/seed/gallery.mjs",
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts tools/dev/secrets-env.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts tools/dev/secrets-env.test.ts tools/seed/gallery.test.ts",
           "timeout_s": 900
         },
         {
@@ -1185,7 +1189,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A permission rule with two kinds of readers; the wrong default shows other branches or opens a closed channel. Fable reviews because it is a permission.",
+      "why": "A permission rule with two kinds of readers; the wrong default shows other branches or opens a closed channel.",
       "depends_on": [
         "TPO1S06",
         "TPO1S06c"
@@ -1232,7 +1236,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -1553,7 +1557,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/jobs/test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/jobs/test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/background/schedules-may-wait.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
           "timeout_s": 1200
         },
         {
@@ -1625,7 +1629,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/background/schedules-may-wait.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
           "timeout_s": 900
         },
         {
@@ -1746,7 +1750,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Every request that costs money passes here, with kills and lost answers between reservation and end. Fable reviews because it is money.",
+      "why": "Every request that costs money passes here, with kills and lost answers between reservation and end. Its review reads S04b again, since only here something is spent.",
       "depends_on": [
         "TPO1S04b",
         "TPO1S07",
@@ -1791,7 +1795,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -2330,7 +2334,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "It plays the cases of the design against the whole; its review is the one REQUIREMENTS section 12 asks for before sign-in, permissions and isolation are merged: Fable, over the whole branch.",
+      "why": "It plays the cases of the design against the whole; its review is the one REQUIREMENTS section 12 asks for before sign-in, permissions and isolation are merged: Fable, over the whole branch, the one review of this track on Fable from here on (S01 and S03 were read on it before).",
       "depends_on": [
         "TPO1S18b"
       ],

@@ -76,7 +76,7 @@ An error code of a wire counts only when it fits `^[a-z][a-z0-9_]{0,39}$` and st
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. For what the review of TPO1S07 (Fable, which takes this step again) should look at, write one line each: `For Fable: …`. Write a wire whose `accountOf` lies, one that answers a sending request to a reading question, and one that hides an account in a member nobody reads. Is there an address of a real network where our reader finds the row's account although another one is acted on?
+- You have not seen the work. Read the diff against this brief. The review of TPO1S07 reads this step again. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Write a wire whose `accountOf` lies, one that answers a sending request to a reading question, and one that hides an account in a member nobody reads. Is there an address of a real network where our reader finds the row's account although another one is acted on?
 - **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S07d.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.

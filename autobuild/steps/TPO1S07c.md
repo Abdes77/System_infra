@@ -16,7 +16,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 
 - packages/server/src/posts/fake/** ; its one line in posts/wires.ts and where the gate is chosen; .env.e2e, .env.example, tools/dev/stack.mjs (its variables)
 - packages/server/src/posts/channels/networks.ts and posts/upload-box.ts (only what they need to take the fake's hosts and rows); tools/e2e/reset.mjs (one line: it throws the state files away)
-- tools/seed/index.mjs (the overrides of the workspace `gallery`: both JSON texts, lines 539 and 542, the comment above and the log line at 545), and the row of `gallery` in e2e/README.md
+- tools/seed/gallery.mjs (`GALLERY_FEATURES`, and its comment, which says that `connectors.oauth` is left out) and the list in tools/seed/gallery.test.ts, which holds it key by key; the row of `gallery` in e2e/README.md. tools/seed/index.mjs takes the list as it is
 - packages/server/test/posts/fake.test.ts; e2e/posts-networks.ts (new)
 
 ## Do not change
@@ -43,7 +43,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 - What browser tests steer (accounts of a person, a page without rights, a dead token, a lost answer) is `e2e/posts-networks.ts` over these JSON files, **no route**:
   `personMay(network, accounts)`, `endSignIn(network)`, `loseNextAnswer(network)`, `requestsOf(network)`. TPO1S15 and TPO1S16 use these names. **Facebook and Instagram share one sign-in**: a token that is ended, by `endSignIn` of either or by a revoke, is dead at both, though each has a file of its own; TPO1S09 asks both, and one that still answered would bring a dead channel back.
 - `.env.e2e` switches it on with invented client ids for the three connectors.
-- **Posting is on in one seeded workspace**: `gallery` gets `posts.core`, `posts.facebook`, `posts.instagram`, `posts.linkedin`, `posts.google_business`, `connectors.core` and `connectors.oauth` by override, beside its `calendar.view`. Else every browser
+- **Posting is on in one seeded workspace**: `gallery` gets `posts.core`, `posts.facebook`, `posts.instagram`, `posts.linkedin`, `posts.google_business`, `connectors.core` and `connectors.oauth` by override, beside what it has (`connectors.core` is there already). With `connectors.oauth` the page of connections also asks and shows the sign-in of each row. Else every browser
   test would switch them and wait up to 30 s (`setFeatureOverride` in e2e/db.ts). Run the browser files that use `gallery` once (`grep -rl gallery e2e`) and look at what the new features change on their pages.
 - The client app's bundle holds nothing of `@erp/posts/stand-in`: a check on the built files or on the import graph.
 

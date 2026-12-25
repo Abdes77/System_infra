@@ -27,10 +27,11 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 - **Networks**: configured, not configured, or "Not known yet: no company has opened the page", with the time (5806). No variable's name or value.
 - **Ceiling** per purpose (X, pictures): ceiling, used, of it not settled, the month. Entered in US dollars with at most six decimals, sent as whole millionths: 12.34 is
   12,340,000, computed on the digits and not with floating point; 0.0000001 is refused in the field. "No ceiling: nothing that costs money is sent" when there is
-  none. Lower than used: a sentence says that everything stops now. The month shown goes along with the change; when it is over, the server answers `CONFLICT`: the page loads the new month, says so and keeps what was typed.
-- `CONFLICT`: says that somebody changed it meanwhile, keeps what was typed. States: loading, error, empty; 360 px; keyboard; tokens; catalog; `ar-XB`.
+  none. Lower than used: a sentence says that everything stops now. The month shown goes along with the change; when it is over, the server answers `CONFLICT` `month_over`: the page loads the new month, says so and keeps what was typed.
+- **Both saves send `staffId`**: `knownStaffId()` taken when the typing begins, not when the button is pressed (form: `typedBy` in apps/admin/src/routes/email/page.tsx; its test apps/admin/test/typed-by.test.tsx). `CONFLICT` `other_staff`: the page says that another staff member is signed in now, and nothing was changed.
+- `CONFLICT` `stale`: says that somebody changed it meanwhile, keeps what was typed. States: loading, error, empty; 360 px; keyboard; tokens; catalog; `ar-XB`.
 - **A save that writes its answer or a rollback into a query cache** has `onMutate: sameSession` and writes only when `isMine()`: an answer that comes after another staff member signed in lands nowhere.
-- **Browser time**: `pnpm test:e2e` has little room: 1,961 s for 199 tests on 24 December 2026 of the 2,400 its suite allows, 13 more tests on `main` since, and one suite differs by 200 s between two containers. This step adds **at most 40 s**, measured: the line `Browser seconds:` in the report. One sign-in and
+- **Browser time**: `pnpm test:e2e` has little room: 2,180 s for 216 tests on 25 December 2026 of the 2,400 its suite allows, and one suite differs by 200 s between two containers. This step adds **at most 40 s**, measured: the line `Browser seconds:` in the report. One sign-in and
   one load of the page serve several assertions; states belong into the component test. What gives first: `support` reads the page in the component test alone, with the matrix of TPO1S10 as the proof of the right; then the conflict goes there. Never the switch and the ceiling.
 
 ## Verify on this machine

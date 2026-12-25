@@ -67,7 +67,7 @@ Nothing at release: the feature keys are off. With the keys on: the screens name
 
 ## Owns
 
-`packages/server/src/connectors/send/**`, `packages/server/src/posts/{channels/**,transport,requests,accounts,answers,seams,upload-box,uploads,register,expiry,switches,costs,wires,jobs,limits}.ts`, `packages/server/src/posts/fake/**`, `connectors/types/{meta-social,linkedin-social,google-business}.ts`, 5800 to 5807, `posts.channels.*`; on the staff side `packages/server-admin/src/posts/**` and `packages/server-admin/src/procedures/posts.ts`, `apps/admin/src/routes/posts/**`, `apps/client/src/views/settings/post-channels.tsx`, `packages/api-contract-admin/src/posts.ts` (`posts.switch`, `posts.costs.set`), `tools/kpi/posts/{kpo11,kpo15}.mjs`. In files of others: the key of the way back in `packages/server/src/connectors/oauth/{start,callback}.ts` and `packages/server/src/routes/oauth-callback.ts`; one route in `apps/client/src/router.tsx`; one route and one menu line in `apps/admin/src/router.tsx` and `apps/admin/src/views/shell.tsx`. In lists several tracks share it adds one line, in order of the key. Read against `main` and in TPO1S01b too: `packages/server/src/connectors/oauth/refresh.ts` and `packages/server/src/advertising/transport/{connected,managed,managers}.ts` (TPO1S01b: one optional member each, for the seal), `packages/jobs/src/{registry,run}.ts` (TPO1S09d: `endsAt`), `packages/i18n/src/init.ts` (TPO1S13: `posts` in `NAMESPACES`), and as tests of others that get an entry or a case: `packages/server/test/isolation/platform-api.test.ts`, `packages/server-admin/test/trials/lock-order.test.ts`, `packages/db/test/platform/staff-roles.test.ts`, `tools/seed/platform.test.ts`, `apps/client/test/page-data-chunks.test.tsx`; the row of `gallery` in `e2e/README.md`.
+`packages/server/src/connectors/send/**`, `packages/server/src/posts/{channels/**,transport,requests,accounts,answers,seams,upload-box,uploads,register,expiry,switches,costs,wires,jobs,limits}.ts`, `packages/server/src/posts/fake/**`, `connectors/types/{meta-social,linkedin-social,google-business}.ts`, 5800 to 5808, `posts.channels.*`; on the staff side `packages/server-admin/src/posts/**` and `packages/server-admin/src/procedures/posts.ts`, `apps/admin/src/routes/posts/**`, `apps/client/src/views/settings/post-channels.tsx`, `packages/api-contract-admin/src/posts.ts` (`posts.switch`, `posts.costs.set`), `tools/kpi/posts/{kpo11,kpo15}.mjs`. In files of others: the key of the way back in `packages/server/src/connectors/oauth/{start,callback}.ts` and `packages/server/src/routes/oauth-callback.ts`; one route in `apps/client/src/router.tsx`; one route and one menu line in `apps/admin/src/router.tsx` and `apps/admin/src/views/shell.tsx`. In lists several tracks share it adds one line, in order of the key. Read against `main` and in TPO1S01b too: `packages/server/src/connectors/oauth/refresh.ts` and `packages/server/src/advertising/transport/{connected,managed,managers}.ts` (TPO1S01b: one optional member each, for the seal), `packages/jobs/src/{registry,run}.ts` (TPO1S09d: `endsAt`), `packages/i18n/src/init.ts` (TPO1S13: `posts` in `NAMESPACES`), and as tests of others that get an entry or a case: `packages/server/test/isolation/platform-api.test.ts`, `packages/server-admin/test/trials/lock-order.test.ts`, `packages/db/test/platform/staff-roles.test.ts`, `tools/seed/platform.test.ts`, `apps/client/test/page-data-chunks.test.tsx`; the row of `gallery` in `e2e/README.md`.
 
 ## Out of scope
 
@@ -87,29 +87,29 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | --- | --- | --- | --- | --- | --- | --- |
 | TPO1S01 | The one sender: move the neutral half | build | `connectors/send/`, `moved-golden.json`, advertising's suites unchanged | Opus, high | Fable, high | Q58.101 |
 | TPO1S02 | Pacing for more vendors (5801) | build | 5801, the changed clause of `ads-pace.test.ts` | Opus, high | Opus, high | Q58.102 |
-| TPO1S03 | Tables of the channels and the feature keys (5802, 5803) | build | 5802, 5803, manifests, feature keys | Opus, high | Opus, high | Q58.104, Q58.107 |
+| TPO1S03 | Tables of the channels and the feature keys (5802, 5803) | build | 5802, 5803, 5808, manifests, feature keys | Opus, high | Opus, high | Q58.104, Q58.107 |
 | TPO1S04 | Switches, life spans and networks in the database (5800, 5805, 5806) | build | 5800, 5805, 5806 and their functions | Opus, high | Opus, high | Q58.109, Q58.111 |
 | TPO1S04b | The ceiling of costs in the database (5804) | build | 5804 and its functions | Opus, high | Opus, high | Q58.110 |
 | TPO1S05 | Three connectors and their dialects | build | three connectors, their golden file | Opus, high | Opus, high | Q58.103, Q58.107 |
-| TPO1S14 | Where a sign-in comes back to | build | the sealed key, every outcome, old states | Opus, high | Fable, high | Q58.112 |
-| TPO1S10 | Switches and the ceiling: staff procedures, and the reader | build | `posts.switch`, `posts.costs.set`, `posts.status`, 5807, the cached reader | Opus, high | Fable, high | Q58.109, Q58.110 |
-| TPO1S01b | Repairs in the one sender, before posting uses it | build | the seal before a renewal, a closed policy, who may take which part, `purpose` of the hooks, five rows of `moved-golden.json` | Opus, high | Fable, high | Q58.101, Q58.106 |
+| TPO1S14 | Where a sign-in comes back to | build | the sealed key, every outcome, old states | Opus, high | Opus, high | Q58.112 |
+| TPO1S10 | Switches and the ceiling: staff procedures, and the reader | build | `posts.switch`, `posts.costs.set`, `posts.status`, 5807, the cached reader | Opus, high | Opus, high | Q58.109, Q58.110 |
+| TPO1S01b | Repairs in the one sender, before posting uses it | build | the seal before a renewal, a closed policy, who may take which part, `purpose` of the hooks, five rows of `moved-golden.json` | Opus, high | Opus, high | Q58.101, Q58.106 |
 | TPO1S07d | What a request is, and whose account it names | build | `networks.ts`, `requests.ts`, `accounts.ts`, `answers.ts`, seams for tests | Opus, high | Opus, high | Q58.106 |
-| TPO1S07 | Sending for a channel: the door | build | `transport.ts` | Opus, high | Fable, high | Q58.106 |
+| TPO1S07 | Sending for a channel: the door | build | `transport.ts` | Opus, high | Opus, high | Q58.106 |
 | TPO1S07e | The sealed box of upload addresses | build | `upload-box.ts` | Opus, high | Opus, high | Q58.106 |
 | TPO1S07b | Uploads through the door | build | `uploads.ts` | Opus, high | Opus, high | Q58.106 |
 | TPO1S07c | Pretended networks in the app | integrate | `posts/fake/`, `e2e/posts-networks.ts` | Opus, high | Opus, high | Q58.114 |
 | TPO1S06 | Channel store: what the network answers: found, add, test, limits | build | `channels/answer.ts`, `found`, `add`, `test`, limits | Opus, high | Opus, high | Q58.104 |
 | TPO1S06c | Connecting: the sign-in of a channel, and the unfinished ones | build | `connect`, `unfinished` | Opus, high | Opus, high | Q58.104 |
-| TPO1S06b | Who sees and uses a channel: list, branches, set, pause | build | `list` for two kinds of readers, `set`, `pause` | Opus, high | Fable, high | Q58.104 |
+| TPO1S06b | Who sees and uses a channel: list, branches, set, pause | build | `list` for two kinds of readers, `set`, `pause` | Opus, high | Opus, high | Q58.104 |
 | TPO1S08 | A sign-in or a channel goes down | build | `connectors/down.ts`, `channels/down.ts`, `registerPosts` | Opus, high | Opus, high | Q58.105, Q58.107 |
-| TPO1S08c | Who is told of a dead sign-in | build | two notices, the cap of 200 | Opus, high | Opus, high | Q58.107 |
+| TPO1S08c | Who is told of a dead sign-in | build | two notices, and when the old one is left out | Opus, high | Opus, high | Q58.107 |
 | TPO1S08b | Reuse of an advertising sign-in, removing and revoking | build | `usableConnections`, `remove`, revoking after the commit | Opus, high | Opus, high | Q58.105, Q58.108 |
 | TPO1S09 | What an answer turns | build | dead token, lost page, the signal of a call | Opus, high | Opus, high | Q58.107 |
 | TPO1S09d | The check every ten hours | build | the job, what is due, one chain a company, `endsAt` | Opus, high | Opus, high | Q58.107 |
 | TPO1S09e | Unused sign-ins go by themselves | build | the daily job `posts.sign_ins.unused` | Opus, high | Opus, high | Q58.108 |
 | TPO1S12 | What must be gone: the entry before the row, and the sweep | build | `withExpiry`, the fleet part, `onFeatureOff`, closed and deleted companies | Opus, high | Opus, high | Q58.111 |
-| TPO1S11 | Ceiling of costs: the reservation in the door | build | reserve and settle per attempt, the alert | Opus, high | Fable, high | Q58.110 |
+| TPO1S11 | Ceiling of costs: the reservation in the door | build | reserve and settle per attempt, the alert | Opus, high | Opus, high | Q58.110 |
 | TPO1S09b | The measure of the ceiling: KPO15, and the runner | test | the runner with a database, KPO15 | Opus, high | Opus, high | Q58.110 |
 | TPO1S09c | The measure of a dead sign-in: KPO11 | test | KPO11 | Opus, high | Opus, high | Q58.107 |
 | TPO1S13 | Procedures posts.channels.* | integrate | `posts.channels.*`, texts, matrix, the walk through the API | Opus, high | Opus, high | Q58.104, Q58.113 |

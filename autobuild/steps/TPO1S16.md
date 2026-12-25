@@ -8,7 +8,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 - docs/research/posts-sign-in.md: "Taking a sign-in away", "Signing in again"
 - docs/design/part-58.md 14.3 screen 1 (rows "A channel", "States", "Remove"), 14.1, 14.4; D26; mock-ups 21 v2 and 28 of autobuild/designs/vanyre/
-- apps/client/src/views/settings/post-channels.tsx and its parts (TPO1S15); apps/client/src/views/settings/org-pages.tsx (choosing units)
+- apps/client/src/views/settings/post-channels.tsx and its parts (TPO1S15); in the same folder org-pages.tsx (choosing units), parts/{FormDrawer.tsx,return-focus.ts}
 - packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks). The browser tests use the seeded workspace `gallery`, where posting is on (TPO1S07c), and switch no feature
 
 ## Owns
@@ -24,10 +24,10 @@ An administrator sees the state of each channel in words, signs in again, sets i
 - **A channel**: name, network, state as icon and word, "Sign-in ends on 3 March", who connected it, the branches that may use it, comments on or off, automatic posting allowed or
   not (a switch; what it does comes with TPO5, and the text says so).
 - **States**: *Connected*, *Sign-in ends in 7 days*, *Sign in again* ("Nothing is posted here until then"; the button does the sign-in and nothing else), *Paused*, *Not checked yet*, and
-  the reason when the network or the feature is off. A **note** beside *Connected*, never a state of its own: Google is checking this place at the moment (`not_verified`); the page was not in the network's last list and is asked for again (`account_missing`). *Comments are received by another workspace* is built as a state of the component; no server answers it before TPO6.
+  the reason when the network or the feature is off. *Sign in again* is the button of TPO1S15 (once, only while the cache is `mine()`, usable again after *Back*). A **note** beside *Connected*, never a state of its own: Google is checking this place at the moment (`not_verified`); the page was not in the network's last list and is asked for again (`account_missing`). *Comments are received by another workspace* is built as a state of the component; no server answers it before TPO6.
 - **Back from signing in again** with `?oauth=ok`: the page asks `posts.channels.test` for the channel. It answers for every channel of that sign-in. Only one that it lists shows *Connected*;
   else: "You signed in, but this sign-in cannot post for {name}", with *Try again* and one line on what to do: at LinkedIn, whoever is signed in there in this browser is taken without a question, so sign out there first; at Meta, choose the page in the dialog. A channel that had used advertising's sign-in is found again under what was found.
-- **Remove**: a dialog from `removePreview`: what stops, what is deleted, and when the permission has to be taken away at the network by hand: the place from the server's answer, a link only for Google, words for Meta and LinkedIn. For Meta it says that removing our app there ends advertising too. No number
+- **Remove**: a dialog (`useReturnFocus`; it does not close while the removal runs; afterwards the focus goes to the sentence that says it is gone, since its button is gone too) from `removePreview`: what stops, what is deleted, and when the permission has to be taken away at the network by hand: the place from the server's answer, a link only for Google, words for Meta and LinkedIn. For Meta it says that removing our app there ends advertising too. No number
   before TPO2 and TPO6 give one.
 - A **paused** channel stays paused after a sign-in; its button is *Go on*, which asks the network and says why when it cannot. With the network switched off for the company *Pause* and *Remove* still work, *Sign in again* is not shown.
 - **Pause** and **branches** with `rev`: on `CONFLICT` the page says that somebody changed it meanwhile, keeps the choice and shows the new state. A branch that no longer
@@ -35,7 +35,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 - A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
 - **A save that writes its answer or a rollback into a query cache** does so through `ownCache(queryClient)` of `@erp/runtime`, taken in `onMutate` before anything else (models: `views/settings/members.tsx` line 92, `device.tsx` line 61): an answer that comes after somebody else signed in lands nowhere. A test does that with a held answer.
 - The browser file grows by: lose the sign-in, sign in again, remove, in the same session and page as the flow of TPO1S15.
-- **Browser time**: `pnpm test:e2e` has little room: 1,961 s for 199 tests on 24 December 2026 of the 2,400 its suite allows, 13 more tests on `main` since, and one suite differs by 200 s between two containers. This step adds **at most 30 s**, measured: the line `Browser seconds:` in the report. It goes on in the
+- **Browser time**: `pnpm test:e2e` has little room: 2,180 s for 216 tests on 25 December 2026 of the 2,400 its suite allows, and one suite differs by 200 s between two containers. This step adds **at most 30 s**, measured: the line `Browser seconds:` in the report. It goes on in the
   session and page of TPO1S15; states belong into the component test. **One scan for the states**: the pretended networks give one page with channels in the different states side by side; it is scanned twice, desktop in English and phone in `ar-XB`, and so is the dialog *Remove*. What gives first: *Pause* and the branches
   are proven in the component test alone. Never the flow.
 

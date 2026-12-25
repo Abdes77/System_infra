@@ -21,9 +21,9 @@ The track's measures are read and written down, and what `autobuild/CHAIN.md` as
 ## What you do
 
 1. `git rev-parse --is-shallow-repository`; if `true`, `git fetch --unshallow origin` (the frozen check looks for old commits).
-2. The readings at the start: `git show $(git merge-base HEAD origin/main):autobuild/kpi.json`, entries K1, K2, K4, K6, under `Before (main):`. Beside them, from docs/KPI_LOG.md of the same commit, that `main` and what was merged into it last are over two limits already: K1 to its end 243 to 392 s of 240, K2 83 to 129 s of 100 (24 and 25 December). Only what is above that is this track's.
+2. The readings at the start: `git show $(git merge-base HEAD origin/main):autobuild/kpi.json`, entries K1, K2, K4, K6, under `Before (main):`. Beside them, from docs/KPI_LOG.md of the same commit, that `main` and what was merged into it last are over two limits already: K1 to its end 243 to 392 s of 240, K2 83 to 129 s of 100 (24 and 25 December). The browser suite took 2,150 s (213 tests) and 2,180 s (216) of 2,400 on 25 December. Only what is above that is this track's.
 3. Every planned review has its report; a missing one is `STATUS: BLOCKED`.
-4. The migrations of the track are 5800 to 5807, no other number.
+4. The migrations of the track are 5800 to 5808, no other number.
 5. The files of the track that its spec's "Owns" does not name (`git diff --name-only origin/main...HEAD`; TPO9's come with its merge), each with the step that needed it: `Files beyond the spec:`.
 
 **The gate** then runs alone on the machine: the full `pnpm verify` (it holds typecheck, lint, every check and the licences; 35 to 65 minutes here), K1, K2, K4, K6, KPO11, KPO15, the whole browser suite with its count, `check:selftest` and both
@@ -32,7 +32,7 @@ The track's measures are read and written down, and what `autobuild/CHAIN.md` as
 The report has these lines, each followed by its content: `Before (main):`, `Files beyond the spec:`, `Not verified:` (what only the live check can show), `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`, and
 `For the chain session:` with
 
-- `Deploy:` migrations 5800 to 5807; no variable is needed to start; the new ones by name; nothing new runs until `posts.core` is on;
+- `Deploy:` migrations 5800 to 5808; no variable is needed to start; the new ones by name; nothing new runs until `posts.core` is on;
 - KPO11 and KPO15 have a command and no suite, with the seconds from the two reports;
 - the pictures of the screens for the owner's page (section 23), and the requests R1 to R5 of design 14.5 for the board;
 - TPO9's own closing: what it may still bring to tools/kpi/posts.mjs and its test;

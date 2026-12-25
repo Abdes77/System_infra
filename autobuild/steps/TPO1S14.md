@@ -62,12 +62,11 @@ Every row also has `cache-control: no-store`, `referrer-policy: no-referrer`, an
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Fable, because this changes the sign-in. Try to make the finish go to an address of your choice, through the state, the box, the host and the query. Look for an outcome that is sent back and is not in the table.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This changes the sign-in. Try to make the finish go to an address of your choice, through the state, the box, the host and the query. Look for an outcome that is sent back and is not in the table.
 - **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S14.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
-- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S14 and its commits.
 
 ## Done when
 

@@ -7,12 +7,13 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 ## Read
 
 - docs/design/part-58.md 14.1, 14.3 screen 1 (rows "Before the first channel", "Connect", "What was found"), 14.4; docs/REQUIREMENTS.md section 23; autobuild/designs/vanyre/ (mock-ups 21 v2, 28)
-- apps/client/src/router.tsx lines 110 to 315 (a page as its own chunk; the nearest model is `/settings/scheduling`, 300 to 315, with `views/settings/scheduling.tsx` and its folder of parts) and apps/client/src/views/settings/connections.tsx lines 1 to 110 (data, not-found page); e2e/connections.spec.ts; e2e/README.md; e2e/inbox-session.ts and e2e/a11y/inbox.spec.ts (`scanTwo`): the cheapest form there is
+- docs/HOWTO.md, "Add a settings page with a form drawer"; in apps/client/src/views/settings/: data-in-pages.tsx and data-in-access.ts, legal-entities.tsx with its folder (the nearest model: `loadData`, not-found page, phone, focus), parts/{PageFrame.tsx,FormDrawer.tsx,return-focus.ts,controls.ts}, **oauth-accounts.tsx** (the way to a vendor and back: `ConnectButton`, `useOAuthReturn`); apps/client/src/router.tsx lines 294 to 300
+- e2e/README.md; **e2e/journey.ts** (`adminOfGallery`: one kept sign-in for all files; `goTo`; `scanState`) and e2e/a11y/data-in.spec.ts (English and `ar-XB` with one loaded page): the cheapest form there is
 - packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks). The browser tests use the seeded workspace `gallery`, where posting is on (TPO1S07c), and switch no feature
 
 ## Owns
 
-- apps/client/src/views/settings/post-channels.tsx and parts in apps/client/src/views/settings/post-channels/; one route in apps/client/src/router.tsx; apps/client/test/post-channels.test.tsx; one row in `PAGES` of apps/client/test/page-data-chunks.test.tsx, with the answer it needs; e2e/posts-channels.spec.ts; e2e/a11y/posts.spec.ts; `posts:` texts it needs
+- apps/client/src/views/settings/post-channels.tsx and parts in apps/client/src/views/settings/post-channels/; its entry in data-in-pages.tsx (address, chunk, loading text) and in data-in-access.ts (`posts.core`, `customize`, a menu label nobody shows yet), one route in apps/client/src/router.tsx; apps/client/test/post-channels.test.tsx; one row in `PAGES` of apps/client/test/page-data-chunks.test.tsx, with the answer it needs; e2e/posts-channels.spec.ts; e2e/a11y/posts.spec.ts; `posts:` texts it needs
 
 ## Do not change
 
@@ -20,24 +21,25 @@ An administrator opens `/settings/post-channels`, connects a network, sees what 
 
 ## What to build
 
-- Who: grant `customize` and `posts.core`; everybody else gets the not-found page. What may be pressed comes from the server's `can`; the screen computes no right. It calls
+- Who: grant `customize` and `posts.core`; everybody else gets the not-found page. The page and its `loadData` ask `pageAllowed`, and never import data-in-pages.tsx (K6). What may be pressed comes from the server's `can`; the screen computes no right. It calls
   `posts.channels.*` only: no `posts.settings.get`, no number of held posts (TPO2).
 - **Before the first channel**: "Connect the pages your company posts on.", one card per network with *Connect*. A network whose feature is off is not shown; one that is not
   configured or not built says "Not available yet", without a button.
-- **Connect**: a sentence on what the network will ask, then the sign-in in the same window; where `usable` offers an advertising sign-in, that comes first with *Use this sign-in*.
-- **Back with `?oauth=ok`**: opens what was found, from `unfinished`. **With `?oauth=failed&code=`**: the sentence of the catalog and *Try again*; an unknown code gives the
+- **Connect**: a sentence on what the network will ask, then the sign-in in the same window; where `usable` offers an advertising sign-in, that comes first with *Use this sign-in*. As `ConnectButton` does it: works once; the answer sends the browser away only while the cache is still `mine()`, so nobody lands in a sign-in the person before began; *Back* (`pageshow`, `persisted`) makes the button usable again.
+  The address must be `https:`, **or have the origin of our own app host**: the pretended networks answer with our own callback, which is `http:` on a developer's machine and in the browser tests.
+- **Back with `?oauth=ok`**: opens what was found, from `unfinished`. **With `?oauth=failed&code=`**: the sentence the table of TPO1S13 names (most are `connectors:oauth.failed.<code>`) and *Try again*; an unknown code gives the
   general sentence and its text is never shown. The address is cleaned after reading.
 - **A sign-in without a channel** (`unfinished`) is shown with its network: *Choose pages* and *Take it away* (`remove({ connectionId })`), and that it goes by itself after 7 days. `unfinished_limit` points there.
 - **What was found**: name and network, all unticked, *Add 2 channels*; what cannot be added says why (no right on the page, no professional account) and what to do there.
   Nothing found: the same. The answer has no picture to show, so none is shown.
-- States: loading (skeleton in the shape of the content), empty, error with *Try again*, not connected; `blocked` said once on top (`support`, `stage`) and no button that changes anything.
-- Phone from 360 px in one column, nothing scrolls sideways; all by Tab and Enter; the focus goes into the sheet and back; `start` and `end` only; every text from the catalog;
+- States: loading, empty and error with *Try again* come from `PageFrame`; not connected; `blocked` said once on top (`support`, `stage`) and no button that changes anything.
+- Phone from 360 px in one column, nothing scrolls sideways; all by Tab and Enter; the focus goes into the sheet and back (`useReturnFocus`); a page's name of 200 signs without a space breaks (`wrap-anywhere`); `start` and `end` only; every text from the catalog;
   tokens only; the page is a chunk of its own (K6).
-- **A save that writes its answer or a rollback into a query cache** does so through `ownCache(queryClient)` of `@erp/runtime`, taken in `onMutate` before anything else (models: `views/settings/members.tsx` line 92, `device.tsx` line 61): an answer that comes after somebody else signed in lands nowhere. A test does that with a held answer.
+- **A save that writes its answer or a rollback into a query cache** does so through `ownCache(queryClient)` of `@erp/runtime`, taken in `onMutate` before anything else (models: `views/settings/members.tsx` line 92, `device.tsx` line 61): an answer that comes after somebody else signed in lands nowhere. One that sends a second call asks `mine()` before it. A test does that with a held answer. When a later read of the list is refused, the page shows the refusal and nothing of the list before (the app's cache keeps the old answer; finding K7-F2).
 - One browser file, one flow: connect, choose, add; once more at 390 px. States go into the component test. The scan covers the page in its states in English and `ar-XB`.
-- **Browser time**: `pnpm test:e2e` has little room: 1,961 s for 199 tests on 24 December 2026 of the 2,400 its suite allows, 13 more tests on `main` since, and one suite differs by 200 s between two containers. This step adds **at most 50 s**, measured: the line `Browser seconds:` in the report. One sign-in for
-  the file (`storageState`), one load of the page for both widths (`setViewportSize`); states belong into the component test. What gives first: each state is scanned twice, desktop in English and phone in `ar-XB`, not four times; then states without a control of their own leave the scan. Never the flow. Each of the two files
-  makes and removes what it needs (GitHub may run them on two machines).
+- **Browser time**: `pnpm test:e2e` has little room: 2,180 s for 216 tests on 25 December 2026 of the 2,400 its suite allows, and one suite differs by 200 s between two containers. This step adds **at most 50 s**, measured: the line `Browser seconds:` in the report. No sign-in
+  of its own (`adminOfGallery`), one load of the page for both widths (`setViewportSize`); states belong into the component test. What gives first: each state is scanned twice, desktop in English and phone in `ar-XB`, not four times; then states without a control of their own leave the scan. Never the flow. Each of the two files
+  makes and removes what it needs (GitHub may run them on two machines), and ends no session.
 
 ## Verify on this machine
 

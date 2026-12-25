@@ -7,14 +7,14 @@ Every sign-in is looked at in its turn, a network that hangs holds up nobody els
 ## Read
 
 - autobuild/SPEC.md Q58.107; docs/design/part-58.md 7.3 ("Token")
-- packages/server/src/jobs/connections-oauth-refresh.ts (slices, budget, `again`); docs/HOWTO.md: "Add a job", "Add a schedule"; packages/jobs/src/run.ts lines 55 to 65 (20 s), 187 to 200 (`again`) and `runHandler`, registry.ts (`JobContext`, `JobResult`: what `loop` is for), drain.ts lines 28 to 40 and 172 to 192; packages/server/src/routes/cron.ts (`DRAIN_BUDGET_MS`); packages/server/src/jobs/totals-sync.ts lines 1 to 20 (one loop a tenant)
+- packages/server/src/jobs/connections-oauth-refresh.ts (slices, budget, `again`); docs/HOWTO.md: "Add a job", "Add a schedule"; packages/jobs/src/run.ts lines 55 to 65 (20 s), 187 to 200 (`again`) and `runHandler`, registry.ts (`JobContext`, `JobResult`: what `loop` is for), drain.ts lines 70 to 75, 445 to 460 and 504 to 535, sleep.ts (its head); packages/server/src/routes/cron.ts (`DRAIN_BUDGET_MS`); packages/server/src/jobs/totals-sync.ts lines 1 to 20 (one loop a tenant)
 - packages/server/src/posts/channels/{check,answer,down,tell,list}.ts, posts/seams.ts
 - autobuild/reports/TPO1.proven.md, H-P2
 
 ## Owns
 
 - **`endsAt`, one optional member, in packages/jobs/src/{registry,run}.ts**, with its case in packages/jobs/test/run.test.ts
-- packages/server/src/posts/jobs.ts; one line in jobs/index.ts; packages/server/test/isolation-jobs/posts.ts; in posts/channels/check.ts: `wantCheck`, and the call of `tellEndsSoon` in the change of `checkConnection` that writes an answer
+- packages/server/src/posts/jobs.ts; one line in jobs/index.ts; three words in packages/server/test/background/schedules-may-wait.test.ts; packages/server/test/isolation-jobs/posts.ts; in posts/channels/check.ts: `wantCheck`, and the call of `tellEndsSoon` in the change of `checkConnection` that writes an answer
 - the note of 5806 in posts/channels/list.ts, one point in posts/seams.ts; packages/server/test/posts/check-job.test.ts
 
 ## Do not change
@@ -23,10 +23,12 @@ Every sign-in is looked at in its turn, a network that hangs holds up nobody els
 
 ## What to build
 
-- **First `endsAt`** (ms) in `JobContext`: `runHandler` sets it from its `limitMs` when it starts the clock. **The limit is not always 20 s**: while no worker runs, the cron route drains the queue with 12 s in all, and a job may start with 3 s left. A run cut off there counts as failed, loses its `again`, and after five attempts lies in the dead queue.
+- **First `endsAt`** (ms) in `JobContext`: `runHandler` sets it from its `limitMs` when it starts the clock. **The limit is not always 20 s**: while no worker runs, the cron route drains the queues of all databases with 12 s in all (looking for and opening them included), and a job may start with 3 s left. A run cut off there counts as failed, loses its `again`, and after five attempts lies in the dead queue.
 - **Job `posts.channels.check`**, feature `posts.core`, queue `bulk` (`automation` has one place a company and carries its workflows). **Its period is 10 hours; design 7.3 and the first spec said daily**: a schedule's next run is its claim plus the period, and a claim whose process
   dies before it sent the jobs is not made again (`claimSchedules`; proven, H-P2), so a daily one would miss 24 hours. With one lost claim the next look comes after little more than 22 h (below), which leaves almost two for second
   questions; a period of 12 hours would give 26 (DECISIONS line: the period, against the "daily" of design 7.3 and Q58.107, and this reason). A tenant without channels costs one read.
+- **The schedule has no `mayWait`** (docs/HOWTO.md, "Add a schedule", step 5): a token that dies at the network is nothing somebody wrote. So a sleeping dedicated database (TS6C) wakes for it when it is due, and for a waiting `again` and a waiting `wantCheck` too (`Queue.nextWork` counts all three): sleep takes no hour off the 24. The test of the schedules that may not wait names it.
+  The price: while a question is not answered, the chain comes back within 10 minutes and such a database does not fall asleep; with the answer the chain ends. Say so in the job's comment.
 - **What is due.** `checked_at` is when the question was last **asked**, answered or not (the moment before it was sent). An answer sets `check_due_at` to **2 hours** later, not 9: `add`, `test` and a second question fall between two ticks, and what is not yet due at a tick waits for the one after. The longest gap with one lost claim is two periods plus this delay, 22 hours (a network with a price is an open point for TPO15); **a miss, or a second question not answered, to 1 hour later**;
   `not_configured`, `not_built`, a switch or a missing feature count as an answer here. **What is asked is a network of a connection** (TPO1S09), Facebook and Instagram of one sign-in each for itself. It is due with a channel whose `check_due_at` is null or over, **or whose connection has a `connected_at` later than `checked_at`**; ordered by `check_due_at`, nulls first. `checkConnection` (TPO1S09) writes both columns after every outcome; the job writes neither. A miss writes nothing else but the note of a page that is not listed.
 - **A fair turn.** `checkConnection` gets `endsAt` as `until` (absent: 20 s after the start) and the run's `signal`, and starts a call only when its own time (5 s for a read) and 2 s are left. No transaction is open during a call. What is due stands in **one lane a vendor, the lanes at the same time**, in the order above: a vendor that hangs holds up its own only, and what was not answered stands behind the others for an hour. **An error of one stops no other**: it counts as a miss, both columns written in a change of their own, and the run fails only at its end,

@@ -17,7 +17,9 @@ nothing is sent. Staff set the ceiling of costs.
 - packages/server/src/posts/switches.ts; packages/server/test/posts/switches.test.ts
 - packages/api-contract-admin/src/posts.ts, one line in contract.ts, roles.ts; packages/server-admin/src/procedures/posts.ts and its lines in procedures/index.ts, audit.ts; packages/db/migrations/platform/5807_posts_staff_permissions.sql
 - `packages/db/test/platform/staff-roles.test.ts` and `tools/seed/platform.test.ts`: `posts.read` and `posts.manage` join `OWNER_BY_DEFINITION`, after `intake.profiles` (no migration writes them into the owner's row); one case in packages/server-admin/test/trials/lock-order.test.ts
+- packages/api-contract-admin/test/contract.test.ts: the group `posts` and `posts.read` of `support` join its lists; in `STAFF_PERMISSIONS` the two names stand before `advertising.read`, because the test pins the last three
 - packages/server-admin/test/posts/{switch,costs}.test.ts; rows in test/staff-roles/matrix.test.ts, test/gate/gate.test.ts, test/overrides/no-record-data.test.ts, test/coverage.test.ts and the texts of the permissions in every locale
+- These tests share the whole test database: `costs.test.ts` holds the lock of `packages/db/test/post-costs-lock.ts` while it sets a ceiling; `posts.switch` for `all` and `network:*` is tested in a transaction that is rolled back, with the seam of `packages/server-admin/test/experiments/procedures.test.ts` ('switches everything off and on again'); its audit writer is replaced there, since it would wait for that transaction
 
 ## Do not change
 
@@ -43,6 +45,8 @@ nothing is sent. Staff set the ceiling of costs.
 - `posts.switch({ scope, off, reason })`, `posts.manage`: `all`, `network:<one of the seven>`, `tenant:<id>` in lower case; reason 3 to 500 characters; the row and its audit row in one transaction.
   For `tenant:<id>` that transaction first calls `lockTenant(tx, id, 'no key update')` (packages/server-admin/src/tenant-lock.ts: the one lock order of staff transactions, and not the `for key share` of the model); null is `NOT_FOUND`. It holds up no send: the functions of 5804 and 5805 ask for `key share`, which passes beside it.
 - The inputs of `posts.switch` and `posts.costs.set` are `z.strictObject`, as in packages/api-contract-admin/src/intake-profiles.ts: the audit keeps the raw request, so a member nobody knows would be stored there.
+- **Both take `staffId`, required: who typed it.** When the session is another's by now (two people, one browser), the answer is `CONFLICT` `other_staff` before anything is written, in the form of `support.start` (packages/server-admin/src/procedures/support.ts lines 127 to 132; on `main` since 25 December): else an emergency stop or a ceiling is kept as somebody else's.
+  `CONFLICT` always carries its reason, `other_staff`, `stale` (another `rev`) or `month_over`, since the page of TPO1S17 answers each in another way.
 - `posts.status()`, `posts.read`, in `READ_ONLY_PROCEDURES`: the switches in force, and per network whether it is configured and since when that is
   known (5806; no row: not known yet); **how many companies** posting is on for, in all and per network, counted from their features (staff cannot see channels), for the question before a switch
   (design 14.3, screen 8); per purpose ceiling, used, of it not settled, the month, `rev`; no company's figure. **`month` is always the one now**: without its row, `used` is 0 and ceiling and `rev` are those of the newest earlier row; without any row the ceiling is null and `rev` 0, and `posts.costs.set` with `rev` 0 makes the first row. **An addition**: the spec names two writing procedures and a page that shows more (DECISIONS line).
@@ -65,18 +69,17 @@ nothing is sent. Staff set the ceiling of costs.
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Fable, because this adds staff permissions and sets a limit of money. Look for a way in which an error, a hang or a strange answer counts as "on", and for one in which `used` falls. Check with the matrix that `support` can read and gets `FORBIDDEN` from the two others.
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This adds staff permissions and sets a limit of money. Look for a way in which an error, a hang or a strange answer counts as "on", and for one in which `used` falls. Check with the matrix that `support` can read and gets `FORBIDDEN` from the two others.
 - **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S10.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
-- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S10 and its commits.
 
 ## Done when
 
 - with fake clocks, both: read at 0 s, the database away: 9.9 s is used, 10.0 s is off; back: read at once; a hanging read is off within 2 s; the wall clock set back by an hour, and by 8.9 s after 9 s, and a monotonic clock that stood still for an hour read anew
 - 100 calls with a read that hangs: one read, 100 times off, its late "on" is used by nobody
-- `network:facebok` is `VALIDATION`, an unknown tenant `NOT_FOUND`, an upper-case id is stored in lower case or refused; no row from a refusal
+- `network:facebok` is `VALIDATION`, an unknown tenant `NOT_FOUND`, an upper-case id is stored in lower case or refused; no row from a refusal; both procedures with another's `staffId`: `CONFLICT` `other_staff`, without one: `VALIDATION`, no row and no audit row
 - a company's deletion under way, then its switch: `NOT_FOUND` and no row; the switch under way, then the deletion: both end, no row is left (`interleaved` in lock-order.test.ts; its `it.each` sends `tenantId`, which this input refuses)
 - the audit row fails: no switch and no ceiling is stored; two staff members with the same `rev`: one `CONFLICT`; the ceiling set beside 20 begins: `used` never above the one in force at its begin
 - only last month's row, or none at all: `posts.status`, then `posts.costs.set` with what it answered, succeeds

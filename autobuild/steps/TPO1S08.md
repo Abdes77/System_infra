@@ -9,7 +9,7 @@ When a sign-in goes, every channel on it stops in the same change, in every proc
 - docs/design/part-58.md 7.3 (Token, Removing an advertising connection), section 8 "Events"; autobuild/SPEC.md Q58.105, second sentence
 - packages/server/src/connectors/store.ts lines 490 to 680; connectors/oauth/store.ts lines 390 to 444 (`markRefreshFailed`)
 - packages/server/src/jobs/index.ts from line 70, packages/server/src/app.ts around line 203, packages/server/test/request-path/one-reporter.test.ts lines 205 to 262
-- packages/server/src/posts/channels/{answer,store,set}.ts, posts/seams.ts; packages/server/src/tenant-admins.ts and packages/db/src/tenant-db.ts lines 66 to 82 (why nothing else is read inside the change)
+- packages/server/src/posts/channels/{answer,store,set}.ts, posts/seams.ts; packages/server/src/tenant-admins.ts and packages/db/src/tenant-db.ts lines 67 to 83 (why nothing else is read inside the change)
 
 ## Owns
 

@@ -84,12 +84,11 @@ The point of `postSeams` here is `statusOf` (reads the channel's row). One compa
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Fable, because this decides whose token a company sends with (tenant isolation). Write a wire that tries to send as another account and get it past the door. Is every check of the list made before **each** attempt or on something that cannot change? **TPO1S07d is yours too**: read its commits (`git log --oneline --grep '^TPO1S07d'`), it was reviewed on Opus because nothing sent yet: is there a request whose account our reader misses?
+- You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This decides whose token a company sends with (tenant isolation). Write a wire that tries to send as another account and get it past the door. Is every check of the list made before **each** attempt or on something that cannot change? **TPO1S07d is yours too**: read its commits (`git log --oneline --grep '^TPO1S07d'`), when it was reviewed nothing sent yet: is there a request whose account our reader misses?
 - **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S07.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
-- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S07 and its commits.
 
 ## Done when
 

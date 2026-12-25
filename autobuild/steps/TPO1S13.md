@@ -12,7 +12,7 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 
 ## Owns
 
-- packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json (last, after `meetings`), then `pnpm i18n:test-language`; **`'posts'` in `NAMESPACES` of packages/i18n/src/init.ts** and in the pinned list of packages/i18n/test/i18n.test.ts, both after `meetings`. This is the first step that writes texts there; no test notices a namespace missing in `NAMESPACES`, only the screen
+- packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json (last, after `imports`), then `pnpm i18n:test-language`; **`'posts'` in `NAMESPACES` of packages/i18n/src/init.ts** and in the pinned list of packages/i18n/test/i18n.test.ts, both last, after `imports`. This is the first step that writes texts there; no test notices a namespace missing in `NAMESPACES`, only the screen
 - the question for `customize` in packages/server/src/procedures/connections.ts; packages/server/test/procedures/posts-connections.test.ts
 - packages/server/test/procedures/posts-channels.test.ts; packages/server/test/isolation-inputs/posts.ts; packages/permissions/test/matrix/part-58.test.ts; lists of procedures that tests pin (packages/server/test/billing-stage/matrix.test.ts among them, `docs/HOWTO.md`, "Set `effect` on a new procedure")
 
@@ -34,8 +34,9 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 - **`connections.*` is a side door to the same sign-ins.** `connections.update`, `.remove` and `.oauth.start` on a connection of a **posting** connector, or on any connection a channel names, ask `customize` besides, and so does `connections.create` for a posting connector (it goes round the limit of 5): else who holds
   only `config.edit.workflows` stops all channels or puts another person's sign-in under them. Asked in the handler before anything is written or revoked; for every other connection nothing changes, and the rows of the existing matrix stay unless K2 shows a difference (DECISIONS line). A sign-in started before a channel took that
   connection may still finish: the state lives minutes only.
-- Inputs hold ids and choices only: no way back, no name, no parent, no address. Errors are our codes, each with a sentence in the catalog; also every `code` that
-  `?oauth=failed` can carry, and one general sentence for an unknown code.
+- Inputs hold ids and choices only (`set`: at most `ORG_MEMBERSHIP_ITEMS_MAX` branches, none null): no way back, no name, no parent, no address. Errors are our codes, each with a sentence in the catalog; also every `code` that
+  `?oauth=failed` can carry, and one general sentence for an unknown code. **15 of these codes have their sentence on `main` already** (`connectors:oauth.failed.<code>`, chosen in apps/client/src/views/settings/oauth-accounts.tsx): the table of codes names those, and `posts:` gets only the ones that are missing or would be untrue here (`oauth_no_grant`: posting asks for `customize`).
+- **`/settings/connections` shows our sign-ins too** since 25 December, with their state and *Connect again* (feature `connectors.oauth`). Nothing is built for it: the question above refuses who may not, and the page says its general sentence. A sign-in renewed there reaches the channels at the next check (TPO1S09d) or with `test`, not at once.
 - An API key, a workflow and a portal visitor cannot call these; a support sign-in and a preview are refused every change.
 - If a list of the assistant's procedures (part 46) exists by now, each gets its row; today there is none.
 - The matrix file asks every procedure for role, stage of billing and kind of session and compares with `can` and `blocked` of `list`: no difference (K2). `restricted` refuses every change.
