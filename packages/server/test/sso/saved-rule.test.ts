@@ -64,7 +64,7 @@ const REQUIRED = { required: true };
 
 /** The whole way for a person of the verified domain: start, provider, callback. */
 async function signIn(email = `${unique('p')}@${DOMAIN}`) {
-  const person = { provider: 'oidc:acme', sub: unique('sub'), email };
+  const person = { provider: 'oidc:acme', sub: unique('sub'), email, emailVerified: true };
   await provider.askJson('POST', `${IDP}/control/next`, person);
   const { url, cookie } = await startOidc(app, w, acme);
   const res = await getFrom(app, w.host, await authorizeOidc(provider, url), { cookie });

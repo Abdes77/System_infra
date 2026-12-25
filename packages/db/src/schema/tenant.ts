@@ -2873,6 +2873,7 @@ export const ssoConnections = tenantSchema.table(
     oidcIssuer: text('oidc_issuer'),
     oidcClientId: text('oidc_client_id'),
     oidcClientSecret: jsonb('oidc_client_secret'),
+    oidcCompanyOnly: boolean('oidc_company_only').notNull().default(false),
     samlEntityId: text('saml_entity_id'),
     samlSsoUrl: text('saml_sso_url'),
     samlCertificates: text('saml_certificates').array(),

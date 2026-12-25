@@ -70,9 +70,14 @@ type Settings = Pick<SaveSsoConnection, 'oidc' | 'saml'>;
 interface Person {
   sub: string;
   email: string;
+  emailVerified: boolean;
   name?: string;
 }
-const person = (email = `${unique('p')}@${domain}`): Person => ({ sub: unique('sub'), email });
+const person = (email = `${unique('p')}@${domain}`): Person => ({
+  sub: unique('sub'),
+  email,
+  emailVerified: true,
+});
 
 // ---------- the identity provider ----------
 

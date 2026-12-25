@@ -9,6 +9,7 @@ import type { EgressPolicy, EgressRequest } from '@erp/egress';
 import * as client from 'openid-client';
 import { egress } from '../adapters/egress.ts';
 import { isHostname } from '../domain.ts';
+import { isOneDirectory } from './issuer.ts';
 
 /** The time one call may take. */
 export const SSO_FETCH_TIMEOUT_MS = 10_000;
@@ -104,10 +105,11 @@ const isHttps = (value: unknown): boolean =>
  * Whether the discovery document names one issuer. Microsoft's addresses for every directory
  * (`/common/v2.0`, `/organizations/v2.0`) name a pattern, `…/{tenantid}/v2.0`, and the library then
  * accepts a token of any directory. The admin of any directory can write any address into its
- * `email` claim, so such a token proves nothing about a tenant's verified domain.
+ * `email` claim, so such a token proves nothing about a tenant's verified domain. The address for
+ * personal accounts (`/consumers/v2.0`) names one directory, which holds them all: refused too.
  */
 export const namesOneIssuer = (config: client.Configuration): boolean =>
-  !config.serverMetadata().issuer.includes('{');
+  isOneDirectory(config.serverMetadata().issuer);
 
 /**
  * Whether the issuer's discovery works: the document is read through the gate, names the issuer

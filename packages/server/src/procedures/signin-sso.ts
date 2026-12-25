@@ -73,6 +73,7 @@ import {
   recordOf,
   removeDomain,
   SsoDomainRefused,
+  verifiedDomains,
 } from '../sso/domains.ts';
 import {
   DOMAIN_FEATURES,
@@ -240,9 +241,10 @@ export const signinCompany = {
       activeHosts(t.tenant.id),
     ]);
     if (!editable && connections.length === 0 && domains.length === 0) throw errors.NOT_FOUND();
+    const verified = domains.filter((d) => d.verifiedAt !== null).map((d) => d.domain);
     return {
       editable,
-      connections: connections.map((c) => connectionView(c, hosts)),
+      connections: connections.map((c) => connectionView(c, hosts, verified)),
       domains: domains.map((d) => ({
         domain: d.domain,
         record: recordOf(d.domain, d.token),
@@ -265,7 +267,11 @@ export const signinCompany = {
         assertCovers({ given });
         return given;
       });
-      return connectionView(saved, await activeHosts(t.tenant.id));
+      const [hosts, verified] = await Promise.all([
+        activeHosts(t.tenant.id),
+        verifiedDomains(t.db),
+      ]);
+      return connectionView(saved, hosts, verified);
     }),
   ),
 

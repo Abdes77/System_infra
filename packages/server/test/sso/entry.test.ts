@@ -95,6 +95,7 @@ async function byOidc(address: string, sub = unique('sub')): Promise<Begun> {
     provider: 'oidc:acme',
     sub,
     email: address,
+    emailVerified: true,
   });
   expect(res.status).toBe(200);
   const path = await authorizeOidc(provider, url);
