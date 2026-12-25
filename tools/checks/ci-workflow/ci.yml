@@ -16,6 +16,10 @@ on:
     branches: [main]
   pull_request:
 
+# The token of every job may only read the repository; `migrate` and `deploy` say what more they get.
+permissions:
+  contents: read
+
 jobs:
   # The phases of `pnpm verify` that are no tests.
   static:
@@ -328,7 +332,9 @@ jobs:
       cancel-in-progress: false
       queue: max
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      # Never add a secret called VERCEL_TOKEN: the workflow files of commits from before 26 December
+      # 2026 read it, and a repeated run of one would deploy without asking what is live.
+      VERCEL_TOKEN: ${{ secrets.RELEASE_VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_CLIENT_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
       VERCEL_ADMIN_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
@@ -341,7 +347,7 @@ jobs:
           if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
             echo "A Vercel secret is not set: deployment skipped"
           elif [ "$OVERTAKEN" = "true" ]; then
-            echo "A newer commit is live (see job migrate): deployment skipped"
+            echo "::notice::A newer commit was noted as released before this one (see job migrate): deployment skipped"
           elif [ "$MIGRATED" != "true" ]; then
             echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
             exit 1

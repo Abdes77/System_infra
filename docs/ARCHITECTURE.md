@@ -4275,14 +4275,15 @@ Since track T01A (T01AS14, design part 1 section 2.11) the workflow has the job 
 `release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
 deployment, and `queue: max`, so no waiting job is cancelled by a later one), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
 commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `pull`, `build`,
-`deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+`deploy --prebuilt`). It skips itself while the secrets `RELEASE_VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
 `main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
 `ci-workflow` (with the tests of its copies) and `deploy-config` hold both rules. The job runs no online step.
 Both jobs first ask `tools/deploy/release.mjs` whether their commit may go live: an older commit never
 replaces a newer one. What is live is the newest GitHub deployment of the environment
 `hosted-release`, which `deploy` adds right before its first deploy command; GitHub's comparison of
-the two commits decides. An overtaken commit is skipped without an error; an unclear answer is one. A
+the two commits decides. An overtaken commit is skipped without an error, with a notice on the run's page, or a
+warning when the newest deployment did not end with `success`; an unclear answer is an error. A
 rollback on purpose names its commit in the repository variable `RELEASE_ROLLBACK_TO`
 (`docs/RUNBOOK.md`, "Roll a release back"), and its deployment remembers the newest commit there was,
 so the one taken back does not return by a late run.

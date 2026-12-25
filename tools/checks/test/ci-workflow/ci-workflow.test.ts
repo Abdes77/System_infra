@@ -273,6 +273,7 @@ exit 1`;
 const CI_REVIEWED: Tree = {
   name: 'ci',
   on: { push: { branches: '[main]' }, pull_request: null },
+  permissions: { contents: 'read' },
   jobs: {
     static: {
       ...MACHINE,
@@ -399,7 +400,7 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
       permissions: { contents: 'read', deployments: 'write' },
       concurrency: RELEASES,
       env: {
-        VERCEL_TOKEN: secret('VERCEL_TOKEN'),
+        VERCEL_TOKEN: secret('RELEASE_VERCEL_TOKEN'),
         VERCEL_ORG_ID: secret('VERCEL_ORG_ID'),
         VERCEL_CLIENT_PROJECT_ID: secret('VERCEL_CLIENT_PROJECT_ID'),
         VERCEL_ADMIN_PROJECT_ID: secret('VERCEL_ADMIN_PROJECT_ID'),
@@ -413,7 +414,7 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
 if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
   echo "A Vercel secret is not set: deployment skipped"
 elif [ "$OVERTAKEN" = "true" ]; then
-  echo "A newer commit is live (see job migrate): deployment skipped"
+  echo "::notice::A newer commit was noted as released before this one (see job migrate): deployment skipped"
 elif [ "$MIGRATED" != "true" ]; then
   echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
   exit 1
@@ -729,6 +730,30 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       isDeepStrictEqual(permissions, { contents: 'read', deployments: 'write' })
     );
   },
+  // The list of deployments decides what may go live, so one job alone may write it.
+  'every job may only read the repository, and deploy alone writes deployments': (...files) =>
+    files.every((w) => {
+      const given = Object.entries(jobsOf(w)).flatMap(([job, { permissions }]) =>
+        permissions === undefined ? [] : [[job, permissions]],
+      );
+      return (
+        isDeepStrictEqual(w.permissions, { contents: 'read' }) &&
+        isDeepStrictEqual(
+          Object.fromEntries(given),
+          w === files[0]
+            ? {
+                migrate: { contents: 'read', deployments: 'read' },
+                deploy: { contents: 'read', deployments: 'write' },
+              }
+            : {},
+        )
+      );
+    }),
+  // A run is repeated with the workflow file of its own commit. The files from before the question
+  // read `VERCEL_TOKEN`: as long as no secret has that name, their job `deploy` skips itself.
+  'the hosting token has a name that no older workflow file reads': (...files) =>
+    jobsOf(files[0]).deploy?.env?.VERCEL_TOKEN === secret('RELEASE_VERCEL_TOKEN') &&
+    files.every((w) => !/secrets\W+VERCEL_TOKEN\b/.test(text(w))),
   // The installation and the build run code of others, which could note a release itself.
   'the token that notes a release is given to the steps of release.mjs only': (ci) =>
     ['migrate', 'deploy'].every((j) => {
@@ -1058,6 +1083,17 @@ describe('the copies', () => {
       'Deploy the admin',
       '        env:\n',
       '        env:\n          A: ${{ github.token }}\n',
+    ],
+    ['every job may only', 'on:', 'permissions:\n  contents: read\n', ''],
+    ['every job may only', 'on:', 'contents: read', 'contents: write'],
+    ['every job may only', 'tests:', '    strategy:', '    permissions: write-all\n    strategy:'],
+    ['every job may only', 'migrate:', 'deployments: read', 'deployments: write'],
+    ['the hosting token', 'deploy:', 'secrets.RELEASE_VERCEL_TOKEN', 'secrets.VERCEL_TOKEN'],
+    [
+      'the hosting token',
+      'deploy:',
+      'RELEASE_VERCEL_TOKEN }}',
+      "RELEASE_VERCEL_TOKEN || secrets['VERCEL_TOKEN'] }}",
     ],
     ['the token', 'migrate:', 'persist-credentials: false', 'fetch-depth: 1'],
     ['the token', 'deploy:', '    env:\n', '    env:\n      GITHUB_TOKEN: ${{ github.token }}\n'],

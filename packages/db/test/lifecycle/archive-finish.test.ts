@@ -49,8 +49,11 @@ const isGone = () => db.psql(`select to_regclass('${part}') is null`) === 't';
 const about = () => ({ databaseId: 'main', part });
 const finish = () => finishArchiveRuns({ env: db.env });
 
-/** Runs `during` while another session reads the part, which refuses the drop its lock. */
-async function reading<T>(during: (release: () => void) => Promise<T>): Promise<T> {
+/**
+ * Runs `during` while another session reads the part, which refuses the drop its lock; with
+ * `whole`, while it holds that table alone, so whoever reads it waits.
+ */
+async function reading<T>(during: (release: () => void) => Promise<T>, whole?: string): Promise<T> {
   const other = db.connect('migrator');
   let locked = () => {};
   let release = () => {};
@@ -61,7 +64,11 @@ async function reading<T>(during: (release: () => void) => Promise<T>): Promise<
     release = r;
   });
   const holder = other.begin(async (tx) => {
-    await tx.unsafe(`lock table ${part} in access share mode`);
+    await tx.unsafe(
+      whole
+        ? `lock table ${whole} in access exclusive mode`
+        : `lock table ${part} in access share mode`,
+    );
     locked();
     await released;
   });
@@ -133,6 +140,45 @@ describe('finishArchiveRuns after its lease ran out', () => {
       expect(isGone()).toBe(true);
       expect(answer).toEqual([{ ...about(), outcome: 'dropped', rows: 0 }]);
       expect(run()).toBe('done {}');
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a run whose drop another one noted says `dropped` too',
+    async () => {
+      const answer = await reading(async (release) => {
+        const finished = finish();
+        await untilDropping();
+        setRun(`state = 'done', lease_until = null, cursor = '{}'`);
+        release();
+        return finished;
+      });
+      expect(isGone()).toBe(true);
+      expect(answer).toEqual([{ ...about(), outcome: 'dropped', rows: 0 }]);
+      expect(run()).toBe('done {}');
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a run that lost its lease before its mark drops nothing',
+    async () => {
+      // Its look at the deletions waits, after the claim and before the mark.
+      const answer = await reading(async (release) => {
+        const finished = finish();
+        const end = performance.now() + 5_000;
+        while (!run().includes('leased')) {
+          if (performance.now() > end) throw new Error('the run was never claimed');
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        setRun(`lease_until = ${OTHER_LEASE}`);
+        release();
+        return finished;
+      }, 'platform.tenant_operations');
+      expect(answer).toEqual([{ ...about(), outcome: 'waits', for: 'other_run' }]);
+      expect(run()).toBe('copied {} leased');
+      expect(isGone()).toBe(false);
     },
     CASE_MS,
   );

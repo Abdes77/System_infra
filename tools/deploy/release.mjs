@@ -7,7 +7,9 @@
 //   node tools/deploy/release.mjs ask      may GITHUB_SHA go live? Writes `go` and `overtaken`
 //                                          (`true` or `false`) to GITHUB_OUTPUT. A commit that a
 //                                          newer one overtook ends well with `go=false`: only what
-//                                          is unclear, or held by a rollback, is an error.
+//                                          is unclear, or held by a rollback, is an error. The run's
+//                                          page shows a notice, and a warning when the newest
+//                                          deployment did not end well: then it may not be live.
 //   node tools/deploy/release.mjs record   asks once more, then adds the deployment and writes its
 //                                          `id`; the deploy commands come right after it.
 //   node tools/deploy/release.mjs end      notes how it ended (DEPLOYMENT_ID, JOB_STATUS).
@@ -89,7 +91,7 @@ export async function decide({ sha, live, rollbackTo = '', compare }) {
     why:
       place === 'identical'
         ? `it was rolled back to ${live.sha}`
-        : `a newer commit went live before it: ${newest}`,
+        : `a newer commit was noted as released before it: ${newest}`,
     above: null,
   };
 }
@@ -123,19 +125,25 @@ export function github({ env, fetch = globalThis.fetch, pauseMs = 2000 }) {
       await new Promise((r) => setTimeout(r, pauseMs));
     }
   }
+  /** The newest of a list. GitHub promises no order of its lists, so all of it is read. */
+  async function newestOf(path, query = '') {
+    let newest = null;
+    for (let page = 1; ; page++) {
+      const list = await call('GET', `${path}?${query}per_page=${PAGE}&page=${page}`);
+      if (!Array.isArray(list)) throw new ReleaseError(`GitHub gave no list for ${path}`);
+      for (const item of list) if (newest === null || item.id > newest.id) newest = item;
+      if (list.length < PAGE) return newest;
+    }
+  }
   return {
-    /** The newest release. GitHub promises no order of the list, so all of it is read. */
+    /** The newest release, `{ id, sha, above }`, or null. */
     async live() {
-      let newest = null;
-      for (let page = 1; ; page++) {
-        const list = await call(
-          'GET',
-          `/deployments?environment=${ENVIRONMENT}&per_page=${PAGE}&page=${page}`,
-        );
-        if (!Array.isArray(list)) throw new ReleaseError('GitHub gave no list of deployments');
-        for (const d of list) if (newest === null || d.id > newest.id) newest = d;
-        if (list.length < PAGE) return newest && releaseOf(newest);
-      }
+      const newest = await newestOf('/deployments', `environment=${ENVIRONMENT}&`);
+      return newest && { id: newest.id, ...releaseOf(newest) };
+    },
+    /** How that release ended: `success`, `failure`, or null when it has not said. */
+    async ended(id) {
+      return (await newestOf(`/deployments/${id}/statuses`))?.state ?? null;
     },
     async compare(baseSha, headSha) {
       return (await call('GET', `/compare/${baseSha}...${headSha}?per_page=1`)).status;
@@ -182,13 +190,21 @@ export async function runRelease(argv, options = {}) {
       return 0;
     }
     const rollbackTo = (env.ROLLBACK_TO ?? '').trim();
+    const live = await api.live();
     const { go, why, above } = await decide({
       sha,
-      live: await api.live(),
+      live,
       rollbackTo,
       compare: api.compare,
     });
-    log(`release: ${sha} ${go ? 'may go live' : 'does not go live'}: ${why}`);
+    if (go) log(`release: ${sha} may go live: ${why}`);
+    else {
+      const ended = await api.ended(live.id);
+      const doubt = `; the release of ${live.sha} ${ended ? `ended with ${ended}` : 'has not said how it ended'}, so it may not be live: run its job deploy again`;
+      log(
+        `::${ended === 'success' ? 'notice' : 'warning'}::release: ${sha} does not go live: ${why}${ended === 'success' ? '' : doubt}`,
+      );
+    }
     if (command === 'ask') {
       output(`go=${go}`);
       output(`overtaken=${!go}`);

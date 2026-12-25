@@ -16,7 +16,7 @@ interface Deployment {
   payload: unknown;
 }
 
-function world(options: { shuffled?: boolean; textPayload?: boolean } = {}) {
+function world(options: { shuffled?: boolean; textPayload?: boolean; notes?: string } = {}) {
   const deployments: Deployment[] = [];
   const statuses: string[] = [];
   const calls: string[] = [];
@@ -39,11 +39,18 @@ function world(options: { shuffled?: boolean; textPayload?: boolean } = {}) {
       const body = JSON.parse(init.body ?? '');
       bodies.push(body);
       const payload = options.textPayload ? JSON.stringify(body.payload) : body.payload;
-      const made = { id: deployments.length + 1, sha: body.ref, ...body, payload };
+      const made = { id: deployments.length + 1, sha: options.notes ?? body.ref, ...body, payload };
       deployments.push(made);
       return Response.json(made, { status: 201 });
     }
     const status = /^\/deployments\/(\d+)\/statuses$/.exec(path);
+    if (status && init.method === 'GET') {
+      const own = statuses.flatMap((s, i) => {
+        const [id, state] = s.split(' ');
+        return id === status[1] ? [{ id: i + 1, state }] : [];
+      });
+      return Response.json(options.shuffled ? own : own.reverse());
+    }
     if (status) {
       statuses.push(`${status[1]} ${JSON.parse(init.body ?? '').state}`);
       return Response.json({}, { status: 201 });
@@ -108,7 +115,11 @@ describe('which commit may go live', () => {
     expect(await w.deploy(A)).toBe('overtaken');
     expect(await w.deploy(A)).toBe('overtaken');
     expect(w.live()).toBe(B);
-    expect((await w.run('ask', A)).text).toContain(`a newer commit went live before it: ${B}`);
+    await w.run('end', B, { DEPLOYMENT_ID: '1', JOB_STATUS: 'success' });
+    // On the page of the run, not only in the log of the step.
+    expect((await w.run('ask', A)).text).toBe(
+      `::notice::release: ${A} does not go live: a newer commit was noted as released before it: ${B}`,
+    );
   });
 
   it('of two quick merges the last one is live in every order, and the first when the last never deploys', async () => {
@@ -135,6 +146,23 @@ describe('which commit may go live', () => {
     expect(w.statuses).toEqual(['1 failure']);
     expect(await w.deploy(A)).toBe('overtaken');
     expect(await w.deploy(B)).toBe('live');
+  });
+
+  it.each([
+    [[], 'has not said how it ended'],
+    [['success', 'cancelled'], 'ended with failure'],
+    [['failure'], 'ended with failure'],
+  ])('warns when the commit that overtook it may not be live (%j)', async (ends, words) => {
+    for (const shuffled of [true, false]) {
+      const w = world({ shuffled });
+      await w.deploy(B);
+      for (const JOB_STATUS of ends) await w.run('end', B, { DEPLOYMENT_ID: '1', JOB_STATUS });
+      const { code, text } = await w.run('ask', A);
+      expect(code).toBe(0);
+      expect(text).toMatch(/^::warning::release: /);
+      expect(text).toContain(`the release of ${B} ${words}`);
+      expect(text).toContain(`run its job deploy again`);
+    }
   });
 
   it('refuses a commit of another history, and records nothing, unless the variable names it', async () => {
@@ -249,6 +277,12 @@ describe('GitHub', () => {
       expect([code, out]).toEqual([1, []]);
       expect(text).toMatch(/^::error::release: GitHub answered \d+ to GET/);
     }
+  });
+
+  it('that notes another commit than the one asked for lets nothing go live', async () => {
+    const w = world({ notes: B });
+    const { code, out } = await w.run('record', A);
+    expect([code, out]).toEqual([1, []]);
   });
 
   it('is told once: a write that failed may have been done', async () => {

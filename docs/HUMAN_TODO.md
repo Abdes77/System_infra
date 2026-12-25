@@ -931,8 +931,9 @@ runs no online steps.
    never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
      migrates the hosted database. Watch the first run that migrates the hosted database.
-   (from T01A) Add the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
-   `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
+   (from T01A) Add the secrets `RELEASE_VERCEL_TOKEN` (the Vercel token; never under the name
+   `VERCEL_TOKEN`, which the workflow files of older commits read: `docs/RUNBOOK.md`, "Roll a release
+   back"), `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
    `migrate`, and the Vercel project shows no deployment that started before it.
    (from T01A) The `vercel.json` property `git.deploymentEnabled` and the deploy commands
    of job `deploy` are unverified; check them on the first push to `main`.
