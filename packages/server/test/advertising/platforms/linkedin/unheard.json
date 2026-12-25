@@ -1,0 +1,44 @@
+{
+  "createAd": [
+    "campaignId",
+    "campaignKind",
+    "businessName",
+    "longHeadlines",
+    "descriptions",
+    "paths",
+    "images[].ratio",
+    "logos",
+    "phone",
+    "productIds",
+    "requestId"
+  ],
+  "createAdGroup": [
+    "targeting.places[].label",
+    "targeting.excludedPlaces[].label",
+    "targeting.targets[].label",
+    "requestId"
+  ],
+  "createCampaign": [
+    "kind",
+    "goal",
+    "endDay",
+    "bid",
+    "targeting",
+    "categories",
+    "negativeKeywords",
+    "localServices",
+    "requestId"
+  ],
+  "createLeadForm": ["notify"],
+  "findByMarker": ["marker"],
+  "findTargets": ["country"],
+  "getObject": ["parentId"],
+  "listLeads": ["formId"],
+  "manager.createAccount": ["timeZone", "country", "advertiser", "billingId"],
+  "manager.findAccounts": ["marker"],
+  "manager.identityState": ["identityId"],
+  "sendResults": ["results[].kind", "results[].consent", "results[].clickIds.gclid"],
+  "setEndDay": ["campaignId"],
+  "setStatus": ["parentId"],
+  "uploadImage": ["name", "url"]
+}

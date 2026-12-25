@@ -9,7 +9,10 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { compileAppFirst } from './compile-app.ts';
+import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -43,8 +46,13 @@ async function pageModule(name: string, exportName: string) {
   );
   const { createElement: h } = await import('react');
   const page = () => h('p', { 'data-testid': 'lazy-page' }, `${name} page`);
-  if (!failed) return { [exportName]: page };
+  // The screen of the connections page takes the module's data loader as well.
+  const loadData = async () => {};
+  // A screen file's other exports, absent: a mock must name what is read of it.
+  const screen = { loadData, entry: undefined, access: undefined, Pending: undefined };
+  if (!failed) return { [exportName]: page, ...screen };
   return {
+    ...screen,
     get [exportName]() {
       throw new TypeError(
         `Failed to fetch dynamically imported module: http://acme.localhost/assets/${name}.js`,
@@ -72,7 +80,7 @@ const RESOLVED = {
   version: 1,
   config: { recordTypes: [], navigation: [], pages: [], roles: [], heldRoleIds: [], grants: {} },
 };
-const ME = {
+const ME = withShell({
   user: { id: 'u1', email: 'a@b.c', name: 'A' },
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
@@ -85,13 +93,13 @@ const ME = {
     'config.edit.roles': false,
     'config.publish': false,
   },
-  features: ['core'],
+  features: ['core', 'connectors.core'],
   permissionsVersion: 1,
   configVersion: 1,
   billingAlert: null,
   locked: false,
   support: null,
-};
+});
 
 function gate(): Gate {
   let release: () => void = () => {};
@@ -174,15 +182,7 @@ async function mountApp(path: string) {
   return { host, router, refreshes, shell, page, welcome, go };
 }
 
-// The first load of the app's modules also transforms their source, several seconds on a busy
-// machine: done once for the file, not in the time of whichever test comes first. Each test still
-// loads them afresh (`vi.resetModules`).
-beforeAll(async () => {
-  vi.stubGlobal('__BUILD_ID__', 'test');
-  vi.stubGlobal('__APP_ENV__', 'test');
-  await import('../src/router.tsx');
-  vi.unstubAllGlobals();
-}, 60_000);
+compileAppFirst();
 
 beforeEach(() => {
   vi.resetModules();
@@ -194,9 +194,8 @@ beforeEach(() => {
   vi.doMock('../src/views/settings/groups.tsx', () => pageModule('groups', 'GroupsPage'));
   vi.doMock('../src/views/settings/domain.tsx', () => pageModule('domain', 'DomainPage'));
   vi.doMock('../src/views/settings/email.tsx', () => pageModule('email', 'EmailPage'));
-  vi.doMock('../src/views/settings/connections.tsx', () =>
-    pageModule('connections', 'ConnectionsPage'),
-  );
+  // The connections page is a screen found by file: its chunk is that file's.
+  vi.doMock('../src/screens/settings.connections.tsx', () => pageModule('connections', 'default'));
   fake.api.me.get.mockReset().mockResolvedValue(ME);
   fake.api.config.resolved.mockReset().mockResolvedValue(RESOLVED);
   fake.api.branding.get.mockReset().mockResolvedValue({ name: 'Acme', logoUrl: null });
