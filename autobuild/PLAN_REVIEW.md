@@ -172,3 +172,15 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | What counts as found, *send it again*, an old container: 60,000 simulated histories, doubled by a person's press 108, with one more look 60, and none while it cannot be read 15 | S08c: six lines for TPO2; S12, S14, S15 name them |
 | `keptUntil` drops nothing: not for pictures at Facebook, which nobody can ask about | S08c: they are uploaded anew |
 | S08c, S10 and S11 against the guard of S08b as built: two old tests of the guard would fail on the new lists | S10 and S11 name the tests and what may change; floors for the guard's tests |
+
+
+| A reader of S12 and S14 against S08c as built, 25 December 2026: each point checked on the code, five faults planted in a copy with a caller that keeps all rules | S14 split: S14 (the small Graph, the shared cases), new S14b (the caller), both opus at high |
+| The caller began anew against the lines of S08c | S14b: the rules in short; S15 names the same condition |
+| An old `ready` doubled in one history only: a publishing that acts after the look of minute 15 | S14b: that history, for four forms |
+| `refused` for a question and `not_found` for a publishing never made a second post, for the caller makes unsure of both | S14b holds what the reader answered; each planted fault names what it falls by |
+| `ours` false for a missing `application`, null for a visitor: hidden, for only true is taken | S14: `application` in the small Graph; S14b: the suggestion. Without `from` alone our post is `true` and found |
+| A caller that ends all as unsure contradicts nothing (tried with `not_public` for `PUBLISHED`) | S14b: each test names its end |
+| No removal met -2/2207020 | S14: told to the small Graph, at both networks |
+| The caller of the 2,000 Reel histories keeps old rules | It stays, S12 corrects its comment: less careful, it made two Reels when `not_found` was said for a finish; the caller with all rules did not |
+| 300 was reached by the shared cases alone (about 360) | S14: 380; S14b: 80 |
+| One fitting post in the list after `EXPIRED` at Instagram: taken by TPO9S04's line, though it can be a copy made by hand | Decided by the session: a suggestion to the person, nothing new is made; line for TPO2 in `docs/DECISIONS.md`, S12, S14b |

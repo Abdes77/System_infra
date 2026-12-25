@@ -87,4 +87,5 @@ The steps of `autobuild/plan.json` (the first outline had twelve; why it changed
 | TPO10S12 | The whole wire: every request, foreign ids, hostile answers | integrate | Opus, high | Opus, high | Q58.1009, Q58.1010 |
 | TPO10S13 | The live tool, written and not run | build | Sonnet, medium | Opus, high | Q58.1001, Q58.1006 |
 | TPO10S14 | On the pretended networks | integrate | Opus, high | Opus, high | Q58.1003, Q58.1004, Q58.1005, Q58.1006, Q58.1007, Q58.1008 |
+| TPO10S14b | The caller: no post twice | integrate | Opus, high | Opus, high | Q58.1003, Q58.1004, Q58.1005 |
 | TPO10S15 | Documents and acceptance | accept | Sonnet, medium | Opus, high | all |

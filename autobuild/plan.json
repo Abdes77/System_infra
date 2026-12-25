@@ -1078,7 +1078,7 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Puts a second, independent reading of Meta's form between wire and network and hunts doubled posts through every fault; judgment on both sides. The session pauses before it until TPO9S08a and TPO9S08b are merged.",
+      "why": "Across two packages (section 13): a second, independent reading of Meta's form between wire and network. A small Graph that is kinder than Meta, or that shares a mistake of the wire, passes every case, and no command shows it; the two steps on sonnet that read Meta's form (S04, S05) each needed a step of repairs.",
       "depends_on": [
         "TPO10S12"
       ],
@@ -1149,6 +1149,76 @@
       ]
     },
     {
+      "id": "TPO10S14b",
+      "title": "The caller: no post twice",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across two packages (section 13): some twenty rules for the caller kept at once, through every fault at every call. Its care hides faults of the wire, so it takes judgment to say which answer must be held; a fault missed here is a second post on a customer's public page.",
+      "depends_on": [
+        "TPO10S14"
+      ],
+      "covers": [
+        "Q58.1003",
+        "Q58.1004",
+        "Q58.1005"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S14b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S14b.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
       "id": "TPO10S15",
       "title": "Documents and acceptance",
       "milestone": "M6",
@@ -1158,7 +1228,7 @@
       "why": "Documents from the code and the reports, then commands and records; opus compares both with the code, because other tracks build from them.",
       "depends_on": [
         "TPO10S13",
-        "TPO10S14"
+        "TPO10S14b"
       ],
       "covers": [
         "Q58.1001",
@@ -1178,7 +1248,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S14",
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S14b",
           "timeout_s": 600
         },
         {
