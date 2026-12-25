@@ -252,7 +252,10 @@ be empty; were it not, nobody who pays would get a workspace.
 5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
 6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next
    day, run step 5 and these two once more, and the queries for "one day after the release".
-7. When both give no row at all, ask Claude Code for the migration that keeps it so ("Then lock the two columns", below).
+   Look also for events the old servers lost ("Events an old server lost", below).
+7. From the day of the release, every working day: the list of open payment alerts ("Every working day", under "Close by
+   hand"). Nobody is told of them otherwise until the staff app has its page of alerts (TUI19).
+8. When both queries of step 6 give no row at all, ask Claude Code for the migration that keeps it so ("Then lock the two columns", below).
 
 The rule: **migrations 5980 and 5981 first, then the new code; once they are applied, no server of
 the old version keeps running.** The new code calls the functions of both, so it fails without them.
@@ -367,6 +370,27 @@ release, or afterwards. To see beforehand which dates have passed: `select o.ten
 b.past_due_since from platform.tenant_overrides o left join platform.tenant_billing b on b.tenant_id =
 o.tenant_id where o.grace_until < now() or o.shut_until < now()`; with a `past_due_since`, only a date before it is
 cleared, and only when staff gave no date since.
+
+**Events an old server lost.** An old server records an event before it applies it. When applying then fails, the event is
+lost, and **the database cannot show it**: in `platform.billing_events` such a row looks the same as an applied one. Only
+Stripe knows, because the old server answered that delivery with an error. After step 4 of the release, in the Stripe
+dashboard: Developers, Webhooks, our endpoint, the deliveries that failed, from the day before the release to the stop of the last old
+server. For each event id there (`evt_...`):
+
+```sql
+select event_id, received_at, outcome from platform.billing_events where event_id = 'evt_...';
+```
+
+- No row: a new server never applied it either. Send it again from Stripe.
+- `outcome` is `older` or `missing`: a new server judged it. Nothing to do.
+- A row with an empty `outcome`, and `received_at` before the last old server stopped: it may be lost. Sending it again does
+  nothing, because it counts as done. Compare the workspace with Stripe: is it paid there and overdue here, ended there and
+  current here, or are plan or seats different? When all is the same, nothing is lost. When not, ask Claude Code to repair that
+  workspace; the next event of the subscription also puts its state right, but may be a month away.
+
+The three queries below find two of the results of such a loss (a paid signup without a workspace or without a subscription),
+not an overdue mark that stayed after a payment. For that, compare these with Stripe too:
+`select tenant_id, past_due_since from platform.tenant_billing where past_due_since is not null`.
 
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 
@@ -2033,7 +2057,9 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
   only the one the alert names: it may have charged more than once before you came to it.
 - `billing_unmatched`: somebody paid on a page that names a signup, but not what that signup bought, so nothing was
   made for it. Look up the payment page (`cs_...`) or the subscription in Stripe and see who paid, and what for:
-  - `other_reference`: the page came from a payment link, or names two signups. When that link is one of ours for
+  - `other_reference` with no signup (`none`): most likely the customer paid for a workspace that staff had deleted
+    while his payment page was open. Cancel and refund as below, and write to him;
+  - `other_reference` otherwise: the page came from a payment link, or names two signups. When that link is one of ours for
     something else, the customer may have bought that properly: then nothing is cancelled or refunded, and the note says so. If
     the link is sold to anybody who puts a signup's number into its address, switch it off in Stripe;
   - `other_purchase`: another price or number of seats than the signup chose. Around the release this can be an
@@ -2052,6 +2078,35 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
   `billing_duplicate` (or `_late`) in state `not_cancelled_yet`, and `billing_unprovisioned` with reason
   `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
   still to come ends it. Acknowledge it, and do not take it for a new case.
+
+**Every working day, from the day of the release: look at the open payment alerts.** Until TUI19's page is there
+nobody else shows them, and no e-mail is sent. Reading only, on the platform database:
+
+```sql
+select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'state') as why,
+       coalesce(a.params ->> 'tenantId', 'none') as workspace, coalesce(a.params ->> 'signupId', 'none') as signup,
+       coalesce(a.params ->> 'duplicateSubscriptionId', a.params ->> 'subscriptionId') as subscription,
+       a.params ->> 'keptSubscriptionId' as keep_this_one, a.params ->> 'invoiceId' as invoice,
+       a.params ->> 'sessionId' as payment_page, a.acknowledged_at,
+       case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state')
+         when 'billing_duplicate cancelled' then 'refund the invoice at Stripe, then close'
+         when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, then close'
+         when 'billing_duplicate not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep, and refund'
+         when 'billing_duplicate_late not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep'
+         when 'billing_unprovisioned address_taken' then 'cancel, refund every paid invoice, write to the customer, close (HUMAN_TODO 1.TUI08-3)'
+         when 'billing_unprovisioned failed' then 'wait a day, it is tried again; then ask Claude Code; no refund before that'
+         else case a.code
+           when 'billing_unattached' then 'see who paid; cancel, refund every paid invoice, write to the customer, close'
+           else 'see at Stripe who paid and for what ("Close by hand"); cancel, refund every paid invoice, close'
+         end
+       end as what_to_do
+  from platform.alerts a
+ where a.resolved_at is null
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned')
+ order by a.first_seen_at;
+```
+
+No row: nothing to do. An alert you dealt with and could not close stays in the list: note its date.
 
 The staff app has no page for alerts yet (TUI19 builds it, with the
 button); until then the call needs a signed-in staff session, and an alert that is dealt with may stay
