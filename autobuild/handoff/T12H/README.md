@@ -1,11 +1,11 @@
 # Hand-over of track T12H (chain F)
 
-Written 25 December 2026, 15:35 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
+Written 25 December 2026, 18:45 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
 
 - **Closed** (table in `autobuild/GITHUB_VERIFY.md`): T12HS01, T12HS01b, T12HS01c.
-- **T12HS02a** (c7f9adadc) and **T12HS02b** (1b2afba0b) are built and reviewed, not closed: they wait for the next full run. The first
-  local run (57e8826e6, T12HS02a) had one red of 115,865, a time miss of main that main has repaired (pull request 251, merged).
-- **One full run for up to four steps** (`autobuild/GITHUB_VERIFY.md`): the next one on the head after T12HS03 or T12HS04a. It needs
+- **T12HS02a** (c7f9adadc), **T12HS02b** (1b2afba0b) and **T12HS03** (4bdb4802d; review: no changes needed) are built and reviewed, not
+  closed. The reviewer's full verify on 4bdb4802d was green (116,593 tests), but with `autobuild/state.json` uncommitted, so it is evidence, no proof.
+- **One full run for up to four steps** (`autobuild/GITHUB_VERIFY.md`): the next one on the head after T12HS04a. It needs
   about 80 minutes with nothing beside it.
 - **The plan** (28 steps) holds the corrections of all seven readings of 25 December; no plan change is waiting.
 - **Models (orders 871, 874, 877):** Fable only for the one review of a step that changes who reaches tenant data; every other
