@@ -13,6 +13,7 @@ import {
 } from '../../src';
 import { AnswerParts } from '../../src/blocks/chat/AnswerParts.tsx';
 import {
+  askedQuery,
   type ChartFields,
   chartFields,
   chartFigures,
@@ -284,6 +285,56 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
     expect(figures.names[0]).toBe('A name that is far too long to draw');
   });
 
+  it('draws money in the units its figures have, not in minor units', () => {
+    const figures = chartFigures({
+      query: { ...count, measures: [{ fn: 'sum', field: PRICE }] },
+      chart: 'bar',
+      fields: chartFields(itemType(), {
+        ...count,
+        measures: [{ fn: 'sum', field: PRICE }],
+      }) as ChartFields,
+      groups: groups(
+        [
+          'open',
+          [
+            { currency: 'EUR', amount: 15_050 },
+            { currency: 'JPY', amount: 200 },
+          ],
+        ],
+        ['closed', [{ currency: 'EUR', amount: -900 }]],
+      ),
+      words: [['Open', 'Closed']],
+      capped: false,
+      lang: 'en',
+      texts,
+    });
+    expect(figures.columns[0]?.cells).toEqual(['€150.50', '-€9.00']);
+    expect(figures.drawn?.rows).toEqual([
+      { name: 'Open', 'c:EUR': 150.5, 'c:JPY': 200 },
+      { name: 'Closed', 'c:EUR': -9 },
+    ]);
+  });
+
+  it('counts for the day the answer was made for', () => {
+    const due = '0190a2c4-0000-7000-8000-0000000000d1';
+    const at = (right: object, scope?: object) =>
+      ({
+        ...count,
+        filter: {
+          v: 1,
+          root: { op: 'not', arg: { op: 'lt', left: { field: due }, right } },
+        },
+        ...(scope ? { scope } : {}),
+      }) as ChartPart['query'];
+    const today = { var: 'today' };
+    expect(askedQuery(at(today, { today: '2030-01-31' })).filter).toEqual(
+      at({ value: '2030-01-31' }).filter,
+    );
+    // Without a day of its own the query stays as the part has it.
+    expect(askedQuery(at(today, { page: {} })).filter).toEqual(at(today).filter);
+    expect(askedQuery(at(today))).toEqual(at(today));
+  });
+
   it('without a grouping only figures', async () => {
     const query: TotalsQuery = { typeId: TYPE, measures: [{ fn: 'count' }] };
     await show([part(query)], fake({ groups: groups([null, 10_000]), capped: true }));
@@ -346,6 +397,22 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
     ['the group field', { ...count, groupBy: { field: SECRET } }],
     ['the second group field', { ...count, thenBy: { field: SECRET } }],
     ['a measure', { ...count, measures: [{ fn: 'sum' as const, field: SECRET }] }],
+    [
+      'a filter',
+      {
+        ...count,
+        filter: {
+          v: 1 as const,
+          root: {
+            op: 'and' as const,
+            args: [
+              { op: 'not' as const, arg: { op: 'empty' as const, arg: { field: 'createdAt' } } },
+              { op: 'in' as const, left: { value: 'a' }, right: [{ field: SECRET }] },
+            ],
+          },
+        },
+      },
+    ],
     ['the type', { ...count, typeId: SECRET }],
   ])('asks nothing for a field the person does not have (%s)', async (_name, query) => {
     const f = await show([part(query)], fake({ groups: two }));

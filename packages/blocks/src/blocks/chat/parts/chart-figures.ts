@@ -1,10 +1,11 @@
 // The figures of a chart in an answer, from the totals the server computed: which fields the query
 // names, the names of the groups, one column per measure and what can be drawn. No React here, and
-// no number is computed: the values are those of the server.
+// no total is computed: the values are those of the server.
 import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText } from '@erp/i18n';
+import type { Expr, ExprNode, Operand } from '@erp/records/expr';
 import { FIELD_TYPES } from '@erp/records/model';
-import { formatDate, formatMoney, formatNumber } from '../../../fields/format.ts';
+import { formatDate, formatMoney, formatNumber, minorDigits } from '../../../fields/format.ts';
 import type { AskPart, TotalsGroupState } from '../../../hooks.ts';
 import { chartData, type Series } from '../../chart/query.ts';
 import { bindScope, fieldOf, type ListField } from '../../list/query.ts';
@@ -28,13 +29,42 @@ export interface FigureTexts {
 }
 
 /**
- * The query with the page variables of its own scope bound into its filter, as the chart block binds
- * them: the record store knows only the user and the time.
+ * The query with the values of its own scope bound into its filter: the page variables as the chart
+ * block binds them, and the day the answer was made for. The totals are asked without the scope, so
+ * an unbound `today` would be the server's day of whenever the answer is opened.
  */
 export function askedQuery(query: ChartQuery): ChartQuery {
-  if (!query.filter || !query.scope) return query;
-  const filter = bindScope(query.filter, { user: { id: null }, now: '', ...query.scope });
-  return filter ? { ...query, filter } : query;
+  const { scope } = query;
+  if (!query.filter || !scope) return query;
+  const bound = bindScope(query.filter, { user: { id: null }, now: '', ...scope });
+  if (!bound) return query;
+  const filter =
+    scope.today === undefined
+      ? bound
+      : (JSON.parse(JSON.stringify(bound), (_key, v) =>
+          v?.var === 'today' ? { value: scope.today } : v,
+        ) as Expr);
+  return { ...query, filter };
+}
+
+/** The fields a condition reads. */
+function readFields(node: ExprNode): string[] {
+  const of = (...operands: Operand[]) => operands.flatMap((o) => ('field' in o ? [o.field] : []));
+  switch (node.op) {
+    case 'and':
+    case 'or':
+      return node.args.flatMap(readFields);
+    case 'not':
+      return readFields(node.arg);
+    case 'empty':
+      return of(node.arg);
+    case 'in':
+    case 'hasAny':
+    case 'hasAll':
+      return of(node.left, ...node.right);
+    default:
+      return of(node.left, node.right);
+  }
 }
 
 export interface ChartFields {
@@ -46,6 +76,7 @@ export interface ChartFields {
 
 /** Null when the query names a field the person does not have: then nothing is asked. */
 export function chartFields(type: ResolvedRecordType, query: ChartQuery): ChartFields | null {
+  if (query.filter && readFields(query.filter.root).some((ref) => !fieldOf(type, ref))) return null;
   const out: ChartFields = { groups: [], measures: [] };
   for (const g of [query.groupBy, query.thenBy]) {
     if (!g) continue;
@@ -141,6 +172,18 @@ const cut = (name: string) => {
   return points.length > DRAWN_NAME ? `${points.slice(0, DRAWN_NAME - 1).join('')}…` : name;
 };
 
+/** The rows as they are drawn: the axis has no currency format, so money is in whole units there. */
+function drawnRows({ series, rows }: ReturnType<typeof chartData>): Drawn['rows'] {
+  return rows.map((row) => {
+    const out = { ...row };
+    for (const { key, currency } of series) {
+      const amount = row[key];
+      if (currency && typeof amount === 'number') out[key] = amount / 10 ** minorDigits(currency);
+    }
+    return out;
+  });
+}
+
 export function chartFigures(input: FiguresInput): Figures {
   const { query, fields, groups, words, lang, texts } = input;
   const names = groups.map((g, i) =>
@@ -192,7 +235,7 @@ export function chartFigures(input: FiguresInput): Figures {
       drawn = {
         kind: input.chart === 'pie' && noPie ? 'bar' : input.chart,
         series: first.series,
-        rows: first.rows,
+        rows: drawnRows(first),
         seriesName: (s) => cut(headed(measures[0] ?? '', s)),
       };
     }
