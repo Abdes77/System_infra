@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T00:09:57.618Z",
+   "beat": "2026-12-25T00:11:11.921Z",
    "slots": 26,
    "read": 532
   },
@@ -740,6 +740,14 @@
    "chain": "c",
    "deploy": "nothing: no migration, no variable, no feature key; no app imports the package",
    "at": "2026-12-24T23:44:25.535Z"
+  },
+  {
+   "pr": 220,
+   "track": "TS6C",
+   "branch": "claude/final-build-ts6c-e",
+   "chain": "e",
+   "deploy": "platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on",
+   "at": "2026-12-25T00:11:11.921Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",

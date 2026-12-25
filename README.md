@@ -547,6 +547,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 216, keeper's repairs 4: warm start when the browser says offline (order 412), two users in one browser with the shell's part, one lock order in the staff console, currency digits, rollbackUpgrade under the lock, zone cache, chain c. Deploy: nothing: no migration, no variable, no online step
 6. Pull request 128, Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132, chain e. Deploy: nothing
 7. Pull request 219, TADK: the advertising spend guard, package @erp/ads (pure arithmetic; nothing imports it yet), chain c. Deploy: nothing: no migration, no variable, no feature key; no app imports the package
+8. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
 
 ## Who builds what
 
@@ -649,7 +650,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 533; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T00:09Z, orders read 531 of 533; 12 places
 - d: last heard from 2026-12-25T00:00Z, orders read 528 of 533; 14 places
-- e: last heard from 2026-12-25T00:09Z, orders read 532 of 533; 26 places
+- e: last heard from 2026-12-25T00:11Z, orders read 532 of 533; 26 places
 - f: last heard from 2026-12-25T00:10Z, orders read 533 of 533; 27 places
 
 ## Held by the owner
