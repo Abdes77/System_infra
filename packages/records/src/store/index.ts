@@ -3,12 +3,12 @@
 // write through the store forgets the tenant's entries.
 // `deps.rollups` and `deps.explainTotals` (design part-32, track TS9B) reach the public `totals`
 // alone. They are never members of the `StoreContext`: what a save, a rule or a formula reads
-// through it is computed over the records, that very save included. Nor do they reach a store on a
-// reporting handle: a copy that is behind would call its stored totals complete up to now.
+// through it is computed over the records, that very save included. A store on a reporting handle
+// answers from stored totals too: its `computedAt` is never later than the copy (`tx.asOf`).
 import type { RecordStore, RecordStoreDeps, TotalsOptions, TotalsQuery } from '../contract.ts';
 import { effectivePolicy } from '../formula/classify.ts';
 import { allows } from './actions.ts';
-import { type ComputedReader, readComputed, readsCopy, recomputeJobs } from './computed.ts';
+import { type ComputedReader, readComputed, recomputeJobs } from './computed.ts';
 import { get, getMany } from './get.ts';
 import { history } from './history.ts';
 import { labels } from './labels.ts';
@@ -54,7 +54,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     labels: (typeId, ids) => labels(ctx, typeId, ids),
     getMany: reader.getMany,
     totals:
-      deps.rollups === true && !readsCopy(ctx)
+      deps.rollups === true
         ? (q, options) =>
             totalsWithRollups(ctx, q, options, deps.totals, deps.explainTotals === true)
         : liveTotals,

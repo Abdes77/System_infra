@@ -4,7 +4,7 @@
 // is stored, every field is visible and the rollup can be relied on; computed live, unchanged, in
 // every other case. A save, a rule and a formula never read a stored total. On the real database and
 // on both storage settings (`pnpm test:legacy` runs the legacy layout).
-import { bumpFeedEpoch, type TenantDb } from '@erp/db';
+import { bumpFeedEpoch, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as formulaServer from '../../src/formula/server.ts';
@@ -15,6 +15,7 @@ import {
   createRecordStore,
   createTotalsMemory,
   type FieldDef,
+  FieldNotReadyError,
   ForbiddenError,
   NotFoundError,
   QueryLimitError,
@@ -199,6 +200,14 @@ const setLiveCount = (db: TenantDb, type: RecordTypeDef, n: number) =>
       [tx.tenantId, type.id, n],
     ),
   );
+
+/** `db` as a reporting handle whose copy has everything committed up to `asOf`. */
+const copyOf = (db: TenantDb, asOf = new Date()): TenantDb => ({
+  tenantId: db.tenantId,
+  copy: 'reporting',
+  read: (fn) => db.read((tx) => fn({ ...tx, source: 'reporting', asOf } as TenantReadTx)),
+});
+const secondsAgo = (n: number) => new Date(Date.now() - n * 1000);
 
 const RECORDS = () => [
   record({ choice: 'todo', text: 'a', number: 1, money: eur(10), date: '2026-01-02' }),
@@ -703,16 +712,116 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     expect(closed).toEqual(await refusalOf(() => storeOf(db, type, deps).totals(count)));
   });
 
-  it('reporting-handle-live: a store on a reporting handle never reads stored totals, which its copy may hold behind the database', async () => {
-    const { db } = await world(type, owned());
-    await served(db, type, SUM);
+  it('reporting-handle-live: on a reporting handle a total over a stored computed field is computed on the records and asks for its state there, and no answer reads or fills the totals memory', async () => {
+    const rich = withFormulas(type);
+    const twice = idOf(rich, 'twice');
+    const records = owned().map((r) => ({
+      ...r,
+      values: { ...r.values, twice: (r.values.number as number) * 2 },
+    }));
+    const db = await tenantDb();
+    await put(db, rich, records);
+    await live(db, rich);
+
+    // One schema for every store: what the process keeps of a field's readiness is kept by it.
+    const schema: SchemaView = { types: [rich] };
+    const formula_hash = formulaServer.formulaHash(formulaServer.plansOf(schema), twice) as string;
     const sent: string[] = [];
-    const copy: TenantDb = { ...recordingDb(db, sent), tenantId: db.tenantId, copy: 'reporting' };
-    const deps = { rollups: true, explainTotals: true };
-    const answer = await storeOf(copy, type, deps).totals({ typeId: type.id, ...SUM });
-    expect(answer).toEqual(await storeOf(db, type).totals({ typeId: type.id, ...SUM }));
-    expect(sent.length).toBeGreaterThan(0);
-    expect(sent.filter((text) => text.includes('totals_rollup'))).toEqual([]);
+    /** `on`, which records what is sent and says `state` of the field `twice`. */
+    const saying = (on: TenantDb, state: 'filling' | 'ready'): TenantDb => ({
+      ...on,
+      read: (fn) =>
+        on.read((tx) =>
+          fn({
+            ...tx,
+            query: (async (text: string, params?: unknown[]) => {
+              sent.push(text);
+              return text.includes('tenant.computed_fields')
+                ? [{ field_id: twice, formula_hash, state }]
+                : tx.query(text, params);
+            }) as TenantReadTx['query'],
+          } as TenantReadTx),
+        ),
+    });
+    const inner = createTotalsMemory();
+    let asked = 0;
+    const memory: TotalsMemory = {
+      ...inner,
+      run: (...args) => {
+        asked += 1;
+        return inner.run(...args);
+      },
+    };
+    const shared: Deps = { schema, totals: { memory, head: () => 1n, version: 1 } };
+    const onCopy = (state: 'filling' | 'ready') =>
+      storeOf(saying(copyOf(db), state), rich, { ...shared, rollups: true, explainTotals: true });
+    const summed = { typeId: rich.id, measures: [{ fn: 'sum' as const, field: twice }] };
+    const filtered = { typeId: rich.id, ...COUNT, filter: cond(op('gte', twice, { value: 8 })) };
+
+    // The database itself says "ready" first, which the process keeps, and its totals are kept.
+    const itself = storeOf(saying(db, 'ready'), rich, shared);
+    const kept = [];
+    for (const q of [summed, filtered, { typeId: rich.id, ...COUNT }]) {
+      kept.push(await itself.totals(q));
+    }
+    expect(kept.map((r) => countOf(r))).toEqual([62, 3, 5]);
+    expect([inner.size, asked]).toEqual([3, 3]);
+
+    // The copy says "filling": refused, although the rest of the query is in the stored totals.
+    for (const q of [summed, filtered]) {
+      await expect(onCopy('filling').totals(q)).rejects.toBeInstanceOf(FieldNotReadyError);
+    }
+    // Ready there: computed on the records.
+    sent.length = 0;
+    const { advice, ...answer } = await onCopy('ready').totals(summed);
+    expect([answer, advice]).toEqual([kept[0], { reason: 'measure' }]);
+    expect(await onCopy('ready').totals(filtered)).toEqual({
+      ...kept[1],
+      advice: { reason: 'filter' },
+    });
+    expect(sent.some((text) => text.includes('tenant.computed_fields'))).toBe(true);
+    expect(sent.some((text) => text.includes('tenant.totals_rollup_rows'))).toBe(false);
+    // A stored answer, on the very handle.
+    const { computedAt, ...stored } = await onCopy('filling').totals({ typeId: rich.id, ...COUNT });
+    expect([stored, computedAt !== undefined]).toEqual([kept[2], true]);
+    expect(sent.some((text) => text.includes('tenant.totals_rollup_rows'))).toBe(true);
+    // The memory was neither asked nor filled by any of them.
+    expect([inner.size, asked]).toEqual([3, 3]);
+  });
+
+  it('computed-at-copy: on a reporting handle stored totals answer as live, never with a later time than the copy', async () => {
+    const { db, id } = await world(type, owned());
+    const timeOn = async (on: TenantDb, options?: TotalsOptions) =>
+      (await both(on, type, BY_CHOICE, {}, options))[0].computedAt;
+    const figures = await served(copyOf(db), type, BY_CHOICE);
+    expect(figures).toEqual(await served(db, type, BY_CHOICE));
+    await served(copyOf(db), type, SUM, readers(when(OWN)));
+
+    // Nothing pending: the copy knows of nothing after its own time, also when asked with `fresh`.
+    const behind = secondsAgo(180);
+    expect(await timeOn(copyOf(db, behind))).toBe(behind.toISOString());
+    expect(await timeOn(copyOf(db, behind), { fresh: true })).toBe(behind.toISOString());
+    // The earlier of the two: a copy whose clock is ahead does not make the answer younger.
+    const ahead = Date.parse((await timeOn(copyOf(db, secondsAgo(-3600)))) ?? '');
+    expect(ahead).toBeLessThan(Date.now() + 60_000);
+    // On the database itself: the time of the answer.
+    const now = Date.parse((await timeOn(db)) ?? '');
+    expect(now).toBeGreaterThan(behind.getTime() + 60_000);
+
+    // A change pending: the time of the last pass, when that is the earlier one.
+    await create(db, { choice: 'todo' });
+    await set(db, id, `synced_at = now() - interval '100 seconds'`);
+    const pass = (await rollupOf(db, id)).syncedAt as Date;
+    expect(await timeOn(copyOf(db, secondsAgo(30)))).toBe(pass.toISOString());
+    expect(await timeOn(db)).toBe(pass.toISOString());
+    expect(await timeOn(copyOf(db), { fresh: true })).toBeUndefined();
+    // The pass is younger than the copy: the time of the copy.
+    await set(db, id, `synced_at = now() - interval '10 seconds'`);
+    const older = secondsAgo(60);
+    expect(await timeOn(copyOf(db, older))).toBe(older.toISOString());
+    // Too old on the database is too old on its copy.
+    await set(db, id, `synced_at = now() - interval '121 seconds'`);
+    expect(await timeOn(copyOf(db, behind))).toBeUndefined();
   });
 
   it('no-option: without `rollups` exactly the statements of today are sent, also with `explainTotals`', async () => {

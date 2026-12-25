@@ -133,7 +133,9 @@ export async function totalsWithRollups(
       const source = known.rollups.find((r) => r.def.id === plan.rollup.id);
       const complete = source?.pending ? source.syncedAt : known.now;
       if (result !== null && complete) {
-        return { answer: { ...result, computedAt: complete.toISOString() } };
+        // A copy knows nothing of what was committed after its `asOf`.
+        const upTo = tx.asOf && tx.asOf.getTime() < complete.getTime() ? tx.asOf : complete;
+        return { answer: { ...result, computedAt: upTo.toISOString() } };
       }
     }
     if (!explain) return {};

@@ -39,6 +39,7 @@ export const DIR = join(root, '.tmp', 'replica');
  */
 export const TEST_FILES = [
   'packages/server/test/reports/export.replica.test.ts',
+  'packages/records/test/rollup/store.replica.test.ts',
   'packages/db/test/reporting.replica.test.ts',
 ];
 export const RUNNING = `replica: running on port ${PORT} (in recovery)`;

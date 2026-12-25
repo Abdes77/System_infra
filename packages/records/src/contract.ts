@@ -484,7 +484,9 @@ export interface TotalsResult {
   capped?: true;
   /**
    * Present only on an answer from stored totals (permissions.md §5.2): the ISO instant up to which
-   * every committed change is in it, at most 120 seconds ago; later changes may be in it too.
+   * every committed change is in it, at most 120 seconds ago; later changes may be in it too. Read
+   * on the reporting copy (tenancy.md §4.1) the 120 seconds count from the copy's `asOf`, and the
+   * instant is never later than it.
    */
   computedAt?: string;
   /**
@@ -558,8 +560,8 @@ export interface TotalsOptions {
    * Computed now, never answered from the totals memory (design part-06 2.6): the browser asks so
    * for 5 seconds after its own write. Stored totals (`RecordStoreDeps.rollups`) may still answer,
    * but only when no change of the type is waiting to be added to them: they then hold every
-   * committed change, that write included. Without a memory and stored totals every total is
-   * computed anyway.
+   * committed change, that write included; on the reporting copy, every change committed up to the
+   * copy's `asOf`. Without a memory and stored totals every total is computed anyway.
    */
   fresh?: boolean;
 }
@@ -679,6 +681,7 @@ export interface RecordStoreDeps {
   /**
    * `store.totals` may be answered from stored totals (`totals.rollups`, permissions.md §5.2);
    * absent: always computed live. What a save, a rule or a formula reads is always computed live.
+   * It holds on a reporting handle too, where `computedAt` is never later than the copy's `asOf`.
    */
   rollups?: boolean;
   /**

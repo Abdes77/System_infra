@@ -6,6 +6,11 @@
 // test database itself under this run's `application_name` (`reportingStandInEnv`). Seams: the
 // record store (where each read ran, a recovery conflict and the refusals of a copy that is still
 // preparing) and `commitChange` (where each write ran).
+//
+// TS9CS05b: with `totals.rollups` the totals of the file come from stored totals, for the person's
+// own export rule, on the copy and on the database itself (the cases `stored-*`, on `STORED_PAGE`
+// and one live, synced rollup).
+import { inflateSync } from 'node:zlib';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import type * as DbModule from '@erp/db';
@@ -24,15 +29,24 @@ import { buildXlsx } from '@erp/print/xlsx';
 import type * as RecordsModule from '@erp/records';
 import type { RecordStore, RecordStoreDeps } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildAll,
+  definition,
+  horizonPast,
+  runPass,
+  startRollup,
+} from '../../../records/test/rollup/support.ts';
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
+import { TOTALS_ROLLUPS_FEATURE } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { exportAccess } from '../../src/print/access.ts';
 import { type BuildNotice, buildPrint } from '../../src/print/build.ts';
 import { type OutputFormat, readOutput } from '../../src/print/outputs.ts';
 import { exportReport } from '../../src/reports/export.ts';
-import { accessOf, dealField, type PrintWorkspace } from '../print/support.ts';
-import { LIMITED_ROLE, ROLE_IDS } from '../procedures/support.ts';
+import { testApp } from '../../src/testing.ts';
+import { accessOf, dealField, grantFeatures, type PrintWorkspace } from '../print/support.ts';
+import { LIMITED_ROLE, type Member, ROLE_IDS } from '../procedures/support.ts';
 import {
   AMOUNT,
   block,
@@ -53,6 +67,7 @@ import {
   reportPage,
   requestReport,
   STAGE,
+  setFeatures,
 } from './support.ts';
 
 /** One transaction of a read of a store on a reporting handle. */
@@ -202,6 +217,55 @@ const exportWonRole = {
     },
   },
 } as ConfigObject;
+/** Reads the leads only, a rule by choice that stored totals can follow; never sees the amount. */
+const LEADS_ROLE = newId();
+const leadsRole = {
+  id: LEADS_ROLE,
+  kind: 'role',
+  key: 'x_report_leads',
+  rev: 1,
+  body: {
+    name: { en: 'Reads leads' },
+    grants: {},
+    rules: {
+      [DEAL]: {
+        read: {
+          allow: true,
+          when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'lead' } } },
+        },
+        fields: { [AMOUNT]: 'hidden' },
+      },
+    },
+  },
+} as ConfigObject;
+/** Two tables the rollup of this file holds, by one and by two of its dimensions; no list. */
+const STORED_PAGE = newId();
+const storedPage = () =>
+  reportPage(STORED_PAGE, 'x_report_stored', 'Stored report', [
+    block('report.table', {
+      typeId: DEAL,
+      title: { en: 'One key' },
+      groupBy: { field: STAGE },
+      measures: [
+        { key: 'n', fn: 'count' },
+        { key: 'total', fn: 'sum', field: AMOUNT },
+        { key: 'chance', fn: 'avg', field: PROBABILITY },
+      ],
+      totalRow: true,
+    }),
+    block('report.table', {
+      typeId: DEAL,
+      title: { en: 'Two keys' },
+      groupBy: { field: OWNER },
+      thenBy: { field: STAGE },
+      measures: [
+        { key: 'n', fn: 'count' },
+        { key: 'total', fn: 'sum', field: AMOUNT },
+      ],
+      totalRow: true,
+    }),
+    block('report.export', { formats: ['pdf', 'xlsx'] }),
+  ]);
 /** Totals and a list with the amount and the field computed from it; no parameters. */
 const HIDDEN_PAGE = newId();
 const hiddenPage = () =>
@@ -364,6 +428,116 @@ const expectAllOnCopy = () => {
   expect(seam.own).toEqual([]);
 };
 
+// ---------- stored totals ----------
+
+/** Switches `totals.rollups` of the tenant. */
+const storedTotals = (on: boolean) =>
+  on
+    ? grantFeatures(ws.tenantId, [TOTALS_ROLLUPS_FEATURE])
+    : setFeatures(ws.tenantId, { [TOTALS_ROLLUPS_FEATURE]: false });
+
+/** One live rollup of the deals with two dimensions, and nothing pending. */
+async function buildRollup(): Promise<void> {
+  const { access } = await accessOf(ws, ws.members.admin.userId);
+  const deal = access.schema.types.find((t) => t.id === DEAL);
+  if (!deal) throw new Error('no deals');
+  const def = definition(deal, { dims: [OWNER, STAGE], measures: [AMOUNT, PROBABILITY] });
+  const id = await startRollup(ws.db, def);
+  await buildAll(ws.db, id, deal);
+  await horizonPast(ws.db);
+  await runPass(ws.db, id, deal);
+}
+
+const FIGURES = 'Figures as of ';
+/** The times the blocks of `file` say for their figures, and the file without those lines. */
+function withoutTimes(file: File, format: OutputFormat): { times: string[]; file: File } {
+  const times: string[] = [];
+  if (format === 'pdf') {
+    const line = new RegExp(`<([a-z]+)[^>]*>${FIGURES}([^<]*)</\\1>`, 'g');
+    const raw = file.raw.replace(line, (_all, _tag, time: string) => {
+      times.push(time);
+      return '';
+    });
+    return { times, file: { ...file, raw } };
+  }
+  const sheets = file.sheets.map((sheet) => {
+    const rows = [...sheet.rows].filter(([, cells]) => {
+      const text = cells.get('A')?.v ?? '';
+      if (!text.startsWith(FIGURES)) return true;
+      times.push(text.slice(FIGURES.length));
+      return false;
+    });
+    return { ...sheet, rows: new Map(rows) };
+  });
+  return { times, file: { ...file, sheets } };
+}
+const minuteOf = (at: Date | number) => formatDateTime(new Date(at).toISOString(), 'en', 'UTC');
+
+/**
+ * `file` has the figures of `live` (made with the feature off), a time of its figures in each of
+ * the two tables, all among `times`, and says "Data as of" `data`, or nothing of it.
+ */
+function expectStored(
+  file: File,
+  live: File,
+  format: OutputFormat,
+  { times, data }: { times: string[]; data: string | null },
+): void {
+  expect(textOf(live)).not.toContain(FIGURES);
+  const own = withoutTimes(file, format);
+  expect(own.times).toHaveLength(2);
+  for (const time of own.times) expect(times).toContain(time);
+  expect(textOf(own.file)).not.toContain(FIGURES);
+  const [stored, plain] = [split(own.file, format), split(live, format)];
+  expect(stored?.time ?? null).toBe(data);
+  if (data === null) expect(textOf(file)).not.toContain(LINE);
+  expect(stored?.rest ?? wholeOf(own.file, format)).toEqual(plain?.rest ?? wholeOf(live, format));
+  expect(file.notices).toEqual(live.notices);
+}
+
+/** The lines of text in a PDF of the fake renderer (`fakePdf` of ../../src/adapters/pdf.ts). */
+function pdfLines(bytes: Uint8Array): string[] {
+  const file = Buffer.from(bytes);
+  const from = file.indexOf('stream\n') + 'stream\n'.length;
+  const content = inflateSync(file.subarray(from)).toString('latin1');
+  return [...content.matchAll(/<([0-9a-f]*)> Tj/g)].map((m) =>
+    Buffer.from(m[1] ?? '', 'hex').toString('latin1'),
+  );
+}
+
+/** The file `m` downloads: asked for by `reports.export`, made by its job. */
+async function downloaded(m: Member, pageId: string, format: OutputFormat): Promise<File> {
+  const client = testApp().as(m.session, ws.host);
+  const input = { pageId, vars: {}, format, lang: 'en', timeZone: 'UTC' };
+  const asked = await client.call('reports.export', input);
+  expect(asked.status, JSON.stringify(asked.data)).toBe(200);
+  const { outputId } = asked.data as { outputId: string };
+  const before = readFakePdfs().length;
+  seam.runs = [];
+  seam.own = [];
+  seam.writes = [];
+  const ran = await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+  expect(ran.filter((r) => r.job === `reports.export.${format}`).map((r) => r.outcome)).toEqual([
+    'done',
+  ]);
+  const link = await client.call('print.outputDownload', { outputId });
+  expect(link.status, JSON.stringify(link.data)).toBe(200);
+  const got = await client.get((link.data as { url: string }).url);
+  expect(got.status).toBe(200);
+  const bytes = new Uint8Array(await got.arrayBuffer());
+  if (format === 'xlsx') {
+    const raw = Buffer.from(bytes).toString('latin1');
+    return { raw, sheets: readXlsx(bytes).sheets, notices: [] };
+  }
+  const [made, ...more] = readFakePdfs().slice(before);
+  expect(more).toEqual([]);
+  // The HTML is that of the file downloaded: what it says of its times is in the PDF.
+  const raw = made?.html ?? '';
+  const said = (text: string) => text.split(FIGURES).length - 1;
+  expect(said(pdfLines(bytes).join('\n'))).toBe(said(raw));
+  return { raw, sheets: [], notices: [] };
+}
+
 beforeAll(async () => {
   stubEnv();
   resetJobs();
@@ -373,6 +547,8 @@ beforeAll(async () => {
     conditionalRole,
     exportWonRole,
     hiddenPage(),
+    leadsRole,
+    storedPage(),
   ]);
   const admin = await accessOf(ws, ws.members.admin.userId);
   const deals: [string, string, number, number, string][] = [
@@ -395,6 +571,7 @@ beforeAll(async () => {
   await setUserRoles(ws.db, seedActor, ws.mover.userId, [CONDITIONAL_ROLE]);
   // The jobs of the setup (the records' events) run before the cases.
   await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+  await buildRollup();
 }, 240_000);
 
 beforeEach(() => {
@@ -403,7 +580,8 @@ beforeEach(() => {
   seam.refuse = null;
   seam.conflicts = 0;
 });
-afterEach(() => {
+afterEach(async () => {
+  await storedTotals(false);
   // No change of any case ran through the copy.
   for (const write of seam.writes) {
     expect(write.app).not.toBe(APP);
@@ -695,4 +873,130 @@ describe.each(FORMATS)('a report export on the reporting copy: %s', (format) => 
       }
     },
   );
+});
+
+describe.each(FORMATS)('a report export from stored totals: %s', (format) => {
+  const admin = () => ws.members.admin;
+  const asked: Asked = { format, pageId: STORED_PAGE };
+  /** The sums of the leads, of the won deal and of all. */
+  const SUMS = { leads: '1,789.50', won: '100.00', all: '1,889.50' };
+  /** Whether `file` shows a sum (with its currency in a PDF) or the name of a group. */
+  const shows = (file: File, text: string) =>
+    format === 'pdf'
+      ? file.raw.includes(/\d/.test(text) ? text : `>${text}<`)
+      : file.sheets.some((s) =>
+          [...s.rows.values()].some((cells) =>
+            [...cells.values()].some((c) =>
+              c.t === 'n' ? Number(c.v) === Number(text.replace(',', '')) : c.v === text,
+            ),
+          ),
+        );
+  /** The times of the runs that gave a result, as a file says them. */
+  const answeredAt = () => seam.runs.filter((r) => r.ok).map((r) => minuteOf(r.asOf));
+
+  it('stored-export: the file downloaded from reports.export has the figures of the one made with the feature off, by one key and by two, and says "Figures as of" and "Data as of"', async () => {
+    withCopy();
+    const asOf = minutesAgo(3);
+    copyAsOf(asOf);
+    // Sales reads every deal; the admin has more than 10 unfinished exports of the cases above.
+    const { sales } = ws.members;
+    const live = await downloaded(sales, STORED_PAGE, format);
+    expectAllOnCopy();
+    expect(split(live, format)?.time).toBe(minuteOf(asOf));
+    for (const sum of Object.values(SUMS)) expect(shows(live, sum), sum).toBe(true);
+
+    await storedTotals(true);
+    copyAsOf(asOf);
+    const file = await downloaded(sales, STORED_PAGE, format);
+    expectAllOnCopy();
+    // A stored figure read on the copy is never newer than the copy.
+    expectStored(file, live, format, { times: [minuteOf(asOf)], data: minuteOf(asOf) });
+  });
+
+  it('stored-no-copy: without a copy the same figures and "Figures as of", no "Data as of"; a store of `exportAccess` without the option stays live', async () => {
+    const live = await exported(admin().userId, asked);
+    await storedTotals(true);
+    const file = await exported(admin().userId, asked);
+    expect(new Set(seam.runs.map((r) => r.source))).toEqual(new Set(['main']));
+    expectStored(file, live, format, { times: answeredAt(), data: null });
+    // Every other caller of `exportAccess` passes no option.
+    expectTheSame(await todays(admin().userId, asked), live);
+  });
+
+  it.each([
+    ['reads the leads only and never sees the amount', LEADS_ROLE, 'Lead', 'Won'],
+    ['reads every deal and may export the won ones only', EXPORT_WON_ROLE, 'Won', 'Lead'],
+  ])(
+    'stored-hidden: a person who %s gets the figures of the live file from stored totals',
+    async (_who, role, own, other) => {
+      const { userId } = ws.members.viewer;
+      withCopy();
+      await storedTotals(true);
+      // Control: the whole file has the groups and sums of both.
+      const whole = await exported(admin().userId, asked);
+      for (const text of [own, other, ...Object.values(SUMS)]) {
+        expect(shows(whole, text), text).toBe(true);
+      }
+      await storedTotals(false);
+      await setUserRoles(ws.db, seedActor, userId, [role]);
+      resetLoaderCaches();
+      try {
+        const live = await exported(userId, asked);
+        await storedTotals(true);
+        const file = await exported(userId, asked);
+        expectAllOnCopy();
+        expectStored(file, live, format, {
+          times: answeredAt(),
+          data: minuteOf(earliestAnswer()),
+        });
+        expect(shows(file, own)).toBe(true);
+        expect(shows(file, other)).toBe(false);
+        expect(shows(file, SUMS.leads)).toBe(false);
+        expect(shows(file, SUMS.all)).toBe(false);
+        expect(shows(file, SUMS.won)).toBe(role === EXPORT_WON_ROLE);
+        const hidden = file.notices.filter((n) => n.key === 'reports:notice.hidden');
+        expect(hidden).toEqual(
+          role === LEADS_ROLE ? [{ key: 'reports:notice.hidden', count: 1 }] : [],
+        );
+      } finally {
+        await setUserRoles(ws.db, seedActor, userId, [ROLE_IDS.viewer]);
+        resetLoaderCaches();
+      }
+    },
+  );
+
+  it('stored-copy-rerun: read again on the database itself after the copy cancelled it: no "Data as of", and the figures have the time of the second run', async () => {
+    const live = await exported(admin().userId, asked);
+    withCopy();
+    await storedTotals(true);
+    const old = minutesAgo(50);
+    copyAsOf(old);
+    seam.conflicts = Number.POSITIVE_INFINITY;
+    const file = await exported(admin().userId, asked);
+    const cancelled = seam.runs.filter((r) => !r.ok);
+    expect(cancelled.length).toBeGreaterThan(1);
+    for (const run of cancelled) {
+      expect(run).toMatchObject({ source: 'reporting', asOf: old.getTime() });
+    }
+    expect(answeredAt()).toHaveLength(cancelled.length);
+    expect(answeredAt()).not.toContain(minuteOf(old));
+    expectStored(file, live, format, { times: answeredAt(), data: null });
+  });
+
+  it('stored-copy-rerun: built again on the database itself after the copy says "still being prepared": from stored totals too, no "Data as of"', async () => {
+    const live = await exported(admin().userId, asked);
+    withCopy();
+    await storedTotals(true);
+    const old = minutesAgo(50);
+    copyAsOf(old);
+    seam.refuse = { by: 'copy', reads: ['totals'], how: 'field' };
+    const from = Date.now();
+    const file = await exported(admin().userId, asked);
+    expect(seam.runs.some((r) => r.source === 'reporting')).toBe(true);
+    expect(seam.own).toContain('totals');
+    expectStored(file, live, format, {
+      times: [minuteOf(from), minuteOf(Date.now())],
+      data: null,
+    });
+  });
 });

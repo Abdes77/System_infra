@@ -12,6 +12,8 @@
 // part 32, 2.14): through a second store of the same export access (`exportAccess`)
 // that differs only in its `db`, and the file says "Data as of". A copy that says "still being
 // prepared" is not the last word: the document is built again on the database itself.
+// For a tenant with `totals.rollups` both stores may answer totals from stored totals
+// (permissions.md §5.2), and a block that got one says "Figures as of".
 // Everything else (the output row, the access, images) is read, and everything is written, on
 // the database itself: a reporting handle never writes.
 //
@@ -27,7 +29,7 @@ import { buildXlsx } from '@erp/print/xlsx';
 import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import { renderPdf } from '../adapters/pdf.ts';
-import { permissionsVersion } from '../context.ts';
+import { permissionsVersion, TOTALS_ROLLUPS_FEATURE } from '../context.ts';
 import { exportAccess, printAccess } from '../print/access.ts';
 import { type BuildNotice, type BuiltPrint, buildPrint } from '../print/build.ts';
 import { PrintDeadlineError, PrintRenderError } from '../print/load.ts';
@@ -173,7 +175,8 @@ export async function exportReport(
   // The file is an export (design part 12, 2.14): rows, figures and totals come only from records
   // whose type's `read` and `export` both hold for the person, as a server PDF does.
   const actor = { userId: row.userId, staffId: null, requestId };
-  const exporting = exportAccess(db, found.access, actor);
+  const options = { rollups: features.includes(TOTALS_ROLLUPS_FEATURE) };
+  const exporting = exportAccess(db, found.access, actor, options);
   const format: OutputFormat = row.format === 'xlsx' ? 'xlsx' : 'pdf';
   const build = (store: RecordStore, dataAsOf?: () => Date | null): Promise<BuiltPrint> =>
     buildPrint({
@@ -195,7 +198,7 @@ export async function exportReport(
   const copy = trackingAsOf(getTenantDb(tenantId, undefined, { copy: 'reporting' }));
   // When every read ran on the database itself (no usable copy), its refusal is the last word.
   const onCopy = noticingRefusal(
-    exportAccess(copy.db, found.access, actor).store,
+    exportAccess(copy.db, found.access, actor, options).store,
     () => !copy.databaseOnly(),
   );
   const built: BuiltPrint = await inLimits(async () => {
