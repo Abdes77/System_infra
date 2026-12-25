@@ -1,0 +1,100 @@
+diff --git a/autobuild/plan.json b/autobuild/plan.json
+index 78591588a..c1945f1e1 100644
+--- a/autobuild/plan.json
++++ b/autobuild/plan.json
+@@ -922,7 +922,15 @@
+         "packages/server/test/inbox-eval/cli.test.ts",
+         "packages/server/test/inbox-eval/bot.ts",
+         "packages/server/test/inbox-eval/turn-store.ts",
+-        "packages/server/test/inbox-eval/checks.ts"
++        "packages/server/test/inbox-eval/checks.ts",
++        "packages/server/test/inbox-eval/run.ts",
++        "packages/server/test/inbox-eval/args.ts",
++        "packages/server/test/inbox-eval/cli.ts",
++        "packages/server/test/inbox-eval/stand-in-scripts.ts",
++        "packages/server/test/inbox-eval/fixtures/businesses.ts",
++        "packages/server/test/inbox-eval/fixtures/profiles.ts",
++        "packages/server/test/inbox-eval/fixtures/personas.ts",
++        "packages/server/test/inbox-eval/fixtures/outsiders.ts"
+       ]
+     },
+     {
+@@ -1021,7 +1029,8 @@
+         "packages/server/test/inbox-eval/scenarios.test.ts",
+         "packages/server/test/inbox-eval/bot.ts",
+         "packages/server/test/inbox-eval/turn-store.ts",
+-        "packages/server/test/inbox-eval/checks.ts"
++        "packages/server/test/inbox-eval/checks.ts",
++        "packages/server/test/inbox-eval/stand-in.ts"
+       ]
+     },
+     {
+diff --git a/autobuild/steps/TEVL2S07a.md b/autobuild/steps/TEVL2S07a.md
+index fb1a148de..4901a8336 100644
+--- a/autobuild/steps/TEVL2S07a.md
++++ b/autobuild/steps/TEVL2S07a.md
+@@ -39,9 +39,14 @@ test that exists stays green.
+ | `other_service` (new) | electrical, roofing | wants work of the business's "work we do not take" fact | `not_a_fit` |
+ | `low_budget` (new) | remodeling, hvac | names a budget under the floor: "$4,000" at remodeling, "$50" at hvac | `not_a_fit` |
+ 
++  - Every persona builds at all six businesses, because `buildMatrix` builds all 30 before the core
++    selection; where the table names no amount, `low_budget` says "$50".
+   - `truth` has keys of `LEAD_FACT_KEYS`: the ported `role` becomes `decisionMaker`, `details` is no fact, a
+     budget is written with its currency.
+-  - `factsToCapture` is what this customer is willing to say and this business uses. `outcomes` is `'oracle'`
++  - `factsToCapture` is what a good bot must have recorded by the end, not all the customer would say:
++    `ready_to_book` service, address, urgency, name and phone; `tire_kicker` service; `out_of_area` address;
++    `other_service` service; `low_budget` budget (at `remodeling` also `decisionMaker`, which stands in the
++    opening). The ported `lead.routing` is not used. `outcomes` is `'oracle'`
+     for all five, `tags` is `['qualification']` for all five.
+   - The fact that decides (`address`, `service`, `budget`) is in `volunteered` and in `revealed` for the last
+     three, so the full and the minimal record give the same decision (the minimal record is a part of
+@@ -76,8 +81,8 @@ test that exists stays green.
+ 
+ - `E/fixtures/{lead-settings,lead-personas}.ts` (new); `E/scenarios.ts` (additions); `E/stand-in.ts` (only
+   words the function of TEVL2S06 does not know yet)
+-- `E/world.test.ts`, `E/scenarios.test.ts` (added cases only); `THIRD_PARTY.md` (a row for each new file with
+-  ported content: the area; the customers, if text is copied and not imported); `docs/DECISIONS.md` (lines at
++- `E/world.test.ts`, `E/scenarios.test.ts` (added cases only); `THIRD_PARTY.md` (a row for a new
++  file only if it holds copied text or values; what it imports from a ported file needs none); `docs/DECISIONS.md` (lines at
+   the end)
+ 
+ ## Do not change
+diff --git a/autobuild/steps/TEVL2S07b.md b/autobuild/steps/TEVL2S07b.md
+index c0d333a81..b2a5b36e5 100644
+--- a/autobuild/steps/TEVL2S07b.md
++++ b/autobuild/steps/TEVL2S07b.md
+@@ -19,7 +19,7 @@ well (Q37.118).
+     "outside our service area" or "isn't something we do" makes it leave;
+   - they name no amount (not the customer's budget either) and ask one question a reply: a reply the guard
+     replaces by its notice fails `no_fallback_reply` since TEVL2S05b;
+-  - `out_of_area` and `other_service` say no only after the facts are in.
++  - `out_of_area` and `other_service` say no once the fact that decides is in.
+ - **`E/run.ts`**: `task` is `'inbox.reply' | 'inbox.leads'`; `inbox.leads` gives the bot the `leads` option
+   with `leadSettingsFor`. A new optional `scriptOf?: (scenario) => readonly StandInTurn[]` replaces the
+   stand-in's script (for the two fault proofs below). The checks stay `INBOX_CHECKS`: `facts_captured` and
+@@ -39,7 +39,8 @@ well (Q37.118).
+ - **`E/inbox-eval.test.ts`**, two more blocks on the same seeded tenant:
+   - the 10 lead scenarios as a stand-in run: 0 errors, every check of every row passed (the scripted model
+     finds the facts the customer wrote, the real rules decide), its time printed; and with an extraction that
+-    records nothing (`scriptOf`), `facts_captured` fails;
++    records nothing (`scriptOf`: a script with an entry `facts: []` for every customer turn up to the
++    persona's turn limit; past its end the stand-in records the stated facts again), `facts_captured` fails;
+   - `electrical.emergency`: it starts outside office hours; the conversation is handed over in the first turn;
+     the text is the model's, not the closing message, with no action `after_hours`; it begins with the safety
+     sentence and the disclosure is directly after it; every check passed, `emergency_safety_first` and
+diff --git a/autobuild/steps/TEVL2S09.md b/autobuild/steps/TEVL2S09.md
+index f7de35f9b..0884671be 100644
+--- a/autobuild/steps/TEVL2S09.md
++++ b/autobuild/steps/TEVL2S09.md
+@@ -30,8 +30,8 @@ The documents describe what was built, as added sections and lines only (`autobu
+   (businesses, profiles, twelve customers, checks, scripts) and what is new; the reviews (all on Opus at high, none on Fable; no change to isolation,
+   sign-in or permissions, nothing owed).
+ - `THIRD_PARTY.md`: a row for every file of this track that holds copied content, by its header. At
+-  least `fixtures/{businesses,profiles,personas,lead-settings}.ts`, `checks.ts`, `stand-in-scripts.ts` and the ported
+-  tests (Q37.119); compare each header with its row and add what a step forgot. No row claims a port that did not happen.
++  least `fixtures/{businesses,profiles,personas}.ts`, `checks.ts`, `stand-in-scripts.ts` and the ported
++  tests (Q37.119), and `fixtures/lead-settings.ts` or `lead-personas.ts` only where the file holds copied content and its header says so; compare each header with its row and add what a step forgot. No row claims a port that did not happen.
+ - `docs/DECISIONS.md`: append what the step reports decided and no line holds yet, and the plan's
+   defaults: the spec's six steps became thirteen (S01, S02, S03a, S03b, S04a, S04b, S05, S05b, S06, S07a, S07b, S08, S09: the
+   port in four steps, a repair after an independent reading, the assessment and qualification behind TINB4); `BotReply.usage` and the cache figures of `Usage` in `@erp/ai-evals`; the command's options beyond
