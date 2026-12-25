@@ -3371,6 +3371,7 @@ registerShellEntries({
 - `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`; the user menu draws the label alone, without an icon or a lock.
 - `labelKey` is a key of the catalog with its namespace, from any namespace, also a new one: the client loads it (`useShellTexts`). Add the text to `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
 - `feature` is a feature key, or a list of which one is enough. A new key starts off ("Add a feature key").
+- `needs` (optional) is a feature the workspace must have besides, for an entry that needs one of several parts and also the module they are set in (`personal`); an entry with `needs` cannot be `soldApart`.
 - `right` is one of: nothing (every member); a grant (`'customize'`); a list of grants, of which one is enough; `{ type: '<record type key>', action: 'read' }` (also `create`, `update`, `delete`); `'billingUser'`.
 - `order` sorts within a place, ascending; equal numbers by key.
 - `opens` is `{ route: '/...' }` for an address of the client (part 3), or `{ page: '<page key>' }` for a page of the company's app (place `menu` only). A `page` entry draws nothing itself: the company's own `nav_item` draws it, and the entry adds its number and its lock.

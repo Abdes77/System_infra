@@ -39,6 +39,8 @@ export interface ShellEntry {
    * only.
    */
   feature: FeatureKey | readonly FeatureKey[];
+  /** A feature the workspace must have besides: `feature` alone cannot say "and". */
+  needs?: FeatureKey;
   /** Absent: every member. */
   right?: ShellRight;
   /** Ascending within a place; equal numbers by key. */
@@ -54,7 +56,8 @@ export interface ShellEntry {
   };
   /**
    * The module is sold apart; `aboutKey` is the catalog key of what it does. With a list of
-   * features the text must be true with any one of them.
+   * features the text must be true with any one of them. Not together with `needs`: what the lock
+   * would say of the second feature is not defined.
    */
   soldApart?: { aboutKey: string };
 }
@@ -68,8 +71,8 @@ const registered = new Map<string, ShellEntry>();
 
 /**
  * Adds entries; called once, when a module's handler file is loaded. A key that is taken, or twice
- * in the call, or an empty list of features, which nobody would ever have, is a mistake in the
- * code: it throws and nothing of the call is added.
+ * in the call, an empty list of features, which nobody would ever have, or `needs` for a module that
+ * is sold apart, is a mistake in the code: it throws and nothing of the call is added.
  */
 export function registerShellEntries(...entries: readonly ShellEntry[]): void {
   const keys = new Set<string>();
@@ -77,6 +80,9 @@ export function registerShellEntries(...entries: readonly ShellEntry[]): void {
     const { key } = entry;
     if (featuresOf(entry).length === 0) {
       throw new Error(`shell entry "${key}" names no feature`);
+    }
+    if (entry.needs !== undefined && entry.soldApart !== undefined) {
+      throw new Error(`shell entry "${key}" is sold apart and needs a second feature`);
     }
     if (registered.has(key) || keys.has(key)) {
       throw new Error(`shell entry "${key}" is registered twice`);

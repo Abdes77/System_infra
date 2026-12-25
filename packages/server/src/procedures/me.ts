@@ -99,18 +99,25 @@ export async function buildMe(ctx: TenantContext) {
   const approvals = features.includes('workflows.approvals')
     ? { open: await openApprovalCount(db, user.id) }
     : null;
-  const shell = await shellOf(ctx, {
-    ...(inbox ? { inboxUnread: inbox.unread } : {}),
-    ...(approvals ? { approvalsOpen: approvals.open } : {}),
-  });
+  // Without the platform's own switches (`STAFF_ONLY_FEATURES`) and without what staff stopped. The
+  // shell is judged by the same list, so a stopped part leaves no entry behind; `ctx` stays whole.
+  const told = customerFeatures(await toldFeatures(features));
+  const shell = await shellOf(
+    ctx,
+    {
+      ...(inbox ? { inboxUnread: inbox.unread } : {}),
+      ...(approvals ? { approvalsOpen: approvals.open } : {}),
+    },
+    undefined,
+    told,
+  );
   return {
     user: { id: user.id, email: user.email, name: user.name },
     tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
     roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
     // The published grants, also under the preview header (design part 4, 2.8).
     grants: { ...grants },
-    // Without the platform's own switches (`STAFF_ONLY_FEATURES`) and without what staff stopped.
-    features: customerFeatures(await toldFeatures(features)),
+    features: told,
     // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
     permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion, attributesHash),
     configVersion,

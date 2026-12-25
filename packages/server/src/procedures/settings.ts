@@ -20,16 +20,30 @@ import { registerShellEntries } from '../shell/registry.ts';
 import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../voice/settings.ts';
 import { impl } from './base.ts';
 
-registerShellEntries({
-  key: 'navigation',
-  place: 'settings',
-  labelKey: 'shell:navigation.menu',
-  icon: 'panel-left',
-  opens: { route: '/settings/navigation' },
-  feature: 'settings.module',
-  right: 'customize',
-  order: 50,
-});
+registerShellEntries(
+  {
+    key: 'navigation',
+    place: 'settings',
+    labelKey: 'shell:navigation.menu',
+    icon: 'panel-left',
+    opens: { route: '/settings/navigation' },
+    feature: 'settings.module',
+    right: 'customize',
+    order: 50,
+  },
+  {
+    key: 'personal',
+    place: 'settings',
+    labelKey: 'shell:personal.menu',
+    icon: 'pen-line',
+    opens: { route: '/settings/personal' },
+    // Not `personal.share`: alone it shows nothing on the page (C47-6).
+    feature: ['personal.layout', 'personal.fields', 'personal.pages'],
+    needs: 'settings.module',
+    right: 'customize',
+    order: 55,
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
