@@ -275,6 +275,40 @@ describe('inbox.sweep: outbound rows', () => {
     expect(transport.deliveries.map((d) => d.idempotencyKey)).toEqual([`inbox.send:${lost}:0`]);
   });
 
+  it('leaves a message the send job holds back until its job has come and gone', async () => {
+    const t = await fresh();
+    const ch = await addChannel(t, 'test');
+    const conversationId = await conversation(t, ch);
+    const id = await reply(t, conversationId, 'later');
+    const before = await eventsFor(t, SEND, id);
+    const channel = (status: string) =>
+      inChange(t.db, (tx) =>
+        tx.query(
+          'update tenant.inbox_channels set status = $3 where tenant_id = $1::uuid and id = $2::uuid',
+          [tx.tenantId, ch.id, status],
+        ),
+      );
+    await channel('paused');
+    const held = (await runSend(sendContext(t, id))) as { again: { afterSeconds: number } };
+    expect(held.again.afterSeconds).toBeGreaterThanOrEqual(300);
+    const passes = (seconds: number) =>
+      inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_messages set updated_at = updated_at - make_interval(secs => $3)
+            where tenant_id = $1::uuid and message_id = $2::uuid`,
+          [tx.tenantId, id, seconds],
+        ),
+      );
+    // Five minutes later the job still waits, or runs right now.
+    await passes(held.again.afterSeconds);
+    await sweep(t);
+    expect(await eventsFor(t, SEND, id)).toBe(before);
+    // Five more, and nobody came: the message is queued again.
+    await passes(301);
+    await sweep(t);
+    expect(await eventsFor(t, SEND, id)).toBe(before + 1);
+  });
+
   it('deletes a queued row older than 5 minutes whose record does not exist', async () => {
     const t = await fresh();
     const conversationId = await conversation(t);
