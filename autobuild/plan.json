@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TIMPU2",
-  "branch": "claude/final-build-timpu2",
+  "branch": "claude/final-build-timpu2-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,

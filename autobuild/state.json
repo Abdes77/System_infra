@@ -122,7 +122,7 @@
     "TIMPU2S08Ba",
     "TIMPU2S09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01XwXCWbz2sTgJcYovX3siNj",
   "runner_started_at": "2026-12-23T13:20:47Z",
   "last_failure": {
     "id": "TIMPU2S08B",
