@@ -7620,7 +7620,8 @@ daily reading does.
 **Who signed up and paid nothing, once the company is deleted** (track TAB2,
 `packages/server-admin/src/revenue/deleted-signups.ts`, migration
 `4314`). The baseline of a revenue goal (`baselineOf`) is made of everybody who signed up in the last 180
-days, and an unpaid trial is deleted about two months after its signup. So the transaction of
+days, and a company that never paid may be deleted before those days are over (by staff, or by the
+automatic deletion where `lifecycle.auto_delete` is on). So the transaction of
 `deleteTenant` that removes the signups keeps the time of each in `platform.deleted_signups`
 (`signed_up_at`, `people`). It holds no id, name or address; whoever has staff rights on the database
 could still join a row to the deletion's certificate and audit row through the transaction number the

@@ -115,6 +115,27 @@ reverse order, and one begun before the restore point and committed after it, in
   proof. Nothing was sent to LinkedIn; the second half comes later.
 - **212:** no live Stripe call; `kpi:meter` is not in the acceptance run yet; low points of its reviews stay open.
 
+## The last merge, at the head of the lane
+
+Main 1a94b9df1 (pull request 247 and all before it) was merged once. Its content was joined and tested first as
+6d93e2130, with 247's head 1df9a8585; main's own content is the same. 25 files conflicted: records and texts (both
+sides, main's first), and these with a decision:
+
+- `limits/quota.ts`: main's one rule for a reached limit, and before it the question whether use beyond
+  `ai.tokens_month` is billed. No other quota asks it.
+- `limits.status`: the two ceilings of the portal are never billed beyond. They came without the field.
+- `docs/contracts/tenancy.md`: both sides' clauses unchanged. T06D's merge line became a change record, because one
+  hash can be a merge parent once.
+- The floor of the browser run is 216, the larger of the two; that of the accessibility run is main's 31.
+
+An agent that did not see the work read the merge (deletion, quotas, isolation, sign-in and permissions,
+migrations): no protection of the product is lost. It found three test files that still asserted one side's old
+behaviour (`must`); they follow both sides now, no case was dropped: `revenue/deletion.test.ts` (the automatic
+deletion needs its key, a payer and a notice), `portal/quota.test.ts` and `isolation/portal.test.ts`. One low
+finding is recorded, E1-F5.
+
+@@RUNS@@
+
 ## Not verified here
 
 - K2 to K7, `kpi:meter`, `rehearse:tenant-restore` and everything against a live vendor were not run on the joined tree.
