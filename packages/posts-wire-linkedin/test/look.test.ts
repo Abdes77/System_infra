@@ -4,6 +4,7 @@
 import type { LookPost, Prepared, SendPlan, WireRequest, WireResponse } from '@erp/posts';
 import { NOTHING_PREPARED } from '@erp/posts';
 import { describe, expect, it } from 'vitest';
+import { addressesIn } from '../../posts/src/finders.ts';
 import { bare, json, mediaOf, planOf, walk } from '../../posts/test/walk/run.ts';
 import * as entry from '../src/index.ts';
 import { toLittle } from '../src/little.ts';
@@ -344,6 +345,8 @@ describe('an entry of the list', () => {
     ['an advertisement that shows nowhere', { distribution: { feedDistribution: 'NONE' } }],
     ['an advertisement by its mark', { adContext: { isDsc: true } }],
     ['a reshare', { reshareContext: { parent: UGC, root: UGC } }],
+    ['a reshare that names its parent alone', { reshareContext: { parent: UGC } }],
+    ['a reshare that names its root alone', { reshareContext: { root: UGC } }],
     ['a draft', { lifecycleState: 'DRAFT', ...NOT_PUBLIC }],
   ])('is left out when it is %s', (_what, more) => {
     expect(candidates([entryOf(more), entryOf({ id: UGC })])).toMatchObject([{ externalId: UGC }]);
@@ -424,6 +427,11 @@ describe('the pages of the list', () => {
     expect(nextOf(goesOn, null, t)).toBeNull();
   });
 
+  it('go on behind an old entry that is not the last one', () => {
+    const old = entryOf({ id: UGC, ...when(SENT - HOUR) });
+    expect(nextOf(pageOf([old, ...rows(2)], 50, NEXT_LINK))).toBe('50');
+  });
+
   it('do not end at an entry without a time, and do at one that is left out', () => {
     const with_ = (more: Members) => pageOf([...rows(2), entryOf(more)], 50, NEXT_LINK);
     expect(nextOf(with_(TIMELESS))).toBe('50');
@@ -497,12 +505,25 @@ describe('the link of a post', () => {
       'https://a.example/?c=abc,https://b.example/',
     ],
     ['HTTPS://A.example/x!', null, 'HTTPS://A.example/x'],
+    ['https://b.example/ HTTPS://A.example/x?c=abc!', 'abc', 'HTTPS://A.example/x?c=abc'],
     ['https://a.example/é/ü?', null, 'https://a.example/é/ü'],
     ['https:// and http://b.example', null, 'http://b.example'],
     ['www.a.example and a@b.example', null, null],
     ['no address', 'abc', null],
   ])('in %j with the code %j', (text, code, link) => {
     expect(linkOf({ commentary: toLittle(text) }, code)).toBe(link);
+  });
+
+  it('ends without a code where the finder of @erp/posts ends an address', () => {
+    // The signs are written a second time in `look.ts`: this holds the two together.
+    for (let code = 0; code <= 0x250; code += 1) {
+      const sign = String.fromCharCode(code);
+      for (const text of [`https://a.com/x${sign}y z`, `https://a.com/x${sign} z`]) {
+        const [first] = addressesIn(text);
+        const link = first && text.slice(first.from, first.to);
+        expect(linkOf({ commentary: toLittle(text) }), JSON.stringify(text)).toBe(link);
+      }
+    }
   });
 
   it('is found in a long text without walking it again and again', () => {
@@ -686,6 +707,17 @@ describe('what the caller takes for the lost post', () => {
     ).toStrictEqual(NOT_FOUND);
   });
 
+  it('knows a post by its words when LinkedIn arranges the blanks anew', () => {
+    const text = 'Two  lines\n\nof words ';
+    const again = lists(() => [entryOf({ commentary: 'Two lines\nof words' })]);
+    expect(lose({ text }, again)).toStrictEqual(FOUND);
+  });
+
+  it('does not take a post without a time, whose age nobody knows', () => {
+    const timeless = lists(() => [words(SHARE, TIMELESS)]);
+    expect(lose(WORDS, timeless)).toStrictEqual(NOT_FOUND);
+  });
+
   it('knows a post by its code also when its words were changed', () => {
     const changed = entryOf({ commentary: toLittle(`Shorter: ${CODED}`) });
     expect(
@@ -798,6 +830,13 @@ describe('what the caller takes for the lost post', () => {
     ]);
     expect(lose(WORDS, later)).toStrictEqual({ ...FOUND, calls: lookCalls(3) });
     // One that failed meanwhile will not appear.
+    const failsLater = lists((now) => [
+      words(SHARE, {
+        lifecycleState: now > SENT + 10 * MINUTE ? 'PUBLISH_FAILED' : 'PROCESSING',
+        ...NOT_PUBLIC,
+      }),
+    ]);
+    expect(lose(WORDS, failsLater)).toStrictEqual(NOT_FOUND);
     const failed = lists(() => [words(SHARE, { lifecycleState: 'PUBLISH_FAILED', ...NOT_PUBLIC })]);
     expect(lose(WORDS, failed)).toStrictEqual(NOT_FOUND);
   });
