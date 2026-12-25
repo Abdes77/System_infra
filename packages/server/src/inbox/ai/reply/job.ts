@@ -311,8 +311,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   const settle = (rest: { heard?: ReadonlySet<string>; made?: ReadonlySet<string> } = {}) =>
     settleMeetings(ctx, records, conversationId, features, {
       ...rest,
-      // The model's own text says what it cancelled.
-      cancelled: decision.namedMeetings === undefined || rest.made ? cancelled : new Set(),
+      // The model's own text says what it cancelled: while that text is on its way, nobody is told.
+      // Its turn row is not written yet, so what is stored still reads as a cancel without a word.
+      ...(decision.namedMeetings === undefined || rest.made ? { cancelled } : { said: cancelled }),
     });
   try {
     if (cause !== null) {
@@ -380,8 +381,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
  * this conversation booked is taken back, and staff are told of it when that does not work; of what the
  * AI cancelled they are told. `heard`: the bookings this run's text or notice tells of. `made`: what
  * this run booked, when its turn was lost: a turn that was faster did not know of it unless its row or
- * a notice says so. `cancelled`: what this run cancelled. Throws when a meeting stands that could
- * neither be taken back nor told.
+ * a notice says so. `cancelled`: what this run cancelled. `said`: what this run cancelled and its own
+ * text, which is written next, tells the customer of. Throws when a meeting stands that could neither
+ * be taken back nor told.
  */
 async function settleMeetings(
   ctx: JobContext,
@@ -392,6 +394,7 @@ async function settleMeetings(
     heard?: ReadonlySet<string>;
     made?: ReadonlySet<string>;
     cancelled?: ReadonlySet<string>;
+    said?: ReadonlySet<string>;
     open?: OpenMeetings;
   } = {},
 ): Promise<void> {
@@ -412,6 +415,7 @@ async function settleMeetings(
     }
   }
   for (const bookingId of new Set([...open.off, ...(run.cancelled ?? [])])) {
+    if (run.said?.has(bookingId)) continue;
     await tellNews(ctx, records, conversationId, { bookingId, state: 'cancelled' });
   }
 }

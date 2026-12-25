@@ -16,6 +16,7 @@ import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationErro
 import { jobEvent } from '@erp/jobs';
 import {
   type AccessPolicy,
+  type AccessRule,
   type Expr,
   ExprError,
   type ExprNode,
@@ -538,24 +539,35 @@ export async function updatableConversation(
   return row;
 }
 
+/** The caller's policy with their update rule on `typeId` replaced by `rule`, for a question to the store. */
+function askedAs(caller: InboxCaller, typeId: string, rule: AccessRule): InboxCaller | null {
+  const { policy } = caller;
+  const own = policy.types[typeId] ?? policy.all;
+  if (!own) return null;
+  // The store decides a rule on a stored row for an update: here it is given the rule that is asked.
+  return {
+    ...caller,
+    policy: { ...policy, types: { ...policy.types, [typeId]: { ...own, update: rule } } },
+  };
+}
+
 /** Whether the store lets the caller's create rule on messages hold on the message as it is stored. */
 function mayHaveCreated(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
-  const { db, schema, policy, actor } = caller;
-  const rule = policy.types[typeId] ?? policy.all;
-  if (!rule) return Promise.resolve(false);
-  // The store decides a rule on a stored row for an update: here it is given the create rule.
-  const asked = {
-    ...policy,
-    types: { ...policy.types, [typeId]: { ...rule, update: rule.create } },
-  };
-  return mayWrite({ db, schema, policy: asked, actor }, typeId, id, 'update');
+  const rule = caller.policy.types[typeId] ?? caller.policy.all;
+  const asked = rule && askedAs(caller, typeId, rule.create);
+  return asked ? mayUpdate(asked, typeId, id) : Promise.resolve(false);
 }
+
+/** The condition that holds on no record (docs/contracts/permissions.md 2.2). */
+const NEVER: Expr = { v: 1, root: { op: 'or', args: [] } };
 
 /**
  * Refuses (`ForbiddenError`) a caller who could not send the message `row` (as the system store gives
- * it) with `values` as a message of theirs: `assertMaySend`, and a condition of their create rule must
- * hold on that message, theirs and written by them, as the store asks of a new one. Link rules follow
- * links that are the same whoever writes, so the store decides them on the message as it is stored.
+ * it) with `values` as a message of theirs: `assertMaySend`, and their create rule must hold on that
+ * message, theirs and written by them, as the store asks of a new one (permissions.md 4.2): its
+ * condition, or a branch of a link rule. Every condition, also a branch's, is judged on the message as
+ * theirs; whether the record a branch points to is readable is the same whoever writes, so the store
+ * decides that on the message as it is stored. A condition that does not compile never allows (1.6).
  */
 export async function assertMaySendAs(
   caller: InboxCaller,
@@ -568,12 +580,8 @@ export async function assertMaySendAs(
   assertMaySend(policy, b);
   const { when, via } = (policy.types[typeId] ?? policy.all)?.create ?? {};
   if (when === undefined && via === undefined) return;
-  if (via !== undefined) {
-    if (!(await mayHaveCreated(caller, typeId, row.id))) throw new ForbiddenError();
-    return;
-  }
   const type = schema.types.find((t) => t.id === typeId);
-  if (!type || !when) throw new ForbiddenError();
+  if (!type || (via !== undefined && !Array.isArray(via))) throw new ForbiddenError();
   const theirs = {
     ...row,
     ownerId: actor.userId,
@@ -585,15 +593,24 @@ export async function assertMaySendAs(
       ...values,
     } as RecordRow['values'],
   };
-  let holds = false;
-  try {
-    const scope = { user: { id: actor.userId }, now: new Date().toISOString() };
-    holds = evaluate(when, { type, row: theirs }, scope);
-  } catch (error) {
-    // A condition that does not compile never allows (docs/contracts/permissions.md 1.6).
-    if (!(error instanceof ExprError)) throw error;
-  }
-  if (!holds) throw new ForbiddenError();
+  const scope = { user: { id: actor.userId }, now: new Date().toISOString() };
+  const holds = (condition: Expr): boolean => {
+    try {
+      return evaluate(condition, { type, row: theirs }, scope);
+    } catch (error) {
+      if (error instanceof ExprError) throw new ForbiddenError();
+      throw error;
+    }
+  };
+  // All of them are judged, so one that does not compile refuses whatever the others say.
+  const own = when !== undefined && holds(when);
+  const open = (via ?? [])
+    .filter((branch) => branch.when === undefined || holds(branch.when))
+    .map(({ field }) => ({ field }));
+  if (own) return;
+  const linked =
+    open.length > 0 && askedAs(caller, typeId, { allow: true, when: NEVER, via: open });
+  if (!linked || !(await mayUpdate(linked, typeId, row.id))) throw new ForbiddenError();
 }
 
 /**

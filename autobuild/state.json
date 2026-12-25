@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T19:20:46Z",
   "runner": "01LiNex1Tj7KCKFWGy2U5Cao",
   "lean": true,
-  "current": {
-    "id": "TINB4S08e",
-    "phase": "review",
-    "attempt": 2,
-    "base": "1c77607152e97ebfc180fff40fe8784a78a74c3d",
-    "issued": false,
-    "issued_at": "2026-12-25T05:58:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB4S01": {
       "status": "done",
@@ -162,8 +153,12 @@
       "review": "applied"
     },
     "TINB4S08e": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T07:38:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB4S08f": {
       "status": "todo",
@@ -200,13 +195,5 @@
   ],
   "watchdog": "trig_01Kvc4pQUp9jyD5DzkCQAn4e",
   "runner_started_at": "2026-12-18T19:20:50Z",
-  "taken_over_at": "2026-12-24T21:18:11Z",
-  "last_failure": {
-    "id": "TINB4S08e",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TINB4S09.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-25T05:58:11Z"
-  }
+  "taken_over_at": "2026-12-24T21:18:11Z"
 }

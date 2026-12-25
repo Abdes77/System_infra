@@ -499,6 +499,16 @@ it.concurrent('a meeting the lost turn cancelled stays cancelled, and staff are 
   expect(await told(c)).toEqual(off);
 });
 
+it.concurrent('a turn that cancelled a meeting and told the customer so: staff get no notice that it is off', async () => {
+  const { c } = await withMeeting();
+  await reply(c, [cancel(), say('Your meeting is cancelled.')]);
+  expect(await turns(c)).toEqual(['replied', 'replied']);
+  expect(await bookings(c)).toEqual(['cancelled']);
+  expect(await told(c)).toEqual([]);
+  await reply(c, []);
+  expect(await told(c)).toEqual([]);
+});
+
 it.concurrent('a lost turn that moved a meeting: the new one is taken back, staff hear that the old one is off', async () => {
   const { c, label } = await withMeeting();
   const when = { label: '' };

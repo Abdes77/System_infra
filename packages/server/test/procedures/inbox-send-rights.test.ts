@@ -56,6 +56,23 @@ const RIGHTS = {
   // Lets nobody send: a member's message has the author `member`.
   asAi: { ...FULL, message: { create: onlyWhen(messageField('author'), { value: 'ai' }) } },
   own: { ...FULL, message: { create: onlyWhen('ownerId', { var: 'user.id' }) } },
+  // A link rule: in the conversations they read. With a condition, it is asked of each such message.
+  linked: {
+    ...FULL,
+    message: { create: { allow: true, via: [{ field: messageField('conversation') }] } },
+  },
+  // Lets nobody send either: the condition of the link rule holds on the AI's messages only.
+  linkedAsAi: {
+    ...FULL,
+    message: {
+      create: {
+        ...onlyWhen(messageField('author'), { value: 'ai' }),
+        via: [{ field: messageField('conversation') }],
+      },
+    },
+  },
+  // May send, but not see what a message says.
+  blind: { ...FULL, message: { create: yes, fields: { [messageField('body')]: 'hidden' } } },
   noLead: { ...FULL, lead: { read: { allow: false } } },
   inboundOnly: {
     ...FULL,
@@ -307,6 +324,26 @@ describe('with the right to send', () => {
       }),
   );
 
+  it.concurrent('a link rule lets its holder send, send again and give a draft another text', () =>
+    as('linked', async (member) => {
+      expect(await member.send(everyone)).toEqual([200]);
+      const [ais, draft] = await Promise.all([failed('ai'), drafted()]);
+      expect(await member.retry(ais)).toEqual([200]);
+      expect(await member.approve(draft, 'Tuesday works better.')).toEqual([200]);
+      expect(await stored(draft)).toMatchObject({
+        body: 'Tuesday works better.',
+        author: 'member',
+      });
+    }));
+
+  it.concurrent('the condition of a link rule is asked of the message as theirs, not as the AI wrote it', () =>
+    as('linkedAsAi', async (member) => {
+      expect(await member.send(everyone)).toEqual([403]);
+      const [ais, draft] = await Promise.all([failed('ai'), drafted()]);
+      await unchanged([ais], member.retry, [403]);
+      await unchanged([draft], (id) => member.approve(id, 'Tuesday works better.'), [403]);
+    }));
+
   it.concurrent('a preview the caller may not write is not written, and the old one does not stay', () =>
     as('noPreview', async (member) => {
       const draft = await drafted();
@@ -323,6 +360,18 @@ describe('what a refusal tells', () => {
       await member.become('noLead');
       expect(await member.send(everyone)).toEqual([404]);
       await unchanged(ids.slice(0, 1), member.retry, [404]);
+    }));
+
+  it.concurrent('who may not see the text of a draft cannot learn it by sending it as their own', () =>
+    as('blind', async (member) => {
+      const draft = await drafted();
+      await unchanged([draft], (id) => member.approve(id, 'We can come by on Monday.'), [403]);
+      await unchanged([draft], (id) => member.approve(id, 'We can come by on Tuesday.'), [403]);
+      expect(await member.approve(draft)).toEqual([200]);
+      expect(await stored(draft)).toMatchObject({
+        body: 'We can come by on Monday.',
+        author: 'ai',
+      });
     }));
 
   it.concurrent('a member without the right hears of the right, not of the state of the message', () =>
