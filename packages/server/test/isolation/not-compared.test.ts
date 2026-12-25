@@ -1,8 +1,9 @@
 // The reasons of `NOT_COMPARED` (whole.ts), held by the catalog of the test database: a table a
 // fingerprint leaves out because "staff code alone writes it" is one that the server's role
-// (`erp_client`) cannot touch, by no privilege on it, by no view over it and by no function it may
-// execute, the functions those call and the platform's trigger functions included. A migration that
-// gives the role such a way turns this red: the table then needs its entry in `readFingerprint`.
+// (`erp_client`) cannot touch, by no privilege on it or of another role, by no view and by no
+// function it may execute, the functions those call and the platform's trigger functions included. A
+// migration that gives the role such a way turns this red: the table then needs its entry in
+// `readFingerprint`.
 import type { SqlRunner } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
@@ -22,16 +23,14 @@ const privilegesOn = (c: SqlRunner, table: string) =>
     [table, PRIVILEGES],
   );
 
-/** Views (and rules of tables) the role may use that read or write `table`. */
+/** Views (and rules of tables) over `table`, whoever may use them: one could be read through another. */
 const viewsOver = (c: SqlRunner, table: string) =>
   c.query<{ name: string }>(
     `select distinct v.oid::regclass::text as name
        from pg_depend d join pg_rewrite r on r.oid = d.objid and d.classid = 'pg_rewrite'::regclass
        join pg_class v on v.oid = r.ev_class
-      where d.refobjid = $1::regclass and v.oid <> $1::regclass
-        and exists (select 1 from unnest($2::text[]) p
-                     where has_table_privilege('erp_client', v.oid, p))`,
-    [table, PRIVILEGES],
+      where d.refobjid = $1::regclass and v.oid <> $1::regclass`,
+    [table],
   );
 
 interface Fn {
@@ -73,7 +72,14 @@ describe('the tables a fingerprint leaves out', () => {
     expect(new Set(Object.values(NOT_COMPARED)).size).toBe(1);
   });
 
-  it.each(TABLES)('%s: erp_client has no privilege on it and no view over it', async (table) => {
+  it('erp_client is a member of no role whose privileges it could take', async () => {
+    const roles = await onPlatform((c) =>
+      c.query(`select roleid::regrole::text from pg_auth_members where member = 'erp_client'::regrole`),
+    );
+    expect(roles).toEqual([]);
+  });
+
+  it.each(TABLES)('%s: erp_client has no privilege on it and no view is over it', async (table) => {
     await onPlatform(async (c) => {
       expect((await privilegesOn(c, table)).map((r) => r.p)).toEqual([]);
       expect((await viewsOver(c, table)).map((r) => r.name)).toEqual([]);

@@ -57,3 +57,23 @@ RAN: each new file 5 of 5 alone; the old and the new version beside a neighbour 
 25 planted faults, each against old and new; at the end all four files on `erp_test`, 51 of 51.
 ONLY READ: the product code behind them, the shared helpers (none was changed), the other tests that
 analyse the totals table. NOT RUN by the reviewer: `pnpm verify`, K1, K2, browser suites.
+
+## Item K, the waits of the stored totals (923ea823c, 9bd16328a): holds, after a change
+
+First look at 923ea823c alone: the time-out is repaired, one check was weakened. Second look at both
+commits: holds. The two belong together.
+
+- **Found and repaired:** the split of `memory-separate` made a new store in each case. A store that
+  repeats its own stored answer was red in the old file and green in the split one. One store is asked
+  twice again, and the fault is red.
+- **Found and repaired:** `owner/stored-totals.test.ts` waited in the same way inside a 5 s case.
+- **Older transactions held open:** for 7 s, the file of item K before the repair 4 red, after it green;
+  the owner file 2 red before, green after. For 13 s the hooks themselves end (`Hook timed out in
+  10000ms`); that limit stands.
+- **Notes, left:** in shuffled order both files are red (no script shuffles); a failed hook is counted as
+  skipped cases, with the file failed; the owner file's "asked afresh" case stays green when `fresh` is
+  ignored, before and after (`fresh-pending-live` in the other file finds that).
+
+RAN: ten faults in the product code of stored totals against old and new, and one in the hand-over; held
+transactions of 2 to 13 s; each split case alone; 124 files (4,036 cases) with the per-store fault.
+ONLY READ: the other callers of the wait. NOT RUN: `pnpm verify`, `pnpm test:legacy`, runs under load.

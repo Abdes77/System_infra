@@ -122,6 +122,31 @@ const get = (host: string, path: string, cookie?: string) =>
   );
 
 describe('cross-cutting attacks', () => {
+  it('cross-cutting: requests to A, answered or refused, are counted for A and never for B', async () => {
+    // The fingerprint leaves the request counters out, because a request to B's host counts. No
+    // request goes to B here, so every row of B is compared.
+    const rowsOf = (tenantId: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select day::text as day, metric, value::text as value from platform.usage_daily
+            where tenant_id = $1::uuid order by day, metric`,
+          [tenantId],
+        ),
+      );
+    const callsOf = async () =>
+      (await rowsOf(w.a.ids.tenantId))
+        .filter((r) => r.metric === 'api_calls')
+        .reduce((sum, r) => sum + Number(r.value), 0);
+    const [was, calls] = [await rowsOf(w.b.ids.tenantId), await callsOf()];
+    const list = { typeId: w.shared.sharedTypeId };
+    expect((await callAs(app, asA(), 'records.list', list)).status).toBe(200);
+    expect((await callAs(app, { host: w.a.ids.host, cookie: '' }, 'me.get')).status).toBe(401);
+    const ofB = await callAs(app, asA(), 'signin.sessionsEnd', { userId: w.b.ids.memberId });
+    expect(ofB.status).toBe(404);
+    expect(await callsOf(), "control: A's own count").toBe(calls + 3);
+    expect(await rowsOf(w.b.ids.tenantId)).toEqual(was);
+  });
+
   it('cross-cutting: the preview parameter in production mode does not move a request to B', async () => {
     // An app of its own: the shared one may still hold a host of the world from before its logo was
     // written (`HOST_CACHE_MS`, 2 s), and two answers here straddled the end of that time now and then.
@@ -1076,6 +1101,8 @@ describe('cross-cutting attacks: the network allow-list', () => {
     forgetNetworkPolicy(tenantId);
   };
   afterEach(async () => {
+    // Before the file's own hook: a case that timed out could set a list again after this.
+    await casesEnded();
     await noRow(w.a.ids.tenantId);
     await noRow(w.b.ids.tenantId);
   });

@@ -2573,6 +2573,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 65.8 ms; shell 319.89 kB gzip | target met; visited p95 65.8 ms, hovered p95 36.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 2052 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S081 | K6 | navigation p95 60.8 ms; shell 321.44 kB gzip | target met; visited p95 60.8 ms, hovered p95 41.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 72.7 ms; shell 320.53 kB gzip | target met; visited p95 72.7 ms, hovered p95 48.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 51.9 ms; shell 320.53 kB gzip | target met; visited p95 51.9 ms, hovered p95 38.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 52.3 ms; shell 320.53 kB gzip | target met; visited p95 52.3 ms, hovered p95 41 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | T13AS10 | KI2 | p95 63.2 ms | target met; p95 63.2 ms, median 52.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-24 | T13AS10 | KI1 | warm p95 254.5 ms | target missed; warm p95 254.5 ms, warm median 223.6 ms, cold median 257.6 ms, warm/cold median 0.87 (at most 0.6); cold p95 307.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-24 | S081 | K6 | navigation p95 85 ms; shell 320.77 kB gzip | target met; visited p95 85 ms, hovered p95 35.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | manual | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
 | 2026-12-25 | S083 | K4 | 0 failed of 5591; old session worked; jobs 1678 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 10496 ms, p95 12304 ms; queue empty after 37 s | target met; pnpm rehearse:upgrade |
 | 2026-12-25 | S066 | K5 | signup 7.27 s; provisioning 1.43 s | target met; mock payment; browser test e2e/signup.spec.ts |

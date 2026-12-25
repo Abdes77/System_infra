@@ -119,8 +119,6 @@ afterAll(async () => {
   }
 });
 
-/** A fresh client address, so the per-address limit of one case never reaches another's. */
-
 async function start(
   ch: WidgetChannel,
   extra: Record<string, unknown> = {},
