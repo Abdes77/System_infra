@@ -15,6 +15,7 @@ import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { daysLeft, lockAtOf } from '@erp/server';
 import { storableText } from '../audit.ts';
 import { subscriptionEnd } from '../auth/subscription-end.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import { type AdminContext, impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
 
@@ -237,10 +238,7 @@ async function changing(
 ): Promise<Overrides> {
   checkId(errors, tenantId);
   await authDb('admin').transaction(async (tx) => {
-    const [tenant] = await tx.query('select 1 from platform.tenants where id = $1::uuid', [
-      tenantId,
-    ]);
-    if (!tenant) throw (errors as Raise).NOT_FOUND?.();
+    if (!(await lockTenant(tx, tenantId, 'no key update'))) throw (errors as Raise).NOT_FOUND?.();
     await tx.query(
       'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
       [tenantId],

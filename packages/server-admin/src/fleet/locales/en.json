@@ -48,9 +48,37 @@
       "title": "A payment does not match its signup, so it made no workspace",
       "body": "Payment page {{sessionId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}, signup {{signupId}}), but it is not what the signup bought ({{reason}}), so nothing was made for it and the subscription goes on charging. other_reference: the page was not made by our signup, for example a payment link with the number of a signup in its address, or a link our own data was copied onto. unknown_signup: there is no such signup. other_subscription: the subscription names another signup. other_purchase: another price or another number of seats than the signup chose. Look at the payment in Stripe, cancel the subscription there and refund the invoice by hand, and write to the customer: he can sign up again. Nothing here ends by itself, and next month raises no new alert: refund every invoice that was paid, then close this alert."
     },
+    "finder_canary_missing": {
+      "title": "The test file of the place catalogue is missing",
+      "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
+    },
+    "ads_wrong_account": {
+      "title": "A request for a foreign advertising account was refused",
+      "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
+    },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
+    },
+    "lifecycle_failed": {
+      "title": "A tenant {{kind}} operation failed",
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. Open the tenant's operations in the admin app, fix the cause, and start the operation again."
+    },
+    "archive_refused": {
+      "title": "The archive drop of {{month}} was refused",
+      "body": "Database {{databaseId}} refused to drop the archived month {{month}}: the part holds rows that the retained files do not account for. A tenant row missing from the platform while the part still has its rows causes this. Investigate which rows differ before you run pnpm db:parts again, then queue the run again with pnpm db:parts --retry-archive."
+    },
+    "partitions_short": {
+      "title": "Dated parts of {{table}} end too soon",
+      "body": "The parts of table tenant.{{table}} in database {{databaseId}} do not reach far enough ahead. Run pnpm db:parts with the database's owner connection and check that its daily schedule runs."
+    },
+    "default_rows": {
+      "title": "Rows landed in the default part of {{table}}",
+      "body": "The default part of table tenant.{{table}} in database {{databaseId}} holds about {{rows}} rows. Run pnpm db:parts to make the missing parts and move the rows, and check that its daily schedule runs."
+    },
+    "deletion_due": {
+      "title": "A tenant is due for automatic deletion",
+      "body": "Tenant {{tenantId}} will be deleted automatically on {{day}}. If it must be kept, cancel the deletion, change its retention or reopen the tenant before that day."
     }
   },
   "reasons": {

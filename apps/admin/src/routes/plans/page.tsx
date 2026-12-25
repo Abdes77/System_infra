@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
+import { sameSession } from '../../staff-session';
 import {
   conflictReason,
   issueKeys,
@@ -275,8 +276,9 @@ function PlanContent({
       await sameStaff();
       return api.plans.setFeature({ key: plan.key, ...v });
     },
-    onSuccess: (answer) => {
-      storePlan(queryClient, answer);
+    onMutate: sameSession,
+    onSuccess: (answer, _change, isMine) => {
+      if (isMine()) storePlan(queryClient, answer);
       onSaved();
     },
     onError: onFailed,

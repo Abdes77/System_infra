@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
     "./meter": "./src/components/meter.tsx",
-    "./setting-field": "./src/components/setting-field/index.ts"
+    "./setting-field": "./src/components/setting-field/index.ts",
+    "./formula-editor": "./src/formula-editor/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -22,6 +23,7 @@
     "@types/react-dom": "catalog:"
   },
   "dependencies": {
+    "@erp/i18n": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "cmdk": "catalog:",
