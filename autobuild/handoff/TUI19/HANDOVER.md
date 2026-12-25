@@ -2,14 +2,14 @@
 
 **The wake rule (chain D, 25 December, 05:19 UTC), for the session that built this track.** At the first wake after a stop of more than two hours, before any work: (1) `git fetch origin`, `node autobuild/coord.mjs board`, `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed the track, or this branch or a copy of it (name ending -b, -e or -f) holds commits that are not ours: change nothing, push nothing, send the chain session two lines and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from here, first merging main (8bd90d915 or later) between two steps.
 
-Written at 25 December 2026, 05:33 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 25 December 2026, 05:37 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
 - `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07, S10a, S08, S09, S10b, S10c (14 of 22). Main 3ba862cac is merged (d9a6fbba0, after S10b; K1 `--gate` exit 0 after it). No step is issued and nothing is half done: the plan with S14b in its new place is committed, `replan` was not run yet.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
-- The next three things: (1) merge main (8bd90d915 or later; order 250 on conflict files), then `erp_test` new, typecheck, lint, check, `apps/admin` tests, K1 `--gate`. (2) `node autobuild/ab.mjs replan`, then S14b (payment alerts; opus/high; chain D wants it before the rest: nobody sees billing alerts until it is in main); shapes: `alerts-resolve-contract.md` in this folder (TUI08's 9c53156a4). Its reviewer also reads the merge. (3) S11.
+- The next three things: (1) main 8bd90d915 is merged (03f11e530; conflicts only in FINDINGS and DECISIONS, both sides kept; typecheck, lint, check exit 0, 814 browser tests of the console green); open: K1 `--gate` and a full verify on it. (2) `node autobuild/ab.mjs replan`, then S14b (payment alerts; opus/high; chain D wants it before the rest: nobody sees billing alerts until it is in main); shapes: `alerts-resolve-contract.md` in this folder (TUI08's 9c53156a4). Its reviewer also reads the merge. (3) S11.
 - `Deploy:` none so far: no migration, no variable, no server code changed against main. HUMAN_TODO: nothing from this track so far.
 
 - Foreign commits carried: five files of PR 168's head feb2ee83 (autobuild kit), TUI08's 442d25f13 (`page-parts.tsx`), TUI01's 65177944; at the merge main's own versions win, our additions to `page-parts.tsx` stay.
