@@ -6,10 +6,15 @@ STATUS: DONE
 An upgrade or a rollback is written as before; its result has `notices` (`role_condition_hidden`: `workflowId`, `roleId`,
 `typeId`, `action`, `fieldId`, `reaches`; ids only). The console shows them.
 
-Full verify: not run yet, started by the track session
+Full verify: RUN AGAIN AFTER A TEST REPAIR, see autobuild/handoff/TUI04/S01e-verify.txt
 
-(By order of the track session for this attempt. The item "the full verify" below is therefore open, and
-`tui04-checks.mjs verified TUI04S01e` is red until that run is in.)
+(The first full verify, run by the track session on the step's code: exit 1 in 2,934 s; 110,970 passed, 63 skipped, 1 failed:
+`packages/server/test/procedures/number-pattern-access.test.ts`, "the role without the date: records.get and records.list carry neither
+field". It looked for the text `2019` in the whole answer, and the random field id `01a2ab93-ab55-7ac1-85ff-aee27d512019` held it; no
+hidden value was in the answer (TADB-F9 of `autobuild/FINDINGS.md`). `verified` does not let it be set aside, because the test reaches
+code of this track, so the track session repaired it by cause: ids, and only ids, are taken out before the text is looked for, in the
+records and in the CSV. Planted: the hidden date in the answer, 4 red; only an id with 2019, 0 red. **For the reviewer: read this
+repair too, it is a test about hidden fields and the track session wrote it.**)
 
 ## Done when
 
@@ -32,7 +37,7 @@ U is `packages/server-admin/test/upgrades/role-condition-notices.test.ts` (12 te
 5. **Documents.** `docs/DECISIONS.md`: why no refusal (first line of TUI04S01e) and the record line of configuration.md §10.7;
    `node tools/checks/frozen.mjs`: `frozen ok: 54 frozen files match the manifest`. RUNBOOK: "An upgrade that asks for a look
    at a role's condition", and steps 4 and 3 of the rollouts. THREAT_MODEL: the workflow row.
-6. **The full verify**: open, see above.
+6. **The full verify**: see above.
 
 Commands run on the final code:
 - `pnpm test packages/server/test/workflows packages/server-admin/test/upgrades apps/admin/test packages/i18n`:

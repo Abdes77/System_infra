@@ -44,6 +44,10 @@ const TEMPLATE = '0190f715-0000-7000-8000-00000000d7a0';
 const BY_ISSUED = 'INV-2019-07-0001';
 const BY_REGION = 'R-0001';
 
+/** An answer without its ids: a random id may hold the text that is looked for (TADB-F9). */
+const withoutIds = (answer: string) =>
+  answer.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, 'id');
+
 /** The ids and the configuration stack of one storage setting. */
 function worldOf(storage: Storage) {
   const T = newId();
@@ -214,7 +218,9 @@ describe.each(STORAGES)('number patterns over hidden fields on %s storage', (sto
     for (const r of rows) {
       for (const id of c.gone()) expect(Object.hasOwn(r?.values ?? {}, id), id).toBe(false);
     }
-    expect(JSON.stringify(rows)).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
+    expect(withoutIds(JSON.stringify(rows))).not.toContain(
+      numberField === f.byIssued ? '2019' : BY_REGION,
+    );
     // A filter on the number is refused like one on an unknown field.
     const refused = await person
       .call(recordProcedures.list, {
@@ -245,7 +251,7 @@ describe.each(STORAGES)('number patterns over hidden fields on %s storage', (sto
       expect(header).not.toContain(keyOf(hiddenField as string));
       expect(header).not.toContain(keyOf(numberField as string));
       expect(lines.find((l) => l[0] === recordId)?.[header.indexOf('np_title')]).toBe('first');
-      expect(csv).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
+      expect(withoutIds(csv)).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
     },
   );
 
