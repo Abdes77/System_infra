@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
-  "runner": "01Mqro99RJ4NbdKnPQqjDDt1",
+  "runner": "01LiNewyyvWCKDdHyBnMdYDj",
   "lean": true,
   "current": {
     "id": "TUI04S01e",
     "phase": "review",
     "attempt": 1,
     "base": "f6a924a62d189cb69eb32a17f6233374f5d01955",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T06:27:32Z",
     "idle": 0,
     "review_try": 1,
@@ -190,8 +190,8 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": "trig_01AMbYTsBuoXnkFAsvYRnxfo",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-24T11:42:30Z",
+  "taken_over_at": "2026-12-25T06:44:39Z",
   "reason": "account full; S01e waits for its independent review"
 }
