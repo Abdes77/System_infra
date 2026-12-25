@@ -2,6 +2,7 @@
 // tests change, a timeline and a history served from memory page by page (`loadMore` and `refetch`
 // recorded, their state set by the test), and a people lookup that records what it is asked.
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
+import type { RecordRow } from '@erp/records/model';
 import { useState } from 'react';
 import { vi } from 'vitest';
 import type {
@@ -10,6 +11,7 @@ import type {
   HistoryEntry,
   PageScope,
   Person,
+  RecordsQuery,
   TimelineAccess,
   TimelineEntry,
 } from '../../src';
@@ -158,7 +160,15 @@ function useFeed<E>(f: FakeFeed<E>) {
   };
 }
 
+/** The records of one related source as the test sets them, `page` more by each `loadMore`. */
+export interface FakeRecords extends FakeFeed<RecordRow> {}
+export const recordsFeed = (rows: RecordRow[], page = 25): FakeRecords => feed(rows, page);
+
 export interface TimelineRuntime {
+  /** The related records by the reference field the query filters on. */
+  records: Record<string, FakeRecords>;
+  /** Every query `useRecords` was asked, one entry per call. */
+  askedRecords: RecordsQuery[];
   /** The runtime as it is now: a member switched off is absent. */
   runtime(options?: { history?: boolean }): BlockRuntime;
   comments: FakeFeed<TimelineEntry>;
@@ -187,6 +197,7 @@ export function timelineRuntime(
     /** Entries of a page of the timeline and of the history. */
     pages?: [number, number];
     types?: ResolvedRecordType[];
+    records?: Record<string, FakeRecords>;
     page?: PageScope['scope']['page'];
     /** False: the runtime has no people lookup. */
     lookup?: false;
@@ -199,6 +210,8 @@ export function timelineRuntime(
   const out: TimelineRuntime = {
     comments: feed(options.comments ?? [], ofComments),
     history: feed(options.changes ?? [], ofChanges),
+    records: options.records ?? {},
+    askedRecords: [],
     asked: [],
     askedHistory: [],
     askedNames: [],
@@ -223,12 +236,27 @@ export function timelineRuntime(
     },
     runtime: ({ history = true } = {}) => ({
       features: ['core', 'records.comments', ...(history ? ['records.history'] : [])],
-      useRecords: unused,
+      useRecords: (query) => {
+        const asked = query as RecordsQuery;
+        out.askedRecords.push(asked);
+        const first = asked.filter?.root;
+        const eq = first?.op === 'and' ? first.args[0] : undefined;
+        const field = eq?.op === 'eq' && 'field' in eq.left ? eq.left.field : '';
+        const source = out.records[field] ?? recordsFeed([]);
+        const state = useFeed(source);
+        const { loading, error, entries } = source;
+        const status = loading ? 'pending' : error ? 'error' : 'success';
+        return { ...state, status, error, rows: error ? entries : state.entries };
+      },
       useRecord: unused,
       useTotals: unused,
       useLabels: (_typeId, ids) => ({
         status: 'success',
-        labels: Object.fromEntries(ids.filter((i) => i === ACME).map((i) => [i, 'Acme Ltd'])),
+        labels: Object.fromEntries(
+          ids.flatMap((i) =>
+            i === ACME ? [[i, 'Acme Ltd']] : i.startsWith('rec-') ? [[i, `Label ${i}`]] : [],
+          ),
+        ),
       }),
       useAction: unused,
       usePageScope: () => out.scope,

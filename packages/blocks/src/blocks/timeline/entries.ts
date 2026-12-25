@@ -1,11 +1,13 @@
-// What a timeline shows, without React: the loaded comments, events and versions of a record as
+// What a timeline shows, without React: the loaded comments, events, versions and related records
+// of a record as
 // feeds of one entry shape for `mergeTimeline`, the entries that show at first and after "Load
 // more", replies under their comment, and the people named in them.
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
-import type { FieldValue } from '@erp/records/model';
+import type { FieldValue, RecordRow } from '@erp/records/model';
 import type { HistoryEntry, TimelineEntry } from '../../hooks.ts';
 import { type FeedPage, mergeTimeline } from '../../timeline-merge.ts';
 import { mentionedIn } from './body.ts';
+import type { VisibleRelated } from './related.ts';
 
 export type CommentEntry = Extract<TimelineEntry, { k: 'comment' }>;
 type EventEntry = Extract<TimelineEntry, { k: 'event' }>;
@@ -28,6 +30,18 @@ export type Entry =
       action: HistoryEntry['action'];
       actor: HistoryEntry['actor'];
       fields: FieldChange[];
+    }
+  | {
+      kind: 'related';
+      id: string;
+      at: string;
+      typeId: string;
+      typeName: ResolvedRecordType['name'];
+      recordId: string;
+      /** The title field and its value; absent without a visible field or a value. */
+      title?: { field: ResolvedField; value: FieldValue };
+      /** The stored date: `at` is its time in the list. */
+      date: { type: 'date' | 'dateTime'; value: string };
     };
 type CommentOf = Extract<Entry, { kind: 'comment' }>;
 
@@ -76,6 +90,44 @@ export function changeFeed(
     };
   });
   return { name: CHANGES, page: { entries, hasMore: loaded.hasMore } };
+}
+
+/** When a stored date or date-time is in the list: a day counts from its start in this zone. */
+function timeOfDate(type: 'date' | 'dateTime', value: FieldValue | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const at = new Date(type === 'date' ? `${value}T00:00:00` : value);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
+const isEmpty = (v: FieldValue | undefined) =>
+  v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/** The loaded records of a related source, in the order of its query; one without a date is left out. */
+export function relatedFeed(
+  loaded: { rows: readonly RecordRow[]; hasMore: boolean },
+  source: VisibleRelated,
+): Feed {
+  const entries = loaded.rows.flatMap((row): Entry[] => {
+    const value = row.values[source.date.field.id];
+    const at = timeOfDate(source.date.type, value);
+    if (at === null) return [];
+    const title = source.title ? row.values[source.title.id] : undefined;
+    return [
+      {
+        kind: 'related',
+        id: `related-${source.index}-${row.id}`,
+        at,
+        typeId: source.type.id,
+        typeName: source.type.name,
+        recordId: row.id,
+        ...(source.title && !isEmpty(title)
+          ? { title: { field: source.title, value: title as FieldValue } }
+          : {}),
+        date: { type: source.date.type, value: value as string },
+      },
+    ];
+  });
+  return { name: `related:${source.index}`, page: { entries, hasMore: loaded.hasMore } };
 }
 
 /** An entry of the list, with the replies under it when it is a comment. */

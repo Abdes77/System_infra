@@ -2,9 +2,17 @@
 // texts people wrote are drawn as text nodes, never as HTML.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
+import { Button } from '@erp/ui';
 import type { ReactNode } from 'react';
-import { filesKey, filesText, formatDateTime, type WidgetField } from '../../fields/format.ts';
+import {
+  filesKey,
+  filesText,
+  formatDate,
+  formatDateTime,
+  type WidgetField,
+} from '../../fields/format.ts';
 import { FieldValue } from '../../fields/index.ts';
+import { useLabels } from '../../hooks.ts';
 import { parseBody } from './body.ts';
 import { CommentActions } from './CommentActions.tsx';
 import type { CommentEntry, Entry, FieldChange, Thread } from './entries.ts';
@@ -75,6 +83,8 @@ export interface EntryTools {
   onReply(comment: CommentEntry): void;
   onEdit(comment: CommentEntry): void;
   onDelete(comment: CommentEntry): void;
+  /** A related record was chosen. */
+  onOpenRelated(recordId: string, typeId: string): void;
 }
 
 function Comment({
@@ -253,6 +263,46 @@ function Change({ entry, names }: { entry: Extract<Entry, { kind: 'change' }>; n
   );
 }
 
+/** A related record: its title (else its type's name), its label as a button, and its date. */
+function Related({
+  entry,
+  tools,
+}: {
+  entry: Extract<Entry, { kind: 'related' }>;
+  tools: EntryTools;
+}) {
+  const { t, i18n } = useTranslation('records');
+  const { labels } = useLabels(entry.typeId, [entry.recordId]);
+  const { date } = entry;
+  return (
+    <>
+      <p data-slot="timeline-title" className="font-medium">
+        {entry.title ? (
+          <Value field={entry.title.field} value={entry.title.value} />
+        ) : (
+          pickText(entry.typeName, i18n.language)
+        )}
+      </p>
+      <Button
+        type="button"
+        variant="link"
+        data-slot="timeline-open"
+        className="h-auto min-h-6 max-w-full justify-start self-start p-0 text-start whitespace-normal"
+        onClick={() => tools.onOpenRelated(entry.recordId, entry.typeId)}
+      >
+        <bdi>{labels[entry.recordId] || t('timeline.open')}</bdi>
+      </Button>
+      {date.type === 'dateTime' ? (
+        <When at={date.value} />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          <time dateTime={date.value}>{formatDate(date.value, i18n.language)}</time>
+        </p>
+      )}
+    </>
+  );
+}
+
 function content(entry: Entry, names: Names, alone: boolean, tools: EntryTools): ReactNode {
   switch (entry.kind) {
     case 'comment':
@@ -266,6 +316,8 @@ function content(entry: Entry, names: Names, alone: boolean, tools: EntryTools):
       );
     case 'change':
       return <Change entry={entry} names={names} />;
+    case 'related':
+      return <Related entry={entry} tools={tools} />;
   }
 }
 

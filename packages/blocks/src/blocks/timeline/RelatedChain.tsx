@@ -1,0 +1,80 @@
+// Reads the related sources of a timeline: one component per visible source, each with one
+// `useRecords` and the next one below it (`useRecords` is a hook and takes no empty query), and how
+// a feed of the timeline stands.
+import { text as pickText, useTranslation } from '@erp/i18n';
+import { type ReactNode, useMemo, useState } from 'react';
+import { type BlockDataError, useRecords } from '../../hooks.ts';
+import { type Feed, relatedFeed } from './entries.ts';
+import { relatedQuery, type VisibleRelated } from './related.ts';
+
+/** Answers that say the user may not read the record now, or that it is gone. */
+const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
+
+export type Standing = 'ready' | 'loading' | 'failed' | 'gone';
+
+/**
+ * How a feed stands. One that was refused stays so while it is read again (every 30 seconds, or by
+ * "Try again"), so that its line neither flickers nor is read out again and again. One whose
+ * record may not be read stays so until a read succeeds: another failure after it does not give
+ * the record back.
+ */
+export function useStanding(error: BlockDataError | null, loading: boolean): Standing {
+  const [last, setLast] = useState<'failed' | 'gone' | null>(null);
+  const gone = error !== null && (UNREADABLE.has(error.code) || last === 'gone');
+  const refused = gone ? 'gone' : error ? 'failed' : null;
+  const fault = refused ?? (loading ? last : null);
+  if (fault !== last) setLast(fault);
+  return fault ?? (loading ? 'loading' : 'ready');
+}
+
+/** A feed as the list draws it: its loaded entries, how it stands, and its calls. */
+export interface Source extends Feed {
+  standing: Standing;
+  /** What the person reads when it could not be loaded. */
+  failedText: string;
+  loadMore(): void;
+  refetch(): void;
+}
+
+interface ChainProps {
+  sources: readonly VisibleRelated[];
+  recordId: string;
+  pageSize: number;
+  children: (loaded: readonly Source[]) => ReactNode;
+}
+
+type LinkProps = ChainProps & { index: number; loaded: readonly Source[] };
+
+/** Reads the sources one after another down the tree, then renders with all of them. */
+export function RelatedChain(props: ChainProps) {
+  return <Link {...props} index={0} loaded={[]} />;
+}
+
+function Link(props: LinkProps) {
+  const source = props.sources[props.index];
+  if (!source) return <>{props.children(props.loaded)}</>;
+  return <SourceRecords key={source.index} {...props} source={source} />;
+}
+
+function SourceRecords({ source, ...props }: LinkProps & { source: VisibleRelated }) {
+  const { t, i18n } = useTranslation('records');
+  const query = useMemo(
+    () => relatedQuery(source.source, props.recordId, props.pageSize),
+    [source.source, props.recordId, props.pageSize],
+  );
+  const records = useRecords(query);
+  const standing = useStanding(records.error, records.status === 'pending');
+  const failed = records.status === 'error';
+  const loaded: Source = {
+    // A failed source has no further page to wait for: it would cut off the other feeds.
+    ...relatedFeed({ rows: records.rows, hasMore: !failed && records.hasMore }, source),
+    // A related type that may not be read is one failed line: the record itself is still there.
+    standing: standing === 'gone' ? 'failed' : standing,
+    failedText: t('timeline.failed.related', {
+      type: pickText(source.type.name, i18n.language) || source.type.key,
+    }),
+    loadMore: records.loadMore,
+    refetch: records.refetch,
+  };
+  return <Link {...props} index={props.index + 1} loaded={[...props.loaded, loaded]} />;
+}

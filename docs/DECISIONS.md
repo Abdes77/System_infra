@@ -12370,6 +12370,12 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TUI09S09 (review): Sending puts the focus into the text, as a button that is off loses it (measured in Chromium: to the body) and Escape would then close the drawer around the editor.
 - TUI09S09 (review): An edit names a member by the `mentions` of the comment while the people lookup has no answer; the delete question names people as the list does.
 - TUI09S09 (review): When the loaded field changes no longer reach down to the comment under an open editor, it stands last in the list until "Load more" fills the gap.
+- TUI09S10: A related source has no `limit` of its own (part-10 4.5 names one): SPEC QU09.7 and the brief give every source the block's `pageSize`.
+- TUI09S10: `relatedQuery` also asks for a filled date field, so that a page of the server is never made of rows the list leaves out.
+- TUI09S10: A related source that is refused (`NOT_FOUND`, `FORBIDDEN`) is one failed line, not the "record not found" of the block's own feeds; a failed source counts as having no further page, so that it cuts off no other feed.
+- TUI09S10: The record's label of a related entry is read by `useLabels` per shown entry, as a reference value is (one call for all rows would pass the 200 ids of `records.labels` after a few "Load more"); until it answers the button says "Open".
+- TUI09S10: `add` emits `value: null` when the button names none; `fieldId` and `dateFieldId` are custom field ids, as the calendar's.
+- TUI09S10: No browser spec of its own: the brief owns none and no page of a template or the gallery has `related` or `add` yet (TUI09S13 sets them on the CRM pages).
 
 ## Final build, track TIMPL1
 

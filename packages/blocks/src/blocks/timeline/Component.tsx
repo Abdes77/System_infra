@@ -1,15 +1,14 @@
 // The timeline block in the page: what happened to a record, newest first, in the look of mock-up
-// 24 ("Latest activity"). It reads the comments and events (`useTimeline`) and the field changes
-// (`useRecordHistory`), each by its own pages; what shows and which one loads next is decided in
+// 24 ("Latest activity"). It reads the comments and events (`useTimeline`), the field changes
+// (`useRecordHistory`) and the related records (`RelatedChain.tsx`), each by its own pages; what shows and which one loads next is decided in
 // `entries.ts`. With `compose` a comment is written above the list, and a comment is answered under
 // it; the own ones are changed and deleted. Where the focus goes afterwards is decided here.
 import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button, Card, Skeleton } from '@erp/ui';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import {
-  type BlockDataError,
   useBlockRuntime,
   usePageScope,
   usePeopleNames,
@@ -17,6 +16,7 @@ import {
   useTimeline,
 } from '../../hooks.ts';
 import { resolveRecordId } from '../form/model.ts';
+import { AddButtons } from './AddButtons.tsx';
 import { CommentEditor, changed, type Editors, useEditors, withTarget } from './CommentActions.tsx';
 import { Composer, type ComposerKept, useComposerState } from './Composer.tsx';
 import { DeleteDialog } from './DeleteDialog.tsx';
@@ -26,11 +26,12 @@ import {
   type CommentEntry,
   changeFeed,
   commentFeed,
-  type Feed,
   peopleIn,
   showMore,
   type Thread,
 } from './entries.ts';
+import { RelatedChain, type Source, useStanding } from './RelatedChain.tsx';
+import { type VisibleRelated, visibleRelated } from './related.ts';
 import type { TimelineSettings } from './settings.ts';
 
 function Notice({ id, children }: { id: string; children: string }) {
@@ -41,7 +42,7 @@ function Notice({ id, children }: { id: string; children: string }) {
   );
 }
 
-export default function TimelineBlock({ id, settings }: BlockProps<TimelineSettings>) {
+export default function TimelineBlock({ id, settings, emit }: BlockProps<TimelineSettings>) {
   const { t } = useTranslation('records');
   const { recordTypes, scope } = usePageScope();
   const type = recordTypes.find((x) => x.id === settings.typeId);
@@ -55,6 +56,7 @@ export default function TimelineBlock({ id, settings }: BlockProps<TimelineSetti
       key={`${scope.user.id}:${type.id}:${recordId}:${settings.pageSize}`}
       id={id}
       settings={settings}
+      emit={emit}
       type={type}
       recordId={recordId}
     />
@@ -64,6 +66,7 @@ export default function TimelineBlock({ id, settings }: BlockProps<TimelineSetti
 interface TimelineProps {
   id: string;
   settings: TimelineSettings;
+  emit: BlockProps<TimelineSettings>['emit'];
   type: ResolvedRecordType;
   recordId: string;
 }
@@ -78,36 +81,26 @@ function RecordTimeline(props: TimelineProps) {
   const offersHistory = useBlockRuntime().useRecordHistory !== undefined;
   const writing = useComposerState();
   const editors = useEditors();
-  return (
-    <Timeline
-      key={String(offersHistory)}
-      {...props}
-      limit={limit}
-      setLimit={setLimit}
-      writing={writing}
-      editors={editors}
-    />
+  const { recordTypes } = usePageScope();
+  const related: readonly VisibleRelated[] = useMemo(
+    () => visibleRelated(props.settings, recordTypes),
+    [props.settings, recordTypes],
   );
-}
-
-/** Answers that say the user may not read the record now, or that it is gone. */
-const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
-
-type Standing = 'ready' | 'loading' | 'failed' | 'gone';
-
-/**
- * How a feed stands. One that was refused stays so while it is read again (every 30 seconds, or by
- * "Try again"), so that its line neither flickers nor is read out again and again. One whose
- * record may not be read stays so until a read succeeds: another failure after it does not give
- * the record back.
- */
-function useStanding(error: BlockDataError | null, loading: boolean): Standing {
-  const [last, setLast] = useState<'failed' | 'gone' | null>(null);
-  const gone = error !== null && (UNREADABLE.has(error.code) || last === 'gone');
-  const refused = gone ? 'gone' : error ? 'failed' : null;
-  const fault = refused ?? (loading ? last : null);
-  if (fault !== last) setLast(fault);
-  return fault ?? (loading ? 'loading' : 'ready');
+  return (
+    <RelatedChain sources={related} recordId={props.recordId} pageSize={props.settings.pageSize}>
+      {(loaded) => (
+        <Timeline
+          key={String(offersHistory)}
+          {...props}
+          related={loaded}
+          limit={limit}
+          setLimit={setLimit}
+          writing={writing}
+          editors={editors}
+        />
+      )}
+    </RelatedChain>
+  );
 }
 
 /** Where the focus goes once the screen shows what was done. */
@@ -147,25 +140,19 @@ function focusAfter(root: HTMLElement, to: FocusTo): void {
 const shows = (threads: readonly Thread[], id: string) =>
   threads.some((t) => t.entry.id === id || t.replies.some((r) => r.id === id));
 
-/** A feed as the list draws it: its loaded entries, how it stands, and its calls. */
-interface Source extends Feed {
-  standing: Standing;
-  /** What the person reads when it could not be loaded. */
-  failedText: string;
-  loadMore(): void;
-  refetch(): void;
-}
-
 function Timeline({
   id,
   settings,
+  emit,
   type,
   recordId,
+  related,
   limit,
   setLimit,
   writing,
   editors,
 }: TimelineProps & {
+  related: readonly Source[];
   limit: number;
   setLimit(limit: number): void;
   writing: ComposerKept;
@@ -219,6 +206,7 @@ function Timeline({
       refetch: history.refetch,
     });
   }
+  sources.push(...related);
   let view = arrange(sources, limit);
   // New activity does not push the comment with the open editor out of the list.
   for (let n = limit + 1; editor && view.hidden && !shows(view.threads, editor.comment.id); n++) {
@@ -296,6 +284,7 @@ function Timeline({
   };
   const tools: EntryTools = {
     canReply: settings.compose && canWrite,
+    onOpenRelated: (id, typeId) => emit('openRelated', { id, typeId }),
     onReply: (comment) => open('reply', comment),
     onEdit: (comment) => open('edit', comment),
     onDelete: (comment) => {
@@ -360,9 +349,12 @@ function Timeline({
       aria-labelledby={headingId}
     >
       <Card className="gap-3.5 p-5 shadow-none">
-        <h3 id={headingId} tabIndex={-1} className="text-base font-bold">
-          {pickText(settings.title ?? {}, i18n.language) || t('timeline.title')}
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id={headingId} tabIndex={-1} className="text-base font-bold">
+            {pickText(settings.title ?? {}, i18n.language) || t('timeline.title')}
+          </h3>
+          <AddButtons buttons={settings.add ?? []} emit={emit} />
+        </div>
         {/* Only where the comments are read: a refusal of them takes the writing away too. */}
         {settings.compose && canWrite ? (
           <div data-compose="">
