@@ -314,12 +314,25 @@ describe('lists', () => {
         c: [{ id: 'att3', filename: 'z' }],
       },
     };
-    expect(attachmentsOf(record, ['a', 'b', 'a', 'none', '__proto__'])).toEqual([
-      { id: 'att1', name: 'x.pdf', size: 3 },
-      { id: 'att2', name: 'y', size: null },
-    ]);
-    expect(attachmentsOf(null, ['a'])).toEqual([]);
-    expect(attachmentsOf(record, undefined as never)).toEqual([]);
+    expect(attachmentsOf(record, ['a', 'b', 'a', 'none', '__proto__'])).toEqual({
+      files: [
+        { id: 'att1', name: 'x.pdf', size: 3 },
+        { id: 'att2', name: 'y', size: null },
+      ],
+      // The one without an id and the empty place.
+      broken: 2,
+    });
+    expect(attachmentsOf(null, ['a'])).toEqual({ files: [], broken: 0 });
+    expect(attachmentsOf(record, undefined as never)).toEqual({ files: [], broken: 0 });
+  });
+
+  it('counts a value of attachments that is there and no list', () => {
+    for (const value of ['x.pdf', '', 0, false, { id: 'att1', filename: 'x' }]) {
+      expect(attachmentsOf({ fields: { a: value } }, ['a'])).toEqual({ files: [], broken: 1 });
+    }
+    for (const value of [null, undefined, []]) {
+      expect(attachmentsOf({ fields: { a: value } }, ['a'])).toEqual({ files: [], broken: 0 });
+    }
   });
 });
 

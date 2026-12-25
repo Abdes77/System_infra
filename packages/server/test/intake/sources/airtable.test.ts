@@ -39,10 +39,7 @@ const found = getIntakeSource('airtable');
 if (found === undefined) throw new Error('the source airtable is not registered');
 const airtable = found;
 
-/** The fake without its files: the source has no member `files` yet. */
-const { files: _files, ...fake } = airtableFake;
-
-sourceCases(airtable, fake);
+sourceCases(airtable, airtableFake);
 
 // ---------- small ways to ask ----------
 
@@ -65,7 +62,7 @@ afterEach(async () => {
 /** A started source on a world with these options; the one before it is closed. */
 async function start(
   options: AirtableOptions = {},
-  from: SourceFake = fake,
+  from: SourceFake = airtableFake,
 ): Promise<StartedSource> {
   await open?.close();
   open = null;
@@ -161,7 +158,7 @@ const sized = (size: number): ReadState => ({
 });
 
 const fakeObject = (object: string) => {
-  const one = fake.objects.find((o) => o.key === object);
+  const one = airtableFake.objects.find((o) => o.key === object);
   if (one === undefined) throw new Error(`the fake has no ${object}`);
   return one;
 };
@@ -182,7 +179,7 @@ async function readsWhole(object: string, options: Parameters<StartedSource['dri
 // ---------- the source ----------
 
 describe('registered', () => {
-  it('with both entries, behind its feature, without params, pipelines, users or files', () => {
+  it('with both entries, behind its feature, without params, pipelines, users or bytes', () => {
     expect(airtable).toMatchObject({
       key: 'airtable',
       feature: 'intake.airtable',
@@ -192,14 +189,17 @@ describe('registered', () => {
       params: [],
       pace: { minIntervalMs: 500, pageSize: 100, maxCalls: 2, timeoutMs: 6_000 },
     });
-    for (const member of ['pipelines', 'users', 'files', 'file'] as const) {
+    for (const member of ['pipelines', 'users', 'file'] as const) {
       expect(airtable[member]).toBeUndefined();
     }
   });
 
   it('names the account by its id and nothing else', async () => {
     await start();
-    expect(await ask('account')).toEqual({ ok: true, value: { id: fake.account.id, label: null } });
+    expect(await ask('account')).toEqual({
+      ok: true,
+      value: { id: airtableFake.account.id, label: null },
+    });
   });
 });
 
@@ -549,7 +549,7 @@ describe('rows', () => {
   it('costs with names of 8,000 characters and notices in every cell about what short ones do', async () => {
     // By the token: with a sign-in the call cleans every text of the answer by itself, which takes
     // seconds of its own whatever the names are, and would hide what is measured here.
-    await start({}, { ...fake, entries: [...fake.entries].reverse() });
+    await start({}, { ...airtableFake, entries: [...airtableFake.entries].reverse() });
     const cost = async (chars: number): Promise<number> => {
       const fields: SourceField[] = Array.from({ length: 498 }, (_, i) => {
         const name = `${i} `.padEnd(chars, 'n');
@@ -976,7 +976,7 @@ describe('cursors', () => {
 
 describe('token entry', () => {
   /** The same fake, the pasted token first: the kit runs most cases for the first entry. */
-  const byToken: SourceFake = { ...fake, entries: [...fake.entries].reverse() };
+  const byToken: SourceFake = { ...airtableFake, entries: [...airtableFake.entries].reverse() };
   // Its own, so that the file of figures of the run above is not written over.
   const figures = new Figures();
   beforeAll(prepareKit, 60_000);

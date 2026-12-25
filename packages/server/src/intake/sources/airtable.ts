@@ -36,7 +36,17 @@
 // list waits `maxCalls` times `minIntervalMs` (1 s) first, and after `rate_limited` 30 s, and counts
 // the refusals itself. Nothing paces the calls of all connections together.
 // `waitMs` is never returned: Airtable names no header that says what is left of a limit.
-// What lists cost: `objects` two calls for each base (a Free workspace has 1,000 calls a month).
+// What lists cost: `objects` two calls for each base (a Free workspace has 1,000 calls a month);
+// `files` those and, for the tables with attachments, as many calls as reading them once more.
+//
+// The list of files. Every attachment of every table, at most two calls a page; its place holds ids
+// and offsets only. It goes through the bases as `objects` does. A table that cannot be listed is
+// left out and counted, so that it hides no other. A page that is too large or does not come in time
+// is asked again with half the records; a table whose offset is not taken is read again from its
+// first page, so a file may be listed twice, under the same id. An id is `<base>:<table>:<record>:
+// <attachment>`; the link of an attachment ends after 2 hours, so its bytes need the record again.
+// Known limit: `n` counts the pages of all tables together, so a table that is read one record a page
+// can use it up, and the list then ends with `bad_answer`.
 //
 // What changed: `full`. A formula on `LAST_MODIFIED_TIME()` could filter a read, but no page of
 // Airtable says that it works inside `filterByFormula`, how exact it is or in which zone; it is blank
@@ -45,12 +55,14 @@
 // ignored, every row is given, no filter is built, and `changedAt` is always null.
 import type { Json, JsonObject } from '@erp/config';
 import { z } from 'zod';
-import { airtableFields, airtableRow, sumNotices } from './airtable-cells.ts';
+import { airtableFields, airtableRow, attachmentsOf, sumNotices } from './airtable-cells.ts';
 import {
   defineIntakeSource,
   type Outcome,
   SOURCE_LIMITS,
+  type SourceContext,
   type SourceErrorCode,
+  type SourceFile,
   type SourceNotice,
   type SourceObject,
 } from './define.ts';
@@ -134,6 +146,221 @@ function leftOut(code: SourceErrorCode): string {
 
 const noticeList = (counts: ReadonlyMap<string, number>): SourceNotice[] =>
   [...counts].map(([code, count]) => ({ code, count }));
+
+// ---------- the list of files ----------
+
+/** The most pages of the list of files, over all tables together. */
+const FILE_PAGES = 200_000;
+/** Times a table is started before an offset that keeps dying leaves it out. */
+const STARTS = 3;
+/** The most characters of an id that the runner takes; a longer one would end the whole list. */
+const ID_CHARS = 500;
+
+const TABLE = /^tbl[A-Za-z0-9]{1,60}$/;
+/** Every id `airtableFields` takes, not only `fld…`: a narrower pattern would refuse our own cursor. */
+const FIELD_ID = /^[^:]{1,200}$/;
+
+const filesPlace = z
+  .strictObject({
+    ...objectsPlace.shape,
+    /** The bases of the page of bases still to be given; `[]`: no base comes after this one. */
+    left: z.array(z.string().regex(BASE)).nullable(),
+    /** The base that is being listed, and of it the tables still to come, then the current one. */
+    base: z.string().regex(BASE).nullable(),
+    tables: z.array(z.string().regex(TABLE)),
+    table: z.string().regex(TABLE).nullable(),
+    /** The attachment fields of the table; `null`: not asked yet. */
+    fields: z.array(z.string().regex(FIELD_ID)).min(1).nullable(),
+    /** The vendor's offset of the table. */
+    row: z.string().regex(OFFSET).nullable(),
+    size: z.int().min(1).max(PAGE),
+    /** Times the table was started again. */
+    tries: z
+      .int()
+      .min(0)
+      .max(STARTS - 1),
+  })
+  // Nothing else is ever written.
+  .refine(
+    (p) =>
+      (p.base === null) === (p.table === null) &&
+      (p.table !== null || p.tables.length === 0) &&
+      (p.fields === null || p.table !== null) &&
+      (p.row === null || p.fields !== null) &&
+      (p.base !== null || p.left === null || p.left.length > 0),
+  );
+
+type FilesPlace = Omit<z.infer<typeof filesPlace>, 'n'>;
+interface FilesStep {
+  items: SourceFile[];
+  place: FilesPlace | null;
+  notices: SourceNotice[];
+}
+
+const NO_TABLE = {
+  base: null,
+  tables: [],
+  table: null,
+  fields: null,
+  row: null,
+  size: PAGE,
+  tries: 0,
+};
+
+/** Past the current table: the next one of the base, else the next base, else the end. */
+function pastTable(place: FilesPlace): FilesPlace | null {
+  const [table, ...tables] = place.tables;
+  if (table !== undefined) return { ...place, ...NO_TABLE, base: place.base, table, tables };
+  return place.left?.length === 0 ? null : { ...place, ...NO_TABLE };
+}
+
+/** The notice of a table left out for this code; as for a base, `unavailable` may pass. */
+function tableLeftOut(code: SourceErrorCode): string {
+  if (code === 'too_large') return 'table_too_large';
+  return code === 'unavailable' ? 'table_unavailable' : 'table_not_readable';
+}
+
+/** The attachment fields of a table of `import_tables`; `null` when its fields are no list. */
+function attachmentFields(table: JsonObject | undefined): { ids: string[]; broken: number } | null {
+  const fields = table?.fields;
+  if (!Array.isArray(fields)) return null;
+  const ids: string[] = [];
+  let broken = 0;
+  for (const field of fields) {
+    const { type, id } = (field ?? {}) as JsonObject;
+    // A lookup of attachments is not one: its files are those of another record.
+    if (type !== 'multipleAttachments') continue;
+    if (typeof id === 'string' && FIELD_ID.test(id)) ids.push(id);
+    else broken += 1;
+  }
+  return { ids, broken };
+}
+
+/**
+ * The next base, asked as the list of objects asks it, so that both leave out and count the same,
+ * and of its tables those with attachment fields. It gives no file.
+ */
+async function nextBase(ctx: SourceContext, from: FilesPlace | null): Promise<Outcome<FilesStep>> {
+  let schema: JsonObject[] = [];
+  const watched: SourceContext = {
+    ...ctx,
+    async call(operation, input) {
+      const answer = await ctx.call(operation, input);
+      if (operation === 'import_tables' && answer.ok) schema = rowsOf(answer.value).rows;
+      return answer;
+    },
+  };
+  const cursor =
+    from === null ? null : JSON.stringify({ n: 1, at: from.at, left: from.left, last: from.last });
+  const listed = await airtable.objects(watched, { cursor, params: {} });
+  if (!listed.ok) return listed;
+
+  const notices = [...(listed.value.notices ?? [])];
+  const tables: string[] = [];
+  let base: string | null = null;
+  for (const { key } of listed.value.items) {
+    const [, of = '', table = ''] = OBJECT_KEY.exec(key) ?? [];
+    base = of;
+    const found = attachmentFields(schema.find((row) => row.id === table));
+    if (found === null) notices.push({ code: 'table_not_readable', count: 1 });
+    else {
+      if (found.broken > 0) notices.push({ code: 'field_broken', count: found.broken });
+      if (found.ids.length > 0) tables.push(table);
+    }
+  }
+
+  // Where the list of objects goes on is where the next base is.
+  const after: Pick<z.infer<typeof objectsPlace>, 'at' | 'left' | 'last'> = listed.value.cursor ===
+  null
+    ? { at: null, left: [] }
+    : JSON.parse(listed.value.cursor);
+  const { at, left, last } = after;
+  const bases = { at, left, ...(last !== undefined && { last }) };
+  return good({
+    items: [],
+    place: pastTable({ ...bases, ...NO_TABLE, base, tables }),
+    // By code only: a base may have 1,000 tables, and a page no more notices than that.
+    notices: sumNotices(notices),
+  });
+}
+
+/** One page of the current table; before its first one, the ids of its attachment fields. */
+async function filesOfTable(
+  ctx: SourceContext,
+  place: FilesPlace,
+  base: string,
+  table: string,
+): Promise<Outcome<FilesStep>> {
+  const object = `${base}:${table}`;
+  const step = (next: FilesPlace | null): Outcome<FilesStep> =>
+    good({ items: [], place: next, notices: [] });
+  const without = (code: string): Outcome<FilesStep> =>
+    good({ items: [], place: pastTable(place), notices: [{ code, object, count: 1 }] });
+
+  let { fields } = place;
+  if (fields === null) {
+    const schema = await ctx.call('import_tables', { base });
+    if (!schema.ok) {
+      if (OF_THE_CONNECTION.has(schema.code)) return failed(schema.code);
+      return without(tableLeftOut(schema.code));
+    }
+    const found = rowsOf(schema.value).rows.find((row) => row.id === table);
+    fields = attachmentFields(found)?.ids ?? [];
+    // Gone from its base, or without the fields it had a moment ago.
+    if (fields.length === 0) return without('table_not_readable');
+  }
+
+  const { row, size, tries } = place;
+  const answer = await ctx.call('import_page', {
+    base,
+    table,
+    size,
+    ...(row !== null && { offset: row }),
+  });
+  const here = { ...place, fields };
+  const smaller = () => step({ ...here, size: Math.floor(size / 2), tries: 0 });
+  if (!answer.ok) {
+    if (OF_THE_CONNECTION.has(answer.code)) return failed(answer.code);
+    const { code, status } = answer;
+    // Without a status the answer did not come.
+    const heavy = code === 'too_large' || (code === 'unavailable' && status === undefined);
+    if (heavy && size > 1) return smaller();
+    if (row !== null && notTaken(status) && tries < STARTS - 1) {
+      return step({ ...here, row: null, tries: tries + 1 });
+    }
+    return without(tableLeftOut(code));
+  }
+
+  const { rows, next = null, empty } = rowsOf(answer.value);
+  // Never the end of a table.
+  if (empty || rows.length > size || (next !== null && next === row)) {
+    return without('table_not_readable');
+  }
+  const items: SourceFile[] = [];
+  let broken = 0;
+  for (const record of rows) {
+    const read = airtableRow(record, []);
+    if (read === null) return without('table_not_readable');
+    const found = attachmentsOf(record, fields);
+    broken += found.broken;
+    for (const file of found.files) {
+      const id = `${object}:${read.id}:${file.id}`;
+      if (id.length > ID_CHARS) broken += 1;
+      else items.push({ id, name: file.name, size: file.size, object, recordId: read.id });
+    }
+  }
+  const over = items.length - SOURCE_LIMITS.pageRows;
+  if (over > 0 && rows.length > 1) return smaller();
+
+  const notices: SourceNotice[] = [];
+  if (broken > 0) notices.push({ code: 'file_broken', object, count: broken });
+  if (over > 0) notices.push({ code: 'files_left_out', object, count: over });
+  return good({
+    items: items.slice(0, SOURCE_LIMITS.pageRows),
+    place: next === null ? pastTable(here) : { ...here, row: next },
+    notices,
+  });
+}
 
 export const airtable = defineIntakeSource({
   key: 'airtable',
@@ -286,6 +513,28 @@ export const airtable = defineIntakeSource({
       changedAt: read.map(() => null),
       // A page without records that goes on is one; the runner counts those.
       cursor: next,
+      ...(notices.length > 0 && { notices }),
+    });
+  },
+
+  /** Every attachment of every table: a base, or a page of one of its tables. */
+  async files(ctx, { cursor }) {
+    const place = cursor === null ? null : placeIn(filesPlace, cursor);
+    if (place !== null && !place.ok) return place;
+    const { n, ...from } = place?.value ?? { n: 0, at: null, left: null, ...NO_TABLE };
+
+    const { base, table } = from;
+    const done =
+      base !== null && table !== null
+        ? await filesOfTable(ctx, from, base, table)
+        : await nextBase(ctx, cursor === null ? null : from);
+    if (!done.ok) return done;
+    const { items, notices } = done.value;
+    const following = cursorAfter(done.value.place, n, FILE_PAGES);
+    if (!following.ok) return following;
+    return good({
+      items,
+      cursor: following.value,
       ...(notices.length > 0 && { notices }),
     });
   },

@@ -473,18 +473,28 @@ export function airtableRow(
 
 // ---------- the attachments ----------
 
-/** The attachments of a record in the given fields, in the order of the fields. */
+/**
+ * The attachments of a record in the given fields, in the order of the fields. `broken` counts what
+ * cannot be given: an attachment without an id, and a value that is there and no list.
+ */
 export function attachmentsOf(
   record: unknown,
   fieldIds: readonly string[],
-): { id: string; name: string; size: number | null }[] {
+): { files: { id: string; name: string; size: number | null }[]; broken: number } {
   const values = own(record, 'fields');
   const files: { id: string; name: string; size: number | null }[] = [];
+  let broken = 0;
   for (const fieldId of new Set(listOf(fieldIds))) {
     if (typeof fieldId !== 'string') continue;
-    for (const item of flat(listOf(own(values, fieldId)))) {
+    const value = own(values, fieldId);
+    if (value === null || value === undefined) continue;
+    if (!Array.isArray(value)) broken += 1;
+    for (const item of flat(listOf(value))) {
       const id = textOf(own(item, 'id'));
-      if (id === '') continue;
+      if (id === '') {
+        broken += 1;
+        continue;
+      }
       const size = own(item, 'size');
       files.push({
         id,
@@ -493,5 +503,5 @@ export function attachmentsOf(
       });
     }
   }
-  return files;
+  return { files, broken };
 }
