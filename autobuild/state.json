@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": {
-    "id": "TADF2S04g",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bc31d1c9396cef8a3390b963ab0cefd16f8a8da2",
-    "issued": false,
-    "issued_at": "2026-12-25T07:37:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADF2S01a": {
       "status": "done",
@@ -192,9 +183,13 @@
       "review": "applied"
     },
     "TADF2S04g": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-25T08:42:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADF2S04h": {
       "status": "done",
@@ -258,12 +253,5 @@
   ],
   "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
   "runner_started_at": "2026-12-23T01:24:36Z",
-  "last_failure": {
-    "id": "TADF2S04g",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADF2S04g.md) says:\nThe step's own files are built and their checks pass. Two things outside what the step may change keep it from being DONE:\n\n1. **The door refuses two requests the brief did not list** (`sendResults` with a lead id), so by \"Settled\" the step is BLOCKED.\n2. **The full `pnpm verify` ends with exit 1**: one test of `main` outside the track fails, also alone.\n\n## What is missing, for the chain session\n\n**A. `sendResults` with a large lead id (a step of the door, under its review).**\n- Requests: `sendResults/build-lead-id` and `sendResults/build-lead-id-value`, as `build` writes them: `POST graph.facebook.com/v27.0/7700001/events` with `\"user_data\":{\"lead_id\":12345678901234567,...}`.\n- Look: `checkAccount` at the tenant's door answers `unreadable`, managed and connected. `parsed` in `transport/accounts.ts` wants `JSON.stringify(JSON.parse(text)) === text`, and a number above 9,007,199,254,740,991 is not written back the same. `named` then also says `strange`, so `staysInAccount` is false. In `sendWire` this is `wrong_account` with an alarm for the tenant, and one such lead stops the whole batch.\n- The wire takes lead ids of 15 to 17 digits and writes them as bare numbers (`results.ts`). ",
-    "log": null,
-    "at": "2026-12-25T05:34:35Z"
-  }
+  "reason": "S04d waits for TADS's confirmed cap rule; every later step waits for TADR, TADS and TADM in main"
 }

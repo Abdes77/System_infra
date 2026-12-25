@@ -163,6 +163,8 @@ type Door = 'tenant' | 'discovery' | 'manager';
 interface Line {
   file: string;
   door: Door;
+  /** As the table has them: `campaign:4001`, `+page:3001`. */
+  entries: string[];
   /** The ids the request names, and those of them with a `+`. */
   ids: string[];
   extra: string[];
@@ -179,6 +181,7 @@ const lines: Line[] = TABLE.trim()
     return {
       file,
       door: door as Door,
+      entries,
       ids: entries.filter((e) => !e.startsWith('+')).map(id),
       extra: entries.filter((e) => e.startsWith('+')).map(id),
       kinds: entries.map((e) => e.slice(0, e.indexOf(':')).replace('+', '')),
@@ -312,6 +315,19 @@ describe('the table', () => {
       expect([line.file, line.door]).toEqual([line.file, door]);
       expect(line.kinds.filter((kind) => !KINDS.includes(kind))).toEqual([]);
       if (line.extra.length) expect(PAGE_OPERATIONS).toContain(operation);
+      // `sendWireAsPage` sends nothing when its Page is not among the ids given.
+      if (PAGE_OPERATIONS.has(operation)) expect([line.file, ...line.kinds]).toContain('page');
+    }
+  });
+
+  it('gives an id the same kind in every line', () => {
+    const kinds = new Map<string, string>();
+    for (const line of lines) {
+      const ids = line.entries.map((entry) => entry.replace('+', '').split(':'));
+      for (const [kind = '', id = ''] of ids) {
+        expect([line.file, id, kind]).toEqual([line.file, id, kinds.get(id) ?? kind]);
+        kinds.set(id, kind);
+      }
     }
   });
 
@@ -400,7 +416,7 @@ describe("a copy of a request that is not the tenant's own", () => {
     }
   });
 
-  it('the binding names the campaign of a new ad set all the same: the door lets one of a goal without a Page pass without a word about it', () => {
+  it('the binding names the campaign of a new ad set all the same: the door lets one of a goal without a Page pass without a word about it, for a connected account', () => {
     const silent = tenant.filter(
       (line) =>
         fixture(line).operation === 'createAdGroup' && atTenant(build(line.file), null) === 'ok',
@@ -412,7 +428,11 @@ describe("a copy of a request that is not the tenant's own", () => {
       'visits',
       'whole-unit',
     ]);
-    for (const line of silent) expect(line.kinds).toEqual(['campaign']);
+    for (const line of silent) {
+      expect(line.kinds).toEqual(['campaign']);
+      // With our manager's credential the second look refuses an id nobody has vouched for.
+      expect(staysInAccount('meta', build(line.file), false)).toBe(false);
+    }
   });
 });
 
