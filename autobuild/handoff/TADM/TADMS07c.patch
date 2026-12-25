@@ -1,14 +1,15 @@
 diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
-index 38e85403b..5bdb21469 100644
+index 38e85403b..38f5f6b6b 100644
 --- a/autobuild/FINDINGS.md
 +++ b/autobuild/FINDINGS.md
-@@ -514,3 +514,6 @@ that touches the code named, which repairs the cause with a test and never loose
+@@ -514,3 +514,7 @@ that touches the code named, which repairs the cause with a test and never loose
  - TADM-F32, merge of main 4b92b1610 (review): the tenant export (`packages/server-admin/src/lifecycle/export.ts`, `tableShape`) writes every column of every tenant table, so also `tenant.ads_deposits.note`, which by 4120 never leaves the staff side. Nothing writes the column yet. Repair before TADMS26 writes it: leave the column out of the export, as `files.bytes` is, with a test, or decide that the note may be exported and correct the comment.
  - TADM-F33, merge of main 4b92b1610 (review; code of main, read, not reproduced): `trials.extend` (`packages/server-admin/src/procedures/trials.ts`) locks the tenant's row and then its `tenant_billing` row; `deleteTenant` deletes `tenant_billing` first and locks the tenant's row later. The two at once for one tenant can deadlock; PostgreSQL ends one, and the deletion tries again. Older than this merge. Repair: lock the tenant's row at the start of the transaction of `deleteTenant`.
  - TADM-F34, TADMS07b (open; needs a step whose "Owns" names the files): the list of trades does not get through the door with TikTok's real wire yet. The door takes `accountOf` null for `GET /bc/industry/get/`, but `accountOf` of `packages/ads-wire-tiktok/src/account-of.ts` throws `no account`, so `sendManager` answers `wrong_account` and raises an alarm. The brief of TADMS07b asks for the change in its last section and not under "Owns", and `tadm-checks.mjs scope` refuses it. To do: `NO_ACCOUNT` = `['/bc/get/', '/bc/industry/get/', '/event/track/']`, the two comments that say "two paths", in `test/account-of.test.ts` one case with null and two that throw (`bc_id`, `advertiser_id`: `where none belongs`), in `test/transactions.test.ts` null for `listTrades`. Tried here with the whole suite of the wire: it passes. Before TADMS09 or in it (`listTrades`), at the latest before TADMS24.
 +- TADM-F34, TADMS07c (mended): `accountOf` of TikTok's wire answers null for `GET /bc/industry/get/` and throws when an account or a Business Center stands in it; the list of trades as the real wire builds it passes `sendManager` with and without a tenant (`managed.test.ts`).
 +- TADM-F35, TADMS07c (tests this track does not touch): `pnpm kpi:k1 --gate` was red once with 2 of 3,912 cases, both at the 5 s limit while a second K1 ran in a lane beside it: `packages/server/test/isolation/connectors.test.ts`, "case 10, rows written by the migrator with internal hosts reach no server", and `packages/server/test/isolation/cross-cutting.test.ts`, "signin: 11.". Alone both files pass (2.6 s and 2.5 s), and the next K1 was green (0 of 3,912).
 +- TADM-F36, TADMS07c (review; open, for TADMS09): `sendForSlot` lets Meta's `spend_cap` pass for the slot's own account at any amount above 0. The finished request does not show what the account has spent, so this door cannot tell a cap that closes from one that opens (the same reason `reduces.ts` gives for taking no cap). `moreMinor` 0 in `askSlot` does not close it alone, because `spentMinor` comes from the same caller. To do in `askSlot`: take `spentMinor` only from the `getAccount` that this run read through `sendForSlot` for the same slot, as a campaign must be one that `listObjects` named in this run; no such reading, no cap; and one test with a `spentMinor` above the one read: nothing is sent.
++- TADM-F37, TADMS07c (tests of TADMS04 and TADMS05a to 05c; repaired): the full verify was red once in `packages/server-admin/test/export-delete/ads-tasks-races.test.ts`, "the deletion first, held at ads_slots" (2 waiting connections, expected 1). The stranger was `create index concurrently` of `packages/db/test/migrate/invalid-index.test.ts`, which ran beside it: it waits for every older open transaction of the database, whatever tables that uses. Shown with a session that builds and drops an index in a loop: 7 and 11 of 42 tests red before, none in three runs after. The four files `ads-*-races.test.ts` now wait for their own deletion and call by connection (`races-support.ts` beside them). Not changed: two waits in `export-delete.test.ts` there (`waited`, `somebodyWaitsFor`) still take any waiter; a stranger does not hold them up but can let them go on too early.
 diff --git a/autobuild/kpi.json b/autobuild/kpi.json
 index f117e240e..13345b41c 100644
 --- a/autobuild/kpi.json
@@ -24,10 +25,10 @@ index f117e240e..13345b41c 100644
      "value": 100,
 diff --git a/autobuild/reports/TADMS07c.md b/autobuild/reports/TADMS07c.md
 new file mode 100644
-index 000000000..48d4efe78
+index 000000000..c479a3c22
 --- /dev/null
 +++ b/autobuild/reports/TADMS07c.md
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,42 @@
 +STATUS: DONE
 +
 +# TADMS07c · A door for accounts no tenant looks after
@@ -48,6 +49,11 @@ index 000000000..48d4efe78
 +- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (by `autobuild/steps/phases.sh`): exit 0 each.
 +- `pnpm kpi:k1 --gate`: exit 0 on the final code, 0 of 3,912 cases failed. It ran three times. The first was red: 2 cases reached the 5 s limit while a second K1 ran in a lane beside it (`isolation/connectors.test.ts` case 10, `isolation/cross-cutting.test.ts` "signin: 11."). This step touches neither file, and both pass when run by themselves. The second and third runs were green. Recorded as TADM-F35.
 +- `scope TADMS07c`: exit 0, ok (red at first, because this report did not name `importers.test.ts` under `Also changed:`). `report TADMS07c 'Rule 14:' 'Provides:'`: exit 0, ok. After both only this line was written.
++Also changed: packages/server-admin/test/export-delete/ads-tasks-races.test.ts (a test of TADMS05a, red once in the full verify counted every connection that waited for its own, also strangers of other test files; it now waits for its own deletion and its own call).
++Also changed: packages/server-admin/test/export-delete/ads-slots-races.test.ts (a test of TADMS04 counted every connection that waited for its own, also strangers of other test files; it now waits for its own deletion and its own call).
++Also changed: packages/server-admin/test/export-delete/ads-watch-races.test.ts (a test of TADMS05c counted every connection that waited for its own, also strangers of other test files; it now waits for its own deletion and its own call).
++Also changed: packages/server-admin/test/export-delete/ads-look-races.test.ts (a test of TADMS05b counted every connection that waited for its own, also strangers of other test files; it now waits for its own deletion and its own call).
++Also changed: packages/server-admin/test/export-delete/races-support.ts (new: the one helper of these four files, which recognises the deletion by the row of its tenant that it alone locks `for update`).
 +
 +Beyond the brief: `packages/server/test/isolation/advertising-transport.test.ts` passed (before the last small change to `index.ts`, and again inside the third K1). Eight faults were planted one at a time and taken out again, and tests failed for each: no `mayOwn`, any form of id, no mark asked, the balance of one account, any body in LinkedIn's closing, a cap of 0, the alarm row without a tenant, the share without a tenant.
 +
@@ -132,6 +138,42 @@ index 000000000..1888ad2b8
 +- `packages/db/migrations/platform/4100_ads_pace.sql` (`ads_pace_take` and `ads_alarm_note` with a null tenant), `tenantDbFor` of `packages/db/src/tenant-db.ts`.
 +- `packages/ads-wire-tiktok/src/account-of.ts`, `setAccountCap` and `readCap` of `packages/ads-wire-meta/src`, `closeAccount` of `packages/ads-wire-linkedin/src/manager.ts`.
 +- `packages/server/test/advertising/transport/`: `importers.test.ts`, `support.ts`, the head and the lists of `requests.ts`, the changed parts of `managed.test.ts`, `accounts.test.ts`, `pacing.test.ts`; `vitest.config.ts` (which files run isolated).
+diff --git a/autobuild/reports/TADMS07c.verify.json b/autobuild/reports/TADMS07c.verify.json
+new file mode 100644
+index 000000000..1a1b4393b
+--- /dev/null
++++ b/autobuild/reports/TADMS07c.verify.json
+@@ -0,0 +1,30 @@
++{
++ "step": "TADMS07c",
++ "at": "2026-12-25T05:39:08.553Z",
++ "exit": 1,
++ "seconds": 2918,
++ "files": 2552,
++ "tests": 111906,
++ "failedTests": 1,
++ "failedFiles": [
++  "packages/server-admin/test/export-delete/ads-tasks-races.test.ts"
++ ],
++ "hash": "d69a317681808aed6be238a63b5716e6fa3c5b3204a396d4ff0439e5c48c4efd",
++ "code": {
++  "packages/ads-wire-tiktok/src/account-of.ts": "3a2f6e277a2db81409bc08e202a77e9a91f7e2e68764b7fc679e6f8c7606f150",
++  "packages/ads-wire-tiktok/test/account-of.test.ts": "541bd4a539c7d7d20950d2c2ea507c9e7b320d119652b573b789441d53e85679",
++  "packages/ads-wire-tiktok/test/transactions.test.ts": "cc9c6723811b89b2dd81b15f8c38bb347cd8b5876d3e21e8f96bac857b578e2a",
++  "packages/server/src/advertising/transport/accounts.ts": "6b35ba368c614316e911e04468f95e1fd806c30a48adcd327e2cb02dee9a7c1b",
++  "packages/server/src/advertising/transport/connected.ts": "d6959a2afcc078cabc51a55ee7e53f9ddd80bc39b6bba2039b8193a3cd2ef5af",
++  "packages/server/src/advertising/transport/index.ts": "36b4872304f042f9255b144ebb3b782196fcd075c507680ab0e2be3348c30443",
++  "packages/server/src/advertising/transport/managed.ts": "76fce132df885f737b5cedcbb19aa01f9a863203c6cb83b88de2d10e0ba482bb",
++  "packages/server/src/advertising/transport/own.ts": "b414d8b630125428f0080fa83864162ceed94d82402922ac7cc435a1766fb8c1",
++  "packages/server/src/advertising/transport/pacing.ts": "9a535d0c7278596a7cdfa516cf6202cd0cb81d172ea0baaca2a2069a95699798",
++  "packages/server/test/advertising/managed/own-door.test.ts": "d1180cb75c3b7200fe1b04bbc2c839ab563a25db4039398bcf90389c6ab1a3e5",
++  "packages/server/test/advertising/transport/accounts.test.ts": "09f3562dba13d430fd9acb5face8be2b1119db80e0dcb9a10c3bbca6415d7e94",
++  "packages/server/test/advertising/transport/importers.test.ts": "0fb51a57573efe6fbdb663984e5377b6cef3ca2cb5ce9ddb7c4522869d3ba569",
++  "packages/server/test/advertising/transport/managed.test.ts": "f7c29b43a2760c7092534a36aca25812b1b07773463aa90b76e57463e3a998a0",
++  "packages/server/test/advertising/transport/own.test.ts": "2341ccd12326ab34654309432ad1b24936c8ef2c8a5f8e163ed303357d4a482c",
++  "packages/server/test/advertising/transport/pacing.test.ts": "2ef5d345d3539aa0b3e74fbae605958f6f310e586f6fd4415c50e17cb1915be2"
++ }
++}
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 5577d13e8..4a10a0a84 100644
 --- a/docs/ARCHITECTURE.md
@@ -259,6 +301,351 @@ index 91328b8e0..047f012af 100644
    });
  
    it('have notes that say what is not confirmed', () => {
+diff --git a/packages/server-admin/test/export-delete/ads-look-races.test.ts b/packages/server-admin/test/export-delete/ads-look-races.test.ts
+index 7270e8cf7..9753422d9 100644
+--- a/packages/server-admin/test/export-delete/ads-look-races.test.ts
++++ b/packages/server-admin/test/export-delete/ads-look-races.test.ts
+@@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
+ import { seedTenant } from '@erp/server/testing';
+ import { afterAll, expect, it } from 'vitest';
+ import { deleteTenant } from '../../src/procedures/delete.ts';
++import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
+ 
+ type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+ 
+@@ -47,16 +48,6 @@ const slot = async (tenantId: string, platform: string, rank: number) => {
+   );
+   return row;
+ };
+-const pidOf = async (query: Query): Promise<number> =>
+-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
+-/** The connections that wait for a lock that `pid` holds. */
+-const waitingFor = async (pid: number): Promise<number[]> =>
+-  (
+-    await sql(
+-      'select distinct pid from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
+-      [pid],
+-    )
+-  ).map((r) => Number(r.pid));
+ const lookEnd = (query: Query) =>
+   settled(query(`select * from platform_api.ads_look_end('linkedin', $1::timestamptz)`, [NOW]));
+ const HOLD = 'select 1 as one from platform.ads_slots where id = $1::uuid for update';
+@@ -85,9 +76,9 @@ it('the look first, with the place of the tenant in its hands: the deletion wait
+       await blocker.query(HOLD, [other.id]);
+       // It has the first place and waits for the second.
+       const look = lookEnd(conn.query);
+-      await expect.poll(() => waitingFor(holder)).toEqual([pid]);
++      await expect.poll(() => isWaitingFor(pid, holder)).toBe(true);
+       const deletion = settled(deleteTenant(gone));
+-      await expect.poll(() => waitingFor(pid)).toHaveLength(1);
++      await expect.poll(() => deletionWaitingFor(gone, pid)).toBeGreaterThan(0);
+       await blocker.query('commit');
+       expect(await look).toEqual([{ gone: 2, used: expect.any(Number) }]);
+       expect(await deletion).not.toBeInstanceOf(Error);
+@@ -115,10 +106,9 @@ it('the deletion first, with the tenant’s row but not yet its place in its han
+       await blocker.query('begin');
+       await blocker.query(HOLD, [first.id]);
+       const deletion = settled(deleteTenant(gone));
+-      await expect.poll(() => waitingFor(holder)).toHaveLength(1);
+-      const [deleter] = await waitingFor(holder);
++      const deleter = await deletionStoppedBy(gone, holder);
+       const look = lookEnd(conn.query);
+-      await expect.poll(() => waitingFor(Number(deleter))).toEqual([pid]);
++      await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
+       await blocker.query('commit');
+       expect(await deletion).not.toBeInstanceOf(Error);
+       expect(await look).toEqual([{ gone: 1, used: expect.any(Number) }]);
+@@ -166,10 +156,9 @@ it('the deletion first, on its way through the tasks of the tenant: a look that
+         [gone],
+       );
+       const deletion = settled(deleteTenant(gone));
+-      await expect.poll(() => waitingFor(holder)).toHaveLength(1);
+-      const [deleter] = await waitingFor(holder);
++      const deleter = await deletionStoppedBy(gone, holder);
+       const look = lookEnd(conn.query);
+-      await expect.poll(() => waitingFor(Number(deleter))).toEqual([pid]);
++      await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
+       await blocker.query('commit');
+       expect(await deletion).not.toBeInstanceOf(Error);
+       expect(await look).toEqual([{ gone: expect.any(Number), used: expect.any(Number) }]);
+diff --git a/packages/server-admin/test/export-delete/ads-slots-races.test.ts b/packages/server-admin/test/export-delete/ads-slots-races.test.ts
+index 27d66a1ca..b846a3627 100644
+--- a/packages/server-admin/test/export-delete/ads-slots-races.test.ts
++++ b/packages/server-admin/test/export-delete/ads-slots-races.test.ts
+@@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
+ import { seedTenant } from '@erp/server/testing';
+ import { afterAll, describe, expect, it } from 'vitest';
+ import { deleteTenant } from '../../src/procedures/delete.ts';
++import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
+ 
+ type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+ 
+@@ -41,21 +42,6 @@ async function tenantWithPlaces(): Promise<{ tenantId: string; id: string; fresh
+   return { tenantId, id, fresh: `new${id}` };
+ }
+ 
+-const pidOf = async (query: Query): Promise<number> =>
+-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
+-/** How many connections wait for a lock that `pid` holds. */
+-const waitingFor = async (pid: number): Promise<number> =>
+-  Number(
+-    (
+-      await sql(
+-        'select count(*)::int as n from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
+-        [pid],
+-      )
+-    )[0]?.n,
+-  );
+-const isWaiting = async (pid: number): Promise<boolean> =>
+-  (await sql('select 1 as one from pg_locks where not granted and pid = $1', [pid])).length > 0;
+-
+ type Places = Awaited<ReturnType<typeof tenantWithPlaces>>;
+ interface Case {
+   call: (query: Query, p: Places) => Promise<Record<string, unknown>[]>;
+@@ -140,7 +126,9 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
+         ended = true;
+       });
+       // A function that wrote nothing holds nobody up.
+-      await expect.poll(async () => ended || (await waitingFor(pid)) > 0).toBe(true);
++      await expect
++        .poll(async () => ended || (await deletionWaitingFor(p.tenantId, pid)) > 0)
++        .toBe(true);
+       await conn.query('commit');
+       await deletion;
+     });
+@@ -170,12 +158,12 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
+           () => 'deleted',
+           (e: Error) => e,
+         );
+-        await expect.poll(() => waitingFor(holder)).toBe(1);
++        const deleter = await deletionStoppedBy(p.tenantId, holder);
+         const call = c.call(conn.query, p).then(
+           (rows) => rows[0]?.a,
+           (e: Error) => e,
+         );
+-        await expect.poll(() => isWaiting(pid)).toBe(true);
++        await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
+         await blocker.query('commit');
+         expect(await deletion).toBe('deleted');
+         const got = await call;
+@@ -204,7 +192,7 @@ it('the deletion locks the places in the order of their ids', async () => {
+       low,
+     ]);
+     const deletion = deleteTenant(tenantId);
+-    await expect.poll(() => waitingFor(holder)).toBe(1);
++    await deletionStoppedBy(tenantId, holder);
+     const free = await sql(
+       'select id from platform.ads_slots where tenant_id = $1::uuid for update skip locked',
+       [tenantId],
+diff --git a/packages/server-admin/test/export-delete/ads-tasks-races.test.ts b/packages/server-admin/test/export-delete/ads-tasks-races.test.ts
+index a4fe48524..b5ae8e59f 100644
+--- a/packages/server-admin/test/export-delete/ads-tasks-races.test.ts
++++ b/packages/server-admin/test/export-delete/ads-tasks-races.test.ts
+@@ -9,6 +9,7 @@ import { withConn } from '@erp/db/testing';
+ import { seedTenant } from '@erp/server/testing';
+ import { describe, expect, it } from 'vitest';
+ import { deleteTenant } from '../../src/procedures/delete.ts';
++import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
+ 
+ type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+ 
+@@ -39,21 +40,6 @@ async function tenantWithTask(): Promise<string> {
+   return tenantId;
+ }
+ 
+-const pidOf = async (query: Query): Promise<number> =>
+-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
+-/** How many connections wait for a lock that `pid` holds. */
+-const waitingFor = async (pid: number): Promise<number> =>
+-  Number(
+-    (
+-      await sql(
+-        'select count(*)::int as n from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
+-        [pid],
+-      )
+-    )[0]?.n,
+-  );
+-const isWaiting = async (pid: number): Promise<boolean> =>
+-  (await sql('select 1 as one from pg_locks where not granted and pid = $1', [pid])).length > 0;
+-
+ type Call = (query: Query, tenantId: string) => Promise<unknown>;
+ const put =
+   (code: string): Call =>
+@@ -131,7 +117,7 @@ describe.each(CASES)('%s and the deletion of the tenant', (_name, calls, first,
+         () => 'deleted',
+         (e: Error) => e.message,
+       );
+-      await expect.poll(() => waitingFor(pid)).toBe(1);
++      await expect.poll(() => deletionWaitingFor(tenantId, pid)).toBeGreaterThan(0);
+       // The next call meets a deletion that waits already.
+       for (const call of calls.slice(1)) answers.push(await call(conn.query, tenantId));
+       await conn.query('commit');
+@@ -165,9 +151,9 @@ describe.each(CASES)('%s and the deletion of the tenant', (_name, calls, first,
+             () => 'deleted',
+             (e: Error) => e.message,
+           );
+-          await expect.poll(() => waitingFor(holder)).toBe(1);
++          const deleter = await deletionStoppedBy(tenantId, holder);
+           const answers = inTransaction(conn.query, tenantId, calls);
+-          await expect.poll(() => isWaiting(pid)).toBe(true);
++          await expect.poll(() => isWaitingFor(pid, deleter)).toBe(true);
+           await blocker.query('commit');
+           expect(await deletion).toBe('deleted');
+           expect(await answers).toEqual(last);
+diff --git a/packages/server-admin/test/export-delete/ads-watch-races.test.ts b/packages/server-admin/test/export-delete/ads-watch-races.test.ts
+index 91a1087de..93ccf8aa3 100644
+--- a/packages/server-admin/test/export-delete/ads-watch-races.test.ts
++++ b/packages/server-admin/test/export-delete/ads-watch-races.test.ts
+@@ -8,6 +8,7 @@ import { withConn } from '@erp/db/testing';
+ import { seedTenant } from '@erp/server/testing';
+ import { afterEach, describe, expect, it } from 'vitest';
+ import { deleteTenant } from '../../src/procedures/delete.ts';
++import { deletionStoppedBy, deletionWaitingFor, isWaitingFor, pidOf } from './races-support.ts';
+ 
+ type Query = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
+ 
+@@ -55,20 +56,6 @@ async function tenantWithPlaces(closedAt: string | null): Promise<Place> {
+   return p;
+ }
+ 
+-const pidOf = async (query: Query): Promise<number> =>
+-  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
+-const waitingFor = async (pid: number): Promise<number> =>
+-  Number(
+-    (
+-      await sql(
+-        'select count(*)::int as n from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
+-        [pid],
+-      )
+-    )[0]?.n,
+-  );
+-const isWaiting = async (pid: number): Promise<boolean> =>
+-  (await sql('select 1 as one from pg_locks where not granted and pid = $1', [pid])).length > 0;
+-
+ interface Case {
+   closedAt: string | null;
+   call: (query: Query, p: Place) => Promise<Record<string, unknown>[]>;
+@@ -151,7 +138,7 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
+         () => 'deleted',
+         (e: Error) => e,
+       );
+-      await expect.poll(() => waitingFor(pid)).toBeGreaterThan(0);
++      await expect.poll(() => deletionWaitingFor(p.tenantId, pid)).toBeGreaterThan(0);
+       await conn.query('commit');
+       expect(await deletion).toBe('deleted');
+     });
+@@ -183,7 +170,7 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
+             () => 'deleted',
+             (e: Error) => e,
+           );
+-          await expect.poll(() => waitingFor(holder)).toBe(1);
++          const deleter = await deletionStoppedBy(p.tenantId, holder);
+           let over = false;
+           await conn.query('begin');
+           const call = c
+@@ -199,7 +186,7 @@ describe.each(Object.entries(CASES))('%s and the deletion of its tenant', (_name
+             .finally(() => {
+               over = true;
+             });
+-          await expect.poll(async () => over || (await isWaiting(pid))).toBe(true);
++          await expect.poll(async () => over || (await isWaitingFor(pid, deleter))).toBe(true);
+           await blocker.query('commit');
+           expect(await deletion).toBe('deleted');
+           // One that locks only the place gets it before the deletion does.
+diff --git a/packages/server-admin/test/export-delete/races-support.ts b/packages/server-admin/test/export-delete/races-support.ts
+new file mode 100644
+index 000000000..d92f77ca2
+--- /dev/null
++++ b/packages/server-admin/test/export-delete/races-support.ts
+@@ -0,0 +1,88 @@
++// What the races between `deleteTenant` and a function of the advertising places share: who waits
++// for whom, for the test's own connections only. The database is shared with every file that runs at
++// the same time, and any of their sessions can wait for a connection of a test here: `create index
++// concurrently` of `packages/db/test/migrate` waits for every open transaction of the database, and
++// the daily look for every place of a platform. So nobody counts waiters. A deletion is recognised
++// by the row of its tenant, which it alone locks `for update`.
++import type { SqlRunner } from '@erp/db';
++import { withConn } from '@erp/db/testing';
++import { expect } from 'vitest';
++
++type Query = SqlRunner['query'];
++
++export const pidOf = async (query: Query): Promise<number> =>
++  Number((await query('select pg_backend_pid() as pid'))[0]?.pid);
++
++/** Whether `pid` waits for a lock of `holder`, at once or behind others that wait for it. */
++const waits = async (query: Query, pid: number, holder: number): Promise<boolean> =>
++  (
++    await query(
++      `with recursive ahead (pid) as (
++         select unnest(pg_blocking_pids($1::int))
++         union select b.pid from ahead a, unnest(pg_blocking_pids(a.pid)) as b (pid)
++       )
++       select 1 as one from ahead where pid = $2::int`,
++      [pid, holder],
++    )
++  ).length > 0;
++export const isWaitingFor = (pid: number, holder: number): Promise<boolean> =>
++  withConn('migrator', 'platform', (c) => waits(c.query, pid, holder));
++
++/** The connection that has the tenant's row `for update`: its transaction is the row's `xmax`. */
++const HAS_ROW = `
++  select l.pid from platform.tenants t join pg_locks l on l.transactionid = t.xmax
++   where t.id = $1::uuid and l.locktype = 'transactionid' and l.granted
++     and l.mode = 'ExclusiveLock'`;
++/** The connection that asks for the row `for update`: such a lock on the row's place shows it. */
++const ASKS_FOR_ROW = `
++  select l.pid from platform.tenants t
++    join pg_locks l on l.page = (t.ctid::text::point)[0]::int
++                   and l.tuple = (t.ctid::text::point)[1]::int
++   where t.id = $1::uuid and l.locktype = 'tuple' and l.mode = 'AccessExclusiveLock'
++     and l.relation = 'platform.tenants'::regclass
++     and l.database = (select d.oid from pg_database d where d.datname = current_database())`;
++
++/**
++ * The connection of the running `deleteTenant(tenantId)` once it waits for `holder`, else 0.
++ * `withRow`: only when it has the tenant's row by then.
++ */
++export const deletionWaitingFor = (
++  tenantId: string,
++  holder: number,
++  withRow = false,
++): Promise<number> =>
++  withConn('migrator', 'platform', async ({ query }) => {
++    // Nothing but a lock `for update` (or the row's own deletion) refuses the weakest lock.
++    const hasRow = await query(
++      'select 1 as one from platform.tenants where id = $1::uuid for key share nowait',
++      [tenantId],
++    ).then(
++      () => false,
++      (e: { code?: string }) => {
++        if (e.code !== '55P03') throw e;
++        return true;
++      },
++    );
++    if (withRow && !hasRow) return 0;
++    for (const row of await query(hasRow ? HAS_ROW : ASKS_FOR_ROW, [tenantId])) {
++      const pid = Number(row.pid);
++      if (await waits(query, pid, holder)) return pid;
++    }
++    return 0;
++  });
++
++/** Resolves when the deletion has the tenant's row and `holder` stops it: the deletion's connection. */
++export async function deletionStoppedBy(tenantId: string, holder: number): Promise<number> {
++  let pid = 0;
++  const message = `the deletion has the row of its tenant and waits for connection ${holder}`;
++  await expect
++    .poll(
++      async () => {
++        pid = await deletionWaitingFor(tenantId, holder, true);
++        return pid;
++      },
++      { message },
++    )
++    .toBeGreaterThan(0);
++  return pid;
++}
 diff --git a/packages/server/src/advertising/transport/accounts.ts b/packages/server/src/advertising/transport/accounts.ts
 index be6b40f2a..1614840a2 100644
 --- a/packages/server/src/advertising/transport/accounts.ts
