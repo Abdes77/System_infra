@@ -294,6 +294,73 @@
    "branch": "claude/final-build-tadz",
    "priority": 5,
    "owner_answer": "question C14 (docs/OPEN_QUESTIONS.md)"
+  },
+  {
+   "id": "TADU1",
+   "part": 41,
+   "name": "Advertising screens for the customer",
+   "needs": [
+    "TADS",
+    "TADY",
+    "TADM",
+    "TUI01"
+   ],
+   "steps_estimate": 17,
+   "branch": "claude/final-build-tadu1",
+   "priority": 5
+  },
+  {
+   "id": "TADU2",
+   "part": 41,
+   "name": "Advertising screens for staff",
+   "needs": [
+    "TADO",
+    "TADY"
+   ],
+   "steps_estimate": 19,
+   "branch": "claude/final-build-tadu2",
+   "priority": 5
+  },
+  {
+   "id": "TADU3",
+   "part": 41,
+   "name": "Advertising screens for the customer, second part: forms, a lead's origin, Business Profile",
+   "needs": [
+    "TADU1",
+    "TADI",
+    "TADQ"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tadu3",
+   "priority": 5
+  },
+  {
+   "id": "TADU4",
+   "part": 41,
+   "name": "Advertising screens for staff: rules and planner",
+   "needs": [
+    "TADU2",
+    "TADP",
+    "TADA",
+    "TADQ"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tadu4",
+   "priority": 5
+  },
+  {
+   "id": "TADU5",
+   "part": 41,
+   "name": "Advertising screens for staff: leads, results, tests",
+   "needs": [
+    "TADU2",
+    "TADI",
+    "TADC",
+    "TADX"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tadu5",
+   "priority": 5
   }
  ]
 }
