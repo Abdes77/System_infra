@@ -37,10 +37,22 @@
 //    the product files are the same every later run ends at once with exit 1, on other code the history is
 //    played 20 times first and closed when it holds. `--close-found <id> "<why>"` closes one by hand that was a
 //    mistake of the harness.
+//  - KTB8, how fast a version goes back (track TAB3): six processes ask for 80 tests without a break while a limit
+//    refuses an act of each, half of them asked with `fresh`; then worse figures are stored for 40 winners in use, or
+//    fall due and are measured, and the whole platform part ticks until the undo stands; and 200 undos leave in use
+//    byte for byte what was there before. The value is the largest part of its target that anything took.
+//  - KTB9, no challenger after a switch or without the database: the server and pages ask 1,000 times a second while a
+//    tenant, a kind and then all are switched off, and other processes while a proxy keeps the database from them for 60
+//    seconds. The value is the number of challengers that came too late. KTB8 and KTB9 are one run, side by side, by
+//    the clock of the machine: it waits up to 90 seconds until other processes use less than two processors, or goes on
+//    with `--force`, which the reading says. Processes, plan and judge are in tools/kpi/experiments/times-*.mjs. What
+//    came too late is a finding as with KTB7: red on the same code; on other code a whole run that holds closes it.
+//    `--figures given` (KTB8 alone) gives the verdicts and records nothing.
 //  - KTB10, what companies paid is right to the minor unit: tools/kpi/revenue.mjs with its own database
 //    and deadline. `--histories <n>` hands the number on, and then nothing is recorded.
 //
-// The work is done by child processes (tools/kpi/experiments-child.ts, for KTB7 experiments-guard-child.ts)
+// The work is done by child processes (tools/kpi/experiments-child.ts, for KTB7 experiments-guard-child.ts, for KTB8
+// and KTB9 experiments-times-child.ts)
 // with NODE_ENV=test, so that a stand-in kind the engine refuses is an error and not left out. Its tests
 // pass the real start and stage gates. Database `erp_experiments_kpi` and no other: dropped and created at
 // the start (so one a killed run left goes too), dropped at the end, after a failure, on SIGINT and on
@@ -50,7 +62,8 @@
 // machine runs two processes stay its own. Readings go to autobuild/kpi.json and docs/KPI_LOG.md
 // (step from `KTB_STEP`), those of KTB3 and KTB4 with their sizes and counts to
 // docs/acceptance/experiments.json too. One that broke or was cut off at the deadline (1,000 s for
-// KTB1 and KTB2 together, 1,500 s for KTB3, 5,000 s for KTB4, 5,400 s for its part `tick`, 600 s for KTB7;
+// KTB1 and KTB2 together, 1,500 s for KTB3, 5,000 s for KTB4, 5,400 s for its part `tick`, 600 s for KTB7,
+// 400 s for KTB8 and KTB9 together;
 // `KTB_DEADLINE_S` can only shorten it) is `value: null, pass: false`. Exit: 1 when a measurement broke
 // or the database was not dropped; with `--gate` also 1 when a target is missed; else 0.
 //
@@ -59,6 +72,8 @@
 // does the same for the part `results`, whose run stops at the first history that broke. Histories that
 // broke are written to .tmp/kpi-experiments/history-<n>.json. `--only KTB7 --fault <name>|all` plays histories
 // until its judge finds each of the twelve faults of experiments/guard-faults.mjs, `all` within 800 s.
+// `--only KTB8 --fault stale-cache` and `--only KTB9 --fault stale-cache|no-valid-until` measure with a cache that lives
+// 30 seconds, or with pages that go on after the last moment of their answer: exit 0 when the times show it.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import {
@@ -81,8 +96,9 @@ import postgres from 'postgres';
 import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { literal, psql } from '../db/lib.mjs';
 import { DATABASE } from './experiments/child-tools.mjs';
-import { FAULTS as GUARD_FAULTS } from './experiments/guard-faults.mjs';
+import { FAULTS as GUARD_FAULTS, TIMES_FAULTS } from './experiments/guard-faults.mjs';
 import { closeFinding, measureGuard, openFindings } from './experiments/guard-run.mjs';
+import { measureTimes, untilQuiet } from './experiments/times-run.mjs';
 import { logRow } from './k3.mjs';
 import { isMain, kpiVerdict, record, repoRoot } from './lib.mjs';
 import { brokenReading, exitCodeOf, limitsEnv, p95, percentile } from './limits.mjs';
@@ -204,6 +220,24 @@ export const KPIS = {
     run: 'guard',
     step: 'TAB3S11',
   },
+  KTB8: {
+    target:
+      'at most 1 of its target each: touch to old version for all <= 1 s with fresh, <= 10 s for the others; worse stored figure to undo <= 5 min; 100 % in use as before after 200 undos',
+    parts: [],
+    faults: ['stale-cache'],
+    measure: measureTogether,
+    run: 'times',
+    step: 'TAB3S12',
+  },
+  KTB9: {
+    target:
+      '0 challengers of >= 1,000 asks in each window later than 10 s after a switch or the loss of the database, 0 at all with fresh; every answer within 2 s',
+    parts: [],
+    faults: Object.keys(TIMES_FAULTS),
+    measure: measureTogether,
+    run: 'times',
+    step: 'TAB3S12',
+  },
   KTB10: {
     target: REVENUE_TARGET,
     parts: [],
@@ -216,7 +250,7 @@ export const KPIS = {
 };
 /** The seconds each run may take, from the making of its database on. */
 export const DEADLINES_S = {
-  ...{ kept: 1000, pages: 1500, ask: 5000, tick: 5400, guard: 600 },
+  ...{ kept: 1000, pages: 1500, ask: 5000, tick: 5400, guard: 600, times: 400 },
   /** All faults of KTB7. */
   'guard-faults': 800,
 };
@@ -262,6 +296,7 @@ export function parseArgs(argv = process.argv.slice(2)) {
       figures: { type: 'string' },
       'close-found': { type: 'string' },
       gate: { type: 'boolean', default: false },
+      force: { type: 'boolean', default: false },
     },
     allowPositionals: true,
   });
@@ -286,11 +321,11 @@ export function parseArgs(argv = process.argv.slice(2)) {
   const guard = guardArgs(values, kpis);
   const own = PART_KPIS[`${kpis[0]}-${part}`]?.faults;
   const faults = own ?? FAULTS;
-  if (fault !== null && kpis.join() === 'KTB7') {
-    if (!KPIS.KTB7.faults.includes(fault)) {
-      throw new Error(
-        `--fault takes ${KPIS.KTB7.faults.join(', ')} with --only KTB7; got "${fault}"`,
-      );
+  // Those of a KPI that has its own ones, which are planted in the sources as a child loads them.
+  const planted = kpis.length === 1 ? KPIS[kpis[0]].faults : undefined;
+  if (fault !== null && planted) {
+    if (!planted.includes(fault)) {
+      throw new Error(`--fault takes ${planted.join(', ')} with --only ${kpis[0]}; got "${fault}"`);
     }
   } else if (fault !== null && !(faults.includes(fault) && kpis.join() === 'KTB2')) {
     const more = own ? ` --part ${part}` : '';
@@ -314,10 +349,19 @@ export function parseArgs(argv = process.argv.slice(2)) {
   return { kpis, part, fault, units, gate, histories: count };
 }
 
-/** The options of KTB7 alone: one history, and whether its figures are stored. */
-function guardArgs({ history, figures }, kpis) {
-  if (history === undefined && figures === undefined) return {};
-  if (kpis.join() !== 'KTB7') throw new Error('--history and --figures go with --only KTB7');
+/** The KPIs of TAB3 that are measured side by side by the clock of the machine. */
+const TIMED = ['KTB8', 'KTB9'];
+
+/** One history of KTB7; whether the figures of KTB7 or KTB8 are stored; a run of KTB8 and KTB9 on a busy machine. */
+function guardArgs({ history, figures, force }, kpis) {
+  if (force && !kpis.every((id) => TIMED.includes(id))) {
+    throw new Error('--force goes with --only KTB8, KTB9 or both');
+  }
+  if (history === undefined && figures === undefined) return force ? { force } : {};
+  const isTimed = history === undefined && kpis.join() === 'KTB8';
+  if (kpis.join() !== 'KTB7' && !isTimed) {
+    throw new Error('--history goes with --only KTB7, --figures with --only KTB7 or --only KTB8');
+  }
   const index = Number(history ?? 0);
   if (!/^\d+$/.test(history ?? '0') || !Number.isSafeInteger(index)) {
     throw new Error(`--history takes the number of a history; got "${history}"`);
@@ -328,6 +372,7 @@ function guardArgs({ history, figures }, kpis) {
   return {
     ...(history === undefined ? {} : { history: index }),
     ...(figures === undefined ? {} : { figures }),
+    ...(force ? { force } : {}),
   };
 }
 
@@ -902,6 +947,19 @@ export function experimentsEnv(base = process.env) {
   return out;
 }
 
+/** Every database URL of `from` with this port of this machine instead of its server. */
+export function throughPort(from, port) {
+  const urls = Object.entries(from).filter(([name]) => name.includes('DATABASE_URL'));
+  return Object.fromEntries(
+    urls.map(([name, value]) => {
+      const url = new URL(value);
+      url.hostname = '127.0.0.1';
+      url.port = String(port);
+      return [name, url.toString()];
+    }),
+  );
+}
+
 /** The KPI_LOG row of a reading. */
 export function logLine(date, step, id, entry, extra) {
   // A `|` or a new line would end the cell or the row.
@@ -966,13 +1024,14 @@ class Child {
 
   /**
    * `load`: a module loaded before the program, `first`: those loaded before `loader`, which reads TypeScript (null:
-   * the program needs none). `file`: the program. `name`: that of its connections in the database.
+   * the program needs none). `file`: the program. `name`: that of its connections in the database. `port`: that of a
+   * proxy through which alone it reaches the database.
    */
-  constructor({ load, first = [], loader = 'tsx', file = CHILD_FILE, name } = {}) {
+  constructor({ load, first = [], loader = 'tsx', file = CHILD_FILE, name, port } = {}) {
     const all = [...first, loader, load].filter(Boolean);
     const loaded = all.flatMap((one) => ['--import', one]);
     this.name = name;
-    const more = name ? { PGAPPNAME: name } : {};
+    const more = { ...(name ? { PGAPPNAME: name } : {}), ...(port ? throughPort(env, port) : {}) };
     this.proc = start([...loaded, file], ['pipe', 'pipe', 'inherit'], more);
     // The answer of a call that was sent to a killed child is `null`, not a broken pipe.
     this.proc.stdin.on('error', () => {});
@@ -1055,7 +1114,7 @@ class Child {
         return;
       }
       this.#asked.set(no, { resolve, reject });
-      this.proc.stdin.write(`${JSON.stringify({ no, op, ...body })}\n`);
+      this.proc.stdin.write(`${JSON.stringify({ ...body, no, op })}\n`);
     });
   }
 
@@ -1722,23 +1781,45 @@ function writeHistory(id, index, history, what) {
 /** The run that is on, for what a deadline cuts off: the faults of KTB7 that were not found yet. */
 const guard = { left: [] };
 
-async function measureKtb7({ seed, fault, history = null, figures }) {
+/** `work` with connections of the owner of the tables, which end with it. */
+async function withOwner(work) {
   const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL, {
     max: 2 * AT_ONCE,
     onnotice: () => {},
     types: JSON_TYPES,
   });
   try {
-    return await measureGuard(
+    return await work(sql);
+  } finally {
+    await sql.end({ timeout: 1 }).catch(() => {});
+  }
+}
+
+function measureKtb7({ seed, fault, history = null, figures }) {
+  return withOwner((sql) =>
+    measureGuard(
       {
         ...{ Child, Pool, killAfter, sql, log, root: repoRoot, progress: guard },
         isClosed: () => crew.closed,
       },
       { seed, fault, history, figures, step: process.env.KTB_STEP || KPIS.KTB7.step },
+    ),
+  );
+}
+
+/** The run of KTB8 and KTB9 that is on: both ask for it, and it is made once. */
+let together = null;
+
+async function measureTogether({ id, ids, seed, fault, figures, forced }) {
+  together ??= withOwner((sql) => {
+    const { hostname: host, port } = new URL(env.MIGRATOR_PLATFORM_DATABASE_URL);
+    return measureTimes(
+      { ...{ Child, sql, log, root: repoRoot }, target: { host, port: Number(port || 5432) } },
+      { ...{ ids, seed, fault, figures, forced }, step: process.env.KTB_STEP || KPIS[id].step },
     );
-  } finally {
-    await sql.end({ timeout: 1 }).catch(() => {});
-  }
+  });
+  const done = await together;
+  return fault ? done : done[id];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1993,8 +2074,9 @@ export function saveReading(id, reading, { seed, units = null, step, root = repo
   const by = step || own;
   const { value, pass, detail } = reading;
   const { entry } = record(id, { value, pass, detail, target }, [], root);
-  // The acceptance list has no room for KTB1, KTB2 and KTB7.
-  if (!['kept', 'guard'].includes(run) && !apart) writeRecord(id, reading, { step: by, root });
+  // The acceptance list has no room for KTB1, KTB2, KTB7, KTB8 and KTB9.
+  if (!['kept', 'guard', 'times'].includes(run) && !apart)
+    writeRecord(id, reading, { step: by, root });
   const date = new Date().toISOString().slice(0, 10);
   // One that runs apart names its seeds itself.
   const extra = `${apart ? '' : `seed ${seed}, `}${since()}`;
@@ -2024,7 +2106,7 @@ async function measureRun(run, ids, options) {
     if (!crew.apart) await inTime(buildDatabase());
     for (const id of ids) {
       log(`${id}: measuring`);
-      readings[id] = await inTime(rowOf(id).measure(options));
+      readings[id] = await inTime(rowOf(id).measure({ ...options, id, ids }));
     }
   } catch (error) {
     failure = error;
@@ -2053,7 +2135,7 @@ async function main() {
     log(`the finding ${args.closing} is closed: ${args.why}`);
     process.exit(0);
   }
-  const { part, fault, units, histories, history, figures, gate } = args;
+  const { part, fault, units, histories, history, figures, force = false, gate } = args;
   // Not at full size, or not by the figures of the KPI: said, never written.
   const isTold = history !== undefined || figures === 'given';
   // A part without a reading of its own is the reading of its KPI.
@@ -2061,11 +2143,12 @@ async function main() {
   const seed = process.env.KTB_SEED ? Number(process.env.KTB_SEED) : randomInt(2 ** 31);
   if (!Number.isSafeInteger(seed)) throw new Error('KTB_SEED must be a whole number');
   env = experimentsEnv();
-  if (kpis.includes('KTB7') && !fault && !isTold) {
-    const { same } = openFindings(repoRoot);
+  const kept = kpis.filter((id) => ['KTB7', ...TIMED].includes(id));
+  if (kept.length > 0 && !fault && !isTold) {
+    const { same } = openFindings(repoRoot, kept);
     if (same.length > 0) {
       const all = same.map(({ id, rule, why }) => `${id} (rule ${rule}: ${why})`).join(', ');
-      console.error(`kpi:experiments: KTB7: open findings of this code: ${all}`);
+      console.error(`kpi:experiments: ${kept.join(', ')}: open findings of this code: ${all}`);
       process.exit(1);
     }
   }
@@ -2086,8 +2169,17 @@ async function main() {
   for (const [run, ids] of Map.groupBy(kpis, (id) => rowOf(id).run)) {
     // Work of a run that broke may still be ending: nothing is measured beside it.
     if (failure) break;
+    let forced = '';
+    if (run === 'times') {
+      try {
+        forced = await untilQuiet({ force, log });
+      } catch (error) {
+        failure = error;
+        break;
+      }
+    }
     const done = await measureRun(run, ids, {
-      ...{ seed, part, fault, units, histories, history, figures },
+      ...{ seed, part, fault, units, histories, history, figures, forced },
     });
     Object.assign(readings, done.readings);
     failure = done.failure;

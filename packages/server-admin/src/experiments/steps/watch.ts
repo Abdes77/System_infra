@@ -110,6 +110,10 @@ export const watchStep: PlatformTickStep = {
       }
       return policies.get(kind) ?? null;
     };
+    /** By kind: the test whose figures did not come. */
+    const silent = new Map<string, string>();
+    /** The silent test for which others of its kind were passed by. */
+    let waitedFor: string | null = null;
     const lookedAt: string[] = [];
     let units = 0;
     let isShort = false;
@@ -123,7 +127,10 @@ export const watchStep: PlatformTickStep = {
       begun += 1;
       const kind = testKind(test.kind);
       const policy = await policyFor(test.kind);
-      if (!kind || !policy) continue;
+      if (!kind || !policy) {
+        waitedFor ??= silent.get(test.kind) ?? null;
+        continue;
+      }
       try {
         const { isLost } = await lookAt(kind, test, watchedOf(test), policy, ctx.now);
         units += 1;
@@ -132,12 +139,17 @@ export const watchStep: PlatformTickStep = {
       } catch (error) {
         const code = report(error, ` for the test ${test.id}`);
         // Waiting for each test of this kind would use up the time of the others.
-        if (code === NO_ANSWER) policies.set(test.kind, null);
+        if (code === NO_ANSWER) {
+          policies.set(test.kind, null);
+          silent.set(test.kind, test.id);
+        }
       }
     }
     await confirm(db, lookedAt, ctx.now);
-    if (!isShort) return { units };
-    if (after !== null) await notePosition(cursor, { after });
-    return { units, stopped: STOPPED_FOR_BUDGET };
+    // Behind the test that did not answer, so that it comes last in the next tick: before the others of its kind it
+    // would keep them from their look in every tick, and a winner that turned worse would never go back.
+    const position = waitedFor ?? (isShort ? after : null);
+    if (position !== null) await notePosition(cursor, { after: position });
+    return isShort ? { units, stopped: STOPPED_FOR_BUDGET } : { units };
   },
 };

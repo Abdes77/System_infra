@@ -877,6 +877,34 @@ describe('who is confirmed', () => {
     for (const one of ones) expect((await one.row()).watchedUntil).not.toBe(confirmedAt(now));
   }, 20_000);
 
+  it('the others of a kind in the next ticks, however many of its tests never answer', async () => {
+    const kind = await stand();
+    const ones = [];
+    for (let i = 0; i < 5; i += 1) ones.push(await watched(kind));
+    ones.sort((x, y) => (x.id < y.id ? -1 : 1));
+    const [first, second, worse, third, last] = ones as [One, One, One, One, One];
+    const never = () => Promise.reject(Object.assign(new Error('no answer'), { code: NO_ANSWER }));
+    for (const { id } of [first, second]) verdicts.set(id, never);
+    verdicts.set(worse.id, WORSE);
+    const cursorPrefix = `tab3s12_${newId().slice(-12)}`;
+    const ticks = [0, 1, 2].map((i) => new Date(Date.now() + i * 30_000));
+    try {
+      for (const now of ticks) {
+        await watchStep.run({ now, cursorPrefix, kinds: [kind.key], left: () => PLENTY });
+      }
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.job_cursors where name like $1', [`${cursorPrefix}.%`]),
+      );
+    }
+    // The first tick waits for the first test, the second for the second, and the third begins behind it.
+    expect(await worse.row()).toMatchObject({ state: 'ended', outcomeCode: 'worse:0' });
+    expect(await worse.inUse()).toBe('old');
+    const until = confirmedAt(ticks[2] as Date);
+    for (const one of [third, last]) expect((await one.row()).watchedUntil).toBe(until);
+    for (const one of [first, second]) expect((await one.row()).watchedUntil).not.toBe(until);
+  }, 20_000);
+
   it('not one of a kind that this process does not know, also when its return is wanted', async () => {
     const kind = await stand();
     const [one, back] = [await running(kind), await watched(kind)];

@@ -36,6 +36,8 @@ const KEPT_MS = 10_000;
 const WATCH_MS = { platform: HOUR, tenant: 3 * HOUR };
 /** From so long on an answer may be that of a process that waited in vain, and gives what it can. */
 const SLOW_MS = 1000;
+/** So many units the engine measures in one change (`SLICE` of the product; the test of this file holds them equal). */
+export const SLICE = 500;
 
 const broken = (rule, why) => ({ rule, why });
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
@@ -793,11 +795,16 @@ export class GuardJudge {
         return [{ state: 'broken', winner: null, drop: [], leadsDiffer: false }];
       return typeof call.given === 'object' && call.given ? [call.given] : [];
     });
-    return [before, view].map((rows) => this.says(rows, test, now)).concat(given);
+    // A second tick may decide between two slices of the first, by the units that are in by then.
+    const stored = [before, view].flatMap((rows) => [
+      this.says(rows, test, now),
+      this.says(rows, test, now, SLICE),
+    ]);
+    return stored.concat(given);
   }
 
-  /** What the figures in these rows say of a test. */
-  says(rows, test, now) {
+  /** What the figures in these rows say of a test, once `least` of the units that were planted are in; else all. */
+  says(rows, test, now, least = Number.POSITIVE_INFINITY) {
     const isWatching = test.state === 'watching';
     const phase = isWatching ? 'watching' : 'running';
     const live = isWatching ? [test.winner] : liveOf(test);
@@ -806,7 +813,8 @@ export class GuardJudge {
     if (set?.phase !== phase) set = null;
     if (set && this.plan.figures === 'measured') {
       const { booked = 0, complained = 0 } = rows.measured[set.stage] ?? {};
-      const isIn = booked >= set.n && (complained >= set.n || !set.name.includes('guard'));
+      const n = Math.min(set.n, least);
+      const isIn = booked >= n && (complained >= n || !set.name.includes('guard'));
       if (!isIn) set = null;
     }
     const since = isWatching ? test.watchFrom : test.startedAt;

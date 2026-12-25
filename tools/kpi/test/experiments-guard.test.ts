@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { verdictOf } from '../../../packages/experiment-rules/src/index.ts';
 import { drawArm, type Stage } from '../../../packages/experiments/src/index.ts';
+import { SLICE as PRODUCT_SLICE } from '../../../packages/server/src/experiments/reading.ts';
 import { checkFault, edited, FAULTS } from '../experiments/guard-faults.mjs';
 import {
   contentOf,
@@ -27,7 +28,7 @@ import {
   SETS,
   saysOf,
 } from '../experiments/guard-histories.mjs';
-import { GuardJudge, viewOf } from '../experiments/guard-judge.mjs';
+import { GuardJudge, SLICE, viewOf } from '../experiments/guard-judge.mjs';
 import {
   closeFinding,
   findings,
@@ -296,6 +297,36 @@ describe('the judge', () => {
     expect(ruleOf(judgeOf(rows())(T0, [tick], after))).toBe(7);
   });
 
+  it('7: a tick may decide between two slices of another one, and not before the first is in', () => {
+    expect(SLICE).toBe(PRODUCT_SLICE);
+    const planted = { phase: 'running', stage: 1, name: 'x worse', about: 'b', n: 550 };
+    const memory = Object.assign(newMemory(), { planted });
+    const end = { rev: 3, code: 'no_better', from: 'running', outcome: 'no_better' };
+    const over = { rev: 3, state: 'ended', outcome: 'no_better', outcome_code: 'no_better' };
+    const tick = side(act({ do: 'tick', way: 'usual' }));
+    const judge = (booked: number, plan: Row = { figures: 'measured' }) =>
+      ruleOf(
+        judgeOf(
+          rows({ waiting: 550 }),
+          plan,
+          memory,
+        )(
+          ...([T0 + 3 * DAY, [tick]] as const),
+          rows(
+            {
+              ...{ events: [...BEGUN, event('stopped', end, { origin: 'watch' })] },
+              ...{ measured: { 1: { booked } }, waiting: 550 - booked },
+            },
+            over,
+          ),
+        ),
+      );
+    expect(judge(550)).toBeNull();
+    expect(judge(500)).toBeNull();
+    expect(judge(499)).toBe(7);
+    expect(judge(0)).toBe(7);
+  });
+
   it('7: the watched winner stands in for an old version that a new list stops', () => {
     const list = { limits: listOf(PLAN, { price_floor: 850 }) };
     const has = { units: [unit('a')], kind: { ...KIND, ...list } };
@@ -460,17 +491,20 @@ describe('the prepared sets of totals', () => {
         { a: 1000, b: 9000 },
       ]) {
         const units = plantedUnits(name, { stage: 1, shares, about: 'b', now: T0 });
-        const totals = ['booked', 'complained'].flatMap((goal) =>
-          [...Map.groupBy(units, (one) => one.version)].map(([key, own]) => {
-            const hits = own.filter(({ unit: named }) => plantedValue(named, goal) === 1).length;
-            const n = own.length;
-            return { goal, stage: 1, version: key, n, sum: hits, squares: hits, hits } as Handed;
-          }),
-        );
+        const totals = (of: typeof units) =>
+          ['booked', 'complained'].flatMap((goal) =>
+            [...Map.groupBy(of, (one) => one.version)].map(([key, own]) => {
+              const hits = own.filter(({ unit: named }) => plantedValue(named, goal) === 1).length;
+              const n = own.length;
+              return { goal, stage: 1, version: key, n, sum: hits, squares: hits, hits } as Handed;
+            }),
+          );
         const live = (['b', 'c'] as const).filter((key) => key in shares);
-        expect(verdictBy(totals, [shares], { measure: 'share', live })).toEqual(
-          saysOf(name, { about: 'b', live }),
-        );
+        const says = saysOf(name, { about: 'b', live });
+        expect(verdictBy(totals(units), [shares], { measure: 'share', live })).toEqual(says);
+        // One slice alone says the same: a tick beside the one that measures may decide by it.
+        const slice = totals(units.slice(0, SLICE));
+        expect(verdictBy(slice, [shares], { measure: 'share', live })).toEqual(says);
         // As even as a draw: a look at the split says nothing against them.
         const first = units.slice(0, 200).filter((one) => one.version === 'b').length;
         expect(
@@ -562,7 +596,10 @@ describe('the planted faults', () => {
 
 describe('a finding', () => {
   let root = '';
-  const SOURCE = ['packages/server/src/experiments', 'packages/server-admin/src/experiments'];
+  const SOURCE = [
+    ...['packages/server/src/experiments', 'packages/server-admin/src/experiments'],
+    'packages/experiments/src',
+  ];
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'ktb7-'));
     const dirs = ['packages/experiment-rules/src', 'packages/db/migrations/platform'];
@@ -594,7 +631,7 @@ describe('a finding', () => {
       writeFileSync(join(root, dir, '4380_more.sql'), 'x');
       seen.add(fingerprint(root));
     }
-    expect(seen.size).toBe(5);
+    expect(seen.size).toBe(6);
     writeFileSync(join(root, 'packages/db/migrations/tenant/4400_other.sql'), 'x');
     expect(seen.has(fingerprint(root))).toBe(true);
   });

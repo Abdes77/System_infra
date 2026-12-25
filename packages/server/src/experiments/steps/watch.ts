@@ -27,6 +27,20 @@ const LOOKED_AT_MS = 2.5 * HOUR;
 /** For how long a blocked undo that nobody told is looked for. */
 const TELL_MS = 48 * HOUR;
 
+/** The tests whose platform or figures did not answer, by id; so many at most, the oldest go first. */
+const MAX_SILENT = 1_000;
+/**
+ * Kept from run to run, in the process only: they are looked at last. The others of their kind are not waited for in
+ * the same run, so before them such a test would keep a winner that turned worse in use for good. The queue tries the
+ * run again, and a process that has not heard of the test waits for it once.
+ */
+const silentTests = new Set<string>();
+function noteSilent(id: string): void {
+  silentTests.add(id);
+  const [oldest] = silentTests;
+  if (silentTests.size > MAX_SILENT) silentTests.delete(oldest as string);
+}
+
 type Listed = {
   id: string;
   kind: string;
@@ -43,7 +57,7 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
     async run({ db, actor, signal: run }, now) {
       const commit = commitIn({ db, signal: run });
       const signal = AbortSignal.any([run, AbortSignal.timeout(forMs)]);
-      const listed = await db.read((tx) =>
+      const found = await db.read((tx) =>
         tx.query<Listed>(
           `select e.id::text as id, e.kind, e.winner, e.watched_until as "watchedUntil",
                   case when e.state = 'ended'
@@ -65,6 +79,8 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
           ],
         ),
       );
+      const isSilent = ({ id }: Listed) => silentTests.has(id);
+      const listed = [...found.filter((test) => !isSilent(test)), ...found.filter(isSilent)];
       /** By kind; one whose platform or figures do not answer is not waited for a second time. */
       const policies = new Map<string, Promise<TenantPolicy>>();
       const policy = (kind: string): Promise<TenantPolicy> => {
@@ -72,6 +88,7 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
         policies.set(kind, known);
         return known;
       };
+      const silentKinds = new Set<string>();
       const failures: unknown[] = [];
       const lookedAt: { id: string; limitsRev: number }[] = [];
       let left: readonly Listed[] = [];
@@ -90,6 +107,7 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
           if (blockedOn !== null) await tellBlocked(db.tenantId, test, blockedOn);
           else {
             const look = await lookAtTenantTest({ db, actor, commit, policy }, id, now);
+            silentTests.delete(id);
             // Another process moved it: the next run looks at what it is now, and confirms that.
             if (!look.isLost && look.limitsRev !== null) {
               lookedAt.push({ id, limitsRev: look.limitsRev });
@@ -102,7 +120,10 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
             continue;
           }
           failures.push(error);
-          if (error instanceof DeadlineError) {
+          // Only the first of a kind was waited for.
+          if (error instanceof DeadlineError && !silentKinds.has(kind)) {
+            silentKinds.add(kind);
+            noteSilent(id);
             const silent = Promise.reject(error);
             silent.catch(() => {});
             policies.set(kind, silent);
