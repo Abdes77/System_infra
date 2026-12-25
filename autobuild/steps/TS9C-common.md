@@ -20,8 +20,8 @@ Track TS9C lets report pages and report exports use the stored totals of TS9B an
   algorithm) look first for an installed package, then the npm registry, then GitHub; only MIT, Apache-2.0, BSD, ISC, Unlicense or
   PostgreSQL code; a copied file gets its row in `THIRD_PARTY.md`; never copy from n8n or the projects of `docs/SPEC.md`
   section 4. No step of this track is known to need one, so no search is asked for unless your brief says so.
-- **Nothing new on screen** (rule 16): no page, block visual, layout or browser test. The screens of this track are in
-  `autobuild/UI_DEFERRED.md` already.
+- **Nothing new on screen:** no page, block visual, layout or browser test. The screens of this track are in
+  `autobuild/UI_DEFERRED.md` already; they were put off before rule 16 changed on 23 December 2026, so part 59 builds them.
 - **No migration, no feature key, no variable a process needs to start.** Nothing you add may stop an app from starting.
 - No record value, group key or bucket in a log line, an audit detail, an event or an error text. Ids and counts only.
 - A frozen file (`packages/*/test/contract/**`, `docs/contracts/**`) changes only where your brief names it.
@@ -67,20 +67,26 @@ typecheck`, `--only lint`, `--only check`. Rule 4 for reviewers ("keep the verif
 3. **"Data as of {time}" appears only when at least one read of the export ran on the reporting copy** (`tx.source === 'reporting'`),
    with the earliest `tx.asOf` of all its reads. A read counts by the run that gave its result: one cancelled on the copy and run again
    on the database itself is a read of the database. Without a copy, and after a full fall-back, the file is exactly today's.
-4. **Jobs answered live until now.** TS9B gives `rollups` only to a signed-in person's request. TS9C switches it on in one more
-   place: the store `exportReport` builds, for a tenant with `totals.rollups`. No other job gets it.
-5. **A stored figure read on the copy is never newer than the copy:** its `computedAt` is at most `tx.asOf`.
+4. **Jobs answered live until now.** TS9B gives `rollups` only to a signed-in person's request (`storeDeps` in `packages/server/src/context.ts`).
+   TS9C switches it on in one more place: the two stores `exportReport` builds, for a tenant with `totals.rollups`. Both come from `exportAccess`
+   (`packages/server/src/print/access.ts`: a store that reads what the person may read **and** export). No other job and no other caller of `exportAccess` gets it.
+5. **A stored figure read on the copy is never newer than the copy:** its `computedAt` is at most `tx.asOf`. Until TS9CS05b the record store refuses
+   stored totals on a reporting handle (`!readsCopy(ctx)` in `packages/records/src/store/index.ts`, a repair of TS9B); that step makes this rule true and
+   lifts the refusal in one change.
 6. **KPI ids are TS9B's:** `TS9B-KT1` (answer time) and `TS9B-KT2` (exactness), measured by `pnpm kpi:totals`, which is a command
-   and not a suite of `pnpm accept:run`. The step name is given to the tool in `TS9B_STEP`. The code "before the track" (before its
+   and not a suite of `pnpm accept:run`. The step name is given to the tool in `TS9B_STEP`; the `detail` of a reading in `autobuild/kpi.json` begins with it, and
+   without a reading it is `not measured: <reason> (<step> <time>)`. The tool says "not measured" for lack of disk space only when the database
+   `erp_perf` is missing **and** under 20 GB are free; it then empties K3 and TS9B-KT1, KT3 and KT4 together. The code "before the track" (before its
    first change to the record store) is the tree of TS9CS02: `git log -1 --format=%H --grep='^TS9CS02: '`.
-7. **Suites near their limit** (`kpi:k1` 240 s, `kpi:k2` 100 s, `test:legacy` 250 s, `check:selftest` 60 s): additions are cheap (one
-   shared set-up per file, small data). A suite that ends on its own limit although every test passes is run directly to its
+7. **Suites near their limit** (`tools/accept/suites.json`: `kpi:k1` 240 s, `kpi:k2` 100 s, `test:legacy` 225 s, `check:selftest` 70 s, `test:rollups` 160 s,
+   `test:replica` 120 s). TS9B measured: `kpi:k1` 182 to 249 s, `kpi:k2` 56 to 94 s, `test:legacy` 305 to 399 s (over its limit already, finding TS9B-13-2),
+   `check:selftest` 43 to 48 s, `test:rollups` 106 s. Additions are cheap (one shared set-up per file, small data). A suite that ends on its own limit although every test passes is run directly to its
    end, named as "over its limit" with both times, and gets a finding for the keeper in `autobuild/FINDINGS.md`. No limit is raised.
 8. **`reporting.status` tells what the staff process itself sees.** It needs the reporting variables and the `erp_client` URL
    in the staff process, for each database (`REPORTING_TENANT_DATABASE_URL`, `CLIENT_TENANT_DATABASE_URL`, and both with `_<ID>` for a
    further one); without them it says `configured: false` or `reason: 'error'`, never a wrong "usable".
-9. **The policy.** `createRecordStore` applies `effectivePolicy` itself; code that reads a policy directly (`buildPrint` and its loader, the CSV
-   columns) reads `MemberAccess.policy`, which must be the effective one.
+9. **The policy.** `createRecordStore` applies `effectivePolicy` itself; code that reads a policy directly reads the effective one: the CSV
+   columns `MemberAccess.policy`, `buildPrint` and its loader in a report export the `policy` of `exportAccess`.
 
 ## 3. The report
 

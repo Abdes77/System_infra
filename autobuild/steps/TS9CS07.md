@@ -9,10 +9,10 @@ with stored totals as without.
 
 - autobuild/steps/TS9C-common.md
 - packages/permissions/test/matrix/part-10b.test.ts and the head and exports of part-10b-oracle.ts (the reference model; do not change it)
-- packages/permissions/test/matrix/part-32.test.ts and packages/server/test/isolation/part-32.test.ts (TS9B: how rollups are planned, built and synced in a test)
+- packages/permissions/test/matrix/part-32.test.ts and packages/server/test/isolation/part-32.test.ts (TS9B: how rollups are planned, built and synced in a test); packages/server/test/background/totals-support.ts (`seams.from`, `totalsJobs`, `runByEvent`)
 - packages/server/test/isolation/reports.test.ts (T10B cases 1 to 5), packages/server/test/isolation-jobs/reports.ts, world.ts
 - packages/server/test/isolation/reporting-copy.test.ts, "TS9A case 6" (an export through the stand-in)
-- packages/server/test/reports/export-reporting.test.ts (TS9CS05a and b: its set-up), packages/server/test/isolation/reports-copy.test.ts (`TS9C case 1` and `case 3`, done: an export of A through the copy beside B; roles taken away after asking), packages/server/test/totals/request.test.ts (a tenant with the key)
+- packages/server/src/print/load.ts, the part `need.kind === 'totals'` (`keysOnly`); packages/server/test/reports/export-reporting.test.ts (TS9CS05a and b: its set-up), packages/server/test/isolation/reports-copy.test.ts (`TS9C case 1` and `case 3`, done: an export of A through the copy beside B; roles taken away after asking), packages/server/test/totals/request.test.ts (a tenant with the key)
 
 ## Owns
 
@@ -27,11 +27,11 @@ with stored totals as without.
 ## The matrix: at least 100 cases, the number asserted, titles starting `part-32-reports matrix`
 
 The persons, roles, records, blocks and expected answers of part 10b's oracle on `json` storage, blocks `report.table`, `report.pivot`, `report.chart`, `report.compare`, on screen (`records.totals` with the person's session) and in the spreadsheet (`exportReport`). The tenant has `totals.rollups`; the
-rollups come from the plan job over the published report pages (its option for small types), not from the test, and are built and synced before the cases.
+rollups come from the plan job over the published report pages (`from` of `PlanTenantOptions`, 40,000 in the product), not from the test, and are built and synced before the cases.
 
 - Every answer equals the oracle's. A hidden field is `unknown_field` on screen and an empty column in the file, as in part 10b.
-- The 80 screen cases hold 45 totals answers (the rest is `FORBIDDEN` or `unknown_field`). All 45 carry `computedAt`: the persons' rules are none or one `eq` on a text field, the groupings plain fields, the ranges whole days of a date field. The number is asserted, so a matrix that silently goes live fails. If design 2.4 forbids one of them, it is named in the test with its rule and in the report; the count of the others is asserted.
-- In every spreadsheet whose person and block are on that list the row "Figures as of" is there, and in every other one it is not. It is read apart from the facts.
+- The 80 screen cases hold 45 totals answers (the rest is `FORBIDDEN` or `unknown_field`). All 45 carry `computedAt`: the persons' rules are none or one `eq` on the `email` field, which can be a dimension, the groupings plain fields, the ranges whole days of a date field. The number is asserted, so a matrix that silently goes live fails. If design 2.4 forbids one of them, it is named in the test with its rule and in the report; the count of the others is asserted.
+- A file reads its totals with the person's export access, which for these persons is their read rule (their roles name no `export`). The row "Figures as of" is in every spreadsheet that read a total, and in no other one: the 33 whose person and block are on that list, and 9 more, `report.table`, `report.pivot` and `report.chart` with the measure hidden under the three rules that allow reading. On screen those are `unknown_field`; the file still asks the store, the table for its own count, the pivot and the chart for the groups with a count they never show (`keysOnly`), and the column of the hidden measure stays empty. The 42 of 80 are asserted. The row is read apart from the facts (`factsOfSheet` would take it for data).
 
 ## Isolation: `part-32-reports.test.ts`, names with these tags
 
@@ -42,7 +42,7 @@ Say in the report where each case of design 5.4 is proven.
 
 ## Time
 
-`kpi:k1` and `kpi:k2` were near their limits before this track (common file, section 2 item 7). One tenant and one build of the rollups for the whole matrix; one export per person and page, shared by its cases. Aim: 10 s for the matrix, 10 s for the isolation file. Write both, and the full times of `pnpm kpi:k1` and `pnpm kpi:k2`, under `Suite times:`.
+`kpi:k1` and `kpi:k2` were near their limits before this track, and `kpi:k1` was over its own once (common file, section 2 item 7). One tenant and one build of the rollups for the whole matrix; one export per person and page, shared by its cases. Aim: 10 s for the matrix, 10 s for the isolation file. Write both, and the full times of `pnpm kpi:k1` and `pnpm kpi:k2`, under `Suite times:`.
 
 ## Done when
 

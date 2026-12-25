@@ -20,7 +20,7 @@ Every KPI that takes the volume data, a load or a browser is read on the final c
 
 ## Run in this order, one at a time, each to its end, in the background with polls under ten minutes
 
-1. `pg_ctlcluster 16 main start; pnpm db:setup; df -h /`. Under 20 GB free: the tool records K3 and the answer time as not measured (`TS9B_STEP=TS9CS10 K3_STEP=TS9CS10 pnpm kpi:totals`); go on with 4.
+1. `pg_ctlcluster 16 main start; pnpm db:setup; df -h /`. Under 20 GB free **and** no database `erp_perf`: the tool records K3, the answer time, the lag and the building time as not measured (`TS9B_STEP=TS9CS10 K3_STEP=TS9CS10 pnpm kpi:totals`); go on with 4. With `erp_perf` there the disk does not matter.
 2. `node tools/kpi/k3-ready.mjs`; if it is not 0, `K3_STEP=TS9CS10 pnpm kpi:k3` directly (it seeds). Then `K3_STEP=TS9CS10 pnpm accept:run --only kpi:k3`
 3. Did the measured code change since TS9CS08?
 

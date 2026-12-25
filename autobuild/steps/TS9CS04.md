@@ -3,7 +3,7 @@
 ## Outcome
 
 A totals query with `groupBy` and `thenBy` (a pivot, a two-level table, a chart in series) is answered from stored totals exactly when that equals the
-live answer. The matcher (TS9M) and the statement over stored rows (TS9B) take two keys already; this step opens the way between them and proves it.
+live answer. The matcher (TS9M) and the statement over stored rows (TS9B) take two keys already, and `totalsWithRollups` hands both to them; one line keeps `thenBy` live. This step opens the way and proves it.
 A mistake here would show a person a total they may not see.
 
 ## Read
@@ -13,15 +13,16 @@ A mistake here would show a person a total they may not see.
 - packages/records/src/store/totals.ts: the checks and refusals of `groupBy` and `thenBy`
 - packages/records/test/totals-then-by.test.ts and totals-then-by-policy.test.ts (every case); packages/records/test/totals/money-counts.test.ts, "gives the counts of each pair with thenBy as without it"
 - packages/server/src/money/convert-totals.ts, `convertedTotals` (it always sends `moneyCounts` and passes `thenBy` on)
-- packages/records/test/rollup/store-rollups.test.ts, oracle.test.ts, oracle.slow.test.ts and their shared helper
+- packages/records/test/rollup/store-support.ts (`storeOf`, `both`, `served`, `wentLive`, `refusalOf`, `lines`, `policyFor`), support.ts (`definition`, `startRollup`, `buildAll`, `runPass`), store-rollups.test.ts, answer.test.ts lines 690 to 730 (two keys in the statement alone), oracle.test.ts, oracle.slow.test.ts and their helper oracle-support.ts (`questionOf`, `Tally`, `ANSWERED`, `COMPUTED`)
+- packages/server/test/totals/request.test.ts, `convert-passes:` (the exemplar of `convert-two-keys:`)
 - `sed -n '/^### 2.4/,/^### 2.5/p' docs/design/part-32.md`
 
 ## Owns
 
 - packages/records/src/store/rollup/store-totals.ts (the handling of `thenBy` and of unknown members; answer.ts only for a fault a proof finds, with that case as its test)
-- packages/records/test/rollup/store-then-by.test.ts (new), added cases in oracle.test.ts and oracle.slow.test.ts, one added case in packages/server/test/totals/request.test.ts
+- packages/records/test/rollup/store-then-by.test.ts (new), oracle-support.ts (the generator and its counts), added cases in oracle.test.ts and oracle.slow.test.ts, one added case in packages/server/test/totals/request.test.ts
 - docs/contracts/records.md §6.7: the sentence "A query with `thenBy` is always computed on the records." becomes "A query with `thenBy` is answered from them under the same rules, both group fields included."; tools/contract-frozen.json (by `pnpm contract:record`) and the record line in docs/DECISIONS.md (clause, reason, review `autobuild/reports/TS9CS04.review.md`; docs/HOWTO.md "How to change a frozen contract")
-- a test of TS9B that used `thenBy` as its example of advice `group`: give it a grouping by a field that is no dimension, and say so in the report
+- the two tests of TS9B in packages/records/test/rollup/store-answer.test.ts that used `thenBy` as their example of advice `group` (`pairs` in `memory-separate:` and in `advice:`; both keys are dimensions of the rollup, so they become stored): give each a grouping by a field that is no dimension (`email`, as `byEmail` beside the second), and say so in the report
 
 ## Do not change
 
@@ -29,7 +30,7 @@ A mistake here would show a person a total they may not see.
 
 ## Interfaces
 
-- The second key goes to `matchRollup` as the second entry of its group keys and to `answerFromRollup` as `key2`. TS9B set `unknownMembers` only for `thenBy`; that goes.
+- The second key goes to `matchRollup` as the second entry of `groupKeys` and to `answerFromRollup` as `key2`: exists, use it. TS9B's `unknownMembers: q.thenBy !== undefined` in `totalsWithRollups` goes.
 - **The check for unknown members has to be written:** a member of the query with a value other than undefined, outside `typeId, filter, groupBy, thenBy, measures, scope, exactCount, moneyCounts` (the members of `TotalsQuery` today, in one constant whose type makes a new member of `TotalsQuery` a type error), sets `unknownMembers`: the query is live. Without it a later member would be ignored and answered from stored totals (design 2.4 forbids that).
 - The checks, refusals and their order stay those of the live path and come first: `needs_groupBy`, `unknown_field` (hidden and unknown alike), `not_groupable`.
 - `key` then `key2`, each in the order of its field with null last; `TOTALS_GROUPS_MAX` counts pairs; `truncated` as live; no `key2` without `thenBy`.
@@ -47,9 +48,9 @@ A mistake here would show a person a total they may not see.
 - in request.test.ts `convert-two-keys:` one `records.totals` with `convert` and `thenBy` through the API: stored, and equal to the converted live answer
 - `thenby-range:` the range of report blocks, `{ op: 'and', args: [<own filter>, gte A, lt B] }`, on a date field (dates) and on a date-time field with midnights of whole-hour time zones (Europe/Amsterdam over a clock change, America/New_York), with one and two keys and ungrouped: stored
 - `thenby-range-live:` midnights of Asia/Kolkata (a half hour): live, equal, advice `filter`
-- the generator of the oracle also draws `thenBy` (a dimension or a period); the slow file still makes at least 5,000 stored comparisons, and its line says how many had two keys
+- the generator of the oracle also draws `thenBy` (a dimension or a period); the slow file still makes at least 5,000 stored comparisons, and its second line (`TS9B-KT2 coverage: ...`) says how many had two keys; the first line stays word for word, `tools/kpi/totals.mjs` parses it
 
-**Cost.** This folder also runs in `pnpm verify` and `pnpm test:legacy`: at most 6 s more in one layout, one shared set-up.
+**Cost.** This folder also runs in `pnpm verify` and `pnpm test:legacy`: at most 6 s more in one layout, one shared set-up. `pnpm test:rollups` took TS9B 106 s of its suite's 160 s.
 
 ## Done when
 

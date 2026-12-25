@@ -23,10 +23,10 @@ through, and what staff may ask.
 
 ## Attack, and say for each what you did and saw
 
-1. **The wrong policy.** Does all code that reads a policy directly (`buildPrint` and its loader, the CSV columns) get the effective one? Is there a way in which `storeDeps` differs from what `store` was built with (hidden and computed fields, a preview, a member who lost a role)? Does anything but `exportReport` and the CSV export build a store on a reporting handle?
+1. **The wrong policy.** Does all code that reads a policy directly get the effective one (the CSV columns `MemberAccess.policy`; `buildPrint` and its loader in an export the `policy` of `exportAccess`)? Does the option `rollups` of `exportAccess` reach only `exportReport`, and do both of its stores count exportable records only? Is there a way in which `storeDeps` (the CSV export) differs from what `store` was built with (hidden and computed fields, a preview, a member who lost a role)? Does anything but `exportReport` and the CSV export build a store on a reporting handle?
 2. **Another tenant.** Pools, the reporting handle's tenant setting, stored rows of a tenant with the same type ids and definition hash, the job with another tenant's output id.
 3. **Two keys.** A hidden or unknown second key, a second key that is a dimension only because of another role's rule, equal keys, null keys, the limit of pairs, a time zone with half hours, a rollup switched off between plan and answer.
-4. **Time.** "Figures as of" and "Data as of" never say a later time than the data has: a copy that is behind, a fall-back in the middle of an export, a copy still preparing, a block that mixes stored and live results.
+4. **Time.** "Figures as of" and "Data as of" never say a later time than the data has: a copy that is behind, a fall-back in the middle of an export, a copy still preparing, a block that mixes stored and live results. TS9B refused stored totals on a reporting handle (`!readsCopy(ctx)` in packages/records/src/store/index.ts) and TS9CS05b lifted that: is every reason it had covered now (`computedAt` against `tx.asOf`, the age of the last pass, the kept readiness of computed fields, the totals memory)?
 5. **Writes** through a reporting handle; an export that fails because the copy fails.
 6. **Staff.** What `reporting.status` tells about hosts, tenants or errors; who may call it.
 7. **Starting.** No new variable, check or import that can stop a hosted app from starting.

@@ -7,7 +7,7 @@
 ## Read
 
 - autobuild/steps/TS9C-common.md
-- tools/kpi/totals.mjs (its head and the part `--answers`), tools/kpi/totals-run.ts (the shapes and rollups), tools/kpi/test/totals.test.ts
+- tools/kpi/totals.mjs (its head, `TARGETS`, `answersReading` and the part `--answers`), tools/kpi/totals-run.ts (`questions(state)`: the list of shapes; the rollups), tools/kpi/test/totals.test.ts
 - autobuild/archive/TS9B/steps/TS9BS15.md, "What the machine needs", "In this order", "When the container was replaced"; the head of tools/kpi/k3-compare.mjs
 - for tuning only: packages/records/src/store/rollup/answer.ts, packages/records/src/store/totals-sql.ts
 
@@ -23,16 +23,16 @@
 
 ## Interfaces
 
-- The fourth shape: sum of `price` by `status`, then `assignee`, answered by the tool's rollup with these two dimensions (B in TS9B's brief). As for the others: 200 calls after 5 to warm up, through the record store with a person's compiled policy; every call must carry `computedAt`; one answer equals the live one, else no reading.
+- The fourth shape: sum of `price` by `status`, then `assignee`, answered by the tool's rollup B (dimensions `assignee` and `status`, measure `price`). As for the others: 200 calls after 5 to warm up, through the record store with a person's compiled policy; every call must carry `computedAt`; one answer equals the live one, else no reading.
 - `TS9B-KT1` stays one entry; its `detail` names each shape with its p95, this one as `sum by two keys`. The reading is the worst of the four.
-- Reuse the tool's own loop: one more entry in its list of shapes, no second harness.
+- Reuse the tool's own loop: one more entry at the **end** of `questions(state)` (the lag part takes `questions(state)[1]`), no second harness. What counts to three follows: `answersReading` (`shapes.length !== 3`), the text of `TARGETS['TS9B-KT1']`, the head comments of both files, and in totals.test.ts the made-up stages with three shapes and the expectation `[3, 3, 3]`.
 
 ## In this order
 
 1. The tool and its test with small data.
-2. `df -h /`. Under 20 GB free: do not seed; `TS9B_STEP=TS9CS08 pnpm kpi:totals --answers` then writes "not measured" itself. Type no reading.
+2. `df -h /`. Under 20 GB free **and** no database `erp_perf`: do not seed; `TS9B_STEP=TS9CS08 pnpm kpi:totals --answers` then writes "not measured" itself. Type no reading. With `erp_perf` there the disk does not matter: go on.
 3. `K3_STEP=TS9CS08 pnpm kpi:k3` when `node tools/kpi/k3-ready.mjs` is not 0 (it seeds `erp_perf`, about 10 minutes).
-4. K3 against the code before the track, same data, same machine, before any rollup is built: `K3_STEP=TS9CS08 node tools/kpi/k3-compare.mjs --base $(git log -1 --format=%H --grep='^TS9CS02: ') --rounds 3`. A number of another container says nothing about "not worse". "Worse" is explained or repaired (it is this track's change to the totals path), never hidden.
+4. K3 against the code before the track, same data, same machine, before any rollup is built: `K3_STEP=TS9CS08 node tools/kpi/k3-compare.mjs --base $(git log -1 --format=%H --grep='^TS9CS02: ') --rounds 3`. A number of another container says nothing about "not worse". "Worse" (the command then exits 1, its result file is written all the same) is explained or repaired (it is this track's change to the totals path), never hidden.
 5. `TS9B_STEP=TS9CS08 pnpm kpi:totals --build --answers --gate`, in the background with a log, polled in calls under ten minutes. Nothing else runs meanwhile.
 6. Tuning, only on a miss: EXPLAIN ANALYZE, change, measure again, at most two rounds. A target still missed is reported as missed, and the step is then done all the same.
 7. `pnpm kpi:totals --clean`
@@ -45,7 +45,7 @@
 
 - `pnpm test tools/kpi/test` passes; if packages/records/src changed, `pnpm test:rollups` passes too (the gate runs it then)
 - autobuild/kpi.json holds `TS9B-KT1` of this step (`detail` starts with `TS9CS08`), with `sum by two keys` in it, or "not measured" with the tool's reason
-- docs/acceptance/k3-vs-base.json names that base commit; with too little disk space K3 is "not measured" instead
+- docs/acceptance/k3-vs-base.json names that base commit; when it could not be seeded for lack of disk space K3 is "not measured" instead
 - no worker is left running, and `erp_perf` holds no rollup
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` pass
 - the report has `Verify: exit 0`, `Reused:`, `Deviations:`, `TS9B-KT1:` (each shape's p95), `K3 against the start:` and `Tuning:`

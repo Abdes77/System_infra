@@ -8,10 +8,10 @@ stored totals planned as a dashboard does. Settings come from published configur
 ## Read
 
 - autobuild/steps/TS9C-common.md, sections 1 and 3
-- packages/server/src/totals/shapes.ts (whole: `plan`, `readMeasure`, `readFilter`, `readGroupBy`, `defineTotalsShapes`)
-- packages/print/src/report/settings/{common,table,pivot,chart,compare}.ts (the members of the settings)
+- packages/server/src/totals/shapes.ts (whole: `plan`, `readMeasure`, `readFilter`, `readGroupBy`, `measureStep`, `filterStep`, `groupStep`, `defineTotalsShapes`)
+- packages/print/src/report/settings/{common,measure,table,pivot,chart,compare}.ts (the members of the settings)
 - packages/print/src/report/range.ts, `blockFilter`; compare.ts, `compareNeeds`; pivot.ts, `pivotNeeds` (what each block asks the store)
-- packages/server/test/totals/shapes.test.ts; packages/server/test/background/totals-plan.test.ts; packages/server/src/totals/plan-tenant.ts (its option for small tests)
+- packages/server/test/totals/shapes.test.ts; packages/server/test/background/totals-plan.test.ts (`publishBodies`, `page`, `pageBody`, `block`, `planOnce`, `shapesOf`, `one`) and its totals-support.ts; packages/server/src/totals/plan-tenant.ts, `PlanTenantOptions` (`from` is the planning number, 40,000 in the product; these tests set `seams.from = 3`)
 
 ## Owns
 
@@ -33,8 +33,8 @@ Four registrations with `defineTotalsShapes`, made of the steps that exist, the 
 | `report.compare` | `measure` | `filter`; `dateFieldId` as a range |
 
 - `range`: absent is fine. Present: an object whose `fieldId` names a `date` or `dateTime` field of the type, which becomes the date field (the variables do not matter); anything else gives `unplannable: 'filter'`, because the block then reads nothing. `dateFieldId` has the same rule and must be there.
-- A grouping has the rule of `readGroupBy` (with a period: the date field; without: a dimension). Both groupings on one field are one entry. Two different date fields give `dateFields`, as today.
-- Computed fields are refused by the helper TS9B put into these steps; use the steps, so the new extractors have it too.
+- A grouping has the rule of `readGroupBy` (with a period: the date field; without one: a `date` field is the date field, any other field that can be grouped a dimension; a `dateTime` without a period, `id` and an unknown field give `group`). Both groupings on one field are one entry. Two different date fields give `dateFields`, as today.
+- Computed fields are refused already: `plan` gives its steps the lookup `storedTypeIn(type)` of `@erp/records/rollup-plan`, in which a computed field is unknown. Exists: use it (register through `plan`), so the new extractors have it too.
 - One shape per block covers all its queries (cells, column totals, row totals, corner, foot): a rollup with both dimensions answers each of them.
 - `report.list`, `report.params` and `report.export` ask for no totals: no registration.
 - Write each step once with the name of the setting as argument; do not copy `readGroupBy`.
