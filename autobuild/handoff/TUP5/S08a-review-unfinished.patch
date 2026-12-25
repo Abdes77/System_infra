@@ -1,0 +1,242 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 38849d2f5..4a9b440ff 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11676,3 +11676,5 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TUP5S08a: the probes of KUP13 come from five tenants whose plan lacks `core`, so that the schedule makes no sweep for them; `bulk` is held against the limit of KJ3 and written down, not judged. The worker knows the sweep and the probes, not the product's other jobs.
+ - TUP5S08a: KUP4 counts statements before it times, in a process younger than a minute: the roles (30 s) and the state of a tenant for its cap on work (60 s) are kept by a process with or without the personal layer, and their refresh is not this track's.
+ - TUP5S08a: `packages/db/src/personal.ts` (TUP5S01) is added to the files that name `owner_id` in `packages/records/test/owner/callers.test.ts`, whose list came with a merge of main after the file was written: there it is the column of `personal_page_shares`, who shared a page of their own, not the owner of a record. The scan "only store/owner.ts assigns owner_id" is unchanged and passes.
++- TUP5S08a (review): the parts of `loadPersonal` get the request's context with the `db` of the one open transaction, not the original: the settings are kept by context, so a part that asked them (`moduleSettingsFor(ctx)`) read them again on a second connection while the first was held, and starts at once could take each other's last connections (a dedicated database has a pool of 3). And the transaction opens only after the stop for all is known, whose read may take 4 s.
++- TUP5S08a (review): the processes a measure of tools/kpi/personal starts run in groups of their own, and the group is ended: after an interrupted measure the children of `pnpm` (a migration, Vitest) went on and met the next measure on the same database.
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 4b41d51f1..5b3a41555 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -2620,3 +2620,10 @@ fails unless this table has a row for that KPI.
+ | 2026-12-25 | TUP5S08a | KUP7 | 14 kill points (delete, delete, forget, forget, forget, forget, mark, delete, mark, forget, forget, forget, delete, stamp), SIGKILL right after each commit, then at most 1 more run(s): 14 of 14 end as the undisturbed one; 250 users, 25 of them gone for 40 days, on the queue bulk: 2 runs, the longest 2.4 s (at most 60), 0 users left over, 11.3 ms a user (gate 17); sources 6b9f12cf2e9d2338 | target met; killed at each point and run twice: same end; a run ends within 60 s and goes on in the next; time a user measured first, the gate set at twice the reading, at most 100 ms |
+ | 2026-12-25 | TUP5S08a | KUP8 | measured, the server, the worst of 3 each until config.resolved, me.get and personalCaller all follow: the stop for all 4.51 s (at most 10), a feature of one tenant 29.76 s (at most 30), the tenant's setting 0.03 s (at most 30), me.get not asked for the setting, which it does not tell; proven by test in fake time, the browser: 13 of 13 cases of apps/client/test/shell-personal.test.tsx passed; sources 6b9f12cf2e9d2338 | target met; the server refuses and leaves out: ≤ 30 s one tenant, ≤ 10 s all. An open browser shows the role's app after the stop or a feature taken away: ≤ 75 s, with `changes.feed` ≤ 345 s, at once after a refused call; after the tenant's setting ≤ 60 s with `changes.feed`, without it at the next start or refused call |
+ | 2026-12-25 | TUP5S08a | QUIET | p95 20.3 ms, slowest 25.1 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 6b9f12cf2e9d2338 | target met; 10,000 hidden rows in front of a page do not make it slower than 200 ms at p95 |
++| 2026-12-25 | TUP5S08a | KUP4 | config.resolved 1.6 ms more with the features on (p95 14.5 ms off, 16.1 ms on, 2000 calls each in turn); me.get p95 11.7 ms off, 11.7 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 0d8d357b401b4041 | target met; features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged |
++| 2026-12-25 | TUP5S08a | QUIET | p95 24.3 ms, slowest 45.8 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d8d357b401b4041 | target met; 10,000 hidden rows in front of a page do not make it slower than 200 ms at p95 |
++| 2026-12-25 | TUP5S08a | KUP13 | measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 18.3 s from the claim of the schedule to the last end, times 10 is 183 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.2 s of 365 (at most 3: met), automation p95 1.3 s of 365 (at most 5: met), bulk p95 17.3 s of 365 (at most 5: missed, not in the verdict); sources 6caffffbab613684 | target met; 5,000 tenants, one in ten with 40 users of the part: the 5,000 daily jobs of one worker take ≤ 15 min in all, measured on 500 and said so; the queue's other jobs keep the waiting time of `pnpm kpi:jobs` |
++| 2026-12-25 | TUP5S08a | KUP4 | config.resolved 2.1 ms more with the features on (p95 15.1 ms off, 17.3 ms on, 2000 calls each in turn); me.get p95 12.3 ms off, 12.4 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 6caffffbab613684 | target met; features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged |
++| 2026-12-25 | TUP5S08a | KUP7 | 14 kill points (delete, delete, forget, forget, forget, forget, mark, delete, mark, forget, forget, forget, delete, stamp), SIGKILL right after each commit, then at most 1 more run(s): 14 of 14 end as the undisturbed one; 250 users, 25 of them gone for 40 days, on the queue bulk: 2 runs, the longest 1.9 s (at most 60), 0 users left over, 9.3 ms a user (gate 17); sources 6caffffbab613684 | target met; killed at each point and run twice: same end; a run ends within 60 s and goes on in the next; time a user measured first, the gate set at twice the reading, at most 100 ms |
++| 2026-12-25 | TUP5S08a | KUP8 | measured, the server, the worst of 3 each until config.resolved, me.get and personalCaller all follow: the stop for all 4.5 s (at most 10), a feature of one tenant 29.75 s (at most 30), the tenant's setting 0.03 s (at most 30), me.get not asked for the setting, which it does not tell; proven by test in fake time, the browser: 13 of 13 cases of apps/client/test/shell-personal.test.tsx passed; sources 6caffffbab613684 | target met; the server refuses and leaves out: ≤ 30 s one tenant, ≤ 10 s all. An open browser shows the role's app after the stop or a feature taken away: ≤ 75 s, with `changes.feed` ≤ 345 s, at once after a refused call; after the tenant's setting ≤ 60 s with `changes.feed`, without it at the next start or refused call |
++| 2026-12-25 | TUP5S08a | QUIET | p95 19.8 ms, slowest 22.8 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 6caffffbab613684 | target met; 10,000 hidden rows in front of a page do not make it slower than 200 ms at p95 |
+diff --git a/packages/server/src/personal/load.ts b/packages/server/src/personal/load.ts
+index 447cd63b6..a801c3e17 100644
+--- a/packages/server/src/personal/load.ts
++++ b/packages/server/src/personal/load.ts
+@@ -19,6 +19,7 @@ import { type AllowedParts, allowedParts } from './caller.ts';
+ import { personalReader } from './makers.ts';
+ import { PERSONAL_PARTS, type PersonalPartEntry } from './parts.ts';
+ import { PERSONAL_KEEP_VISIBLE, PERSONAL_MODULE } from './settings.ts';
++import { personalSwitch } from './switch.ts';
+ 
+ export interface LoadPersonalOptions {
+   /** Tests only; default `PERSONAL_PARTS`. */
+@@ -41,7 +42,9 @@ interface Loaded {
+  * `db`, all of whose reads share one read transaction from the first of them until `end`. The
+  * settings and the user's row are both read at each start of the app, and a transaction of its own
+  * for each cost more than the reading (KUP4, TUP5S08a). Nothing is opened when nothing is read, and
+- * what `end` meets is of no interest: each read has answered or thrown by then.
++ * what `end` meets is of no interest: each read has answered or thrown by then. The stop is waited
++ * for first (from memory but once in 5 s): its read may take 4 s, and starts that held a connection
++ * of the tenant's pool meanwhile would leave none for the rest of the workspace.
+  */
+ function oneTransaction(db: TenantDb): { db: TenantDb; end(): Promise<void> } {
+   let opened: Promise<TenantReadTx> | undefined;
+@@ -51,13 +54,16 @@ function oneTransaction(db: TenantDb): { db: TenantDb; end(): Promise<void> } {
+     release = resolve;
+   });
+   const open = () => {
+-    opened ??= new Promise((resolve, reject) => {
+-      whole = db.read((tx) => {
+-        resolve(tx);
+-        return released;
+-      });
+-      whole.catch(reject);
+-    });
++    opened ??= personalSwitch().then(
++      () =>
++        new Promise((resolve, reject) => {
++          whole = db.read((tx) => {
++            resolve(tx);
++            return released;
++          });
++          whole.catch(reject);
++        }),
++    );
+     return opened;
+   };
+   return {
+@@ -154,14 +160,14 @@ export async function loadPersonal(
+   const { parts = PERSONAL_PARTS, report = reportError } = options;
+   const one = ctx.db ? oneTransaction(ctx.db) : null;
+   try {
+-    // The same request, but for the transaction its settings are read in.
++    // The same request, but for the transaction it reads in. The parts get it too: its settings are
++    // known, and what they read waits for no second connection while this one is held.
+     const asked = one ? { ...ctx, db: one.db } : ctx;
+     const reader = await personalReader(asked);
+     if (reader === null) return undefined;
+     const { who, can } = reader;
+-    const member = tenantContext(ctx);
+-    const reading = tenantContext(asked);
+-    const { fields, pages, layouts } = await reading.db.read(async (tx): Promise<Loaded> => {
++    const member = tenantContext(asked);
++    const { fields, pages, layouts } = await member.db.read(async (tx): Promise<Loaded> => {
+       const on = await partsToLoad(tx, who, can);
+       if (on === null) return {};
+       const { loaded, own } = await loadOwnParts(tx, who, member, on, parts);
+@@ -172,7 +178,7 @@ export async function loadPersonal(
+     return personalSchema.parse({
+       can,
+       layouts: layouts ?? {},
+-      keep: await keptIds(reading, config),
++      keep: await keptIds(member, config),
+       fields: fields ?? [],
+       pages: pages ?? [],
+     });
+diff --git a/packages/server/src/personal/parts.ts b/packages/server/src/personal/parts.ts
+index 0ad19ccc4..2486acda7 100644
+--- a/packages/server/src/personal/parts.ts
++++ b/packages/server/src/personal/parts.ts
+@@ -42,6 +42,7 @@ export interface PersonalPartEntry {
+    * `layouts` for `layout`), in the read transaction all parts share. Called only when the user's
+    * mark of the part stands and the part is on. `own` is whole for `layout`; `fields` and `pages`
+    * come before it and get what is known until then. Never called for `share`, which has no mark.
++   * `ctx` is the request's, its settings are known, and `ctx.db` reads in this same transaction.
+    */
+   load?(
+     tx: TenantReadTx,
+diff --git a/packages/server/test/personal/load.test.ts b/packages/server/test/personal/load.test.ts
+index ec5ce2913..49cad4370 100644
+--- a/packages/server/test/personal/load.test.ts
++++ b/packages/server/test/personal/load.test.ts
+@@ -16,10 +16,14 @@ import {
+   PERSONAL_FIELDS,
+   PERSONAL_KEEP_VISIBLE,
+   PERSONAL_LAYOUT,
++  PERSONAL_MODULE,
+   PERSONAL_OFF_FOR,
+   PERSONAL_PAGES,
+ } from '../../src/personal/settings.ts';
++import type { PersonalSwitch } from '../../src/personal/switch.ts';
++import * as switchModule from '../../src/personal/switch.ts';
+ import { config as configProcedures, readOnlyView } from '../../src/procedures/config.ts';
++import { moduleSettingsFor } from '../../src/settings-module/resolver.ts';
+ import { usePersonalSwitch } from '../../src/testing.ts';
+ import { removeSupportStaff } from '../support/staff-member.ts';
+ import { countStatements } from '../support/statements.ts';
+@@ -217,7 +221,14 @@ describe('config.resolved and what the user made of the app', () => {
+     expect(new Set(asked.map(({ tx }) => tx)).size).toBe(1);
+     for (const { who, ctx: given } of asked) {
+       expect({ ...who }).toEqual({ tenantId: w.owner.tenantId, userId });
+-      expect(given).toBe(ctx);
++      // The request's own context, whose reads go into the transaction that is open already.
++      const { db, ...rest } = given;
++      const { db: whole, ...request } = ctx;
++      expect(db.tenantId).toBe(whole.tenantId);
++      expect(Object.keys(rest)).toEqual(Object.keys(request));
++      for (const [key, value] of Object.entries(request)) {
++        expect(rest[key as keyof typeof rest], key).toBe(value);
++      }
+     }
+     expect(answer).toEqual({
+       ...{ can: EVERYTHING, keep: [], fields: [field] },
+@@ -432,6 +443,53 @@ describe('config.resolved and what the user made of the app', () => {
+     expect(await transactions((db) => load(like(off, { db })))).toEqual({ opened: 0, open: 0 });
+   });
+ 
++  it('load: a part that asks the settings, or reads, waits for no second connection', async () => {
++    await mark(w.a.db, w.owner.userId, ALL_MARKS);
++    const ctx = await w.contextOf(w.owner);
++    let opened = 0;
++    const db: TenantDb = {
++      ...ctx.db,
++      read(fn) {
++        opened += 1;
++        return ctx.db.read(fn);
++      },
++    };
++    const told: unknown[] = [];
++    const parts = spoiled('fields', async () => []).map((part) => ({
++      ...part,
++      async load(_tx: unknown, _who: PersonalUser, given: TenantContext) {
++        const before = await countStatements(async () => {
++          told.push(await moduleSettingsFor(given).value(PERSONAL_MODULE, PERSONAL_FIELDS));
++        });
++        const [row] = await given.db.read((tx) => tx.query<{ n: number }>('select 1 as n'));
++        told.push(before, row?.n);
++        return part.key === 'layout' ? {} : [];
++      },
++    }));
++    expect(await load(like(ctx, { db }), { parts })).toEqual(EMPTY);
++    // On, from memory without a statement, and the part's own reading; for each of the three.
++    expect(told).toEqual([true, 0, 1, true, 0, 1, true, 0, 1]);
++    expect(opened).toBe(1);
++  });
++
++  it('load: while the stop is being read no connection of the workspace is held', async () => {
++    const ctx = await w.contextOf(w.owner);
++    let answer = (_: PersonalSwitch) => {};
++    const slow = new Promise<PersonalSwitch>((resolve) => {
++      answer = resolve;
++    });
++    const asked = vi.spyOn(switchModule, 'personalSwitch').mockReturnValue(slow);
++    const read = vi.fn(ctx.db.read);
++    const loading = load(like(ctx, { db: { ...ctx.db, read } }));
++    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
++    // Time enough for a transaction that would not wait.
++    await new Promise((resolve) => setTimeout(resolve, 100));
++    expect(read).not.toHaveBeenCalled();
++    answer(ALL_ON);
++    expect((await loading)?.can).toEqual(EVERYTHING);
++    expect(read).toHaveBeenCalledTimes(1);
++  });
++
+   it('load: the configuration is the very object of before, also in the read-only stage', async () => {
+     await mark(w.a.db, w.owner.userId, ALL_MARKS);
+     const ctx = await w.contextOf(w.owner);
+diff --git a/tools/kpi/personal/shared.mjs b/tools/kpi/personal/shared.mjs
+index 0ff72e796..221967be0 100644
+--- a/tools/kpi/personal/shared.mjs
++++ b/tools/kpi/personal/shared.mjs
+@@ -47,8 +47,9 @@ export async function onDatabase(id, work) {
+     console.log(`${id}: ${line} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+   const sql = (text) => psql(text, { db: DATABASE });
+ 
++  // Each in a group of its own, which is ended whole: `pnpm` starts further processes.
+   const start = (command, args, stdio) => {
+-    const proc = spawn(command, args, { cwd: repoRoot, env, stdio });
++    const proc = spawn(command, args, { cwd: repoRoot, env, stdio, detached: true });
+     const ended = new Promise((resolve) => {
+       proc.once('error', (error) => resolve({ code: 1, signal: null, error }));
+       proc.once('exit', (code, signal) => resolve({ code, signal }));
+@@ -116,14 +117,23 @@ export async function onDatabase(id, work) {
+     return { pid: proc.pid, ask, notes, ended, end };
+   };
+ 
++  const killAll = () => {
++    for (const { proc } of running) {
++      try {
++        if (proc.pid !== undefined) process.kill(-proc.pid, 'SIGKILL');
++      } catch (error) {
++        if (error.code !== 'ESRCH') throw error;
++      }
++    }
++  };
+   const stopAll = async () => {
+     const all = [...running];
+-    for (const { proc } of all) proc.kill('SIGKILL');
++    killAll();
+     await Promise.all(all.map(({ ended }) => ended));
+   };
+   const drop = () => psql(`drop database if exists ${DATABASE} with (force)`);
+   const interrupted = () => {
+-    for (const { proc } of running) proc.kill('SIGKILL');
++    killAll();
+     process.exit(1);
+   };
+   const signals = ['SIGINT', 'SIGTERM'];
