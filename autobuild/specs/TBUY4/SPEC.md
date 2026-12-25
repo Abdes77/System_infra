@@ -32,6 +32,7 @@ Neutral words only.
 - **Q49.71 Isolation.** Attack cases 1 and 13 of design 5; commission hidden with `buying_margin`; an owner's data hidden from other branches.
 - **Q49.72 Documents.** Assistant rows, `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Allow a way of consignment in a country"), `docs/RUNBOOK.md`, `docs/DECISIONS.md`.
 - **Q49.73 Screens.** List with "ends soon", form for the terms, page with block `buying.consignment`: what the owner gets and what the company keeps at the asked and the lowest price, activate, consent to a lower price, amend, notice, renew, end, "it has come back", settle, statement with every difference.
+- **An account that does not pay** (the one rule of TBUY6's Q49.99; design 49, 4.6). The consignment part of `buying.sweep` waits: no consignment is renewed or ended and `endAgreement` is not called while the account is not open, so the time to keep the papers does not start while nobody could renew. Open again, a consignment whose last day fell into that time is **not ended**: it is listed as "ran out while the account was closed" with one notice to the responsible person, who renews or ends it. Test: the account goes `restricted`, then `shut`, then open again; a consignment whose last day passes while `shut` is `active` afterwards, listed, with one notice; the same day in an open account ends it as Q49.65 says.
 
 ## KPIs of this track
 
@@ -100,8 +101,9 @@ Models by section 13: Sonnet at medium for a build step in one package with its 
 | TBUY4S02 | The country rules | build | Pack data per way with sources. `pnpm test packages/country-packs` | opus, high | opus, high | Q49.69 |
 | TBUY4S03 | Table, type, key, settings | build | `4960`, type and rules in the module's layer. `pnpm check`, `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q49.64, Q49.70 |
 | TBUY4S04 | Activate and amend | build | By signed paper; `consignmentOf`, `preview`. `consignments.test.ts` | opus, high | opus, high | Q49.63, Q49.64, Q49.70 |
-| TBUY4S05 | Notice, renewal, end | build | Procedures and the part of the sweep; KBUY9. The same suite | opus, high | opus, high | Q49.65 |
-| TBUY4S06 | Sold at posting | build | `consignmentPurchase`, `consent`, the posting extension in both phases with TFIN5, its locks. `sold.test.ts` | opus, high | opus, high | Q49.66, Q49.74 |
+| TBUY4S05 | Notice, renewal, end | build | Procedures and the part of the sweep; KBUY9. The same suite; the account rule | opus, high | opus, high | Q49.65 |
+| TBUY4S06a | Sold at posting | build | `consignmentPurchase`, the posting extension in both phases with TFIN5, its locks; the pair test with TFIN5's `margin` (TFIN5's `pending:TBUY4`), which this step owns. `sold.test.ts` | opus, high | opus, high | Q49.66 |
+| TBUY4S06b | The owner's consent | build | `consent`: given, missing, withdrawn, for another price. `consent.test.ts` | opus, high | opus, high | Q49.74 |
 | TBUY4S07 | The signature event | build | `buying.agreement` for terms and amendments, the kind `consignment`, `endAgreement`, against TSAL4. `agreement.test.ts` | opus, high | opus, high | Q49.64, Q49.76 |
 | TBUY4S08 | Settlement in own name | build | Both tax cases. `settlement/own-name.test.ts` | opus, high | opus, high | Q49.62, Q49.67, Q49.74 |
 | TBUY4S09 | Settlement in the owner's name, statement | build | With a test pack; the reader for the margin. `settlement/owner-name.test.ts`, print template | opus, high | opus, high | Q49.67, Q49.68 |
@@ -111,4 +113,4 @@ Models by section 13: Sonnet at medium for a build step in one package with its 
 | TBUY4S13 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` | sonnet, medium | sonnet, medium | Q49.72 |
 | TBUY4S14 | Credit notes | build | Part and full credit, before and after a posted document, `returned`, its half of `buying.intake`. `credits.test.ts` | opus, high | opus, high | Q49.74, Q49.75 |
 
-Order: S01 to S03 first (independent); S04 after them; S05, S06 and S07 after S04; S08 after S02 and S06; S14 after S08; S09 after S14; S10 after S05, S07, S09; S11 after S09; S12, S13.
+Order: S01 to S03 first (independent); S04 after them; S05, S06 and S07 after S04; S08 after S02 and S06; S14 after S08; S09 after S14; S10 after S05, S07, S09; S11 after S09; S12, S13. A step with letters (S09a, S09b, S09c) is built in that order wherever the step without the letter is named.

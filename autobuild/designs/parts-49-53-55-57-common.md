@@ -46,5 +46,6 @@ Invoices, credit notes, payments, tax, supplier bills, purchase orders, stock mo
 - Moving money, tenant isolation, sign-in and permissions: name the steps whose independent review runs on Fable (COORDINATION section 13).
 - Screens: every track builds its own (the owner's order 79 of 23 December 2026).
 - What the assistant (part 46) may do: every procedure is an action with a class; name the class for each (see docs/design/part-46.md).
+- An account that does not pay: every job names `account: 'waits'` or `'records'` (TBUY6; design 49, 4.6). A job that starts something of its own writes, sends and ends nothing for an account that is read-only, restricted or shut, and takes it up when the account is open; only a job that records what happened outside goes on.
 - Never a typed tax rate. Money in minor units with currency. UTC times, and calendar dates in the legal entity's time zone where a day matters (billing periods!).
 - Catalog hold: no track of parts 49 to 57 starts before TIP2 and TIP8 are in main or in the lane as code. A track or steps that truly need nothing of part 48 are named, but stay held until the chain lifts it.

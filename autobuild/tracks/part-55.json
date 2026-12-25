@@ -12,7 +12,7 @@
     "TIP8",
     "TIP14"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 20,
    "branch": "claude/final-build-trnt2",
    "priority": 6
   },
@@ -60,7 +60,7 @@
     "TIP4",
     "TIP8"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 17,
    "branch": "claude/final-build-trnt3",
    "priority": 6
   },

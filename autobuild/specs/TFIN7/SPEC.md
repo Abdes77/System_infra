@@ -24,7 +24,7 @@ The ledger, connections, OAuth, outbox. Looked at on npm: `fortnox` 1.1.4 and `f
 - **Q53.162 Test before switching on** (12.08). `accounting.links.test` sends one voucher of 1.00 and its reverse, reads both back, compares day, accounts and sums, and stores `tested_hash` over the map and settings. `.activate` refuses without a passed test of exactly this map (`test_needed`).
 - **Q53.163 The test leaves nothing**: both vouchers stand outside and cancel each other; both are named in the result.
 - **Q53.164 What is sent**: every posted entry with a day on or after the start day, in the order of posting, with day, our reference, the document's number and lines per external account. A customer's name is sent only when the admin switched `sendNames` on (off). Entries before the start day are never sent. Settings decide which entry kinds are left out; what is left out is listed.
-- **Q53.165 Exactly once** (12.09). One row per link and entry; `sending` is committed before the call. After a lost answer: `unknown`, then `findByRef`, then again only if nothing is found. A system that cannot search leaves it to a person.
+- **Q53.165 Exactly once** (12.09). One row per link and entry; `sending` is committed before the call. After a lost answer: `unknown`, then `findByRef` not earlier than 60 seconds later and once more 5 minutes after that (once for an adapter with `findIsImmediate`), then again only if both found nothing. Test with a stand-in that loses an answer and whose search shows a voucher 90 seconds late: one voucher outside, not two; with the waits taken out the test finds two. A system that cannot search leaves it to a person.
 - **Q53.172 A second link** of a legal entity cannot start on or before the last day an earlier link of it sent (`start_before_last_sent`); with the same outside company `findByRef` is asked before every first sending. A test switches the system twice: no entry stands outside twice.
 - **Q53.166 Blocked and replayed** (12.09). Reasons and `accounting.postings.replay` as in design 4.10; correcting the map and replaying a hundred entries sends each once. `accounting.postings.settle` closes one by hand with the outside number.
 - **Q53.167 Comparison.** The adapter gives `balances(month)` where the system can (`canReadBalances`). `accounting.links.compare` `{ month }`: sums per account on both sides, differences named; else `not_supported`, and `accounting.postings.check` `{ month }` asks for each voucher by its reference.
@@ -33,6 +33,7 @@ The ledger, connections, OAuth, outbox. Looked at on npm: `fortnox` 1.1.4 and `f
 - **Q53.170 Limits.** The adapter names its limit per minute; the job stays under it and waits as told by the system.
 - **Q53.171 Who may**: admin for links and maps; `post` on the ledger entry type for replay; the lists, the comparison and the check per voucher need reading of journal entries **and** lines, because they show accounts and sums (attack case 6). Stop for all: `accounting`, and `supplier.<key>`.
 - **Q53.173 Screens.** Link: connect, propose and confirm the account map, test with its result, switch on, pause. Vouchers: blocked with reasons, replay some or all, settle by hand, month against month with differences. Both are tabs of one route of Settings, `/settings/accounting-links`, beside the ledger and the SIE file.
+- **An account that does not pay** (the one rule of TBUY6's Q49.99; design 49, 4.6). `accounting.send` waits: nothing is sent to the outside system while the account is not open; the rows stay `waiting` and go out in order afterwards. Test: the account goes `restricted`, then `shut`, then open again; three entries posted before `restricted` are sent once each after the account is open, none meanwhile.
 
 ## KPIs of this track
 
@@ -88,9 +89,9 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TFIN7S01 | Tables and keys | build | 5375 to 5377, 5379, factories, matrix. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.160 |
-| TFIN7S02 | Interface and stand-in | build | `AccountingAdapter`, a stand-in with closed periods, limits, lost answers, and with and without `balances`. `pnpm test packages/server/test/accounting-links` | sonnet, medium | opus, high | Q53.165, Q53.170 |
+| TFIN7S02 | Interface and stand-in | build | `AccountingAdapter`, a stand-in with closed periods, limits, lost answers, and with and without `balances`. `pnpm test packages/server/test/accounting-links`; the stand-in can lose an answer and find a voucher only 30 or 90 seconds after it took it | sonnet, medium | opus, high | Q53.165, Q53.170 |
 | TFIN7S03 | Links and maps | build | Procedures, proposals. The same suite | sonnet, medium | opus, high | Q53.160, Q53.161, Q53.171 |
-| TFIN7S04 | Sending once | build | The job, the states, KFN7. `once.test.ts` | opus, high | opus, high | Q53.164, Q53.165, Q53.170, Q53.172 |
+| TFIN7S04 | Sending once | build | The job, the states, KFN7. `once.test.ts`; the account rule | opus, high | opus, high | Q53.164, Q53.165, Q53.170, Q53.172 |
 | TFIN7S05 | The test before switching on | build | Q53.162, Q53.163. The same suite | opus, high | opus, high | Q53.162, Q53.163 |
 | TFIN7S06 | Blocked, replay, settle | build | Q53.166. The same suite | opus, high | opus, high | Q53.166 |
 | TFIN7S07 | Comparison | build | Q53.167, Q53.168. The same suite | sonnet, medium | opus, high | Q53.167, Q53.168 |

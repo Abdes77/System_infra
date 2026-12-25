@@ -30,6 +30,7 @@ The supplier code, fit rules, states pattern and hidden income of TFIN1 and TFIN
 - **Q53.50 Cancel.** Before registration: at once. After it: through the insurer; the state changes when the insurer confirms.
 - **Q53.51 Screens.** Products: versions, rule, price, own cost (only with the right). Covers of a sale: compare with what is left out, accept, pending and active told apart in words, certificate, cancel, as the panel `covers` on the sale; an expired quote offers a new comparison. The stop key is `cover`.
 - **Q53.52 The cost entry of a cover.** When a cover with an own cost and a unit becomes `active`, exactly one entry of kind `cover` is written in the same transaction (`addUnitCost`, key `cover:<id>`, `holdingId` = the newest own or consigned holding, also when the unit is already the customer's); its id stands in `unit_cost_id`; for a cover of a supplier the entry is `expected`, because the real cost comes with the insurer's bill (part 49's split, kind `cover`, or by hand); for the company's own guarantee it is real; cancelling takes it back once, and goes on without an error when part 49's split of the insurer's bill has already taken it back (a test) (`reverseUnitCost`). The row of the cover is locked before the unit. A test sells, delivers and registers in both orders: the cost stands on the holding of the sale. Another adds the insurer's bill of 480.00 to an expected 500.00: the margin so far counts 480.00, the expected one 500.00, neither 980.00.
+- **An account that does not pay** (the one rule of TBUY6's Q49.99; design 49, 4.6). `cover.expire` and the registration at a supplier wait; a supplier's answer is recorded. Test: the account goes `restricted`, then `shut`, then open again; no cover expires or is registered while `shut`; an answer is stored.
 
 ## KPIs of this track
 
@@ -88,7 +89,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN3S03 | Products over the API | build | `cover.products.*`, versions, rules. `pnpm test packages/server/test/cover` | sonnet, medium | opus, high | Q53.40 |
 | TFIN3S04 | Adapter and stand-in | build | `CoverAdapter`, `cover_demo` with outage, delay, loss of the answer. The same suite | sonnet, medium | opus, high | Q53.43 |
 | TFIN3S05 | Compare and accept | build | Q53.41, Q53.42, the time limit. The same suite | opus, high | opus, high | Q53.41, Q53.42, Q53.43 |
-| TFIN3S06 | Register once | build | Q53.44, Q53.49, the cost entry, the job, KFN4. `register.test.ts` | opus, high | opus, high | Q53.44, Q53.45, Q53.49, Q53.52 |
+| TFIN3S06 | Register once | build | Q53.44, Q53.49, the cost entry, the job, KFN4. `register.test.ts`; the account rule | opus, high | opus, high | Q53.44, Q53.45, Q53.49, Q53.52 |
 | TFIN3S07 | Evidence and cancelling | build | Certificate, terms, late certificate, cancel with the cost taken back. The same suite | sonnet, medium | opus, high | Q53.46, Q53.50, Q53.52 |
 | TFIN3S08 | Income and the public function | build | `sale_income` rows, `publicCovers`, `hidden.test.ts` extended | opus, high | opus, high | Q53.47, Q53.48 |
 | TFIN3S09 | Screen: products | build | Block `cover.product`, page in the module. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.51, Q53.40 |
