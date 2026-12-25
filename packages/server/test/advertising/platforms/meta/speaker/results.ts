@@ -34,6 +34,8 @@ const DECIMALS: Readonly<Record<string, number>> = {
 /** With a lead id the name is a stage of the lead, without one a standard name or `won`. */
 const LEAD_KINDS = { qualified: 'qualified', converted: 'won', lost: 'lost' } as const;
 const OTHER_KINDS = { Lead: 'qualified', Purchase: 'won', won: 'won' } as const;
+/** The name of our tool. It is not heard, so any other text there, such as a person's, must show here. */
+const TOOL = 'ERP';
 
 function hashOf(name: string, value: Json | undefined): string | null {
   if (value === undefined) return null;
@@ -97,10 +99,12 @@ function eventHeard(entry: Json): Json {
   });
   if (ofLead) {
     if (custom.event_source !== 'crm') refuse(`event_source is ${custom.event_source}`);
-    textOf('lead_event_source', custom.lead_event_source);
+    if (custom.lead_event_source !== TOOL) refuse('lead_event_source is not the name of our tool');
   }
   const hasMoney = custom.value !== undefined || custom.currency !== undefined;
   if (event.event_name === 'Purchase' && !hasMoney) refuse('a Purchase without its value');
+  // Meta takes it, but as an event of our own: the value would not count as a sale's.
+  if (event.event_name === 'won' && hasMoney) refuse('a sale with a value that is no Purchase');
   return {
     key: textOf('event_id', event.event_id),
     kind,

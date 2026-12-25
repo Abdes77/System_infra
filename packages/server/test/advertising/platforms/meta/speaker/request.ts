@@ -88,6 +88,7 @@ function bodyOf({ method, body }: WireRequest, headers: Map<string, string>): Pa
   if (length > MOST_BYTES) refuse(`a body of ${length} bytes`);
   let read: unknown;
   const text = typeof body === 'string' ? body : new TextDecoder().decode(body);
+  if (/"lead_id":\s*"#/.test(text)) refuse('lead_id is a text');
   try {
     // A lead id has up to 17 digits, more than a number of JavaScript holds: a bare one is kept as
     // the text `#<digits>`, which also tells it from one that was sent as text.

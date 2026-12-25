@@ -161,6 +161,21 @@ describe('results', () => {
   });
 });
 
+describe('datasets', () => {
+  // No fixture of the wire has a second page of them.
+  it('go on with the next page, and the wire reads that they do', () => {
+    const input = { cursor: null };
+    const speaker = metaSpeaker(lookOf(ctx));
+    const heard = speaker.hear(build('listConversions', input), { asPage: null });
+    const value = { items: [{ id: '7700001', name: 'Website' }], nextCursor: 'Qg' };
+    const response = speaker.say(heard, { ok: true, value });
+    const answer = operationOf('listConversions').parse(ctx, input, response);
+    expect(answer).toEqual({ ok: true, value });
+    const next = build('listConversions', { cursor: 'Qg' });
+    expect(speaker.hear(next, { asPage: null }).input).toEqual({ cursor: 'Qg' });
+  });
+});
+
 describe('a request with results that Meta would refuse', () => {
   const lead = result(0, { phone: '+1 (202) 555-0143', clickIds: { fbclid: 'IwAR0Example' } });
   const { request } = send([lead, result(1)]);
@@ -180,11 +195,19 @@ describe('a request with results that Meta would refuse', () => {
       '"lead_id":12345678901234000',
       '"lead_id":"12345678901234000"',
     ],
+    [
+      'a lead id as text in the form the speaker keeps',
+      /lead_id/,
+      '"lead_id":12345678901234000',
+      '"lead_id":"#12345678901234000"',
+    ],
+    ['an address as the name of our tool', /lead_event_source/, '"ERP"', '"person0@example.com"'],
     ['a bare click id', /fbc is/, 'fb.1.1797780600000.IwAR0Example', 'IwAR0Example'],
     ['consent', /consent is not known/, '"event_id"', '"consent":"granted","event_id"'],
     ['a test code', /test_event_code/, '{"data"', '{"test_event_code":"T1","data"'],
     ['a name of no stage', /event_name/, '"qualified"', '"Lead"'],
     ['a sale without a value', /Purchase/, '"qualified"', '"Purchase"'],
+    ['a value under a name of our own', /no Purchase/, '"Purchase"', '"won"'],
     ['a value finer than its currency', /value is/, '"10.01"', '"10.001"'],
     ['an unknown currency', /currency/, '"EUR"', '"XXX"'],
   ])('%s', (_what, why, from, to) => {

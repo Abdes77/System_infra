@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": {
-    "id": "TADF2S04a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "061723142b75d2f8056146ba99e687793e72336b",
-    "issued": false,
-    "issued_at": "2026-12-24T23:24:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADF2S01a": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TADF2S04a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:03:28Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADF2S04b": {
       "status": "todo",
@@ -197,5 +192,6 @@
     "TADF2S21"
   ],
   "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
-  "runner_started_at": "2026-12-23T01:24:36Z"
+  "runner_started_at": "2026-12-23T01:24:36Z",
+  "reason": "replan: the currency step, the location fee, a planted fault"
 }
