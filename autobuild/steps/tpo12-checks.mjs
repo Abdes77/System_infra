@@ -44,7 +44,7 @@ const ALL = Object.values(KEYS).flat();
 const TESTS = {
   TPO12S02: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'recorded.test.ts': 1, 'recorded/run.test.ts': 15 },
   TPO12S02b: { 'errors.test.ts': 40 },
-  TPO12S02c: { 'errors.test.ts': 100, 'request.test.ts': 70, 'read.test.ts': 145, 'recorded/run.test.ts': 125 },
+  TPO12S02c: { 'errors.test.ts': 108, 'request.test.ts': 70, 'read.test.ts': 145, 'recorded/run.test.ts': 125 },
   TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 196 },

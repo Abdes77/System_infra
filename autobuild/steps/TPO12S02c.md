@@ -65,15 +65,24 @@ The paths under `protect` of this step. Nothing gets looser: a test that expecte
 
 **7. The contract's cases** (`packages/posts`, our own addition of TPO12S01b). `NEARLY_EMPTY` gets `{}` with 202, 206, 302, 403, 404, 408, 500, and 200 with `""`, `0`, `false`, `{"error":{"code":500}}`, `{"name":"x"}`, and `{}` with HTML behind it. It is added in the first case alone, `answers beside the sending that say nothing`; today both cases ask it, and a failure has the wrong name. Off by default: without `removedIsEmpty` every wire meets exactly the answers it met before, under the same names.
 
+**8. What a second reading of TPO12S02b proved** (it planted 71 mistakes in `src/errors.ts`; these stayed green). The classes stay as they are; the tests of `test/errors.test.ts` close:
+
+- **The table is closed.** One test (a loop inside it, not a test for each pair) goes over every status 400 to 499 with every word of google.rpc.Code and with `DELETED`, `UNAUTHORIZED`, `CUSTOMER_WORDS`, in a body that repeats the status: only the pairs of the table are anything but `unclear`. Today a row `429 UNAVAILABLE` as `later` (a post sent twice) or `410 NOT_FOUND` as `not_found` could be added and nothing would be red.
+- **`readAnswer` never asks the reader when there is an error.** With a reader that would take the body: 400, 404, 409, 429 with a good body, 404 `NOT_FOUND`, and 200 with a good body that also has a member `error`; the result is exactly the error of `errorOf`, and the reader was not called. The recorded run's case `a good body with status <n> is unclear` asks 400, 401, 403, 404, 409, 410 and 429 too.
+- A wait stands on no row but `later`: 400 and 401 with `retry-after` too. The word is compared as it stands (`"NOT_FOUND "` is `unclear`). `details` that is one object, and a `quota_limit_value` directly on the detail, are no quota of 0.
+- **One change in `src/errors.ts`:** `retry-after: 0` (also `00`) gives `retryAfterMs: null`, not 0: a sender that takes 0 at its word asks again at once, for as long as the network says so; null leaves it to its own growing pause.
+
 ## Done when
 
 - `test/recorded/run.test.ts` plants one mistake after the other in a right reader or builder; the names of the tests hold these words in square brackets (the gate looks for them), and each names the case that falls: `[status alone]`, `[other 2xx]`, `[4xx with an empty object]`, `[scalar as empty]`, `[throws at null]`, `[gone under 200]`, `[gone under 500]`, `[foreign word as refusal]`, `[foreign word as code]`; `[member twice]`, `[BOM]`, `[blanks]`, `[raw query]`, `[inherited header]`, `[hidden member]`. The nine readers are planted in the made-up removal, where `{}` is good. Lists of falling cases are written out in full; no `toEqual` becomes a `toContain`.
 - `test/errors.test.ts`: 201, 202, 204, 206 and 299 with `{}`, with `{"name":"x"}` and with a member `error` are `unclear`, `unknown`.
+- `test/errors.test.ts` holds item 8; each of its mistakes was planted once and seen red (a list in the report).
 - `test/request.test.ts`: each point of item 2, none of whose thrown texts holds a planted customer's word, a property name or an address; 20 levels pass, 21 do not; the longest query passes, one character more does not.
 - `test/read.test.ts`: item 3 (each sign alone in the host and in the path, the Persian word and the joined emoji taken, 2,048 and 2,049 characters, `max`, a port and an IP address taken); 2,000 generated tokens (fixed seed; letters, `=`, `é`, emoji, up to 2,100 units): every one that `pageToken` takes is written by `get` beside `readMask` and `pageSize` with ids of 128 signs; `instantOf` with a text, null, `NaN` gives the fixed words.
 - `test/stand-in/removed.test.ts`: a loose wire for each of the 13 new answers falls, and in that one case only (the names of the failing cases, written out); a wire that believes a bare 404 after a removal falls in the other case; every pretended wire without the member passes as before.
-- `docs/DECISIONS.md` has `- TPO12S02c: …`: only 200 is a success (over TPO12S02b), the page token at its limit, IP addresses and ports, the two lengths of an address, and that chain E (TPO9) and the other tracks need do nothing.
+- `docs/DECISIONS.md` has `- TPO12S02c: …`: only 200 is a success (over TPO12S02b), the page token at its limit, IP addresses and ports, the two lengths of an address, `retry-after: 0` as no wait, and that chain E (TPO9) and the other tracks need do nothing.
 - The report has the line `For TPO1:` of item 6, and `For TPO9:`: `checkPost` has no limit for the length of an address, Google's wire refuses a link or `redeem_at` over 2,048 characters, so an issue for it would tell the author earlier.
+- The report has `For TPO2:`: a 401 also comes when an access token has merely run out (about every hour), and the wire cannot tell that from a sign-in that was withdrawn. The sender renews the token once and asks again before it treats `sign_in` as a lost sign-in; a retry after `later` without a wait uses its own growing pause.
 - The gate's commands exit 0; the package's tests stay under 30 s; `Rule 14: nothing generic in this step`.
 
 ## Out of scope
