@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPVJS03",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "9a820146de1400aae379bd98bbb473522e3c2140",
     "issued": false,
-    "issued_at": "2026-12-25T00:24:36Z"
+    "issued_at": "2026-12-25T00:25:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPVJS01": {
@@ -74,7 +76,7 @@
     "TIMPVJS09",
     "TIMPVJS10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_012MqVNyKEPi42EdxUmaSyQH",
   "runner_started_at": "2026-12-24T23:50:42Z",
   "taken_over_at": "2026-12-25T00:25:13Z"
 }
