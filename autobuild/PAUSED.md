@@ -9,11 +9,10 @@ trig_019Ns34vZF1jbAgWZ46YsX8Z (minute 2). It reports to session_016RdqYhGuzd8qWT
 - TS6BS13b (the join, second part) done and reviewed; `pnpm verify` exit 0 in 2,441 s in its build.
 - Stop B: the security review ran on Opus (autobuild/reports/TS6B-security-review.md); again on Fable before the track lands (FABLE_OWED.md).
 - To write into autobuild/FINDINGS.md at the closing: TS7B-F3, F5 and F6 are closed by TS6BS13b (its report).
-- TS6BS14 done and reviewed (19 of 25 steps). Main 25691b4a5 (TS6C) and main 1a94b9df1 are merged; full `pnpm verify`
-  exit 0 in 2,878 s at 157d52613, K1 0 leaks in 4,035 cases, K2 23,864 of 23,864 (autobuild/reports/TS6BmergeMain25691.md,
-  TS6BmergeMain1a94b.md). Independent review of 6a3dca297..a18fd5185 (the merges and their repairs) runs beside TS6BS14a on Opus:
-  autobuild/reports/TS6BmergeMain1a94b.review.md; its repairs go in between two steps.
-- Left: the repairs of that review, 14a, 14b, 14c, 14d, 15, 16, the closing.
+- TS6BS14 and TS6BS14a done and reviewed (20 of 25 steps). Main 25691b4a5 (TS6C) and main 1a94b9df1 are merged, tested and
+  independently reviewed (autobuild/reports/TS6BmergeMain1a94b.md and .review.md); the review's repairs M1 to M6 are joined in
+  0e09d996d with their tests green. The next full `pnpm verify` on them is TS6BS14b's.
+- Left: 14b, 14c, 14d, 15, 16, the closing.
   The order and the traps: autobuild/steps/ORCHESTRATOR_NOTES.md.
 - Chain F builds C12, C17, C19 and C21 of the security review itself: claude/chain-f-repairs-18.
 - Known red, not this track's: `stack.slow.test.ts` in the last week of a month (TS6B-F9), `pg-local.slow.test.ts` (TS6B-F8).
