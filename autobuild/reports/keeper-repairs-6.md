@@ -42,3 +42,14 @@ A second fault, found by asking many jobs at once: `quotaUsageCache` (`limits/qu
 caller of a cold entry make its own reading, and a slower one put its older figure over the entry,
 so what the process had written meanwhile was forgotten for up to 60 seconds (10 instead of 15 in
 the test).
+
+## 3. Measured before and after (alone on the machine, 4 CPUs)
+
+| Suite | Before (main `b069e2035`) | After |
+| --- | --- | --- |
+| KINB9, 200 conversations, target p95 8,000 ms | 7,583 and 7,543 ms | 7,442, 7,479 and 7,402 ms, with a month's quota in force, so the reading is in the time |
+| K2 `--gate` | 23,830 of 23,830, 115 s | 23,830 of 23,830, 125 s |
+
+One more KINB9 run after the change was red before it printed its p95. The command kept no error
+text, so the case is not known; it is not claimed to be the known fault of `kpi.test.ts` lines 166
+and 215 until seen again. K2's limit is 100 s: missed on time before and after (order 327).
