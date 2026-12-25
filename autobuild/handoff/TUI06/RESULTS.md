@@ -18,3 +18,8 @@
       K2: 100% (23864 of 23864 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15563))
 - k1: exit 0, 175 s, on 6a8f1f4cc, ended 09:49 UTC
       K1: 0 leaks (3953 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 316 of 316; tenant jobs covered 69 of 69)
+- floor: exit 0, 0 s, on e05552faf, ended 09:49 UTC
+      accept: raised test:e2e: 213 -> 216
+      accept: raised test:a11y: 30 -> 31
+      accept: floor ok
+      accept: floor ok
