@@ -1653,7 +1653,14 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    another one (`keptAlong`). A record that two links would have deleted stays deleted when either of
    the two records does. All this holds again when you restore a second time. A run that ends with
    `delete_rules_waiting` changed nothing: records are just being deleted together with one that
-   stays deleted; wait some minutes, make a new preview and start again. In the restored history of a kept record its last content is
+   stays deleted. `notConfirmed` in its report names that record (`record:<id>`). Wait some
+   minutes, make a new preview and start again. When it is refused again, waiting does not help:
+   - the job failed for good: in the staff app under Operations, "Failed jobs", press Retry on
+     `records.links.apply` of this workspace (`## Failed jobs`); start again when it has run;
+   - the workspace is closed: its jobs do not run. The staff app cannot open a closed workspace
+     again: that is a change by a developer, and after it the jobs run by themselves.
+
+   In the restored history of a kept record its last content is
    still there, as it is for every deleted record.
    Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
    deleted; an export of it waits for the end of a real run (`tenants.export` answers

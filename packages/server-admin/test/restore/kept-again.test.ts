@@ -435,7 +435,7 @@ describe('the time under the lock', () => {
         const run = { tenantId, at: new Date(Date.now() - 600_000), options: { keepDeleted } };
         const known = await knownDeletions(db, run, doc, cascade);
         // Read before the lock or, when nothing of it holds any more, under it.
-        for (const before of [known, undefined]) {
+        for (const before of [known, null]) {
           let rows = 0;
           const texts: string[] = [];
           const kept = await db.read((tx) =>

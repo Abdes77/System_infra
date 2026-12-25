@@ -451,7 +451,7 @@ function reasonsOf(detail: DeletionDetail | undefined): Set<string> | null {
 
 /**
  * Under the swap's lock, before the rows are replaced: the live deletions that stay. `known` is
- * what was read before the lock; only a deletion that was written since is read again.
+ * what was read before the lock (null: nothing); only a deletion that was written since is read again.
  */
 export async function deletedToKeep(
   tx: Tx,
@@ -459,7 +459,7 @@ export async function deletedToKeep(
   table: RecordTable,
   preview: JsonObject,
   cascade: readonly string[],
-  known?: KnownDeletions,
+  known: KnownDeletions | null,
 ): Promise<KeptDeletions> {
   const q: Query = (text, params) => tx.query(text, params ?? []);
   const list = await deletionsSince(q, run, table, preview);
