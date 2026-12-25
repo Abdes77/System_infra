@@ -29,9 +29,11 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
+| `packages/ads-text` | the checker of the text of an ad: platform limits, style, claims, forbidden content and facts, as data (track TADW, "Ad text" below) | pure (only `server` imports it) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
 | `packages/intake-files` | the readers of the files a customer has (CSV, Excel, vCard, JSON, zip) into tables of text cells, inside fixed limits (track TIMPR, section 6k) | server (Node only; no app or package imports it yet) |
+| `packages/ads-wire-microsoft` | requests to Microsoft Advertising's REST interface, version 13, and the reading of its answers and report files; opens no connection (track TADB, section 6m) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -54,6 +56,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+ads-text      -> (none)
 automations   -> (none)
 experiment-rules -> ads-signals
 ads-wire-linkedin -> (none)
@@ -62,6 +65,8 @@ ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 intake-files  -> (none)
 experiments   -> (none)
+ads-wire-microsoft -> (none)
+ads-wire-google -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 intake        -> money             (track TIMPK, section 6j)
@@ -76,7 +81,7 @@ blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
-              + tax (T15T), einvoice (T15X)
+              + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
@@ -141,6 +146,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
   imports it yet (track T18L is the first).
+- `packages/ads-wire-google` imports no workspace package, only `@noble/hashes` and `libphonenumber-js`; it
+  opens no connection; no package imports it yet (TADG2 is the first) (`.dependency-cruiser.cjs`,
+  `packages/ads-wire-google/test/imports.test.ts`, track TADG).
 - `packages/purchasing` imports nothing and has no dependency; no package may import it yet, only
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track T17P); like every
   folder it may import `@erp/script-sdk` types through the loop that grants that to all, and
@@ -172,6 +180,9 @@ Further rules, each enforced by a check in `pnpm verify`:
   `server`, `apps/client` or `apps/admin` (`.dependency-cruiser.cjs`, track TIMPR, section 6k); TIMPS adds
   the rule that lets `server` import it. It is Node only. `packages/intake-files/test/imports.test.ts`
   keeps `src` to its own files, `node:` modules and the packages of its own `package.json`.
+- `packages/ads-wire-microsoft` imports no workspace package; no package imports it yet, and none may, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADB; TADB2 lets `server`
+  import it); its runtime dependencies are `@noble/hashes`, `csv-parse`, `fflate` and `libphonenumber-js`.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -211,6 +222,7 @@ No SQL statement names tables of both a platform schema and `tenant`. Code never
 | `erp_client` | the client app | `auth`: nothing since migration `0101` (F-01, T01AS04): no table privilege and no `USAGE` on the schema; the sign-in library reaches its tables only through the keyed `platform_api.auth_*` functions (§3 "Narrow functions", `docs/contracts/tenancy.md` §1.3). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `SELECT, INSERT` on `audit_log` and `audit_log_v2`; `SELECT, INSERT` only on `config_versions`. |
 | `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
 | `erp_dispatch` | the job queue (track T02A, section 20.3) | schemas `jobs` and `pgboss` only (pointers, schedules, heartbeats, failures and pg-boss's tables), nothing on `tenant`, `platform`, `staff` or `auth`; owns nothing; no `BYPASSRLS` |
+| `erp_finder_import` | the import of the place catalogue (track TLFC, `tools/finder`; migration `3902`) | on the platform database only: reads `platform.finder_catalogues` and the ids in `platform.finder_removals`, runs `finder_catalogue_put`, `finder_catalogue_clean` and `finder_database_id` of `platform_api`; nothing else (tenancy.md §1.10) |
 
 Neither app role can create objects, and neither bypasses row-level security: the admin app
 reaches tenant data by setting one tenant at a time, exactly like the client. Both API
@@ -235,6 +247,21 @@ reason (`healthRouteWith(ping)` in `packages/server/src/routes/health.ts`, `Admi
 `packages/server-admin/src/app.ts`; an unsafe role answers its reason and makes no ping); and
 503 `{ ok: false, reason: 'database-unavailable' }` when the database does not answer. The
 uptime monitors read this route (section 15, "Nightly copies and recovery").
+
+**One JSON encoding.** Every connection the product opens itself (the platform pool behind
+`platformApi` and `authDb`, the tenant pools and reporting copies, the snapshot pools, the
+migration connection, the seeds, the standby commands and the test helpers) takes the types
+`JSON_TYPES` of `packages/db/src/json-types.ts`: a text given for a `json` or `jsonb` parameter is
+sent as the JSON text it is, any other value is encoded once. So `$1`, `$1::jsonb` and
+`$1::text::jsonb` store the same for `JSON.stringify(x)`, and a text that is no JSON is refused by
+the database; to store a JSON string, pass `JSON.stringify(text)`. The driver's default would
+encode the text again and store a JSON string. The check `json-types`
+(`tools/checks/json-types.mjs`) refuses a `postgres(` call without the types, with a short list of
+tools that send no JSON; `packages/db/test/json-encoding.test.ts` holds what each kind of
+connection stores. pg-boss opens its own connections with another driver, which also sends a text
+as it is. Rows that staff saved before (`platform.plans.description`,
+`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` and `billing_state` of
+`platformApi` and the staff readers accept both forms until those rows are repaired.
 
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
@@ -1122,6 +1149,29 @@ Pinned by `docs/contracts/records.md` §2.1, §2.2, §6.8 and §6.9.
 - Formulas read an `orgUnit` field as the formula type `user` (an id). The input and display widgets
   for the field are not built yet (`autobuild/UI_DEFERRED.md`).
 
+### Handing a record to another owner (track TIMPCO)
+
+`setRecordOwner(deps, typeId, id, { expectedVersion, ownerId, commandId? })` in
+`packages/records/src/store/owner.ts`, exported by `@erp/records`, gives a record another owner. The
+contract is `docs/contracts/records.md` §6.17 (with §6.8, §6.12 and permissions.md §4.3).
+
+- **Who may call it.** Only the person who made the record **and** still owns it (`created_by` and
+  `owner_id` of the locked row are both the actor's user), and besides only with the `update` rule
+  on the stored row and on the row with the new owner. An actor without a user is refused.
+- **Why nobody else.** The hand-over is for records that stayed locked to whoever created them, for
+  example records imported from another system for the people who work on them (design part 40, P13).
+  Without the maker-and-owner rule a person who may change a record could take it for themselves, or
+  pass another person's on, and with it every right that asks for the owner.
+- **What it writes.** One `commitChange`: the owner, `version` plus 1, `updated_at`, `updated_by`,
+  the `save` values that changed, the history row (action `update`), the audit row `record.owner` and
+  the event `record.updated`.
+- **Outside the store.** It is no member of `RecordStore`, so whatever holds a store cannot call it.
+  It therefore applies `effectivePolicy` and forgets the tenant's kept totals itself, as
+  `createRecordStore` does for its own writes.
+- **Nothing calls it yet.** The frozen list
+  `packages/records/test/contract/owner-callers.allow.json` is empty;
+  `packages/records/test/owner/callers.test.ts` holds the sources to it, and `callers-review.test.ts` beside it covers what that scan leaves out.
+
 ## 6a. Formulas (track T07B)
 
 The language is described in `docs/FORMULAS.md`; the design is `docs/design/part-07.md`.
@@ -1229,7 +1279,8 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
 Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
 `nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
 `NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
-exists (T15K removes it). `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
+exists (T15K removes it). The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
+In track T15J `determine.ts` and `calculate.ts` were unchanged. The callers will be T15I
 (invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
 yet, so the app does not use the new code.
 
@@ -1271,8 +1322,14 @@ yet, so the app does not use the new code.
   `vat_number_invalid`); a missing or same buyer country is domestic; two different member states
   with a buyer number (refused as `vat_number_invalid` when it carries the seller's own prefix or
   `vatValid` is `false`, `vat_number_unchecked` unless it is `true`) give `K` (goods) or `AE`
-  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
-  buyer country's code of the same rate class (`no_code_for_country`); a buyer outside the EU gets
+  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or, for goods and for a service with `servicePlace: 'customer'`,
+  with an `oss` registration the buyer country's code of the same rate class (`no_code_for_country`).
+  `servicePlace` is optional and `supplier` when absent: a general service to a consumer abroad keeps
+  the seller's code. An answer of this rule may carry `warnings`, a list that is absent when empty:
+  `rate_class_from_other_country` (every `oss` answer), `local_registration_not_used` (the seller has a
+  `vat` registration in the buyer's country) and `no_oss_registration` (a service taxed at the customer
+  with the line's own code, for want of an `oss` registration); in a `domestic` answer the last two are
+  left out when the chosen code is one of the buyer's country and the seller is registered there; a buyer outside the EU gets
   `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
   is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
   `RangeError`, a missing part of the input `TypeError`; the input is never changed.
@@ -1291,8 +1348,8 @@ yet, so the app does not use the new code.
   blank, a blank tax class is refused, `regionHasSalesTax` must be given for a US region, the
   registrations follow the check of `1501_tax_registrations.sql` and a hole in them is a
   `TypeError`). Regime `eu_vat` goes through `determineTax` unchanged (the seller's registrations
-  without `us_sales_tax`, the buyer's country and number, `item.supply`) and its answer becomes
-  `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
+  without `us_sales_tax`, the buyer's country and number, `item.supply`, `item.servicePlace`) and its
+  answer, warnings included, becomes `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
   `us_sales_tax` decides in this order: a seller outside the US is `regime_not_supported`; a buyer
   country `null` counts as `US`; a buyer abroad is `us_export` (engine `none`), except a digital class
   sold to an EU consumer (no number, or `vatValid: false`), which is `regime_not_supported`; a US
@@ -1302,8 +1359,8 @@ yet, so the app does not use the new code.
   the tax. Every `none` answer carries `US_NT`, the pack's "no tax collected" code, read through
   `find('US', { category: 'O' })` (`null` when absent). `US_DIGITAL_TAX_CLASSES` is
   `electronically_supplied_services`, `software_as_a_service` and `digital_goods`, the ids the US pack
-  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult` so
-  `determine.ts` stays unchanged; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
+  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult`, so
+  they follow `determine.ts`; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
   file for tests only. The caller passes the registrations valid on the tax day and sets the supply
   from the pack's tax class.
 - `nexus.ts` (track T15J): `NexusRuleInput`, `NexusPeriodKind`, `NexusRange`, `NexusTotal`,
@@ -2131,6 +2188,71 @@ The reader hands on what a file says. These are left to whoever shows, stores or
 `pnpm test packages/intake-files`: the fixed files of `test/fixtures` (made by `test/make-fixtures.ts`)
 and the hostile cases of `test/cases`, the tests of each reader, the limits, the attack files of
 `test/attack`, and KIMP10 over 2,000 damaged copies, which prints three figures.
+
+## 6m. Wire: Microsoft Advertising (track TADB)
+
+`packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`) holds pure functions that write the requests to
+Microsoft Advertising's REST interface, version 13, and read its answers and report files. It opens no
+connection and holds no credential: a request names its secrets, and the server adds them at the gate. It
+follows the contract `src/wire.ts` (the same bytes as `autobuild/specs/part-41/wire.ts.txt`) and was built
+from `docs/research/advertising-wire-microsoft.md`; nothing was sent to Microsoft. `WIRE_NOTES` says for each
+of the 31 operations what it refuses, what it does not send and what is not confirmed (22 are not): read it
+before a call. `createCampaign` cannot set places, so a new campaign advertises worldwide until
+`microsoftTargeting` has set them; it may be set active only after `readTargets` shows a wanted place in force
+and the intent `PeopleIn`. No app or package imports it yet.
+
+The exports of `src/index.ts` (besides the types of the contract and of the side operations):
+
+- `wire`: the `AdsWire` of the contract (22 operations, `manager.createAccount` and `manager.findAccounts`,
+  `accountOf`, `hosts`, `maxResults` 350, `leadHook` null).
+- `microsoftTargeting`: `setTargets`, `readTargets`, `setIntent`, `placesFileUrl`, `placesFile`.
+- `microsoftCall`: `createPhone`, `attachPhone`.
+- `WIRE_NOTES`: page, day read, `confirmed` and note of each operation.
+- `IMAGE_LIMITS`: the limits of a picture.
+
+## 6l. Google Ads wire (track TADG)
+
+A wire is the part of a platform connection that only writes requests and reads answers. It sends nothing:
+every call leaves the server through the gate (`packages/egress`), which alone adds the credential, holds the
+limits of size and lets a request out only to the hosts it was told. So everything that can spend money or
+send personal data can be tested without a connection.
+`packages/ads-wire-google` (`@erp/ads-wire-google`) does this for Google Ads API `v26`
+(`googleads.googleapis.com`) and Data Manager API `v1` (`datamanager.googleapis.com`). It reads no clock
+(`ctx.now` is handed in) and takes no random value. Its entry `src/index.ts` exports `wire` (an `AdsWire`:
+`operations`, `manager`, `leadHook`, `accountOf`), `googleAds`, `WIRE_NOTES`, `IMAGE_LIMITS` and the types of
+`src/wire.ts` (the frozen contract). Google was never called: what each shape rests on is
+`docs/research/advertising-wire-google.md`, and `WIRE_NOTES` says per operation what a caller must know.
+
+- **Request frame and `accountOf`.** `src/request.ts` is the only place that makes a request: the address, the
+  placeholder `{{secret:oauthAccessToken}}`, `login-customer-id` and the size of the body (262,144 bytes).
+  No request asks for another secret, so none names a developer token. A request names a larger limit where
+  it needs one: figures, search terms, leads and keywords an answer of up to 8,388,608 bytes
+  (`maxResponseBytes`), `uploadImage` a body of up to 6,291,456 (`maxRequestBytes`). Whoever sends it hands
+  these to the gate; today the gate takes no body over 262,144 bytes (`EgressPolicy.maxRequestBytes` is TADH's,
+  `docs/design/part-41.md`). `accountOf` reads the account from the
+  finished request alone (the address for Google Ads, the destination for Data Manager) and throws for what
+  it cannot name for certain; it gives `null` only for the list of reachable accounts.
+- **Ids** (`src/ids.ts`) are opaque to callers. A campaign is `<campaign>~<budget>~<S, P, D or O>`, an ad
+  group a number or `g<number>` (an asset group), an ad `<ad group>~<ad>` or `g<number>~ad`, a keyword
+  `<ad group>~<criterion>`.
+- **Refusals** (`src/refuse.ts`). When Google cannot do an operation, or the wire will not send it, nothing
+  is thrown: `build` makes a harmless read on the same account and `parse` answers class `invalid`, outcome
+  `not_applied`, whatever Google says. A `TypeError` is only for an input that breaks the contract.
+- **Errors** (`src/errors.ts`). `parse` never throws; a success answer it cannot read is class `unknown`, an
+  error answer it cannot read gets the class of its HTTP status. `outcome` is `not_applied` only when Google
+  certainly did nothing; a status 200 with an `error` in it is `unknown`. Tokens are cut out of messages.
+- **Operations.** 25 of an account, 3 of our manager account and the lead notification. Performance Max makes
+  ad group and ad in one request (`googleAds.createAssetGroup`). Not possible, and refused: an account cap
+  through `setAccountCap` and closing an account (`closeAccount`); Local Services (`localServices`), political
+  advertising, the kinds `feed` and `product`, every entry of `targeting.targets`, and in `createLeadForm` the question
+  `message`. Absent: identities, reports by job, video upload, `getLead`, money moved between accounts.
+- **Side operations** (`googleAds`): `createAssetGroup`, `linkCampaignAssets` (lead form and phone number of
+  Performance Max), `accountCapFor` (only proposes: a first account budget, or a new limit for the running one)
+  and `readAccountBudget`.
+- **Fixtures and conformance.** `test/fixtures/<operation>/` holds `build`, `answer` and `error` files, each
+  naming Google's page, the day read and `confirmed`. `test/conformance.test.ts` runs every operation over
+  them, checks that the names a request uses are in Google's definition (`test/fixtures/v26-fields.json`) and
+  prints KAD14 (33 of 33 operations). `test/attacks.test.ts` holds the hostile cases.
 
 ## 7. Permissions
 
@@ -3267,6 +3389,9 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |
+| `finder.catalogue.list`, `finder.changes.list`, `finder.removals.list` (track TLFC) | `advertising.read` |
+| `finder.catalogue.activate`, `finder.removals.add` (track TLFC) | `advertising.manage` |
+| `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
@@ -3979,8 +4104,9 @@ the parts are the whole suite, each file and test once. Job `e2e`, the name pull
 `deploy` wait for, needs `browser`, always runs and is red unless every part ended in `success`.
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
 starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
-every workflow file to its reviewed copy in `tools/checks/ci-workflow/`, byte for byte, and refuses
-any other; its tests hold the copies to a literal of every key (steps, actions and versions,
+every workflow file (`ci.yml`, `generated-migrations.yml`, `finder-catalogue.yml`) to its reviewed copy
+in `tools/checks/ci-workflow/`, byte for byte, and refuses any other; its tests hold the copies to a
+literal of every key (steps, actions and versions,
 conditions, environments) and to the rules that say why, the `push` trigger limited to `main`
 alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
@@ -4162,6 +4288,7 @@ index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `add
 6. Limits: request body 262 144 bytes, response 1 048 576 bytes by default, timeout 10 000 ms by
    default (at most 15 000), whole call under one deadline. Codes: `body_too_large`,
    `response_too_large`, `timeout`, `connect_failed`, `tls`, `too_many_redirects`.
+   A policy may raise the request limit with `maxRequestBytes` (at most 6 291 456), which only the advertising transport sets (track TADH).
 7. The response (body and header values) is redacted for every injected secret in each form it
    can come back in: as sent (its UTF-8 bytes and, for a header value, its single bytes),
    `encodeURI`, `encodeURIComponent`, escaped as a JSON string (also with `\/`) and, for a value
@@ -7174,15 +7301,17 @@ codes from a closed list, ids and dates only (`fitsParamKind`: `uuid`, `day`, `m
 nothing, so an alert never holds tenant data or free text. The `rules` part (`rulesPart`)
 evaluates each rule of `FLEET_RULES` once per its interval, claiming the interval on a cursor.
 
-**The five rules** (`fleet/alert-rules.ts`): `tenant_bad` (warning, tenant, every 15 minutes: an
+**The rules** (`fleet/alert-rules.ts`): `tenant_bad` (warning, tenant, every 15 minutes: an
 active tenant's snapshot is `bad`; key `tenant_bad:<tenantId>`), `worker_down` (critical, database,
 every minute: a worker of kind `worker` or `staff` of a database reported in the last 24 hours and
 not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing` (warning,
 platform, every 5 minutes: 20 or more open failures across all tenant databases; key
 `jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
-check of a database holds a defect or an error; key `isolation_defect:<databaseId>`) and
-`credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
-after the month ended; key `credits_pending:<month>`).
+check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
+after the month ended; key `credits_pending:<month>`) and `finder_canary_missing` (track TLFC, warning,
+platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
+catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
+of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`).
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
@@ -10307,6 +10436,7 @@ Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the o
 - `tax-provider.ts`: the contract, the input checks, `reversedLineTax`, `normalizeTaxRate` and the pure rule `taxProviderChoice`.
 - `tax-provider-fake.ts` with `fixtures/tax-provider-fake.json`: the fake driver and its invented fixture.
 - `tax-provider-stripe.ts`: the Stripe Tax driver.
+- `stripe-decimals.ts`: how many decimals Stripe's amounts have per currency, and the conversions `toStripe` and `fromStripe`; written so that billing and the staff credits can use it too (TUI08 and the keeper take them over).
 - `tax-provider-choice.ts`: `taxProviderAdapter`, `assertTaxProviderConfig` and `setTaxProviderForTests`.
 - `tax-provider.type-cases.ts`: eight `@ts-expect-error` lines that pin the types.
 
@@ -10317,9 +10447,9 @@ Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the o
 | `unavailable` | the provider cannot answer now: network, timeout, 401 (wrong or rotated platform key), 429, 5xx, 409, a body that is not JSON (`bad_json`), a missing or invalid key | retry later: the invoice stays a draft and T15U's job retries it; nothing is posted with a guessed rate |
 | `invalid_address` | the provider cannot place the address (Stripe `customer_tax_location_invalid`) | ask for a corrected address; retrying gives the same answer |
 | `not_registered` | the account does not collect tax where the address is (Stripe `stripe_tax_inactive` on a 4xx, or only `not_collecting` entries on a taxable line) | the tenant must register or switch Stripe Tax on; not retried |
-| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, other 4xx | a fault to look at; retrying gives the same answer |
+| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, an amount that cannot be converted exactly (`amount_not_exact`, `amount_out_of_range`, `amount_currency_unknown`), other 4xx | a fault to look at; retrying gives the same answer |
 
-The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
+The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`, `amount_not_exact`, `amount_out_of_range`, `amount_currency_unknown`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
 
 **Input checks.** Before any call each driver runs `taxAccountProblem`, `taxRequestProblem`, `taxRecordProblem` or `taxReverseProblem`; the first problem found gives `rejected` with `bad_input: <field> must be <rule>` (the field and the rule only). A request has 1 to `TAX_MAX_LINES` (100) lines. `normalizeTaxRate` turns a decimal percent into a canonical text ("06.50" to "6.5", above 100 refused). `reversedLineTax(lineTax, amount, lineAmount)` is the tax of a partial reversal: `lineTax x amount / lineAmount` rounded half away from zero (`roundHalfAway` of `@erp/money`), exact beyond 2^53; it throws a `RangeError` on a bad figure. The fake and the Stripe driver both use it.
 
@@ -10327,7 +10457,7 @@ The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_j
 
 **The fake.** `fakeTaxProvider(opts)` serves local work and tests with no network. Its figures come from `fixtures/tax-provider-fake.json`, which says it is invented (CA, NY, WA, TX; no tax data): the state rate plus the county, city and district of the longest matching postal-code prefix, each entry's tax `amount x rate / 100` rounded half away from zero on BigInt. The store is a folder per account under `FAKE_TAX_DIR` (default `.tmp/tax-provider`) with `calc/`, `refs/` and `tx/`; a reference is claimed by an exclusive hard link, so repeats and races give one transaction id. Switches make it fail on purpose: the instance's `unavailable` and `unavailable_n`, and the folder's `switches.json` (`{ "unavailable": true }` or `{ "unavailable_n": 2 }`, one marker per failure under `.switches-used/`). Registrations are per account (`acct_fakeWestCoast01` collects in CA and WA, `acct_fakeEastCoast01` in NY; any other account collects in the fixture's `default` states); `not_registered` is decided on the address alone. The tax date must lie within 31 days either side of today (UTC); a calculation expires 90 days after it is made. `txcd_00000000` is nontaxable (the fixture refuses to load if it lists it as exempt). Every breakdown entry has `code` null and `region` the state code.
 
-**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and two line-item reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items`. `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the line-item reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines first and sends the tax from `reversedLineTax`.
+**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and three reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items` and `GET /v1/tax/transactions/{id}` (for its currency). `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines and its currency first and sends the tax from `reversedLineTax`, computed in our minor units. Callers give and get our minor units; Stripe's amounts have two decimals in thirteen currencies that `@erp/money` keeps whole (HUF, IDR, COP and others), so amounts are converted on the way out and on the way in. One that cannot be converted exactly is `rejected`, never rounded: `amount_not_exact` (a tax of 7.25 HUF), `amount_out_of_range`, or `amount_currency_unknown` (CLF, IQD, IRR, KPW, LYD, SLL, SYP, UYI, UYW; no amount is sent). The fake driver knows none of these refusals.
 
 **What it logs.** Nothing. Neither driver writes a console line, an audit row or a call record of its own; the key, the address and the account appear in no detail, error or log (the leak test of `tax-provider-stripe.test.ts` checks this).
 
@@ -10862,3 +10992,422 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 ## Deleting a tenant as an operation (track T11F)
 
 **Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything read the tenant again and end `cancelled` `not_closed` when it was reopened), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.
+
+## The AI's part in mapping a file (track TIMPA)
+
+One turn of a model proposes what the rules of `@erp/intake` (section 6j) left open in an import plan. The
+task is `intake.map` (`ai/tasks.ts`: model `'default'`, effort `high`, at most 8,192 output tokens), the feature
+key `intake.ai` (off, in no plan). Nothing in the app calls it yet: there is no procedure and no screen, the
+caller is the import core (TIMPS1). Quality with a real model has not been measured (no key), and neither has
+the answer time.
+
+The code is in `packages/server/src/intake/`:
+
+| File | What it does |
+| --- | --- |
+| `ai-map-request.ts` | `buildMapRequest`: the two messages of a call, what is asked and what is left, the size cuts, and what of a file is sent |
+| `ai-map-answer.ts` | the answer's schema and `mergeProposal`: each item of an answer is checked and taken or dropped |
+| `ai-map-types.ts` | `settleTypes`: the rules once more for the tables whose type the answer gave, and new types |
+| `ai-map-open.ts` | what is open, read off a stored plan, and the check of the stored `stillToAsk` |
+| `ai-map.ts` | `proposeWithModel`: the call, its time, the fall-backs and the usage |
+
+`ai-map-util.ts` holds small helpers they share.
+
+### The path of a call
+
+`proposeWithModel` takes the tables with their profiles, the targets the person may write (rights and hidden
+fields are the caller's work, done in `targets`; no tenant database is opened) and the `samples` mode. In order:
+
+1. The rules (`proposePlan`), or the caller's plan and what is open in it (`goOn`).
+2. `buildMapRequest`. With nothing to ask, the plan is returned and nothing is counted.
+3. Checks: the tenant is `active` and has `intake.ai`, its billing stage allows spending, a model is ready on
+   its route, the month's tokens (`ai.tokens_month`) and the day's requests are not used up. The request is
+   counted last.
+4. One turn: `askModel` with a structured answer, no tool, `maxRetries: 0`.
+5. `settleTypes`, then `mergeProposal`: a column the rules settled stays; one bad item is dropped alone, with a
+   code, in `dropped`, and a column that stays open is for a person.
+
+The call returns `{ plan, open, source, usage, stillToAsk, taken, dropped }`. Whatever the model, the credit or
+the database does, the caller gets a valid plan and no error for the AI's sake.
+
+No text of the model reaches the plan, `open`, `taken` or `dropped`. The answer only points at tables, columns,
+fields and options that exist; every string of the plan comes from the file, the workspace's targets, the
+profile or the hints; what the answer spells itself (a sign, a currency, a joiner, a separator, a date pattern)
+is from a fixed list or, for a pattern, only the letters and signs of a date pattern, checked against the cells.
+
+### The contract for the caller
+
+- Run the rules in a job and the model turn in a request, outside every transaction, with
+  `goOn: { plan, stillToAsk }` of the project. Without `goOn` the rules run inside the call, which is for
+  tests, the evaluation and small files only.
+- `stillToAsk` is a list of `{ table, from }` (an entry may also hold `type: true`, and the first one notes for
+  later calls). The caller stores it unread and calls again while it is not empty.
+- "Nothing asked yet" is `stillToAsk` left out, or every table as `{ table, from: 0, type: true }`. An empty
+  list means done, so the `[]` a new project starts with is no first call.
+- The list also comes back empty when nobody could be asked (the feature is off, the credit or the allowance is
+  used up, no model is available), so that a caller who repeats comes to an end. `dropped` then has `not_asked`
+  for each table. To ask again later the caller passes `goOn: { plan }` without `stillToAsk`, not the empty list.
+- `taken` and `dropped` are of one call. What was asked and failed counts as asked.
+- A plan cannot show everything: a first date pattern somebody confirmed, a new field kept as the rules made it
+  and a column left out on purpose look open again and may be asked again; what changes is in `taken`.
+- An item of `taken` with a `check` asks the person to look at the column. `check: 'signs'`: the decimal and
+  group signs of a number are the model's word, because no cell proves them or none of those read does.
+  `check: 'unread'`: none of the first 1,000 filled cells gives a value as the column is read now. Neither says
+  that no cell of the column can be read.
+- At the customer's setting "off" the caller does not call. A caller with no time left does not call either
+  (a `timeLimitMs` of 0 or less counts as none given).
+
+### What of a file is sent
+
+At every value: names of tables and columns, the kind of each column (read off its cells), what each column is
+already mapped to, and of the workspace the labels of types, fields and options and their keys and ids.
+
+| `samples` | Also sent, for the columns asked about |
+| --- | --- |
+| `none` (the setting's `names`) | nothing: no value of any cell |
+| `examples` | at most 5 example values of at most 80 characters, how many cells are filled and distinct, and the format read off them (date pattern, signs, currency, words for yes and no) |
+| `rows` | also at most 20 rows a table, the cells of the asked columns only; over several calls this can add up to whole rows |
+
+Columns that are not asked about are sent by name, kind and mapping only.
+
+### Limits
+
+12 columns a call; 60,000 characters a request, of which the targets at most 28,000; 20 seconds a call, 3 of
+them kept for the rules when a type is asked; after a turn, the tables with the first 1,200 open columns stay
+in `stillToAsk`; 50 objects and 200 fields an object, as for any plan.
+
+### Usage, allowance and the second request
+
+A turn adds one to `ai_requests` and its tokens to the meters of `chat` plus `ai_tokens.intake.map`, in the
+request's counters or, without them, written by the call. A turn that may have been written but came without a
+usage (out of time, aborted, an answer nobody could read) is counted at the estimate of its request (characters
+divided by 4), and with the whole output limit when the provider says that no output came; a request the
+provider refused adds no tokens. One turn a call, with one exception the caller
+cannot turn off: with `AI_FALLBACK_MODEL` set (on the eu route `AI_BEDROCK_FALLBACK_MODEL`) the adapter asks that model
+once more when the first declines, inside the same time. A tenant of the eu route stays on it.
+
+### The currency a header names, amounts in thousands, and the plan's size
+
+Four repairs in `@erp/intake` (and the same reading in the server), ordered by the chain session:
+
+- TIMPAS08B: a money column whose header names a currency (`Price EUR`, `price_eur`) is read in it, or is a
+  question when the cells or a currency column disagree. Open: currencies written as words (`Price in euro`).
+- TIMPAS08C1: a plan over its limit of bytes is cut at the table that takes the most, so one table never pays
+  for another's size; a header of over 10,000 signs is no name. Open: a reference column cut only for the size
+  of its own table may be listed with another code than `openOf` would give it (read from the code, not run).
+- TIMPAS08D: a money column whose header says thousands or millions (`MEUR`, `Tkr`) is a question and nothing
+  is multiplied. Open: no plan can say a scale.
+- TIMPAS08E: one rule for a scale in a header, the same in both readers. Open: some forms still read as plain
+  amounts (`Price 1000`, `Sales MN`, `SEK/1000`, `5M SEK`, other languages, a scale in a title or a row).
+
+A plan currency that is not the workspace's must be shown to the person before the import (`part-40-core.md`,
+5.2); nothing in the plan's `open` tells of it.
+
+### The evaluation
+
+Cases in `packages/server/test/ai-eval/cases/intake-map/` (85: 55 quality, 20 injection, 6 canary,
+4 permission), run on the stand-in by `intake-map.test.ts`, live by `pnpm ai:eval --task intake.map --live`
+(which also maps the held-out and fresh tables). `intake-map-ceiling.test.ts` and `intake-map-fresh.test.ts`
+show what a perfect answer reaches. The readings KIMP2 and KIMP8: `node tools/kpi/intake-map.mjs`.
+
+## 30. Profiles of known exports (track TIMPP)
+
+A **profile** is data that says what the tables of one system's export become: which columns a table is known by, which records it gives and with which fields, or why it gives none. With it, an export of a known system is mapped without a question per column. Eight profiles lie in `templates/crm/intake/profiles/`: `hubspot`, `pipedrive`, `salesforce`, `zoho-crm`, `jobber`, `google-contacts`, `outlook-contacts` and `vcard`. The code is in `packages/intake` (`@erp/intake`), pure, and knows no record type and no vendor by name. There is no table, procedure, job, screen or feature key.
+
+**The way.** A file is **read** (`readSource`, section 6k) and its columns are described (`detectColumns`, section 6j). `matchProfile` says which profile the upload belongs to and which table is which: **recognised**. `planFromProfile` makes an ordinary import plan and the list of what stays open: **planned**. `applyPlan` turns each row into values and coded issues: **applied**. A plan from a profile is the same format as one from `proposePlan`, so nothing after the plan knows that there was a profile.
+
+- `profileSchema` (`src/profile.ts`) is the format: tables, each with `recognise` (required and optional **alias groups** of normalized headers, the group's id being its first alias, and `fileNames`) and either a plan `object` with `override` entries, or `leaveOut` with a reason. It refuses what a plan could not hold, and has size limits.
+- `matchProfile(tables, profiles)` (`src/profile-match.ts`): a table fits a profile table when every required group has a column. The profile that recognises the largest share of the tables wins; an equal best, or nothing recognised, is `null`, and the upload goes to the rules as an unknown file. Doubt is no answer: a wrong profile would load records into wrong fields. `fileNames` only decides between two tables that fit equally well.
+- `planFromProfile(profile, match, tables, targets, { dictionary, hints })` (`src/profile-plan.ts`): a field is taken only when its columns are there and, for a reference, the table it points at is recognised once. A **left-out** table gets no object, never goes through the rules and is open as `type_unknown`. Several fields with one `to` are **alternatives**: the first usable one is taken, per file. An **override** lets another column decide a choice (a won or lost mark over the stage). What only the file or the workspace knows (date form, decimal sign, currency, time zone) is filled when the plan is made. Columns the profile does not name are given to the rules of `proposePlan`, so a customer's own columns are not lost; a column named with a reason (`system`, `duplicate`, `private`, `scale`) is never filled.
+
+**The template's data.** `templates/crm/intake/concepts.json` says which field of each of the seven record types that take imports holds which concept of the header dictionary. `tools/seed/template-intake.ts` reads it and the profiles: `readIntake(folder)` gives `{ concepts, profiles }`, and `targetsOf(folder)` gives every record type of the template as a `TargetType` for the planner, with those concepts. The data lies under `templates/crm/intake/` and not in a package because a profile names CRM record types and vendors, and `packages/` and `apps/` hold no word of the CRM template and no vendor's name (M15). `README.md` there says for every column of every profile what it goes to and where its name comes from; `tools/seed/crm-profiles.test.ts` holds profiles, README, record types and fixtures against each other.
+
+**Proof.** `templates/crm/intake/fixtures/` holds fourteen exports written by the track from invented people (makers in `make/`, files and expected rows written by `write.ts`; new fields in `tools/seed/crm-new-fields.ts`). `tools/seed/crm-exports-run.ts` (`runExport`) sends one through read, match, plan and apply; `crm-exports-score.ts` (`score`, pure) measures tables recognised and recognised wrongly, rows that end as values or a coded issue, and columns right in every row. `tools/kpi/crm-exports.ts` prints or records this as **KIMP1a** (100 % recognised and 0 wrong, 100 % of rows, at least 95 % of columns for each system). Rows the plan format cannot say rightly and rows the store would refuse are counted beside the figures, never inside them.
+
+**Limits.**
+
+- No real export file was available. The fixtures come from the same vendor notes (`docs/design/part-40-vendors/`) and, for some names, from memory, so the figures show that the profiles agree with them, not that a real export is recognised.
+- The rules are no safety net for a column a profile does not name: on tables nobody had seen `proposePlan` found 49 % of the fields at best, 33 % with its limits as merged.
+- The plan format cannot give a fallback for an empty required field, filter rows, join a link over a file in parts, split a cell into several links or values, make one record of one client on several rows, or make two kinds of record of one table.
+- A column nobody names in a recognised table goes to the rules of `proposePlan`: it becomes a new field, if the workspace allows new fields, or stays open (`column_unmatched`), as when its header is over 10,000 signs.
+
+**Money.** The columns a profile names are filled by `planFromProfile` itself, not by the rules: an amount takes the currency of the table's currency column where the profile names one and the file has it, else the workspace's. A cell that carries another currency's mark is then an issue (`unknown_currency`) and its value is not loaded. A row whose currency cell is empty takes the workspace's currency, without an issue. No profile states a currency code of its own. The rules' care about a currency or a scale in a header (track TIMPA) applies only to what the profile does not name, and to tables it does not recognise. Seen on small invented tables in a USD workspace:
+
+- in a table **without a currency column**, an unknown column with currency marks in its cells becomes a new money field with that **fixed currency, also when it is not the workspace's** (`€12.00` gives `EUR`), and nothing is listed as open, so a screen must show the plan's currency to the person;
+- in a table **with the currency column of the profile** (sales of most systems), the same column becomes a new money field that reads its currency from that column: in a row of another currency `€12.00` is an `unknown_currency` issue and is not loaded, and nothing is listed as open. When its header names a currency too (`Fee EUR`) and the table holds any other code, it is `column_unmatched`;
+- an unknown column of plain numbers whose header names a currency (`Price EUR`) becomes a new field that is no money (a number, or a text when all its cells are whole numbers), with the header as its label; the currency is only in that label and nothing is open;
+- an unknown column whose header gives a scale or contradicts its cells (`Cost (kSEK)` with `kr` cells, `Revenue EUR` with `$` cells) is `column_unmatched`.
+
+**Who calls it.** Nobody yet. `packages/server` imports `@erp/intake` for track TIMPA's mapping with a model (`src/intake/ai-map*.ts`, `proposeWithModel`), but no server code imports the three functions of this track or reads `templates/` at run time; the run is in `tools/` only. `proposeWithModel` already says what its caller does after a profile: hand in the plan (`goOn`) and add the profile's `open`. The track that builds the import's server side (TIMPS1) has left no marked place, so the chain session assigns it: there the server must call `matchProfile` before `proposePlan` and get the bindings and profiles to the running server.
+
+## The catalogue of businesses (track TLFC)
+
+The shared list of places that lead finding searches: public data of Overture Maps (theme "places"), one catalogue
+for every tenant. The places are files in the file store; the database holds only which release is in use. No app
+and no tenant procedure reads it yet, and no screen was built.
+
+**Files and format** (`packages/server/src/finder/catalogue/format.ts`, written by the import, read by the server).
+Keys are `p/finder/places/<release>/<country>/<file>.json.gz`, gzip JSON, at most 4 MiB unpacked. Per country:
+
+- **Squares**: web-map tiles of zoom 8 to 14, named `<zoom>-<x>-<y>`, at most 5,000 places each. A fuller tile is
+  cut into the next zoom; one still too large is cut by id into `-1`, `-2`, ... Places are ordered by id.
+- **Index**: `index.json.gz` (sums, categories, every square with its size and SHA-256, and the parts) and numbered
+  parts `regions-<n>` (regions), `postal-<n>` (first 3 characters of a postal code) and `index-<n>` (cities). A part
+  holds a range of folded names; the index gives each part's size and SHA-256.
+
+**Reading** (`reader.ts`, `area.ts`, `page.ts`, `files.ts`). `createCatalogueReader` gives `release`, `count`,
+`page` and `describePlace`; `catalogueReader()` is the one reader of a process. It keeps at most 8 files and 32 MiB
+of unpacked text (what the parsed objects take was not measured), under key and hash, and nothing of who asked. A
+file whose hash or content does not fit is refused: the hash of an index stands in the row of the release
+(`finder_catalogue_in_use`), those of all other files in the index. A country without a noted hash, or with another
+index than the imported one, is `catalogue_missing`. The release in use is asked anew by every call.
+
+- `count` reads the index and the parts it needs, never a square. It is an **upper limit**, exact only for a country,
+  region, city or postal prefix of at most 3 characters alone, with no category or one that has none
+  beneath it (the cases are in the comment of `createCatalogueReader`). It is never lower than what `page` gives.
+- `page` walks the squares of the search in the order of SHA-256 of salt and square name, so two salts start in
+  different places. A page ends at 500 places, or when the call has asked for 8 files and read a square. **It can be
+  empty and still have a `next`.** The cursor (base64url, at most 1,000 characters) holds the release, a hash of
+  search and salt, the square, a hash of the last id and a checksum; only the exact text the reader would write is
+  taken. A cursor of an older release starts again from the front.
+- `page` asks `finder_removed` for its own places last, and leaves out those staff took out of the catalogue: a place
+  is gone from the next page on, also when its file is in memory. An error of that question is an error of the page.
+  The page is shorter then; order and cursor stay. `count` does not subtract them.
+- A `count` alone reads each file at most once: 47 for all eight countries of release 2026-12-16.0.
+- Places that name a city but no region count for the city within 25 km of its box. A search by region alone does
+  not find places without a region.
+
+**Shared reading of the file store** (`packages/server/src/adapters/object-store.ts`). `readShared(key)` is the one
+method that takes a key. `sharedKey` lets through only `p/finder/` and 1 to 6 plain parts, and the key is used as
+checked. Every tenant's key starts with `t/`, so no key given to it names a tenant's file. It only reads, at most
+4 MiB, and no route answers one (threat model, "Files, shared reading").
+
+**The platform's record** (migrations `3900` to `3902`). `platform.finder_catalogues` has one row per release:
+`importing`, `ready`, `active` (at most one) or `old`, and `cleaned_at` once its files are gone. Definer functions
+of `platform_api` are the only writers: `finder_catalogue_put` and `_clean` (the import alone,
+which signs in as `erp_finder_import`, or the owner of the tables), `finder_catalogue_activate` (`erp_admin`);
+`finder_catalogue_active` is read by the app. Each change that
+holds for every tenant is a row of `platform.finder_changes` (insert only), written in the transaction of the change
+with the value before and after. `packages/server-admin/src/finder` undoes one by its kind (`FINDER_CHANGE_KINDS`,
+today `catalogue` and `removal`): once, only while the value is still the one the change left, with the permission
+of the kind.
+
+**Before a release is switched on**, by staff or by an undo that brings one back, the staff server reads the index
+file of each of its countries from the store and compares it with the row. That happens before the transaction;
+under the lock the row must still name what was compared. `finder.catalogue.list` gives each release a `content`, 32 hex
+digits made of its name and the hash of each country's index; the switch takes the one staff saw and compares it under the
+lock first (`changed_since`), so a release that was imported again between looking and pressing is not put into use
+unseen. The change records it, and an undo needs both releases to be what they were. A file that is missing, differs or cannot be read:
+`files_changed` (an undo: `not_undoable`), and the release in use stays.
+
+**Businesses taken out** (`platform.finder_removals`, `finder.removals.list` and `.add`). A row names a business by its
+place id, by a dataset and the record's id there, or by both, with a reason; never its name, address or number.
+**A place id hides the place at once. A dataset and record alone do not hide it in the release in use**: every tenant
+still gets it until a release that was imported afterwards is put into use, so whoever builds the screen asks for the
+place id. The import reads the list and leaves out both kinds. Adding one is a change of kind `removal`; its undo takes
+the row away, and the undo of that puts it back. A business that is on the list by one of the two is completed when both
+are given: the same row, with a change of its own whose undo leaves the row as it was; when the two are in different rows,
+or one of them is there with another partner, `cannot_join`. A place id has the form of the release's ids, a UUID in small
+letters (`isPlaceId`; `docs/research/finder-places.md`, "Ids"). Whether it is the id of a place is looked up only when
+staff also give the place's position: the reader opens the one square there (`holdsPlace`) and the answer says `inUse`
+true, false, or null when nobody looked or nobody could. The position is not stored.
+
+**Which database this is.** `platform.finder_identity` holds one random id, which the import writes into the bucket, so
+that a clean-up from another database does not remove its files. A copy of the database has the same id until it is
+given a new one.
+
+**Norway's register** (`register.ts`). `registerFormOf` asks data.brreg.no through the egress gate which form a
+business has, and gives one code or null, never a guess. A good number decides alone; else the name with the postal
+code is searched in both of the register's addresses. Nothing calls it yet, and the register was never called.
+
+**The import** (`tools/finder/`, `pnpm finder:import`, `.github/workflows/finder-catalogue.yml`). It reads a release
+with DuckDB, keeps the places that pass `place.mjs` (confidence of at least 0.6, not closed, datasets of
+`datasets.json`, a name and a position), packs them and writes each file that is not there yet with its own key
+(`FINDER_S3_*`). No country is held whole: rows lie in a DuckDB database in `.tmp/finder-import`, and a square is
+read by a query of its own. DuckDB is limited to 2 GB and Node's heap to 3,072 MB; the planned bounds are 6 GB of
+memory and 12 GB of disk. It never puts a release into use. Check `ci-workflow` holds the workflow: `main` only, in the
+environment `finder-import`, read only, its secrets in the two steps that need them, no input inside a script.
+
+**Crashes.** One advisory lock covers import and clean. The row says `importing` before the first file is written; a
+country has an entry in it only while its files are whole; `ready` is written only after every file of every open
+country was checked in the store. A release in use, or one that was and has its files, is refused. So a killed run is
+started again with the same command. `--clean` marks a release before it removes its files and keeps the one in
+use, the one in use before it and imports newer than the one in use.
+
+## The door to the advertising platforms (track TADH)
+
+`packages/server/src/advertising/transport/` is the one way a request that a platform's wire built (`packages/ads-wire-*`) leaves for that platform: Google, Meta, Microsoft, TikTok and LinkedIn (`amazon` is in the type and not built). Every key (`advertising.core`, `.google`, `.meta`, `.microsoft`, `.tiktok`, `.linkedin`, `.managed`) is off, no screen exists, and no request has reached a real platform.
+
+### The parts
+
+- `index.ts`: the doors `sendWire` and `sendWireAsPage`, the types `AccountRef`, `SendInput`, `SendAnswer`, and the exports below.
+- `connected.ts`: what every request has in common (features, stop, alarm, pacing, gate, one repeat after a `401`, cleaned answer) and the credential of a tenant's connection.
+- `managed.ts`: our manager's credential as a source, and `sendManager`.
+- `discovery.ts`: `sendDiscovery` (read only, a tenant's own connection, before an account row exists) and `signedInAccounts` (TikTok).
+- `page.ts`: Meta's Page calls, with the Page's token read for that one request.
+- `accounts.ts`: the second look at which accounts, objects and identities a finished request names.
+- `reach.ts`: what an account under our manager may ask at all, method and path per platform.
+- `reduces.ts`: whether a request can only reduce spending (a pause or a removal).
+- `request.ts`: the shape of a finished request (address, hosts, placeholders, body).
+- `secrets.ts`: the secret values of a request and every form they can come back in; cleaning of answers.
+- `pacing.ts`: pacing, stops and `noteRate`.
+- `platforms.ts`: per platform the connector, feature key, variables and host table; `platformAvailable`.
+- `managers.ts`: our manager credentials on the client side (open, seal, refresh, check); `managerOf`.
+- `managers-job.ts`: the cron entry `ads-managers`.
+- `fake.ts`: the stand-in for tests.
+- `wire-types.ts`: the wire types, byte for byte as the contract file has them.
+
+### The nine steps of `sendWire`
+
+Nothing is sent when a step fails. Never call a door inside a database transaction.
+
+1. Load the account with `account.load(db, account.id)`; else `no_account`.
+2. Features of the tenant: `advertising.core`, `advertising.<platform>`, and `advertising.managed` (managed) or `connectors.core` and `connectors.oauth` (connected); else `feature_off`. A request that `onlyReduces` proves to be a pause or a removal skips this step and no other.
+3. `platformAvailable` (else `not_available`), then the registered stop (else `platform_stopped`).
+4. The shape of the request (`request.ts`) and the account (`accountOf`, `objects`, `accounts.ts`, and for a managed row `reach.ts`); else `wrong_account` with an alarm, or a `TypeError` with a fixed text.
+5. The credential, chosen by the row's `origin` alone.
+6. Holds, then pacing; else `paced` with `retryAfterMs`. The stop is asked again right before the request leaves.
+7. The egress gate: 15 seconds, no redirect, hosts within our table.
+8. A `401`, once: read or refresh the credential and repeat steps 6 and 7; a refresh refused for good is `sign_in_again`.
+9. The answer is cleaned of every secret used and of `set-cookie`, and returned. No row is written.
+
+Sent or not: `answered` is every HTTP answer. `lost` (with the gate's code: `timeout`, `connect_failed`, `response_too_large`) may have arrived and must not be taken as unsent. `not_sent` did not leave. The transport repeats by itself only after a `401`.
+
+### Connected and managed
+
+- **Connected** (`origin: 'connected'`): the token of the tenant's own OAuth connection (`connectionId`); it sees what its owner may see.
+- **Managed** (`origin: 'managed'`, no `connectionId`): our manager's credential, which reaches every tenant's account. So the account check is all that keeps two tenants apart: the request must also stay below its own account (`reach.ts`), whatever it names beside the account needs `objects`, and `sendManager` takes only the fixed table of manager calls in `accounts.ts`.
+
+### The hand-over of a manager credential
+
+The staff side (admin API) cannot seal a box: it refuses to run with the sealing key. So `advertisingManagers.setCredential` (`advertising.money`) encrypts the value (JWE, `ECDH-ES+A256KW`, `A256GCM`) for `ADS_MANAGER_PUBLIC_KEY` and writes it to `inbox`; only the client side holds `ADS_MANAGER_PRIVATE_KEY`. The client side (`managers.ts`, job `ads-managers`) opens it under a lease, seals it as `box` with the tenant secrets' master key, and for Google, Microsoft and LinkedIn gets and keeps an access token. Meta and TikTok give one token without an end. Nobody reads a credential back: `advertisingManagers.list` shows state and times, never `box` or `inbox`. `advertisingManagers.check` asks; the client side checks.
+
+For track TADO (the staff screen "Manager accounts"): it calls `advertisingManagers.list`, `.setCredential` and `.check`. For track TADO too: where a Microsoft Advertising connection is added and signed in, the connections screen shows the text `connectors:microsoft_ads.secondFactor` (Microsoft asks for a second sign-in factor).
+
+### Tables and functions
+
+- Migration `4100_ads_pace.sql`: `platform.ads_pace`, `platform.ads_pace_tenants`, `platform.ads_holds` (stops) and `platform.ads_alarms`; `platform_api.ads_pace_take`, `ads_hold_get`, `ads_hold_put`, `ads_hold_clear`, `ads_alarm_note`. Alert rule `ads_wrong_account`.
+- Migration `4101_ads_managers.sql`: `platform.ads_managers`; `platform_api.ads_manager_get`, `ads_manager_lease`, `ads_manager_store`, `ads_manager_release`, `ads_manager_verified`; the two staff permissions `advertising.read` and `advertising.money`.
+
+The client role holds no privilege on these tables and reaches them only through the functions. The platform check lists of 4100 and 4101 are closed (`docs/DECISIONS.md`, order 82).
+
+### Pacing and stops
+
+Windows of one second, over all processes. A fifth of a platform's rate, rounded down and at least 1, is the most one tenant takes, and the same fifth is kept back for pauses (`priority: 'safety'`), which skips the tenant's share only:
+
+| Platform | Rate, also the limit for `safety` alone | Reserve | All normal calls | One tenant |
+| --- | --- | --- | --- | --- |
+| TikTok | 8 | 1 | 7 | 1 |
+| Google | 8 | 1 | 7 | 1 |
+| Microsoft | 5 | 1 | 4 | 1 |
+| LinkedIn | 5 | 1 | 4 | 1 |
+| Meta | 20 | 4 | 16 | 4 |
+
+A tenant with nothing used in the window may take a cost above its share; TikTok's ad creation (`cost: 2`) is 3 a second for the whole app. Meta also takes one change of one object in 30 seconds. `sendWire` waits up to 2 seconds for a slot.
+
+A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-after`, else 60 seconds doubled to 30 minutes), and Meta's usage header above 80 % holds the account. Google's results (`datamanager.googleapis.com`) have their own pace key `<account>@datamanager`, so a stop of the results holds back no pause and the reverse. `noteRate` with `accountId: null` stops the whole platform, pauses included. `registerPlatformStop` (TADS) stops everything, `safety` included.
+
+### A pause at every billing stage
+
+`reduces.ts` lists the exact method, address, headers and body of the wires' `setStatus` pauses and removals. Such a request leaves whatever the plan or the billing stage is. A budget, a bid, an end day, Google's criteria of an ad group or campaign, the end of a Microsoft insertion order or Google account budget and Meta's `DELETED` keep the feature check.
+
+**Not solved:** a connected account whose token has run out cannot be paused once the plan has no advertising, because the refresh in `connectors/` asks for the features (TADH-F8 in `autobuild/FINDINGS.md`). A Google keyword and a Microsoft insertion order keep the feature check.
+
+### The fake
+
+`setFakeWire` (only with `APP_ENV=test`) replaces credential, pacing and gate, and nothing before them: features, account and request checks still run. A fake that runs the request and then throws gives `lost`.
+
+### Who may import what
+
+`sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Ad text (track TADW)
+
+`packages/ads-text` (`@erp/ads-text`) judges the text of an ad. `packages/server/src/ai/ads-text` holds the AI task
+`ads.text`, which writes texts and gives out only what the checker passes (design `docs/design/part-41.md` 14.7).
+Nothing calls `writeAdTexts` yet (track TADA will), the feature `advertising.text` is off, and there is no screen,
+table, procedure or job.
+
+**The package.** Pure and deterministic: no workspace package, no Node built-in, one runtime dependency
+(`get-east-asian-width`, MIT); `test/imports.test.ts` holds that. `src/index.ts` gives `checkAdText`,
+`lengthRules`, `textLength` and `CHECKED_LANGUAGES` (`en`, `es`). `checkAdText` takes the platform, kind, language,
+categories, the text and the facts, and returns a list of issues. A text with an issue of severity `error` is never
+sent.
+
+**Frozen types** (`src/types.ts`, design 14.7 word for word): `AdsPlatform` (`google`, `meta`, `microsoft`,
+`tiktok`, `linkedin`, `amazon`), `TextKind` (`search`, `performance_max`, `demand_gen`, `feed`), `TextField`,
+`Category` (`housing`, `employment`, `credit`, `political`), `AdText`, `TextRule` (`length`, `words`, `style`),
+`TextIssueCode`, `TextIssue`, `TextFacts` (`proven`, `brands`, `otherBrands`) and `RuleSource` (`page`, `read`,
+`confirmed`).
+
+**Rule files** (`src/rules/`): `length.google.json`, `length.linkedin.json`, `length.meta.json`,
+`length.microsoft.json`, `length.tiktok.json`, `style.json`, `words.en.json` and `words.es.json`, together 149
+rules, each with its `source`; 30 of them have `confirmed: false`. What the checker needs besides the rules is data
+in `src/data/` (`acronyms`, `contacts`, `figures`, `lookalikes`, `small-words`). Amazon has no length rule, so a
+text for it is `not_supported`. Where each rule comes from: `docs/research/advertising-text-rules.md`.
+
+**Order of the checks.** A platform and kind without length rules, or a language other than English and Spanish
+(read by its first part, `es-MX` as `es`), gives the one issue `not_supported`. Otherwise every line of
+`headlines`, `longHeadlines`, `descriptions`, `primaryTexts`, `paths` and `businessName` gets, in this order:
+length; empty; a field the platform does not take; hidden characters; style; claims, forbidden content and figures;
+brands that must not be named; swear words hidden by asterisks; words the checker cannot read; planted signs
+(braces, signs of an address in a path, framed characters, star ratings). Then the text as a whole: number of
+lines, repeated lines, words split over two lines, the category `political`. Issues are ordered by field, line,
+place, code and rule. A word is looked for in every way a reader may read the line (look-alike letters, signs for
+letters, letters pulled apart). Of the word lists a `businessName` is checked for `platform_name` and `shocking`
+only, and its figures are not judged.
+
+**What a proven claim lifts.** A place that lies inside one entry of `facts.proven` or one own brand of
+`facts.brands`, word for word, lifts the rules with `unlessProven: true` (superlatives and credentials, words of a
+price or a number, the terms of a credit, lasting warranties) and the figures (`price_unproven`,
+`number_unproven`, `credit_terms_missing`). It does not lift any other guarantee, money or health results, words
+about who the reader is, preferences, political words, platform names, forbidden products or shocking words. A
+claim or own brand of one bare word such as "licensed" or "Best" lifts no word, and a bare number lifts nothing. Two claims do not add up
+to one. An own brand or a proven claim may also be written in another script, which is refused otherwise.
+
+**`writeAdTexts(db, actor, input)`**, in short:
+
+1. The category `political`, the platform and kind, the language and the business name are checked without a
+   model: `not_valid`, and no request is counted.
+2. No tenant state, the feature `advertising.text` off, or billing stage `restricted` or `shut`: `ai_off`. The
+   daily allowance used up: `allowance`. One call counts as one request.
+3. The first try goes to the tenant's route with `maxRetries: 0` and no tool. The input is cut to
+   `ADS_TEXT_INPUT_LIMITS`, loses what a person would not see, and stands as escaped JSON between `<brief>`
+   markers. The answer is parsed again with the schema. A refusal is `refused`; an answer outside the shape is a
+   failed try.
+4. The code puts in `businessName`: the business's name if it passes, else the first own brand that does, else,
+   when the name is only too long, its first words, else `not_valid`.
+5. Each text goes through `checkAdText`. A text that repeats an earlier one or another variant, and a line that
+   copies seven words in a row of the system prompt, are errors; a missing text has failed.
+6. The failed texts are asked again together, at most twice, in a message that begins `<repair n>`.
+7. After that, wrong lines are dropped where the field keeps its smallest number, lines beyond the largest number
+   are cut, and the text is checked again; a text still in error is left out.
+8. At least one right text: `{ ok: true, texts }` with `tries` and the warnings; else `not_valid` with at most 50
+   issues. No returned text has an error.
+
+**Time and usage.** The whole call has 17,000 ms (`ADS_TEXT_TOTAL_MS`), because a run of a job has 20 s; no repair
+starts with less than 4,000 ms left. When no answer came at all (time or provider) it throws
+`ModelUnavailableError('provider')`, so that the job is tried again; a route that is not set up is `ai_off`. Any
+other error is thrown again with its name and status only, because the original may hold the prompt. `ai_requests`
+and the tokens of each try (as far as an error carries them) are written with `writeUsage` in a `finally`. No log
+line holds input or text, no tenant row is written, and it is never called inside a transaction. The task row
+(`ai/tasks.ts`): model `default`, effort `high`, 8,000 output tokens.
+
+**Evaluation.** `packages/server/test/ai-eval/cases/ads.text/` holds 121 cases: 60 quality briefs for the first
+try, 20 more quality cases, 30 injection, 5 canary and 6 permission. `ads-text/case.ts` loads them, `run.ts` runs
+one through the real `writeAdTexts`, `check.ts` judges it, `ads-text.test.ts` is the suite, and
+`pnpm ai:eval --task ads.text` (`eval.ts`) writes a report. The answers to the 60 briefs are **recorded answers**:
+an agent that saw only the rendered request wrote each, and nobody edited one. `recorded/round-<n>/manifest.json`
+holds for each request its number, case id and SHA-256; the test of the newest round fails as soon as today's code
+renders another request. There were two rounds: 53 of 60 and 58 of 60 when recorded; with the rules added by
+TADWS12b the second reads 57. The prompt was changed after round 1 and is measured on the same briefs, so
+it was tuned on what it is measured on; the live run `TADW-1` (`docs/HUMAN_TODO.md`) is the independent figure.
+
+**KAD9** (`node tools/kpi/ads-text.mjs --gate`, on the stand-in): KAD9a, texts inside the length limits after the
+loop (target 100 %); KAD9b, briefs right at the first try, from recorded answers (at least 95 %; 57 of 60); KAD9c,
+texts with an error that were given out (0). KAD9a and KAD9c hold whatever a model answers, because the code
+enforces them.
+
+**Files.** `packages/ads-text/**`, `packages/server/src/ai/ads-text/{index,types,input,prompt,repair}.ts`,
+`packages/server/test/ai-eval/{cases/ads.text,ads-text}/**`, `packages/server/test/ai-eval/ads-text*.test.ts`,
+`tools/kpi/ads-text.mjs`.

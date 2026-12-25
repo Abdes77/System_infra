@@ -56,6 +56,7 @@ export {
   type StoreFileInput,
   storeFile,
 } from './files.ts';
+export { FINDER_CANARY_KEY, finderCanaryMissing } from './finder-canary.ts';
 export {
   FX_DEFAULT_ECB_URL,
   FX_DEFAULT_MAX_BYTES,
@@ -152,6 +153,7 @@ export {
   scanFile,
 } from './scan.ts';
 export { scrubError, scrubSecrets } from './scrub.ts';
+export { fromStripe, STRIPE_DIGITS, StripeCurrencyError, toStripe } from './stripe-decimals.ts';
 export {
   normalizeTaxRate,
   reversedLineTax,

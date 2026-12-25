@@ -311,7 +311,8 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these rules after those of T11D.
+    // The default `rules` part of the fleet tick runs these five rules after those of T11D (five), the
+    // canary of track TLFC and the foreign advertising account of track TADH.
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
@@ -319,7 +320,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(10);
+    expect(report?.units).toBe(12);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });

@@ -415,6 +415,51 @@ export const FEATURES = [
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
   },
   {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
+  {
+    key: 'advertising.core',
+    description:
+      "Advertising: the automation behind a workspace's advertisements; needs connectors.core and connectors.oauth; off unless granted",
+  },
+  {
+    key: 'advertising.google',
+    description:
+      'Advertising on Google Ads, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.meta',
+    description:
+      'Advertising on Meta (Facebook, Instagram), with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.microsoft',
+    description:
+      'Advertising on Microsoft Advertising, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.tiktok',
+    description:
+      'Advertising on TikTok, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.linkedin',
+    description:
+      'Advertising on LinkedIn, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.managed',
+    description:
+      "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
+  },
+  {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
+  {
     key: 'personal.layout',
     description:
       "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",

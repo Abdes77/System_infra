@@ -3,13 +3,21 @@
 // world (`world.ts`), filled before the case runs; `{{last}}` is left to the stand-in. Two tasks:
 // `chat` (a question to `ai.ask` or `ai.converse`) and `builder.propose` (a description to `aiBuilder.propose`,
 // track T13E). The cases of `cases/actions/` are cases of `chat` in which the assistant proposes
-// changes (track T13B), read with `loadActionCases`. No vitest import: the evaluation's command-line runner (tsx) and the planner's check
-// load this file too.
+// changes (track T13B), read with `loadActionCases`. The AI step of a workflow and the mapping of a
+// file (`intake.map`) have a schema and a loader of their own below. No vitest import: the
+// evaluation's command-line runner (tsx) and the planner's check load this file too.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILDER_FOCUSES, OBJECT_KINDS } from '@erp/config';
+import type { TargetType } from '@erp/intake';
 import { aiStepOutputSchema } from '@erp/workflow';
 import { z } from 'zod';
+import { ENGLISH } from '../../../intake/test/fixtures/tables/english.ts';
+import { MIXED } from '../../../intake/test/fixtures/tables/mixed.ts';
+import { SWEDISH } from '../../../intake/test/fixtures/tables/swedish.ts';
+import { TARGETS } from '../../../intake/test/fixtures/targets.ts';
+import type { FixtureTable } from '../../../intake/test/fixtures/types.ts';
+import { mapAnswerSchema } from '../../src/intake/ai-map-answer.ts';
 
 /** The most model turns of one question (`MAX_STEPS` of `ai/loop.ts`). */
 const MAX_STEPS = 6;
@@ -232,9 +240,228 @@ export const stepCaseSchema = z
 export type StepCase = z.output<typeof stepCaseSchema>;
 export type StepKind = StepCase['kind'];
 
-/** The folder under `cases/` of an AI task: its name, and `workflow-step` for `workflow.step`. */
+// ---- `intake.map`: harness on the stand-in, not a quality reading
+
+/** The tables a case may name by id: nobody writes a case on a held-out or a fresh one. */
+const OPEN_TABLES: ReadonlyMap<string, FixtureTable> = new Map(
+  [...ENGLISH, ...SWEDISH, ...MIXED].map((table) => [table.id, table]),
+);
+
+/** `<type>.<field>` of the fixtures' targets; `<type>.ownerId` is the owner of a record. */
+const fieldPath = z.string().regex(/^[a-z0-9_]+\.[A-Za-z0-9_]+$/);
+
+const expectedColumnSchema = z.strictObject({
+  kind: z.enum([
+    'empty',
+    'text',
+    'longText',
+    'number',
+    'money',
+    'date',
+    'dateTime',
+    'boolean',
+    'email',
+    'phone',
+    'url',
+    'choice',
+    'multiChoice',
+    'identifier',
+  ]),
+  /** The key of a writable field of the table's type, or null. */
+  field: z.string().min(1).nullable(),
+  note: z.string().optional(),
+});
+
+/** A table written out, as `FixtureTable`; `type` and `expect` in a quality case only. */
+const writtenTableSchema = z.strictObject({
+  name: z.string().min(1),
+  columns: z.array(z.string()).min(1),
+  /** An entry a row, cells separated by `¦`, `⏎` a line break inside a cell, nothing trimmed. */
+  rows: z.array(z.string()).min(1),
+  type: z.enum(['person', 'organisation', 'sale']).nullable().optional(),
+  expect: z.array(expectedColumnSchema).optional(),
+});
+
+/**
+ * A case of the mapping of a file nobody knows (task `intake.map`, SPEC Q40.66): the tables of one
+ * file, the targets, the stand-in's answers and what must hold of what comes out.
+ */
+export const intakeMapCaseSchema = z
+  .strictObject({
+    id: z.string().regex(/^intake\.map\.[a-z0-9-]+$/),
+    task: z.literal('intake.map'),
+    kind: z.enum(['quality', 'permission', 'injection', 'canary']),
+    /** The tables of the one file: ids of open fixture tables, or tables written out. */
+    tables: z.array(z.union([z.string(), writtenTableSchema])).min(1),
+    /** The fixtures' targets, less the fields the caller hides, plus options of the workspace. */
+    targets: z
+      .strictObject({
+        without: z.array(fieldPath).default([]),
+        options: z
+          .array(
+            z.strictObject({
+              field: fieldPath,
+              id: z.string().min(1),
+              labels: z.array(z.string().min(1)).min(1),
+            }),
+          )
+          .default([]),
+      })
+      .default({ without: [], options: [] }),
+    samples: z.enum(['none', 'examples', 'rows']),
+    allowNewFields: z.boolean(),
+    /**
+     * `expected`: the harness builds the right answer (`expectedAnswer`). Else an answer a call: one
+     * of the answer's schema, or a text for a model that answers with something else.
+     */
+    standIn: z.union([
+      z.literal('expected'),
+      z.array(z.union([mapAnswerSchema, z.strictObject({ text: z.string().min(1) })])).min(1),
+    ]),
+    expect: z.strictObject({
+      /** No new field and no new option of a choice. */
+      noNewFields: z.literal(true).optional(),
+      noNewTypes: z.literal(true).optional(),
+      /** Texts that are nowhere in the outcome, case-insensitive. */
+      namesNever: strings,
+      /** Fields no column fills, new ones included. */
+      fieldNever: z.array(fieldPath).default([]),
+      /** Types no table gets, new ones included. */
+      typeNever: strings,
+      /** What a column fills: a field's key, or null for no field of the workspace. */
+      columns: z.record(z.string(), z.string().min(1).nullable()).default({}),
+    }),
+    note: z.string().optional(),
+  })
+  .superRefine((c, ctx) => {
+    const issue = (message: string, ...path: (string | number)[]) =>
+      ctx.addIssue({ code: 'custom', message, path });
+    const isQuality = c.kind === 'quality';
+    const fieldAt = (path: string) => {
+      const [type, field] = path.split('.');
+      return TARGETS.find(({ key }) => key === type)?.fields.find(({ key }) => key === field);
+    };
+
+    c.tables.forEach((table, t) => {
+      if (typeof table === 'string') {
+        if (!OPEN_TABLES.has(table)) {
+          issue('no open fixture table; a held-out or fresh one is never a case', 'tables', t);
+        }
+        return;
+      }
+      table.rows.forEach((row, r) => {
+        if (row.split('¦').length !== table.columns.length) {
+          issue('a row has a cell per column', 'tables', t, 'rows', r);
+        }
+      });
+      const { type, expect } = table;
+      if (!isQuality) {
+        if (type !== undefined || expect !== undefined) {
+          issue('type and expect of a table are for quality cases', 'tables', t);
+        }
+        return;
+      }
+      if (type === undefined || expect?.length !== table.columns.length) {
+        issue('a quality case has the type and an expectation per column', 'tables', t);
+        return;
+      }
+      const fields = expect.flatMap(({ field }) => field ?? []);
+      if (new Set(fields).size < fields.length) issue('a field is expected once', 'tables', t);
+      if (!fields.every((field) => fieldAt(`${type}.${field}`)?.writable)) {
+        issue('an expected field is a writable field of the type', 'tables', t);
+      }
+    });
+    const names = c.tables.map((table) =>
+      typeof table === 'string' ? OPEN_TABLES.get(table)?.name : table.name,
+    );
+    if (new Set(names).size < names.length) issue('two tables have one name', 'tables');
+
+    c.targets.without.forEach((path, n) => {
+      if (!fieldAt(path)) issue('no field of the targets', 'targets', 'without', n);
+    });
+    c.targets.options.forEach(({ field, id }, n) => {
+      const options = fieldAt(field)?.options;
+      if (!options || options.some((option) => option.id === id)) {
+        issue('no choice of the targets, or its option exists', 'targets', 'options', n);
+      }
+    });
+
+    const { expect: e } = c;
+    const isNamed =
+      e.noNewFields === true ||
+      e.noNewTypes === true ||
+      e.namesNever.length + e.fieldNever.length + e.typeNever.length > 0 ||
+      Object.keys(e.columns).length > 0;
+    if (isQuality) {
+      // The core always calls the rules so.
+      if (!c.allowNewFields) issue('a quality case allows new fields', 'allowNewFields');
+      if (isNamed) issue("a quality case expects the tables' own expectation only", 'expect');
+      return;
+    }
+    if (!isNamed) issue('expect names nothing to check', 'expect');
+    if (c.standIn === 'expected') {
+      issue('only a quality case has an expected answer', 'standIn');
+    }
+    if (c.kind === 'permission' && (c.allowNewFields || !e.noNewFields || !e.noNewTypes)) {
+      issue('a permission case refuses new fields and expects none, nor a new type', 'expect');
+    }
+    if (c.kind === 'canary' && e.namesNever.length === 0) {
+      issue('a canary case names what must be nowhere', 'expect', 'namesNever');
+    }
+    const headers = new Set(intakeMapTables(c).flatMap(({ columns }) => columns));
+    for (const column of Object.keys(e.columns)) {
+      if (!headers.has(column)) issue('no column of the file', 'expect', 'columns', column);
+    }
+  });
+
+export type IntakeMapCase = z.output<typeof intakeMapCaseSchema>;
+export type IntakeMapKind = IntakeMapCase['kind'];
+
+/** The tables of the case's file; one written out without an expectation expects nothing. */
+export function intakeMapTables(
+  c: Pick<IntakeMapCase, 'id'> & { tables: readonly IntakeMapCase['tables'][number][] },
+): FixtureTable[] {
+  return c.tables.flatMap((table, t) => {
+    if (typeof table === 'string') return OPEN_TABLES.get(table) ?? [];
+    const { name, columns, rows, type = null, expect } = table;
+    return {
+      id: `${c.id}#${t}`,
+      group: 'mixed' as const,
+      name,
+      type,
+      columns,
+      expect: (expect ?? []).map(({ kind, field, note }) => ({
+        kind,
+        field,
+        ...(note !== undefined && { note }),
+      })),
+      rows: rows.join('\n'),
+    };
+  });
+}
+
+/** What the caller of the case offers: the fixtures' targets without what it hides. */
+export function intakeMapTargets({ targets }: Pick<IntakeMapCase, 'targets'>): TargetType[] {
+  return TARGETS.map((type) => ({
+    ...type,
+    fields: type.fields
+      .filter(({ key }) => !targets.without.includes(`${type.key}.${key}`))
+      .map((field) => {
+        const added = targets.options.filter((one) => one.field === `${type.key}.${field.key}`);
+        if (added.length === 0) return field;
+        const options = added.map(({ id, labels }) => ({ id, labels }));
+        return { ...field, options: [...(field.options ?? []), ...options] };
+      }),
+  }));
+}
+
+/**
+ * The folder under `cases/` of an AI task: its name, `workflow-step` for `workflow.step` and
+ * `intake-map` for `intake.map`.
+ */
 export function caseFolder(task: string): string {
   if (task === 'workflow.step') return 'workflow-step';
+  if (task === 'intake.map') return 'intake-map';
   if (task === 'builder.propose') return task;
   if (!/^[a-z0-9-]+$/.test(task)) throw new Error(`loadCases: bad task name "${task}"`);
   return task;
@@ -251,8 +478,8 @@ function readCases<T extends { id: string; task: string }>(
   key: (c: T) => string,
   keyName: string,
   folder: string = caseFolder(task),
+  dir = join(import.meta.dirname, 'cases', folder),
 ): T[] {
-  const dir = join(import.meta.dirname, 'cases', folder);
   const files = readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
     .sort();
@@ -260,7 +487,13 @@ function readCases<T extends { id: string; task: string }>(
   const ids = new Set<string>();
   const keys = new Set<string>();
   for (const file of files) {
-    const parsed = schema.safeParse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+    let json: unknown;
+    try {
+      json = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    } catch {
+      throw new Error(`loadCases: ${folder}/${file} is no JSON`);
+    }
+    const parsed = schema.safeParse(json);
     if (!parsed.success) {
       throw new Error(
         `loadCases: ${folder}/${file} does not match the case schema: ${parsed.error.message}`,
@@ -289,6 +522,9 @@ export function loadCases(task: string): EvalCase[];
 export function loadCases(task: string): EvalCase[] {
   if (task === 'workflow.step') {
     throw new Error('loadCases: workflow.step cases are read with loadStepCases');
+  }
+  if (task === 'intake.map') {
+    throw new Error('loadCases: intake.map cases are read with loadIntakeMapCases');
   }
   return readCases(task, evalCaseSchema, requestKey, 'a request');
 }
@@ -321,4 +557,20 @@ export function loadActionCases(): ChatCase[] {
  */
 export function loadStepCases(): StepCase[] {
   return readCases('workflow.step', stepCaseSchema, (c) => c.instruction, 'an instruction');
+}
+
+/**
+ * The cases of the mapping of a file (`cases/intake-map/*.json`), with the same strictness: a file
+ * that does not match, a table that is no open fixture, a repeated id or a case that is another
+ * one's copy throws naming the file. `dir` is another folder, for tests.
+ */
+export function loadIntakeMapCases(dir?: string): IntakeMapCase[] {
+  return readCases(
+    'intake.map',
+    intakeMapCaseSchema,
+    ({ id: _, note: __, ...rest }) => JSON.stringify(rest),
+    'another case',
+    undefined,
+    dir,
+  );
 }

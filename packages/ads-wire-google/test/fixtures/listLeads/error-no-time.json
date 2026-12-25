@@ -1,0 +1,52 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Status 200 and a lead without its time: the page is unreadable. Leaving the lead out would lose it without a word.",
+  "context": {},
+  "input": {
+    "formId": null,
+    "from": "2026-12-01T12:00:00.000Z",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00238"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "leadFormSubmissionData": {
+          "resourceName": "customers/1234567890/leadFormSubmissionData/ExampleLeadId0001",
+          "id": "ExampleLeadId0001",
+          "asset": "customers/1234567890/assets/666",
+          "leadFormSubmissionFields": [
+            {
+              "fieldType": "EMAIL",
+              "fieldValue": "jane@example.com"
+            }
+          ]
+        }
+      }
+    ],
+    "fieldMask": "leadFormSubmissionData.id,leadFormSubmissionData.asset,leadFormSubmissionData.adGroup,leadFormSubmissionData.adGroupAd,leadFormSubmissionData.gclid,leadFormSubmissionData.submissionDateTime,leadFormSubmissionData.leadFormSubmissionFields,leadFormSubmissionData.customLeadFormSubmissionFields,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable_answer",
+      "message": "The answer of Google cannot be read: submissionDateTime is missing.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

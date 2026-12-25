@@ -1,0 +1,46 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The phone alone, a Canadian number. Google's definition and samples show the national number beside `countryCode` (`1234567890`, `(123)456-7890`); whether `+1 …` is taken too is not said (research, section 7).",
+  "context": {},
+  "input": {
+    "campaignId": "112~778~P",
+    "leadFormId": null,
+    "phone": "+14165550123"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "assetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/assets/-1",
+              "callAsset": {
+                "countryCode": "CA",
+                "phoneNumber": "4165550123"
+              }
+            }
+          }
+        },
+        {
+          "campaignAssetOperation": {
+            "create": {
+              "campaign": "customers/1234567890/campaigns/112",
+              "asset": "customers/1234567890/assets/-1",
+              "fieldType": "CALL"
+            }
+          }
+        }
+      ],
+      "partialFailure": true
+    }
+  }
+}

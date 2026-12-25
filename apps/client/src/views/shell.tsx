@@ -3,7 +3,14 @@
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell, useFeedSubject } from '@erp/runtime';
+import {
+  AppRuntime,
+  FEED_ME_POLL_MS,
+  onFeed,
+  RuntimeShell,
+  useFeedSubject,
+  useOwnerOf,
+} from '@erp/runtime';
 import { BrandMark, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
@@ -138,6 +145,8 @@ export function TenantShell() {
   const { layout, sidebarVariant } = useDesign();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
+  // Another user is drawn in the tick in which the client learns of them, not one frame later.
+  useOwnerOf(queryClient);
   const me = useMe();
   // The start from the device copy (or the profile opened in the background), for the runtime;
   // only while the signed-in user is the copy's.
@@ -208,6 +217,7 @@ export function TenantShell() {
   if (me.data.locked) {
     return (
       <LockedLayout
+        key={me.data.user.id}
         name={me.data.tenant.name}
         headerStart={<LanguageSwitch appEnv={showSwitch} />}
         signOutLabel={t('auth:signOut')}
