@@ -178,6 +178,12 @@ export interface SourceFake {
   ids: readonly string[];
   /** How many rows a request asks for; `null` when it is not a page of rows. */
   asked(req: RecordedRequest): number | null;
+  /**
+   * Query names that look like an offset (`OFFSET`) but carry the vendor's own opaque cursor, each
+   * with its reason. Only `row-deleted` reads them: it does not take such a name for an offset, but
+   * fails when the reason is blank or when a plain number is sent under the name.
+   */
+  cursorNames?: Readonly<Record<string, string>>;
   /** Writes a change into the body of an answer to `req`, in the vendor's own form. */
   edit(req: RecordedRequest, body: JsonObject, change: AnswerChange): JsonObject;
 }
@@ -327,6 +333,8 @@ function buildsOf(source: IntakeSource, fake: SourceFake, fail: (why: string) =>
 
 const queryNames = (url: string): string[] =>
   URL.canParse(url) ? [...new URL(url).searchParams.keys()] : [];
+const queryPairs = (url: string): [name: string, value: string][] =>
+  URL.canParse(url) ? [...new URL(url).searchParams] : [];
 
 // ---------- the clock ----------
 
@@ -1583,14 +1591,21 @@ const CASES: Record<AnyCaseId, (r: CaseRun) => Promise<unknown>> = {
   'row-deleted': async (r) => {
     const objects = r.fake.objects.filter((o) => o.paging === 'offset').map((o) => o.key);
     const lists = r.fake.offsetLists ?? [];
+    const cursors = new Map(Object.entries(r.fake.cursorNames ?? {}));
+    for (const [name, why] of cursors) {
+      if (why.trim() === '') r.fail(`cursorNames gives no reason for ${name}`);
+    }
     await r.on(async (s) => {
       // One that is read by offset although the fake does not name it would go untried.
       const byPlace = async (what: string, read: () => Promise<unknown>) => {
         const from = s.handed.length;
         await read();
-        const name = s.handed.slice(from).flatMap((h) => queryNames(h.url));
-        const offset = name.find((n) => OFFSET.test(n));
-        if (offset !== undefined) {
+        for (const [offset, value] of s.handed.slice(from).flatMap((h) => queryPairs(h.url))) {
+          if (!OFFSET.test(offset)) continue;
+          if (cursors.has(offset)) {
+            if (!/^\d+$/.test(value)) continue;
+            s.fail(`${what} is read by a number in ${offset}, which the fake calls a cursor`);
+          }
           s.fail(`${what} is read by ${offset}, the fake does not name it as read by offset`);
         }
       };
@@ -1647,9 +1662,11 @@ const CASES: Record<AnyCaseId, (r: CaseRun) => Promise<unknown>> = {
         });
       }
     }
-    return objects.length + lists.length === 0
-      ? 'the vendor has no list read by offset, and no request asks for one'
-      : undefined;
+    const notes = [...cursors].map(([name, why]) => `${name} is a cursor: ${why}`);
+    if (objects.length + lists.length === 0) {
+      notes.unshift('the vendor has no list read by offset, and no request asks for one');
+    }
+    return notes.length > 0 ? notes.join('; ') : undefined;
   },
 
   account: (r) =>

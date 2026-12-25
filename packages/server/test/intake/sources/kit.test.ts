@@ -478,3 +478,110 @@ describe('kit harness', () => {
     ]);
   });
 });
+
+describe('cursor names', () => {
+  beforeAll(prepareKit, 60_000);
+
+  const REASON = 'the vendor names its token so';
+  /**
+   * The sample, but its people and orders go on by `offset`, whose value `write` makes of the
+   * vendor's cursor; `more` is sent beside it. The vendor takes both back before it answers.
+   */
+  function byOffset(
+    cursorNames: SourceFake['cursorNames'],
+    write: (cursor: string) => string = (cursor) => cursor,
+    more = '',
+  ) {
+    const given = new Map<string, string>();
+    const made = sampleWith({
+      operations: {
+        import_page: (op) => ({
+          build(connection, input) {
+            const request = op.build(connection, input);
+            const url = request.url.replace(/([?&])cursor=([^&]+)/, (_all, sign, cursor) => {
+              const value = write(cursor);
+              given.set(value, cursor);
+              return `${sign}offset=${value}${more}`;
+            });
+            return { ...request, url };
+          },
+        }),
+      },
+    });
+    const world = () => {
+      const plain = made.fake.world();
+      return {
+        ...plain,
+        answer(req: Parameters<typeof plain.answer>[0], tokens: ReadonlySet<string>) {
+          const { offset, start: _start, ...query } = req.query;
+          if (offset === undefined) return plain.answer(req, tokens);
+          const cursor = given.get(offset) ?? '';
+          return plain.answer({ ...req, query: { ...query, cursor } }, tokens);
+        },
+      };
+    };
+    return {
+      source: made.source,
+      fake: { ...made.fake, world, ...(cursorNames && { cursorNames }) },
+    };
+  }
+  const judged = ({ source, fake }: ReturnType<typeof byOffset>) =>
+    runCase('row-deleted', source, fake);
+
+  it('passes a declared name that carries a token, and notes the reason', async () => {
+    expect(await judged(byOffset({ offset: REASON }))).toBe(`offset is a cursor: ${REASON}`);
+  });
+
+  it('puts the reason beside the note of a vendor without any list by offset', async () => {
+    const { source, fake } = byOffset({ offset: REASON });
+    const { files: _files, ...rest } = source;
+    const { files: _known, offsetLists: _lists, ...vendor } = fake;
+    const objects = fake.objects.filter((o) => o.paging === 'cursor');
+    expect(await judged({ source: rest, fake: { ...vendor, objects } })).toBe(
+      'the vendor has no list read by offset, and no request asks for one; ' +
+        `offset is a cursor: ${REASON}`,
+    );
+  });
+
+  it('fails a declared name that carries a plain number, on any page', async () => {
+    const why = /people is read by a number in offset, which the fake calls a cursor/;
+    let n = 40;
+    const count = () => {
+      n += 1;
+      return String(n);
+    };
+    await expect(judged(byOffset({ offset: REASON }, count))).rejects.toThrow(why);
+    // The first cursor is a token, the second a number.
+    const late = (cursor: string) => {
+      n += 1;
+      return n % 2 === 0 ? cursor : String(n);
+    };
+    n = 41;
+    await expect(judged(byOffset({ offset: REASON }, late))).rejects.toThrow(
+      /people is read by a number in offset/,
+    );
+    // The same number in percent signs.
+    const coded = () => `%3${count().at(-1)}`;
+    await expect(judged(byOffset({ offset: REASON }, coded))).rejects.toThrow(why);
+  });
+
+  it('fails a blank reason', async () => {
+    for (const blank of ['', ' \n ']) {
+      await expect(judged(byOffset({ offset: blank }))).rejects.toThrow(
+        /cursorNames gives no reason for offset/,
+      );
+    }
+  });
+
+  it('fails a name that is not declared, with or without another that is', async () => {
+    const why = /people is read by offset, the fake does not name it as read by offset/;
+    await expect(judged(byOffset(undefined))).rejects.toThrow(why);
+    await expect(judged(byOffset({ start: REASON }))).rejects.toThrow(why);
+  });
+
+  it('fails an undeclared start beside a declared offset', async () => {
+    await expect(
+      judged(byOffset({ offset: REASON }, (cursor) => cursor, '&start=x7')),
+    ).rejects.toThrow(/people is read by start, the fake does not name it as read by offset/);
+  });
+});
