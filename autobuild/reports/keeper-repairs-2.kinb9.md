@@ -39,6 +39,8 @@ runs is a machine that is slower for a while.
 
 ## Proposal: a quiet step of its own (not built)
 
+**Not needed any more (25 December 2026):** see the last section. The reading is fair now and stays in `pnpm test`.
+
 1. `pnpm kpi:kinb9 --gate`, a script beside `tools/kpi/k1.mjs`, runs this file alone and records the reading in
    the KPI log, as `kpi:k1` does. It stands in `tools/accept/suites.json`. It takes 37 s, so 60 s by the rule of 1.5 times; the
    core sum there has 6 s of room, so another suite gives the time or this one becomes an extra.
@@ -122,3 +124,31 @@ Test alone, three runs a point, databases rebuilt before each point, 24 December
 - The fan-out has its own queue (`automation`), replies have theirs (`interactive`). By reading, a customer's reply does not wait for it.
   Its cost to a workspace's own workflows, which share `automation`, was **not** measured.
 - It is not the cause of the missing `again` outcomes at an idle machine, but the longer whole verify makes a slow moment likelier. That link is an inference.
+
+## The reading charged the queue twice: repaired (25 December 2026)
+
+On other build machines KINB9 was red on main alone in 6 of 7 tries (8,045 to 8,305 ms; orders 698, 701).
+
+**Cause.** `debounceSeconds` returns the REST of the customer's 5 s: a first reply run that comes 2 s after the message asks to
+be run again after 3 s. The test left that number unread and added the whole 5 s to the time already waited. What a message stood in the
+test's own queue (up to 2.5 s here, more on a slower machine) was counted beside the wait although it is part of it.
+
+**Repair, in the test only.** Reading = from before the message is stored to the end of its first reply run, plus the seconds
+that run asked to wait, plus the run that answers. The target stays 8 s, over the same 20 conversations, judged in `pnpm test` as before.
+A first run that comes after the 5 s is read as before, to `queued_at`. The jump at the border of 5 s is gone, and the ingest is in the reading.
+
+| 4 CPUs, 25 December, 03:32 to 03:42 UTC | Old reading | New reading |
+| --- | --- | --- |
+| alone, three runs each | 6,555, 6,542, 6,792 ms | 5,824, 5,831, 5,827 ms |
+| 8 busy processes | 7,277 ms | 5,471 ms |
+| 14 busy processes | 8,340 ms, red | 5,998 ms |
+| fault: the product asks for 3 s too much | 7,320 ms, green | 8,769 ms, red |
+| fault: the product asks for 2 s too little | 6,732 ms, green | red, "a reply before the wait was over" |
+| fault: the product asks to run again without a wait | not run | red, the same |
+| fault: every answer 3 s slower | not run | 8,988 ms, red |
+| fault: every fourth reply lost | not run | red, 5 missing, named |
+
+**What it gives up.** The reading alone is about 0.8 s lower, so the room to 8 s is 2.2 s instead of 1.4 s: an answer that becomes 2 s
+slower was red before and would be green now, at about 7.8 s. Nothing of the target was moved for it; the old room was the test's queue.
+As before, the seconds the product asks for are taken from its answer and not waited, so a queue that brings a delayed run late does not show.
+

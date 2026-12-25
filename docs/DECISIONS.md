@@ -11449,6 +11449,7 @@ Where the design leaves the first cut or the build report; all decisions with th
 - CI's database image comes from Google's public mirror, pinned by digest. Amazon's, which order 291 gave as an example, limits by address and refused more than half of our requests.
 - The finding that a restore lets a record's version come back stays out of the suite, as a patch in `autobuild/wip`: the repository has no agreed way to commit a known open fault, and a red or skipped test is never committed.
 - KINB9's test no longer expects `again` from every first reply run: a first run after the customer's 5 s answers at once, which is the product's rule. It must then have queued the reply already. Such a conversation is read from its stored message to `queued_at` of the reply; for all others the formula, the target of 8 s and the twenty conversations are unchanged.
+- KINB9 reads the wait the product asks for (`afterSeconds`, the rest of the customer's 5 s) and no longer the whole 5 s beside the time a message already stood in the test's queue. The target of 8 s, the 20 conversations and the place in `pnpm test` stay; no quiet step is built. Readings and faults: `autobuild/reports/keeper-repairs-2.kinb9.md`.
 
 ## Final build, track TLFC
 
