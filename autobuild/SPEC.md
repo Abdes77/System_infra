@@ -21,12 +21,12 @@ Needs: TPO9.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
-- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the full `pnpm verify` runs in the step that touches the shared lists (TPO11S02a), in TPO11S10, at the end of the track (TPO11S13) and again at the closing after `main` is merged, a departure from `autobuild/COORDINATION.md` section 7 and `CLAUDE.md` with TPO9's reason (`docs/DECISIONS.md`, TPO9S02); `pg_ctlcluster 16 main start` before a database command.
+- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides runs one full `pnpm verify` of its work to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log; so does a review that changed code or tests. It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
 
 ## Requirements
 
 - **Q58.1101 Facts first.** `docs/research/posting-linkedin.md`, with the terms that limit what is built (L9 to L12) word for word.
-- **Q58.1102 Accounts.** The organisations the person administers, by the access-control finder; roles that may post (`ADMINISTRATOR`, `CONTENT_ADMINISTRATOR`). Names come from a second request.
+- **Q58.1102 Accounts.** The organisations the person administers, by the access-control finder; roles that may post (`ADMINISTRATOR`, `CONTENT_ADMINISTRATOR`). Names come from a second request. An organisation is listed once for each role: it is merged over all pages, the strong role winning. One account can be asked for by its id (`facts`).
 - **Q58.1103 Posts.** Text, one or several pictures, article with our own title and picture, video in parts. The text is escaped by the reserved signs of L14; hashtags as hashtags; no mention. A 201 is `accepted` for every form: the look settles whether the post stands.
 - **Q58.1104 Look.** Posts of the author, newest first, `viewContext=AUTHOR`; `PUBLISH_REQUESTED` is `not_yet`, `PUBLISH_FAILED` is `refused`; a state nobody named is `unclear` where it could be the lost post.
 - **Q58.1105 Change and delete.** `commentary` by partial update; delete, 204 again when gone.
@@ -71,12 +71,11 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO11S02a | The packages, requests and reading | build | `linkedin-restli`, advertising's suite unchanged | Opus, high | Opus, high | Q58.1101, Q58.1108 |
 | TPO11S02b | The run over recorded answers | build | the judge of the KPI | Opus, high | Opus, high | Q58.1101, Q58.1108 |
 | TPO11S03 | Errors | build | classes, the closed list of codes | Sonnet, medium | Opus, high | Q58.1108 |
-| TPO11S04 | Accounts, and whose account a request names | build | organisations, roles, `accountOf` | Sonnet, medium | Opus, high | Q58.1102, Q58.1108 |
+| TPO11S14 | Accounts and figures, and whose account a request names | build | organisations, roles, statistics, `accountOf` | Sonnet, medium | Opus, high | Q58.1102, Q58.1107, Q58.1108 |
 | TPO11S05 | Words, an article with our own picture, pictures | build | escaping, 2,000 hostile texts, nothing of a post lost | Sonnet, medium | Opus, high | Q58.1103 |
 | TPO11S06 | Video, in parts | build | parts and state | Sonnet, medium | Opus, high | Q58.1103, Q58.1108 |
 | TPO11S07 | Look, change, delete; the wire exists | build | `readLook`, the entry `linkedin` | Opus, high | Opus, high | Q58.1104, Q58.1105 |
-| TPO11S08 | Notices about comments, and figures | build | webhook, list of 60 days, statistics | Sonnet, medium | Opus, high | Q58.1106, Q58.1107 |
-| TPO11S09 | Comments: list, one, answer, names | build | `CommentWire` | Sonnet, medium | Opus, high | Q58.1106 |
+| TPO11S15 | Comments: notices, list, one, answer, names | build | webhook, list of 60 days, `CommentWire` | Sonnet, medium | Opus, high | Q58.1106 |
 | TPO11S10 | The whole wire | integrate | foreign ids, hostile answers, closed codes | Opus, high | Opus, high | Q58.1103, Q58.1106, Q58.1108 |
 | TPO11S12a | A small LinkedIn before the pretended network, and the shared cases | integrate | the contract every wire passes | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
 | TPO11S12b | Histories: faults, kills, refusals nobody can read | integrate | 0 doubled posts | Opus, high | Opus, high | Q58.1103 to Q58.1107 |

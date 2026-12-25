@@ -2,8 +2,6 @@
 
 Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`): pure functions that turn a post of a company into requests to LinkedIn's API and read the answers. It opens no connection and holds no token.
 
-**This file departs from four things said elsewhere:** builder rule 7 and reviewer rule 4 of `autobuild/RULES.md`; the sentence of your prompt about keeping `pnpm verify` passing; the line "Run `pnpm verify` before you report a step" of `CLAUDE.md`; and the full run in every build step of `autobuild/COORDINATION.md` section 7. Here **only TPO11S02a, TPO11S10 and TPO11S13 run the full `pnpm verify`** (section 4), and the closing runs it again after `main` is merged. Why: the package is pure and nobody imports it, so a break outside it can only come from the shared lists, which TPO11S02a touches; the spec asks for one full run at the end; track TPO9 did the same (`docs/DECISIONS.md`, `- TPO9S02: Full`). TPO11S02a writes this departure into `docs/DECISIONS.md`. Every other step passes its own checks and typecheck, lint and check, and a red one there is never waved through.
-
 **Which text wins:** the types and comments of `packages/posts/src/wire.ts` (track TPO9; never changed here); then `docs/research/posting-linkedin.md` (what LinkedIn's pages say); then your brief; then this file; then `autobuild/SPEC.md`. A careful value of ours that is stricter than LinkedIn's is no conflict. Name each real conflict under `Deviations:`.
 
 ## 1. Rules
@@ -16,7 +14,7 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`): 
 - **Nothing of the post is lost on the way.** The shared contract passes when a wire drops a link or a picture. Our own `test/carried.test.ts` asserts that every link, picture, title and alternative text of the plan stands in the requests; whoever adds a form of a post adds it there.
 - **Every post is `accepted`, never `published`, at its 201.** LinkedIn's schema says that a post can wait (`PUBLISH_REQUESTED`) and fail later (`PUBLISH_FAILED`, also after a review), and does not limit that to videos. `published` is final and nobody looks again; so the look by the id settles it, for every form, until the live check says otherwise.
 - **Never ask for or carry a credential:** only the header `authorization: Bearer {{secret:oauthAccessToken}}`. An address for an upload is a secret: it stands in `addresses` and `url`, never in an error or a thrown text.
-- **Facts** come from `docs/research/posting-linkedin.md`. A fact that is missing there: open LinkedIn's page, add it with page, day and `Confirmed` (TPO11S03 to TPO11S10 own the page for that; TPO11S11 to TPO11S13 name the fact in the report instead, for there the page judges them). `judged` runs in the gate. Never from memory, a forum, an SDK or another library's code. `Confirmed: yes` only where the page itself shows it. What no page says is `Confirmed: no`, has its careful behaviour and a question under "For the live check".
+- **Facts** come from `docs/research/posting-linkedin.md`. A fact that is missing there: open LinkedIn's page, add it with page, day and `Confirmed` (the steps whose brief names the page under "Owns"; TPO11S11, TPO11S12a, TPO11S12b and TPO11S13 name the fact in the report instead, for there the page judges them). `judged` runs in the gate. Never from memory, a forum, an SDK or another library's code. `Confirmed: yes` only where the page itself shows it. What no page says is `Confirmed: no`, has its careful behaviour and a question under "For the live check".
 - **Ids.** An account is the organisation's number (`externalId` of digits). A post's id is the whole URN, `urn:li:share:<digits>` or `urn:li:ugcPost:<digits>`; a comment's the whole URN `urn:li:comment:(urn:li:activity:<digits>,<digits>)`, also with `share` or `ugcPost` inside. In an address each value is percent-encoded whole, brackets and commas too (`value` of `@erp/linkedin-restli`).
 - **Whose account.** Where address or body names the organisation (`author`, `owner`, `actor`, `organizationalEntity`), the request carries no `account`; every other request carries `account`, and there the token alone is the guard; TPO11S10 lists those by name.
 - **Relative paths across packages** in tests and tools: a package finds only the packages it names as dependencies, the root none. A test reaches `../../ads-wire-linkedin/src/restli.ts` and `../../posts/test/walk/run.ts`, a tool `../../packages/posts-wire-linkedin/src/index.ts`, as `packages/posts/test/walk/walk.test.ts` does.
@@ -40,10 +38,10 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`): 
     src/index.ts             exports exactly `linkedin`, a `PostWire` (from TPO11S07 on)
     src/constants.ts         API_VERSION '202611', HOST 'api.linkedin.com', UPLOAD_HOST 'www.linkedin.com'
     src/json.ts time.ts read.ts ids.ts request.ts      TPO11S02a     src/errors.ts                    TPO11S03
-    src/accounts.ts account-of.ts                      TPO11S04      src/little.ts picture.ts post.ts  TPO11S05
+    src/accounts.ts account-of.ts figures.ts           TPO11S14      src/little.ts picture.ts post.ts  TPO11S05
     src/video.ts                                       TPO11S06      src/look.ts change.ts wire.ts     TPO11S07
-    src/notice.ts figures.ts                           TPO11S08      src/comments.ts names.ts          TPO11S09
-    test/recorded/<key>/{request,answer*,error*}.json      one folder for each of the 29 keys of `test/recorded/keys.ts` (TPO11S02b)
+    src/notice.ts comments.ts names.ts                 TPO11S15
+    test/recorded/<key>/{request,answer*,error*}.json      one folder for each of the 30 keys of `test/recorded/keys.ts` (TPO11S02b)
 
 Tests walk the wire with `walk`, `planOf`, `mediaOf`, `json`, `bare` of `packages/posts/test/walk/run.ts` (import them by relative path, never change them). The short samples `packages/posts/test/walk/{linkedin,beside}.ts` show how the members fit together; they are **no pattern for correctness**.
 
@@ -59,24 +57,27 @@ Each request the package can write has a key. When a step builds one it adds, in
 
 ## 4. The gate and the full verify
 
-The gate runs `node autobuild/steps/tpo11-checks.mjs step <your step>` (your test files with their least number of tests, `open.json`, a line in `docs/DECISIONS.md`), from TPO11S03 to TPO11S10 and in TPO11S13 `… judged`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. While working: `pnpm test packages/posts-wire-linkedin`; `pnpm exec biome check --write packages/posts-wire-linkedin`. Before you report, run every command of your gate; each must exit 0. Repair the code; never loosen a test, raise a limit, skip or retry.
+The gate runs `node autobuild/steps/tpo11-checks.mjs step <your step>` (your test files with their least number of tests, `open.json`, a line in `docs/DECISIONS.md`), in the steps that own the research page and in TPO11S13 `… judged`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and last `… verified <your step>`. While working: `pnpm test packages/posts-wire-linkedin`; `pnpm exec biome check --write packages/posts-wire-linkedin`. Before you report, run every command of your gate; each must exit 0, `verified` after the full run below. Repair the code; never loosen a test, raise a limit, skip or retry.
 
-**Only TPO11S02a, TPO11S10 and TPO11S13 go on from there with the full `pnpm verify`,** and only when every other command of the gate has exited 0. It takes up to about 2,600 s here. Run nothing beside it and change no file but your report afterwards: `… verified <step>` compares the log with the changed files.
+**Every step from TPO11S02a on ends with one full `pnpm verify` of its work, run to its end with exit 0.** Begin it only when all the other commands have exited 0: it takes up to about 2,600 s here. Run nothing beside it, and from its beginning on change no file but your report: `… verified <step>` compares the log with the changed files.
 
     pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/tpo11-verify.log
     nohup sh -c 'echo "TPO11-START $(date +%s)" > .tmp/tpo11-verify.log; pnpm verify >> .tmp/tpo11-verify.log 2>&1; echo "TPO11-EXIT $?" >> .tmp/tpo11-verify.log' >/dev/null 2>&1 &
     timeout 580 sh -c 'until grep -q "^TPO11-EXIT" .tmp/tpo11-verify.log; do sleep 5; done'; tail -n 5 .tmp/tpo11-verify.log    # repeat until it prints TPO11-EXIT
 
-- Exit 0: the report has the line `Verify: exit 0`, at the start of a line. It is written only after a full run that ended so.
-- A test of the track, typecheck, lint or check fails: repair the code and run again.
-- Only tests **outside** the track fail: run each alone, then the full verify **once** more, never a third time. Still red, only on tests this track did not break: the report has instead, for each such file, the line `Verify: red only on <file>, "<test>", passes alone` (or `fails alone too, not ours`), and under `Finding for the keeper:` both runs. `verified` takes that only when the log names exactly these files as failed, nothing but the tests failed, and none of the files is the track's own; in TPO11S02a, which changes the shared lists, a red test below `tools/` is its own too. In TPO11S13 this form never counts.
+- Exit 0: the report has the line `Verify: exit 0`, alone on its line, written only after such a run. **Nothing else counts, in no step.**
+- A test of the track, typecheck, lint or check fails: repair the code, run your gate's commands again, then the full verify.
+- Only tests **outside** the track fail: `cp .tmp/tpo11-verify.log .tmp/tpo11-verify-first.log`; run each red file alone (`pnpm test <file>`), then the full verify **once** more. Still red: `STATUS: BLOCKED`; the report names both logs and says for each run which tests were red and what each did alone. Never loosen anything, in another track's files either.
+- One exception exists in chain F (`autobuild/CHAIN_F.md`, difference 9), word for word: "`kpi:k1`, `kpi:k2` and `kpi:k1:selftest` pass every case and can miss their time on a 4-CPU container. Such a suite is run once more directly to its end with nothing beside it, both readings are recorded, the step reports "missed on time, complete run passed", and the closing goes on (orders 327 and 402). Nobody raises a limit or changes the check." These suites are no part of `pnpm verify` and no step here runs them, so it never excuses a red one.
 - A log that is gone (another machine) means: run it again.
 
 ## 5. Reviewers
 
 You did not see the work: judge the diff, not the builder's reasons.
 
-1. The gate passed before you began. Run its commands once, at the end, and only if you changed a file. **No full `pnpm verify`**, unless you changed a code file outside `packages/posts-wire-linkedin`, `packages/linkedin-restli` and `tools/posts`: then run it as section 4 shows and write its `Verify:` line into the step's report.
+1. The gate passed before you began, the builder's full verify among it.
+   - **You changed nothing, or only `.md` files below `docs/`:** no full `pnpm verify`; the builder's run is of this very code. If you changed a file, run the other commands of the gate once, at the end.
+   - **You changed code or a test, also in our own package:** you run the full `pnpm verify` on that state yourself, last, when every trial of item 2 is restored and the other commands pass: as in section 4, but with the log `.tmp/tpo11-verify-review.log`, and with the line `Verify: exit 0` in your own report, `autobuild/reports/<step>.review.md`. `verified` asks for exactly that after your review. The same when `.tmp/tpo11-verify.log` is gone. Red outside the track after the second run: say so with both runs, and never write `Verify: exit 0`.
 2. **Try to break the tests.** Change the code in at least five places where a mistake would hurt (a class of an error, a member that must be there, a state, a comparison of ids, a limit), one after the other, see a test fail each time, and restore the file (`git diff` proves it). A change no test notices is a finding: add the test.
 3. **Follow each new operation to all its callers:** the member of `PostWire`, its place in `test/recorded/requests.ts`, its row in `accountOf`, the walk in the tests, the live tool once it exists.
 4. Compare each recorded file with its section of `docs/research/posting-linkedin.md`: same shape, page, day and `confirmed`. Open LinkedIn's page itself only for a fact that says `Confirmed: no`, one this step added or changed, or a real contradiction.

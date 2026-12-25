@@ -42,11 +42,11 @@
     },
     {
       "id": "M3",
-      "title": "Accounts and posts"
+      "title": "Accounts, figures and posts"
     },
     {
       "id": "M4",
-      "title": "Finding a lost post, comments, figures"
+      "title": "Finding a lost post, comments"
     },
     {
       "id": "M5",
@@ -264,6 +264,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S02b",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -328,6 +332,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S03",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -363,23 +371,24 @@
       ]
     },
     {
-      "id": "TPO11S04",
-      "title": "Accounts, and whose account a request names",
+      "id": "TPO11S14",
+      "title": "Accounts and figures, and whose account a request names",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Two files in one package with a written table of shapes; the review attacks accountOf.",
+      "why": "Three small files in one package, each field, shape and null written down and the tests named; the review attacks accountOf and looks for a null that became 0.",
       "depends_on": [
         "TPO11S03"
       ],
       "covers": [
         "Q58.1102",
+        "Q58.1107",
         "Q58.1108"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S04",
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S14",
           "timeout_s": 600
         },
         {
@@ -397,6 +406,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S14",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -440,7 +453,7 @@
       "effort": "medium",
       "why": "One package, every decision of the little format settled in the brief; 2,000 hostile texts, a reader written from the grammar, the review and TPO11S12a catch a wrong sign.",
       "depends_on": [
-        "TPO11S04"
+        "TPO11S14"
       ],
       "covers": [
         "Q58.1103"
@@ -465,6 +478,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S05",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -534,6 +551,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S06",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -603,6 +624,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S07",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -638,91 +663,22 @@
       ]
     },
     {
-      "id": "TPO11S08",
-      "title": "Notices about comments, and figures",
+      "id": "TPO11S15",
+      "title": "Comments: notices, list, one, answer, and the names of authors",
       "milestone": "M4",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Two readers in one package with every field written down and a pattern for the signature; opus forges bodies in the review.",
+      "why": "One package and one CommentWire; every address, body, form of a URN and status is written out, the signature has a pattern and the tests are named. An own answer taken for a stranger's is one comparison, held by tests, the review, TPO11S10 and TPO11S12a; opus forges bodies in the review.",
       "depends_on": [
         "TPO11S07"
-      ],
-      "covers": [
-        "Q58.1106",
-        "Q58.1107"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S08",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tpo11-checks.mjs",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/REQUIREMENTS.md",
-        "docs/plan",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "packages/posts",
-        "packages/ads-signals",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/server/src/inbox/meta",
-        "tools/checks",
-        ".dependency-cruiser.cjs",
-        "packages/ads-wire-linkedin",
-        "packages/linkedin-restli",
-        "packages/posts-wire-linkedin/test/pure.test.ts",
-        "packages/posts-wire-linkedin/test/recorded.test.ts",
-        "packages/posts-wire-linkedin/test/recorded/run.ts",
-        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
-        "packages/posts-wire-linkedin/test/recorded/keys.ts"
-      ]
-    },
-    {
-      "id": "TPO11S09",
-      "title": "Comments: list, one, answer, and the names of authors",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One package; every address, body, form of a URN and status is written out and the tests are named. An own answer taken for a stranger's is one comparison, held by tests, the review, TPO11S10 and TPO11S12a.",
-      "depends_on": [
-        "TPO11S08"
       ],
       "covers": [
         "Q58.1106"
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S09",
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S15",
           "timeout_s": 600
         },
         {
@@ -740,6 +696,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S15",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -781,9 +741,9 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Attacks what seven steps built and mends the seams; finding the request nobody thought of is judgment, and a second opus attacks again.",
+      "why": "Attacks what six steps built and mends the seams; finding the request nobody thought of is judgment, and a second opus attacks again.",
       "depends_on": [
-        "TPO11S09"
+        "TPO11S15"
       ],
       "covers": [
         "Q58.1103",
@@ -885,6 +845,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S12a",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -958,6 +922,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S12b",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -1028,6 +996,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S11",
+          "timeout_s": 60
         }
       ],
       "review": {

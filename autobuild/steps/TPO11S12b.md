@@ -35,7 +35,7 @@ A caller who does what the design says never doubles a post on LinkedIn and neve
 - The report counts histories and doubled posts (0), by form and fault.
 - A planted fault in `src` for each of: a readable 404 to a post read as `not_found`, a 422 to a post read as `refused`, a 500 read as `later`, a 401 with an empty body read as `sign_in`, is found by these tests alone (tried and restored; the report says which case fell).
 - Every fault of `src` that was found is repaired with a recorded answer or a test of its own.
-- The gate's commands exit 0; the package's tests stay under 60 s; the report has `Plan changes needed:` (or `none`).
+- The gate's commands exit 0, and the report has its line `Verify: exit 0`; the package's tests stay under 60 s; the report has `Plan changes needed:` (or `none`).
 
 ## Out of scope
 

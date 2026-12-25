@@ -8,8 +8,9 @@
 //   step <id>      the test files of the step and of all before it hold enough passing tests, nothing is
 //                  skipped, `test/recorded/open.json` names exactly what later steps build, and
 //                  docs/DECISIONS.md has a line of the step
-//   verified <id>  .tmp/tpo11-verify.log is a full `pnpm verify` that ended after the last change of the step
-//                  with exit 0, or was red only on tests outside the track that the log and the report name
+//   verified <id>  a full `pnpm verify` of exactly this work ran to its end with exit 0: after the build
+//                  .tmp/tpo11-verify.log and the step's report say so; after a review that changed code or
+//                  tests, .tmp/tpo11-verify-review.log and the review's report
 //   kpi [--record] the KPI TPO11-K1: every request against a recorded answer; with --record it writes
 //                  autobuild/kpi.json
 //   live           tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests
@@ -29,12 +30,11 @@ const run = (cmd, args) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', m
 
 /** The requests and the notice of the package, by the step that builds them. */
 const KEYS = {
-  TPO11S04: ['accounts.list', 'accounts.names'],
+  TPO11S14: ['accounts.list', 'accounts.names', 'accounts.facts', 'figures.shares', 'figures.ugc', 'figures.both'],
   TPO11S05: ['image.start', 'image.upload', 'image.status', 'post.text', 'post.article', 'post.picture', 'post.pictures'],
   TPO11S06: ['video.start', 'video.part', 'video.finish', 'video.status', 'post.video'],
   TPO11S07: ['look.one', 'look.list', 'edit', 'remove'],
-  TPO11S08: ['comments.notice', 'notices.list', 'figures.shares', 'figures.ugc', 'figures.both'],
-  TPO11S09: ['comments.list', 'comments.under', 'comments.one', 'comments.answer', 'names.people', 'names.organizations'],
+  TPO11S15: ['comments.notice', 'notices.list', 'comments.list', 'comments.under', 'comments.one', 'comments.answer', 'names.people', 'names.organizations'],
 };
 const ALL = Object.values(KEYS).flat();
 /** Their page promises a status and shows no body, so nothing in the answer can be taken away. */
@@ -45,12 +45,11 @@ const TESTS = {
   TPO11S02a: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'restli.test.ts': 4 },
   TPO11S02b: { 'recorded.test.ts': 2, 'recorded/run.test.ts': 25 },
   TPO11S03: { 'errors.test.ts': 100 },
-  TPO11S04: { 'accounts.test.ts': 12, 'account-of.test.ts': 30 },
+  TPO11S14: { 'accounts.test.ts': 25, 'account-of.test.ts': 30, 'figures.test.ts': 15 },
   TPO11S05: { 'little.test.ts': 20, 'post.test.ts': 25, 'carried.test.ts': 10 },
   TPO11S06: { 'video.test.ts': 25 },
   TPO11S07: { 'look.test.ts': 30, 'change.test.ts': 12 },
-  TPO11S08: { 'notices.test.ts': 25, 'figures.test.ts': 15 },
-  TPO11S09: { 'comments.test.ts': 30, 'names.test.ts': 12 },
+  TPO11S15: { 'notices.test.ts': 25, 'comments.test.ts': 30, 'names.test.ts': 12 },
   TPO11S10: { 'whole.test.ts': 30, 'broken.test.ts': 10 },
   TPO11S12a: { 'contract.test.ts': 80 },
   TPO11S12b: { 'pretended.test.ts': 40 },
@@ -120,9 +119,9 @@ const changedSince = (base) => [
   ...run('git', ['diff', '--name-only', base]).stdout.split('\n'),
   ...run('git', ['ls-files', '--others', '--exclude-standard']).stdout.split('\n'),
 ].filter(Boolean);
-/** What nobody outside imports: its own checks in the gate are enough after a review. */
-const OURS = [`${PKG}/`, 'packages/linkedin-restli/', 'tools/posts/', 'docs/', 'autobuild/'];
-const isOurs = (f) => OURS.some((o) => f.startsWith(o));
+/** Neither code nor test: `check` in the gate reads it. */
+const isText = (f) => f.startsWith('autobuild/') || (f.startsWith('docs/') && f.endsWith('.md'));
+const PHASES = ['pnpm typecheck', 'pnpm lint', 'pnpm check', 'pnpm test'];
 
 /** The steps the run gave up: later ones are not judged by them. */
 const leftOut = () => {
@@ -233,37 +232,23 @@ const modes = {
     if (!new RegExp(`^- ${id}\\b`, 'm').test(read('docs/DECISIONS.md'))) errors.push(`docs/DECISIONS.md has no line "- ${id}: ..."`);
   },
   verified(id) {
-    const text = read('.tmp/tpo11-verify.log').replace(/\u001b\[[0-9;]*m/g, '');
-    const report = read(`autobuild/reports/${id}.md`).split('\n').filter((l) => l.startsWith('Verify: '));
+    const { base, built } = current(id);
+    // The builder proved the state `built`. Code or tests a review changed since then need a run of their own.
+    const repaired = built ? changedSince(built).filter((f) => !isText(f)) : [];
+    const isReview = repaired.length > 0 || (built !== null && !read('.tmp/tpo11-verify.log'));
+    const log = `.tmp/tpo11-verify${isReview ? '-review' : ''}.log`;
+    const report = `autobuild/reports/${id}${isReview ? '.review' : ''}.md`;
+    const text = read(log).replace(/\u001b\[[0-9;]*m/g, '');
     const start = Number(/^TPO11-START (\d+)$/m.exec(text)?.[1] ?? Number.NaN);
     const exit = /\nTPO11-EXIT (\d+)\s*$/.exec(text)?.[1];
-    if (Number.isNaN(start) || exit === undefined) return errors.push('.tmp/tpo11-verify.log is missing or is no run that came to its end (TPO11-COMMON.md, section 4)');
-    const { base, built } = current(id);
-    // A review may repair our own package afterwards; what others import asks for a run of its own.
-    const changed = built ? changedSince(built).filter((f) => !isOurs(f)) : changedSince(base).filter((f) => !f.startsWith('autobuild/'));
-    for (const f of changed) if (existsSync(join(root, f)) && lstatSync(join(root, f)).mtimeMs > start * 1000 + 999) errors.push(`${f} was changed after the full verify began`);
-    if (exit === '0') {
-      if (!/^verify: ok/m.test(text)) errors.push('the log does not say that verify was ok');
-      if (!report.includes('Verify: exit 0')) errors.push(`autobuild/reports/${id}.md has no line "Verify: exit 0"`);
-      return;
-    }
-    if (id === 'TPO11S13') return errors.push(`the full verify ended with ${exit}; here only exit 0 counts`);
-    const phases = [...text.matchAll(/^verify: FAILED at "([^"]+)"/gm)].map((m) => m[1]);
-    if (phases.length === 0 || phases.some((p) => p !== 'pnpm test')) errors.push(`failed at ${phases.join(', ') || 'nothing the log names'}: only red tests outside the track may be left over`);
-    const red = new Set([...text.matchAll(/^ *FAIL +(?:\|[^|]*\| +)?(\S+\.test\.[cm]?[jt]sx?)/gm)].map((m) => m[1]));
-    const named = new Set();
-    for (const l of report) {
-      const m = /^Verify: red only on ([^ ,]+), "[^"]+", (?:passes alone|fails alone too, not ours)$/.exec(l);
-      if (!m) errors.push(`not a line of section 4: ${l}`);
-      else named.add(m[1]);
-    }
-    if (red.size === 0) errors.push('the log names no failed test');
-    for (const f of red) {
-      if (!named.has(f)) errors.push(`${f} is red in the log and has no line "Verify: red only on ..." in the report`);
-      // TPO11S02a changes the shared lists, and their tests lie below `tools`.
-      if (isOurs(f) || (id === 'TPO11S02a' && f.startsWith('tools/')) || changedSince(base).includes(f)) errors.push(`${f} is red and belongs to the track`);
-    }
-    for (const f of named) if (!red.has(f)) errors.push(`the report names ${f}, which is not red in the log`);
+    if (Number.isNaN(start) || exit === undefined) return errors.push(`${log} is missing or is no run that came to its end (TPO11-COMMON.md, section 4)${repaired.length > 0 ? `; the review changed ${repaired.join(', ')}` : ''}`);
+    if (exit !== '0') errors.push(`${log}: the full verify ended with ${exit}; only exit 0 counts`);
+    if (!/^verify: ok in /m.test(text)) errors.push(`${log} does not say that verify was ok`);
+    for (const p of PHASES) if (!text.includes(`\nverify: ${p} ok in `)) errors.push(`${log} does not say that ${p} was ok: it is no full run`);
+    if (!read(report).split('\n').includes('Verify: exit 0')) errors.push(`${report} has no line "Verify: exit 0"`);
+    if (isReview && start < Number(run('git', ['log', '-1', '--format=%ct', built]).stdout)) errors.push(`${log} is older than the work under review`);
+    if (built && !isReview) return;
+    for (const f of isReview ? repaired : changedSince(base).filter((x) => !x.startsWith('autobuild/'))) if (existsSync(join(root, f)) && lstatSync(join(root, f)).mtimeMs > start * 1000 + 999) errors.push(`${f} was changed after the full verify began`);
   },
   kpi(flag) {
     const files = tests(`${PKG}/test/recorded.test.ts`);

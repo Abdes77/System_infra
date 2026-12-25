@@ -2,7 +2,7 @@
 
 ## Gate
 
-As `TPO11-COMMON.md` section 4, with step `TPO11S02a`; besides `pnpm install --frozen-lockfile`, `pnpm test packages/ads-wire-linkedin` and, last, the full `pnpm verify` with `… verified TPO11S02a`: you touch the shared lists.
+As `TPO11-COMMON.md` section 4, with step `TPO11S02a`; besides `pnpm install --frozen-lockfile` and `pnpm test packages/ads-wire-linkedin`.
 
 ## Outcome
 
@@ -32,21 +32,21 @@ As `TPO11-COMMON.md` section 4, with step `TPO11S02a`; besides `pnpm install --f
 - `.dependency-cruiser.cjs`: `'packages/linkedin-restli': [T('ads-wire-linkedin', { subs: ['restli'] })]`, `'packages/posts-wire-linkedin': [T('posts'), T('linkedin-restli')]`; both skipped in the loop of `script-sdk` as `packages/posts` is; one rule in the form of `posts-core` (no Node built-in in `src`) for both. `tools/checks/layout.mjs`: both names in the list of packages.
 - `src/json.ts`: `readJson(body: Uint8Array): unknown`, `undefined` for what is no JSON or no UTF-8; whole numbers beyond `Number.MAX_SAFE_INTEGER` become text with every digit.
 - `src/time.ts`: `msOf(text)`, `instantOf(ms)` as in `packages/posts/src/time.ts`; `linkedInInstant(value: unknown): string | null` reads milliseconds since 1970 (a whole number above 0, or digits), else null.
-- `src/ids.ts`: `organizationUrn(id)` (digits only, else `TypeError`), `organizationIdOf(urn): string | null`; `isPostUrn(x)` (`share` or `ugcPost`, 1 to 25 digits); `commentOf(x: unknown): { urn; thread; id } | null` reads a comment's URN in the long form and as the notice writes it (`urn:li:comment:(activity:63434434348, 12345)`: thread without `urn:li:`, a blank) and gives the long form; `imageUrn`, `videoUrn`, `personIdOf`. Everything else is null.
+- `src/ids.ts`: `organizationUrn(id)` (digits only, else `TypeError`), `organizationIdOf(urn): string | null`; `isPostUrn(x)` (`share` or `ugcPost`, 1 to 25 digits); `commentOf(x: unknown): { urn; thread; id } | null` reads a comment's URN in the long form and as the notice writes it (`urn:li:comment:(activity:63434434348, 12345)`: thread without `urn:li:`), each with or without a blank behind the comma (the notice's decorated `entity` is long and has one), and gives the long form without it; `imageUrn`, `videoUrn`, `personIdOf`. Everything else is null.
 - `src/read.ts`: `at(x, ...path)` (own members only), `textOf` (not empty, else null), `wholeOf` (0 or more), `pageOf(json, start: number, count: number): { items: unknown[]; next: number | null } | null`: `elements` that is no list is null. `next` is `start + count` when `paging.links` holds `rel` `next`, or when the page is full and names no links; it is never read out of LinkedIn's address.
-- `src/request.ts`: `get(path, query, account?)`, `finder(…)`, `batchGet(…)`, `post(path, body, { account?, query? })`, `patch(path, body, account)`, `del(path, account, query?)`; the names in them follow the research page. Header `authorization: Bearer {{secret:oauthAccessToken}}`, `linkedin-version`, `x-restli-protocol-version: 2.0.0`, `x-restli-method` where the page asks for it; `secrets` `['oauthAccessToken']`; a body as JSON with `content-type: application/json`. Values go through `value`, `list`, `record`. They refuse, with a `TypeError`: a path segment that is empty or only dots, half a character in a text, `{{` in path, query or `account` (placeholders are filled in addresses and headers only, so a customer's text in the **body** may hold `{{secret:x}}` and arrives as it is), an address over 8,000 and a body over 262,144 bytes.
+- `src/request.ts`: `get(path, query, account?)`, `finder(…)`, `batchGet(…)`, `post(path, body, { account?, query? })`, `patch(path, body, account)`, `del(path, account, query?)`; the names in them follow the research page. Header `authorization: Bearer {{secret:oauthAccessToken}}`, `linkedin-version` (not for a path below `v2`: its page shows the protocol header alone), `x-restli-protocol-version: 2.0.0`, `x-restli-method` where the page asks for it; `secrets` `['oauthAccessToken']`; a body as JSON with `content-type: application/json`. Values go through `value`, `list`, `record`. `src/request.ts` hands these three and the type `Written` on to the other files of `src`, for it alone may import `@erp/linkedin-restli` and no step before TPO11S10 may change it. `query` is `Readonly<Record<string, Written>>`, not the exemplar's texts and numbers: later steps write `ids=List(…)`, `ids=List((id:…),…)` and `timeRange=(start:<ms>)`. `path` is the list of its segments, each a name of ours or a `Written`, beginning with `rest` or, for the names of persons, `v2`. A test builds one address of each of these forms. They refuse, with a `TypeError`: a path segment that is empty or only dots, half a character in a text, `{{` in path, query or `account` (placeholders are filled in addresses and headers only, so a customer's text in the **body** may hold `{{secret:x}}` and arrives as it is), an address over 8,000 and a body over 262,144 bytes.
 
 ## Done when
 
 - `test/pure.test.ts` holds the rules of `TPO11-COMMON.md` section 1 over the real files of both packages, tests included, and refuses each planted fault (the exemplar's form, with the packages allowed per file).
 - `test/restli.test.ts`: `@erp/linkedin-restli` hands on exactly the five functions, the same ones (`===`) as `../../ads-wire-linkedin/src/restli.ts` (by this path: the package does not name advertising's as a dependency); the URN of a comment is encoded whole. The suite of `packages/ads-wire-linkedin` passes and `git diff --stat -- packages/ads-wire-linkedin/src packages/ads-wire-linkedin/test` is empty.
 - `test/request.test.ts` and `test/read.test.ts` cover every refusal and every form named above, an id of 20 digits sent as a bare number and U+0000 in a text among them.
-- `docs/DECISIONS.md`: a line on the departure of `TPO11-COMMON.md` (which steps run the full verify, which four texts it leaves, and why); a line on `restli.ts`: it stays in advertising's package, a neutral package hands it on, which is the unusual direction, and it can move once `packages/ads-wire-linkedin/test/imports.test.ts` may be changed.
-- `node tools/checks/layout.mjs` and the gate's commands exit 0; the report has its `Verify:` line.
+- `docs/DECISIONS.md`: a line on `restli.ts`: it stays in advertising's package, a neutral package hands it on, which is the unusual direction, and it can move once `packages/ads-wire-linkedin/test/imports.test.ts` may be changed.
+- `node tools/checks/layout.mjs` and the gate's commands exit 0, and the report has its line `Verify: exit 0`.
 
 ## Out of scope
 
-The run over recorded answers (TPO11S02b); `src/index.ts` with exports (TPO11S07; until then it holds `export {}`), `errorOf` (TPO11S03), `accountOf` (TPO11S04).
+The run over recorded answers (TPO11S02b); `src/index.ts` with exports (TPO11S07; until then it holds `export {}`), `errorOf` (TPO11S03), `accountOf` (TPO11S14).
 
 ## Review
 
