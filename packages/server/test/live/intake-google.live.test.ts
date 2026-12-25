@@ -249,6 +249,7 @@ describe.skipIf(!token)('live intake-google contacts', () => {
         size: SIZE,
         ...(pageToken !== undefined && { page_token: pageToken }),
       });
+      expectThat('a page of the full read failed', got.ok);
       if (!got.ok) break;
       pages += 1;
       pageToken = got.read.next as string | undefined;
@@ -285,7 +286,11 @@ describe.skipIf(!token)('live intake-google contacts', () => {
       const rows = (groups.read.rows ?? []) as { groupType?: string }[];
       const own = rows.filter((row) => row.groupType === 'USER_CONTACT_GROUP').length;
       const system = rows.filter((row) => row.groupType === 'SYSTEM_CONTACT_GROUP').length;
-      say(`groups: ${rows.length}, own ${own}, system ${system}, more ${yes(groups.read.next)}`);
+      // The source takes an answer without rows for the end only when it has a token of either kind.
+      say(
+        `groups: ${rows.length}, own ${own}, system ${system}, more ${yes(groups.read.next)}, ` +
+          `sync token ${yes(groups.read.last)}`,
+      );
     }
 
     expect(failures).toEqual([]);
