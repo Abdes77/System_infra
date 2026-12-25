@@ -99,6 +99,10 @@ Also, when the type holds money or other data a role must not see:
 Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, then name the key
 from a block or procedure. A new key starts off: no plan has it until you give it one in the
 admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`.
+A key that is a switch of the platform and nothing a customer should read (today
+`lifecycle.auto_delete`) also goes into `STAFF_ONLY_FEATURES` in the same file: `me.get` and
+`billing.plans` then leave it out. A hosted database knows a new key only after `pnpm seed:platform`;
+until then setting it is refused with `unknown_feature`.
 
 ## Add an org unit kind
 
@@ -2745,7 +2749,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change:
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
 1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
 2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).

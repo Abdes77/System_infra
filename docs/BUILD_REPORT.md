@@ -7504,3 +7504,27 @@ runner on the hosted functions, whether they let a process start and `/proc` be 
 whether the reading process can be taken over through the canvas or Node at all.
 
 What changes for people using the app: nothing yet.
+
+## Chain F: the automatic deletion of closed accounts, made safe to switch on (chain-f-lifecycle-1)
+
+The deletion of T11F ran by itself as soon as its bucket existed. Now it is off for every account until
+staff switch it on for one. Without a sent email it deletes nothing, it judges its days on the database's clock, and an account
+reopened in time is never deleted. What staff do: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and
+how to hold it"; how it is built: `docs/ARCHITECTURE.md`, section 13 "Data lifecycle" and "Deleting a tenant as an
+operation"; why: `docs/DECISIONS.md`, the chain-f-lifecycle-1 lines.
+
+Deploy: no migration, no variable, no start-up check, no online step. **Automatic deletion is off after the
+release, and the key `lifecycle.auto_delete` is given to no account until the question about posted documents is
+connected (after T15D).** `pnpm seed:platform` after the release makes the key known. An automatic deletion that
+waits at the release is paused. One in `retain`, or in `objects` before it counted its files, ends
+`switched_off`; its Stripe subscriptions are already cancelled. One that has begun to remove data goes on to its end.
+
+Results: full local `pnpm verify` of the switch (92a6080f4) and of the last look (70c29a7c1), exit 0 each, 106,156 and
+106,239 tests passed. The repairs after them and the merge of main are verified with chain F's bundle 2. Each step
+passed an independent review; the last one of the whole change found one thing that had to be repaired (a plan
+switched the deletion on for all its accounts; now only an account's own override counts) and planted 31 faults: 30 were
+caught, the last one is caught since. Two slow tests (`ERP_SLOW_TESTS=1`, "drops the old month" in
+`stack.slow.test.ts`) fail, on `main` 2e056ed73 as well; they are not repaired here.
+
+Open: a customer's invoices are deleted with its account (`docs/OPEN_QUESTIONS.md`, C11F-1), until that
+question is connected; the key never goes to a plan.

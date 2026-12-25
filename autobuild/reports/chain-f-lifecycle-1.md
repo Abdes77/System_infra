@@ -321,3 +321,36 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
     `switched_off`; its Stripe subscriptions are already cancelled.
 13. No bucket or no mail provider: the log says `lifecycle: auto_deletion.skipped no_store` / `no_mail`, with an error report.
 Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated since" from "closed again since".
+- **S1 is proven: full local `pnpm verify` of `92a6080f4`, exit 0** (isolated; 02:51 to 03:4x UTC): 2,458 files and
+  106,156 tests passed, 34 files and 63 tests skipped, none failed; typecheck, lint and check ok.
+- 03:48 UTC: S2's full verify of `70c29a7c1` started the same way (`s1-verify.exit`, `s1-verify.txt` in the scratchpad;
+  about 50 minutes); S2's independent review and S3's documents run beside it.
+- *If the session stops here:* read that exit code; read the review; repair; tell the chain session S2's reviewed
+  commit; then S3, the fable review, K1, frozen `--reviewed`, merge of main (f4948a84c or later), S4 after T15D.
+- 03:58 UTC. **S2's independent review (opus, high, `70c29a7c1`, read only): PASS, no MUST.** Named to the chain session
+  for chain D, with what `reopen.ts` changes. In work, a commit of its own: S-1 (the half-done alert compares two
+  clocks), S-2 (`notice_sent_at` from the database's time after the send), and four tests (no Stripe call without
+  the lease; the mark survives the next save; everything at the line over one connection; a lost commit answer).
+  Known and written down: Stripe is cancelled before the line; `removalBegun` stays true after a failure past it.
+- The account is full at about 05:05 UTC: no new full verify that would end after 04:55. The repairs' proof is the full
+  verify after S3 and the merge of main.
+- 04:00 UTC. **S3 is written** (10 files under docs/; document checks exit 0), not committed yet: its sentence on the 7 days
+  after the email matches S2's repair of `notice.ts`, so it is committed right after that repair. Until then both are in
+  the newest snapshot of the work branch. Later: when chain D's plan page leaves the key out, the RUNBOOK sentence and the
+  THREAT_MODEL point go; when TUI08 is in, "reopening by hand" and the count of open questions; when S4 is in, "for no
+  account yet" in seven documents and the code `posted_documents`. BUILD_REPORT gets the results of verify and reviews.
+- *Next, in this order:* commit S2's repairs, commit S3, merge main, fable review of the whole diff, repairs, full verify,
+  K1 gate, frozen `--reviewed`, report. No full verify that would end after 04:55 UTC today.
+- 04:24 UTC. **S2's review repairs (15b6067e6), S3 (c23d57154) and the merge of main d4c2ca2bc0 (95fb29761b) are committed.** The builder planted 13 more
+  faults, all red. On the merged tree: typecheck, lint, check 0; 99 files, 2,155 tests (contract, config, lifecycle,
+  export-delete, db write path) passed. Conflicts: five files, two additions at one place each, both kept.
+- 04:24 UTC: the whole-diff review (fable, high, did not see the work) runs in /home/user/f-review, due 04:55.
+- *Left for part 1:* its repairs; a full verify of the final head (after the reset); K1 gate; frozen `--reviewed`; report.
+  Remove at the end: worktrees /home/user/s1-verify and /home/user/f-review, /var/lib/postgresql/16/s1verify.
+- 04:38 UTC. **S2 is proven: full local `pnpm verify` of `70c29a7c1`, exit 0** (3,089 s, isolated): 2,459 files and 106,239
+  tests passed, 34 files and 63 tests skipped, none failed. It does not cover the review repairs (15b6067e6) nor the merge
+  of main (95fb29761): those get the full verify of the final head, after the account's reset (it would end after 04:55).
+- 04:40 UTC, chain session: `70c29a7c1` (S1, S2) is in chain F's bundle 1 (claude/chain-f-bundle-1, 98622e46c), verified there
+  with K1. The rest (15b6067e6, c23d57154, 95fb29761, the last review's repairs) goes into bundle 2: **no full verify and no
+  K1 of our own for it; name the reviewed head.** A MUST of the last review in S1 or S2 themselves: tell the chain session
+  at once, it then holds bundle 1. After that S4, once T15D is in main.

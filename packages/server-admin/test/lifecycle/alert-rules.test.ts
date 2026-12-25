@@ -261,6 +261,9 @@ describe('the rules of the data lifecycle', () => {
     expect(await found()).toEqual([first, second].sort());
     await operation(half, 'delete', 'done', { finishedAt: at(-60 * DAY), requestedBy: newId() });
     expect(await found()).toEqual([second]);
+    // The tick that failed it had a clock 5 minutes ahead; the done one has the database's.
+    await operation(old, 'delete', 'done', { finishedAt: at(-90 * DAY - 300_000) });
+    expect(await found()).toEqual([]);
   });
 
   it('archive_refused: a run failed for unexpected rows; emails; resolves', async () => {
