@@ -1,0 +1,60 @@
+// @erp/industry-packs: the industry-pack format (design part 48). A pack is data that gives a
+// workspace its industry's words, classes and fields. The package is pure: no Node built-in, no
+// input or output, no clock, no randomness; a file under `src` imports only a relative path inside
+// `src` and `zod` (`test/imports.test.ts` names the two exceptions), so it runs the same in the
+// browser, on the server and in a tool. Plain `node` loads this file by type stripping, so use only
+// erasable TypeScript: no `enum`, no `namespace`, no constructor parameter properties, no
+// decorators; `import type` / `export type` for types; relative imports name the file with its
+// extension. An industry's own words stand only in `packs/` and `fixtures/`, never in `src`.
+// Add each new name here by name, never as a star export.
+
+export { ICON_NAMES } from './icons.ts';
+export type {
+  CheckName,
+  ModuleKey,
+  PackFieldType,
+  PackIssueCode,
+  PublicUnitColumn,
+  Purpose,
+  UnitFieldKey,
+  UnitStateKey,
+} from './lists.ts';
+export {
+  CHECK_NAMES,
+  FIXED_STATES,
+  MODULE_KEYS,
+  MODULE_RANKS,
+  PACK_FIELD_TYPES,
+  PACK_ISSUE_CODES,
+  PACK_LIMITS,
+  PUBLIC_UNIT_COLUMNS,
+  PURPOSES,
+  UNIT_FIELDS,
+  UNIT_STATES,
+} from './lists.ts';
+export type {
+  CapName,
+  FormName,
+  IconName,
+  IndustryPack,
+  LanguageMap,
+  Measure,
+  ModuleRef,
+  PackAi,
+  PackClass,
+  PackEquipment,
+  PackField,
+  PackFieldBody,
+  PackIdentifier,
+  PackIssue,
+  PackObject,
+  PackOption,
+  PackRefs,
+  PackRoleSet,
+  PackStates,
+  PackUnit,
+  Section,
+  WordForms,
+  Words,
+  WordView,
+} from './types.ts';

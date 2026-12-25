@@ -27,6 +27,7 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/industry-packs',
   'packages/intake-files',
   'packages/inbox-widget-client',
   'packages/intake',
@@ -88,6 +89,8 @@ const allowed = {
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
+  // The industry-pack format (part 48): pure, `zod` only.
+  'packages/industry-packs': [],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -284,6 +287,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/industry-packs imports nothing of the workspace (Q48.101).
+  if (f === 'packages/industry-packs') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).

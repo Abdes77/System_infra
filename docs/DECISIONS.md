@@ -11208,3 +11208,17 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Final build, track TIP1
+
+- TIP1S01: `ModuleRef.extensible` is the object form of design 10.3: type key to the key of that type's field that holds a unit's class, or null. The list form in the spec of TIP2 does not hold: with it nobody knows which field a condition on the class reads.
+- TIP1S01: `retired` stands on fields, identifiers, classes, equipment and options, not only on a field as in the sample of the spec: design D14 says that nothing a pack ever published is taken away, only retired.
+- TIP1S01: `unitOf` of a field is a language map or null: the unit of measure shown beside a number, for example "kW". The spec shows only `null`.
+- TIP1S01: `PUBLIC_UNIT_COLUMNS` is the closed list of the unit's own columns a class may show in public (title, maker, model, variant, model_year, first_use_on, colour, pictures, asked_price, usage_amount); everything else must be a field of the pack that the class lists, so no pack can make a cost or a holder public.
+- TIP1S01: `UNIT_FIELDS` holds the neutral fields of a unit of design 3.2 with their types, so that a section can name them; the fields that tell a cost (`cost_*`) or a holder (`holder_*`, `holding_id`) are left out.
+- TIP1S01: `PackIssue.detail` is the code of another package's check and is set only there; our own issues have path and code.
+- TIP1S01: `PACK_ISSUE_CODES` has `removed_equipment` and `removed_option` besides the codes of the spec: both can be retired, and records hold an option.
+- TIP1S01: `PackObject` and `PackFieldBody` have the shape of `ConfigObject` of `@erp/config`, which this package may not import (that package will import this one). Their members and lists are mutable in the type, because a read-only list cannot be given where `ConfigObject[]` is asked for.
+- TIP1S01: `classCondition` throws a `TypeError` for no class at all, because `IN` needs a candidate; `conditionTooLong` answers false for none, because a field no class lists has no condition.
+- TIP1S01: the type `IconName` stands in `src/types.ts`, because `src/icons.ts` holds `ICON_NAMES` and nothing else. `MODULE_KEYS` is sorted by rank in code, so the order of the lines does not count.
+- TIP1S01: the import test also refuses an import of `src/testing.ts` from any file of `src` (the brief names only `index.ts`), so the sample never reaches a bundle by a detour.
