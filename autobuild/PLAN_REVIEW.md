@@ -208,6 +208,16 @@ and no allowed difference was changed.
 
 ## Hand-over (kept current by the track session)
 
+**State on 25 December 2026, 21:00 UTC: paused for the account's weekly limit (reset 31 December, 13:00 UTC).** 9 of 12 steps are
+done. T20DS05 is half done and committed as WIP, not reviewed; no agent runs. What ran and what is open:
+`autobuild/reports/T20DS05.progress.md`. Not run on the WIP: K1, K2, the full verify, the review. Open findings: T20D-F2, T20D-F3,
+T20D-F4, T20D-F5.
+
+Next: `node autobuild/ab.mjs takeover --lean`, `watchdog trig_012EBHb8aCwVo5VG1U2JofVZ`, `start`, then the printed builder for
+T20DS05 (attempt 1). The loop kept the step's start commit, so its review covers the WIP commit too. The gate's `files` check sees
+uncommitted files only: the paths of the WIP commit were read against the step's list by hand on 25 December and are inside it. Then
+T20DS06, T20DS07, and the closing with one merge of `main`.
+
 - The state of the run is `autobuild/state.json`; the next command is always `node autobuild/ab.mjs start`, then the loop of
   `autobuild/ORCHESTRATOR.md`. Check-in: `trig_012EBHb8aCwVo5VG1U2JofVZ`, minute 52.
 - The merge of T20C (96e388662) was reviewed on Fable: PASS, `autobuild/reviews/T20D-merge-T20C.review.md`; repairs 9e65e203d.
