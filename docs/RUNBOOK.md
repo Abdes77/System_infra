@@ -36,6 +36,16 @@ into a new branch, look at it, and only then switch to it.
    ```
    pg_dump --format=custom --file restore.dump "$RESTORE_URL"
    ```
+
+   Then ask which workspaces were deleted since that moment, with the variables of the admin project's
+   ops store set (`OPS_S3_BUCKET`, `OPS_S3_REGION` and its keys):
+
+   ```
+   pnpm deletions:check --url "$RESTORE_URL"
+   ```
+
+   Each one it names is in the restored copy again, with its people and its data. See "After a
+   restore: deleted workspaces that stand again" and do its step 2 before you switch.
 5. Switch to it. In Vercel, open each of the two projects, then Settings, then Environment
    Variables. Replace `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (and every
    `TENANT_DATABASE_URL_<ID>`) with the pooled address of the new branch. Redeploy both projects.
@@ -919,6 +929,9 @@ database-unavailable` once that database is gone, and prints how long the restor
    ```
    pnpm rehearse:hosted-restore --url "<DIRECT_URL>" --started "<time, UTC, as 2026-12-07T09:30:00Z>" --log
    ```
+   Then run `pnpm deletions:check --url "<DIRECT_URL>"` on the platform database, with `OPS_S3_BUCKET`,
+   `OPS_S3_REGION` and the keys of the ops store set: it names the workspaces that were deleted after the
+   copy was made and stand in it again. Do step 2 of "After a restore: deleted workspaces that stand again" before step 7.
    Before the application is pointed at the copy, run on each restored database as `erp_migrator`
    (the copy carries the old database's standby role, and with it `standby:cleanup` or `standby:init --rebuild` could close or empty the live database):
    `drop publication if exists erp_standby; update standby.state set role = 'none', pair = null, changed_at = now() where id = 1;`
@@ -3008,6 +3021,7 @@ Use this when the primary's region is lost. Changes made after the standby's dat
    - The old primary did not answer when the standby was opened (lost after `detach`): it had been fenced; run `pnpm standby:cleanup --old-primary <name>` before it serves again. A database brought back from a copy older than the fence is not fenced at all.
    - The standby lacks rows its applied migrations seed (a `standby:migrate` had not finished): add the rows of the named migration files by hand.
    - Tables the standby did not copy are named: their rows are missing there.
+   - A workspace deleted after "data up to" stands there again: run `pnpm deletions:check --url "<platform database>"` ("After a restore: deleted workspaces that stand again").
 7. Change by hand what the switch does not reach:
    - GitHub: point the secret `MIGRATOR_PLATFORM_DATABASE_URL` at the new primary and remove the three `STANDBY_*` secrets until a new standby exists.
    - The watcher gets the swapped variables (an old one logs `standby.beat_failed`), and the job workers and the nightly copy (`BACKUP_DATABASES`) the new addresses.
@@ -3476,6 +3490,17 @@ psql "<direct address, erp_migrator, tenant database>" -c "select hosting.set_st
 ```
 
 The first write makes the row `active` again. Do not do it while a deletion of the workspace is `running` or `queued`. It changes nothing else: a workspace whose deletion failed past the line still cannot be reopened, and the next deletion closes it again by itself. A workspace that only stands in the list again, because the platform database was put back, is not opened but deleted again.
+
+## After a restore: deleted workspaces that stand again
+
+A restore puts the platform database back to an earlier moment. A workspace deleted after that moment is in it again, as it was then: open or closed, with its people. The certificate of its deletion is gone, for it was written later. Its records are back too when its tenant database was restored with it. The law and the customer's wish still ask for the deletion, so it has to be done again.
+
+The list of finished deletions outlives a restore: each deletion writes a copy of its certificate (without the Stripe ids) to the ops store, `deletions/<workspace id>/<operation id>.json.gz`, right before its last step. Nothing removes these files. Deletions done before 25 December 2026 have no entry; for those, compare the restored list of workspaces with the folders `retained/<workspace id>/audit/` that hold a `-deletion-` file.
+
+1. **Find them.** `pnpm deletions:check [--url "<platform database>"]` compares the list with the database and changes nothing. It prints one line per workspace that stands again, how many deletions have no certificate in this database, and the counts. It ends with 1 when it found one, 2 when it could not compare (then nothing is known: mend the cause and run it again), else 0. If the step was forgotten, the alert `deletion_undone` (critical, by email like the others) names each one within the hour after the restored database serves.
+2. **Shut them before anybody signs in.** When the restored copy serves nobody yet and a workspace on the list is `active`, close it there as `erp_migrator`: `update platform.tenants set status = 'closed', closed_at = now() where id = '<workspace id>' and status <> 'closed';`. In a database that serves already, choose Close in the admin app.
+3. **Delete them again.** Look at the name and the day in the entry, then delete the workspace in the admin app as ever ("Delete a tenant"): a person decides it, nothing is deleted by itself. It runs through also when the records are gone already. The new certificate counts only what the second deletion removed; the entry of the first one keeps its counts.
+4. Run the command once more: it names nobody. Deletions "without a certificate in this database" may remain, for workspaces that did not come back; their proof is the entry in the store. Files that the first deletion kept (`retained/<workspace id>/`) are not known to the restored database, so they are not removed by themselves when their years are over: note the workspace ids and the year with the restore.
 
 ## Automatic deletion of closed tenants, and how to hold it
 

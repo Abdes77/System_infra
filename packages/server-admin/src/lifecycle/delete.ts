@@ -46,7 +46,8 @@
 //            deletion is `failed` `purge_refused` or `rows_left`; any other error is thrown. A list
 //            that starts again after the audit tables were emptied writes a tail of its own
 //            (`-tail-2`, ...).
-//   platform (a tenant that took writes until now: back to `purge` first) `deleteTenant`, which looks once more for a row of the tenant before it commits (one
+//   platform (a tenant that took writes until now: back to `purge` first) the entry of the list outside
+//            the databases (`deleted.ts`), then `deleteTenant`, which looks once more for a row of the tenant before it commits (one
 //            found: back to `purge`, as above), with a `beforeCommit` that writes the certificate, one
 //            staff audit row (`lifecycle.delete`) and ends the operation `done`, all in its platform transaction.
 //            A held shelf of import profiles (`SHELF_BUSY`, `leaveShelf`) undoes it whole: the tick
@@ -75,6 +76,7 @@ import { objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import { lockTenant } from '../tenant-lock.ts';
+import { listDeletion } from './deleted.ts';
 import {
   type ClaimedOperation,
   DELETE_AT_SQL,
@@ -1078,6 +1080,27 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             filesRemoved: c.filesRemoved ?? 0,
             retained: c.retained,
           });
+          const retained = c.retained.map((f) => ({
+            key: f.key,
+            rows: f.rows,
+            bytes: f.bytes,
+            sha256: f.sha256,
+          }));
+          // On the list outside the databases first: a restore of the platform database brings the
+          // tenant back and takes the certificate away.
+          const store = opsStore();
+          if (!store) return { failed: 'no_store' };
+          await listDeletion(store, {
+            tenantId,
+            operationId: operation.id,
+            name: tenant.name,
+            subdomain: tenant.subdomain,
+            closedAt: tenant.closedAt,
+            at: (await ctx.databaseNow()).toISOString(),
+            rows: c.rows,
+            filesRemoved: c.filesRemoved ?? 0,
+            retained,
+          });
           try {
             await deleteTenant(
               tenantId,
@@ -1100,14 +1123,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                     tenant.closedAt,
                     JSON.stringify(c.rows),
                     c.filesRemoved ?? 0,
-                    JSON.stringify(
-                      c.retained.map((f) => ({
-                        key: f.key,
-                        rows: f.rows,
-                        bytes: f.bytes,
-                        sha256: f.sha256,
-                      })),
-                    ),
+                    JSON.stringify(retained),
                     JSON.stringify(stripe),
                   ],
                 );

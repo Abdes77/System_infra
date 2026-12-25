@@ -170,6 +170,7 @@ describe('the rules of the data lifecycle', () => {
         ['default_rows', 'warning', 'database', 3600],
         ['deletion_due', 'info', 'tenant', 3600],
         ['deletion_untold', 'warning', 'tenant', 3600],
+        ['deletion_undone', 'critical', 'tenant', 3600],
       ],
     );
   });
@@ -375,7 +376,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(16);
+    expect(report?.units).toBe(17);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
