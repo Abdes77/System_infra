@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 20:57 UTC. Seventh copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:02 UTC. Eighth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -23,9 +23,36 @@ noteGone(run, who, null)` taken out: `attack leaver: back before the run of day 
 return 'finished'` taken out: the same case red ("expected undefined to deeply equal {…}"); in packages/server/src/auth/members.ts
 `tenantMember` without its condition on the organization: `attack two companies` red ("expected { goneSince: null, … } to be
 undefined"). After each the file was copied back; `git status` shows the repairs alone.
-**None of the brief's own plants for the lines `Existing case:` is done** (11, 17, the race, the outage, `ownerOf`, `followOwner`,
-the `versions` cut, `reopened`, the three of the company's page, `shellOf` by `ctx.features`, `change` in a support session,
-the count of `forget`, `hiddenFromTenant` answering false).
+
+## The lines `Existing case:` (planted 20:57 to 21:01 by a script, one fault at a time, each file copied back; the tree equals the patch after it)
+
+Each fault stood alone in the tree while the named files ran (`pnpm exec vitest run <files> --reporter=json`, `ERP_CONTRACT=1`).
+
+Existing case: 11 packages/server/test/personal/matrix.test.ts "matrix support session: changes nothing", planted: packages/server/src/personal/caller.ts, the line `if (kind !== 'read' && isSupport(member)) throw refusal('FORBIDDEN')` taken out, red: yes (1 of 21)
+Existing case: 11 packages/server/test/personal/matrix.test.ts "matrix preview: %s, is refused to read and to change", planted: caller.ts `callingMember`, `|| isPreview(member)` taken out, red: yes (read-only, live, as roles)
+Existing case: 11 packages/server/test/personal/caller.test.ts "caller: every preview is refused, a live one and one as roles too", planted: the same fault, red: yes (also "caller: a preview is refused first, then a change in a support session, then a part that is off")
+Existing case: 17 packages/server/test/personal/audit-quiet.test.ts "quiet list: a row as the assistant writes it, by the procedure it names", planted: packages/db/src/logs.ts `hiddenFromTenant`, its second half made false (`or (false and coalesce(…`), red: yes (9 of 15)
+Existing case: 17 packages/server/test/personal/audit-quiet.test.ts "quiet export: both formats, over several pages, hold the rows of the list and no other", planted: `hiddenFromTenant`, its first half made false (`(false and a.action = 'personal.changed'`), red: yes (also with the second half)
+Existing case: 17 packages/server/test/personal/audit-quiet.test.ts "quiet list: a restore's row does not count the members' own things, its total neither", planted: packages/server/src/procedures/audit.ts, the line `if (versions) cut.versions = versions.rest` taken out, red: yes (3 cases, as TUP5M4 found)
+Existing case: 17 packages/server/test/personal/audit-quiet.test.ts "quiet export: a restore's row is cut as in the list", planted: the same fault, red: yes
+Existing case: 17 packages/server/test/personal/audit-quiet.test.ts "quiet list: a restore's row of another shape is answered without an error", planted: audit.ts, `reopened` shown again (`key !== 'reopened'` made `key !== 'never'`), red: yes (this case alone: the two shapes of the sixth merge hold it)
+Existing case: 17 packages/server/test/personal/sweep-quiet.test.ts "quiet sweep: audit.list shows the admin nothing, nor staff who act as one", planted: `hiddenFromTenant`, first half false, red: yes
+Existing case: 17 packages/server/test/personal/sweep-quiet.test.ts "quiet sweep: the export of the log holds nothing of it, in both formats", planted: the same fault, red: yes
+Existing case: race packages/server/test/personal/sweep.test.ts "sweep: a user who is back between the mark and the deletion keeps everything", planted: packages/server/src/personal/sweep.ts, the second question taken out (`return forgetGone(run, who)` without `if (!(await isMember()))`), red: yes
+Existing case: race packages/server/test/personal/forget.test.ts "forget: a write exactly between the last empty reading and the last transaction", planted: packages/server/src/personal/forget.ts `forgetLast`, the line `if ((await forgetBatch(tx, who, parts)) > 0) return false` taken out, red: yes (6 of 14)
+Existing case: outage packages/server/test/personal/switch.test.ts "personal switch keeps the last answer for less than 60 s of failed reads, then all is off", planted: packages/server/src/personal/switch.ts, `return known?.value ?? ALL_OFF` instead of `knownWithin(now + waited, LAST_KNOWN_MS) ?? ALL_OFF`, red: yes (3 of 10)
+Existing case: outage packages/server/test/personal/me.test.ts "me personal: a stop that cannot be read takes the four keys out, and me.get still answers", planted: packages/server/src/procedures/me.ts `toldFeatures`, every key told (`|| true`), red: yes (6 of 7)
+Existing case: outage packages/server/test/personal/load.test.ts "load: the app opens when the row or the settings cannot be read", planted: packages/server/src/personal/load.ts, the error thrown on in the `catch` of `loadPersonal`, red: yes (5 of 23)
+Existing case: outage packages/server/test/personal/sweep.test.ts "sweep: a membership that cannot be read ends the run by a throw and nothing is written", planted: sweep.ts, a failed membership read taken for "no member" (`.catch(() => null)`), red: yes
+
+The reviewer's own four, seen here too: the user condition dropped from `ownRows`: both `attack 16` red; `change` allowed in a support
+session: "matrix support session: changes nothing" red; the count of `forget` skipped (`if (false && read !== deleted)`):
+"forget: a count that differs throws, names nobody and rolls the batch back" and "sweep: a part that cannot forget one leaver stops
+neither the others nor the stamp" red; `hiddenFromTenant` answering false: see 17 above.
+
+**Not planted yet:** the condition on `ownerOf` dropped and `followOwner` not called (apps/client/src/api.ts), the three faults of the
+company's page (the page calling `api` instead of `work.api`; `ownWork()` taken at the click; `endOwnWork` not called at
+`unauthenticated`), `shellOf` judging by `ctx.features`.
 
 **To whoever goes on:** the tree is good only as far as it equals `HEAD` plus this patch. From 20:57 on the brief's faults are
 planted one at a time by a script that copies each file back; if the run was cut in the middle, a planted fault may stand in one
