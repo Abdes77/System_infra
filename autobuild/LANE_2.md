@@ -46,9 +46,9 @@ dependency and every "Owns"); 34 no number of sessions can go below. The next se
   ```
   git fetch origin claude/final-build-tads-e && git checkout -b claude/final-build-tads-e2 <closing commit of TADSS07b>
   node autobuild/steps/lane.mjs open claude/final-build-tads-e2 TADSS07c TADSS08a TADSS08c TADSS08b TADSS09a TADSS09c
-  node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs replan && node autobuild/ab.mjs start
+  node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs replan && node autobuild/ab.mjs resume && node autobuild/ab.mjs start
   ```
-  `open` puts the branch into plan.json and the six steps in front. `takeover` makes this session the runner **of this branch**; lane 1's state.json is on another branch and does not change.
+  Tried on a copy on 25 December 2026: the first action is `build TADSS07c`. (`resume`: the run is paused in the commit lane 2 starts from.) `open` puts the branch into plan.json and the six steps in front. `takeover` makes this session the runner **of this branch**; lane 1's state.json is on another branch and does not change.
 - **Lane 2 ends itself:** while the review of TADSS09c runs, `node autobuild/ab.mjs pause "lane 2 is done"`; the last gate then issues nothing more. It pushes and tells lane 1 the commit. No pull request, no `finish`.
 
 ## The join
