@@ -8,6 +8,7 @@ Each finding of the independent review of isolation and sign-in is proved and re
 
 - autobuild/reviews/TIMPVH-fable-review.md, all of it. **If it is missing or has no line `Reviewed commit:`, stop at once with `STATUS: BLOCKED`**; do not review
   yourself in its place
+- autobuild/reviews/TIMPVHS07b-first-try.md: the first try. Its work on F2 and F3 is in `autobuild/failed/TIMPVHS07b.patch`: read it, apply it with `git apply` (leave out what is of F1, if anything), and answer for it as your own
 - autobuild/reports/TIMPVHS07.md (a finding may be repaired already); autobuild/SPEC.md, "Changes to the design"
 - the files each finding names, whole; packages/server/test/connectors/account-cases.ts
 
@@ -31,15 +32,18 @@ For each heading `### F<n> ...` of the review, in its order:
    because a repair is large. One that S07 already repaired is `repaired`, with S07's test and commit.
 
 The report has one line per finding, from the start of the line: `Finding F1: repaired · <test> · before: <the failure's words>` or
-`Finding F1: refuted · <test> · <why>`. New cases go on in the numbering of `account-cases.ts`. With no finding (`Findings: none` in the review) the report says so and
+`Finding F1: refuted · <test> · <why>`. `accepted` is only for a finding of weight `should` that a ruling below accepts. New cases go on in the numbering of `account-cases.ts`. With no finding (`Findings: none` in the review) the report says so and
 nothing else changes.
 
 After this step closes, the same reviewer reads the difference since its reviewed commit (S07 included) and writes the last lines of its file. That is not your work.
 
 **Rulings for the three findings** (no `must` among them; the proof still comes first):
 
-- F1: the allowance for a state without the second box ends for **every** connector: `targetFits` answers false for `null`. The same for a second box that names no connection (S07 left it good for fixed hosts): every member is there and fits, or the state is refused. O04's case `none` then expects `oauth_state_invalid` for fixed hosts too, and O12 gets the review's sequence. That is stricter, so it is no
-  weakened case. A sign-in opened before a deploy and finished after it ends once in `oauth_state_invalid` and is started again: accepted, and named in the DECISIONS line. If a test of `main` finishes a state without the box, do not change that test: `STATUS: BLOCKED` with its name.
+- **F1 is accepted and stays open; do not build the review's repair.** The first builder proved it and proved that its repair cannot be had here (autobuild/reviews/TIMPVHS07b-first-try.md): 37 tests of `oauth-golden.test.ts`, a test of `main`, finish a state without the
+  second box and expect `ok`, and no code can tell such a state from a stripped one. That test is not changed to let our repair pass. What is left open: a connection removed and made again under its id with another fixed-host connector while a sign-in of the old code is open (ten minutes after a
+  deploy), or a writer of `platform.oauth_states`; one tenant, as before the change. Never for account hosts.
+  **Build only the part that no test of `main` holds:** a second box that is there but names no connection (no `connectionId`) is refused for every connector; no deployed code ever wrote one. O04's two cases for it (`the connector alone`, `a box that names no connection`) then expect `oauth_state_invalid` for fixed hosts too. Case
+  `none` stays `ok` for fixed hosts. The report line is `Finding F1: accepted · oauth-golden.test.ts · <why, and what is left open>`; a `- TIMPVHS07b:` line says the same, and how it is ended later: `withState` of that test seals the second box, or a platform migration lets `oauth_state_take` answer `created_at`, once no state of the old code can be open.
 - F2: with `platformSecrets` every entry of `hosts.fixed` is a full name (`isExactHost`); a case in V03. Connectors without `platformSecrets` keep their wildcards.
 - F3: S07's repair; look that a value ending in `%` and one ending in `&` are both refused, and name the test.
 
@@ -59,7 +63,7 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 
 ## Done when
 
-- every finding of the review has its line; each repaired one has a test that failed before
+- every finding of the review has its line; each repaired one has a test that failed before; the check of the report takes `accepted` for a `should` since the ruling on F1, and a `- TIMPVHS07b:` line names that change of the check
 - all 67 cases and the added ones pass, no test skipped, every test of `main` unchanged
 - the change holds only files of this track
 - a `- TIMPVHS07b:` line per repair, or that there was none

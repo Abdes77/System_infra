@@ -53,8 +53,8 @@ whole truth, add one after it that names this track. No code, test, tool or othe
   TIMPVH-vendor-facts.md (Salesforce's name rules and revoke address, Pipedrive's rule for company domains, ServiceTitan's status codes, Jobber) are checked by that vendor's
   track before its connector is written; no code of this track rests on them. TIMPVH-T1 to TIMPVH-T4 (the vendors' terms) stand under 12.TIMP-1 since S07:
   leave them as they are and repeat nothing of them.
-- **From the reviews of S03:** docs/ARCHITECTURE.md says `platform.oauth_states` holds one sealed box; there are two now, correct that sentence. A state without the
-  second box is refused for every connector since S07b: the track's section says that a sign-in open during the deploy is started once more.
+- **From the reviews of S03:** docs/ARCHITECTURE.md says `platform.oauth_states` holds one sealed box; there are two now, correct that sentence. Known limit, finding F1 of the independent review, accepted in S07b: a state without the
+  second box is still taken for fixed hosts (it was for the deploy). THREAT_MODEL and the track's section name it, what it leaves open, and how it is ended after the release (S07b's DECISIONS line).
 - **From the second review of S04a:** known limit and a line in docs/HOWTO.md for whoever writes the first connector with `client: 'connection'`: the client id is cleaned from every answer, as
   design 6.2 asks, so a short numeric id also blanks numbers that contain it; that connector's track decides whether the id needs hiding.
 - **From the second review of S04b (S04c):** ARCHITECTURE says why nothing a tenant types is in one map of the gate with a platform value, and why the platform's values are cleaned in a pass of their own, first. THREAT_MODEL has
