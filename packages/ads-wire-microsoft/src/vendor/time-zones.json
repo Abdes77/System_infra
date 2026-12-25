@@ -1,0 +1,559 @@
+[
+  {
+    "campaign": "AbuDhabiMuscat",
+    "account": "AbuDhabiMuscat",
+    "report": "AbuDhabiMuscat",
+    "iana": "Asia/Dubai",
+    "also": ["Asia/Muscat"]
+  },
+  {
+    "campaign": "Adelaide",
+    "account": "Adelaide",
+    "report": "Adelaide",
+    "iana": "Australia/Adelaide",
+    "also": []
+  },
+  {
+    "campaign": "Alaska",
+    "account": "Alaska",
+    "report": "Alaska",
+    "iana": "America/Anchorage",
+    "also": [
+      "America/Juneau",
+      "America/Sitka",
+      "America/Metlakatla",
+      "America/Yakutat",
+      "America/Nome"
+    ]
+  },
+  {
+    "campaign": "AlmatyNovosibirsk",
+    "account": "AlmatyNovosibirsk",
+    "report": "AlmatyNovosibirsk",
+    "iana": null,
+    "also": []
+  },
+  {
+    "campaign": "AmsterdamBerlinBernRomeStockholmVienna",
+    "account": "AmsterdamBerlinBernRomeStockholmVienna",
+    "report": "AmsterdamBerlinBernRomeStockholmVienna",
+    "iana": "Europe/Berlin",
+    "also": [
+      "Europe/Amsterdam",
+      "Europe/Zurich",
+      "Europe/Rome",
+      "Europe/Stockholm",
+      "Europe/Vienna",
+      "Europe/Oslo",
+      "Europe/Luxembourg"
+    ]
+  },
+  {
+    "campaign": "Arizona",
+    "account": "Arizona",
+    "report": "Arizona",
+    "iana": "America/Phoenix",
+    "also": []
+  },
+  {
+    "campaign": "AstanaDhaka",
+    "account": "AstanaDhaka",
+    "report": "AstanaDhaka",
+    "iana": "Asia/Dhaka",
+    "also": []
+  },
+  {
+    "campaign": "AthensBuckarestIstanbul",
+    "account": "AthensBuckarestIstanbul",
+    "report": "AthensIslandanbulMinsk",
+    "iana": "Europe/Athens",
+    "also": ["Asia/Beirut"]
+  },
+  {
+    "campaign": "AtlanticTimeCanada",
+    "account": "AtlanticTimeCanada",
+    "report": "AtlanticTimeCanada",
+    "iana": "America/Halifax",
+    "also": ["Atlantic/Bermuda"]
+  },
+  {
+    "campaign": "AucklandWellington",
+    "account": "AucklandWellington",
+    "report": "AucklandWellington",
+    "iana": "Pacific/Auckland",
+    "also": []
+  },
+  {
+    "campaign": "Azores",
+    "account": "Azores",
+    "report": "Azores",
+    "iana": "Atlantic/Azores",
+    "also": []
+  },
+  {
+    "campaign": "Baghdad",
+    "account": "Baghdad",
+    "report": "Baghdad",
+    "iana": "Asia/Baghdad",
+    "also": []
+  },
+  {
+    "campaign": "BakuTbilisiYerevan",
+    "account": "BakuTbilisiYerevan",
+    "report": "BakuTbilisiYerevan",
+    "iana": "Asia/Baku",
+    "also": ["Asia/Tbilisi", "Asia/Yerevan"]
+  },
+  {
+    "campaign": "BangkokHanoiJakarta",
+    "account": "BangkokHanoiJakarta",
+    "report": "BangkokHanoiJakarta",
+    "iana": "Asia/Bangkok",
+    "also": ["Asia/Ho_Chi_Minh", "Asia/Jakarta"]
+  },
+  {
+    "campaign": "BeijingChongqingHongKongUrumqi",
+    "account": "BeijingChongqingHongKongUrumqi",
+    "report": "BeijingChongqingHongKongUrumqi",
+    "iana": "Asia/Shanghai",
+    "also": ["Asia/Hong_Kong"]
+  },
+  {
+    "campaign": "BelgradeBratislavaBudapestLjubljanaPrague",
+    "account": "BelgradeBratislavaBudapestLjubljanaPrague",
+    "report": "BelgradeBratislavaBudapestLjubljanaPrague",
+    "iana": "Europe/Prague",
+    "also": ["Europe/Belgrade", "Europe/Bratislava", "Europe/Budapest", "Europe/Ljubljana"]
+  },
+  {
+    "campaign": "BogotaLimaQuito",
+    "account": "BogotaLimaQuito",
+    "report": "BogotaLimaQuito",
+    "iana": "America/Bogota",
+    "also": ["America/Lima", "America/Guayaquil"]
+  },
+  {
+    "campaign": "Brasilia",
+    "account": "Brasilia",
+    "report": "Brasilia",
+    "iana": "America/Sao_Paulo",
+    "also": []
+  },
+  {
+    "campaign": "Brisbane",
+    "account": "Brisbane",
+    "report": "Brisbane",
+    "iana": "Australia/Brisbane",
+    "also": []
+  },
+  {
+    "campaign": "BrusselsCopenhagenMadridParis",
+    "account": "BrusselsCopenhagenMadridParis",
+    "report": "BrusselsCopenhagenMadridParis",
+    "iana": "Europe/Paris",
+    "also": ["Europe/Brussels", "Europe/Copenhagen", "Europe/Madrid"]
+  },
+  {
+    "campaign": "Bucharest",
+    "account": "Bucharest",
+    "report": "Bucharest",
+    "iana": "Europe/Bucharest",
+    "also": []
+  },
+  {
+    "campaign": "BuenosAiresGeorgetown",
+    "account": "BuenosAiresGeorgetown",
+    "report": "BuenosAiresGeorgetown",
+    "iana": "America/Argentina/Buenos_Aires",
+    "also": []
+  },
+  {
+    "campaign": "Cairo",
+    "account": "Cairo",
+    "report": "Cairo",
+    "iana": "Africa/Cairo",
+    "also": []
+  },
+  {
+    "campaign": "CanberraMelbourneSydney",
+    "account": "CanberraMelbourneSydney",
+    "report": "CanberraMelbourneSydney",
+    "iana": "Australia/Sydney",
+    "also": ["Australia/Melbourne"]
+  },
+  {
+    "campaign": "CapeVerdeIsland",
+    "account": "CapeVerdeIsland",
+    "report": "CapeVerdeIsland",
+    "iana": "Atlantic/Cape_Verde",
+    "also": []
+  },
+  {
+    "campaign": "CaracasLaPaz",
+    "account": "CaracasLaPaz",
+    "report": "CaracasLaPaz",
+    "iana": "America/La_Paz",
+    "also": ["America/Caracas", "America/Puerto_Rico", "America/St_Thomas"]
+  },
+  {
+    "campaign": "CasablancaMonrovia",
+    "account": "CasablancaMonrovia",
+    "report": "CasablancaMonrovia",
+    "iana": "Africa/Monrovia",
+    "also": []
+  },
+  {
+    "campaign": "CentralAmerica",
+    "account": "CentralAmerica",
+    "report": "CentralAmerica",
+    "iana": "America/Guatemala",
+    "also": ["America/Costa_Rica", "America/El_Salvador", "America/Tegucigalpa", "America/Managua"]
+  },
+  {
+    "campaign": "CentralTimeUSCanada",
+    "account": "CentralTimeUSCanada",
+    "report": "CentralTimeUSCanada",
+    "iana": "America/Chicago",
+    "also": [
+      "America/Menominee",
+      "America/Indiana/Knox",
+      "America/Indiana/Tell_City",
+      "America/North_Dakota/Center",
+      "America/North_Dakota/New_Salem",
+      "America/North_Dakota/Beulah"
+    ]
+  },
+  {
+    "campaign": "ChennaiKolkataMumbaiNewDelhi",
+    "account": "ChennaiKolkataMumbaiNewDelhi",
+    "report": "ChennaiKolkataMumbaiNewDelhi",
+    "iana": "Asia/Kolkata",
+    "also": []
+  },
+  {
+    "campaign": "ChihuahuaLaPazMazatlan",
+    "account": "ChihuahuaLaPazMazatlan",
+    "report": "ChihuahuaLaPazMazatlan",
+    "iana": "America/Mazatlan",
+    "also": []
+  },
+  {
+    "campaign": "Darwin",
+    "account": "Darwin",
+    "report": "Darwin",
+    "iana": "Australia/Darwin",
+    "also": []
+  },
+  {
+    "campaign": "EasternTimeUSCanada",
+    "account": "EasternTimeUSCanada",
+    "report": "EasternTimeUSCanada",
+    "iana": "America/New_York",
+    "also": [
+      "America/Detroit",
+      "America/Kentucky/Louisville",
+      "America/Kentucky/Monticello",
+      "America/Toronto"
+    ]
+  },
+  {
+    "campaign": "Ekaterinburg",
+    "account": "Ekaterinburg",
+    "report": "Ekaterinburg",
+    "iana": "Asia/Yekaterinburg",
+    "also": []
+  },
+  {
+    "campaign": "FijiKamchatkaMarshallIsland",
+    "account": "FijiKamchatkaMarshallIsland",
+    "report": "FijiKamchatkaMarshallIsland",
+    "iana": "Pacific/Fiji",
+    "also": ["Asia/Kamchatka", "Pacific/Majuro"]
+  },
+  {
+    "campaign": "Greenland",
+    "account": "Greenland",
+    "report": "Greenland",
+    "iana": null,
+    "also": []
+  },
+  {
+    "campaign": "GreenwichMeanTimeDublinEdinburghLisbonLondon",
+    "account": "GreenwichMeanTimeDublinEdinburghLisbonLondon",
+    "report": "GreenwichMeanTimeDublinEdinburghLisbonLondon",
+    "iana": "Europe/London",
+    "also": ["Europe/Dublin", "Europe/Lisbon"]
+  },
+  {
+    "campaign": "GuadalajaraMexicoCityMonterrey",
+    "account": "GuadalajaraMexicoCityMonterrey",
+    "report": "GuadalajaraMexicoCityMonterrey",
+    "iana": "America/Mexico_City",
+    "also": ["America/Monterrey"]
+  },
+  {
+    "campaign": "GuamPortMoresby",
+    "account": "GuamPortMoresby",
+    "report": "GuamPortMoresby",
+    "iana": "Pacific/Guam",
+    "also": ["Pacific/Port_Moresby", "Pacific/Saipan"]
+  },
+  {
+    "campaign": "HararePretoria",
+    "account": "HararePretoria",
+    "report": "HararePretoria",
+    "iana": "Africa/Johannesburg",
+    "also": ["Africa/Harare"]
+  },
+  {
+    "campaign": "Hawaii",
+    "account": "Hawaii",
+    "report": "Hawaii",
+    "iana": "Pacific/Honolulu",
+    "also": []
+  },
+  {
+    "campaign": "HelsinkiKyivRigaSofiaTallinnVilnius",
+    "account": "HelsinkiKyivRigaSofiaTallinnVilnius",
+    "report": "HelsinkiKyivRigaSofiaTallinnVilnius",
+    "iana": "Europe/Helsinki",
+    "also": ["Europe/Kyiv", "Europe/Riga", "Europe/Sofia", "Europe/Tallinn", "Europe/Vilnius"]
+  },
+  {
+    "campaign": "Hobart",
+    "account": "Hobart",
+    "report": "Hobart",
+    "iana": "Australia/Hobart",
+    "also": []
+  },
+  {
+    "campaign": "IndianaEast",
+    "account": "IndianaEast",
+    "report": "IndianaEast",
+    "iana": "America/Indiana/Indianapolis",
+    "also": [
+      "America/Indiana/Marengo",
+      "America/Indiana/Petersburg",
+      "America/Indiana/Vevay",
+      "America/Indiana/Vincennes",
+      "America/Indiana/Winamac"
+    ]
+  },
+  {
+    "campaign": "InternationalDateLineWest",
+    "account": "InternationalDateLineWest",
+    "report": "InternationalDateLineWest",
+    "iana": "Etc/GMT+12",
+    "also": []
+  },
+  {
+    "campaign": "IrkutskUlaanBataar",
+    "account": "IrkutskUlaanBataar",
+    "report": "IrkutskUlaanBataar",
+    "iana": "Asia/Irkutsk",
+    "also": ["Asia/Ulaanbaatar"]
+  },
+  {
+    "campaign": "IslandamabadKarachiTashkent",
+    "account": "IslamabadKarachiTashkent",
+    "report": "IslandamabadKarachiTashkent",
+    "iana": "Asia/Karachi",
+    "also": ["Asia/Tashkent"]
+  },
+  {
+    "campaign": "Jerusalem",
+    "account": "Jerusalem",
+    "report": "Jerusalem",
+    "iana": "Asia/Jerusalem",
+    "also": []
+  },
+  {
+    "campaign": "Kabul",
+    "account": "Kabul",
+    "report": "Kabul",
+    "iana": "Asia/Kabul",
+    "also": []
+  },
+  {
+    "campaign": "Kathmandu",
+    "account": "Kathmandu",
+    "report": "Kathmandu",
+    "iana": "Asia/Kathmandu",
+    "also": []
+  },
+  {
+    "campaign": "Krasnoyarsk",
+    "account": "Krasnoyarsk",
+    "report": "Krasnoyarsk",
+    "iana": "Asia/Krasnoyarsk",
+    "also": []
+  },
+  {
+    "campaign": "KualaLumpurSingapore",
+    "account": "KualaLumpurSingapore",
+    "report": "KualaLumpurSingapore",
+    "iana": "Asia/Singapore",
+    "also": ["Asia/Kuala_Lumpur"]
+  },
+  {
+    "campaign": "KuwaitRiyadh",
+    "account": "KuwaitRiyadh",
+    "report": "KuwaitRiyadh",
+    "iana": "Asia/Riyadh",
+    "also": ["Asia/Kuwait"]
+  },
+  {
+    "campaign": "MidAtlantic",
+    "account": "MidAtlantic",
+    "report": "MidAtlantic",
+    "iana": "Etc/GMT+2",
+    "also": ["Atlantic/South_Georgia"]
+  },
+  {
+    "campaign": "MidwayIslandAndSamoa",
+    "account": "MidwayIslandAndSamoa",
+    "report": "MidwayIslandandSamoa",
+    "iana": "Pacific/Pago_Pago",
+    "also": ["Pacific/Midway"]
+  },
+  {
+    "campaign": "MoscowStPetersburgVolgograd",
+    "account": "MoscowStPetersburgVolgograd",
+    "report": "MoscowStPetersburgVolgograd",
+    "iana": "Europe/Moscow",
+    "also": ["Europe/Volgograd"]
+  },
+  {
+    "campaign": "MountainTimeUSCanada",
+    "account": "MountainTimeUSCanada",
+    "report": "MountainTimeUSCanada",
+    "iana": "America/Denver",
+    "also": ["America/Boise"]
+  },
+  {
+    "campaign": "Nairobi",
+    "account": "Nairobi",
+    "report": "Nairobi",
+    "iana": "Africa/Nairobi",
+    "also": []
+  },
+  {
+    "campaign": "Newfoundland and Labrador",
+    "account": "Newfoundland",
+    "report": "Newfoundland",
+    "iana": "America/St_Johns",
+    "also": []
+  },
+  {
+    "campaign": "Nukualofa",
+    "account": "Nukualofa",
+    "report": "Nukualofa",
+    "iana": "Pacific/Tongatapu",
+    "also": []
+  },
+  {
+    "campaign": "OsakaSapporoTokyo",
+    "account": "OsakaSapporoTokyo",
+    "report": "OsakaSapporoTokyo",
+    "iana": "Asia/Tokyo",
+    "also": []
+  },
+  {
+    "campaign": "PacificTimeUSCanadaTijuana",
+    "account": "PacificTimeUSCanadaTijuana",
+    "report": "PacificTimeUSCanadaTijuana",
+    "iana": "America/Los_Angeles",
+    "also": ["America/Tijuana"]
+  },
+  {
+    "campaign": "Perth",
+    "account": "Perth",
+    "report": "Perth",
+    "iana": "Australia/Perth",
+    "also": []
+  },
+  {
+    "campaign": "Santiago",
+    "account": "Santiago",
+    "report": "Santiago",
+    "iana": "America/Santiago",
+    "also": []
+  },
+  {
+    "campaign": "SarajevoSkopjeWarsawZagreb",
+    "account": "SarajevoSkopjeWarsawZagreb",
+    "report": "SarajevoSkopjeWarsawZagreb",
+    "iana": "Europe/Warsaw",
+    "also": ["Europe/Sarajevo", "Europe/Skopje", "Europe/Zagreb"]
+  },
+  {
+    "campaign": "Saskatchewan",
+    "account": "Saskatchewan",
+    "report": "Saskatchewan",
+    "iana": "America/Regina",
+    "also": []
+  },
+  {
+    "campaign": "Seoul",
+    "account": "Seoul",
+    "report": "Seoul",
+    "iana": "Asia/Seoul",
+    "also": []
+  },
+  {
+    "campaign": "SolomonIslandNewCaledonia",
+    "account": "SolomonIslandNewCaledonia",
+    "report": "MagadanSolomonIslandNewCaledonia",
+    "iana": "Pacific/Guadalcanal",
+    "also": ["Pacific/Noumea", "Asia/Magadan"]
+  },
+  {
+    "campaign": "SriJayawardenepura",
+    "account": "SriJayawardenepura",
+    "report": "SriJayawardenepura",
+    "iana": "Asia/Colombo",
+    "also": []
+  },
+  {
+    "campaign": "Taipei",
+    "account": "Taipei",
+    "report": "Taipei",
+    "iana": "Asia/Taipei",
+    "also": []
+  },
+  {
+    "campaign": "Tehran",
+    "account": "Tehran",
+    "report": "Tehran",
+    "iana": "Asia/Tehran",
+    "also": []
+  },
+  {
+    "campaign": "Vladivostok",
+    "account": "Vladivostok",
+    "report": "Vladivostok",
+    "iana": "Asia/Vladivostok",
+    "also": []
+  },
+  {
+    "campaign": "WestCentralAfrica",
+    "account": "WestCentralAfrica",
+    "report": "WestCentralAfrica",
+    "iana": "Africa/Lagos",
+    "also": []
+  },
+  {
+    "campaign": "Yakutsk",
+    "account": "Yakutsk",
+    "report": "Yakutsk",
+    "iana": "Asia/Yakutsk",
+    "also": []
+  },
+  {
+    "campaign": "Yangon",
+    "account": "Rangoon",
+    "report": "Rangoon",
+    "iana": "Asia/Yangon",
+    "also": []
+  }
+]

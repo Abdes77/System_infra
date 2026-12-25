@@ -1,0 +1,239 @@
+{
+  "name": "a person's campaign costs more in March than in February, and a raise on the evening of 31 January knew only February",
+  "wrong": "packages/ads/src/funds.ts, `totalsFor`: while the accounts stand in two months, a raise in the older one was judged by the totals of January and February. The account at Microsoft in Amsterdam was in February already; its person's campaign costs 28 x 432 there and 31 x 432 in March, over the total of 11,990 (Q41.129, 2, in a third month).",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2026-12-20T06:00:00.000Z",
+    "endAt": "2027-02-03T06:00:00.000Z",
+    "hasWatchdog": true,
+    "widerDays": 1,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "EUR",
+      "limitMinor": 39967
+    },
+    "funds": null,
+    "rates": {
+      "USD": {
+        "2026-12": "0.92592593",
+        "2027-01": "0.92592593",
+        "2027-02": "0.92592593",
+        "2027-03": "0.92592593",
+        "2027-04": "0.92592593",
+        "2027-05": "0.92592593"
+      }
+    },
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "google",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "UTC",
+        "mode": "automatic",
+        "limitMinor": 5320,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      },
+      {
+        "id": "a2",
+        "platform": "microsoft",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "Europe/Amsterdam",
+        "mode": "automatic",
+        "limitMinor": 81009,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": [
+          {
+            "dailyMinor": 432,
+            "startDay": "2026-12-19",
+            "endDay": null
+          }
+        ]
+      }
+    ],
+    "fates": [
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 1,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "refused",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "dropped",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-20T06:00:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": null
+      },
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a2",
+            "budget": {
+              "of": "largest",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T20:30:00.000Z",
+        "kind": "limit",
+        "accountId": null,
+        "limitMinor": 11990
+      },
+      {
+        "at": "2026-12-20T21:30:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c2",
+            "accountId": "a2",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-30T17:00:00.000Z",
+        "kind": "status",
+        "accountId": "a1",
+        "campaign": 0,
+        "status": "paused"
+      },
+      {
+        "at": "2026-12-31T23:00:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": null
+      },
+      {
+        "at": "2026-12-31T23:00:00.000Z",
+        "kind": "no_figures",
+        "accountId": "a1",
+        "hours": 1
+      },
+      {
+        "at": "2026-12-31T23:00:00.000Z",
+        "kind": "status",
+        "accountId": "a1",
+        "campaign": 0,
+        "status": "active"
+      },
+      {
+        "at": "2027-01-31T23:00:00.000Z",
+        "kind": "budget",
+        "by": "staff",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1010
+      }
+    ]
+  }
+}

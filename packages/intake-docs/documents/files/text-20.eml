@@ -1,0 +1,91 @@
+From: =?UTF-8?B?SsO8cmdlbiBHcsO2w59sbcO8bGxlcg==?= <juergen@groesslmueller.example>
+To: =?UTF-8?B?QsO8cm8=?= <buero@groesslmueller.example>
+Subject: Neue Kunden aus der Messe
+Date: Wed, 21 Jan 2026 08:30:00 +0100
+Message-ID: <text-20@mail.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="=_text-20_body"
+
+--=_text-20_body
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Guten Morgen zusammen,
+
+von der Messe 2026 (Halle 3, Stand 118) bringe ich sechs neue Kontakte mit.=
+ Ich habe zu jedem Name, Firma und Ort notiert, dazu die E-Mail und das Int=
+eresse, soweit ich es lesen kann.
+
+- Sabine Kerschbaum, Schreinerei Kerschbaum in Niederau, info@kerschbaum.ex=
+ample: Akkuschrauber
+- Paul Oehler, Oehler Metallbau, Hinterfeld. Schutzbrillen, aber erst im Fr=
+=C3=BChjahr. p.oehler@oehler-metall.example
+- Anneliese Vo=C3=9F von der Stadtg=C3=A4rtnerei in Niederau, m=C3=B6chte L=
+eitern sehen. Keine E-Mail, sie kommt vorbei.
+- Tim Rademacher (Rademacher & S=C3=B6hne), Oberwiesen, tim@rademacher.exam=
+ple
+- Dr. Ulrike Fa=C3=9Fbender, Berufsschule am Wehr, Hinterfeld, sucht eine W=
+erkbank f=C3=BCr zw=C3=B6lf Sch=C3=BCler. fassbender@bs-am-wehr.example
+
+Und fast vergessen: Elif Y=C4=B1ld=C4=B1z aus Oberwiesen. Sie gr=C3=BCndet =
+gerade die Holzwerkstatt Y=C4=B1ld=C4=B1z und will den Katalog an elif.yild=
+iz@example.com geschickt haben.
+
+Bitte bis Freitag anschreiben, danach vergessen sie uns.
+Viele Gr=C3=BC=C3=9Fe
+J=C3=BCrgen
+
+--=_text-20_body
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<!doctype html>
+<html lang=3D"de">
+<head>
+<meta charset=3D"utf-8">
+<title>Neue Kunden aus der Messe</title>
+<style>
+body { font: 11pt/1.35 Verdana, Arial, sans-serif; margin: 2em; }
+h1 { font-size: 1.7em; margin-block: 0 0.5em; } h2 { font-size: 1.25em; mar=
+gin-block: 1.2em 0.4em; break-after: avoid; }
+table { border-collapse: collapse; width: 100%; margin-block: 1em; }
+td, th { padding: 0.35em 0.7em; text-align: start; vertical-align: top; } t=
+r { break-inside: avoid; }
+.end { text-align: end; } .center { text-align: center; } .sheet { break-af=
+ter: page; } .next { break-before: page; }
+.small { font-size: 0.8em; } .two { columns: 2; column-gap: 11mm; } .two > =
+:first-child { margin-block-start: 0; }
+.priced { display: flex; justify-content: space-between; gap: 1.5em; margin=
+-block-start: 0.45em; break-inside: avoid; break-after: avoid; }
+.priced span:first-child { max-width: 72%; } .under { margin-block: 0; max-=
+width: 72%; font-size: 0.88em; color: #444; }
+</style>
+</head>
+<body>
+<p>Guten Morgen zusammen,</p>
+<p>von der Messe 2026 (Halle 3, Stand 118) bringe ich sechs neue Kontakte m=
+it. Ich habe zu jedem Name, Firma und Ort notiert, dazu die E-Mail und das =
+Interesse, soweit ich es lesen kann.</p>
+<ul>
+<li>Sabine Kerschbaum, Schreinerei Kerschbaum in Niederau, info@kerschbaum.=
+example: Akkuschrauber</li>
+<li>Paul Oehler, Oehler Metallbau, Hinterfeld. Schutzbrillen, aber erst im =
+Fr=C3=BChjahr. p.oehler@oehler-metall.example</li>
+<li>Anneliese Vo=C3=9F von der Stadtg=C3=A4rtnerei in Niederau, m=C3=B6chte=
+ Leitern sehen. Keine E-Mail, sie kommt vorbei.</li>
+<li>Tim Rademacher (Rademacher &amp; S=C3=B6hne), Oberwiesen, tim@rademache=
+r.example</li>
+<li>Dr. Ulrike Fa=C3=9Fbender, Berufsschule am Wehr, Hinterfeld, sucht eine=
+ Werkbank f=C3=BCr zw=C3=B6lf Sch=C3=BCler. fassbender@bs-am-wehr.example</=
+li>
+</ul>
+<p>Und fast vergessen: Elif Y=C4=B1ld=C4=B1z aus Oberwiesen. Sie gr=C3=BCnd=
+et gerade die Holzwerkstatt Y=C4=B1ld=C4=B1z und will den Katalog an elif.y=
+ildiz@example.com geschickt haben.</p>
+<p>Bitte bis Freitag anschreiben, danach vergessen sie uns.<br>
+Viele Gr=C3=BC=C3=9Fe<br>
+J=C3=BCrgen</p>
+</body>
+</html>
+
+--=_text-20_body--
