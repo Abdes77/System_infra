@@ -112,6 +112,8 @@ type ImportRow = {
   failed: number;
   errors: unknown;
   created_by: string;
+  /** The staff member of the support session that started the import; null without one. */
+  started_by_staff: string | null;
   match_field_id: string | null;
 };
 
@@ -140,6 +142,7 @@ async function readImport(db: TenantDb, importId: string): Promise<ImportRow | n
     tx.query<ImportRow>(
       `select id::text as id, type_id::text as type_id, mode, status, header, rows, next_row,
               failed, errors, created_by::text as created_by,
+              started_by_staff::text as started_by_staff,
               match_field_id::text as match_field_id
          from tenant.imports
         where tenant_id = $1::uuid and id = $2::uuid`,
@@ -360,8 +363,15 @@ export async function runImport(
   }
   if (ctx.signal.aborted) return { again: { afterSeconds: 0 } };
 
-  // The importer as a request of theirs would act now; nobody else's rights.
-  const importer = await recipientAccess(ctx.db, ctx.tenantId, row.created_by, ctx.idempotencyKey);
+  // The importer as a request of theirs would act now; nobody else's rights. An import a support
+  // session started is written as that session's requests are: the person, with the staff id.
+  const importer = await recipientAccess(
+    ctx.db,
+    ctx.tenantId,
+    row.created_by,
+    ctx.idempotencyKey,
+    row.started_by_staff,
+  );
   if (!importer) {
     await endFailed(ctx, row, [{ row: 0, field: null, message: 'no_access' }], 0);
     return;

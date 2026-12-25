@@ -6009,7 +6009,12 @@ up to 100), the number the bell is to show; the shell already polls `me.get`.
 `recipientAccess(db, tenantId, userId)` (`notifications/recipient.ts`) gives a job the same
 access object a request of that user would have, or null when the person is no longer an active
 member or the tenant is not active. It shares one function with `withAccess` (`accessFor`), so the
-two cannot drift: the rule that decides what a person may read lives once.
+two cannot drift: the rule that decides what a person may read lives once. A job that writes
+records as a person for work a support session left it passes that session's staff member as the
+fifth argument (`staffId`), and a workflow run that acts as the person who started it does the same
+through its principal: the rows then carry `actor_staff_id` beside the person, as the session's own
+requests do. The id is kept where the job reads it (`tenant.imports.started_by_staff`,
+`tenant.workflow_runs.started_by_staff`); it names who was acting and gives no right.
 
 ### 23.6 Jobs
 

@@ -523,6 +523,7 @@ export const workflowRuns = tenantSchema.table(
     recordVersion: integer('record_version'),
     event: text('event'),
     startedBy: uuid('started_by'),
+    startedByStaff: uuid('started_by_staff'),
     principalKind: text('principal_kind').notNull(),
     principalUserId: uuid('principal_user_id'),
     principalRoleId: uuid('principal_role_id'),
