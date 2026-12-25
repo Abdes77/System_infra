@@ -460,6 +460,10 @@ export const FEATURES = [
       "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
   },
   {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
     key: 'intake.google_sheets',
     description:
       'Reading the sheets a person links from Google Sheets for an import, after a sign-in and never writing; off unless granted',
