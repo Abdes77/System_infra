@@ -16,7 +16,7 @@ TADY, TADR, TADM, TADI, TADP and TADX can write against the money's view, the cl
 
 ## Owns
 
-- packages/server/src/advertising/funds-view-port.ts, core/needs.ts (types, registry, the check of a need), changes/checks.ts, report/report.ts (the new members)
+- packages/server/src/advertising/funds-view-port.ts, core/needs.ts (types, registry, the check of a need), core/platform-states.ts, changes/checks.ts, report/report.ts (the new members)
 - packages/server/test/advertising/{funds-view-port,needs}.test.ts, changes/checks.test.ts, report/ (added cases)
 
 ## Do not change
@@ -35,17 +35,20 @@ TADY, TADR, TADM, TADI, TADP and TADX can write against the money's view, the cl
   A second registration throws. Nothing here has a default that guesses.
 - **`changes/checks.ts`**, the list "what may only refuse" of the claim: `interface ClaimCheck { name: string; asks: 'raises' | 'all_but_lowering'; check(input: { tx: TenantWriteTx; change: ChangeRow; account: AdsAccountRow; effect: SpendEffect; now: string }): Promise<ClaimHold | null> }`,
   `type ClaimHold = { state: 'waiting'; reason: WaitReason; nextAt: string } | { state: 'refused'; code: string }`, `CLAIM_CHECKS: readonly ClaimCheck[]`, empty, one line for each later track, asked in the order of the list; the first answer ends it. It runs in the claim's transaction under
-  its locks: it reads this tenant's rows, writes nothing, and makes no request. **Never given to it**: a pause, a removal, a budget or end day that lowers, whatever `endPlan`, a stop, the watchdog or the basis `safety` writes. A reason of its own is one line in `WAIT_REASONS`.
+  its locks: it reads this tenant's rows, writes nothing, and makes no request. `effect` is `effectOfChange` of the claim: **a cap above what the one in force leaves, or beside one nobody knows, is `raises`, a lower one `lowers`** (contract section 13). **Never given to it**: a pause, a removal, a cap, budget or end day that lowers, whatever `endPlan`, a stop, the watchdog or the basis `safety` writes. A reason of its own is one line in `WAIT_REASONS`.
 - **`core/needs.ts`**: `interface AdsNeed { code: string; platform: AdsPlatform | null; accountId: string | null; name: string | null; link: string | null }`, `registerNeeds(provider: (db: TenantDb) => Promise<readonly AdsNeed[]>)`, `needsOf(db)`. **`name` and `link` are ours**: a name
-  is plain text of at most 200 characters without control characters; a link is made by `needLink(code, parts)` from a table of ours (host and path fixed, `parts` encoded and of a closed form), never taken from an answer of a platform. A need that breaks this is given on without the two, with
+  is plain text of at most 200 characters without control characters; a link is made by `needLink(code, parts)`; **the track that raises a code registers its line** with `registerNeedLinks(owner, lines)` (host and path fixed, `parts` encoded and of a closed form; a code of another owner or twice: throws), never taken from an answer of a platform.
+  **`accountId` may be the id of a request without a row in `ads_accounts`** (TADM): it is not looked up, not dropped and does not wait for `status.accounts`. A need that breaks this is given on without the two, with
   the alarm `our_mistake`; one provider that throws takes only its own needs away.
+- **`core/platform-states.ts`**: `registerPlatformStates(provider: (db: TenantDb) => Promise<readonly { platform: AdsPlatform; state: 'preparing' | 'waiting_for_you' | 'not_used'; because: string | null }[]>)`, for platforms without an account alone; a platform that has one is answered from its row.
 - **`report/report.ts`** fills the members TADSS25a added: `known`, `customersKnown`, `total`, `figuresReadAt`.
-
+- **`registerBalance(platform, read)`** (contract section 12, protection): `read(db, accountId): Promise<{ leftMinor: number; at: string } | null>`, null is "cannot say". One filler per platform, a second one throws; none: unknown. TADM fills it for TikTok.
 ## Done when
 
 - `funds-view-port.test.ts`: registered twice, not registered; a fake port that satisfies the type; a type test: `maxTotalMinor` cannot be left out, a tax that is null has its reason
 - `checks.test.ts`: every action kind with each effect: what is given to a check and what never is (a table over `ChangeAction`); two checks that both hold: the first; a check that throws: the change waits, never passes
-- `needs.test.ts`: `javascript:`, `http:`, another host, a user part, a host with a mixed alphabet, a name of 201 characters or with a line break: shown without name and link; a provider that throws; two needs without a platform
+- `checks.test.ts` also plants both: a raised cap that is not held, a lowered one that is
+- `needs.test.ts`: a need whose `accountId` is a request; a link of a code nobody registered, or registered by another; states of a platform with and without an account; `javascript:`, `http:`, another host, a user part, a host with a mixed alphabet, a name of 201 characters or with a line break: shown without name and link; a provider that throws; two needs without a platform
 - the report: a row without a figure is `known: false`, costs null; `customersKnown` false for a provider that names a foreign id; the total over two currencies and with a rate missing
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/funds-view-port.test.ts packages/server/test/advertising/needs.test.ts
   packages/server/test/advertising/changes/checks.test.ts packages/server/test/advertising/report` passes

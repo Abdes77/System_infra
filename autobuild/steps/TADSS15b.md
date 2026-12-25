@@ -64,11 +64,13 @@ uses.
   `:<n>` from 2 to 99. The caller holds the tenant's lock.
 - `proposeChanges` with the basis `runner` (a pause of our ad, TADA): the key given is the one with the plain day; the writer changes it for the next number when an ended row stands under it and the ad may be active,
   and answers the key it wrote. **A pause, `pauseCampaign` and `stopIn` above all, is never held back by a key of the same day**, only by one that is open or under way.
+- `removeLeaving(tx, { objectId, removalId, now })`, beside `pauseCampaign`: `set_status` `removed` of **our** campaign, basis `runner`, `cause` the id of the removal (contract section 12), for the path on which an account is left (TADM). `proposeChanges` never takes `removed`, whoever asks. Like a pause it only closes: it is claimed in every stage, under a
+  stop and without the key. One a stop cancelled, or that failed, may be asked again: a new number, at most 4 a day.
 - **Every pause for money has the basis `safety`, cause `funds`, `limit` or `total`**, and its finer reason in `reason.code` (contract section 12): the kernel's list of causes is closed.
 
 ## Done when
 
-- the same proposal written ten times, also at once and after a stop: one row; **one case for each kind of the table in contract section 12**, each with a repeat (nothing new),
+- `removeLeaving`: twice for one removal: one row; again after it failed, and after a stop cancelled it: a new one; the fifth of a day: none; a campaign of a person, of another tenant: refused. **Attack case of your own** (group `foreign-ids`): a planner, a policy, a test and the runner ask `proposeChanges` for `removed`: refused, nothing written; and: the same proposal written ten times, also at once and after a stop: one row; **one case for each kind of the table in contract section 12**, each with a repeat (nothing new),
   a second true one (a new key) and one after a cancelled row: a cap paid, refunded and paid again to the same sum: three; stop, on, stop before sending, on: the second start is written; a pause of an ad started again in
   between; W to X to W to X for an end day; a pause with the plain day after a `:2` takes no number twice;
   `:1`, `:0`, `:100` and a day that is none are refused

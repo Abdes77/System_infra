@@ -90,6 +90,7 @@ to a platform.
 - `setSendObserverForTests` (contract section 15): right before each request, and never what the platform is sent: no body, header or token.
 - **A wrong pair of currency and digits is an error of the read, never a value** (TADT2, point 6): class `invalid`, alarm `our_mistake`,
   once a day and account; `readWire` answers `error`, and no caller may take it for "no budget" or for an empty list.
+- **Wrong digits are ours, never the platform's** (TADG): on a change Google's build throws a `TypeError` without a `WireError` as cause, on a read its answer is of class `unknown`. Both end as `our_mistake`: nothing written, alarm, **no retry**. `wireContext` (TADSS10d) refuses such a currency before the request, so a real `unknown` keeps its retries.
 
 ## Done when
 

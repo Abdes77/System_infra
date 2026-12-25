@@ -62,7 +62,7 @@ and a pause that fails is tried until it works.
 **Replan of 25 December 2026** (it wins over the lines above):
 
 - `resume` gives each start a basis from `runnerBasis` with the pause it ends as `cause` (contract section 12): a second going on of one day is written, also when the first start was cancelled before it left. Going on makes `end_days` due
-  first: a cap that a stop cancelled is judged anew.
+  first: a cap that a stop cancelled is judged anew, and no start leaves while the caps do not fit. It may be asked for some accounts alone (`start` after a platform's key came back, TADSS19d).
 - A pause is confirmed with the step's own `readBack` when it has one (LinkedIn asks `readState`, because a wrong currency makes its wire refuse `getObject`), else with `getObject`.
 - The seal and the stop hold for a cap too: `watchSpend` and the guard are asked again when it goes on.
 

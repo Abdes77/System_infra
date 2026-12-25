@@ -14,15 +14,15 @@ stage and in every plan.
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - packages/db/migrations/platform/{0641_billing_state,0644_billing_notices}.sql;
   packages/server/src/middleware/{allowance,stage}.ts; `transport/reduces.ts` (TADHS16e) when it is in `main`
-- packages/server-admin/src/procedures/{tenants,delete}.ts (`tenants.close`, `tenantsDelete`)
+- packages/server-admin/src/procedures/tenants.ts (`tenants.close`), lifecycle/delete.ts (`deleteTenant`, moved there with `main`) and lifecycle/auto.ts (who else closes or deletes)
 - packages/server/src/advertising/watch/job.ts, core/state.ts, changes/stop.ts; packages/jobs/src/run.ts (what is skipped)
 
 ## Owns
 
-- packages/server/test/advertising/watch/stages.test.ts
+- packages/server/test/advertising/watch/{stages,every-stage}.test.ts
 - packages/server/src/advertising/watch/lifecycle.ts
 - packages/server/test/advertising/watch/lifecycle.test.ts
-- packages/server-admin/src/procedures/tenants.ts and delete.ts: one call each,
+- packages/server-admin/src/procedures/tenants.ts and lifecycle/delete.ts: one call each (in `deleteTenant` itself, so that the automatic deletion asks too),
   packages/server-admin/test/advertising/lifecycle.test.ts
 - packages/server/src/index.ts: the exports the staff side needs
 
@@ -64,9 +64,12 @@ stage and in every plan.
 - Coming back is `start` alone (TADSS19d), as after `restricted`: terms, stage, money anew. Off and on between two watch runs: nothing.
 - **Attack case A4-20** says "no request is sent for T1" and that only the end day protects: the rule of before. This step changes that one case: from the next watch on only pauses leave, nothing is spent after them, a raise and a read of structure stay in, the month ends lower. Stricter; a DECISIONS line, and the reviewer checks that
   nothing else in the file changed.
+- After the key of one platform is back, `start` brings its accounts on again (TADSS19d): the stop of an account holds its reason `feature_off` for that.
 
 ## Done when
 
+- **`every-stage.test.ts`, through the real job runner** (`runJob` of `packages/jobs` with a queue, never the watch's own function; it knows nothing of how another chain names jobs, and a later merge of `main` runs it again): a workspace in `restricted`, one in `shut` and one without the key, each with a running campaign: **after one round of the runner the pause
+  has reached the simulated platform**. In the same three: a start, a higher and a lower budget, a later end day and a cap that stand ready are sent by no round; the eight jobs of the table in contract section 8 each run and end
 - **off and on**: the key gone for one watch run and back: paused, and nothing runs before `start`, which refuses with old terms and without money; gone and back between two runs: nothing paused, nothing written; the report names the interval
 - **two planted faults are found**: a key off whose campaigns go on, and a pause that is sent as a removal; the customer's own `stop` without the key: procedure, job, claim and door, until the simulated platform says paused
 - **`stages.test.ts`**, a table: stage `ok`, `past_due`, `restricted`, `shut`, a trial 40 hours before its close, each with a policy
@@ -78,11 +81,11 @@ stage and in every plan.
   same before and after; one platform's key lost: only its account stops; **the feature gone for good, 10 simulated days: the pauses
   are read back, every spent day is booked, `advertisingSettled` is true without anybody's help, and after that no request leaves**;
   with a door that refuses reads: unsettled, one alarm
-- the watch of a tenant at each stage
-- close refused, then done after the pauses; delete refused with a day not settled
+- the watch of a tenant at each stage; close refused, then done after the pauses; delete refused with a day not settled
 - `pnpm test packages/server-admin` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts
-  packages/server/test/advertising/watch/stages.test.ts packages/server-admin/test/advertising/lifecycle.test.ts` passes, and so do
+  packages/server/test/advertising/watch/stages.test.ts packages/server/test/advertising/watch/every-stage.test.ts
+  packages/server-admin/test/advertising/lifecycle.test.ts` passes, and so do
   the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS24b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS24b` (the full `pnpm verify`;

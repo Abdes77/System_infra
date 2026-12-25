@@ -41,6 +41,7 @@ a month what it brought.
 
 ## Done when
 
+- the catalog has one sentence for each protection: a hard limit and our guard, our guard alone, not known (nothing starts)
 - `advertising.stopped` for a lost feature reaches the admins once
 - each published event carries ids and codes only
 - each kind: once, not again, to admins only, text without a platform's words

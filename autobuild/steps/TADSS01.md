@@ -31,7 +31,7 @@ is still green in it.
 - A script in `.tmp/` (deleted after use) imports each module of the table "Names" and prints what is missing. Nothing missing: one line.
 - The conflicts of the merge were in: `.env.example`, `packages/api-contract/src/schemas/index.ts`, `packages/db/src/{contract,platform-api}.ts`,
   `packages/db/src/schema/{platform,tenant}.ts`, `packages/db/test/{client-role.extras.json,tenant-rows.ts,tenant-tables.test.ts}`,
-  `packages/db/test/tenant/base-tables.test.ts`, `packages/server-admin/src/{procedures/delete.ts,restore/outside.ts}`,
+  `packages/db/test/tenant/base-tables.test.ts`, `packages/server-admin/src/{lifecycle/delete.ts,restore/outside.ts}` (`deleteTenant` moved there with `main`),
   `packages/server-admin/test/export-delete/export-delete.test.ts`, `packages/server/test/isolation-inputs/platform-api.ts`,
   `packages/server/test/isolation/{client-functions,definer-temp-types}.test.ts`, `packages/server/test/isolation/world.ts`,
   `vitest.config.ts`, `docs/*`. In each: every line of `main` and every line of ours stands once (`git diff origin/main -- <file>` shows

@@ -50,6 +50,8 @@ without any real wire.
 - Two traits for every platform: **places outside the plan** (a share of the spending is served in another country, with the platform's
   fee on top, which `spent` never holds and a separate `billed` does) and **an answer in the wrong currency digits** (the wire refuses
   it, class `invalid`). TADSS14, 18c, 22c and 22d use them.
+- Google refuses with `text_not_valid` and `amount_too_small` as well; `gender_not_supported` is never sent. Wrong digits: on a change its build throws a `TypeError` without a `WireError` as cause, on a read the answer is of class `unknown`. It bills in units (JOD, TND 0.01, RSD 1) and reads a budget back rounded down.
+- Each account has a live counter beside its figures, and a trait lets it start anew (contract section 12).
 
 ## Done when
 

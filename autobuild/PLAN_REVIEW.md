@@ -404,6 +404,17 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 | TADF2 (order 545) | reserve at the dearest rate whatever the plan names | 07c, 13b | `dearestRatePpm`, `mostWithFee` |
 | TADF2 | the fee is our cost, never `bookSpend` | 04b, 22d | `tenant.ads_platform_fee_days`, `platformFees` |
 | TADF2 | rows of country with known or not, and a rest | 07b, 07c, 22d | `countrySpend`, `CountrySpendRow`, `splitByCountry` |
+| TADF2, TADG2, TADB2 (**our ask of them**) | a cap is set from the counter of the reading, not from a live one | types 07b; held by 10c, 22b | `capCounter`; limit = `facts.cap.counterMinor + moreMinor`; `ApplyStep.limitMinor`, above which the core sends nothing; `keep` of the cap step gives limit and counter. Meta's Q41.1548, 2 and 4, Google's Q41.1535, 5 and Microsoft's amount "spent plus `moreMinor`" change so |
+| TADG 1, D3 | kinds for every id the door counts | 07b, 10d (table and test) | new: `billing_setup`, `account_budget`, `extension`, `call_to_action` |
+| TADG 2, 7 | wrong digits: no retry; refusals of Google | 10d, 10b, 08a | refused before the request leaves |
+| TADG 3 | lower by one billed unit when read back | 07b, 17, 14b | `billedUnitMinor(currency)` |
+| TADG 4, 5, 6 | the wire's own limit of a picture; `known: false`; a place without a country fails closed | 09b; 22d; 09b | - |
+| TADG | `linkBilling` is no operation of the wire | TADG2's, before a first cap | - |
+| TADM 1, 2 | remove a campaign of an account that is left, again after a failure | 15b | `removeLeaving`; contract section 12 |
+| TADM 3 | a raised cap counts as raising, a lowered one as lowering | 13b, 15c, 07d | `capEffect`, `effectOfChange`; not in the kernel (contract section 13) |
+| TADM 4, 5 | a need of a request; links by registration; platforms without an account | 07d; forms 25a | `registerNeedLinks`; `registerPlatformStates` |
+| TADM 6 | the sweep in every stage, with lines of others | 24a | `registerSweep` |
+| Chain F (order 652) | which jobs must run in a locked workspace | contract section 8; 24b, 31 | eight names; `every-stage.test.ts` |
 | TADF2 | two caps of one day have two keys | 15b, 13b, 20b | `runnerBasis`; contract section 12 |
 | TADM | `registerManagedAccount`, `openLimit`, `budgetShareChanged` | **there** | `accounts/managed.ts`, `limits/{split,share}.ts` |
 | TADM | a system's own stop; needs with a name and a link; our company's place | 15b; 07d; 07c | `endSystemStop`; `registerNeeds`; `registerOurPlace` |
@@ -420,15 +431,19 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 | Screens 6, TADU2 1 | one change by its id | 25a, 26b | `changes.get` |
 | TADU1 9, C7 | state and stop in every stage | 25a, 19d, 25c, 24b | `advertising.running` (feature `core`, `lockExempt`) |
 | C14 3, TADU1 10 | an optional name and link in a need | 25a, 07d | `AdsNeed.{name,link}`, both ours; a link from our table by code |
-| C14 4, TADU2 2 | staff names beside staff ids | 25a, 26a, 26b | `{ id, name }` by `staffNames` (`packages/server-admin/src/auth/names.ts`); an address is never answered. For their own lists: TADO, TADH, TADY |
+| C14 4, TADU2 2 | staff names beside staff ids | 25a, 26a, 26b | `{ id, name: string \| null }`; **26a adds `staffDisplayNames(ids)`** to `packages/server-admin/src/auth/names.ts`, because `staffNames` answers the email address for a blank name. For their own lists: TADO, TADH, TADY |
 | C14 4, TADU2 4 | the one path of fees and funds | 25a names it, 26a mounts it | `admin.advertising.funds.{get,list,adjust,refund,compare}`, `admin.advertising.funds.fees.{list,setPlan,setTenant}`, as TADO's spec has it; `advertisingFunds.*` stays as the old name |
 
-**Ask of TADY** (for the chain session to pass on). Fill `FundsViewPort` (`packages/server/src/advertising/funds-view-port.ts`, TADSS07d), three functions:
-1. `quote`: from the very function `decide` uses for its cost, without lock, void, agreement or charge; the tax from `invoices.createPreview` with `automatic_tax`, the customer and the two lines of the invoice with their tax codes; what the preview says is what the screen shows.
-2. `setBudgetUpTo`: `setBudget` with `maxTotalMinor`, **stored with the charge**, so that a later try by the job obeys it too. Between finalising and paying (`ensureInvoice`, then `payInvoice` in `attempt.ts`) compare the invoice's total; higher: void, `total_changed`. Null: do not pay with the
-   card, answer the hosted page. What a monthly renewal does when its total is higher than what was agreed is TADY's to settle.
-3. `openCharge`: from the newest unpaid charge.
-`FundsPort` stays word for word. TADY's own monthly charge asks our `chargeRefusal` first, else a charge could leave while the terms have changed.
+**Ask of TADY** (for the chain session to pass on). Each with its case; what we can do alone is done.
+1. "Fill `FundsViewPort` (`packages/server/src/advertising/funds-view-port.ts`, TADSS07d). `quote`: from the very function `decide` uses for its cost, without lock, void, agreement or charge; the tax from `invoices.createPreview` with `automatic_tax`, the customer and the invoice's two lines with their tax codes. `openCharge`: the newest unpaid charge."
+2. "`setBudgetUpTo` is `setBudget` with `maxTotalMinor`, stored with the charge and obeyed by every later try. Between finalising and paying compare the invoice's total: higher: void, `total_changed`. Null: do not use the card, answer the hosted page. 0: no charge at all, only the lower budget."
+3. "Ask our `chargeRefusal(db, { person: false, budgetMinor })` right before **every** attempt to take money without a person: each later try (`job.ts`, `tryDue`), each renewal; when it answers anything, do not try, and ask again at the next run." *Case:* a first charge is declined, staff stop the tenant, the next try succeeds: the customer has paid and nothing may start. **Not safe without it.**
+4. "A `stop` after a `setBudget` must win whenever it comes: it ends the renewal and sets the refund day again." *Case:* `start` and `stop` cross; `decide` clears `stoppedAt` and `refundAfter`. We tell the port to stop again (`port_owed`), so this is safe when `stop` can be repeated, as `windDown` reads today.
+5. "Never renew above `wantedMinor` as we last told it, and take a lower budget told late, in the name of the person who asked, with `userId` and no staff id." *Case:* 500 is lowered to 100 and the process dies before the port hears of it. The next watch tells it; a renewal in those minutes would still ask for 500 unless point 3 is there (`above_wanted`).
+6. "A renewal whose total is higher than what was agreed is not charged: pause the collection and raise the need `confirm_total`; `setBudgetUpTo` with the same amount and the new total is the consent." (orders 648, 649)
+`FundsPort` stays word for word.
+
+**Rulings of the chain session after round three (25 December 2026):** managed charging stays closed in code (`no_money_port`: contract section 14; 12b, 19d), and TADY runs `funds-view-kit.ts` (12b) against its real ledger. A cap that stands high while its campaigns are paused: accepted, because no start leaves before the caps fit (contract section 12, 4; the case is in 15c).
 
 ### Procedures and screens (B.11)
 
@@ -460,8 +475,8 @@ C41-1 (may prepaid money pay a platform's country fee or tax; default no) **is t
 
 ### Order, and what may run side by side
 
-The next ten: **01, 25a, 02d, 02c, 07b, 07d, 07c, 10d, 02b, 15b**; then 13, 13b, 05d, 12b, 09a, 09c, 04b. 25a, 02d and 02c come first because they can land on `main` alone (contract section 16). With 15b the interfaces are closed that most tracks wait for: forms 25a, "lowers" 02d, binding 07b, the
-money's view, the claim's checks and the needs 07d, fees 07c, `owned` and `wireContext` 10d, journal 15b; then guard input 13, `shareLeft` and the cap 13b, budget and quote 12b, steps 09a and 09c (TADR).
+The next ten: **01, 25a, 02d, 02c, 07b, 07d, 07c, 10d, 02b, 15b**; then 13, 04b, 13b, 05d, 12b, 09a, 09c (04b moved before 13b in round three: the counter of a cap and `port_owed` are its columns). 25a, 02d and 02c come first because they can land on `main` alone (contract section 16). With 15b the interfaces are closed that most tracks wait for: forms 25a, "lowers" 02d, binding 07b, the
+money's view, the claim's checks and the needs 07d, fees 07c, `owned` and `wireContext` 10d, journal 15b; then guard input 13, the columns 04b, `shareLeft` and the cap 13b, budget and quote 12b, steps 09a and 09c (TADR).
 The tool keeps one current step; "may run side by side" means prepared in a lane of its own (a worktree with its own database, as chain C did), each still with its own full run, alone, in turn. No two of a row share a file but the lists of contract section 5, `locks.test.ts`, `linear.test.ts`, the attack
 cases, `isolation-jobs/advertising-tads.ts` and `jobs.ts` among them: the second of a pair runs those again after joining.
 
@@ -535,6 +550,40 @@ Every finding was held against the code, or tried on `@erp/ads` of `main` in a s
 **Found in this round, by nobody asked**: the kernel refuses the first end day of a running managed campaign at Meta and LinkedIn too, not at Google alone (20b); `fineWhen` with `transient` would have let a pause count as done (09a); a label of a place is cut to 500 characters today (04b); A4-20 (24b);
 a `set_end_day` between the end days of two ad groups "lowers" for the kernel and shows one group longer: `facts.effect` is null then (16).
 
+### Round three (a second critic of contract 11 to 14, and D1 to D8; 25 December 2026)
+
+Section 12 is written anew, not patched. Three ideas replace the exceptions: the cap stands in the platform's own counter; the rule reads the state alone, so no run is "the daily run"; a pause ends by the same question that began it.
+
+| Finding | Applied |
+| --- | --- |
+| 1 counter grown since the reading | right (arithmetic repeated in the planner's model: 200.00 received, 30.00 spent since: 30.00 too much). **Differently**: the counter is read before the figures and stored with them, and the limit is that counter plus `moreMinor`; growth is then taken off by itself and nobody has to tell it. 04b, 07b, 10c, 13b, 22b; ask of the bindings |
+| 2 a cap under a stop | right. Nothing is proposed under a stop; one that meets it is `cancelled`, so the key rule needs no exception. 13b, 15c |
+| 3 `cap_full` that never ends | right. It ends when the caps fit. 13b, 20b, 23b |
+| 4 "under way" | right, `isCapUnderWay` is corrected in 13b, the higher of two counts. **Narrower in one point**: a lowering cap that is simply being sent does not pause at once, only one in doubt, refused, without a place, or not applied after 15 minutes: else every refund would pause and restart all campaigns |
+| 5 room of a lowered account | right in its first half (the limit before counts until a reading that began after the lowering). **Not applied: 60 minutes for the readings of all accounts.** Sum of limits less readings against money less readings only falls when an account spends, so an old reading of another account is on the safe side. Shown: both models ask an age of the raised account alone; no violation in 6,000,000 days and in 7,609 runs without refunds |
+| 6 "a lower budget", the crash | right. Contract 14, `port_owed` (04b, 12b, 19d, 23), `above_wanted` |
+| 7 later tries | right, TADY's alone: ask 3; NOT MET until then (33) |
+| 8 crossing | right. Contract 14, 19d, 23; ask 4 |
+| 9 one platform's key back; newer terms in `starting` | right. Contract 14, 19d, 19c |
+| 10 the daily step lost | right. **Differently**: no mark `daily`; the step is allowed once a day by what was sent today, in whichever run |
+| 11 six hours | right. 23b |
+| 12 the grant of `running` | right. 25a, 25c |
+| the transient after a refund | named in contract 12 with its bound: until the next run, claim and one request; 15 minutes when a cap hangs, then the pause |
+| D1 | 07c |
+| D2 | need `confirm_total`; contract 14; ask 6 |
+| D3, D8 (1) | one sweep: `named()` of the door over 874 requests of the recorded fixtures of the five wires, Google's of pull request 228 beside those of `main`. Missing were `billing_setup`, `account_budget`, `extension` (Microsoft's phone), `call_to_action` (in no fixture yet, only in the door's list). Table and test: 10d |
+| D4 | table in contract 8; `every-stage.test.ts` in 24b; 31 |
+| D5 | 26b (`changes.list`), our only list that pages by time |
+| D6 | 25a (form), 26a (`staffDisplayNames`), 26b |
+| D7 | the table above; (3) by one server function, not in `spendEffect` |
+| D8 (2) to (7) | 10d, 10b, 08a, 14; 07b, 17, 14b; 09b; 22d; contract 15 |
+| `deleteTenant` | lies in `lifecycle/delete.ts`: 01, 24b, contract 5, `tads-checks.mjs`; the handler `tenantsDelete` stays in `procedures/delete.ts` |
+
+**The two models.** The planner's, in events, with truth, counter and figures apart: 6,000,000 days, 0 violations; planted and found: the limit before a lowering forgotten, the new value instead of the higher, the fee left out, no room, no lowering for another, lowering from 5 %, shut account waits for a payment, `cap_full` never ends, no pause in doubt, a cap under a stop, a cancelled row
+keeps its key, the live counter. The critic's, in minutes (`nr3.mjs`): 5,881 runs with refunds and stops, 7,609 without, one minute each. Without refunds nothing above the money; with refunds at most 11 minutes; no account still shut at the end. Changed in the critic's: its judgement (rules 2, 3, 6), the stop at the claim (`cancelled`), the end of `cap_full`, a refused cap again after 60
+minutes, the run after a reading asks for all accounts, and its list of events, which got refunds and stops back; its measures of "over", "shut" and "repeat" are untouched, and one was added: the same without leaving paused accounts out, up to 21 hours, which is a cap that stands high while its campaigns are paused. Two notes remain there and are meant: a cap the platform refused leaves the account shut for 60
+minutes to the next try, and a step from 5 % that was written and not sent is cancelled when the wanted amount has changed.
+
 ### Warnings of `validate`, answered
 
 15a and 11a: ten "Done when" items, both done. 13, 02c, 02d, 29a, 29b, 30 and 31: protected paths that are not in this checkout: `fixtures/guard-input*` is made by 02b before 13; the paths of `packages/ads*` come with the merge of `main`.
@@ -564,6 +613,7 @@ Paths without a folder are below `packages/server/src/advertising/`. `index.ts` 
 | | `core/send.ts` `readWire`, `callWire`, `ReadEnv`; `core/owned.ts` `noteAsset` (kinds `dataset`, `lead`); `accounts/routes.ts`; `report/outcomes.ts` `registerOutcomeFigures` | 10b; 04b; done |
 | | `core/context.ts` `wireContext`; `core/needs.ts` `registerNeeds` | 10d; 07d |
 | **TADR** | the rows "TADR" of the table "Asked by the bindings and the screens": `binding.ts` whole with `markWrapped`, `bareOf`, `facts.{effect,foundPlaces,places,account}`; `spendEffect`; `changes/checks.ts`; `core/{steps,order-of-steps}.ts`; `core/apply.ts`; `test/advertising/sim/`; contract section 15 | 07b; 02d; 07d; 09a, 09c; 10c; 08a, 08c, 08b |
+| **the bindings that set a cap** | the rows "our ask of them" above: `capCounter`, `limitMinor` | 07b; 10c; 22b |
 | **the five bindings** (TADG2, TADF2, TADB2, TADT2, TADL2) | `binding.ts`: `AdsBinding`, `ApplyStep` with `ObjectId`, `ApplyFacts` (`account` always, `places`), `placeFound`, `countrySpend`; `core/refuse.ts` `refuse`. **A binding never registers itself**: TADR's `platforms/index.ts` does | **07b** |
 | | `facts.account.shareLeftMinor`: the reserve is off already, 100.00 at 5 % is 95.23; `platform-fees/rates.ts` is the only table | 13b; 07c |
 | | a cap: `moreMinor` is `shareLeft`, a second one of a day has a key of its own; the cause "share used up" is a line of `watch/resume.ts` | 20b, 15b; 23b |

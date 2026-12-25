@@ -21,6 +21,7 @@ a lower one is in force at once.
 - packages/server/src/advertising/limits/budget.ts
 - packages/server/test/advertising/limits/budget.test.ts
 - packages/server/test/advertising/limits/{quote,charge-refusal}.test.ts
+- `packages/server/test/advertising/funds-view-kit.ts` and its use in `limits/charge-refusal.test.ts`
 
 ## Do not change
 
@@ -34,7 +35,7 @@ a lower one is in force at once.
 - `actor` must be a person (`userId`), and `chargeRefusal` must answer null before the port is called: else the amount is only stored and the answer names the code.
 - `below_minimum`: less than `30.4 ×` the smallest `minDailyUsdCents` of the platforms the tenant may use now (feature keys,
   bindings), converted up. No rate: `currency`.
-- A lower budget: in force in the first transaction, before the port is told. The port's "month" is UTC, ours the account's: nothing
+- A lower budget (contract section 14 says what that is): in force in the first transaction, which notes `port_owed`, before the port is told. The port's "month" is UTC, ours the account's: nothing
   adds the two.
 - Above the ceiling: `ceiling` and one alarm. `feeMinor`, `leftMinor` for the answer come from TADSS12a.
 - The split is rescaled to `freeMinor` of `budgetTotal` (TADSS12a), never to the whole budget. **What is collected in advance does
@@ -65,7 +66,8 @@ a lower one is in force at once.
 
 - **no charge while a start would be refused**: one case for each answer of `chargeRefusal` (terms of an older version, terms not ready, staff stop, everything stopped, every platform of the tenant stopped, `restricted`, `shut`, no admin, `off`, `stopping`), each also for a
   customer who accepted once before: the port is not called, the amount is stored, the answer names the code; a stop between storing and the port: not called
-- a **lower** budget with old terms, under a staff stop and in `restricted`: in force at once, the port told with `maxTotalMinor` 0, nothing charged
+- a **lower** budget (below what is in force, state `on`) with old terms, under a staff stop and in `restricted`: in force at once, the port told with `maxTotalMinor` 0, nothing charged; **killed before the port is told**: `port_owed` stands, the next run tells it, and an event of the old budget never puts more in force than the wanted one; below a mere wish in `starting`:
+  not in force before it is paid; in `off` and `stopping`: the port is not called, a refund under way stays; `chargeRefusal` of an attempt without a person, and of one above the wanted budget
 - **never more than the screen said**: with a fake money whose tax moves between quote and charge: a total one minor unit higher is refused, nothing charged; the same or lower is charged; `maxTotalMinor` null: the card is not charged, the payment page is
   answered; a money port without `setBudgetUpTo`: nothing charged; the same call twice at once and ten times in a row: one charge
 - **preview and charge are the same**: over 2,000 generated states (first budget, raise, lower, after a stop, another currency,
@@ -73,6 +75,10 @@ a lower one is in force at once.
   same state give the same refusal, or the same media, fee and total before tax; every table and the calls of the fake are compared
   before and after a quote: nothing changed, nothing charged; a quote while a claim holds every lock answers at once; tax null stays
   null and never becomes 0; a managed part of 0 is `none` with zeros without any port; a managed part without a port, or with a port that cannot quote, is null and named in `notKnown`
+- **no money port, no money** (contract section 14): `fundsView()` null and a managed part above 0: `start`'s decision, `budget.set` and an attempt without a person answer `no_money_port`, the wish is stored, neither port is called; connected accounts alone: not refused. Planted fault: the refusal taken out turns a test red
+- **the kit for any filler of the port**: `packages/server/test/advertising/funds-view-kit.ts`, `fundsViewCases(make)`, which knows nothing of the filler but `FundsViewPort` and a handle that declines a card, moves the clock and counts charges. Its cases: (1) quote and open charge charge nothing;
+  (2) a total above the agreed one: nothing charged; (3) first charge declined, staff stop, next try: no charge leaves; (4) `start` and `stop` crossing in both orders: the stop wins and the refund day stands; (5) a lower budget told late is taken, nothing charged; (6) a renewal above the agreed total: not charged, need `confirm_total`.
+  Our stand-in passes all six, and a stand-in with each fault planted fails exactly its case. TADY runs the same file against its real ledger
 - the hint after a budget in force, a lower one and an ended one
 - with a fake share port: the port for the funds is asked for the same amount as without; the limits fill only the rest
 - `budget.test.ts` with a fake port: every error; paid at once, paid later by event, never paid; the port throws after the money

@@ -59,6 +59,7 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 - The exact exposure is `exposureCents` of TADSS15c, the platform's fee in it.
 - **Every pause here goes through `pauseCampaign`** with the basis `safety` (contract section 12): with the basis `runner` it would become `paused_by` `plan`, and nobody would start the campaign again after the payment.
 - "Lower" is `guard.effect` (section 13).
+- `advertising.end-days` calls `dailyUpkeep` in every billing stage and without the key (contract section 8).
 
 ## Done when
 

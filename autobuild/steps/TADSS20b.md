@@ -63,20 +63,22 @@ follows its share.
 
 **Replan of 25 December 2026** (it wins over the lines above):
 
-- **When a cap, and with which key: contract section 12**, by `nextCaps` and `capFacts` (TADSS13b) and `runnerBasis` (TADSS15b); it differs from "at most once a day" of Q41.1164 (a DECISIONS line). The daily run asks with
-  `daily: true`, every other run without. No amount is worked out here: `moreMinor` holds the platform's fee back already (section 11).
+- **When a cap, and with which key: contract section 12**, by `nextCaps` and `capFacts` (TADSS13b) and `runnerBasis` (TADSS15b); it differs from "at most once a day" of Q41.1164 (a DECISIONS line). Every run asks the same question;
+  while the caps do not fit and one is under way the job is due every minute. No amount is worked out here: `moreMinor` holds the platform's fee back already (section 11).
 - **A cap waits for a reading**: a raise whose reading of level `account` is older than 60 minutes makes `figures` due and is not written; the completed reading asks `nextCaps` again and makes `end_days` due (TADSS22b). A lowering cap does not wait.
 - **A running managed campaign without an end day** (a person took it away): its first end day is proposed; the guard refuses it with `no_end_day` at Google, Meta and LinkedIn and allows it at Microsoft and TikTok (tried on the kernel for all
   platforms; TADK's point 14 names Google alone). Refused: `pauseCampaign`, reason `no_end_day`, which never ends by itself, and staff are told. Decided by the guard's answer, never by the platform's name.
-- **The pauses here** go through `pauseCampaign` (section 12): for money, cause `funds`; on the plan's last day reason `last_day`, which nobody starts again.
+- **The pauses here** go through `pauseCampaign` (section 12): for money, cause `funds`; `cap_full` by number 6, and **each run also ends it** when the caps fit (`endCapFull`, used by TADSS23b); on the plan's last day reason `last_day`, which nobody starts again.
 - After a cut that made room for a refused move, the move follows on the same local day once the cut is **confirmed** (3); each move
   reaches every ad group (7). Moves to an earlier day go first (24).
 
 ## Done when
 
-- **`cap-day.test.ts`, a table of days on the simulated platforms**, through writing, claim, sending and pause: account paused for lack of money, the customer pays, the second cap of the same day is written **and sent**, with the same `moreMinor`
-  as the first (also an attack case of your own, contract section 4, group `others-money`); a late figure between writing and claiming; refund; stop, go on; stop before sending; changed split; two accounts. After each event the four sentences
-  "What must always hold" of contract section 12; every run repeated ten times writes nothing new; 100.00 received at 5 %: caps of 95.23, then 4.54, until less than a day's smallest budget is left
+- **`cap-day.test.ts`, a table of named days on the simulated platforms**, through writing, claim, sending and pause; after each event the five sentences "What must always hold" of contract section 12, every run repeated ten times writes nothing new:
+  `paid-again` (paused for lack of money, paid, the second cap of the day is written **and sent** with the same `moreMinor`; also an attack case of your own, group `others-money`); `late-figure`; `refund`; `stop-go`; `stop-before-sending`; `changed-split`; `two-accounts`;
+  `counter-grew` (200.00 received, a reading of 59 minutes ago, 30.00 spent since: the platform may bill no more than 170.00); `cap-ends-under-a-stop` and `refund-under-a-stop` (after going on the cap is written, the lowering one first); `full-then-paid` (four lowering caps used, refund 100.00, `cap_full`, paid 100.00: it runs again with no cap written);
+  `meta-in-doubt`, `google-in-doubt`, `cap-step-done` (a cap after `cap_before`, a `propose_cap` in doubt, a row back in `ready` whose cap step is done: none is cancelled, the pause is written); `lowering-counts-higher`; `spent-before-lowering` (a split changes, the lowered account had spent all of it unread: no raise into that room before a new reading);
+  `old-reading-at-two` (02:00 with a reading of 61 minutes: the 5 % step comes after the reading); `refused-once` (again after 60 minutes); `paid-within-six-hours` (paused by a refund at 10:00, paid at 10:30: it runs again before 11:00); 100.00 received at 5 %: caps of 95.23, then 4.54, until less than a day's smallest budget is left
 - the cap: a reading of 59 and of 61 minutes; a reading that fails; a second proposal while the first is `unknown`
 - an ad set without an end, added by a person to a campaign of ours: at TikTok and Microsoft it gets one, at Google, Meta and LinkedIn the campaign is paused, reason `no_end_day`, and does not go on by itself
 - 40 simulated days at Google with a full, a movable and a small budget: how often and when it moved (for the movable one at most

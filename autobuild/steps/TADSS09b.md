@@ -35,7 +35,7 @@ widening it.
 - `core/facts.ts`: `loadFacts(db, change, …): ApplyFacts` from rows of this account only: goal, campaign, group, mirror rows,
   assets, media (a `clean` file of the tenant; at most 6 MiB for bytes; a link for one hour), marker, `requestId` (first 32
   characters of the change key).
-- An image goes as bytes only where `mediaBy` says so, in an `uploadImage` request that sets `maxRequestBytes`; everything else
+- An image goes as bytes only where `mediaBy` says so, in an `uploadImage` request that sets `maxRequestBytes`, and is never larger than the smaller of our 6 MiB and the wire's own limit (Google: `IMAGE_LIMITS.maxBytes`, 4,700,000); everything else
   stays under 262,144 bytes. A file over the limit is `media_too_large`, `failed`, before anything is sent.
 - What a wire refuses of a targeting (Google: interest targets on Demand Gen until OP6 of docs/research/advertising-wire-google.md
   is confirmed; a gender) ends as `failed`, `invalid`, with the wire's code shown to staff; nothing is dropped to make it pass. Read
@@ -66,14 +66,15 @@ widening it.
 - **The platform's own country** (point 3): the one answer taken for a place goes through the binding's `placeFound`; its country is
   stored in `ads_assets.country` (TADSS04b) and stands in `FactPlace.country`. `{ refused }` ends the change with that code like
   `refuse(code)`. **A country that is named and is not the plan's: `place_unclear`, at every platform and for both origins.** None
-  named: null, and what that means is the binding's to say.
+  named: null, and for a **managed** account a place of kind `platform`
+  without a country fails closed: `place_unclear`; for a connected one it is the binding's to say.
 - A place found before this column was filled is looked for again.
 - **The label is the platform's answer** (contract section 15): `findTargets`' or `findPlace`' own text goes into `ads_assets.label` and from there into `facts.foundPlaces`, `FactPlace.label` and `targeting.places[].label` of a create's input; the plan's text goes into none of them. One rule for all platforms.
 - `campaign.targeting.places` (the plan's), `account.origin`, `places` and `foundPlaces` are there before the first `nextStep` of every kind of change that TADR asks about: creates, a start, a budget, an end day, keywords.
 
 ## Done when
 
-- at every simulated platform: a place whose stored answer differs from the plan's word is handed over with the platform's; two ids with one name stay two; an id without a stored answer is not in `foundPlaces`; and: a start of a campaign with three ad groups, one made by an older version, one by a person, one still to be made: all three stand in
+- a managed place whose country nobody can read: nothing is sent; a picture of 4,700,001 bytes at Google: `media_too_large`; and: at every simulated platform: a place whose stored answer differs from the plan's word is handed over with the platform's; two ids with one name stay two; an id without a stored answer is not in `foundPlaces`; and: a start of a campaign with three ad groups, one made by an older version, one by a person, one still to be made: all three stand in
   `places`, the person's with null; a found place whose label says another country; a binding that refuses the place; `account` in the
   facts of every kind of action (a table over `ChangeAction`)
 - a place list that is not ready, one refused; `conversions` of another account and of another kind of asset are left out; a missing

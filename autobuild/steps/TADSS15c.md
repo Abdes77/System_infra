@@ -23,6 +23,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - packages/server/src/advertising/changes/{claim,fresh}.ts, limits/exposure.ts
 - packages/server/test/advertising/changes/{claim,exposure}.test.ts
 - packages/server/src/advertising/changes/journal.ts: `raising` in `SET_COLUMNS.sending`, the cancel reason `overtaken`; changes/checks.ts (TADSS07d): the list is used
+- `packages/server/src/advertising/limits/protection.ts` and its test
 
 ## Do not change
 
@@ -77,7 +78,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - **The watchdog is asked before a raise leaves** (TADK, point 20): after `guardChanges` has allowed a raising change, `watchSpend` with
   the same input and this change in `inFlight`; an account with the verdict `pause` holds it back: `waiting`, `limit`, and `watch` is
   made due. First in the list "what may only refuse".
-- **What it does to spending** is `spendEffect(input, change)` of `@erp/ads` with the very input that is judged, kept as `guard.effect` and `raising` (contract section 13). Fresh copies, the watchdog's look and
+- **What it does to spending** is `effectOfChange(input, change, capFacts)` here: `capEffect` (TADSS13b) for a cap, `spendEffect` of `@erp/ads` for everything else, with the very input that is judged (contract section 13), kept as `guard.effect` and `raising` (contract section 13). Fresh copies, the watchdog's look and
   the exposure are asked for `raises` alone. `guard.spentMinor` of a cap is what it was worked out from.
 - **Two months at once** is `total_cap` with `worstCase` null; with a figure it is a real cap (tried on the kernel with A7-5).
   `largestBudget` is not asked in those hours, and nothing is lowered or paused because of them (15).
@@ -88,12 +89,15 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - **The exposure holds the platform's fee** (contract section 11): `exposureCents` in limits/exposure.ts, one function for here and
   TADSS20a: what may still be spent, plus `platformFeeOn` with the dearest rate of the tenant's managed platforms, then to US cents,
   each rounded up. Q41.1136 says nothing of it; a DECISIONS line.
-- **A cap is claimed only while `capMayLeave`** (TADSS13b, contract section 12, 4) says so, with what the other accounts' caps leave; else cancelled (`overtaken`), and `end_days` made due. The watchdog is not asked for it.
+- **A cap is claimed only while `capMayLeave`** (TADSS13b, contract section 12, 4) says so, with what the other accounts' caps leave; else cancelled (`overtaken`), and `end_days` made due. A cap that meets a stop here is
+  `cancelled`, `stopped`, not `refused`. One under way is never asked it. No start and no raise of a managed account is claimed while the caps do not fit: `waiting`, `funds`.
 - `malformed` of the input (TADSS13) raises `account_malformed`; a cut that passes unjudged there (25) is still sent.
-
+- `protectionOf` (contract section 12) is built here, in `limits/protection.ts`, and asked for every start and raise of a managed account.
 ## Done when
 
-- `effect` and `raising` of every action kind compared with what `guardChanges` refuses at 0.01 received (contract section 13); a lower cap after a refund leaves although the watchdog would pause; a cap of a second
+- **protection** (contract section 12): cap platform with `capAvailable` true, false, throwing, never answering; balance platform with a balance, null, no filler; LinkedIn. Unknown: start and raise wait `limit_unknown`, a pause and a lowering leave, a connected account is untouched; `guard`: starts under the guard and proposes no cap. Planted fault: unknown read as `guard` turns it red
+- **a cap that stands too high never meets a running campaign** (contract section 12, 4): all campaigns of a managed account are paused, a refund leaves its cap above the money; `set_status active` by a person, by going on and by the runner: each waits (`waiting`, `funds`), the lowering cap is claimed first, then the start leaves. Planted fault: the check taken out turns it red
+- `effect` and `raising` of every action kind compared with what `guardChanges` refuses at 0.01 received (contract section 13); a cap above, at and below what the one in force leaves, and beside an unknown one: a raised one is held by a check and by the watchdog, a lowered one by neither (**both faults planted**); a cap under a stop: `cancelled`, and after going on the same cap is written again; a cap of a second
   account that fits only after the first is lowered waits for it; a copy that is old because reads failed: a raise waits, `stale`; and: a raise the guard allows and the watchdog does not: nothing leaves, the watch is due; a budget "cut" that starts a Google month anew
   is stored as raising; an older, higher cap after the money went back: cancelled; the exposure of one tenant at 5 % and at 10.7 %; a
   start whose create was refused; and: the plan without the keys, an override that takes one away, `restricted` with and without
@@ -109,7 +113,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
   is `refused`; a pause goes through meanwhile
 - the order of locks on every path; exposure with fifty tenants at the ceiling (its own database)
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts
-  packages/server/test/advertising/changes/exposure.test.ts` passes, and so do the other commands of the plan for this step
+  packages/server/test/advertising/changes/exposure.test.ts packages/server/test/advertising/limits/protection.test.ts` passes, and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS15c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15c` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,

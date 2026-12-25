@@ -69,10 +69,11 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 - `malformed` of the input (TADSS13): the kernel then pauses all accounts of the tenant, which is right; `account_malformed` tells staff
   which account and why, once a day, and the pause ends only when the account can be computed again.
 - A tenant in `starting`: `settleBudget` and `settleState` before anything else (contract section 14), so that money that arrived without its event starts the advertising within one interval. `spendEffect` decides what the watchdog may still let out (section 13).
+- **`port_owed`** (contract section 14) is told to the money's port in each run, in `off` and in every stage, in the name of the person who asked, until it answers; a tenant in `off` whose `summary().nextChargeOn` is not null is stopped there again. A row of `watch` stays while something is owed.
 
 ## Done when
 
-- a tenant in `starting` whose charge is paid and whose event never came: `on` after the next run; and: one malformed account: all are paused, one alarm that names it; and: `under-stop.test.ts`: 40 campaigns at the pace of the platform:
+- a port that is silent for ten runs, then answers: told once more, `port_owed` empty; and: a tenant in `starting` whose charge is paid and whose event never came: `on` after the next run; and: one malformed account: all are paused, one alarm that names it; and: `under-stop.test.ts`: 40 campaigns at the pace of the platform:
   40 pauses, and no read before the last; a person switches one on again: paused within the hour; no figures are read; the stop ends:
   they are
 - each verdict on the simulated platform with the truth compared after the pause

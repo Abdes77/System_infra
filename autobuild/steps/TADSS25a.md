@@ -44,9 +44,10 @@ Tenant (`contract/advertising/core.ts`), beside what stands there:
   accepted: { version, at } | null } | null`, the text as language maps (`localizedTextSchema`), LinkedIn's two paragraphs among them (keys `linkedinPolitical`, `linkedinDiscrimination`).
 - `budget.set` takes `maxTotalMinor: | null` too; its answer gets `currency`, `taxMinor | null`, `charged` (what really left, 0 when it only stored), `heldBy` (a code of `chargeRefusal` or null), `notKnown`; the shared enum gets `total_changed`, with the new total beside it.
 - **`start`** takes `{ termsVersion, amount?: { amountMinor, currency }, maxTotalMinor?: | null, only? }` and accepts, stores, charges and starts in one call; answer `{ state, charged, paymentUrl | null, notKnown }`; errors: its own, `no_budget`, and the enum of `budget.set`. `stop` as is.
-- **`running`**, new (read, feature `core`, `lockExempt`): `{ state, running, stopping, reason: | null, notStoppable: { accountId, platform }[], mayStop }`, no amount and no name (contract section 8).
-- `status`: per platform `because` (a code or null: why paused or waiting); `accounts: { accountId, platform, origin, name, status, identity: { id, name } | null }[]` (for
-  "leave" and "choose the Page"; there is no tenant's list of accounts else); `stoppedByStaff`; `only`; a need gets `accountId | null`, `name | null` (our own name of the campaign or account, plain text, at most 200 characters) and `link | null` (an `https` address **we** build from a table by code, whose host is in the schema's closed list; never a text of a platform, never a payment address);
+- **`running`**, new (read, feature `core`, `lockExempt`): `{ state, running, stopping, reason: | null, notStoppable: { accountId, platform }[], mayStop }`, no amount and no name (contract section 8). It asks the grant of `stop` (`config.edit.workflows`, else `FORBIDDEN`); `reason` is of a closed list (`stopped`, `unpaid`, `feature_off`,
+  `limit`), never a word of staff; `mayStop` is false only where `stop` itself would be refused.
+- `status`: per platform a state of a closed set, `preparing`, `waiting_for_you`, `not_used` among them for a platform **without an account** (the words are the catalog's), and `because` (a code or null: why paused or waiting); `accounts: { accountId, platform, origin, name, status, identity: { id, name } | null }[]` (for
+  "leave" and "choose the Page"; there is no tenant's list of accounts else); `stoppedByStaff`; `only`; a need gets `accountId | null` (**it may be the id of a request that has no account yet**, so no screen may expect it in `accounts`; the comment says so), `name | null` (our own name of the campaign or account, plain text, at most 200 characters) and `link | null` (an `https` address **we** build from a table by code, whose host is in the schema's closed list; never a text of a platform, never a payment address);
   `figuresReadAt` (the oldest of all accounts; null: one was never read).
 - `results`: a row gets `known` (false: no figure was read for it; its amounts are then not shown) and `customers` stays a number beside **`customersKnown`** on the answer;
   `total: { spendMinor, feeMinor, currency } | null` (only the server has the frozen rates); `figuresReadAt`. Error: `VALIDATION`, path `from`, code **`DAYS_NOT_KEPT`**, and
@@ -60,13 +61,13 @@ Staff (`api-contract-admin/src/advertising/`):
 - `limits.setCeiling` takes `{ tenantId, ceiling: { amountMinor, currency } | null }`; null gives back the ceiling every tenant has. `limits.set` answers the limits of all accounts.
 - `plans.preview`: a change gets `from`, `to` (texts or numbers, or null) and `figures`; the answer gets `worstCase`, `problemsLeftOut`. `plans.get` gets `source`, `createdAt`, `lastDay`.
 - `changes.list`: `basis` (its kind), `guard` (the sums of the verdict, or null), `from`, `to`, `undoable`, `needsApproval`.
-- **A staff id never stands alone**: where an answer has one (who stopped, set, saved, decided, undid) it is `{ id, name: string | null }`. The name alone, no address; null when the staff member's name is empty or is an email address.
+- **A staff id never stands alone**: where an answer has one (who stopped, set, saved, decided, undid) it is `{ id, name: string | null }`. The name alone, no address; null when the staff member's name is blank or holds an email address: a form here, filled by TADSS26a.
 - **The one path of the money**: TADY's router `advertisingFunds = { fees, funds }` is mounted under `admin.advertising.funds`: `funds.get`, `.list`, `.adjust`, `.refund`, `.compare`, and `funds.fees.list`, `.setPlan`, `.setTenant`, as TADO's spec writes it. `advertisingFunds.*` stays as the old
   name until no caller is left (Q41.1187).
 - **`changes.get`**, new: `{ tenantId, changeId }` → one row of `changes.list`, permission `advertising.read` like the list.
 - Not ours: section 12's `overview`, `platforms.*`, `exposure.set`, `changes` over all tenants (TADO); `planner.*`, `brief.save` (TADA); `policies.*`, `platforms.setOrder` (TADP);
   `tasks.*`, staff `accounts.*` (TADM); `managers.*` (TADH, in `main`); `fees.*`, `funds.*` (TADY); `leads.*`, `results.*`, `tests.*` (TADI, TADC, TADX); `connections.*` (in `main`).
-
+- Every managed account in `status.accounts` and in the staff's `tenant.get` has `protection: 'limit_and_guard' | 'guard' | 'unknown'` (contract section 12), null for a connected one: a closed set, its words come from the catalog (27).
 ## Done when
 
 - a nullable amount or address that is null without a line in `notKnown`, or named there and not null, fails the schema; a need with a link to another host, `http`, or a user part fails; no staff id in any staff answer without its name beside it (a walk over the schemas)

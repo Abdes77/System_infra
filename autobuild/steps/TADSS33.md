@@ -60,8 +60,11 @@ Who works on the next tracks, runs the system or must decide something finds it 
 - **HUMAN_TODO, live checks**, each with what it does to `shareLeft`: whether Meta's `spend` holds the country fee (it does: the fee would be booked against the customer's money and held back a second time in `shareLeft`, so it must be taken off what is booked before a managed account runs outside the United States; it does not: as built); which tax the address of our company brings at TikTok and
   Microsoft (until then the dearest rate is held back); whether LinkedIn bills anything on top (until then 5 % are held back out of caution: an account gets 95.23 of 100.00).
 - HOWTO and RUNBOOK name the interval of the watch (180, 60 or 15 minutes) after which a lost feature pauses, that coming back starts nothing, and that a key off and on in between does nothing.
+- **NOT MET as well** while TADY does not ask `chargeRefusal` before every try: a declined first charge that is tried again after a stop by staff, a locked workspace or new terms takes money although nothing may start (contract section 14).
 - **NOT MET, said so in BUILD_REPORT** when TADY's quote does not hold the tax in `main` yet: "what it costs with fee **and tax**" is then answered with "plus tax, not known yet" and the card is not charged, the customer pays on the page that shows the tax (contract section 14).
 - While this step is written, `proof KAD1 TADSS32`, `proof KAD2 TADSS32` and `proof KAD3 TADSS32` run one after another in the background, never beside `phases.mjs`; TADSS32 takes the records while the hash is the same.
+
+**The money port's kit** (chain session, 25 December 2026): the report has a line `Money port:` that says for each of the six cases of `funds-view-kit.ts` by whom it was proven: our stand-in, or TADY's real ledger; and that managed charging is closed in code (`no_money_port`) until a filler is registered.
 
 ## Done when
 
