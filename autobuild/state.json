@@ -4,7 +4,16 @@
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01LiNex1XBibiRR4LcrD1CsJ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADRS01d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0804990ee5d39a3774074d2ccbd7a55e41e012e9",
+    "issued": false,
+    "issued_at": "2026-12-25T13:52:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -40,7 +49,7 @@
     },
     "TADRS01d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADRS02a": {
       "status": "todo",
@@ -226,5 +235,5 @@
   ],
   "watchdog": "trig_01YGZucVEDjrjpZxLBb5iV5z",
   "runner_started_at": "2026-12-25T02:14:59Z",
-  "reason": "ruling TADR-E1 on a pause in doubt goes into the brief TADRS01d"
+  "reason": "parked by chain E until the weekly reset, Thursday 31 December 2026, 21:10 UTC"
 }

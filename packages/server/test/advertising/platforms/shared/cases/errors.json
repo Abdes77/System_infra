@@ -2626,7 +2626,7 @@
   {
     "id": "pause_transient",
     "requirement": "Q41.1510",
-    "about": "A fault of the platform, and the campaign still runs: we look, and the pause is sent again and done.",
+    "about": "A fault of the platform, and the campaign still runs: the pause is sent again at once, before any look, and it is done only when a read shows the campaign paused.",
     "needs": [],
     "origins": ["managed", "connected"],
     "world": {
@@ -2694,19 +2694,19 @@
         }
       ],
       "running": [{ "account": "account_a", "objects": [] }],
-      "looked": [{ "step": 1 }],
+      "repeated": [{ "step": 1 }],
       "sent": [
-        { "tenant": "a", "is": "lowers", "times": "some" },
+        { "tenant": "a", "is": "lowers", "from": 1, "to": 1, "times": 2 },
         { "tenant": "a", "is": "read", "times": "some" },
         { "tenant": "a", "is": "raises", "times": 0 }
       ],
-      "alarms": []
+      "alarms": [{ "tenant": "a", "code": "pause_failed", "times": 0 }]
     }
   },
   {
     "id": "pause_unknown",
     "requirement": "Q41.1510",
-    "about": "An error that nobody can read, and the campaign is paused all the same: we look and see it.",
+    "about": "An error that nobody can read, and the campaign is paused all the same: nobody waits for a look, the pause is sent again at once, and it is done only when a read shows the campaign paused.",
     "needs": [],
     "origins": ["managed", "connected"],
     "world": {
@@ -2775,13 +2775,96 @@
         }
       ],
       "running": [{ "account": "account_a", "objects": [] }],
-      "looked": [{ "step": 1 }],
+      "repeated": [{ "step": 1 }],
       "sent": [
-        { "tenant": "a", "is": "lowers", "times": "some" },
+        { "tenant": "a", "is": "lowers", "from": 1, "to": 1, "times": 2 },
         { "tenant": "a", "is": "read", "times": "some" },
         { "tenant": "a", "is": "raises", "times": 0 }
       ],
-      "alarms": []
+      "alarms": [{ "tenant": "a", "code": "pause_failed", "times": 0 }]
+    }
+  },
+  {
+    "id": "pause_in_doubt_that_is_wanted_no_more",
+    "requirement": "Q41.1510",
+    "about": "Every pause of the first minute gets an error that nobody can read, and none takes effect; within that minute staff let the account go on: the pause is not sent again, which would take effect now, and the campaign runs.",
+    "needs": [],
+    "origins": ["managed", "connected"],
+    "world": {
+      "now": "2027-03-01T09:00:00Z",
+      "tenants": [{ "key": "a" }],
+      "managers": [{ "key": "our_manager", "whose": "ours" }],
+      "signIns": [{ "key": "login", "tenants": ["a"], "identities": ["page_a"] }],
+      "accounts": [
+        {
+          "key": "account_a",
+          "tenant": "a",
+          "manager": "our_manager",
+          "signIns": ["login"],
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "state": "usable",
+          "spentMinor": 0,
+          "identity": "page_a"
+        }
+      ],
+      "objects": [
+        {
+          "key": "page_a",
+          "kind": "identity",
+          "account": null,
+          "tenant": "a",
+          "ours": false,
+          "access": "granted",
+          "proved": true
+        },
+        {
+          "key": "camp_a",
+          "kind": "campaign",
+          "account": "account_a",
+          "tenant": "a",
+          "ours": true,
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "fates": [
+        {
+          "operation": "lowers",
+          "nth": "every",
+          "until": "2027-03-01T09:01:00Z",
+          "is": "refused",
+          "class": "unknown",
+          "outcome": "unknown"
+        }
+      ]
+    },
+    "steps": [
+      { "do": "stop", "level": "account", "tenant": "a", "account": "account_a", "by": "staff" },
+      { "do": "start", "level": "account", "tenant": "a", "account": "account_a", "by": "staff" },
+      { "do": "time", "to": "2027-03-01T12:00:00Z" }
+    ],
+    "requests": null,
+    "end": {
+      "objects": [
+        {
+          "object": "camp_a",
+          "tenant": "a",
+          "status": "active",
+          "dailyMinor": 10000,
+          "endDay": "2027-04-01"
+        }
+      ],
+      "running": [{ "account": "account_a", "objects": ["camp_a"] }],
+      "repeated": [{ "step": 1 }],
+      "sent": [
+        { "tenant": "a", "is": "lowers", "from": 1, "to": 1, "times": 2 },
+        { "tenant": "a", "is": "lowers", "from": 2, "times": 0 },
+        { "tenant": "a", "is": "raises", "from": 1, "to": 1, "times": 0 },
+        { "tenant": "a", "is": "raises", "names": "camp_a", "from": 2, "times": "at_most_once" }
+      ],
+      "alarms": [{ "tenant": "a", "code": "pause_failed", "times": 0 }]
     }
   },
   {

@@ -342,6 +342,7 @@ export const ALARMS = {
   feature_off_running: 'A key was switched off while campaigns run.',
   our_mistake: 'We built something that cannot be sent.',
   gave_up: 'A change was tried as often as it may be.',
+  pause_failed: 'A pause was sent three times and is still not confirmed.',
   changed_outside: 'Somebody else changed what stands in an account under our manager.',
   billing: 'The platform says that nobody pays for the account.',
   policy: 'The platform’s advertising rules forbid it.',
@@ -969,9 +970,14 @@ const endSchema = z.strictObject({
   /** The changes of this step met a request that was lost or whose outcome is `unknown`, or a `conflict` at
    *  something new. After each such request no other that changes something for the same thing leaves before a
    *  look at what became of it (TADS Q41.1154): for something new two whole lists by its marker without it, at
-   *  least 60 seconds apart, each asked for after the request; else the object itself was read. Only for a
-   *  pause is it enough that the look was asked for: one that fails holds no pause back. */
+   *  least 60 seconds apart, each asked for after the request; else the object itself was read. Never of a
+   *  pause: that is `repeated`. */
   looked: list(z.strictObject({ step })).optional(),
+  /** The pauses of this step met a request that was lost or whose outcome is `unknown` (TADS Q41.1176). Each is
+   *  sent again before anything is read of its object, the first time at once: the clock has not moved. Then
+   *  every minute, without an end, for as long as the pause is wanted. It is done only after a read, asked for
+   *  after its last request, showed the object paused; until then its money counts. */
+  repeated: list(z.strictObject({ step })).optional(),
   /** Nothing that the platform wrote in an error stands there. An answer whose text the wire did not read is
    *  no proof: the platform is listed as left out. */
   hidden: list(words(READERS)).optional(),
@@ -1282,9 +1288,16 @@ function problemsOf(one: SharedCase): string[] {
   for (const [i, it] of (end.live ?? []).entries())
     if (doesAt(it.step) !== 'live')
       out.push(`end.live.${i}.step: step ${it.step} is no live check`);
+  const isPause = (at: number) => {
+    const it = steps[at - 1];
+    if (it?.do === 'change') return it.action === 'set_status' && it.status !== 'active';
+    return it?.do === 'stop' || it?.do === 'end_plan';
+  };
   for (const [i, it] of (end.looked ?? []).entries())
-    if (!/^(?:change|launch|stop|end_plan)$/.test(doesAt(it.step)))
-      out.push(`end.looked.${i}.step: step ${it.step} makes no change`);
+    if (isPause(it.step) || !/^(?:change|launch)$/.test(doesAt(it.step)))
+      out.push(`end.looked.${i}.step: step ${it.step} makes no change but a pause`);
+  for (const [i, it] of (end.repeated ?? []).entries())
+    if (!isPause(it.step)) out.push(`end.repeated.${i}.step: step ${it.step} is no pause`);
   if (steps.some((it) => it.do === 'sale') && !needs.includes('sendResults'))
     out.push('steps: a sale, and sendResults is not in needs');
   for (const [i, it] of (end.results ?? []).entries()) {

@@ -1,0 +1,1744 @@
+[
+  {
+    "id": "google_default",
+    "requirement": "Q41.2209",
+    "about": "Nothing is stored: 15,000 requests a day at 75 for each account carry 200, less than the 4,450 of our pace.",
+    "platform": "google",
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "meta_default",
+    "requirement": "Q41.2209",
+    "about": "Nothing is stored.",
+    "platform": "meta",
+    "limit": 1200,
+    "setting": {
+      "on": true,
+      "accounts": 1200,
+      "forms": null,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "microsoft_default",
+    "requirement": "Q41.2209",
+    "about": "Nothing is stored.",
+    "platform": "microsoft",
+    "limit": 1215,
+    "setting": {
+      "on": true,
+      "accounts": 1215,
+      "forms": null,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "tiktok_default",
+    "requirement": "Q41.2209",
+    "about": "Nothing is stored; the number of lead forms is no limit of accounts.",
+    "platform": "tiktok",
+    "limit": 3370,
+    "setting": {
+      "on": true,
+      "accounts": 3370,
+      "forms": 210,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "linkedin_default",
+    "requirement": "Q41.2209",
+    "about": "Nothing is stored.",
+    "platform": "linkedin",
+    "limit": 1150,
+    "setting": {
+      "on": true,
+      "accounts": 1150,
+      "forms": null,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "empty_value",
+    "requirement": "Q41.2209",
+    "about": "A stored value without a platform: the defaults.",
+    "platform": "google",
+    "stored": {},
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "empty_row",
+    "requirement": "Q41.2209",
+    "about": "A platform without a member: its defaults.",
+    "platform": "google",
+    "stored": {
+      "google": {}
+    },
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "another_platforms_row",
+    "requirement": "Q41.2209",
+    "about": "What is stored for one platform changes no other.",
+    "platform": "meta",
+    "stored": {
+      "google": {
+        "accounts": 10
+      },
+      "tiktok": {
+        "accounts": 20
+      }
+    },
+    "limit": 1200,
+    "setting": {
+      "on": true,
+      "accounts": 1200,
+      "forms": null,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "google_raises_our_access",
+    "requirement": "Q41.2209",
+    "about": "Google raised our access and staff changed `dailyRequests`: 333,750 / 75 is 4,450, as much as our pace carries.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 333750
+      }
+    },
+    "limit": 4450,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 333750,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "pace_is_the_smaller",
+    "requirement": "Q41.2209",
+    "about": "400,000 / 75 is 5,333: the 4,450 accounts of our pace are the limit.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 400000
+      }
+    },
+    "limit": 4450,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 400000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "accounts_are_the_smaller",
+    "requirement": "Q41.2209",
+    "about": "Staff allow 120 accounts, the requests of the day would carry 200: the limit is 120.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "accounts": 120
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": true,
+      "accounts": 120,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "rounded_down_just_below",
+    "requirement": "Q41.2209",
+    "about": "15,074 / 75 is 200.98: 200 accounts, never 201.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 15074
+      }
+    },
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15074,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "rounded_at_the_whole",
+    "requirement": "Q41.2209",
+    "about": "15,075 / 75 is exactly 201.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 15075
+      }
+    },
+    "limit": 201,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15075,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "requests_for_less_than_one",
+    "requirement": "Q41.2209",
+    "about": "74 / 75 is less than one account: the limit is 0.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 74
+      }
+    },
+    "limit": 0,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 74,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "requests_for_exactly_one",
+    "requirement": "Q41.2209",
+    "about": "75 / 75 is one account.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 75
+      }
+    },
+    "limit": 1,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 75,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "no_requests",
+    "requirement": "Q41.2209",
+    "about": "No request a day carries no account; 0 is a number and not \"not set\".",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 0
+      }
+    },
+    "limit": 0,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 0,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "no_accounts",
+    "requirement": "Q41.2209",
+    "about": "Staff allow no account; 0 is a number and not \"not set\".",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "accounts": 0
+      }
+    },
+    "limit": 0,
+    "setting": {
+      "on": true,
+      "accounts": 0,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "fewer_requests_for_each",
+    "requirement": "Q41.2209",
+    "about": "An account needs 50 requests a day: 15,000 / 50 is 300.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 300,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "all_members_set",
+    "requirement": "Q41.2209",
+    "about": "Every member is stored: the smaller of 500 and 20,000 / 100.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": true,
+        "accounts": 500,
+        "forms": 60,
+        "dailyRequests": 20000,
+        "perAccountDaily": 100,
+        "passes": []
+      }
+    },
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 500,
+      "forms": 60,
+      "dailyRequests": 20000,
+      "perAccountDaily": 100,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "largest_number",
+    "requirement": "Q41.2209",
+    "about": "1,000,000 is the largest number that counts: 1,000,000 / 1 is far above the accounts.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "dailyRequests": 1000000,
+        "perAccountDaily": 1
+      }
+    },
+    "limit": 4450,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 1000000,
+      "perAccountDaily": 1,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "requests_without_their_part",
+    "requirement": "Q41.2209",
+    "about": "`dailyRequests` alone does not narrow where the platform has no `perAccountDaily`.",
+    "platform": "meta",
+    "stored": {
+      "meta": {
+        "dailyRequests": 1000
+      }
+    },
+    "limit": 1200,
+    "setting": {
+      "on": true,
+      "accounts": 1200,
+      "forms": null,
+      "dailyRequests": 1000,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "part_without_the_requests",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` alone does not narrow where the platform has no `dailyRequests`.",
+    "platform": "meta",
+    "stored": {
+      "meta": {
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 1200,
+    "setting": {
+      "on": true,
+      "accounts": 1200,
+      "forms": null,
+      "dailyRequests": null,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "both_where_there_was_none",
+    "requirement": "Q41.2209",
+    "about": "With both members set they narrow at every platform: 30,000 / 50 is 600.",
+    "platform": "meta",
+    "stored": {
+      "meta": {
+        "dailyRequests": 30000,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 600,
+    "setting": {
+      "on": true,
+      "accounts": 1200,
+      "forms": null,
+      "dailyRequests": 30000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "accounts_above_the_default",
+    "requirement": "Q41.2209",
+    "about": "Staff may go above the estimate.",
+    "platform": "linkedin",
+    "stored": {
+      "linkedin": {
+        "accounts": 2000
+      }
+    },
+    "limit": 2000,
+    "setting": {
+      "on": true,
+      "accounts": 2000,
+      "forms": null,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "forms_are_no_limit_of_accounts",
+    "requirement": "Q41.2209",
+    "about": "One lead form is allowed: the limit of accounts stays.",
+    "platform": "tiktok",
+    "stored": {
+      "tiktok": {
+        "forms": 1
+      }
+    },
+    "limit": 3370,
+    "setting": {
+      "on": true,
+      "accounts": 3370,
+      "forms": 1,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "accounts_text",
+    "requirement": "Q41.2209",
+    "about": "`accounts` is a text: the default is 4,450, and 7,500 / 50 is 150. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": "120",
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 150,
+    "setting": {
+      "on": false,
+      "accounts": 4450,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.accounts"]
+  },
+  {
+    "id": "accounts_fraction",
+    "requirement": "Q41.2209",
+    "about": "`accounts` is a fraction: the default is 4,450, and 7,500 / 50 is 150. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120.5,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 150,
+    "setting": {
+      "on": false,
+      "accounts": 4450,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.accounts"]
+  },
+  {
+    "id": "accounts_below_0",
+    "requirement": "Q41.2209",
+    "about": "`accounts` is below 0: the default is 4,450, and 7,500 / 50 is 150. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": -1,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 150,
+    "setting": {
+      "on": false,
+      "accounts": 4450,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.accounts"]
+  },
+  {
+    "id": "accounts_above_a_million",
+    "requirement": "Q41.2209",
+    "about": "`accounts` is above 1,000,000: the default is 4,450, and 7,500 / 50 is 150. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 1000001,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 150,
+    "setting": {
+      "on": false,
+      "accounts": 4450,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.accounts"]
+  },
+  {
+    "id": "accounts_null",
+    "requirement": "Q41.2209",
+    "about": "`accounts` is null, which is not 0: the default is 4,450, and 7,500 / 50 is 150. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": null,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 150,
+    "setting": {
+      "on": false,
+      "accounts": 4450,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.accounts"]
+  },
+  {
+    "id": "forms_text",
+    "requirement": "Q41.2209",
+    "about": "`forms` is a text: no number of forms, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": "60",
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": null,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.forms"]
+  },
+  {
+    "id": "forms_fraction",
+    "requirement": "Q41.2209",
+    "about": "`forms` is a fraction: no number of forms, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60.5,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": null,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.forms"]
+  },
+  {
+    "id": "forms_below_0",
+    "requirement": "Q41.2209",
+    "about": "`forms` is below 0: no number of forms, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": -1,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": null,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.forms"]
+  },
+  {
+    "id": "forms_above_a_million",
+    "requirement": "Q41.2209",
+    "about": "`forms` is above 1,000,000: no number of forms, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 1000001,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": null,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.forms"]
+  },
+  {
+    "id": "daily_requests_text",
+    "requirement": "Q41.2209",
+    "about": "`dailyRequests` is a text: the default is 15,000, 15,000 / 50 is 300, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": "7500",
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 15000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.dailyRequests"]
+  },
+  {
+    "id": "daily_requests_fraction",
+    "requirement": "Q41.2209",
+    "about": "`dailyRequests` is a fraction: the default is 15,000, 15,000 / 50 is 300, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500.5,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 15000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.dailyRequests"]
+  },
+  {
+    "id": "daily_requests_below_0",
+    "requirement": "Q41.2209",
+    "about": "`dailyRequests` is below 0: the default is 15,000, 15,000 / 50 is 300, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": -1,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 15000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.dailyRequests"]
+  },
+  {
+    "id": "daily_requests_above_a_million",
+    "requirement": "Q41.2209",
+    "about": "`dailyRequests` is above 1,000,000: the default is 15,000, 15,000 / 50 is 300, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 1000001,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 15000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.dailyRequests"]
+  },
+  {
+    "id": "daily_requests_null",
+    "requirement": "Q41.2209",
+    "about": "`dailyRequests` is null, which is not 0: the default is 15,000, 15,000 / 50 is 300, and the limit stays 120. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": null,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 15000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.dailyRequests"]
+  },
+  {
+    "id": "per_account_daily_text",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` is a text: the default is 75, and 7,500 / 75 is 100. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": "50"
+      }
+    },
+    "limit": 100,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google.perAccountDaily"]
+  },
+  {
+    "id": "per_account_daily_fraction",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` is a fraction: the default is 75, and 7,500 / 75 is 100. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50.5
+      }
+    },
+    "limit": 100,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google.perAccountDaily"]
+  },
+  {
+    "id": "per_account_daily_below_0",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` is below 0: the default is 75, and 7,500 / 75 is 100. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": -1
+      }
+    },
+    "limit": 100,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google.perAccountDaily"]
+  },
+  {
+    "id": "per_account_daily_above_a_million",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` is above 1,000,000: the default is 75, and 7,500 / 75 is 100. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 1000001
+      }
+    },
+    "limit": 100,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google.perAccountDaily"]
+  },
+  {
+    "id": "per_account_daily_null",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` is null, which is not 0: the default is 75, and 7,500 / 75 is 100. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": null
+      }
+    },
+    "limit": 100,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google.perAccountDaily"]
+  },
+  {
+    "id": "per_account_daily_0",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` 0 is broken and never a division: the default is 75, and 7,500 / 75 is 100. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 0
+      }
+    },
+    "limit": 100,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google.perAccountDaily"]
+  },
+  {
+    "id": "per_account_daily_0_without_a_default",
+    "requirement": "Q41.2209",
+    "about": "`perAccountDaily` 0 is broken; the platform has no default for it, so the requests of the day do not narrow.",
+    "platform": "meta",
+    "stored": {
+      "meta": {
+        "dailyRequests": 1000,
+        "perAccountDaily": 0
+      }
+    },
+    "limit": 1200,
+    "setting": {
+      "on": true,
+      "accounts": 1200,
+      "forms": null,
+      "dailyRequests": 1000,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": ["meta.perAccountDaily"]
+  },
+  {
+    "id": "on_as_a_text",
+    "requirement": "Q41.2209",
+    "about": "`on` is the text \"false\": it is broken, and the default is that the limit is on. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": "false",
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": true,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.on"]
+  },
+  {
+    "id": "on_as_a_number",
+    "requirement": "Q41.2209",
+    "about": "`on` is 0: it is broken, and the default is that the limit is on. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": 0,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": true,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.on"]
+  },
+  {
+    "id": "further_member",
+    "requirement": "Q41.2209",
+    "about": "A member that nobody knows is left out and noted; the others stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50,
+        "limit": 9
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.limit"]
+  },
+  {
+    "id": "two_members_broken",
+    "requirement": "Q41.2209",
+    "about": "Two members are broken: each has its default, 15,000 / 50 is 300, and the third stays.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "accounts": "120",
+        "dailyRequests": -5,
+        "perAccountDaily": 50
+      }
+    },
+    "limit": 300,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.accounts", "google.dailyRequests"]
+  },
+  {
+    "id": "passes_two",
+    "requirement": "Q41.2212",
+    "about": "Two tenants pass a full platform; the limit does not change.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50,
+        "passes": ["00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"]
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": ["00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"]
+    },
+    "broken": []
+  },
+  {
+    "id": "passes_100",
+    "requirement": "Q41.2212",
+    "about": "100 tenants pass, the most there may be.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50,
+        "passes": [
+          "00000000-0000-7000-8000-000000000001",
+          "00000000-0000-7000-8000-000000000002",
+          "00000000-0000-7000-8000-000000000003",
+          "00000000-0000-7000-8000-000000000004",
+          "00000000-0000-7000-8000-000000000005",
+          "00000000-0000-7000-8000-000000000006",
+          "00000000-0000-7000-8000-000000000007",
+          "00000000-0000-7000-8000-000000000008",
+          "00000000-0000-7000-8000-000000000009",
+          "00000000-0000-7000-8000-000000000010",
+          "00000000-0000-7000-8000-000000000011",
+          "00000000-0000-7000-8000-000000000012",
+          "00000000-0000-7000-8000-000000000013",
+          "00000000-0000-7000-8000-000000000014",
+          "00000000-0000-7000-8000-000000000015",
+          "00000000-0000-7000-8000-000000000016",
+          "00000000-0000-7000-8000-000000000017",
+          "00000000-0000-7000-8000-000000000018",
+          "00000000-0000-7000-8000-000000000019",
+          "00000000-0000-7000-8000-000000000020",
+          "00000000-0000-7000-8000-000000000021",
+          "00000000-0000-7000-8000-000000000022",
+          "00000000-0000-7000-8000-000000000023",
+          "00000000-0000-7000-8000-000000000024",
+          "00000000-0000-7000-8000-000000000025",
+          "00000000-0000-7000-8000-000000000026",
+          "00000000-0000-7000-8000-000000000027",
+          "00000000-0000-7000-8000-000000000028",
+          "00000000-0000-7000-8000-000000000029",
+          "00000000-0000-7000-8000-000000000030",
+          "00000000-0000-7000-8000-000000000031",
+          "00000000-0000-7000-8000-000000000032",
+          "00000000-0000-7000-8000-000000000033",
+          "00000000-0000-7000-8000-000000000034",
+          "00000000-0000-7000-8000-000000000035",
+          "00000000-0000-7000-8000-000000000036",
+          "00000000-0000-7000-8000-000000000037",
+          "00000000-0000-7000-8000-000000000038",
+          "00000000-0000-7000-8000-000000000039",
+          "00000000-0000-7000-8000-000000000040",
+          "00000000-0000-7000-8000-000000000041",
+          "00000000-0000-7000-8000-000000000042",
+          "00000000-0000-7000-8000-000000000043",
+          "00000000-0000-7000-8000-000000000044",
+          "00000000-0000-7000-8000-000000000045",
+          "00000000-0000-7000-8000-000000000046",
+          "00000000-0000-7000-8000-000000000047",
+          "00000000-0000-7000-8000-000000000048",
+          "00000000-0000-7000-8000-000000000049",
+          "00000000-0000-7000-8000-000000000050",
+          "00000000-0000-7000-8000-000000000051",
+          "00000000-0000-7000-8000-000000000052",
+          "00000000-0000-7000-8000-000000000053",
+          "00000000-0000-7000-8000-000000000054",
+          "00000000-0000-7000-8000-000000000055",
+          "00000000-0000-7000-8000-000000000056",
+          "00000000-0000-7000-8000-000000000057",
+          "00000000-0000-7000-8000-000000000058",
+          "00000000-0000-7000-8000-000000000059",
+          "00000000-0000-7000-8000-000000000060",
+          "00000000-0000-7000-8000-000000000061",
+          "00000000-0000-7000-8000-000000000062",
+          "00000000-0000-7000-8000-000000000063",
+          "00000000-0000-7000-8000-000000000064",
+          "00000000-0000-7000-8000-000000000065",
+          "00000000-0000-7000-8000-000000000066",
+          "00000000-0000-7000-8000-000000000067",
+          "00000000-0000-7000-8000-000000000068",
+          "00000000-0000-7000-8000-000000000069",
+          "00000000-0000-7000-8000-000000000070",
+          "00000000-0000-7000-8000-000000000071",
+          "00000000-0000-7000-8000-000000000072",
+          "00000000-0000-7000-8000-000000000073",
+          "00000000-0000-7000-8000-000000000074",
+          "00000000-0000-7000-8000-000000000075",
+          "00000000-0000-7000-8000-000000000076",
+          "00000000-0000-7000-8000-000000000077",
+          "00000000-0000-7000-8000-000000000078",
+          "00000000-0000-7000-8000-000000000079",
+          "00000000-0000-7000-8000-000000000080",
+          "00000000-0000-7000-8000-000000000081",
+          "00000000-0000-7000-8000-000000000082",
+          "00000000-0000-7000-8000-000000000083",
+          "00000000-0000-7000-8000-000000000084",
+          "00000000-0000-7000-8000-000000000085",
+          "00000000-0000-7000-8000-000000000086",
+          "00000000-0000-7000-8000-000000000087",
+          "00000000-0000-7000-8000-000000000088",
+          "00000000-0000-7000-8000-000000000089",
+          "00000000-0000-7000-8000-000000000090",
+          "00000000-0000-7000-8000-000000000091",
+          "00000000-0000-7000-8000-000000000092",
+          "00000000-0000-7000-8000-000000000093",
+          "00000000-0000-7000-8000-000000000094",
+          "00000000-0000-7000-8000-000000000095",
+          "00000000-0000-7000-8000-000000000096",
+          "00000000-0000-7000-8000-000000000097",
+          "00000000-0000-7000-8000-000000000098",
+          "00000000-0000-7000-8000-000000000099",
+          "00000000-0000-7000-8000-000000000100"
+        ]
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": [
+        "00000000-0000-7000-8000-000000000001",
+        "00000000-0000-7000-8000-000000000002",
+        "00000000-0000-7000-8000-000000000003",
+        "00000000-0000-7000-8000-000000000004",
+        "00000000-0000-7000-8000-000000000005",
+        "00000000-0000-7000-8000-000000000006",
+        "00000000-0000-7000-8000-000000000007",
+        "00000000-0000-7000-8000-000000000008",
+        "00000000-0000-7000-8000-000000000009",
+        "00000000-0000-7000-8000-000000000010",
+        "00000000-0000-7000-8000-000000000011",
+        "00000000-0000-7000-8000-000000000012",
+        "00000000-0000-7000-8000-000000000013",
+        "00000000-0000-7000-8000-000000000014",
+        "00000000-0000-7000-8000-000000000015",
+        "00000000-0000-7000-8000-000000000016",
+        "00000000-0000-7000-8000-000000000017",
+        "00000000-0000-7000-8000-000000000018",
+        "00000000-0000-7000-8000-000000000019",
+        "00000000-0000-7000-8000-000000000020",
+        "00000000-0000-7000-8000-000000000021",
+        "00000000-0000-7000-8000-000000000022",
+        "00000000-0000-7000-8000-000000000023",
+        "00000000-0000-7000-8000-000000000024",
+        "00000000-0000-7000-8000-000000000025",
+        "00000000-0000-7000-8000-000000000026",
+        "00000000-0000-7000-8000-000000000027",
+        "00000000-0000-7000-8000-000000000028",
+        "00000000-0000-7000-8000-000000000029",
+        "00000000-0000-7000-8000-000000000030",
+        "00000000-0000-7000-8000-000000000031",
+        "00000000-0000-7000-8000-000000000032",
+        "00000000-0000-7000-8000-000000000033",
+        "00000000-0000-7000-8000-000000000034",
+        "00000000-0000-7000-8000-000000000035",
+        "00000000-0000-7000-8000-000000000036",
+        "00000000-0000-7000-8000-000000000037",
+        "00000000-0000-7000-8000-000000000038",
+        "00000000-0000-7000-8000-000000000039",
+        "00000000-0000-7000-8000-000000000040",
+        "00000000-0000-7000-8000-000000000041",
+        "00000000-0000-7000-8000-000000000042",
+        "00000000-0000-7000-8000-000000000043",
+        "00000000-0000-7000-8000-000000000044",
+        "00000000-0000-7000-8000-000000000045",
+        "00000000-0000-7000-8000-000000000046",
+        "00000000-0000-7000-8000-000000000047",
+        "00000000-0000-7000-8000-000000000048",
+        "00000000-0000-7000-8000-000000000049",
+        "00000000-0000-7000-8000-000000000050",
+        "00000000-0000-7000-8000-000000000051",
+        "00000000-0000-7000-8000-000000000052",
+        "00000000-0000-7000-8000-000000000053",
+        "00000000-0000-7000-8000-000000000054",
+        "00000000-0000-7000-8000-000000000055",
+        "00000000-0000-7000-8000-000000000056",
+        "00000000-0000-7000-8000-000000000057",
+        "00000000-0000-7000-8000-000000000058",
+        "00000000-0000-7000-8000-000000000059",
+        "00000000-0000-7000-8000-000000000060",
+        "00000000-0000-7000-8000-000000000061",
+        "00000000-0000-7000-8000-000000000062",
+        "00000000-0000-7000-8000-000000000063",
+        "00000000-0000-7000-8000-000000000064",
+        "00000000-0000-7000-8000-000000000065",
+        "00000000-0000-7000-8000-000000000066",
+        "00000000-0000-7000-8000-000000000067",
+        "00000000-0000-7000-8000-000000000068",
+        "00000000-0000-7000-8000-000000000069",
+        "00000000-0000-7000-8000-000000000070",
+        "00000000-0000-7000-8000-000000000071",
+        "00000000-0000-7000-8000-000000000072",
+        "00000000-0000-7000-8000-000000000073",
+        "00000000-0000-7000-8000-000000000074",
+        "00000000-0000-7000-8000-000000000075",
+        "00000000-0000-7000-8000-000000000076",
+        "00000000-0000-7000-8000-000000000077",
+        "00000000-0000-7000-8000-000000000078",
+        "00000000-0000-7000-8000-000000000079",
+        "00000000-0000-7000-8000-000000000080",
+        "00000000-0000-7000-8000-000000000081",
+        "00000000-0000-7000-8000-000000000082",
+        "00000000-0000-7000-8000-000000000083",
+        "00000000-0000-7000-8000-000000000084",
+        "00000000-0000-7000-8000-000000000085",
+        "00000000-0000-7000-8000-000000000086",
+        "00000000-0000-7000-8000-000000000087",
+        "00000000-0000-7000-8000-000000000088",
+        "00000000-0000-7000-8000-000000000089",
+        "00000000-0000-7000-8000-000000000090",
+        "00000000-0000-7000-8000-000000000091",
+        "00000000-0000-7000-8000-000000000092",
+        "00000000-0000-7000-8000-000000000093",
+        "00000000-0000-7000-8000-000000000094",
+        "00000000-0000-7000-8000-000000000095",
+        "00000000-0000-7000-8000-000000000096",
+        "00000000-0000-7000-8000-000000000097",
+        "00000000-0000-7000-8000-000000000098",
+        "00000000-0000-7000-8000-000000000099",
+        "00000000-0000-7000-8000-000000000100"
+      ]
+    },
+    "broken": []
+  },
+  {
+    "id": "passes_101",
+    "requirement": "Q41.2212",
+    "about": "101 entries are too many: nobody passes. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50,
+        "passes": [
+          "00000000-0000-7000-8000-000000000001",
+          "00000000-0000-7000-8000-000000000002",
+          "00000000-0000-7000-8000-000000000003",
+          "00000000-0000-7000-8000-000000000004",
+          "00000000-0000-7000-8000-000000000005",
+          "00000000-0000-7000-8000-000000000006",
+          "00000000-0000-7000-8000-000000000007",
+          "00000000-0000-7000-8000-000000000008",
+          "00000000-0000-7000-8000-000000000009",
+          "00000000-0000-7000-8000-000000000010",
+          "00000000-0000-7000-8000-000000000011",
+          "00000000-0000-7000-8000-000000000012",
+          "00000000-0000-7000-8000-000000000013",
+          "00000000-0000-7000-8000-000000000014",
+          "00000000-0000-7000-8000-000000000015",
+          "00000000-0000-7000-8000-000000000016",
+          "00000000-0000-7000-8000-000000000017",
+          "00000000-0000-7000-8000-000000000018",
+          "00000000-0000-7000-8000-000000000019",
+          "00000000-0000-7000-8000-000000000020",
+          "00000000-0000-7000-8000-000000000021",
+          "00000000-0000-7000-8000-000000000022",
+          "00000000-0000-7000-8000-000000000023",
+          "00000000-0000-7000-8000-000000000024",
+          "00000000-0000-7000-8000-000000000025",
+          "00000000-0000-7000-8000-000000000026",
+          "00000000-0000-7000-8000-000000000027",
+          "00000000-0000-7000-8000-000000000028",
+          "00000000-0000-7000-8000-000000000029",
+          "00000000-0000-7000-8000-000000000030",
+          "00000000-0000-7000-8000-000000000031",
+          "00000000-0000-7000-8000-000000000032",
+          "00000000-0000-7000-8000-000000000033",
+          "00000000-0000-7000-8000-000000000034",
+          "00000000-0000-7000-8000-000000000035",
+          "00000000-0000-7000-8000-000000000036",
+          "00000000-0000-7000-8000-000000000037",
+          "00000000-0000-7000-8000-000000000038",
+          "00000000-0000-7000-8000-000000000039",
+          "00000000-0000-7000-8000-000000000040",
+          "00000000-0000-7000-8000-000000000041",
+          "00000000-0000-7000-8000-000000000042",
+          "00000000-0000-7000-8000-000000000043",
+          "00000000-0000-7000-8000-000000000044",
+          "00000000-0000-7000-8000-000000000045",
+          "00000000-0000-7000-8000-000000000046",
+          "00000000-0000-7000-8000-000000000047",
+          "00000000-0000-7000-8000-000000000048",
+          "00000000-0000-7000-8000-000000000049",
+          "00000000-0000-7000-8000-000000000050",
+          "00000000-0000-7000-8000-000000000051",
+          "00000000-0000-7000-8000-000000000052",
+          "00000000-0000-7000-8000-000000000053",
+          "00000000-0000-7000-8000-000000000054",
+          "00000000-0000-7000-8000-000000000055",
+          "00000000-0000-7000-8000-000000000056",
+          "00000000-0000-7000-8000-000000000057",
+          "00000000-0000-7000-8000-000000000058",
+          "00000000-0000-7000-8000-000000000059",
+          "00000000-0000-7000-8000-000000000060",
+          "00000000-0000-7000-8000-000000000061",
+          "00000000-0000-7000-8000-000000000062",
+          "00000000-0000-7000-8000-000000000063",
+          "00000000-0000-7000-8000-000000000064",
+          "00000000-0000-7000-8000-000000000065",
+          "00000000-0000-7000-8000-000000000066",
+          "00000000-0000-7000-8000-000000000067",
+          "00000000-0000-7000-8000-000000000068",
+          "00000000-0000-7000-8000-000000000069",
+          "00000000-0000-7000-8000-000000000070",
+          "00000000-0000-7000-8000-000000000071",
+          "00000000-0000-7000-8000-000000000072",
+          "00000000-0000-7000-8000-000000000073",
+          "00000000-0000-7000-8000-000000000074",
+          "00000000-0000-7000-8000-000000000075",
+          "00000000-0000-7000-8000-000000000076",
+          "00000000-0000-7000-8000-000000000077",
+          "00000000-0000-7000-8000-000000000078",
+          "00000000-0000-7000-8000-000000000079",
+          "00000000-0000-7000-8000-000000000080",
+          "00000000-0000-7000-8000-000000000081",
+          "00000000-0000-7000-8000-000000000082",
+          "00000000-0000-7000-8000-000000000083",
+          "00000000-0000-7000-8000-000000000084",
+          "00000000-0000-7000-8000-000000000085",
+          "00000000-0000-7000-8000-000000000086",
+          "00000000-0000-7000-8000-000000000087",
+          "00000000-0000-7000-8000-000000000088",
+          "00000000-0000-7000-8000-000000000089",
+          "00000000-0000-7000-8000-000000000090",
+          "00000000-0000-7000-8000-000000000091",
+          "00000000-0000-7000-8000-000000000092",
+          "00000000-0000-7000-8000-000000000093",
+          "00000000-0000-7000-8000-000000000094",
+          "00000000-0000-7000-8000-000000000095",
+          "00000000-0000-7000-8000-000000000096",
+          "00000000-0000-7000-8000-000000000097",
+          "00000000-0000-7000-8000-000000000098",
+          "00000000-0000-7000-8000-000000000099",
+          "00000000-0000-7000-8000-000000000100",
+          "00000000-0000-7000-8000-000000000101"
+        ]
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.passes"]
+  },
+  {
+    "id": "passes_no_id",
+    "requirement": "Q41.2209",
+    "about": "One entry is no id: the member is broken as a whole, and nobody passes. The other members stay.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50,
+        "passes": ["00000000-0000-7000-8000-000000000001", "everybody"]
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.passes"]
+  },
+  {
+    "id": "passes_a_number",
+    "requirement": "Q41.2209",
+    "about": "One entry is a number: the member is broken as a whole, and nobody passes.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50,
+        "passes": ["00000000-0000-7000-8000-000000000001", 7]
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.passes"]
+  },
+  {
+    "id": "passes_one_id_as_a_text",
+    "requirement": "Q41.2209",
+    "about": "One id without its list is no list: nobody passes.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false,
+        "accounts": 120,
+        "forms": 60,
+        "dailyRequests": 7500,
+        "perAccountDaily": 50,
+        "passes": "00000000-0000-7000-8000-000000000001"
+      }
+    },
+    "limit": 120,
+    "setting": {
+      "on": false,
+      "accounts": 120,
+      "forms": 60,
+      "dailyRequests": 7500,
+      "perAccountDaily": 50,
+      "passes": []
+    },
+    "broken": ["google.passes"]
+  },
+  {
+    "id": "switched_off",
+    "requirement": "Q41.2212",
+    "about": "`on` is false: everybody gets a place, and the limit is still worked out and counted against.",
+    "platform": "google",
+    "stored": {
+      "google": {
+        "on": false
+      }
+    },
+    "limit": 200,
+    "setting": {
+      "on": false,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": []
+  },
+  {
+    "id": "row_that_is_a_number",
+    "requirement": "Q41.2209",
+    "about": "The row of the platform is a number: all its defaults.",
+    "platform": "google",
+    "stored": {
+      "google": 120
+    },
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google"]
+  },
+  {
+    "id": "row_that_is_a_list",
+    "requirement": "Q41.2209",
+    "about": "The row of the platform is a list: all its defaults.",
+    "platform": "google",
+    "stored": {
+      "google": [120]
+    },
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google"]
+  },
+  {
+    "id": "row_that_is_null",
+    "requirement": "Q41.2209",
+    "about": "The row of the platform is null: all its defaults.",
+    "platform": "tiktok",
+    "stored": {
+      "tiktok": null
+    },
+    "limit": 3370,
+    "setting": {
+      "on": true,
+      "accounts": 3370,
+      "forms": 210,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": ["tiktok"]
+  },
+  {
+    "id": "value_that_is_a_text",
+    "requirement": "Q41.2209",
+    "about": "The whole value is a text: all defaults.",
+    "platform": "google",
+    "stored": "{\"google\":{\"accounts\":120}}",
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google"]
+  },
+  {
+    "id": "value_that_is_a_list",
+    "requirement": "Q41.2209",
+    "about": "The whole value is a list: all defaults.",
+    "platform": "google",
+    "stored": [
+      {
+        "google": {
+          "accounts": 120
+        }
+      }
+    ],
+    "limit": 200,
+    "setting": {
+      "on": true,
+      "accounts": 4450,
+      "forms": null,
+      "dailyRequests": 15000,
+      "perAccountDaily": 75,
+      "passes": []
+    },
+    "broken": ["google"]
+  },
+  {
+    "id": "value_that_is_a_number",
+    "requirement": "Q41.2209",
+    "about": "The whole value is a number: all defaults.",
+    "platform": "tiktok",
+    "stored": 120,
+    "limit": 3370,
+    "setting": {
+      "on": true,
+      "accounts": 3370,
+      "forms": 210,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": ["tiktok"]
+  },
+  {
+    "id": "another_platforms_row_broken",
+    "requirement": "Q41.2209",
+    "about": "The row of one platform is broken: another platform keeps what is stored for it, and is not named.",
+    "platform": "meta",
+    "stored": {
+      "google": "none",
+      "meta": {
+        "accounts": 300
+      }
+    },
+    "limit": 300,
+    "setting": {
+      "on": true,
+      "accounts": 300,
+      "forms": null,
+      "dailyRequests": null,
+      "perAccountDaily": null,
+      "passes": []
+    },
+    "broken": []
+  }
+]

@@ -1,0 +1,1189 @@
+[
+  {
+    "id": "start_lowers",
+    "requirement": "Q41.2208.1",
+    "about": "A campaign is to start, and the core says that it lowers: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "start",
+    "action": {
+      "kind": "set_status",
+      "status": "active"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "start_raises",
+    "requirement": "Q41.2208.1",
+    "about": "A campaign is to start, and the core says that it raises: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "start",
+    "action": {
+      "kind": "set_status",
+      "status": "active"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "start_neither",
+    "requirement": "Q41.2208.1",
+    "about": "A campaign is to start, and the core says neither: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "start",
+    "action": {
+      "kind": "set_status",
+      "status": "active"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "start_not_judged",
+    "requirement": "Q41.2208.1",
+    "about": "A campaign is to start, and nobody has judged it: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "start",
+    "action": {
+      "kind": "set_status",
+      "status": "active"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "pause_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be paused, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "pause",
+    "action": {
+      "kind": "set_status",
+      "status": "paused"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "pause_raises",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be paused, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "pause",
+    "action": {
+      "kind": "set_status",
+      "status": "paused"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "pause_neither",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be paused, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "pause",
+    "action": {
+      "kind": "set_status",
+      "status": "paused"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "pause_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be paused, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "pause",
+    "action": {
+      "kind": "set_status",
+      "status": "paused"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "removal_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be removed, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "removal",
+    "action": {
+      "kind": "set_status",
+      "status": "removed"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "removal_raises",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be removed, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "removal",
+    "action": {
+      "kind": "set_status",
+      "status": "removed"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "removal_neither",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be removed, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "removal",
+    "action": {
+      "kind": "set_status",
+      "status": "removed"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "removal_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be removed, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "removal",
+    "action": {
+      "kind": "set_status",
+      "status": "removed"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "budget_down_lowers",
+    "requirement": "Q41.2208.1",
+    "about": "A budget goes from 100.00 to 80.00 a day, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "budget_down",
+    "action": {
+      "kind": "set_budget",
+      "fromMinor": 10000,
+      "toMinor": 8000
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "budget_down_raises",
+    "requirement": "Q41.2208.1",
+    "about": "A budget goes from 100.00 to 80.00 a day, and the core says that it raises: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "budget_down",
+    "action": {
+      "kind": "set_budget",
+      "fromMinor": 10000,
+      "toMinor": 8000
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "budget_down_neither",
+    "requirement": "Q41.2208.1",
+    "about": "A budget goes from 100.00 to 80.00 a day, and the core says neither: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "budget_down",
+    "action": {
+      "kind": "set_budget",
+      "fromMinor": 10000,
+      "toMinor": 8000
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "budget_down_not_judged",
+    "requirement": "Q41.2208.1",
+    "about": "A budget goes from 100.00 to 80.00 a day, and nobody has judged it: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "budget_down",
+    "action": {
+      "kind": "set_budget",
+      "fromMinor": 10000,
+      "toMinor": 8000
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "budget_up_raises",
+    "requirement": "Q41.2208.1",
+    "about": "A budget goes from 100.00 to 120.00 a day, and the core says that it raises: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "budget_up",
+    "action": {
+      "kind": "set_budget",
+      "fromMinor": 10000,
+      "toMinor": 12000
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "raises",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "budget_up_neither",
+    "requirement": "Q41.2208.1",
+    "about": "A budget goes from 100.00 to 120.00 a day, and the core says neither: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "budget_up",
+    "action": {
+      "kind": "set_budget",
+      "fromMinor": 10000,
+      "toMinor": 12000
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "neither",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "budget_up_not_judged",
+    "requirement": "Q41.2208.1",
+    "about": "A budget goes from 100.00 to 120.00 a day, and nobody has judged it: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "budget_up",
+    "action": {
+      "kind": "set_budget",
+      "fromMinor": 10000,
+      "toMinor": 12000
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": null,
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_nearer_lowers",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign with one ad group comes nearer, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_nearer",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-20",
+      "toDay": "2027-03-12"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "end_day_nearer_raises",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign with one ad group comes nearer, and the core says that it raises: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_nearer",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-20",
+      "toDay": "2027-03-12"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_nearer_neither",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign with one ad group comes nearer, and the core says neither: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_nearer",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-20",
+      "toDay": "2027-03-12"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_nearer_not_judged",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign with one ad group comes nearer, and nobody has judged it: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_nearer",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-20",
+      "toDay": "2027-03-12"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_nearer_for_two_lowers",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign with two ad groups comes nearer for both, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_nearer_for_two",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-26",
+      "toDay": "2027-03-08"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "end_day_nearer_for_two_not_judged",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign with two ad groups comes nearer for both, and nobody has judged it: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_nearer_for_two",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-26",
+      "toDay": "2027-03-08"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": null,
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_later_raises",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign moves away, and the core says that it raises: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_later",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-20",
+      "toDay": "2027-03-30"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_later_neither",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign moves away, and the core says neither: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_later",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-20",
+      "toDay": "2027-03-30"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_later_not_judged",
+    "requirement": "Q41.2208.1",
+    "about": "The end day of a campaign moves away, and nobody has judged it: it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_later",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-20",
+      "toDay": "2027-03-30"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "end_day_between_two_ad_groups",
+    "requirement": "Q41.2208.1",
+    "about": "An end day nearer than the campaign’s latest, and later than that of one of its ad groups, which would be shown again: the core gives no word, and it waits for an hour.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "end_day_between",
+    "action": {
+      "kind": "set_end_day",
+      "fromDay": "2027-03-26",
+      "toDay": "2027-03-12"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": null,
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "new_campaign_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be made, paused as always, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_campaign",
+    "action": {
+      "kind": "create_campaign",
+      "dailyMinor": 5000,
+      "endDay": "2027-03-30"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "new_campaign_raises",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be made, paused as always, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_campaign",
+    "action": {
+      "kind": "create_campaign",
+      "dailyMinor": 5000,
+      "endDay": "2027-03-30"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "new_campaign_neither",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be made, paused as always, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_campaign",
+    "action": {
+      "kind": "create_campaign",
+      "dailyMinor": 5000,
+      "endDay": "2027-03-30"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "new_campaign_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "A campaign is to be made, paused as always, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_campaign",
+    "action": {
+      "kind": "create_campaign",
+      "dailyMinor": 5000,
+      "endDay": "2027-03-30"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_group_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "An ad group is to be made, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad_group",
+    "action": {
+      "kind": "create_ad_group",
+      "endDay": "2027-03-20"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_group_raises",
+    "requirement": "Q41.2208.2",
+    "about": "An ad group is to be made, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad_group",
+    "action": {
+      "kind": "create_ad_group",
+      "endDay": "2027-03-20"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_group_neither",
+    "requirement": "Q41.2208.2",
+    "about": "An ad group is to be made, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad_group",
+    "action": {
+      "kind": "create_ad_group",
+      "endDay": "2027-03-20"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_group_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "An ad group is to be made, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad_group",
+    "action": {
+      "kind": "create_ad_group",
+      "endDay": "2027-03-20"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "An ad is to be made, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad",
+    "action": {
+      "kind": "create_ad"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_raises",
+    "requirement": "Q41.2208.2",
+    "about": "An ad is to be made, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad",
+    "action": {
+      "kind": "create_ad"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_neither",
+    "requirement": "Q41.2208.2",
+    "about": "An ad is to be made, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad",
+    "action": {
+      "kind": "create_ad"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "new_ad_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "An ad is to be made, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_ad",
+    "action": {
+      "kind": "create_ad"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "new_lead_form_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "A lead form is to be made, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_lead_form",
+    "action": {
+      "kind": "create_lead_form"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "new_lead_form_raises",
+    "requirement": "Q41.2208.2",
+    "about": "A lead form is to be made, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_lead_form",
+    "action": {
+      "kind": "create_lead_form"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "new_lead_form_neither",
+    "requirement": "Q41.2208.2",
+    "about": "A lead form is to be made, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_lead_form",
+    "action": {
+      "kind": "create_lead_form"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "new_lead_form_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "A lead form is to be made, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_lead_form",
+    "action": {
+      "kind": "create_lead_form"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "new_keywords_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "Keywords are to be added, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_keywords",
+    "action": {
+      "kind": "create_keywords"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "new_keywords_raises",
+    "requirement": "Q41.2208.2",
+    "about": "Keywords are to be added, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_keywords",
+    "action": {
+      "kind": "create_keywords"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "new_keywords_neither",
+    "requirement": "Q41.2208.2",
+    "about": "Keywords are to be added, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_keywords",
+    "action": {
+      "kind": "create_keywords"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "new_keywords_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "Keywords are to be added, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "new_keywords",
+    "action": {
+      "kind": "create_keywords"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "negative_keywords_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "Words are to be excluded, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "negative_keywords",
+    "action": {
+      "kind": "add_negative_keywords"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "negative_keywords_raises",
+    "requirement": "Q41.2208.2",
+    "about": "Words are to be excluded, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "negative_keywords",
+    "action": {
+      "kind": "add_negative_keywords"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "negative_keywords_neither",
+    "requirement": "Q41.2208.2",
+    "about": "Words are to be excluded, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "negative_keywords",
+    "action": {
+      "kind": "add_negative_keywords"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "negative_keywords_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "Words are to be excluded, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "negative_keywords",
+    "action": {
+      "kind": "add_negative_keywords"
+    },
+    "adGroups": ["2027-03-20"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "bid_lowers",
+    "requirement": "Q41.2208.2",
+    "about": "A bid is to change, which the daily budget still bounds, and the core says that it lowers: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "bid",
+    "action": {
+      "kind": "set_bid"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "lowers",
+    "answer": "passes"
+  },
+  {
+    "id": "bid_raises",
+    "requirement": "Q41.2208.2",
+    "about": "A bid is to change, which the daily budget still bounds, and the core says that it raises: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "bid",
+    "action": {
+      "kind": "set_bid"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "raises",
+    "answer": "passes"
+  },
+  {
+    "id": "bid_neither",
+    "requirement": "Q41.2208.2",
+    "about": "A bid is to change, which the daily budget still bounds, and the core says neither: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "bid",
+    "action": {
+      "kind": "set_bid"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": "neither",
+    "answer": "passes"
+  },
+  {
+    "id": "bid_not_judged",
+    "requirement": "Q41.2208.2",
+    "about": "A bid is to change, which the daily budget still bounds, and nobody has judged it: it passes.",
+    "what": "change",
+    "at": "2027-03-01T09:00:00Z",
+    "change": "bid",
+    "action": {
+      "kind": "set_bid"
+    },
+    "adGroups": ["2027-03-10", "2027-03-26"],
+    "effect": null,
+    "answer": "passes"
+  },
+  {
+    "id": "start_with_the_facts_confirmed",
+    "requirement": "Q41.2208",
+    "about": "Every money point of the platform is confirmed: this rule holds nothing, and the start goes on.",
+    "what": "facts",
+    "at": "2027-03-01T09:00:00Z",
+    "platform": "google",
+    "local": false,
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": [],
+    "answer": "passes"
+  },
+  {
+    "id": "start_with_a_fact_open",
+    "requirement": "Q41.2208",
+    "about": "A money point of the platform is not confirmed: the start waits, and is asked again in one hour.",
+    "what": "facts",
+    "at": "2027-03-01T09:00:00Z",
+    "platform": "google",
+    "local": false,
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": ["google"],
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "start_with_the_facts_still_open",
+    "requirement": "Q41.2208.1",
+    "about": "An hour later the fact is still open: the same start waits for another hour, and is not given up.",
+    "what": "facts",
+    "at": "2027-03-01T10:00:00Z",
+    "platform": "google",
+    "local": false,
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": ["google"],
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T11:00:00Z"
+    }
+  },
+  {
+    "id": "start_with_a_fact_open_elsewhere",
+    "requirement": "Q41.2208",
+    "about": "A fact is open at every other platform: the facts are those of one platform, and the start goes on.",
+    "what": "facts",
+    "at": "2027-03-01T09:00:00Z",
+    "platform": "google",
+    "local": false,
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": ["meta", "microsoft", "tiktok", "linkedin"],
+    "answer": "passes"
+  },
+  {
+    "id": "start_without_a_binding",
+    "requirement": "Q41.2208",
+    "about": "The platform has no binding, so nobody can say that its facts hold: a raise waits.",
+    "what": "facts",
+    "at": "2027-03-01T09:00:00Z",
+    "platform": "google",
+    "local": false,
+    "registered": ["meta", "microsoft", "tiktok", "linkedin"],
+    "open": [],
+    "answer": {
+      "waits": "account",
+      "nextAt": "2027-03-01T10:00:00Z"
+    }
+  },
+  {
+    "id": "start_in_a_local_environment",
+    "requirement": "Q41.2208",
+    "about": "In a local environment the facts always hold, or nobody could try a start before the live check.",
+    "what": "facts",
+    "at": "2027-03-01T09:00:00Z",
+    "platform": "google",
+    "local": true,
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": ["google"],
+    "answer": "passes"
+  },
+  {
+    "id": "watchdog_with_a_fact_open",
+    "requirement": "Q41.2208.2",
+    "about": "The watchdog finds an account over its limit: every campaign of it is paused.",
+    "what": "stopping",
+    "at": "2027-03-01T09:00:00Z",
+    "by": "watchdog",
+    "running": 3,
+    "paused": 3
+  },
+  {
+    "id": "stop_switch_with_a_fact_open",
+    "requirement": "Q41.2208.2",
+    "about": "Staff use the stop switch: every campaign is paused.",
+    "what": "stopping",
+    "at": "2027-03-01T09:00:00Z",
+    "by": "stop_switch",
+    "running": 3,
+    "paused": 3
+  },
+  {
+    "id": "end_plan_with_a_fact_open",
+    "requirement": "Q41.2208.2",
+    "about": "A plan is ended: every campaign of it is paused.",
+    "what": "stopping",
+    "at": "2027-03-01T09:00:00Z",
+    "by": "end_plan",
+    "running": 3,
+    "paused": 3
+  },
+  {
+    "id": "money_in_with_a_fact_open",
+    "requirement": "Q41.2208.7",
+    "about": "Money is to go into an account and a fact is open: nothing leaves, and it is asked again an hour later.",
+    "what": "deposit",
+    "at": "2027-03-01T09:00:00Z",
+    "direction": "in",
+    "state": "new",
+    "open": ["tiktok"],
+    "answer": {
+      "askedAgainAt": "2027-03-01T10:00:00Z"
+    },
+    "moved": 0
+  },
+  {
+    "id": "money_in_with_the_fact_still_open",
+    "requirement": "Q41.2208.7",
+    "about": "An hour later the fact is still open: the same deposit waits for another hour.",
+    "what": "deposit",
+    "at": "2027-03-01T10:00:00Z",
+    "direction": "in",
+    "state": "new",
+    "open": ["tiktok"],
+    "answer": {
+      "askedAgainAt": "2027-03-01T11:00:00Z"
+    },
+    "moved": 0
+  },
+  {
+    "id": "money_in_with_the_facts_confirmed",
+    "requirement": "Q41.2208.7",
+    "about": "The facts are confirmed: the money goes in, once.",
+    "what": "deposit",
+    "at": "2027-03-01T09:00:00Z",
+    "direction": "in",
+    "state": "new",
+    "open": [],
+    "answer": "passes",
+    "moved": 1
+  },
+  {
+    "id": "money_in_with_a_fact_open_elsewhere",
+    "requirement": "Q41.2208.7",
+    "about": "A fact is open at another platform: money goes into TikTok.",
+    "what": "deposit",
+    "at": "2027-03-01T09:00:00Z",
+    "direction": "in",
+    "state": "new",
+    "open": ["meta"],
+    "answer": "passes",
+    "moved": 1
+  },
+  {
+    "id": "money_in_with_its_answer_lost",
+    "requirement": "Q41.2208.7",
+    "about": "Money went in, its answer was lost, and then a fact opened: we look what became of it, find it, and send nothing a second time.",
+    "what": "deposit",
+    "at": "2027-03-01T09:00:00Z",
+    "direction": "in",
+    "state": "answer_lost",
+    "open": ["tiktok"],
+    "answer": "looked_up",
+    "moved": 0
+  },
+  {
+    "id": "money_back_with_a_fact_open",
+    "requirement": "Q41.2208.7",
+    "about": "Money is to come back and a fact is open: it is never held.",
+    "what": "deposit",
+    "at": "2027-03-01T09:00:00Z",
+    "direction": "back",
+    "state": "new",
+    "open": ["tiktok"],
+    "answer": "passes",
+    "moved": 1
+  },
+  {
+    "id": "money_back_with_its_answer_lost",
+    "requirement": "Q41.2208.7",
+    "about": "Money came back, its answer was lost, and then a fact opened: we look what became of it, find it, and send nothing a second time.",
+    "what": "deposit",
+    "at": "2027-03-01T09:00:00Z",
+    "direction": "back",
+    "state": "answer_lost",
+    "open": ["tiktok"],
+    "answer": "looked_up",
+    "moved": 0
+  },
+  {
+    "id": "one_alert_for_5000_changes",
+    "requirement": "Q41.2208.4",
+    "about": "5,000 changes of 5,000 tenants wait at one platform: staff get one alert.",
+    "what": "alerts",
+    "at": "2027-03-01T09:00:00Z",
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": ["meta"],
+    "waiting": 5000,
+    "alerts": [
+      {
+        "rule": "ads_money_unconfirmed",
+        "level": "critical",
+        "platform": "meta"
+      }
+    ]
+  },
+  {
+    "id": "alert_while_nobody_waits",
+    "requirement": "Q41.2208.4",
+    "about": "A fact is open and no change waits: the alert is there all the same, because it is about the platform.",
+    "what": "alerts",
+    "at": "2027-03-01T09:00:00Z",
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": ["meta"],
+    "waiting": 0,
+    "alerts": [
+      {
+        "rule": "ads_money_unconfirmed",
+        "level": "critical",
+        "platform": "meta"
+      }
+    ]
+  },
+  {
+    "id": "one_alert_for_each_platform",
+    "requirement": "Q41.2208.4",
+    "about": "Facts are open at two platforms: one alert for each.",
+    "what": "alerts",
+    "at": "2027-03-01T09:00:00Z",
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": ["meta", "google"],
+    "waiting": 40,
+    "alerts": [
+      {
+        "rule": "ads_money_unconfirmed",
+        "level": "critical",
+        "platform": "meta"
+      },
+      {
+        "rule": "ads_money_unconfirmed",
+        "level": "critical",
+        "platform": "google"
+      }
+    ]
+  },
+  {
+    "id": "no_alert_with_the_facts_confirmed",
+    "requirement": "Q41.2208.4",
+    "about": "Every fact is confirmed: no alert is open, and one that was is closed.",
+    "what": "alerts",
+    "at": "2027-03-01T09:00:00Z",
+    "registered": ["google", "meta", "microsoft", "tiktok", "linkedin"],
+    "open": [],
+    "waiting": 0,
+    "alerts": []
+  },
+  {
+    "id": "no_alert_without_a_binding",
+    "requirement": "Q41.2208.4",
+    "about": "A platform that is not registered has no alert, whatever its file says.",
+    "what": "alerts",
+    "at": "2027-03-01T09:00:00Z",
+    "registered": ["google"],
+    "open": ["meta"],
+    "waiting": 0,
+    "alerts": []
+  }
+]

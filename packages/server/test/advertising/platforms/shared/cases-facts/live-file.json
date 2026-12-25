@@ -1,0 +1,1089 @@
+[
+  {
+    "id": "never_checked",
+    "requirement": "Q41.1502",
+    "about": "Nobody has run the live check: no environment but a local one gets the binding, and nothing is confirmed.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": null,
+      "everPassed": false,
+      "points": {
+        "budget_unit": "open",
+        "counter_unit": "open",
+        "picture_size": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": false,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "never_checked_in_a_local_environment",
+    "requirement": "Q41.1502",
+    "about": "Nobody has run the live check: a local environment gets the binding all the same, and the file still says that nothing is confirmed.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": null,
+      "everPassed": false,
+      "points": {
+        "budget_unit": "open",
+        "counter_unit": "open",
+        "picture_size": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": true,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "every_point_confirmed",
+    "requirement": "Q41.1502",
+    "about": "Every point is confirmed for the version the wire speaks: the binding is registered and the facts hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "every_point_confirmed_in_a_local_environment",
+    "requirement": "Q41.1502",
+    "about": "Every point is confirmed: a local environment gets the binding too.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": true,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "confirmed_and_never_passed",
+    "requirement": "Q41.1502",
+    "about": "Every money point is confirmed, but the file does not say that the check passed: the binding is not registered. Only `everPassed` decides that.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": false,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": false,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "half_confirmed_and_never_passed",
+    "requirement": "Q41.1502",
+    "about": "One of the two money points is still open and the check never passed: not registered, and the facts do not hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": false,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "open",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": false,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "passed_once_and_a_money_point_open",
+    "requirement": "Q41.2202",
+    "about": "`everPassed` true beside an open money point is legal: the binding stays registered, so that pauses leave, and nothing raises.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "open",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "money_point_that_differs",
+    "requirement": "Q41.1502",
+    "about": "A money point reads `differs`: the binding stays registered, and the facts do not hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "differs",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "other_point_that_differs",
+    "requirement": "Q41.1502",
+    "about": "A point that is not about money reads `differs`: the facts about money hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "differs"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "money_point_added",
+    "requirement": "Q41.1502",
+    "about": "A money point was added after the check passed, and nobody has looked at it: the binding stays registered, and the facts do not hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "fee_on_top": "open"
+      },
+      "money": ["budget_unit", "counter_unit", "fee_on_top"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "other_point_added",
+    "requirement": "Q41.1502",
+    "about": "A point that is not about money was added and is open: the facts about money hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "headline_length": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "wire_with_a_new_version",
+    "requirement": "Q41.1502",
+    "about": "The wire speaks a newer version than the one that was checked: the binding stays registered, and the facts do not hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v28.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "wire_with_a_new_version_never_passed",
+    "requirement": "Q41.1502",
+    "about": "The wire speaks a newer version and the check never passed: not registered, and the facts do not hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": false,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v28.0",
+    "local": false,
+    "answer": {
+      "mayRegister": false,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "wire_with_an_older_version",
+    "requirement": "Q41.1502",
+    "about": "The wire speaks an older version than the one that was checked: another version is another version.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v26.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "version_of_six_digits",
+    "requirement": "Q41.2202",
+    "about": "Six digits in a row are legal in `apiVersion` alone: one platform names its versions by year and month.",
+    "file": {
+      "apiVersion": "202611",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "202611",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "version_of_the_month_before",
+    "requirement": "Q41.1502",
+    "about": "Versions named by year and month: the month before is another version.",
+    "file": {
+      "apiVersion": "202611",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "202612",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "point_named_after_an_operation",
+    "requirement": "Q41.2202",
+    "about": "The id of a point may hold a dot and capitals.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "wire_manager.createAccount": "confirmed"
+      },
+      "money": ["budget_unit", "wire_manager.createAccount"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "point_named_after_an_operation_open",
+    "requirement": "Q41.2202",
+    "about": "A point whose id holds a dot counts like every other: it is about money and open, and the facts do not hold.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "wire_manager.createAccount": "open"
+      },
+      "money": ["budget_unit", "wire_manager.createAccount"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": false
+    }
+  },
+  {
+    "id": "point_of_forty_characters",
+    "requirement": "Q41.2202",
+    "about": "The id of a point may have 40 characters.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "balance_after_a_transfer_of_a_small_sum_": "open"
+      },
+      "money": ["budget_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "point_with_five_digits",
+    "requirement": "Q41.2202",
+    "about": "Five digits in a row are not yet the id of an account.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "more_than_10000_campaigns": "open"
+      },
+      "money": ["budget_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "mayRegister": true,
+      "factsHold": true
+    }
+  },
+  {
+    "id": "file_that_is_nothing",
+    "requirement": "Q41.2202",
+    "about": "The file holds null.",
+    "file": null,
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "file"
+    }
+  },
+  {
+    "id": "file_that_is_a_list",
+    "requirement": "Q41.2202",
+    "about": "The file holds a list.",
+    "file": [
+      {
+        "apiVersion": "v27.0",
+        "checkedOn": "2027-02-20",
+        "everPassed": true,
+        "points": {
+          "budget_unit": "confirmed",
+          "counter_unit": "confirmed",
+          "picture_size": "confirmed"
+        },
+        "money": ["budget_unit", "counter_unit"]
+      }
+    ],
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "file"
+    }
+  },
+  {
+    "id": "file_that_is_a_text",
+    "requirement": "Q41.2202",
+    "about": "The file holds a text.",
+    "file": "confirmed",
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "file"
+    }
+  },
+  {
+    "id": "further_member",
+    "requirement": "Q41.2202",
+    "about": "A member that nobody knows is refused by its name.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"],
+      "checkedBy": "staff"
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "checkedBy"
+    }
+  },
+  {
+    "id": "without_api_version",
+    "requirement": "Q41.2202",
+    "about": "The member `apiVersion` is missing.",
+    "file": {
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "apiVersion"
+    }
+  },
+  {
+    "id": "without_checked_on",
+    "requirement": "Q41.2202",
+    "about": "The member `checkedOn` is missing.",
+    "file": {
+      "apiVersion": "v27.0",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "checkedOn"
+    }
+  },
+  {
+    "id": "without_ever_passed",
+    "requirement": "Q41.2202",
+    "about": "The member `everPassed` is missing.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "everPassed"
+    }
+  },
+  {
+    "id": "without_points",
+    "requirement": "Q41.2202",
+    "about": "The member `points` is missing.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "without_money",
+    "requirement": "Q41.2202",
+    "about": "The member `money` is missing.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      }
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "money"
+    }
+  },
+  {
+    "id": "version_that_is_a_number",
+    "requirement": "Q41.2202",
+    "about": "The version is a text, also where it looks like a number.",
+    "file": {
+      "apiVersion": 202611,
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "202611",
+    "local": false,
+    "answer": {
+      "refused": "apiVersion"
+    }
+  },
+  {
+    "id": "version_that_is_empty",
+    "requirement": "Q41.2202",
+    "about": "An empty version names none.",
+    "file": {
+      "apiVersion": "",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "apiVersion"
+    }
+  },
+  {
+    "id": "checked_on_no_day",
+    "requirement": "Q41.2202",
+    "about": "`checkedOn` is a day of the calendar or null: February has no 30th.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-30",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "checkedOn"
+    }
+  },
+  {
+    "id": "checked_on_eight_digits",
+    "requirement": "Q41.2202",
+    "about": "`checkedOn` is written with its hyphens; without them it has six digits in a row.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "20270220",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "checkedOn"
+    }
+  },
+  {
+    "id": "ever_passed_as_a_text",
+    "requirement": "Q41.2202",
+    "about": "`everPassed` is true or false; the text \"false\" is neither, and must not count as true.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": "false",
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "everPassed"
+    }
+  },
+  {
+    "id": "state_nobody_knows",
+    "requirement": "Q41.2202",
+    "about": "A state other than the three is refused.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "passed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "state_in_capitals",
+    "requirement": "Q41.2202",
+    "about": "A state in other letters is another word.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "Confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "state_that_is_no_text",
+    "requirement": "Q41.2202",
+    "about": "A state is a word; true is none.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": true,
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "points_as_a_list",
+    "requirement": "Q41.2202",
+    "about": "The points are a table and no list.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": ["budget_unit", "counter_unit"],
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "point_with_six_digits",
+    "requirement": "Q41.2202",
+    "about": "Six digits in a row, the id of an account, are refused in the id of a point.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "account_123456": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "point_of_forty_one_characters",
+    "requirement": "Q41.2202",
+    "about": "41 characters can be a token: refused in the id of a point.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "balance_after_a_transfer_of_a_small_sum_x": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "point_that_begins_with_a_digit",
+    "requirement": "Q41.2202",
+    "about": "The id of a point begins with a letter.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "1_budget_unit": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "point_that_begins_with_a_dot",
+    "requirement": "Q41.2202",
+    "about": "The id of a point begins with a letter.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        ".budget_unit": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "point_with_a_hyphen",
+    "requirement": "Q41.2202",
+    "about": "The id of a point holds letters, digits, the underscore and the dot, nothing else.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "budget-unit": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "point_with_a_space",
+    "requirement": "Q41.2202",
+    "about": "The id of a point holds no space.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "budget unit": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "point_with_an_empty_name",
+    "requirement": "Q41.2202",
+    "about": "An empty text is no id of a point.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed",
+        "": "open"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "points"
+    }
+  },
+  {
+    "id": "money_is_empty",
+    "requirement": "Q41.2202",
+    "about": "A platform without any money point has not been thought about.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": []
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "money"
+    }
+  },
+  {
+    "id": "money_point_that_is_not_there",
+    "requirement": "Q41.2202",
+    "about": "An id of `money` that is not among the points is refused.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "fee_on_top"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "money"
+    }
+  },
+  {
+    "id": "money_point_that_every_object_has",
+    "requirement": "Q41.2202",
+    "about": "A name that every object has by itself is not among the points.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "constructor"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "money"
+    }
+  },
+  {
+    "id": "money_with_an_id_of_an_account",
+    "requirement": "Q41.2202",
+    "about": "Six digits in a row are refused in `money` too.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "account_123456"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "money"
+    }
+  },
+  {
+    "id": "money_with_a_token",
+    "requirement": "Q41.2202",
+    "about": "41 characters are refused in `money` too.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "balance_after_a_transfer_of_a_small_sum_x"]
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "money"
+    }
+  },
+  {
+    "id": "money_as_a_text",
+    "requirement": "Q41.2202",
+    "about": "`money` is a list; the text of one id is none.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "confirmed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": "budget_unit"
+    },
+    "wireVersion": "v27.0",
+    "local": false,
+    "answer": {
+      "refused": "money"
+    }
+  },
+  {
+    "id": "refused_in_a_local_environment_too",
+    "requirement": "Q41.2202",
+    "about": "A local environment reads the file like every other: a broken one is refused there too.",
+    "file": {
+      "apiVersion": "v27.0",
+      "checkedOn": "2027-02-20",
+      "everPassed": true,
+      "points": {
+        "budget_unit": "passed",
+        "counter_unit": "confirmed",
+        "picture_size": "confirmed"
+      },
+      "money": ["budget_unit", "counter_unit"]
+    },
+    "wireVersion": "v27.0",
+    "local": true,
+    "answer": {
+      "refused": "points"
+    }
+  }
+]

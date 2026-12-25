@@ -1,0 +1,2458 @@
+[
+  {
+    "id": "account_that_runs",
+    "requirement": "Q41.2210.1",
+    "about": "The tenant’s own account runs: `taken` at a full platform, by the platform’s id and by ours, and no row is made.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_x",
+        "subject": "ext_x",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_x",
+        "subject": "our_x",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": []
+  },
+  {
+    "id": "account_that_runs_leaves_no_row",
+    "requirement": "Q41.2210.1",
+    "about": "A tenant asks again for its running account, which ends then: nothing of the question is left, and the place is free for another.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_x",
+        "subject": "ext_x",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T09:12:00Z"
+      }
+    ]
+  },
+  {
+    "id": "account_of_another_tenant",
+    "requirement": "Q41.2210.1",
+    "about": "The account runs for another tenant: that is no answer for this one, who waits like everybody else; nothing in the answer tells of the other.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_x",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      }
+    ],
+    "rows": [
+      {
+        "state": "waiting",
+        "tenant": "tenant_a",
+        "subject": "ext_x",
+        "askedAt": "2027-03-01T09:00:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "askedAt": "2027-03-01T09:01:00Z"
+      }
+    ]
+  },
+  {
+    "id": "account_of_another_tenant_with_room",
+    "requirement": "Q41.2210.2",
+    "about": "The account runs for another tenant and there is room: this tenant’s place counts beside the route of the other, until the caller finds the route taken and gives the place back.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_x",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "free",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_x"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-01T09:13:00Z"
+      }
+    ]
+  },
+  {
+    "id": "renewed_at_a_full_platform",
+    "requirement": "Q41.2210.1",
+    "about": "A request in the middle asks again at a full platform: `taken`, held for 36 hours from now.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:05:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-02T20:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "until": "2027-03-04T08:00:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "askedAt": "2027-03-01T09:05:00Z"
+      }
+    ]
+  },
+  {
+    "id": "renewed_at_a_lowered_limit",
+    "requirement": "Q41.2210.1",
+    "about": "The limit was lowered to 1, then to 0, while a request was in the middle: it keeps its place each time.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T11:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 0,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "until": "2027-03-02T23:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "renewed_before_older_ones",
+    "requirement": "Q41.2210.1",
+    "about": "Somebody has waited for longer than the place is held: a renewal does not stand in the queue.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:10:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 3,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:20:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:21:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "waiting",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "askedAt": "2027-03-01T09:00:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "until": "2027-03-02T21:20:00Z"
+      }
+    ]
+  },
+  {
+    "id": "renewal_prolongs",
+    "requirement": "Q41.2210.1",
+    "about": "A place held until 09:10 is renewed at 09:08: at 09:17 it is still held, at 09:18 it has ended.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:08:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:17:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:18:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T09:18:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-01T09:28:00Z"
+      }
+    ]
+  },
+  {
+    "id": "place_of_another_tenant",
+    "requirement": "Q41.2210.1",
+    "about": "Two tenants ask for the same account that runs nowhere yet: the place of the first is not the place of the second.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_n",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_n",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "free",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_n"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_n",
+        "until": "2027-03-01T09:10:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "askedAt": "2027-03-01T09:03:00Z"
+      }
+    ]
+  },
+  {
+    "id": "last_place",
+    "requirement": "Q41.2210.3",
+    "about": "Two accounts run and three may: the first who asks gets the last place, the next waits.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      },
+      {
+        "tenant": "tenant_y",
+        "external": "ext_y",
+        "ours": "our_y",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 3,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 3,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T09:10:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "askedAt": "2027-03-01T09:01:00Z"
+      }
+    ]
+  },
+  {
+    "id": "connections_and_requests_count_together",
+    "requirement": "Q41.2210.2",
+    "about": "A connection and a managed request ask for one limit: the request has the last place, and the connection waits.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_c",
+        "subject": "our_c",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 2
+      }
+    ]
+  },
+  {
+    "id": "place_that_became_a_route",
+    "requirement": "Q41.2210.2",
+    "about": "A connection got its place and then its route: the two are one, and there is room for one more.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "lives",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_a",
+        "external": "ext_a",
+        "ours": "our_a"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T09:10:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-01T09:12:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "askedAt": "2027-03-01T09:03:00Z"
+      }
+    ]
+  },
+  {
+    "id": "request_that_became_a_route",
+    "requirement": "Q41.2210.2",
+    "about": "A managed request asked with our id and got a route, which knows both ids: the two are one.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "lives",
+        "at": "2027-03-01T12:00:00Z",
+        "tenant": "tenant_a",
+        "external": "ext_a",
+        "ours": "our_a"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T12:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T12:02:00Z",
+        "tenant": "tenant_c",
+        "subject": "our_c",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "what_does_not_count",
+    "requirement": "Q41.2210.2",
+    "about": "A lead form, a released route, a closed one that is kept, and accounts and places at another platform are no used places.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_form",
+        "ours": "our_form",
+        "kind": "form"
+      },
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      },
+      {
+        "tenant": "tenant_y",
+        "external": "ext_y",
+        "ours": "our_y",
+        "kind": "account"
+      },
+      {
+        "tenant": "tenant_z",
+        "external": "ext_z",
+        "ours": "our_z",
+        "kind": "account",
+        "platform": "google"
+      }
+    ],
+    "calls": [
+      {
+        "do": "ends",
+        "at": "2027-03-01T08:00:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T08:01:00Z",
+        "tenant": "tenant_y",
+        "external": "ext_y",
+        "ours": "our_y",
+        "how": "kept_closed"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T08:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "platform": "google",
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T08:03:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 2,
+        "minutes": 10,
+        "platform": "google",
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_d",
+        "subject": "ext_d",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "connected_again_after_the_end",
+    "requirement": "Q41.2211.1",
+    "about": "A tenant disconnects its account and connects it again: it asks like everybody else, and somebody was before it.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_x",
+        "subject": "ext_x",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "waiting",
+        "tenant": "tenant_x",
+        "subject": "ext_x",
+        "askedAt": "2027-03-01T09:02:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T09:13:00Z"
+      }
+    ]
+  },
+  {
+    "id": "hold_that_ended",
+    "requirement": "Q41.2210.2",
+    "about": "A place is held for 10 minutes: at 09:09 it counts, at 09:10 it has ended by itself, and another gets it.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:09:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:10:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:11:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "hold_of_a_request_that_ended",
+    "requirement": "Q41.2210.2",
+    "about": "A managed request holds its place for 36 hours and was never heard of again: a minute before the end it counts, then it has ended.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-02T20:59:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-02T21:00:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "until": "2027-03-02T21:00:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "until": "2027-03-04T09:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "place_given_back",
+    "requirement": "Q41.2210",
+    "about": "The caller gives its place back: the next one gets it at once.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "free",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-01T09:13:00Z"
+      }
+    ]
+  },
+  {
+    "id": "nobody_frees_for_another",
+    "requirement": "Q41.2210",
+    "about": "A tenant gives back what is another’s, and what it never had: nothing changes.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "free",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_a"
+      },
+      {
+        "do": "free",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_n"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T09:10:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "askedAt": "2027-03-01T09:02:00Z"
+      }
+    ]
+  },
+  {
+    "id": "freeing_does_not_end_an_account",
+    "requirement": "Q41.2210",
+    "about": "The place of an account that runs is given back: the account runs on and still counts.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "free",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_x",
+        "subject": "ext_x"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_x",
+        "subject": "ext_x",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "waiting",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "askedAt": "2027-03-01T09:01:00Z"
+      }
+    ]
+  },
+  {
+    "id": "oldest_first",
+    "requirement": "Q41.2210.3",
+    "about": "Three wait, one place gets free: the two younger ones ask first and wait on, the oldest gets it.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 3
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:01:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 3
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 3
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:03:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:04:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:13:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T10:13:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "until": "2027-03-02T22:13:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "askedAt": "2027-03-01T09:02:00Z"
+      }
+    ]
+  },
+  {
+    "id": "two_places_for_three",
+    "requirement": "Q41.2210.3",
+    "about": "Three wait, two places get free: the second in the queue need not wait for the first to ask, the third must.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      },
+      {
+        "tenant": "tenant_y",
+        "external": "ext_y",
+        "ours": "our_y",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 3
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_y",
+        "external": "ext_y",
+        "ours": "our_y",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:01:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 3
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:03:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:04:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "newcomer_behind_the_queue",
+    "requirement": "Q41.2210.3",
+    "about": "A place gets free while somebody waits: who asks for the first time does not get it.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T09:30:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:31:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:32:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "asked_at_never_moves",
+    "requirement": "Q41.2210.3",
+    "about": "The first asks again and again, last after the second: its turn is still that of its first question, and it has one row.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:30:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T11:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T11:30:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T11:31:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T11:32:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T11:42:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "askedAt": "2027-03-01T09:30:00Z"
+      }
+    ]
+  },
+  {
+    "id": "waiting_for_36_hours",
+    "requirement": "Q41.2210.2",
+    "about": "The first was seen 36 hours ago: it still has its turn. A minute later it has not, and the second gets the place.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T12:00:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-02T21:00:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-02T21:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "waiting",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "askedAt": "2027-03-01T09:00:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-02T21:11:00Z"
+      }
+    ]
+  },
+  {
+    "id": "seen_again_within_36_hours",
+    "requirement": "Q41.2210.2",
+    "about": "The first asked 40 hours ago and again 5 hours ago: what counts is when it was seen last, and it keeps its turn.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-02T20:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-02T23:00:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-03T01:00:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-03T01:01:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "back_after_40_hours",
+    "requirement": "Q41.2210.3",
+    "about": "The first comes back after 40 hours, when another waits: `asked_at` never moved, so it is the oldest again.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-02T23:00:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-03T01:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-03T01:10:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-03T01:11:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-03T01:12:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-03T01:22:00Z"
+      },
+      {
+        "state": "waiting",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "askedAt": "2027-03-02T23:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "turn_given_back",
+    "requirement": "Q41.2210",
+    "about": "The first gives its turn back: the second is the oldest now. When the first comes again, its turn is a new one.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "free",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a"
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:04:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:05:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ],
+    "rows": [
+      {
+        "state": "waiting",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "askedAt": "2027-03-01T09:04:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-01T09:15:00Z"
+      }
+    ]
+  },
+  {
+    "id": "one_tenant_with_two_accounts",
+    "requirement": "Q41.2210.3",
+    "about": "One tenant waits with two accounts: each has a turn of its own.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_n",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 3
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:04:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_n",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 3
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:05:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 2
+      }
+    ]
+  },
+  {
+    "id": "limit_below_what_runs",
+    "requirement": "Q41.2211",
+    "about": "Three accounts run and staff set the limit to 1: those that run are answered `taken`, a new one waits until fewer than one runs.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      },
+      {
+        "tenant": "tenant_y",
+        "external": "ext_y",
+        "ours": "our_y",
+        "kind": "account"
+      },
+      {
+        "tenant": "tenant_z",
+        "external": "ext_z",
+        "ours": "our_z",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_x",
+        "subject": "ext_x",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_y",
+        "subject": "our_y",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_z",
+        "subject": "ext_z",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T10:00:00Z",
+        "tenant": "tenant_y",
+        "external": "ext_y",
+        "ours": "our_y",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:01:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T10:02:00Z",
+        "tenant": "tenant_z",
+        "external": "ext_z",
+        "ours": "our_z",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T10:03:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T10:13:00Z"
+      }
+    ]
+  },
+  {
+    "id": "limit_raised",
+    "requirement": "Q41.2212",
+    "about": "Staff raise the limit from 1 to 2: it acts with the next call.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ]
+  },
+  {
+    "id": "limit_of_nothing",
+    "requirement": "Q41.2210.3",
+    "about": "The limit is 0: nobody gets a place, also at an empty platform.",
+    "platform": "meta",
+    "live": [],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 0,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "mixed_queue_by_age",
+    "requirement": "Q41.2210.3",
+    "about": "A managed request asked before a connection: the kind of a caller is no reason to come first.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "ends",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "how": "released"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:04:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 1,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 1
+      }
+    ]
+  },
+  {
+    "id": "tenant_that_passes",
+    "requirement": "Q41.2212",
+    "about": "One tenant is in `passes`: it gets a place at a full platform and before those that wait, and the place counts like every other.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "limit": 2,
+        "minutes": 10,
+        "passes": "tenant",
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "free",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a"
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:04:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:12:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 2,
+        "minutes": 10,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_c",
+        "subject": "ext_c",
+        "until": "2027-03-01T09:12:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-01T09:22:00Z"
+      }
+    ]
+  },
+  {
+    "id": "tenant_passes_from_the_next_call",
+    "requirement": "Q41.2212",
+    "about": "A tenant waits, staff put it into `passes`, and its next call gets the place, before an older one. Taken out again, it stands in the queue with its next account.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "passes": "tenant",
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_n",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      }
+    ]
+  },
+  {
+    "id": "platform_switched_off",
+    "requirement": "Q41.2212",
+    "about": "`on` is false: everybody gets a place, whatever the limit. Switched on again, all of them count, and the next one waits.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "our_a",
+        "limit": 2,
+        "minutes": 2160,
+        "passes": "off",
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "our_b",
+        "limit": 2,
+        "minutes": 2160,
+        "passes": "off",
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_c",
+        "subject": "our_c",
+        "limit": 2,
+        "minutes": 2160,
+        "passes": "off",
+        "answer": "taken",
+        "waiting": 0
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_d",
+        "subject": "our_d",
+        "limit": 2,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:04:00Z",
+        "tenant": "tenant_d",
+        "subject": "our_d",
+        "limit": 4,
+        "minutes": 2160,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:05:00Z",
+        "tenant": "tenant_d",
+        "subject": "our_d",
+        "limit": 5,
+        "minutes": 2160,
+        "answer": "taken",
+        "waiting": 0
+      }
+    ]
+  },
+  {
+    "id": "switched_off_while_some_wait",
+    "requirement": "Q41.2212",
+    "about": "Two wait when staff switch the limit off: each gets its place with its next call, the younger one first when it asks first.",
+    "platform": "meta",
+    "live": [
+      {
+        "tenant": "tenant_x",
+        "external": "ext_x",
+        "ours": "our_x",
+        "kind": "account"
+      }
+    ],
+    "calls": [
+      {
+        "do": "take",
+        "at": "2027-03-01T09:00:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:01:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "answer": "wait",
+        "waiting": 2
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:02:00Z",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "limit": 1,
+        "minutes": 10,
+        "passes": "off",
+        "answer": "taken",
+        "waiting": 1
+      },
+      {
+        "do": "take",
+        "at": "2027-03-01T09:03:00Z",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "limit": 1,
+        "minutes": 10,
+        "passes": "off",
+        "answer": "taken",
+        "waiting": 0
+      }
+    ],
+    "rows": [
+      {
+        "state": "taken",
+        "tenant": "tenant_b",
+        "subject": "ext_b",
+        "until": "2027-03-01T09:12:00Z"
+      },
+      {
+        "state": "taken",
+        "tenant": "tenant_a",
+        "subject": "ext_a",
+        "until": "2027-03-01T09:13:00Z"
+      }
+    ]
+  }
+]

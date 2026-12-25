@@ -148,6 +148,7 @@ describe('the reader of the shared cases', () => {
     ],
     ['`any` of what leaves', 'end.sent', [{ tenant: 'a', times: 'any' }], 'end.sent.0.times: '],
     ['a look at what changes nothing', 'end.looked', [{ step: 1 }], 'step 1 makes no change'],
+    ['a repeat of what is no pause', 'end.repeated', [{ step: 1 }], 'step 1 is no pause'],
     ['the consent of a page', 'world.objects.0.consent', 'denied', 'consent: is of a lead only'],
     [
       'a sale nobody can report',
@@ -692,6 +693,11 @@ describe('the cases', () => {
         'create_lost_and_the_look_too',
         'create_invalid_that_may_have_arrived',
       ],
+      'a pause in doubt is repeated at once, and only while it is wanted': [
+        'pause_transient',
+        'pause_unknown',
+        'pause_in_doubt_that_is_wanted_no_more',
+      ],
       'conflict is read back': ['create_conflict_with_nothing_there'],
       'billing holds the raising changes': ['billing_holds_what_costs_more'],
       'a limit of one object': ['limit_of_one_object'],
@@ -1071,14 +1077,19 @@ describe('the cases', () => {
           (it.class === 'conflict' && it.operation.startsWith('create'))),
     );
 
-  it('an error says class and outcome, and nothing in doubt is sent again without a look', () => {
+  it('an error says class and outcome, and nothing in doubt but a pause is sent again without a look', () => {
     const cases = sharedCases('errors.json');
     const isAnError = ({ world }: SharedCase) =>
       world.fates?.some((it) => it.is.startsWith('lost') || (it.class && it.outcome));
     expect(cases.filter((one) => !isAnError(one)).map(({ id }) => id)).toEqual([]);
     const inDoubt = cases.filter((one) => doubts(one).length > 0);
-    expect(inDoubt.length).toBe(11);
-    for (const { id, end } of inDoubt) expect([id, end.looked]).toEqual([id, [{ step: 1 }]]);
+    expect(inDoubt.length).toBe(12);
+    for (const { id, end } of inDoubt) {
+      const [word, other] = id.startsWith('pause_')
+        ? [end.repeated, end.looked]
+        : [end.looked, end.repeated];
+      expect([id, word, other]).toEqual([id, [{ step: 1 }], undefined]);
+    }
     // What is there is not made again; what is not there is made once more, and then there is one.
     for (const { id, world, end } of inDoubt.filter(({ id }) => id.startsWith('create_'))) {
       const [first] = world.fates ?? [];
@@ -1086,6 +1097,24 @@ describe('the cases', () => {
       const times = isThere ? 1 : 2;
       expect([id, end.sent[0]]).toEqual([id, { tenant: 'a', operation: 'createCampaign', times }]);
       expect(end.marked).toEqual([{ tenant: 'a', kind: 'campaign', times: 1 }]);
+    }
+  });
+
+  it('a pause in doubt leaves twice before the clock moves, and never again once it is not wanted', () => {
+    const cases = sharedCases().filter(({ end }) => end.repeated !== undefined);
+    expect(cases.map(({ id }) => id)).toEqual(
+      POINTS['Q41.1510']?.['a pause in doubt is repeated at once, and only while it is wanted'],
+    );
+    for (const { id, steps, end } of cases) {
+      const lowers = { tenant: 'a', is: 'lowers' };
+      expect([id, steps[0]?.do, end.sent[0]]).toEqual([
+        ...[id, 'stop', { ...lowers, from: 1, to: 1, times: 2 }],
+      ]);
+      const isOver = steps[1]?.do === 'start';
+      const reads = { tenant: 'a', is: 'read', times: 'some' };
+      expect(end.sent).toContainEqual(isOver ? { ...lowers, from: 2, times: 0 } : reads);
+      expect(end.running?.[0]?.objects).toEqual(isOver ? ['camp_a'] : []);
+      expect(end.objects?.[0]?.status).toBe(isOver ? 'active' : 'paused');
     }
   });
 
