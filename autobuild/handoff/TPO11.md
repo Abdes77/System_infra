@@ -1,6 +1,18 @@
-# Hand-over of track TPO11, 25 December 2026, 18:43 UTC
+# Hand-over of track TPO11, 25 December 2026, 20:42 UTC
 
-**Now: S01a to S15 are closed (runs.md; S10 stands after S15 in the order), S10 is reviewed and its full verify (`prove`) runs, S12a is being built. Loop: `ab.mjs next`, agent, `gate`; after each review `tpo11-checks.mjs prove <id>` in the background, then `closed <id>` and its line (without a leading dash) into `autobuild/handoff/TPO11/runs.md` before the next build's gate. What stands below about S02a, the merges and `replan.patch` is history.**
+**Stopped for the weekly limit of the account (chain session, 20:41 UTC); it opens again Thursday 31 December 2026, 13:00 UTC. The check-in goes on from here.**
+
+State: S01a to S10 are closed (`autobuild/handoff/TPO11/runs.md`). S12a is reviewed; its full verify is named there too if it ended green before the stop. S12b is built and pushed, **NOT REVIEWED**. Left: the review of S12b, then S11a, S11b, S13, then the closing. No pull request is open. Nothing runs, no agent is open.
+
+Next, in this order:
+1. `git fetch origin claude/final-build-tpo11`, `pg_ctlcluster 16 main start`, `pnpm install`, `pnpm db:setup`. Look whether `.tmp/prove/` is still there (git-ignored, lost with the container).
+2. `node autobuild/ab.mjs start`, then `next`. It says `review` of S12b when the gate below had run, `build` of S12b when it had not (then the gate first: the work is there and its report says DONE).
+3. The gates of S12b, of its build and of its review, ask `tpo11-checks.mjs closed TPO11S12a`, which reads `.tmp/prove/TPO11S12a.log`. If that log is gone: `node autobuild/steps/tpo11-checks.mjs prove TPO11S12a` again (about an hour). A log is never written by hand.
+4. After the review of S12b: its gate, `prove TPO11S12b` alone. **S11a, S11b and S13 are built only when the run before has ended** (their tests use the database).
+5. Three helpers of the loop: `autobuild/handoff/TPO11/close.sh <id>` (line of the closed run, then the gate of the step built meanwhile), `reviewed.sh` (the gate after a review), `save.sh <built> <running>`.
+6. The closing: `ab.mjs finish`, archive, merge `main`, full `pnpm verify`, `pnpm test:e2e`, KPIs, the pull request, "ready" to chain F's chain session. When `main` holds chain F's repairs 15 (9655fb810), `main`'s side wins for those files.
+
+Open findings: none open in this track. To say in the report of S13: the older author URN (below).
 
 **Done at the boundary after S10:** the question `roles_page_count` stands on the research page for the live tool; the brief of S12a says what the readers ask since S10.
 
