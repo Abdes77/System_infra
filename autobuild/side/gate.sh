@@ -9,7 +9,7 @@ case "$(cat .tmp/next.txt)" in build*|review*) $S/reset-db.sh /home/user/System_
 if [ -n "$1" ] && [ "$(cat .tmp/next.txt)" = "build $1 1" ]; then
   o=$(git status --porcelain | grep -v autobuild/state.json); [ -n "$o" ] && { echo "NOT CLEAN: $o"; exit 1; }
   # keep what side agents wrote safe on the branch (order 35)
-  mkdir -p autobuild/side && rm -rf autobuild/side/* && cp $S/t15i-side-T15IS*.patch $S/side-*.lines $S/side-*.handback.md $S/gate.sh $S/reset-db.sh autobuild/side/ 2>/dev/null; cp $S/side-tools/port.cjs autobuild/side/; sed "s,$S/side-tools/,\$(git rev-parse --show-toplevel)/autobuild/side/," $S/side-tools/env.sh > autobuild/side/env.sh
+  mkdir -p autobuild/side && rm -rf autobuild/side/* && cp $S/t15i-side-T15IS{06,07,08,09,10,12,13,15}.patch $S/side-*.lines $S/side-*.handback.md $S/gate.sh $S/save.sh $S/reset-db.sh $S/side-tools/port.cjs autobuild/side/ 2>/dev/null; [ -d $S/merge4 ] && { mkdir -p autobuild/side/merge4; cp $S/merge4/*.{sh,py,md,txt,patch} autobuild/side/merge4/ 2>/dev/null; }; sed "s,$S/side-tools/,\$(git rev-parse --show-toplevel)/autobuild/side/," $S/side-tools/env.sh > autobuild/side/env.sh
   mkdir -p autobuild/side/merge3; cp $S/merge3/{repeat.sh,resolve.py,after.py,proof.py,handback.md} autobuild/side/merge3/
   git add autobuild/side && { git diff --cached --quiet || git commit -qm "T15I: work of side agents waiting for its turn (removed at closing)
 

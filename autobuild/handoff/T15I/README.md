@@ -1,0 +1,36 @@
+# Hand-over of track T15I (invoices), chain C
+
+Kept current while the week's usage runs out. Last change: 25 December 2026, 01:45 UTC.
+Branch `claude/final-build-t15i`. The rules are `autobuild/CHAIN.md` (a track session), `autobuild/CHAIN_C.md`, `autobuild/COORDINATION.md`. `autobuild/state.json` is the truth about the steps; this file says what it does not.
+
+## Where the track stands
+
+- Done and independently reviewed, 14 of 28: 05a, 02a, 06a, 01a, 04a, 11a, 11b, 16a, 05b, 02b, 01b, 05c, 14, 04.
+- In work: **T15IS08** (draft totals), build, attempt 1, issued 01:34 UTC. It started from a prepared patch. Its uncommitted work is `autobuild/side/wip-T15IS08.patch`, against the branch head without `autobuild/`.
+- Order after it: merge 4, 06, 07, 09, 10, 12, 13, 15, 16, 16b, 17, 18, 19, 20.
+- Reviews owed: T15IS08 (after its build), merge 4. Every review runs the step's tests and plants faults of its own; one that was cut off runs again whole.
+
+## Prepared, not built and not reviewed
+
+In `autobuild/side/`: `t15i-side-<ID>.patch`, the lines for `docs/DECISIONS.md` in `side-<ID>.lines`, notes in `side-<ID>.handback.md`. They stack in this order: 08, 06, 07, 09, 10, 13, 15, and 12 after the merge. Tested by their author only.
+
+To use one: when `node autobuild/ab.mjs next` has issued the step as a build, `git apply --index --3way autobuild/side/t15i-side-<ID>.patch && git reset -q && cat autobuild/side/side-<ID>.lines >> docs/DECISIONS.md`, check that no file on the step's `protect` list changed, then start its builder: "read the draft line by line against the brief, repair, do not write anew". `gate.sh <next ID>` does the gate and this.
+`side-PLAN-NOTES.handback.md` holds the orchestrator's running notes: read the parts on a step before it is issued.
+
+## Merge 4 (main, through T15D)
+
+- T15D's head a36d9255c holds main 2e056ed73, with the VAT rule of pull request 201. Merge it only after T15D wrote that its full verify and its review are done; that line had not come yet.
+- Rehearsal: `autobuild/side/merge4/`, `repeat.sh <our head> <their head>` once finished. Before T15IS06, so that its tax tests stand on rule 4. Then our own independent review.
+- To change with it: the Needs of `autobuild/steps/T15IS16b.md` (201 comes through main, no branch of its own) and its line in `docs/DECISIONS.md`.
+
+## Open points
+
+- 06 and 09: posting computes from all lines, or refuses when the caller cannot see them all; a formula over other records that counts as empty must not lead to a wrong amount (review of T15IS04, section Open).
+- 08: the review tries to lose a saved line (`side-PLAN-NOTES.handback.md`, 24 December 23:10).
+- Two faults of the shared record store are written up in `autobuild/reports/record-store-list.finding.md` and are repaired by the chain's batch, not here.
+- 06, 07, 09, 10 and 12 each owe a row in `autobuild/FABLE_OWED.md`.
+- At closing: remove `autobuild/side/` and this directory; the ready message as `autobuild/CHAIN_C.md` says it, with the points in the notes.
+
+## The machine
+
+The database clusters on ports 5434, 5435 and 5436 and the worktrees in the scratchpad were made by this track and hold nothing that is not on the branch. Rebuild `erp_test` before a full verify (`reset-db.sh <checkout> <port>`).

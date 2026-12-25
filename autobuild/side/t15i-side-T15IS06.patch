@@ -115,7 +115,7 @@ index 525e50615..bf7af4bb4 100644
        'packages/server/src/provision.ts',
        'packages/server/src/schedule/records.ts',
 diff --git a/packages/server/src/invoicing/load.ts b/packages/server/src/invoicing/load.ts
-index 8934cf167..be59a5416 100644
+index 8934cf167..dc1d9c65f 100644
 --- a/packages/server/src/invoicing/load.ts
 +++ b/packages/server/src/invoicing/load.ts
 @@ -30,7 +30,12 @@ import {
@@ -167,6 +167,7 @@ index 8934cf167..be59a5416 100644
  
  /** The fields read of a customer and a product: the template's keys, with the types it gives them. */
 -const BESIDE = { country: 'text', vat_number: 'text', tax_code: 'text', kind: 'choice' } as const;
+-type BesideKey = keyof typeof BESIDE;
 +const BESIDE = {
 +  country: 'text',
 +  vat_number: 'text',
@@ -179,16 +180,16 @@ index 8934cf167..be59a5416 100644
 +  billing_email: 'email',
 +  payment_terms_days: 'number',
 +} as const;
- type BesideKey = keyof typeof BESIDE;
- 
++export type BesideKey = keyof typeof BESIDE;
++
 +/** The field of a type beside the document that `key` names; none when it has another field type. */
-+const besideField = (type: RecordTypeDef, key: BesideKey) =>
++export const besideField = (type: RecordTypeDef, key: BesideKey) =>
 +  type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
 +
 +/** The fields of the customer's type that a posting reads. */
 +export const customerFields = (type: RecordTypeDef): string[] =>
 +  (Object.keys(BESIDE) as BesideKey[]).flatMap((key) => besideField(type, key)?.id ?? []);
-+
+ 
  /** A value of a record beside the document: known (null: empty), or not for this reader. */
  interface Seen {
    value: string | null;
@@ -272,10 +273,10 @@ index 8934cf167..be59a5416 100644
        const input = inputOf(rows, vatValid);
 diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
 new file mode 100644
-index 000000000..226f1e1f9
+index 000000000..f7ad8a986
 --- /dev/null
 +++ b/packages/server/src/invoicing/post.ts
-@@ -0,0 +1,648 @@
+@@ -0,0 +1,740 @@
 +// Posting an invoice (design part 15, D12 to D16 and 4.6; Q15.65, Q15.70): a draft becomes a legal
 +// document with the next number of its company, or nothing changes. Two functions, one after the
 +// other: `preparePosting` reads what takes a connection of its own (the tax rules, the customer and
@@ -303,8 +304,14 @@ index 000000000..226f1e1f9
 +  ValidationError,
 +} from '@erp/db';
 +import { CURRENCY_CODES } from '@erp/money';
-+import type { FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
++import {
++  type FieldValue,
++  GET_MANY_IDS_MAX,
++  type RecordRow,
++  type RecordTypeDef,
++} from '@erp/records';
 +import { type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
++import { plansOf } from '@erp/records/formula/server';
 +import { effectivePolicy } from '@erp/records/model';
 +import {
 +  forCaller,
@@ -333,7 +340,14 @@ index 000000000..226f1e1f9
 +} from './context.ts';
 +import { InvoicingConflict, InvoicingNotFound } from './errors.ts';
 +import { recordDetail, rowEvents } from './events.ts';
-+import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
++import {
++  type BesideKey,
++  besideField,
++  cellsOf,
++  hiddenOf,
++  type LoadedInvoice,
++  loadInvoiceContext,
++} from './load.ts';
 +import {
 +  basesOf,
 +  countLines,
@@ -424,6 +438,85 @@ index 000000000..226f1e1f9
 +  return new Map(
 +    lines.map((row) => [row.id, READ.line.map((column) => row.values[ids[column] ?? ''] ?? null)]),
 +  );
++}
++
++/** The columns the money rests on, of those a tenant may put a formula on. */
++const MONEY = {
++  invoice: ['issue_date', 'delivery_date', 'currency', 'buyer_vat_number', 'buyer_country'],
++  line: ['quantity', 'unit_price', 'discount_percent', 'tax_code', 'supply'],
++} as const;
++
++/**
++ * What the money of the document rests on that no row holds. A formula over other records or over
++ * the clock is worked out when it is shown, so the rows a posting computes from lack its value and
++ * would count as empty: `value_not_stored`. One a job stores may still be wanting or old:
++ * `value_not_ready`. A field of the customer or a product counts only where it is asked, which is
++ * never so for a credit note; the poster's rules hold on it, as when it is read.
++ */
++async function unstoredIssues(
++  ctx: InvoicingContext,
++  types: InvoicingTypes,
++  { header, lines }: InvoiceDocument,
++): Promise<Issue[]> {
++  const modeOf = (type: RecordTypeDef, field: string | undefined) =>
++    field === undefined || !type.fields.some((f) => f.id === field && f.computed !== undefined)
++      ? undefined
++      : plansOf(ctx.schema).types.get(type.id)?.computed.get(field)?.mode;
++  const onRead = (type: RecordTypeDef, column: string) =>
++    modeOf(type, columns(type)[column]) === 'read';
++  const issues: Issue[] = [
++    ...MONEY.invoice
++      .filter((column) => onRead(types.invoice, column))
++      .map((path) => ({ path, code: 'value_not_stored' })),
++    ...(MONEY.line.some((column) => onRead(types.line, column))
++      ? [{ path: 'lines', code: 'value_not_stored' }]
++      : []),
++  ];
++  const at = cellsOf(types.invoice, header);
++  if (at.text('kind') === 'credit_note') return issues;
++
++  /** The refusal at the path of each record of `asked` whose value of `key` is not in its row. */
++  const beside = async (
++    type: RecordTypeDef | null,
++    key: BesideKey,
++    asked: readonly { id: string | null; path: string }[],
++  ): Promise<Issue[]> => {
++    const field = type === null ? undefined : besideField(type, key)?.id;
++    const mode = type === null ? undefined : modeOf(type, field);
++    if (type === null || field === undefined || (mode !== 'read' && mode !== 'job')) return [];
++    const ids = [...new Set(asked.flatMap(({ id }) => id ?? []))];
++    const lacking = new Set<string>();
++    for (let i = 0; i < ids.length; i += GET_MANY_IDS_MAX) {
++      const page = ids.slice(i, i + GET_MANY_IDS_MAX);
++      // It answers a field worked out when shown, and a stored one that is not ready; none hidden.
++      const values = await ctx.store.computed(type.id, page, [field]);
++      for (const [id, of] of Object.entries(values)) if (field in of) lacking.add(id);
++    }
++    const code = mode === 'read' ? 'value_not_stored' : 'value_not_ready';
++    return asked.flatMap(({ id, path }) =>
++      id !== null && lacking.has(id) ? [{ path, code }] : [],
++    );
++  };
++  const customer = at.text('customer_id');
++  for (const [key, path] of [
++    ['country', 'buyer_country'],
++    ['vat_number', 'buyer_vat_number'],
++  ] as const) {
++    if (at.text(path) !== null) continue;
++    issues.push(...(await beside(types.customer, key, [{ id: customer, path }])));
++  }
++  for (const [key, column] of [
++    ['tax_code', 'tax_code'],
++    ['kind', 'supply'],
++  ] as const) {
++    const asked = lines.flatMap((row) => {
++      const cells = cellsOf(types.line, row);
++      if (cells.text(column) !== null) return [];
++      return [{ id: cells.text('product_id'), path: `lines.${row.id}` }];
++    });
++    issues.push(...(await beside(types.product, key, asked)));
++  }
++  return issues;
 +}
 +
 +/** What stands against posting the header alone, before anything is read beside it. */
@@ -523,7 +616,7 @@ index 000000000..226f1e1f9
 +  // The same types are held to the published ones in the change, so nothing changes it meanwhile.
 +  const unnumbered = numberIssues(types);
 +  if (unnumbered.length > 0) throw new ValidationError(unnumbered);
-+  const own = headerIssues(types, header);
++  const own = [...(await unstoredIssues(ctx, types, document)), ...headerIssues(types, header)];
 +  if (own.length > 0) throw new ValidationError(own);
 +  if (lines.length > MAX_LINES) throw refused('lines', 'too_many_lines');
 +  const loaded = await loadInvoiceContext(
@@ -1127,10 +1220,10 @@ index fd9248b26..cb11128a7 100644
    settings: {
 diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
 new file mode 100644
-index 000000000..b0f9eab97
+index 000000000..5be048687
 --- /dev/null
 +++ b/packages/server/test/invoicing/post.test.ts
-@@ -0,0 +1,1413 @@
+@@ -0,0 +1,1474 @@
 +// Posting an invoice (step T15IS06; design part 15, D12 to D16; Q15.65, Q15.70): every refusal
 +// leaves nothing behind, what a posted document holds, what a poster may learn, and postings at the
 +// same time as other work. Every posting goes through `post` of `support.ts`, which checks that the
@@ -2465,6 +2558,67 @@ index 000000000..b0f9eab97
 +    }
 +    expect((await storedInvoice(own.ws.tenantId, id)).status).toBe('draft');
 +  }, 60_000);
++
++  it('is refused while a value of the money is worked out only when shown, or not stored yet', async () => {
++    const template = (key: string, type: string, computed: JsonObject) => {
++      const field = objectOf('field', key, type);
++      const { defaultValue: _none, required: _any, ...body } = field.body as JsonObject;
++      const base = { layer: w.ws.pin.templateId, rev: field.rev };
++      return { ...field, base, body: { ...body, computed } } as unknown as ConfigObject;
++    };
++    const added = (key: string, body: JsonObject) =>
++      ({
++        id: newId(),
++        kind: 'field',
++        key,
++        rev: 1,
++        body: { typeId: TYPES.product, name: { en: key }, order: 900, ...body },
++      }) as unknown as ConfigObject;
++    const like = added('x_like', { type: 'reference', targetTypeId: TYPES.product, indexed: true });
++    const half = added('x_half', { type: 'number' });
++    /** A workspace with these fields, and what posting a line of a product with a like answers. */
++    const said = async (extra: ConfigObject[], line: ValuesPatch = {}) => {
++      const own = await invoicingWorkspace([like, half, ...extra]);
++      const client = await memberOf(own, templateRole('admin'));
++      const maker = documentMaker(own, client);
++      const other = await client.store.create(TYPES.product, {
++        values: { ...valuesOf('product', { name: 'S12' }), [half.id]: 50 },
++      });
++      const product = await client.store.create(TYPES.product, {
++        values: { ...valuesOf('product', { name: 'Thing' }), [like.id]: other.id, [half.id]: 50 },
++      });
++      const { id, lines } = await maker.draft(
++        { legal_entity: await maker.sweden(), buyer_name: 'Kim' },
++        [{ product: product.id, ...line }],
++      );
++      const { refused } = await post(client, { id });
++      const { status, number, total } = await storedInvoice(own.ws.tenantId, id);
++      return { refused, line: `lines.${lines[0]}`, status, number, total };
++    };
++    const discount = template('discount_percent', TYPES.line, { formula: 'product.x_half' });
++    expect(await said([discount])).toMatchObject({
++      refused: issue('lines', 'value_not_stored'),
++      status: 'draft',
++      number: null,
++    });
++    for (const [computed, code] of [
++      [{ formula: 'x_like.name' }, 'value_not_stored'],
++      [{ formula: 'x_like.name', stored: true }, 'value_not_ready'],
++    ] as const) {
++      const extra = [template('tax_code', TYPES.product, computed)];
++      const { refused, line, status } = await said(extra);
++      expect(refused).toEqual(issue(line, code));
++      expect(status).toBe('draft');
++      // A line that says its code does not ask the product.
++      expect(await said(extra, { tax_code: 'S25' })).toMatchObject({
++        refused: null,
++        total: 12_500,
++      });
++    }
++    // A formula over the record itself is stored with it.
++    const own = template('tax_code', TYPES.product, { formula: '"S12"' });
++    expect(await said([own])).toMatchObject({ refused: null, total: 11_200 });
++  }, 120_000);
 +
 +  it('is not posted under a configuration that is not the published one', async () => {
 +    const { id } = await draft();

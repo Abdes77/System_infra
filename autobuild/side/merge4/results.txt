@@ -1,0 +1,8 @@
+frozen exit 0 626s (with waiting) | 
+validate exit 0 1s (with waiting) | 
+reset exit 0 7s (with waiting) | 
+upgrade exit 0 12s (with waiting) | 
+invoicing exit 0 127s (with waiting) |  Test Files 61 passed (61); Tests 9947 passed (9947);
+lint exit 0 401s (with waiting) | 
+check exit 0 109s (with waiting) | 
+file exit 0 70s (with waiting) |  Test Files 1 passed (1); Tests 3 passed (3);

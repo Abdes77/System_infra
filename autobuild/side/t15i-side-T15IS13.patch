@@ -224,10 +224,10 @@ index 000000000..53981f3e6
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index babf4e153..e8cb6e45a 100644
+index babf4e153..ec8457d60 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -3265,5 +3265,82 @@
+@@ -3265,5 +3265,84 @@
    },
    "money": {
      "unknownEntity": "⟦Ûñķñöŵñ çöɱþáñý⟧"
@@ -276,10 +276,10 @@ index babf4e153..e8cb6e45a 100644
 +      "quantity_zero": "⟦Ţĥé ɋüáñţíţý çáññöţ ƀé žéŕö.⟧",
 +      "refund_exceeds": "⟦Ṁöŕé ŵöüļð ƀé þáíð ƀáçķ ţĥáñ íš öŵéð ţö ţĥé ƀüýéŕ. Íƒ á þáýɱéñţ íš ţö ƀé ṽöíðéð, ṽöíð ţĥé ŕéƒüñð ƒíŕšţ.⟧",
 +      "regime_not_supported": "⟦Ţĥé ţáẋ öƒ ţĥíš šáļé çáññöţ ƀé ŵöŕķéð öüţ ĥéŕé ýéţ.⟧",
-+      "required": "⟦Ţĥíš ṽáļüé íš ɱíššíñĝ.⟧",
++      "required": "⟦Ţĥíš ṽáļüé íš ɱíššíñĝ ĥéŕé. Éñţéŕ íţ.⟧",
 +      "supply_mismatch": "⟦Ţĥé ļíñé šáýš ĝööðš áñð ţĥé þŕöðüçţ íš á šéŕṽíçé, öŕ ţĥé öţĥéŕ ŵáý ŕöüñð. Ṁáķé ţĥéɱ ţĥé šáɱé.⟧",
-+      "supply_required": "⟦Šáý öñ ţĥíš ļíñé ŵĥéţĥéŕ íţ íš ĝööðš öŕ á šéŕṽíçé.⟧",
-+      "tax_code_required": "⟦Çĥööšé á ţáẋ çöðé öñ ţĥíš ļíñé.⟧",
++      "supply_required": "⟦Ŵĥéţĥéŕ ţĥíš íš ĝööðš öŕ á šéŕṽíçé çáññöţ ƀé ţáķéñ ƒŕöɱ ţĥé þŕöðüçţ: íţ ŵáš ðéļéţéð, öŕ ýöü ɱáý ñöţ šéé íţ. Çĥööšé íţ öñ ţĥíš ļíñé.⟧",
++      "tax_code_required": "⟦Ţĥé ţáẋ çöðé çáññöţ ƀé ţáķéñ ƒŕöɱ ţĥé þŕöðüçţ: íţ ŵáš ðéļéţéð, öŕ ýöü ɱáý ñöţ šéé íţ. Çĥööšé öñé öñ ţĥíš ļíñé.⟧",
 +      "tax_engine_missing": "⟦Ţĥé ţáẋ šéŕṽíçé ƒöŕ ţĥé çöüñţŕý öƒ ţĥíš çöɱþáñý íš ñöţ šéţ üþ.⟧",
 +      "tax_waiting": "⟦Ţĥé ţáẋ šéŕṽíçé ĥáš ñöţ áñšŵéŕéð ýéţ. Ţŕý áĝáíñ íñ á ɱöɱéñţ.⟧",
 +      "too_long": "⟦Ţĥíš ţéẋţ íš ţöö ļöñĝ.⟧",
@@ -290,6 +290,8 @@ index babf4e153..e8cb6e45a 100644
 +      "unknown_currency": "⟦Ţĥíš çüŕŕéñçý íš ñöţ ķñöŵñ.⟧",
 +      "unknown_page": "⟦Ţĥíš þáĝé ðöéš ñöţ éẋíšţ öŕ íš ñöţ þüƀļíšĥéð. Çĥööšé áñöţĥéŕ öñé.⟧",
 +      "unknown_tax_code": "⟦Ţĥíš ţáẋ çöðé çáññöţ ƀé üšéð ĥéŕé: íţ ðöéš ñöţ áþþļý öñ ţĥé ðáý öƒ ţĥé íñṽöíçé, öŕ ţĥé çŕéðíţéð íñṽöíçé ðöéš ñöţ ĥáṽé íţ. Çĥööšé áñöţĥéŕ öñé.⟧",
++      "value_not_ready": "⟦Å ṽáļüé ţĥé áɱöüñţš ŕéšţ öñ íš šţíļļ ƀéíñĝ ŵöŕķéð öüţ. Ţŕý áĝáíñ íñ á ɱöɱéñţ.⟧",
++      "value_not_stored": "⟦Ţĥé áɱöüñţš ŕéšţ öñ á ƒíéļð ŵĥöšé ƒöŕɱüļá íš ŵöŕķéð öüţ öñļý ŵĥéñ íţ íš šĥöŵñ, šö ţĥé íñṽöíçé çáññöţ ƀé þöšţéð. Éñţéŕ ţĥé ṽáļüé íţšéļƒ, öŕ ášķ šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš ţö çĥáñĝé ţĥé ƒíéļð.⟧",
 +      "vat_check_unavailable": "⟦Ţĥé ṼÅŢ ñüɱƀéŕ öƒ ţĥé ƀüýéŕ çöüļð ñöţ ƀé çĥéçķéð. Éíţĥéŕ ţĥé ÉÛ šéŕṽíçé ĝíṽéš ñö áñšŵéŕ öŕ ðöéš ñöţ áççéþţ ţĥé ṼÅŢ ñüɱƀéŕ öƒ ýöüŕ öŵñ çöɱþáñý, öŕ ţĥé çĥéçķš öƒ ţöðáý áŕé üšéð üþ, öŕ ţĥíš šéŕṽíçé íš ñöţ šéţ üþ öñ ţĥé šéŕṽéŕ. Ţŕý áĝáíñ ļáţéŕ, áñð çĥéçķ ţĥé ṼÅŢ ñüɱƀéŕ öƒ ýöüŕ çöɱþáñý.⟧",
 +      "vat_number_invalid": "⟦Ţĥé ṼÅŢ ñüɱƀéŕ öƒ ţĥé ƀüýéŕ ŵáš ñöţ ṽáļíð ŵĥéñ íţ ŵáš ļášţ çĥéçķéð. Çöŕŕéçţ íţ íƒ íţ íš ŵŕöñĝ. Þöšţíñĝ çĥéçķš íţ áĝáíñ.⟧",
 +      "vat_number_unchecked": "⟦Ţĥé ṼÅŢ ñüɱƀéŕ öƒ ţĥé ƀüýéŕ ĥáš ñöţ ƀééñ çĥéçķéð ýéţ. Þöšţíñĝ çĥéçķš íţ.⟧"
@@ -311,10 +313,10 @@ index babf4e153..e8cb6e45a 100644
    }
  }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 4b9f1cdbb..2ac083ded 100644
+index 4b9f1cdbb..370725822 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -3265,5 +3265,82 @@
+@@ -3265,5 +3265,84 @@
    },
    "money": {
      "unknownEntity": "Unknown company"
@@ -363,10 +365,10 @@ index 4b9f1cdbb..2ac083ded 100644
 +      "quantity_zero": "The quantity cannot be zero.",
 +      "refund_exceeds": "More would be paid back than is owed to the buyer. If a payment is to be voided, void the refund first.",
 +      "regime_not_supported": "The tax of this sale cannot be worked out here yet.",
-+      "required": "This value is missing.",
++      "required": "This value is missing here. Enter it.",
 +      "supply_mismatch": "The line says goods and the product is a service, or the other way round. Make them the same.",
-+      "supply_required": "Say on this line whether it is goods or a service.",
-+      "tax_code_required": "Choose a tax code on this line.",
++      "supply_required": "Whether this is goods or a service cannot be taken from the product: it was deleted, or you may not see it. Choose it on this line.",
++      "tax_code_required": "The tax code cannot be taken from the product: it was deleted, or you may not see it. Choose one on this line.",
 +      "tax_engine_missing": "The tax service for the country of this company is not set up.",
 +      "tax_waiting": "The tax service has not answered yet. Try again in a moment.",
 +      "too_long": "This text is too long.",
@@ -377,6 +379,8 @@ index 4b9f1cdbb..2ac083ded 100644
 +      "unknown_currency": "This currency is not known.",
 +      "unknown_page": "This page does not exist or is not published. Choose another one.",
 +      "unknown_tax_code": "This tax code cannot be used here: it does not apply on the day of the invoice, or the credited invoice does not have it. Choose another one.",
++      "value_not_ready": "A value the amounts rest on is still being worked out. Try again in a moment.",
++      "value_not_stored": "The amounts rest on a field whose formula is worked out only when it is shown, so the invoice cannot be posted. Enter the value itself, or ask somebody who can change the settings to change the field.",
 +      "vat_check_unavailable": "The VAT number of the buyer could not be checked. Either the EU service gives no answer or does not accept the VAT number of your own company, or the checks of today are used up, or this service is not set up on the server. Try again later, and check the VAT number of your company.",
 +      "vat_number_invalid": "The VAT number of the buyer was not valid when it was last checked. Correct it if it is wrong. Posting checks it again.",
 +      "vat_number_unchecked": "The VAT number of the buyer has not been checked yet. Posting checks it."

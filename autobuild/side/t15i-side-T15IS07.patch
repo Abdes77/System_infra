@@ -7,6 +7,17 @@ index ad28fbfd8..5fc7a8b2a 100644
  | T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
  | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | `git log --oneline --grep '^T15IS06'` |
 +| T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index c25c9106b..41439a491 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -2292,3 +2292,6 @@ fails unless this table has a row for that KPI.
+ | 2026-12-24 | T15IS02b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3325 ms, p95 6967 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-24 | T15IS02b | K4 | 0 failed of 5175; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 5075 ms, p95 8346 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-24 | T15I merge 3 | K1 | 0 leaks | 3499 cases; tables 133 of 133, procedures 307 of 307, jobs 65 of 65; at most 329 s with the wait for the lock, on a machine other agents use (the acceptance's mark is 240 s) |
++| 2026-12-25 | T15IS07 | KINV1 | p95 315 ms, max 436 ms; 100 postings of 50 lines, one after another | target met (p95 at most 800 ms); `ERP_KINV=1`, no other suite running, load about 4 from other work on the machine |
++| 2026-12-25 | T15IS07 | KINV2 | 0 of 30 generated invoices unbalanced | target met; `packages/server/test/invoicing/post.test.ts`, 4 currencies, each also taken by `invoiceEntry` of `@erp/ledger` |
++| 2026-12-25 | T15IS07 | KINV3 | 0 gaps, 0 repeats in 180 numbers; 20 of 200 postings at once refused | target met; `packages/server/test/invoicing/gap-free.test.ts` |
 diff --git a/packages/server/test/invoicing/gap-free.test.ts b/packages/server/test/invoicing/gap-free.test.ts
 new file mode 100644
 index 000000000..afd620788
@@ -318,7 +329,7 @@ index 000000000..ff4082793
 +  );
 +});
 diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
-index b0f9eab97..990724d26 100644
+index 5be048687..c7dd32f56 100644
 --- a/packages/server/test/invoicing/post.test.ts
 +++ b/packages/server/test/invoicing/post.test.ts
 @@ -5,6 +5,7 @@
