@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
 import type { DoorDeps, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
 import {
   doorRefusal,
@@ -22,6 +21,7 @@ import {
   newSite,
   newStand,
 } from '../../../packages/server/test/sites/door/support.ts';
+import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 import { readKpi, repoRoot } from '../lib.mjs';
 import { childEnv, DATABASE, kpi, measure, parseArgs } from '../sites/kws9.mjs';
 import { hourFrom, newClock } from '../sites/kws9-clock.mjs';

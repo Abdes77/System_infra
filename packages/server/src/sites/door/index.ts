@@ -37,7 +37,7 @@
 //    `TypeError`.
 // 6. Answer `GET /_s/ticket` with `ticketAnswer`, and what `openDoor` or `askAgain` refused or asks
 //    with `doorRefusal` when the sending's `Accept` asks for JSON: that is the page's script
-//    (./browser/ticket.ts), which solves the sum of `proof_needed` and repeats by itself.
+//    (packages/site/src/client/ticket.ts), which solves the sum of `proof_needed` and repeats by itself.
 // 7. Answer 5xx without the header `x-door` when `openDoor` or `countDoor` throws `DoorUnavailable`,
 //    and store nothing: the script then keeps its ticket and the words.
 // 8. Say what `suspect` means for it. `perSite` only marks: an endpoint for which `suspect` means

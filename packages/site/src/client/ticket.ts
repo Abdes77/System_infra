@@ -1,6 +1,6 @@
 // The script's part of the door (Q45.1801 to Q45.1803): runs in the visitor's browser and is
-// bundled into the script of the pages, so nothing of the server imports it and it imports only
-// types from there. It has no DOM code. The caller, the form's script:
+// bundled into the script of the pages, so it imports nothing of the server (`TicketPlace` is its
+// own copy of the door's type). It has no DOM code. The caller, the form's script:
 // - fills `door` with the name of the endpoint's rule, and `place` from the page: `<body>` carries
 //   `data-version` and `data-page`, and the section of the form has its own id;
 // - calls `touch` when a field is first touched, so that the ticket is old enough when the person
@@ -13,7 +13,13 @@
 //   the ticket of that answer, which still names the first one.
 import { type Challenge, solveChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
-import type { TicketPlace } from '../ticket.ts';
+
+/** Where on the site a sending belongs: the door's `TicketPlace`. */
+export interface TicketPlace {
+  versionId: string;
+  pageKey: string;
+  sectionId: string;
+}
 
 export interface DoorClient {
   /** Fetches a ticket unless there is one or one is on its way. */
@@ -148,11 +154,12 @@ export function doorClient(options: {
         if (code === 'confirm' && answer.repeat) {
           // The ticket was used: what it was for may be done or not. The one of the answer is for
           // the same thing, so these words may go out with it now or at the next press.
-          held = { text: answer.ticket, at: now(), sent: words, ready: true };
+          ticket = { text: answer.ticket, at: now(), sent: words, ready: true };
+          // Other words pressed meanwhile keep theirs: with another they could be noted twice.
+          if ((held?.sent ?? words) === words) held = ticket;
           if (repeated) return { state: 'refused', code };
           repeated = true;
           proof = undefined;
-          ticket = held;
           continue;
         }
         if (code === 'confirm' && !confirmed) {

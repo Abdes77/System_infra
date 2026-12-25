@@ -1,10 +1,14 @@
-// The script's part (`sites/door/browser/ticket.ts`; Q45.1801 to Q45.1803) against the real
+// The script's part (`packages/site/src/client/ticket.ts`; Q45.1801 to Q45.1803) against the real
 // `ticketAnswer`, `openDoor` and `doorRefusal`: `Page` is a browser on a page of the site and the
 // endpoint behind it, which stores the words of a ticket once as `./index.ts` asks for.
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type DoorAnswer, doorClient } from '../../../src/sites/door/browser/ticket.ts';
+import {
+  type TicketPlace as ClientPlace,
+  type DoorAnswer,
+  doorClient,
+} from '../../../../site/src/client/ticket.ts';
 import {
   askAgain,
   type DoorDeps,
@@ -13,6 +17,7 @@ import {
   openDoor,
   ticketAnswer,
 } from '../../../src/sites/door/index.ts';
+import type { TicketPlace } from '../../../src/sites/door/ticket.ts';
 import { env, lists, newPlace, newRule, newSite, newStand } from './support.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -337,6 +342,20 @@ describe('at an endpoint whose tickets the door uses up', () => {
     expect(kept.toSorted()).toEqual(['five', 'four', 'one', 'three', 'two']);
     expect(page.log.filter((what) => what === 'confirm')).toEqual([]);
   });
+
+  it('a repeat of the first words leaves the ticket of other words sent meanwhile alone', async () => {
+    const page = newPage(door());
+    page.lose = ['sending'];
+    await expect(page.client.send(words('one'))).rejects.toThrow('Failed to fetch');
+    // `two` is pressed while `one` is out again, and is noted without its answer.
+    const again = page.client.send(words('one'));
+    page.answer = () => new Response(null, { status: 503 });
+    const two = page.client.send(words('two'));
+    for (const answer of await Promise.all([again, two])) expect(response(answer).status).toBe(503);
+    page.answer = undefined;
+    response(await page.client.send(words('two')));
+    expect(page.kept().map(([message]) => message)).toEqual(['one', 'two']);
+  });
 });
 
 describe('the ordinary way', () => {
@@ -444,8 +463,17 @@ describe('the answers of the door', () => {
 });
 
 describe('the file', () => {
+  it('names the place of a ticket as the door does', () => {
+    // Each type is assigned to the other: a field that one of them lacks, or has of another kind,
+    // does not compile.
+    const door: TicketPlace = newPlace();
+    const client: ClientPlace = door;
+    const back: TicketPlace = client;
+    expect(back).toBe(door);
+  });
+
   it('is at most 3 kB gzip with what it imports, and takes nothing of the server', async () => {
-    const file = new URL('../../../src/sites/door/browser/ticket.ts', import.meta.url).pathname;
+    const file = new URL('../../../../site/src/client/ticket.ts', import.meta.url).pathname;
     // For the browser: an import of `node:` fails the build.
     const built = await build({
       entryPoints: [file],

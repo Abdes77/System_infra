@@ -16,7 +16,7 @@ import { createChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestTenant } from '../../../../db/src/contract.ts';
-import { doorClient } from '../../../src/sites/door/browser/ticket.ts';
+import { doorClient } from '../../../../site/src/client/ticket.ts';
 import {
   askAgain,
   type Confirm,
