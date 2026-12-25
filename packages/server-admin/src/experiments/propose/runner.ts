@@ -4,9 +4,14 @@
 // was answered, asks the model about one thing of the platform, and else gives the tenants their
 // turn. The first two need no model, so they also run where none is and when nothing may be asked.
 //
+// Each tenant has a turn a day, in the same order, and at most one question a week. One tenant comes
+// after the other and nothing about one outlives its turn. The pass goes on until one question was
+// asked, because most tenants have nothing to ask about and one a pass would be too few a day.
+//
 // One bad row stops nothing: every row and every part is caught by itself and reported by a code. A
 // question is asked once: whoever dies in it leaves a row that the next pass closes as lost. A log
 // line holds codes and counts only.
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/experiments';
 import { type AiRoute, stepsModelReady } from '@erp/server/adapters';
@@ -24,19 +29,31 @@ import {
   testKinds,
 } from '@erp/server/experiments';
 import { startFleetTicks, type TickLoop } from '../../fleet/tick.ts';
-import { reportFailure } from '../walk.ts';
-import { chooseToday, factsOf, fault, type Known, knownOf, mayAsk, proposes } from './choose.ts';
+import { answerOf, reportFailure } from '../walk.ts';
+import {
+  chooseSubjects,
+  chooseToday,
+  factsOf,
+  fault,
+  type Known,
+  knownOf,
+  mayAsk,
+  proposes,
+} from './choose.ts';
 import {
   DAY_MS,
   type Held,
   PROPOSAL_LEASE_MS,
   type Proposal,
   type ProposalHome,
+  type ProposalSubject,
   proposalClock,
   type Saved,
 } from './home.ts';
 import { roomFor } from './money.ts';
 import { platformHome } from './store.ts';
+import { tenantHome } from './tenant-store.ts';
+import { nextTenant, routeNow, tenantNow } from './tenants.ts';
 
 const PROPOSAL_RUNNER_EVERY_MS = 30_000;
 /** The longest one question may take, both requests together. */
@@ -46,6 +63,10 @@ const LEASE_EXTRA_MS = 60_000;
 /** The most rows a pass declines for their age, and enters. */
 const EXPIRED_A_PASS = 20;
 const ENTERED_A_PASS = 5;
+/** Between two questions to one tenant. */
+const TENANT_RESTS_MS = 7 * DAY_MS;
+/** After this long a pass begins no other tenant's turn. */
+const TENANTS_MS = 20_000;
 
 /** What became of the one question of a pass. */
 export interface Asked {
@@ -103,6 +124,8 @@ export interface ProposalPass {
   askTimeoutMs: number;
   signal?: AbortSignal;
   afterWritten: AfterWritten;
+  /** Whether an answer about the kind may be kept and go on now; asked anew before each step. */
+  mayGoOn: (kind: string) => Promise<boolean>;
   counts: Counts;
 }
 
@@ -123,8 +146,8 @@ async function caught<T>(
 }
 
 // ---------- what later steps fill ----------
-// TAB4S04a: `declineExpired`. TAB4S04b: `afterWritten`. TAB4S05b: `askTenants`. TAB4S03c and TAB4S04b:
-// `earlierOf`, `limitsOf` and `forecastOf`, which are asked before anything is reserved.
+// TAB4S04a: `declineExpired`. TAB4S04b: `afterWritten`. TAB4S03c and TAB4S04b: `earlierOf`, `limitsOf`
+// and `forecastOf`, which are asked before anything is reserved.
 
 /** Declines a proposal that nobody took up for 30 days. */
 async function declineExpired(_home: ProposalHome, _id: string, _now: Date): Promise<void> {}
@@ -134,11 +157,6 @@ async function declineExpired(_home: ProposalHome, _id: string, _now: Date): Pro
  * still `written` and due.
  */
 export async function afterWritten(_home: ProposalHome, _id: string, _now: Date): Promise<void> {}
-
-/** One question about a tenant's own things, when nothing of the platform was asked. */
-async function askTenants(_pass: ProposalPass): Promise<Asked | null> {
-  return null;
-}
 
 /** The ended tests of the subject that the model learns from, the newest first. */
 async function earlierOf(
@@ -167,23 +185,27 @@ async function forecastOf(
 
 async function tidy(home: ProposalHome, pass: ProposalPass): Promise<void> {
   const { now } = pass;
-  pass.counts.lost = await home.closeLost(now);
+  pass.counts.lost += await home.closeLost(now);
   for (const { id } of await home.expired(now, EXPIRED_A_PASS)) {
     await caught(pass, 'tidy', ` for the proposal ${id}`, () => declineExpired(home, id, now));
   }
 }
 
 /** Goes on with one written proposal. One that fails waits a day, so that it holds up no other. */
-async function goOn(home: ProposalHome, id: string, now: Date, pass: ProposalPass): Promise<void> {
+async function goOn(
+  home: ProposalHome,
+  { id, kind }: Pick<Proposal, 'id' | 'kind'>,
+  now: Date,
+  pass: ProposalPass,
+): Promise<void> {
   const where = ` for the proposal ${id}`;
   const done = await caught(pass, 'enter', where, async () => {
+    if (!(await pass.mayGoOn(kind))) return 'not_now';
     await pass.afterWritten(home, id, now);
-    return true;
+    return 'entered';
   });
-  if (done) {
-    pass.counts.entered += 1;
-    return;
-  }
+  if (done === 'entered') pass.counts.entered += 1;
+  if (done !== null) return;
   await caught(pass, 'enter', where, async () => {
     // Read again: it may have changed before it failed.
     const row = await home.get(id);
@@ -193,9 +215,9 @@ async function goOn(home: ProposalHome, id: string, now: Date, pass: ProposalPas
 }
 
 async function enter(home: ProposalHome, pass: ProposalPass): Promise<void> {
-  for (const { id } of await home.toEnter(pass.now, ENTERED_A_PASS)) {
+  for (const row of await home.toEnter(pass.now, ENTERED_A_PASS)) {
     if (pass.signal?.aborted) return;
-    await goOn(home, id, pass.now, pass);
+    await goOn(home, row, pass.now, pass);
   }
 }
 
@@ -205,15 +227,19 @@ type Question = Omit<AskInput, 'inUse' | 'route' | 'timeoutMs' | 'signal'> & {
   inUse: Known['inUse'];
 };
 
-/** What the model is asked about the `due` row; null when it may not or cannot be asked now. */
+/**
+ * What the model is asked about the subject; null when it may not or cannot be asked now. `claimed`:
+ * the id of its `due` row, when it has one.
+ */
 async function questionOf(
   home: ProposalHome,
-  { id, kind: key, subject }: Proposal,
+  { kind: key, subject }: ProposalSubject,
   now: Date,
+  claimed?: string,
 ): Promise<Question | null> {
   const kind = testKind(key);
   if (!kind || !proposes(home, kind)) return null;
-  if (mayAsk(await factsOf(home, key, subject), now, id) !== null) return null;
+  if (mayAsk(await factsOf(home, key, subject), now, claimed) !== null) return null;
   const known = await knownOf(home, kind, subject);
   if (known === null) throw fault('nothing_in_use');
   return {
@@ -288,7 +314,13 @@ async function askHeld(
   const asItCame = () =>
     caught(pass, 'ask', where, async () => {
       try {
-        return await save(await savedOf(home, question, answer));
+        // Only a version has words that must not stay; every other answer is a code already.
+        const isDropped = answer.kind === 'written' && !(await pass.mayGoOn(question.kind.key));
+        return await save(
+          isDropped
+            ? { state: 'refused', codes: ['off'], spent }
+            : await savedOf(home, question, answer),
+        );
       } catch (error) {
         isInvalid = error instanceof ExperimentError && error.code === 'invalid';
         throw error;
@@ -306,7 +338,7 @@ async function askHeld(
   const { scope } = home;
   if (!done || !row) return { scope, state: 'lost', codes: [], requests: spent.requests };
   // A pass that is stopping begins nothing more: the next one goes on with it.
-  if (row.state === 'written' && !signal?.aborted) await goOn(home, row.id, done.now, pass);
+  if (row.state === 'written' && !signal?.aborted) await goOn(home, row, done.now, pass);
   return { scope, state: row.state, codes: row.codes, requests: spent.requests };
 }
 
@@ -325,7 +357,9 @@ async function askNextDue(
     // What another process chose after this pass began is for the next one.
     if (!due || due.at > pass.now) return null;
     const where = ` for the kind ${due.kind}`;
-    const question = await caught(pass, 'ask', where, () => questionOf(home, due, pass.now));
+    const question = await caught(pass, 'ask', where, () =>
+      questionOf(home, due, pass.now, due.id),
+    );
     if (isStopping()) return null;
     const held =
       question &&
@@ -349,6 +383,55 @@ async function askPlatform(home: ProposalHome, pass: ProposalPass): Promise<Aske
 
 const wasAsked = (asked: Asked | null): boolean =>
   asked !== null && !asked.codes.includes('not_asked');
+
+// ---------- 4: the tenants ----------
+
+/** The turn of one tenant; null when nothing was asked. */
+async function askTenant(tenantId: string, all: ProposalPass): Promise<Asked | null> {
+  const { now, signal } = all;
+  const where = ` for the tenant ${tenantId}`;
+  const tenant = await tenantNow(tenantId);
+  if (!tenant) return null;
+  const pass: ProposalPass = {
+    ...all,
+    mayGoOn: async (kind) => (await routeNow(tenantId, kind)) !== null,
+  };
+  const home = tenantHome(getTenantDb(tenantId, 'admin'));
+  // The first look at its database: one that does not answer ends the turn here.
+  const lastAsked = await answerOf(home.lastAsked());
+  await caught(pass, 'tidy', where, () => tidy(home, pass));
+  if (!tenant.hasTests) return null;
+  await caught(pass, 'enter', where, () => enter(home, pass));
+
+  if (signal?.aborted || !stepsModelReady(tenant.route)) return null;
+  if (lastAsked && now.getTime() - lastAsked.getTime() < TENANT_RESTS_MS) return null;
+  if ((await roomFor(home.scope, now)) !== 'ok') return null;
+  const [subject] = await chooseSubjects(home, testKinds(), now, 1);
+  const question = subject && (await questionOf(home, subject, now));
+  if (!question || signal?.aborted) return null;
+  // Read again: finding the question took a while.
+  const route = await routeNow(tenantId, subject.kind);
+  if (route === null || !stepsModelReady(route)) return null;
+  const held = await home.begin(subject, newId(), await pass.clock());
+  return typeof held === 'string' ? null : askHeld(home, held, question, route, pass);
+}
+
+/** Gives the tenants whose turn it is their turns, until one question was asked or the time is over. */
+async function askTenants(pass: ProposalPass): Promise<Asked | null> {
+  const { now, cursorPrefix, tenantIds, signal } = pass;
+  const next = () => nextTenant(now, { cursorPrefix, ...(tenantIds ? { tenantIds } : {}) });
+  let asked: Asked | null = null;
+  let end: number | null = null;
+  while (!signal?.aborted) {
+    const tenantId = await next();
+    if (tenantId === null) break;
+    end ??= (await pass.clock()).getTime() + TENANTS_MS;
+    const where = ` for the tenant ${tenantId}`;
+    asked = (await caught(pass, 'tenants', where, () => askTenant(tenantId, pass))) ?? asked;
+    if (wasAsked(asked) || (await pass.clock()).getTime() >= end) break;
+  }
+  return asked;
+}
 
 // ---------- the pass and the loop ----------
 
@@ -385,6 +468,8 @@ export async function runProposalTick(
     askTimeoutMs,
     ...(signal ? { signal } : {}),
     afterWritten: options.afterWritten ?? afterWritten,
+    // What stops the platform's own is asked where an answer becomes a test.
+    mayGoOn: async () => true,
     counts: { lost: 0, entered: 0, chosen: 0, dropped: 0, failed: 0 },
   };
   const home = platformHome();

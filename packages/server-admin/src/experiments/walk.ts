@@ -11,7 +11,7 @@ import type { PlatformTickStep } from './tick.ts';
 
 type StepContext = Parameters<PlatformTickStep['run']>[0];
 
-const FEATURE = 'experiments.core';
+export const FEATURE = 'experiments.core';
 /** Tenants a page holds. */
 const PAGE_SIZE = 100;
 /** A tenant's database that gave no answer after this long does not answer. */

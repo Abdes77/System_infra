@@ -86,6 +86,18 @@ export function costInBooks(spent: Spent): number {
   return cost === null ? RESERVED_MICRO_USD : Math.ceil(cost * 1_000_000);
 }
 
+/** What the row of a question says of it once it is over. */
+export function booked(spent: Spent) {
+  const usage = countedUsage(spent);
+  return {
+    model: spent.model,
+    requests: spent.requests,
+    inputTokens: usage?.input ?? 0,
+    outputTokens: usage?.output ?? 0,
+    costMicroUsd: costInBooks(spent),
+  };
+}
+
 /**
  * Replaces the dollar reserved in `month`, the month of the reservation, by the true cost; a cost
  * that is not known leaves the dollar. Once per reservation: the caller has made sure that the

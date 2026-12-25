@@ -2,10 +2,17 @@
 // model about one subject and what became of it. `ProposalHome` is the one shape that choosing,
 // asking and entering know; the platform fills it in store.ts and a tenant for its own things, and
 // nobody else knows which database is behind it. The rules both homes share stand here too: the ways
-// between the states, what a change may hold, the clock, and that no database error gets out.
-import { authDb, type SqlRunner } from '@erp/db';
+// between the states, what a change may hold, what is read of a home, the clock, and that no database
+// error gets out.
+import { authDb, ForbiddenError, type SqlRunner, TenantNotFoundError } from '@erp/db';
 import type { Json, Scope, TestVersion } from '@erp/experiments';
-import { ExperimentError, proposalHash, type Reader, testKind } from '@erp/server/experiments';
+import {
+  ExperimentError,
+  isTestId,
+  proposalHash,
+  type Reader,
+  testKind,
+} from '@erp/server/experiments';
 import type { Spent } from './money.ts';
 
 /** A claim lasts so long from the `now` of `begin`; then the question counts as lost. */
@@ -110,17 +117,24 @@ export interface ProposalHome {
   read: Reader;
   /** Writes a `due` row for each subject without an unanswered one; answers how many. */
   addDue(subjects: readonly ProposalSubject[], now: Date): Promise<number>;
-  /** Claims the `due` row of the subject and reserves the dollar, as one act. */
+  /**
+   * Claims the `due` row of the subject and reserves the dollar, as one act. A tenant has no `due`
+   * rows: there the row is written as `asking`, and then the dollar is reserved.
+   */
   begin(
     subject: ProposalSubject,
     holder: string,
     now: Date,
   ): Promise<Held | 'taken' | 'amount_used' | 'off'>;
-  /** Settles the money and saves the answer, as one act; null and nothing written without a lease. */
+  /**
+   * Settles the money and saves the answer, as one act; null and nothing written without a lease. In a
+   * tenant these are two acts, the money first; of a tenant that is gone the money is settled and the
+   * answer is null.
+   */
   finish(held: Held, saved: Saved, now: Date): Promise<Proposal | null>;
   /** Closes questions whose lease ran out, answers how many; `due` rows older than a day go. */
   closeLost(now: Date): Promise<number>;
-  /** Changes an answered proposal; null when `rev` is not the stored one. */
+  /** Changes an answered proposal; null when `rev` is not the stored one. A tenant takes no `tx`. */
   move(
     id: string,
     rev: number,
@@ -303,6 +317,131 @@ export function answered(saved: Saved): NewValues {
   };
 }
 
+/**
+ * Saves the answer with `save`, which writes what it is given on the row or changes nothing. When
+ * the same version was proposed before, it is saved as refused with that code.
+ */
+export async function saveAnswer(
+  saved: Saved,
+  save: (set: NewValues) => Promise<Proposal | null>,
+): Promise<Proposal | null> {
+  const set = answered(saved);
+  try {
+    return await save(set);
+  } catch (error) {
+    if (!(error instanceof ExperimentError && error.code === 'tried_before')) throw error;
+  }
+  return save(answered({ ...saved, state: 'refused', codes: ['tried_before'] }));
+}
+
+// ---------- what is read ----------
+
+export const ago = (now: Date, ms: number): string => new Date(now.getTime() - ms).toISOString();
+
+/**
+ * The rows of one of the home's own tables where `where` holds. The marks of `where` and `rest` (order
+ * and limit) are those of `params`.
+ */
+export type ReadRows = <R extends Record<string, unknown>>(
+  table: 'experiment_proposals' | 'experiments',
+  columns: string,
+  where: string,
+  params: readonly unknown[],
+  rest?: string,
+) => Promise<R[]>;
+
+/** The members of a home that only read, for the home whose rows `rows` finds. */
+export function proposalReads(
+  rows: ReadRows,
+): Pick<
+  ProposalHome,
+  'toEnter' | 'of' | 'get' | 'testsOf' | 'expired' | 'lastAsked' | 'versionsTried'
+> {
+  const proposals = (where: string, params: readonly unknown[], rest?: string) =>
+    ownErrors(() =>
+      rows<Proposal & Record<string, unknown>>(
+        'experiment_proposals',
+        PROPOSAL_COLUMNS,
+        where,
+        params,
+        rest,
+      ),
+    );
+  return {
+    toEnter: (now, most) =>
+      proposals(
+        `state = 'written' and (enter_after is null or enter_after <= $1::timestamptz)`,
+        [now.toISOString(), most],
+        'order by at, id limit $2::int',
+      ),
+
+    of: (kind, subject) =>
+      proposals('kind = $1 and subject = $2', [kind, subject], 'order by at, id'),
+
+    async get(id) {
+      if (!isTestId(id)) return null;
+      const [row] = await proposals('id = $1::uuid', [id]);
+      return row ?? null;
+    },
+
+    testsOf: (kind, subject) =>
+      ownErrors(async () => {
+        const [row] = await rows<{ open: boolean; returnedAt: Date | null }>(
+          'experiments',
+          `coalesce(bool_or(state in ('running', 'waits', 'watching')), false) as open,
+           max(ended_at) filter (where outcome = 'returned') as "returnedAt"`,
+          'kind = $1 and subject = $2',
+          [kind, subject],
+        );
+        return { open: row?.open ?? false, returnedAt: row?.returnedAt ?? null };
+      }),
+
+    // Only a waiting proposal has `waits_since`: its days count from there.
+    expired: (now, most) =>
+      proposals(
+        `state in ('written', 'waits') and coalesce(waits_since, at) <= $1::timestamptz`,
+        [ago(now, PROPOSAL_KEPT_MS), most],
+        'order by coalesce(waits_since, at), id limit $2::int',
+      ),
+
+    lastAsked: () =>
+      ownErrors(async () => {
+        const [row] = await rows<{ at: Date | null }>(
+          'experiment_proposals',
+          'max(asked_at) as at',
+          `not (state = 'refused' and codes && array['amount_used', 'not_asked', 'unavailable'])`,
+          [],
+        );
+        return row?.at ?? null;
+      }),
+
+    versionsTried: (kind, subject, inUse) =>
+      ownErrors(async () => {
+        const of = [kind, subject];
+        const tests = await rows<{ versions: readonly TestVersion[] }>(
+          'experiments',
+          'versions',
+          'kind = $1 and subject = $2',
+          of,
+        );
+        const proposed = await rows<{ sha256: string }>(
+          'experiment_proposals',
+          'sha256',
+          'kind = $1 and subject = $2 and sha256 is not null',
+          of,
+        );
+        const tested = tests.flatMap((t) => t.versions).filter((v) => v.key !== 'a');
+        return [
+          ...new Set([
+            proposalHash(inUse),
+            ...tested.map((v) => proposalHash(v.content)),
+            ...proposed.map((p) => p.sha256),
+          ]),
+        ];
+      }),
+  };
+}
+
 // ---------- errors ----------
 
 const UNIQUE_CODES: Readonly<Record<string, string>> = {
@@ -314,13 +453,15 @@ const UNIQUE_CODES: Readonly<Record<string, string>> = {
 /**
  * Runs `work` and turns an error of the database into one of our own with a code: its detail holds
  * the row, and so the text of a version and the AI's reason. `invalid`: a value that a rule of the
- * table or a type refuses. Our own errors, and errors of code without a database, stay as they are.
+ * table or a type refuses. Our own errors, and errors of code without a database, stay as they are;
+ * so do the two of the tenant's database that hold at most an id.
  */
 export async function ownErrors<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
     if (error instanceof ExperimentError) throw error;
+    if (error instanceof TenantNotFoundError || error instanceof ForbiddenError) throw error;
     const { code, constraint_name: constraint } = (error ?? {}) as Record<string, unknown>;
     if (typeof code !== 'string') throw error;
     const rule = typeof constraint === 'string' ? constraint : null;
@@ -328,5 +469,15 @@ export async function ownErrors<T>(work: () => Promise<T>): Promise<T> {
     throw new ExperimentError(own ?? (/^2[23]/.test(code) ? 'invalid' : 'database_failed'), {
       detail: { sqlstate: code, rule },
     });
+  }
+}
+
+/** What `work` answers; null when it threw the code `gone`: the row is no longer what it was. */
+export async function unlessGone<T>(work: () => Promise<T>): Promise<T | null> {
+  try {
+    return await ownErrors(work);
+  } catch (error) {
+    if (error instanceof ExperimentError && error.code === 'gone') return null;
+    throw error;
   }
 }

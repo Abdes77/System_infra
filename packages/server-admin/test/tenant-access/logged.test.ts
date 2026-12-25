@@ -345,6 +345,13 @@ const ENTRIES: readonly Entry[] = [
     kind: 'exempt',
     reason: `upkeepStep: ${TESTS_TICK}`,
   },
+  {
+    file: 'experiments/propose/runner.ts',
+    expression: "const home = tenantHome(getTenantDb(tenantId, 'admin'));",
+    kind: 'exempt',
+    reason:
+      'askTenant, the turn of a tenant in the loop that asks the AI (the staff worker, no staff request): it reads the tests and proposals of the tenant and what a kind of test says of them, and every change it writes logs itself',
+  },
 ];
 
 /** The files that open a tenant only through `staffTenantDb`: they name no tenant opener at all. */

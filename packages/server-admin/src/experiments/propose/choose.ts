@@ -90,7 +90,7 @@ export function mayEnter(facts: SubjectFacts, proposalId: string, now: Date): No
 }
 
 /** A kind the AI writes versions of in this home. Automations are written by parts 41 and 44. */
-export const proposes = (home: ProposalHome, kind: TestKind): boolean =>
+export const proposes = (home: Pick<ProposalHome, 'scope'>, kind: TestKind): boolean =>
   kind.propose !== undefined && kind.scope === home.scope && kind.family !== 'automation';
 
 /** A failure by a code and the kind: a subject may name what a log must not hold. */

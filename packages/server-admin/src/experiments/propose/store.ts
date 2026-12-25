@@ -6,32 +6,26 @@
 // come from the caller (`proposalClock`).
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { TestVersion } from '@erp/experiments';
-import { ExperimentError, isTestId, proposalHash } from '@erp/server/experiments';
+import { ExperimentError, isTestId } from '@erp/server/experiments';
 import {
-  answered,
+  ago,
   changed,
   DAY_MS,
   type Held,
   type NewValues,
   ownErrors,
   PROPOSAL_COLUMNS,
-  PROPOSAL_KEPT_MS,
   PROPOSAL_LEASE_MS,
   type Proposal,
   type ProposalHome,
+  proposalReads,
   proposalSets,
+  type ReadRows,
   requireKindOf,
+  saveAnswer,
+  unlessGone,
 } from './home.ts';
-import {
-  costInBooks,
-  countedUsage,
-  monthOf,
-  RESERVED_MICRO_USD,
-  reserve,
-  type Spent,
-  settle,
-} from './money.ts';
+import { booked, monthOf, RESERVED_MICRO_USD, reserve, type Spent, settle } from './money.ts';
 
 const SCOPE = 'platform';
 const db = () => authDb('admin');
@@ -63,37 +57,24 @@ async function update(
   return row ?? null;
 }
 
-const ago = (now: Date, ms: number): string => new Date(now.getTime() - ms).toISOString();
+const readRows: ReadRows = (table, columns, where, params, rest = '') =>
+  db().query(`select ${columns} from platform.${table} where ${where} ${rest}`, params);
 
-/**
- * Runs `work` in one transaction. `work` throws the code `gone` when the row is no longer what it
- * was: then all of it is undone, the money too, and the answer is null.
- */
-async function unlessGone<T>(work: (tx: SqlRunner) => Promise<T>): Promise<T | null> {
-  try {
-    return await ownErrors(() => db().transaction(work));
-  } catch (error) {
-    if (error instanceof ExperimentError && error.code === 'gone') return null;
-    throw error;
-  }
-}
+/** Runs `work` in one transaction. When it throws `gone` all of it is undone, the money too. */
+const transact = <T>(work: (tx: SqlRunner) => Promise<T>): Promise<T | null> =>
+  unlessGone(() => db().transaction(work));
 
 /** Writes `set` on the row while the holder has its lease, and settles the money of the question. */
 const save = (held: Held, set: NewValues, spent: Spent, now: Date): Promise<Proposal | null> =>
-  unlessGone(async (tx) => {
+  transact(async (tx) => {
     const { id, kind } = held.proposal;
-    const usage = countedUsage(spent);
     // The row first: only who still holds it may touch the money. No circle of waits comes of it,
     // because `begin`, which takes the money first, waits for `due` rows only and never for this one.
     const row = await update(
       tx,
       {
         ...set,
-        model: spent.model,
-        requests: spent.requests,
-        inputTokens: usage?.input ?? 0,
-        outputTokens: usage?.output ?? 0,
-        costMicroUsd: costInBooks(spent),
+        ...booked(spent),
         holder: null,
         leaseUntil: null,
         updatedAt: now,
@@ -110,6 +91,7 @@ export function platformHome(): ProposalHome {
   return {
     scope: SCOPE,
     read: { scope: SCOPE, platform: platformApi('admin') },
+    ...proposalReads(readRows),
 
     async addDue(subjects, now) {
       for (const { kind } of subjects) requireKindOf(SCOPE, kind);
@@ -136,7 +118,7 @@ export function platformHome(): ProposalHome {
     async begin({ kind, subject }, holder, now) {
       requireKindOf(SCOPE, kind);
       const month = monthOf(now);
-      const answer = await unlessGone(async (tx): Promise<Held | 'amount_used' | 'off'> => {
+      const answer = await transact(async (tx): Promise<Held | 'amount_used' | 'off'> => {
         // Asked first, so that a subject without a `due` row does not wait for the money.
         const [due] = await select(
           `where kind = $1 and subject = $2 and state = 'due'`,
@@ -167,15 +149,7 @@ export function platformHome(): ProposalHome {
 
     async finish(held, saved, now) {
       requireKindOf(SCOPE, held.proposal.kind);
-      const set = answered(saved);
-      try {
-        return await save(held, set, saved.spent, now);
-      } catch (error) {
-        if (!(error instanceof ExperimentError && error.code === 'tried_before')) throw error;
-      }
-      // The same version was proposed before, and that transaction is undone with its money.
-      const again = answered({ ...saved, state: 'refused', codes: ['tried_before'] });
-      return save(held, again, saved.spent, now);
+      return saveAnswer(saved, (set) => save(held, set, saved.spent, now));
     },
 
     closeLost: (now) =>
@@ -211,24 +185,6 @@ export function platformHome(): ProposalHome {
       });
     },
 
-    toEnter: (now, most) =>
-      ownErrors(() =>
-        select(
-          `where state = 'written' and (enter_after is null or enter_after <= $1::timestamptz)
-           order by at, id limit $2::int`,
-          [now.toISOString(), most],
-        ),
-      ),
-
-    of: (kind, subject) =>
-      ownErrors(() => select('where kind = $1 and subject = $2 order by at, id', [kind, subject])),
-
-    async get(id) {
-      if (!isTestId(id)) return null;
-      const [row] = await ownErrors(() => select('where id = $1::uuid', [id]));
-      return row ?? null;
-    },
-
     async nextDue() {
       const [row] = await ownErrors(() => select(`where state = 'due' order by at, id limit 1`));
       return row ?? null;
@@ -255,58 +211,6 @@ export function platformHome(): ProposalHome {
           [from.toISOString(), new Date(from.getTime() + DAY_MS).toISOString()],
         );
         return row?.n ?? 0;
-      }),
-
-    testsOf: (kind, subject) =>
-      ownErrors(async () => {
-        const [row] = await db().query<{ open: boolean; returnedAt: Date | null }>(
-          `select coalesce(bool_or(state in ('running', 'waits', 'watching')), false) as open,
-                  max(ended_at) filter (where outcome = 'returned') as "returnedAt"
-             from platform.experiments where kind = $1 and subject = $2`,
-          [kind, subject],
-        );
-        return { open: row?.open ?? false, returnedAt: row?.returnedAt ?? null };
-      }),
-
-    expired: (now, most) =>
-      ownErrors(() =>
-        // Only a waiting proposal has `waits_since`: its days count from there.
-        select(
-          `where state in ('written', 'waits') and coalesce(waits_since, at) <= $1::timestamptz
-           order by coalesce(waits_since, at), id limit $2::int`,
-          [ago(now, PROPOSAL_KEPT_MS), most],
-        ),
-      ),
-
-    lastAsked: () =>
-      ownErrors(async () => {
-        const [row] = await db().query<{ at: Date | null }>(
-          `select max(asked_at) as at from platform.experiment_proposals
-            where not (state = 'refused'
-                       and codes && array['amount_used', 'not_asked', 'unavailable'])`,
-        );
-        return row?.at ?? null;
-      }),
-
-    versionsTried: (kind, subject, inUse) =>
-      ownErrors(async () => {
-        const tests = await db().query<{ versions: readonly TestVersion[] }>(
-          'select versions from platform.experiments where kind = $1 and subject = $2',
-          [kind, subject],
-        );
-        const proposals = await db().query<{ sha256: string }>(
-          `select sha256 from platform.experiment_proposals
-            where kind = $1 and subject = $2 and sha256 is not null`,
-          [kind, subject],
-        );
-        const tested = tests.flatMap((t) => t.versions).filter((v) => v.key !== 'a');
-        return [
-          ...new Set([
-            proposalHash(inUse),
-            ...tested.map((v) => proposalHash(v.content)),
-            ...proposals.map((p) => p.sha256),
-          ]),
-        ];
       }),
   };
 }

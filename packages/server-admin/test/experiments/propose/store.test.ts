@@ -26,7 +26,7 @@ import { createPlatformTest } from '../../../src/experiments/store.ts';
 import { deleteTests } from '../platform-home.ts';
 import { testInput, version } from '../stories/input.ts';
 import { holdAiSettings } from './ai-settings-lock.ts';
-import { killChildren, startChild } from './child.ts';
+import { killChildren, killWhileItWaits, startChild } from './child.ts';
 import { COST, IN_USE, KIND, SPENT, TENANT_KIND, useStoreKinds, written } from './store-kinds.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -356,39 +356,14 @@ describe('a process that is killed', () => {
 
   /** Starts store-child.ts; its connections are named `app`. */
   const start = (app: string, input: object) => startChild('store-child.ts', app, input);
-  const connections = async (app: string, waiting: boolean) =>
-    (
-      await db.query(
-        `select 1 from pg_stat_activity
-          where application_name = $1 and ($2::boolean is false or wait_event_type = 'Lock')`,
-        [app, waiting],
-      )
-    ).length;
-  async function until(what: string, holds: () => Promise<boolean>) {
-    const end = performance.now() + 60_000;
-    while (!(await holds())) {
-      if (performance.now() > end) throw new Error(`not seen in a minute: ${what}`);
-      await new Promise((r) => setTimeout(r, 25));
-    }
-  }
 
   /**
    * Kills the process while the second statement of its transaction that writes waits for a row:
    * `begin` has reserved the dollar and waits for the proposal, `finish` has written the proposal and
    * waits for the money.
    */
-  async function killBetween(waitsFor: string, param: string, input: object) {
-    const app = `tab4-${newId()}`;
-    let child: ReturnType<typeof start> | undefined;
-    await db.transaction(async (tx) => {
-      const rows = await tx.query(`select 1 from ${waitsFor} for update`, [param]);
-      expect(rows).toHaveLength(1);
-      child = start(app, input);
-      await until('the wait for the row', async () => (await connections(app, true)) === 1);
-      await child.kill();
-    });
-    await until('the end of its connection', async () => (await connections(app, false)) === 0);
-  }
+  const killBetween = (waitsFor: string, param: string, input: object) =>
+    killWhileItWaits('store-child.ts', input, (work) => db.transaction(work), [waitsFor, [param]]);
 
   it.each(['begin', 'finish'] as const)(
     'between the statements of `%s` it leaves neither',
