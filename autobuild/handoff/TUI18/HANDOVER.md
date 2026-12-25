@@ -1,67 +1,41 @@
-# Hand-over of track TUI18 (channels, AI replies, knowledge base, website chat; part 59, chain C)
+# Hand-over of track TUI18 (channels, AI replies, knowledge base, website chat; part 59, chain F)
 
-Written 25 December 2026, 05:25 UTC, on `claude/final-build-tui18`, for someone who knows nothing of it. The rules are
-`autobuild/CHAIN_C.md` ("Differences"), then `autobuild/CHAIN.md`, "A track session, step by step", both on the branch
-`claude/keen-brahmagupta-qnntx5`. The plan is `autobuild/plan.json`, the briefs are `autobuild/steps/`, the spec is `autobuild/SPEC.md`.
+Written 25 December 2026, 20:50 UTC, on `claude/final-build-tui18-f`, for someone who knows nothing of it. The weekly limit of the account stopped the work; it opens again
+on Thursday 31 December 2026, 13:00 UTC. Rules: `autobuild/CHAIN_F.md` (on `claude/compassionate-lovelace-r7jxjf`), then `autobuild/CHAIN_C.md` (its differences 2, 5, 7, 8, 9),
+then `autobuild/CHAIN.md`, "A track session, step by step". Plan `autobuild/plan.json`, briefs `autobuild/steps/`, spec `autobuild/SPEC.md`.
 
 ## Where it stands
 
-- 20 of 27 steps are closed: built, reviewed independently, through the gate, pushed. Build commit, then review commit:
+- 24 of 27 steps are closed (S01 to S22, S12A, S18A): built, reviewed, gated, pushed (`git log --oneline --grep '^TUI18S'`).
+- **S23 (hardening) is built but not closed**: commit 7fcffd94c1 "WIP, not reviewed" holds it; one full `pnpm verify`, its report and its review are owed; `autobuild/handoff/TUI18/S23_PROGRESS.md` says what is done and what is not. The run is paused.
+- Main is merged twice: f91b68c12 and 4cdcc8344 (with the new shell of TUI01). Both merges are independently reviewed and accepted: `autobuild/reviews/TUI18-merge-main*.md`.
+  The three pages are entered in the shell menu. No migration, procedure or variable is new in this track.
+- Then: S23's end and review (Opus, not Fable: orders 871, 874, 877), S24 acceptance, S25 documents, the close.
 
-  S01: baca94e26 e9ebdaa61
-  S02: 130c38334 0e51d7c97
-  S03: 4366dcf67 8de732c96
-  S04: f6b0f0617 dd2889fa7
-  S05: 2e9d99693 987505f12
-  S06: e1537992f 50c356fb2
-  S07: 6870d4372 f2240baa7
-  S08: 82140e334 3e2c43faa
-  S09: 6beb646ac c90e43ab1
-  S10: 358dae99d 237682493
-  S11: 650454eef af6b20b7a
-  S12: fd1347f1a 82cead09c
-  S12A: dfdf2f793 d3d19542c
-  S13: 9d1165949 fa7a675c9
-  S14: 842021e54 f1f9755e8
-  S15: d1afe37fa 38ed6f171
-  S16: 7c03573e9 1df3c67c4
-  S17: 21801b14e a068dd05c
-  S18: b98459325 and the commit "TUI18S18: review"
+## Going on
 
-- S18A is closed too (e9e9c0710 and its review). **Next: S19**, the served script.
-- Main 1a4435b2d is merged (dc1d476d0). No migration, procedure, feature key or variable so far.
-- Never run on this branch: `pnpm test:e2e` as a whole, `pnpm test:a11y`, the KPIs.
+1. New container: `git fetch --unshallow`, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`. In a new session: `node autobuild/ab.mjs takeover`.
+2. Make S23's work uncommitted again, as the gate expects it, without rewriting pushed history (`<wip>` is 7fcffd94c1):
+   `git revert --no-edit <wip>`, then `git cherry-pick -n <wip>`, then `git reset -q`.
+3. `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next`: the printed builder; tell it also to read `autobuild/handoff/TUI18/S23_PROGRESS.md` first. Then
+   `node autobuild/ab.mjs gate --wait 540`, the review, S24, S25 (`autobuild/ORCHESTRATOR.md`).
+4. The close: `CHAIN_F.md` difference 10 and `CHAIN.md` step 6: archive to `autobuild/archive/TUI18/`, delete `autobuild/specs/TUI18/` and `autobuild/handoff/TUI18/`, merge main once,
+   verify, e2e, KPIs, the pull request, "ready" to the chain session.
 
-## Taking over
+## To know
 
-1. A fresh clone: `git fetch --unshallow`, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`.
-2. `git log` shows the last closed step (build and review); `node autobuild/ab.mjs next` prints what to do. A review that was cut off runs again whole.
-3. From then on the loop: `node autobuild/ab.mjs next`, an agent with exactly the printed fields, `node autobuild/ab.mjs gate --wait 540`.
-   Briefs and plan are changed only between steps: `pause "<reason>"` before the gate that closes a review, edit, `replan`, push, `resume`.
-4. S19 the served script, S20 the isolation test, S21 the browser tests.
-5. **Before S22**: pause and merge main in one merge commit (see below). S22 to S25, then the close of `CHAIN.md` with chain C's differences: archive to
-   `autobuild/archive/TUI18/`, delete `autobuild/specs/TUI18/` and `autobuild/handoff/TUI18/`, merge main once, verify, e2e, KPIs, "ready". No pull request before that.
-
-## The next merge of main (main is 8bd90d915)
-
-- Conflicts expected in `.dependency-cruiser.cjs`, `docs/DECISIONS.md` and `tools/checks/egress-allow.json`: lines added on both sides, keep both. `docs/DECISIONS.md`:
-  look for doubled lines. `packages/server/test/isolation/world.ts`: main's version whole. After it, compare main's lines for losses.
-- Measure main's first load again with `pnpm bundle:report`; the limit is main plus 1 kB (now 320.62 kB, in `plan.json`, S22 and S24).
-- Main holds the repair of the warm start (order 412) and `networkMode: 'always'` in `apps/client/src/api.ts` (order 396).
-- `registerShellEntries` (TUI01) is not in main yet; when it is, S22 registers the three menu entries, otherwise they come at the close.
+- `pnpm verify` took 4,165 s here after the second merge, exit 0, with nothing beside it; the step gates do not run it.
+- First load: main 4cdcc8344 alone 345.52 kB, this track 346.10 kB, allowed main plus 1 kB (346.52 in S24). Chat script 14,802 of 15,360 bytes after S22. Browser time of our three files 31.4 of 40 s.
+- Floors of main: `test:e2e` 217, `test:a11y` 34. K1 on this branch: 4,238 cases, 0 leaks. A K suite that only misses its time: see S24.
+- vitest in `packages/server`, `packages/db`, `packages/permissions` or `tools` migrates the shared test databases: never from a second worktree while tests run in the first.
+- Open, by number: the list of `autobuild/specs/TUI18/S23_LIST.md` (suspicions until a test shows them) and the lines of TUI18 in `autobuild/FINDINGS.md`.
+- Open, not in a step: no screen sets a fact's audience or `ai.sends` (API only); the phone "Save" bar of `/settings/scheduling` (TUI17) may lie under the bottom bar (not tried);
+  after a lost answer, "Add" pressed again can make a second website chat or test channel, or a second fact when its title was edited.
 
 ## For the ready report, beside the step reports
 
-- `Deploy:` the two changes of `apps/client/vercel.json` word for word (S19); the storage bucket's CORS rule must allow `PUT` from any
-  origin (`docs/HUMAN_TODO.md` 2.11): a visitor's file goes from the customer's website.
-- Not verified: Meta itself (no account), a real bucket (412, signed headers, CORS), the hosting rewrite, a real phone, a real screen reader.
-- Open: a lost answer to "Add" can create a second website chat; no answer of the API shows `sender_proven` or `leadIsTheirs`; the server
-  faults of `autobuild/specs/TUI18/FORMS_LOOKBACK.md`; the tests seen red once, in `autobuild/specs/TUI18/KNOWN_FLAKY.md`; the AI settings page after a lost
-  answer (repaired in S22); the first message of the team after a reload is not always announced (repaired in S23).
+- `Deploy:` the changes of `apps/client/vercel.json` word for word (S19, and S23 if it changed them); the storage bucket's CORS rule must allow `PUT` from any origin
+  (`docs/HUMAN_TODO.md` 2.11): a visitor's file goes from the customer's website.
+- Not verified: Meta itself (no account), a real bucket (412, signed headers, CORS), the hosting rewrite and headers, a real phone, a real screen reader.
 - UI_DEFERRED row TKNW2S10 "Tenant, the playbook of its segment by section" is not in this plan: a step of its own later.
-- The chat script is at 15,357 of 15,360 bytes after S18; S18A makes room, the limit is never raised.
-
-## Before any run
-
-`pg_ctlcluster 16 main start` (down after every restart of the container). Nothing beside a full verify. Never `playwright install`.
-Rebuild the test database now and then when nothing uses it: `su postgres -c "dropdb erp_test"; pnpm db:setup`.
+- One red warm start (K6) in S22, cause unknown; green in every run since.

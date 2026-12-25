@@ -395,6 +395,8 @@ describe('Limits', () => {
     await open({ features: [...FEATURES, 'knowledge.core'] });
     const said = () => one('[data-slot="what-ai-knows"]').textContent;
     expect(said()).toBe(words.limits.knows.withKnowledge);
+    // Not every fact of that page: an internal one never, and none while nothing may go to the AI.
+    expect(said()).toContain(words.knowledge.internal);
     await unmount();
     serve();
     await open();

@@ -6160,7 +6160,7 @@
         }
       },
       "knows": {
-        "withKnowledge": "The AI is given the facts of your knowledge page and answers from them.",
+        "withKnowledge": "The AI is given the facts of your knowledge page and answers from them, but never a fact marked “Only for your team”, and none while the workspace lets nothing go to the AI.",
         "without": "Your plan has no knowledge page: about your business the AI has only your description, opening hours and prices.",
         "link": "Open the knowledge page"
       },
@@ -6486,7 +6486,7 @@
       "found_other": "{{count}} facts found.",
       "nothing": "No fact matches this question. Pinned and basic facts are still given to the AI.",
       "factsTitle": "Facts found for this question",
-      "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does."
+      "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
     }
   }
 }

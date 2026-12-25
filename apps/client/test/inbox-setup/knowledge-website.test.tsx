@@ -1055,6 +1055,8 @@ describe('try a question', () => {
     const mark = (id: string) =>
       document.querySelector(`[data-found="${id}"] [data-slot="internal"]`)?.textContent;
     expect([mark('a'), mark('b')]).toEqual([words.knowledge.internal, undefined]);
+    // Nor does the sentence under them say that the AI looks every fact up as this field does.
+    expect(text('question-always')).toContain(words.knowledge.internal);
   });
 
   it('words "nothing found" so that pinned and basic facts are still given', async () => {
