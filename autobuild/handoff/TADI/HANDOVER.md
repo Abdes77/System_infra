@@ -9,3 +9,6 @@
 - To go on when TADS is in `main`: merge it, `node autobuild/ab.mjs takeover` (a new session), `resume`, build TADIS01.
 - Everything the later steps must take in is in their briefs and in PLAN_NOTES; the KPIs were not measured since the merges.
 - Full `pnpm verify` on cc86a0f11 (the lock after its review, main 3709b473e merged): exit 0 (3637 s), 114,901 tests passed, 25 December 2026.
+- Looked through again on 25 December 2026 for steps that need only TADK, TADH and `main`: **none**. The nearest is the landing address of
+  05c: TADK's `parseLanding` leaves about ten lines, and its six attack cases all need TADS's ads and accounts. The open route (13a) finds the
+  tenant in `ads_routes`, the switch (04b), the binding (07b), the procedures (15a) and the simulated leads (02c) all write or read TADS's tables or tests.

@@ -66,6 +66,16 @@ ad, and what is not known yet is found within 7 days.
   expected: websites, chat, booking page (part 45), lead finding (part 39), inbox, imports. `packages/server/src/index.ts`
   exports `recordOrigin`, `setOriginConsent`, `originOf`, not `originsForResults`.
 
+## Read from TADK's merged code (25 December 2026, main 8a8fd3a7b; it wins over what stands above)
+
+- `parseLanding` already takes out control characters, cuts `utm` values to 500 characters and leaves out a click id that is longer: do not
+  build that again. For an address of more than 8,192 **bytes** it gives nothing at all, so in case `landing-9` marker, click ids and
+  `utm` are empty and `landing` alone is kept (`landingText` has no such limit). That meets the case as it is written; the test says so.
+- **A marker is 12 characters of `[a-z2-7]`.** The `m-2222` of `landing-6` to `landing-11` is a name for one, not one: taken word for word
+  it is never looked up and `landing-6` passes without proving anything. Give the ad of T2 a real marker, assert first that `parseLanding`
+  finds it, and that the same address **does** find the ad in a change of T2. The frozen file stays as it is.
+- `@erp/ads` is not yet a dependency of `packages/server` (`package.json` there, and `.dependency-cruiser.cjs`): TADS adds it; check.
+
 ## Rules that bind this step
 
 - It needs TADK, TADS in `main` and `main` merged here. **This brief was written before that**: read docs/DECISIONS.md, "TADI:
