@@ -3148,19 +3148,27 @@ of modules on a record's page"). Adding one changes no page.
 5. **On a page.** Whoever puts the block `module_panels` on a page sets `on`, `typeId` (the record's
    own type) and `recordId`. A new place is one line in `PANEL_PLACES`
    (`packages/blocks/src/panels.ts`), with its text `forms.option.<place>` of the namespace `builder`, which the
-   builder's list of places shows.
+   builder's list of places shows. The check `no-crm-code` refuses the words deal, contact and company in
+   `packages/*/src`, so a place needs a neutral word.
 6. **Needs.** A need on an action other than `create`, `read`, `update`, `delete`, `export` is refused
    when registering: the browser is never told of others. Ask for a field or a type instead (a tag
    such as `cost` is asked for by the keys of its fields). `needs.class` is for the place `unit` only.
-7. **The orders in use**, as the designs give them (docs/design); a tie is ordered by key:
+7. **The orders in use**, as the designs (docs/design) and the tracks' specs (`autobuild/specs`) give them; a
+   tie is ordered by key:
 
    | Place | Order and key |
    | --- | --- |
-   | `unit` | 10 overview, 20 costs and price, 30 `checklists`, 32 `process`, 34 `transports`, 40 `work_orders`, 50 `work_advice`, 60 equipment, 70 checks, 90 files, 95 timeline |
-   | `customer`, `person` | 30 `checklists`, 32 `process`, 40 `work_orders` |
-   | `purchase` | 30 `checklists` |
-   | `work_order` | 20 `work_estimates`, 30 `checklists` and `work_parts`, 50 `work_unit_cost`, 60 `work_loans`, 70 `work_report` |
+   | `unit` | 10 overview, 15 `sale`, 20 costs and price, 22 `buying.purchase`, 24 `buying.value`, 25 `figures_outcome` and availability, 30 `checklists`, 32 `process`, 34 `transports`, 40 `work_orders`, 45 showroom, 47 `unit_channels`, 48 `market_listing`, 50 `work_advice`, 60 equipment, 64 `storage.set`, 66 `storage.fit`, 70 checks, 90 files, 95 timeline |
+   | `customer`, `person` | 30 `checklists`, 32 `process`, 40 `work_orders`, 42 `recurring.billing` |
+   | `sale` | 40 `handover`, 60 `market_deal` |
+   | `offer` | 40 part payment, 66 `storage.fit` |
+   | `purchase` | 30 `checklists`, 60 `market_deal` |
+   | `work_order` | 15 `booking`, 16 `job_request`, 20 `work_estimates`, 30 `checklists` and `work_parts`, 40 `storage.exchange`, 50 `work_unit_cost`, 60 `work_loans`, 70 `work_report` |
    | `invoice` | 40 `work_billed` |
+   | `supplier_bill` | 30 `buying.bill_split`, 40 `recurring.recharge` |
+
+   A panel a design names without an order (those of part 53 and some of part 52) is not in the table:
+   whoever builds one chooses a free number and adds it here.
 
 8. **A test**: the panel is shown and absent as its needs say (`panelsFor`), and its component works,
    in `packages/blocks/test/`. The block's own behaviour is already covered by

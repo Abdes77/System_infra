@@ -7725,9 +7725,12 @@ Not solved:
 - Q48.1403 is **not fully met**: `main` has no page of a quote, so three pages carry the block. Whoever
   builds the quote's page (T15Q, T10D, part 52) puts this node on it: block `module_panels` with `on: 'offer'`,
   `typeId` the quote's type `0190f200-0000-7000-8000-000000000106`, `recordId: { "var": "page.item" }`.
-- The deal's page carries the place `sale`. Design part 52 (A48-52-2)
-  wants a place `deal`; it is left to TSAL2.
-- A panel cannot need a named action: the browser is told only of create, read, update, delete and export.
+- The page of a deal has no place of its own. Design part 52 (A48-52-2) asks for `deal` in `PANEL_PLACES`,
+  but the check `no-crm-code` refuses that word in `packages/*/src`. TSAL2 needs a neutral word for the
+  place, and then changes the node of `deal_detail`, which stands on the place `sale` today.
+- A panel cannot need a named action: the browser is told only of create, read, update, delete and export,
+  and a panel that asks for another is refused when registered. Design part 53's `payment_links` (TFIN10S10)
+  asks for `pay`, so it must ask for a field or a type instead.
 - A company whose page is stored as a whole body (storage 1) keeps it without the block at the upgrade and
   adds the block by hand.
 - The strip of `module_panels` and the one of the `tabs` block are two; to be unified after TUI09.
