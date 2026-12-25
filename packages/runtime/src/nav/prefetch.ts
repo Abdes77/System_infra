@@ -16,6 +16,7 @@ import {
 } from '@erp/blocks';
 import type { FetchQueryOptions, QueryClient, QueryKey } from '@tanstack/react-query';
 import { readAhead } from '../data/ahead.ts';
+import { queryOf, refusedWithin } from '../data/cache.ts';
 import { ME_KEY } from '../data/keys.ts';
 import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
 import { isVisible } from '../render/BlockTree.tsx';
@@ -78,6 +79,9 @@ function prefetchNeed(
   }
   const had = client.getQueryData(options.queryKey) !== undefined;
   const staleTime = PREFETCH_STALE_MS;
+  // A refusal is as fresh as an answer: not asked again at every hover.
+  const known = queryOf(client, options.queryKey);
+  if (known && refusedWithin(known, staleTime)) return undefined;
   const read = (
     need.kind === 'list'
       ? client.prefetchInfiniteQuery({

@@ -299,7 +299,9 @@ library's hashing. Rules, the same for every tenant (decision 014):
 - Limits: 10 wrong passwords an hour per address (`limitPasswordTries` in
   `packages/server/src/auth/rate-limit.ts`, beside `limitCodeRequests`), then the same answer
   without checking; reset codes share the 5 an hour per address of sign-in codes. A stranger
-  can so block a person's password for an hour; the emailed code still works.
+  can so block a person's password for an hour; the emailed code still works, unless the stranger
+  also asks for the person's five codes of the hour (each is mailed; a request that mails nothing
+  whatever the address is not counted: `docs/THREAT_MODEL.md`, "Sign-in limits behind a proxy").
 
 Rejected: a lookup of leaked passwords (a call to an outside service on every password); a
 tenant that wants more requires a second factor or accepts passkeys only.
