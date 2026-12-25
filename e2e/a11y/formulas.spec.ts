@@ -480,6 +480,8 @@ test('QU05.28: without the feature the builder on acme has no formula section', 
   await page.goto(`http://${ACME}/builder`);
   // This section needs a feature too: once it is there, the builder knows acme's features.
   await expect(section(page, 'Theme')).toBeVisible();
+  // Nor is there a way into the AI help.
+  await expect(page.locator('[data-slot="assist-open"]')).toHaveCount(0);
   await section(page, 'Data').click();
   await page.locator('[data-slot="type-list"] [data-type-key="company"]').click();
   await page.getByRole('button', { name: 'Add a field' }).click();
