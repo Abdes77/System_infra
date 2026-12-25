@@ -116,6 +116,22 @@ export function oauthClient(def: ConnectorDef): OAuthClient | null {
   return { id, secret };
 }
 
+/** The proof of a client in a `basic` header: RFC 6749 2.3.1, form-encoded, a colon, base64. */
+const basicProof = (id: string, secret: string): string =>
+  Buffer.from(`${formEncode(id)}:${formEncode(secret)}`, 'utf8').toString('base64');
+
+/**
+ * Every value that stands for the client's secret in a request: the secret, as a form sends it, and
+ * in the header of a `basic` client. Only to be cleaned from what comes back, so the secret counts
+ * also while the rest of the client is not configured; none when it is empty.
+ */
+export function clientSecretValues(def: ConnectorDef): string[] {
+  if (def.oauth === undefined) return [];
+  const id = process.env[def.oauth.clientIdEnv] ?? '';
+  const secret = process.env[def.oauth.clientSecretEnv] ?? '';
+  return secret.trim() === '' ? [] : [secret, formEncode(secret), basicProof(id, secret)];
+}
+
 /**
  * The URL the browser opens: code flow, PKCE S256 (unless the dialect has none), scopes joined by
  * one space, then the extras, then the dialect's members from the environment.
@@ -180,9 +196,7 @@ function formPost(
   const headers: Record<string, string> = { 'content-type': FORM, accept: 'application/json' };
   const secrets: Record<string, string> = {};
   if ((o.clientAuth ?? 'basic') === 'basic') {
-    // RFC 6749 2.3.1: id and secret form-encoded, joined by a colon, then base64.
-    const pair = `${formEncode(client.id)}:${formEncode(client.secret)}`;
-    secrets.oauthClientBasic = Buffer.from(pair, 'utf8').toString('base64');
+    secrets.oauthClientBasic = basicProof(client.id, client.secret);
     headers.authorization = 'Basic {{secret:oauthClientBasic}}';
   } else {
     form.set('client_id', client.id);

@@ -38,6 +38,7 @@ import {
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
+import { clientSecretValues } from './oauth/flow.ts';
 import { refreshConnection, refreshSettled } from './oauth/refresh.ts';
 import { readOAuthStatus } from './oauth/store.ts';
 import {
@@ -459,7 +460,7 @@ interface Opened {
   clean: Clean;
   /** `clean` that also cleans the `more` values. */
   cleanWith: (more: readonly string[]) => Clean;
-  /** The platform's OAuth values the gate is not handed: only to be cleaned. */
+  /** The platform's OAuth values the gate is not handed (our client's secret too): only cleaned. */
   kept: readonly string[];
 }
 
@@ -491,10 +492,11 @@ function secretsOf(
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
-  // The platform's OAuth values other than the access token (the refresh token) stay here: they
-  // are never handed to the gate or to the connector's code, only cleaned from what comes back.
+  // The platform's OAuth values other than the access token (the refresh token, and the secret of
+  // our client, which is in no box) stay here: they are never handed to the gate or to the
+  // connector's code, only cleaned from what comes back.
   const own: Record<string, string> = {};
-  const kept: string[] = [];
+  const kept: string[] = clientSecretValues(def);
   for (const [name, value] of Object.entries(values)) {
     if (OAUTH_KEPT_NAMES.includes(name)) kept.push(value);
     else own[name] = value;
