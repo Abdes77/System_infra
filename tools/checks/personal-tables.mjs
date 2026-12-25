@@ -15,15 +15,19 @@
 // 6. the list of tables here differs from the closed map of packages/db/src/personal.ts.
 //
 // What it cannot see, since it reads text and runs nothing:
-// - a table name, a topic, a module path or an export name put together from pieces or written
-//   with escapes, and a member read by a computed name (`db[name]`);
+// - a table name, a topic, a module path or an export name put together from pieces, written with
+//   escapes or taken from a constant of another file, and a member read by a computed name
+//   (`db[name]`);
 // - a wrong user given to `ownRows`, a function of the same name that is not the one of @erp/db,
-//   and a condition that is there but does not bind the statement (in one branch, after `or`, or
-//   for one of two joined tables);
+//   a parameter that has the name of a condition outside it, a condition changed afterwards
+//   (`own.text = …`, `where += …`), and one that is there but does not bind the statement (in one
+//   branch, after `or`, or for one of two joined tables);
 // - SQL that the database runs by itself (a function or view of a migration);
 // - personal code reached through a file in between, which is neither access code nor personal;
-// - a maker that the one file allowed to import it passes on under another name;
-// - code behind a quote or backtick in JSX text, which it takes for a string.
+// - a maker that the one file allowed to import it passes on under another name, and
+//   `personalUser` when @erp/db itself does so;
+// - code behind a quote, a backtick or a comment sign in JSX text, which it takes for a string or
+//   a comment.
 import { existsSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import {
@@ -134,7 +138,8 @@ function lex(text) {
     if (last === undefined) return true;
     if (last.t === 'str') return false;
     if (last.t === 'id') return BEFORE_REGEX.has(last.v);
-    return !')]}<'.includes(last.v);
+    // Behind a digit it is a division: `1 / n`.
+    return !/[)\]}<\d]/.test(last.v);
   };
   /** A quoted string that closes on its line, or null. */
   const quoted = (i) => {
@@ -205,7 +210,7 @@ function lex(text) {
 
 /**
  * The names of `{ a, b as c, type d }`, whose `{` is at `i`: each with the name it has in the
- * other module, whether it is a type, and its token. `end` is behind the `}`.
+ * other module, the one it gets (`as`), whether it is a type, and its token. `end` is behind the `}`.
  */
 function braceNames(tokens, i) {
   const names = [];
@@ -219,7 +224,7 @@ function braceNames(tokens, i) {
     }
     const type = element[0]?.v === 'type' && element.length > 1 && element[1].v !== 'as';
     const token = element[type ? 1 : 0];
-    if (token) names.push({ name: token.v, type, token });
+    if (token) names.push({ name: token.v, as: element.at(-1).v, type, token });
     element = [];
     if (v === '}') break;
   }
@@ -291,10 +296,17 @@ function personalNames() {
     const index = `packages/${name}/src/index.ts`;
     const base = existsSync(join(root, index)) ? root : repoRoot;
     if (!existsSync(join(base, index))) continue;
-    const found = moduleUses(lex(read(base, index)))
-      .filter((u) => u.form === 'export' && u.spec !== null && isPersonalSpec(index, u.spec))
-      .flatMap((u) => u.names.map((n) => n.name));
-    names.set(`@erp/${name}`, new Set(found));
+    const text = read(base, index);
+    const found = moduleUses(lex(text)).filter(
+      (u) => u.form === 'export' && u.spec !== null && isPersonalSpec(index, u.spec),
+    );
+    for (const use of found) {
+      if (!use.star) continue;
+      errors.push(
+        `${index}:${lineOf(text, use.at)}: exports personal code whole; name each export, so that access code can be held to it`,
+      );
+    }
+    names.set(`@erp/${name}`, new Set(found.flatMap((u) => u.names.map((n) => n.as))));
   }
   return names;
 }
@@ -313,13 +325,12 @@ function personalUses(rel, tokens, uses, exported) {
     for (const n of use.names) {
       if (names.has(n.name)) out.push({ at: n.token.at, what: `${n.name} of ${use.spec}` });
     }
-    // Through a namespace or a dynamic import the name stands somewhere else in the file.
-    if (use.namespace === null) continue;
+    // Through a namespace or a dynamic import the name stands somewhere else in the file: as a
+    // member, or taken out by `const { name } = db`.
+    if (use.form !== 'dynamic' && !use.namespace) continue;
     for (const [i, t] of tokens.entries()) {
-      const member = tokens[i - 1]?.v === '.' && tokens[i - 2]?.v === use.namespace;
-      if (names.has(t.v) && (use.form === 'dynamic' || member)) {
-        out.push({ at: t.at, what: `${t.v} of ${use.spec}` });
-      }
+      const used = t.t === 'id' || tokens[i - 1]?.v === '[';
+      if (used && names.has(t.v)) out.push({ at: t.at, what: `${t.v} of ${use.spec}` });
     }
   }
   return out;
@@ -341,23 +352,35 @@ function blocksOf(tokens) {
 const OWN_MAKERS = new Set(['ownRows', 'ownColumns']);
 const callsOwn = (tokens, i) => OWN_MAKERS.has(tokens[i]?.v) && tokens[i + 1]?.v === '(';
 
-/** Every declaration and assignment of a name: `{ name, i, own }`, `i` its `=`, `own` when from the two. */
+const DECLARES = new Set(['const', 'let', 'var']);
+
+/**
+ * Every declaration and assignment of a name, in order: `{ name, i, own, declared }`, `i` its place,
+ * `own` when from the two. A declaration with a type or of a loop (`const own: T`, `const own of`)
+ * is not followed: its name does not count, and hides one of the same name outside.
+ */
 function assignments(tokens) {
   const out = [];
   for (const [i, token] of tokens.entries()) {
+    const next = tokens[i + 1];
+    if (DECLARES.has(token.v) && token.t === 'id' && next?.t === 'id' && tokens[i + 2]?.v !== '=') {
+      out.push({ name: next.v, i: i + 1, own: false, declared: true });
+    }
     if (token.v !== '=' || token.t !== 'punct') continue;
     const own = callsOwn(tokens, i + 1);
     let j = i - 1;
     if (tokens[j]?.v === '}') {
-      // `const { text, columns: c } = ownRows(…)`: the names that are bound.
+      // `const { text, columns: c } = ownRows(…)`: the names that are bound, the parameters aside.
+      const names = [];
       for (j--; j >= 0 && tokens[j].v !== '{'; j--) {
-        if (tokens[j].t === 'id' && tokens[j + 1]?.v !== ':') {
-          out.push({ name: tokens[j].v, i, own });
-        }
+        if (tokens[j].t !== 'id' || tokens[j + 1]?.v === ':') continue;
+        const key = tokens[j - 1]?.v === ':' ? tokens[j - 2]?.v : tokens[j].v;
+        names.push({ name: tokens[j].v, own: own && key !== 'params' });
       }
-    } else if (tokens[j]?.t === 'id') {
-      // `const own: Type = …` is not followed; such a name does not count.
-      out.push({ name: tokens[j].v, i, own });
+      const declared = DECLARES.has(tokens[j - 1]?.v);
+      out.push(...names.map((n) => ({ ...n, i, declared })));
+    } else if (tokens[j]?.t === 'id' && tokens[j - 1]?.v !== '.') {
+      out.push({ name: tokens[j].v, i, own, declared: DECLARES.has(tokens[j - 1]?.v) });
     }
   }
   return out;
@@ -365,11 +388,18 @@ function assignments(tokens) {
 
 /**
  * Whether a hole of the template at `at` takes the call of `ownRows` or `ownColumns`, or a name
- * whose last assignment that can be seen there, inside a function, is from one of them.
+ * whose last assignment that can be seen there, inside a function, is from one of them and which
+ * nothing in that function sets to something else afterwards, be it in one branch.
  */
 function takesOwn(tokens, at, blocks, assigned) {
   const template = tokens[at];
   const visible = (a) => a.i < at && blocks[a.i].every((b) => blocks[at].includes(b));
+  const spoils = (a, last) =>
+    a.name === last.name &&
+    !a.own &&
+    !a.declared &&
+    a.i > last.i &&
+    blocks[last.i].every((b) => blocks[a.i].includes(b));
   return (template.holes ?? []).some(([from, to]) => {
     for (let i = from; i < to; i++) {
       if (callsOwn(tokens, i)) return true;
@@ -377,7 +407,8 @@ function takesOwn(tokens, at, blocks, assigned) {
       // The parameters are no condition and no columns.
       if (tokens[i + 1]?.v === '.' && tokens[i + 2]?.v === 'params') continue;
       const last = assigned.findLast((a) => a.name === tokens[i].v && visible(a));
-      if (last?.own && blocks[last.i].length > 0) return true;
+      if (!last?.own || blocks[last.i].length === 0) continue;
+      if (!assigned.some((a) => spoils(a, last))) return true;
     }
     return false;
   });
@@ -443,7 +474,12 @@ function checkMakersExports(tokens, add) {
       if (tokens[j + 1]?.v === '*') j++;
       judge(tokens[j + 1]?.v, token.at);
     } else if (v === '{') {
-      for (const n of braceNames(tokens, j).names) if (!n.type) judge(n.name, token.at);
+      for (const n of braceNames(tokens, j).names) {
+        if (n.type) continue;
+        judge(n.name, token.at);
+        // A maker keeps its name, by which its importers are judged.
+        if (n.as !== n.name) add(token.at, `exports ${n.name} under another name, ${n.as}`);
+      }
     } else judge(v, token.at);
   }
 }
@@ -499,7 +535,9 @@ function checkCode(rel, text, exported, add) {
   for (const [i, token] of tokens.entries()) {
     // A Drizzle name stands in code, or as a computed member.
     const drizzle = (token.t === 'id' || tokens[i - 1]?.v === '[') && DRIZZLE.has(token.v);
-    const sql = token.t === 'str' ? [...token.v.matchAll(SQL_NAME)][0]?.[1] : undefined;
+    // An escape such as `\n` right before a name is no letter of it.
+    const sql =
+      token.t === 'str' ? [...token.v.replace(/\\./gs, ' ').matchAll(SQL_NAME)][0]?.[1] : undefined;
     const name = drizzle ? token.v : sql;
     // The table that `ownRows` or `ownColumns` is asked for is no statement.
     const asked = !token.template && tokens[i - 1]?.v === '(' && callsOwn(tokens, i - 2);
@@ -557,8 +595,10 @@ const files = sourceFiles(root, {
 for (const rel of files) {
   if (isTest(rel)) continue;
   const text = read(root, rel);
-  // Access code is read whole: a name of personal code need not say so.
-  if (!NEEDED.test(text) && !isBarred(rel)) continue;
+  // Access code and the personal folders are read whole: what they take from personal code, or from
+  // a file beside them, need not say so.
+  const whole = isBarred(rel) || PERSONAL_FOLDERS.some((f) => rel.startsWith(f));
+  if (!whole && !NEEDED.test(text)) continue;
   const add = (at, what) => errors.push(`${rel}:${lineOf(text, at)}: ${what}`);
   if (!rel.endsWith('.sql')) checkCode(rel, text, exported, add);
   else if (!NAMING_FOLDERS.some((f) => rel.startsWith(f))) checkSql(text, add);

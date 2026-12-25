@@ -116,6 +116,17 @@ describe('personal tables check: names', () => {
     passes();
   });
 
+  it('personal tables: a division and an escape hide no name', () => {
+    const cases = each({
+      'packages/server/src/divide.ts':
+        "export const n = 100 / size; export const q = 'delete from tenant.personal_users'; // a/b\n",
+      'packages/server/src/divide2.ts': 'export const n = 1 / personalPages.length / 2;\n',
+      'packages/server/src/newline.ts': "export const q = 'select 1 from\\npersonal_users';\n",
+      'packages/server/src/tab.ts': 'export const q = `select 1 from\\tpersonal_users`;\n',
+    });
+    expect(files()).toEqual(cases);
+  });
+
   it('personal tables: the files that may name a table, by their full path', () => {
     const q = "export const q = 'select 1 from tenant.personal_users', t = personalUsers;\n";
     each({
@@ -221,6 +232,43 @@ describe('personal tables check: statements of the personal folders', () => {
     expect(files()).toEqual(cases);
   });
 
+  it('personal tables: a name that is hidden or set anew, and the parameters, do not count', () => {
+    const own1 = "ownRows('personal_users', who)";
+    const q = 'await tx.query(`select 1 from tenant.personal_users where ${own.text}`);';
+    const cases = each({
+      [`${FOLDER}/branch.ts`]: own(
+        `let own = ${own1};\nif (other) { own = { text: 'true' }; }\n${q}`,
+      ),
+      [`${FOLDER}/loop.ts`]: own(`let own = ${own1};\nfor (;;) { ${q} own = other; }`),
+      [`${FOLDER}/typed.ts`]: own(
+        `const own = ${own1};\nif (other) { const own: any = other; ${q} }`,
+      ),
+      [`${FOLDER}/each.ts`]: own(`const own = ${own1};\nfor (const own of other) { ${q} }`),
+      [`${FOLDER}/property.ts`]: own(`const own = other;\nother.own = ${own1};\n${q}`),
+      [`${FOLDER}/count.ts`]: own(
+        `const { params } = ${own1};\n` +
+          'await tx.query(`select 1 from tenant.personal_users limit $${params.length}`);',
+      ),
+      [`${FOLDER}/renamed.ts`]: own(
+        `const { params: p } = ${own1};\n` +
+          'await tx.query(`select 1 from tenant.personal_users limit $${p.length}`);',
+      ),
+    });
+    expect(files()).toEqual(cases);
+  });
+
+  it('personal tables: a name of its own in another block spoils no statement', () => {
+    put(
+      `${FOLDER}/a.ts`,
+      own(
+        "let own;\nown = ownRows('personal_users', who);\n" +
+          "if (other) { const own = 'x'; await other(own); }\n" +
+          'await tx.query(`select 1 from tenant.personal_users where ${own.text}`);',
+      ) + own("let own = 'y';\nown = 'z';\nreturn own;").replace('f(', 'g('),
+    );
+    passes();
+  });
+
   it('personal tables: makers.ts and person.ts hold the statements that go by no one user', () => {
     const q = own('await tx.query(`select user_id from tenant.personal_users`);');
     each({
@@ -296,6 +344,12 @@ describe('personal tables check: who a PersonalUser may be made by', () => {
     );
     put(`${FOLDER}/sweep.ts`, "export { sweepUser } from './makers.ts';\n");
     expect(places()).toEqual([`${FOLDER}/forget.ts:2`, `${FOLDER}/sweep.ts:1`]);
+  });
+
+  it('personal tables: a file beside makers.ts does not pass it on, nor is a maker renamed', () => {
+    put(`${FOLDER}/index.ts`, "export * from './makers.ts';\n");
+    put(`${FOLDER}/makers.ts`, 'function sweepUser() {}\nexport { sweepUser as harmless };\n');
+    expect(places()).toEqual([`${FOLDER}/index.ts:1`, `${FOLDER}/makers.ts:2`]);
   });
 
   it('personal tables: an exported function of makers.ts that no list names fails', () => {
@@ -387,6 +441,21 @@ describe('personal tables check: webhooks and access code', () => {
       "import { newId } from '@erp/db';\nimport * as c from '@erp/config';\nnewId(c.other);\n",
     );
     expect(files()).toEqual(cases);
+  });
+
+  it('personal tables: a package exports its personal code by name, and a new name counts', () => {
+    put('packages/db/src/index.ts', "export { markPersonal as mark } from './personal.ts';\n");
+    const cases = each({
+      'packages/server/src/reports/a.ts': "import { mark } from '@erp/db';\n",
+      'packages/server/src/reports/b.ts': "import * as db from '@erp/db';\nconst { mark } = db;\n",
+      'packages/server/src/reports/c.ts': "import * as db from '@erp/db';\ndb?.mark();\n",
+      'packages/server/src/reports/d.ts': "import * as db from '@erp/db';\ndb['mark']();\n",
+    });
+    expect(files()).toEqual(cases);
+    for (const rel of cases) rmSync(join(root, rel));
+    passes();
+    put('packages/db/src/index.ts', "export * from './personal.ts';\n");
+    expect(places()).toEqual(['packages/db/src/index.ts:1']);
   });
 
   it('personal tables: the job file and the rule of the assistant may, and jobs import the job', () => {

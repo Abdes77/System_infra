@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T08:20:16Z",
   "runner": "01Mqro99PJznzbAJRwRLe4tm",
   "lean": true,
-  "current": {
-    "id": "TUP5S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8a18aa38a683044eeeeaf94a7f946c460073492a",
-    "issued": false,
-    "issued_at": "2026-12-24T23:25:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUP5S01": {
       "status": "done",
@@ -83,8 +74,12 @@
       "review": "applied"
     },
     "TUP5S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:18:23Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUP5S08a": {
       "status": "todo",
@@ -124,5 +119,6 @@
     "TUP5S09b"
   ],
   "watchdog": "trig_013qwCjKX2pdSC5yqjfdz1Ne",
-  "runner_started_at": "2026-12-24T08:20:25Z"
+  "runner_started_at": "2026-12-24T08:20:25Z",
+  "reason": "between S08 and S08a: merge main"
 }

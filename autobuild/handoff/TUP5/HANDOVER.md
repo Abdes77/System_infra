@@ -1,11 +1,11 @@
 # TUP5, hand-over (written again at every closed step)
 
-Written: 24 December 2026, after TUP5S07. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm`, chain D (chain session `session_01Mqro95Ett8VU4D2ZEMwCTN`).
+Written: 24 December 2026, after TUP5S08. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm`, chain D (chain session `session_01Mqro95Ett8VU4D2ZEMwCTN`).
 
 ## Where it stands
-- Closed and reviewed: S01 (e7d170c42), S02 (4b322514b), S03 (the commit "TUP5S03: review"), S04 (a1ef03543), S05 (c1e1a53e6), S05a (45ba0d4c7), S06 (e6fcd9f85), S07 (the commit "TUP5S07: review"). 14 steps in `autobuild/plan.json`; S10 (switch screens) was added before S09.
+- Closed and reviewed: S01 (e7d170c42), S02 (4b322514b), S03 (the commit "TUP5S03: review"), S04 (a1ef03543), S05 (c1e1a53e6), S05a (45ba0d4c7), S06 (e6fcd9f85), S07 (8a18aa38a), S08 (the commit "TUP5S08: review"). 14 steps in `autobuild/plan.json`; S10 (switch screens) was added before S09.
 - `main` f7bb759b8 merged after S02 (aaffa6cca); each brief ends with a note on what that changed.
-- Next: S08, S08a, S10, S09, S09a, S09b, one after another.
+- Next: S08a, S10, S09, S09a, S09b, one after another.
 - Unreviewed: nothing.
 
 ## Rulings, and where they are built
