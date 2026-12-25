@@ -454,6 +454,11 @@ export const FEATURES = [
     description:
       "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
   },
+  {
+    key: 'intake.monday',
+    description:
+      "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

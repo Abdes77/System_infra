@@ -22,6 +22,7 @@ export const MONDAY_TOKEN = 'mo-token-planted-7d20c94be815f36a';
 const LISTED = 'state: active, order_by: created_at, hierarchy_types: [classic, multi_level]';
 const PEOPLE = 'status: [ACTIVE, INACTIVE, PENDING]';
 const COLUMNS = 'columns { id type archived }';
+const LEVEL_COLUMNS = 'columns { id type archived capabilities { calculated { function } } }';
 const SUBTASKS = 'subtasks: columns(types: [subtasks]) { id settings }';
 const CHILD = `child: boards(ids: [$child]) { id state ${COLUMNS} }`;
 const GUARD = 'id state type hierarchy_type items_count groups { id }';
@@ -64,7 +65,7 @@ export const DOCUMENTS = {
   page: page('', `boards(ids: [$board]) { ${GUARD} ${COLUMNS} ${items('Row')} }`, ROW),
   page_levels: page(
     '',
-    `boards(ids: [$board]) { ${GUARD} ${COLUMNS} ${items('Level', ', hierarchy_scope_config: "allItems"')} }`,
+    `boards(ids: [$board]) { ${GUARD} ${LEVEL_COLUMNS} ${items('Level', ', hierarchy_scope_config: "allItems"')} }`,
     LEVEL,
   ),
   page_group: page(
@@ -1396,6 +1397,17 @@ export function mondayWorld(documents: Documents = DOCUMENTS): MondayWorld {
 
   const typesOf = (of: Board): JsonObject[] =>
     of.columns.map(({ id, type, archived }) => ({ id, type, archived }));
+  const rollupOf = ({ rollup }: Column): JsonObject => ({
+    calculated: rollup === null ? null : { function: rollup },
+  });
+  /** The columns beside a page of every level: only there the text asks for the rollup. */
+  const levelTypesOf = (of: Board): JsonObject[] =>
+    of.columns.map((one) => ({
+      id: one.id,
+      type: one.type,
+      archived: one.archived,
+      capabilities: rollupOf(one),
+    }));
   const subtasksOf = (of: Board, titled: boolean): JsonObject[] =>
     of.columns
       .filter((one) => one.type === 'subtasks' && !one.archived)
@@ -1501,9 +1513,7 @@ export function mondayWorld(documents: Documents = DOCUMENTS): MondayWorld {
               type: known.type,
               archived: known.archived,
               settings: settingsOf(known, switches.oldSettings),
-              capabilities: {
-                calculated: known.rollup === null ? null : { function: known.rollup },
-              },
+              capabilities: rollupOf(known),
             })),
           })),
           ...(document === 'fields_child' && {
@@ -1539,10 +1549,11 @@ export function mondayWorld(documents: Documents = DOCUMENTS): MondayWorld {
         const children = WITH_ROWS[document] === 'parents';
         const found = active(id).map((one, i) =>
           part((): JsonObject => {
+            const columns = document === 'page_levels' ? levelTypesOf(one) : typesOf(one);
             const path: Path = { at: ['boards', i, 'items_page'], errors: [] };
             const start = {
               ...guardOf(one, false),
-              ...(children ? { subtasks: subtasksOf(one, false) } : { columns: typesOf(one) }),
+              ...(children ? { subtasks: subtasksOf(one, false) } : { columns }),
             };
             const pageIn = (of: string | null, at: Path['at']) => {
               path.at = at;

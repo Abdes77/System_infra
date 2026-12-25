@@ -2636,6 +2636,50 @@
         }
       }
     },
+    "monday": {
+      "name": "monday.com",
+      "secrets": {
+        "token": "Personal API token"
+      },
+      "operations": {
+        "import_objects": {
+          "label": "Read the list of boards"
+        },
+        "import_fields": {
+          "label": "Read the columns of a board"
+        },
+        "import_page": {
+          "label": "Read a page of items"
+        },
+        "import_children": {
+          "label": "Read a page of subitems"
+        },
+        "import_items": {
+          "label": "Read items by their ids"
+        },
+        "import_users": {
+          "label": "Read the users"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "limit": "Rows per page",
+          "page": "Page number",
+          "board": "Board id",
+          "parent": "Id of the board above",
+          "child": "Id of the board of subitems",
+          "columns": "Column ids",
+          "all_levels": "Every level of subitems",
+          "group": "Group id",
+          "cursor": "Next page mark",
+          "ids": "Item ids"
+        }
+      }
+    },
     "google_ads": {
       "name": "Google Ads"
     },
