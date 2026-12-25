@@ -77,6 +77,12 @@ export interface ConnectorOperation {
    * gate's `response_too_large`).
    */
   raw?: true;
+  /**
+   * Only code of ours may call the operation (`callConnector` with source `schedule`), and the
+   * connection test when it is the connector's own `test.operation`: to a workflow, a data source,
+   * an import, a script or the inbox it does not exist, and `connections.types` leaves it out.
+   */
+  internal?: true;
 }
 
 /**
@@ -191,6 +197,9 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
     }
     if (op.raw !== undefined && op.raw !== true) {
       throw new TypeError(`defineConnector: ${def.key}.${op.key} has a raw that is not true`);
+    }
+    if (op.internal !== undefined && op.internal !== true) {
+      throw new TypeError(`defineConnector: ${def.key}.${op.key} has an internal that is not true`);
     }
     if (ops.has(op.key)) throw new TypeError(`defineConnector: ${def.key}.${op.key} is repeated`);
     ops.add(op.key);

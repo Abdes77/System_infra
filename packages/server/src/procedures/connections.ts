@@ -9,6 +9,7 @@ import {
   ConnectionConflictError,
   ConnectionInputError,
   ConnectionNotFoundError,
+  type ConnectorDef,
   callConnector,
   connectorTypes,
   createConnection,
@@ -54,6 +55,10 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The operations a workflow or a data source can call; an `internal` one is not shown. */
+const shownOperations = (def: ConnectorDef) =>
+  def.operations.filter((op) => op.internal === undefined);
+
 export const connections = {
   types: impl.connections.types.handler(async ({ context }) => {
     const t = tenantContext(context);
@@ -68,7 +73,7 @@ export const connections = {
             : { fromSetting: 'baseUrl' as const },
         settings: def.settings.map((f) => ({ ...f })),
         secrets: def.secrets.map((s) => ({ name: s.name, labelKey: s.labelKey })),
-        operations: def.operations.map((op) => ({
+        operations: shownOperations(def).map((op) => ({
           key: op.key,
           labelKey: op.labelKey,
           input: op.input.map((f) => ({ ...f })),

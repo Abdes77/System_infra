@@ -438,6 +438,15 @@ interface Prepared {
   op: ConnectorOperation;
 }
 
+/**
+ * Whether a call of this source may reach the operation. For an `internal` one this names what is
+ * allowed, so a source added later is refused until it is named here.
+ */
+function openTo(def: ConnectorDef, op: ConnectorOperation, source: ConnectorCallSource): boolean {
+  if (op.internal === undefined) return true;
+  return source === 'schedule' || (source === 'test' && op.key === def.test?.operation);
+}
+
 /** Step 1: the connection, its connector and the operation, or the refusal (no call record). */
 async function prepare(
   db: TenantDb,
@@ -448,6 +457,8 @@ async function prepare(
   const { connection, def } = found;
   const op = def.operations.find((o) => o.key === c.operation);
   if (op === undefined) return { refusal: 'invalid_input' };
+  // The same answer as for an operation there is not: a caller cannot tell the two apart.
+  if (!openTo(def, op, c.source)) return { refusal: 'invalid_input' };
   return { connection, def, op };
 }
 

@@ -1,0 +1,17 @@
+{
+ "step": "TADQS02",
+ "at": "2026-12-25T03:47:06.362Z",
+ "exit": 0,
+ "seconds": 2775,
+ "files": 2491,
+ "tests": 106212,
+ "failed": 0,
+ "head": "f7636620e5bc81e9eb649f247151c302127d79e3",
+ "code": {
+  "packages/server/src/connectors/call.ts": "2b861112ddb594da4b8009877771b00e208ae29dd670f2364a470984ce12ab92",
+  "packages/server/src/connectors/registry.ts": "a6b247756e29134cd256a15cb454a7e215ae7b4c87734ad50f604d0fae3b2428",
+  "packages/server/src/procedures/connections.ts": "60289b89ba0a272f9d1c5937294a5d6a62eac2d3efd6e3f139bd9265e944da61",
+  "packages/server/test/connectors/internal.test.ts": "419eb24997d6a3c9412e0d6a6bd625a8612e2c9acc425028357ffe3f8ba794e0",
+  "packages/server/test/connectors/registry.test.ts": "977d42e807ef9b64d464307e17be1c654cdffa90d4fa3d8624188424e4bd3bc1"
+ }
+}

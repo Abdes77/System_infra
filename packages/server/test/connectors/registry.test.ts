@@ -101,6 +101,9 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe5', operations: [{ ...op, raw: false as never }] })),
     ).toThrow(/raw that is not true/);
+    expect(() =>
+      defineConnector(def({ key: 'probe8', operations: [{ ...op, internal: false as never }] })),
+    ).toThrow(/internal that is not true/);
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 
