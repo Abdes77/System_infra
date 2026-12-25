@@ -1,0 +1,199 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"WeeklyBudget\" is invented. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000301",
+          "Name": "No amount",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": null,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000302",
+          "Name": "Words",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": "plenty",
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000303",
+          "Name": "Below zero",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": -5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000304",
+          "Name": "New type",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "WeeklyBudget",
+          "DailyBudget": 70,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000305",
+          "Name": "No type",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": null,
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000306",
+          "Name": "Lifetime without amount",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "LifetimeBudgetStandard",
+          "DailyBudget": null,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000307",
+          "Name": "Shared without amount",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": null,
+          "BudgetId": "9000000801",
+          "TimeZone": "EasternTimeUSCanada"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "9000000301",
+          "parentId": null,
+          "name": "No amount",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000302",
+          "parentId": null,
+          "name": "Words",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000303",
+          "parentId": null,
+          "name": "Below zero",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000304",
+          "parentId": null,
+          "name": "New type",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000305",
+          "parentId": null,
+          "name": "No type",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000306",
+          "parentId": null,
+          "name": "Lifetime without amount",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000307",
+          "parentId": null,
+          "name": "Shared without amount",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": "9000000801",
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

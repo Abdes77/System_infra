@@ -45,6 +45,7 @@ import {
 import { afterAnswer, answering } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
+import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
   clearPasswordTries,
@@ -1005,7 +1006,10 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const auth: ClientAuth = {
     handler: (request: Request) =>
       requestScope.run({ headers: request.headers }, () =>
-        answering(request, () => instance.handler(request)),
+        answering(request, async () =>
+          // A password code goes to a known address only: one refusal, known or not.
+          sameCodeRefusal(request, PASSWORD_RESET_ROUTE, await instance.handler(request)),
+        ),
       ),
     api,
   };

@@ -14,6 +14,7 @@ import {
 import { changedFieldValues, type SchemaView } from '@erp/records/model';
 import type { EffectiveConfig } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/stack.ts';
+import { isPortalRole } from './portal.ts';
 import { expandedRoleDef, type RoleSource, roleDefChanged } from './role-compare.ts';
 
 /** A role of the write, before or after it, that the publisher does not cover, at `objects.<role id>`. */
@@ -148,6 +149,9 @@ function changedConditions(
  *   that action on the type without a condition (`coversChangedConditions`): the body reads the
  *   same and allows other records. Holding the role itself does not count here.
  *
+ * A body that is a portal role's is covered with `linked` (permissions.md §2.14): a link rule of it
+ * is held only by an unconditional rule of the publisher.
+ *
  * One issue per refused role, sorted by path.
  *
  * A record type the write itself creates (`newTypeIds`) holds no record of anyone else, and without
@@ -200,12 +204,20 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       return union;
     });
     const heldBefore: RoleDef[] = rolesOf(before, heldRoleIds, schemaBefore);
+    const portalIn = (side: EffectiveConfig): Set<string> =>
+      new Set(
+        side.objects.flatMap((o) => (o.kind === 'role' && isPortalRole(o.body) ? [o.id] : [])),
+      );
+    const portalBefore = portalIn(before);
+    const portalAfter = portalIn(after);
     refused = (id) => {
       const target = expandedRoleDef(after, id, schemaAfter);
       if (changed.has(id)) {
         const prior = expandedRoleDef(before, id, schemaBefore);
-        if (prior !== undefined && !covers(heldBefore, prior).ok) return true;
-        if (target !== undefined && !covers(held, target).ok) return true;
+        const linkedBefore = { linked: portalBefore.has(id) };
+        if (prior !== undefined && !covers(heldBefore, prior, linkedBefore).ok) return true;
+        const linkedAfter = { linked: portalAfter.has(id) };
+        if (target !== undefined && !covers(held, target, linkedAfter).ok) return true;
       }
       return (
         beneath !== null &&

@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/asset",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The next page begins after the last id.",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "lead_form",
+        "token": "666"
+      }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT asset.id, asset.name, asset.lead_form_asset.headline FROM asset WHERE asset.type = 'LEAD_FORM' AND asset.id > 666 ORDER BY asset.id LIMIT 500"
+    }
+  }
+}

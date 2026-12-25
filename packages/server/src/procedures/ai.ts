@@ -20,31 +20,46 @@
 // and `converse` compare the caller's access digest with the stored one and close the conversation
 // for good when it differs; a stored answer whose grounds do not all come back from the caller's
 // store is withheld, and `converse` gives the model only what `Get` would show.
+//
+// With feature `ai.actions` (track T13B, §4.5) the model of `ai.converse` may also propose changes.
+// They are stored with the answer and nothing is written until the user confirms one. Every answer
+// given out goes through `showParts`, which makes the part of a proposal from its row as it is now.
+// `ai.actionConfirm` and `ai.actionDismiss` (T13BS03B) call `confirmProposal` and `dismissProposal` of
+// `../ai/actions.ts`, which hold every check; the handlers only map a refusal (`refusalError`).
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
-import { accessDigest } from '../ai/access.ts';
 import {
+  confirmProposal,
+  dismissProposal,
+  PROPOSALS_PER_ANSWER,
+  ProposalRefusal,
+} from '../ai/actions.ts';
+import {
+  actorOf,
   answerShown,
   appendExchange,
   type ConverseAnswer,
-  closeConversation,
+  closedFor,
+  closeQuietly,
   createConversation,
+  digestOf,
   type Exchange,
   findAsked,
   findConversation,
   groundsWithHistory,
   type HistoryMessage,
   listConversations,
+  readerOf,
   readHistory,
   readMessages,
   removeConversation,
   visibleMessages,
 } from '../ai/conversations.ts';
-import type { GroundsReader } from '../ai/grounds.ts';
 import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
 import { runAsk } from '../ai/loop.ts';
-import { answerPartsOf } from '../ai/parts.ts';
+import { type AnswerPart, answerPartsOf } from '../ai/parts.ts';
+import { showParts } from '../ai/proposals.ts';
 import { countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { previewAsked } from '../device/mode.ts';
@@ -79,44 +94,6 @@ const modelHistory = (history: readonly HistoryMessage[]) =>
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
-/** The request's actor with the caller's user id, as the conversation writes take it. */
-const actorOf = (ctx: TenantContext) => ({ ...ctx.actor, userId: ctx.user.id });
-
-/** The caller's policy and own record store, which the grounds of stored answers are read with. */
-const readerOf = (ctx: TenantContext): GroundsReader => ({ policy: ctx.policy, store: ctx.store });
-
-/** The caller's access digest (§2.23) as this request sees it. */
-const digestOf = (ctx: TenantContext) => accessDigest(ctx.config.heldRoleIds, ctx.policy);
-
-/**
- * Whether the conversation is closed for the caller: closed before, or its stored access digest
- * differs from `digest`, which closes it now (`closeConversation`, one `commitChange`). Nothing of
- * its text is shown either way, so a failed close write does not fail the request (a read in the
- * read-only stage included): the next read or question finds the digest different and writes it.
- */
-async function closedFor(
-  ctx: TenantContext,
-  conversation: { id: string; closed: boolean; accessDigest: string },
-  digest: string,
-): Promise<boolean> {
-  if (conversation.closed) return true;
-  if (conversation.accessDigest === digest) return false;
-  await closeQuietly(ctx, conversation.id, digest);
-  return true;
-}
-
-/** `closeConversation`, its failure logged with the id only and not thrown. */
-async function closeQuietly(ctx: TenantContext, id: string, digest: string): Promise<void> {
-  try {
-    await closeConversation(ctx.db, actorOf(ctx), id, digest);
-  } catch (error) {
-    console.error('ai.conversation_close_failed', {
-      conversationId: id,
-      error: error instanceof Error ? error.name : 'unknown',
-    });
-  }
-}
-
 /** Writes the question and its answer: a new conversation, or the next exchange of one. */
 function storeExchange(
   ctx: TenantContext,
@@ -128,6 +105,12 @@ function storeExchange(
   return createConversation(ctx.db, actor, exchange);
 }
 
+/** An answer as the caller is given it, its proposals made from their rows (`showParts`). */
+async function shownAnswer(ctx: TenantContext, answer: ConverseAnswer) {
+  const [parts = []] = await showParts(ctx, [answer.message.parts]);
+  return { ...answer, message: { ...answer.message, parts } };
+}
+
 /**
  * The refusals the other conversation procedures give before anything is read, as `ai.converse`
  * does: no `ai.chat`, a support session, a preview request.
@@ -136,6 +119,35 @@ function refuseUnlessOwn(ctx: TenantContext, refuse: (path: string, code: string
   if (!ctx.features.includes('ai.chat')) throw refuse('', 'feature_off');
   if (ctx.session.supportStaffId) throw refuse('', 'support_session');
   if (previewAsked(ctx.headers)) throw refuse('', 'preview');
+}
+
+type ActionErrors = Parameters<Parameters<typeof impl.ai.actionConfirm.handler>[0]>[0]['errors'];
+
+/**
+ * The contract's error for a refused confirm or dismiss. What the record store refused is told as
+ * `mapped` of `./records.ts` tells it, but a record or type that is gone is `FORBIDDEN`: `NOT_FOUND`
+ * is only for a proposal that is not the caller's. The start of a workflow with a command id that
+ * another person used is the `CONFLICT` of `workflows.start`. Any other refusal is an issue at
+ * `proposalId`.
+ */
+function refusalError(errors: ActionErrors, { code, data, from }: ProposalRefusal): Error {
+  if (code === 'not_found') return from === 'action' ? errors.FORBIDDEN() : errors.NOT_FOUND();
+  if (code === 'forbidden') return errors.FORBIDDEN();
+  if (code === 'read_only') return errors.TENANT_READ_ONLY();
+  if (code === 'command_used') return errors.CONFLICT({ data: { reason: code } });
+  if (data && 'issues' in data) return errors.VALIDATION({ data });
+  if (data && 'current' in data) return errors.CONFLICT({ data });
+  if (data) return errors.QUOTA_EXCEEDED({ data });
+  return errors.VALIDATION({ data: { issues: [{ path: 'proposalId', code }] } });
+}
+
+/** Runs a confirm or a dismiss and raises the contract's error for what it refused. */
+async function decide<T>(errors: ActionErrors, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw error instanceof ProposalRefusal ? refusalError(errors, error) : error;
+  }
 }
 
 export const ai = {
@@ -190,7 +202,7 @@ export const ai = {
     if (input.conversationId !== null && !conversation) throw errors.NOT_FOUND();
 
     // A question already asked (a retry): its stored answer, without the model and uncounted.
-    const replay = async (): Promise<ConverseAnswer | null> => {
+    const replay = async () => {
       const asked = await findAsked(ctx.db, ctx.user.id, input.messageId);
       if (!asked) return null;
       if (!asked.mine) throw errors.NOT_FOUND();
@@ -203,9 +215,12 @@ export const ai = {
         throw refuse('conversationId', 'conversation_closed');
       }
       if (!(await answerShown(reader, asked))) {
-        return { ...asked.answer, message: { ...asked.answer.message, parts: [] } };
+        return {
+          ...asked.answer,
+          message: { ...asked.answer.message, parts: [] as AnswerPart[] },
+        };
       }
-      return asked.answer;
+      return shownAnswer(ctx, asked.answer);
     };
     const stored = await replay();
     if (stored) return stored;
@@ -223,6 +238,13 @@ export const ai = {
 
     // Only what `ai.conversationGet` would show: no withheld answer, nor the question it answered.
     const history = conversation ? await readHistory(reader, ctx.db, conversation.id) : [];
+    const proposals = ctx.features.includes('ai.actions')
+      ? {
+          max: PROPOSALS_PER_ANSWER,
+          workflows: ctx.features.includes('workflows.core'),
+          prior: groundsWithHistory({ grounds: {}, overflow: false }, history),
+        }
+      : undefined;
     ctx.usage?.add('ai_requests', 1);
     const spent = { tokens: 0 };
     const count = (turn: ModelTurn) => countModelUsage(ctx.usage, 'chat', turn);
@@ -232,7 +254,7 @@ export const ai = {
       spent,
       askModel,
       count,
-      { display: true, endsAt },
+      { display: true, endsAt, ...(proposals ? { proposals } : {}) },
     ).catch((error: unknown) => {
       if (error instanceof ModelUnavailableError) {
         countModelUsage(ctx.usage, 'chat', error);
@@ -256,11 +278,13 @@ export const ai = {
         groundsOverflow: grounds.overflow,
         model: outcome.model,
         tokens: outcome.tokens,
+        proposals: outcome.proposals,
       },
       keepDays: conversationDaysOf(ctx.limits),
     };
+    let answered: ConverseAnswer;
     try {
-      return await storeExchange(ctx, conversation?.id ?? null, exchange);
+      answered = await storeExchange(ctx, conversation?.id ?? null, exchange);
     } catch (error) {
       // The same question written meanwhile (a retry that ran at the same time): its answer.
       if (isUniqueViolation(error)) {
@@ -278,6 +302,7 @@ export const ai = {
       }
       throw error;
     }
+    return shownAnswer(ctx, answered);
   }),
 
   conversationGet: impl.ai.conversationGet.handler(async ({ input, context, errors }) => {
@@ -299,7 +324,16 @@ export const ai = {
       readerOf(ctx),
       await readMessages(ctx.db, conversation.id),
     );
-    return { ...base, closed: false, closedReason: null, messages };
+    const parts = await showParts(
+      ctx,
+      messages.map((m) => m.parts),
+    );
+    return {
+      ...base,
+      closed: false,
+      closedReason: null,
+      messages: messages.map((m, at) => ({ ...m, parts: parts[at] ?? [] })),
+    };
   }),
   conversationList: impl.ai.conversationList.handler(async ({ input, context, errors }) => {
     const ctx = tenantContext(context);
@@ -320,4 +354,18 @@ export const ai = {
     }
     return { ok: true as const };
   }),
+
+  actionConfirm: impl.ai.actionConfirm.handler(({ input, context, errors }) =>
+    decide(errors, async () => ({
+      state: 'confirmed' as const,
+      ...(await confirmProposal(tenantContext(context), input.proposalId)),
+    })),
+  ),
+
+  actionDismiss: impl.ai.actionDismiss.handler(({ input, context, errors }) =>
+    decide(errors, async () => {
+      await dismissProposal(tenantContext(context), input.proposalId);
+      return { state: 'dismissed' as const };
+    }),
+  ),
 };

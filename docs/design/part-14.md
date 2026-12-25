@@ -10,7 +10,7 @@ into five tracks; each has its own spec under `autobuild/specs/<track id>/SPEC.m
 | T14R | Reference rates of the European Central Bank: the platform table, two platform functions, the rate adapter with its stand-in, the hourly fetch, the history loader | none | 7 | platform `1400` | `autobuild/archive/T14R/SPEC.md` |
 | T14E | Legal entities, currencies and manual rates in a workspace: three tenant tables, the default entity, the rate source, twelve procedures, the pages Company and Currencies, conversion in totals and beside money values | T14P, T14R | 16 | tenant `1410` to `1412`, online `1415` | `autobuild/archive/T14E/SPEC.md` |
 | T14F | The field type `legalEntity`: records point at an entity, checked in the save, with its widgets, filter, CSV and builder option | T03, T14E | 8 | none | `autobuild/archive/T14F/SPEC.md` |
-| T14N | Numbering per entity and fiscal year on top of the number patterns of T07D, and a page to see and raise counters | T07D, T14F | 7 | none | `autobuild/specs/T14N/SPEC.md` |
+| T14N | Numbering per entity and fiscal year on top of the number patterns of T07D, and a page to see and raise counters | T07D, T14F | 7 | none | `autobuild/archive/T14N/SPEC.md` |
 
 Words used below. A **legal entity** is one company of a tenant, with its own name, country,
 tax number and base currency. A **base currency** is the currency an entity keeps its books

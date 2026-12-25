@@ -33,10 +33,13 @@
   "record-tables",
   "log-tables",
   "knowledge-door",
+  "json-types",
+  "rollup-importers",
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",
   "ai-catalogue",
+  "experiments-imports",
   "site-script",
   "selftest"
 ]

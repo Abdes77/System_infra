@@ -1,0 +1,40 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Yen have no smaller unit.",
+  "ctx": {
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo"
+  },
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF4RqeKsfQAAAK4AAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2RYq7DsIwDEX3fkZmipwmCDEipm68fiAKBlk0TpSQfj+Jl3rwvffoqCcFvGKm+FI7dfY+Vv7NvV9cSI4+LOORkHvOIWUshSKXrizkv1Iir5gF36pb6E3Y7TuuyBXVoCaYjiPoEWzDJ5DToLdhZOjJHFpYgPZNJ3YvXSw1/AFQSwECFAAUAAAACAAAYCReEanirH0AAACuAAAAFQAAAAAAAAAAAAAAAAAAAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2UEsFBgAAAAABAAEAQwAAALAAAAAAAA=="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "day": "2027-01-04",
+        "level": "campaign",
+        "id": "9000000301",
+        "spendMinor": 1235,
+        "impressions": 400,
+        "clicks": 31,
+        "leads": 4,
+        "valueMinor": 90000
+      }
+    ]
+  }
+}
