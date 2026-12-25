@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVGS10c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f13c8d0845e2b986aee863c5df39e6497fb4ed34",
+    "issued": false,
+    "issued_at": "2026-12-25T01:59:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -127,7 +136,7 @@
     },
     "TIMPVGS10c": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     }
   },

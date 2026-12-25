@@ -1,10 +1,4 @@
-STATUS: BLOCKED
-
-Written by the orchestrator, not by the builder. The builder finished its work and reported DONE; its whole report follows below. The gate failed on one check that the plan has wrong: it counts the changed lines of
-packages/egress/src from 06cb95d67, a commit before main was merged (749d49d43), so it counts main's own changes (check.ts, request.ts, types.ts). Against the merge base with main the track has one added line, the export. No code can satisfy the check
-as written. The check is corrected to the merge base, with the same limit of 2 lines.
-
-The report of the builder (first line there: DONE)
+STATUS: DONE
 
 `cleanOf` now has the placeholder `[secret]` among the keys of its search, replaced by itself (the repair the reading tried). `callConnector` builds one search for everything it reads of an answer. call.test.ts holds every kind of secret in every place.
 
@@ -64,3 +58,5 @@ Deviations:
 Skipped: none of this step's own. The live egress test in the gate's folders is skipped as before (docs/HUMAN_TODO.md section 9).
 
 Left as found: the temporary probe is removed and PostgreSQL is stopped.
+
+**Second gate** (note of the orchestrator): this report is the builder's own, word for word, put back from its transcript, since a failed gate removes it. No product file and no test changed after it. The first gate failed only on a check of the plan that counted from a commit before main was merged; it is corrected (docs/DECISIONS.md, TIMPVGS10c) and the whole gate ran again.
