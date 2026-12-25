@@ -10,7 +10,7 @@
 
 `tests` wants a passing test in every describe named under "Done when", in the file it belongs to and named exactly so, and none failed, skipped or todo.
 autobuild/steps/timpvj-checks.mjs is the orchestrator's: a check in it that is wrong is reported, not changed.
-No full `pnpm verify` here: the run of TIMPVJS07 covers this step.
+No full `pnpm verify` here: the run of TIMPVJS07b covers this step.
 
 **Reviewer** (an agent that did not see the work). Run the step's tests yourself and try to break them, with a throwaway test that you delete after. Look above all for a row that can be lost without a word at a page end.
 After a change of yours: the gate's commands above. No new full run: a later one covers it. Name each code file you changed, with its whole path, in your report.
@@ -24,7 +24,7 @@ Clients, properties, requests, quotes, jobs, visits, invoices and users of a Job
 - autobuild/reports/TIMPVJS01.md ("Jobber facts", "Fields built") and TIMPVJS02.md ("Documents") hold every name, path and number of Jobber with its origin. This brief repeats what
   autobuild/JOBBER_FACTS.md settled; where it differs from a report, **the report wins**, and the difference goes into yours. None of it was confirmed on a current page of Jobber's
 - docs/design/part-40-sources.md section 4; packages/server/src/intake/sources/define.ts, run.ts (codes, judging, slice) and pipedrive.ts from "the cursor" on
-- packages/server/src/intake/sources/jobber-fields.ts, packages/server/src/connectors/types/jobber.ts, packages/server/test/intake/sources/fakes/jobber.ts and kit.ts; autobuild/steps/TIMPVJS07.md "Interfaces" (what the next step adds to this file)
+- packages/server/src/intake/sources/jobber-fields.ts, packages/server/src/connectors/types/jobber.ts, packages/server/test/intake/sources/fakes/jobber.ts and kit.ts; autobuild/steps/TIMPVJS07a.md and TIMPVJS07b.md "Interfaces" (what the next steps add to this file)
 
 ## Owns
 
@@ -38,24 +38,27 @@ The runner, the kit, its cases, the other sources. Under docs/ only what "Owns" 
 ## Interfaces
 
 `defineIntakeSource`: key `jobber`, kind `field_service`, connectors `['jobber']`, the four `import_*` operations, no params, pace `{ pageSize: 50, maxCalls: 1, minIntervalMs: 150, timeoutMs: 10_000 }`, `account`, `objects`, `fields`, `read`, `users`. No `pipelines` (Jobber has fixed
-statuses only) and no `files`. `objects` makes no call: `label` the key, `count` null. **In this step it names eight objects, all `full`**, and a read with `since` reads everything; TIMPVJS07 adds `quote_lines` and `client_notes` and turns five to `since`. So the source says the truth at every commit.
+statuses only) and no `files`. `objects` makes no call: `label` the key, `count` null. **In this step it names eight objects, all `full`**, and a read with `since` reads everything; TIMPVJS07a adds `quote_lines` and `client_notes`, TIMPVJS07b turns five to `since`. So the source says the truth at every commit.
 
 **Cursors** are this file's own strict JSON, checked at each use; anything else is `cursor_expired` without a call. Each holds the `since` it was made for, and another one is `cursor_expired`.
 - a list: the vendor's cursor, `total` (`totalCount` of the **first** page) and `seen` (rows Jobber gave so far). `users`: also which state (ACTIVATED, then DEACTIVATED), each with its own total. `fields`: which kind of custom field and the cursor
+- **Questions have no end of their own in the runner** (its limits hold for `read` only). So the cursors of the questions `fields` and `users` also count their pages: past 200 pages of `fields` or 1,000 of `users` it is `bad_answer`. New cursors for ever, or two in turn, end there
+- every cursor this file writes is one it takes: the check of an answer's numbers and that of a cursor are the same function
 - **Rows passed over.** Whether Jobber's cursor is a place in the list is not known (F10). If it is, a row deleted during the read makes the next page pass over another one, and nothing in the answer says so. So at the end of a list with `seen` below `total`: notice `rows_fewer`, with the object and the
   difference. The row may also just have been deleted; the head of the file says both, and that a row that changes during the read may move and comes with the next read of changes (visits, properties and users: with the next full read)
+- a user whose state changes between the two lists can stand in neither, or in both: no number shows it, the next full read does. Say so in the head
 - the end is `next` missing. A page with fewer rows than asked, or with none and a next place, goes on
 
-**Rows.** An id twice on one page is one row, the later one, counted (`row_repeated`). More rows than asked for is `bad_answer`, looked at before cells are made. An empty 204 or 304 is the end
+**Rows.** An id is cleaned with `cleanText` first, as the runner does after us, and one that is then empty is `bad_answer`: else `a` and `a` with U+0000 are two rows here and one id to the caller. An id twice on one page is one row, the later one, counted (`row_repeated`). More rows than asked for is `bad_answer`, looked at before cells are made. An empty 204 or 304 is the end
 only on a first page; after a cursor it is `bad_answer`. The place just used, given again as the next one, is `bad_answer`. The columns are those of the saved fields, whatever Jobber has added since.
 
 **Failures.** After a used cursor, `refused` (in a good answer, or 400) is `cursor_expired`: how Jobber refuses a used cursor is not confirmed. Used cursor means that **this very request carried a cursor of Jobber's**. A page that begins a new list inside the read (DEACTIVATED, the next kind of field) passes `refused` on: as
 `cursor_expired` it would start the read again without end. Every other code passes on, `unavailable` too: it must not start the object anew. `not_allowed` stops the object, never an empty list.
-`too_large` for the cost comes from the connector and halves the size. `waitMs` passes on.
+`too_large` for the cost comes from the connector and halves the size. `waitMs` passes on in `read`; the answers of `fields` and `users` have no member for it (`Paged` in define.ts), so there a spent pool is `rate_limited` at the next call. Say so in the head and in the report.
 
 **Notices** of a page: those of `noticesOf`, `row_repeated`, `rows_fewer`, and `version_old` (count 1, no object) on the first page of a read whose answer has `old`. With the first page of `fields`: `currency_unknown` where there is money, the number of money columns.
 
-**`fields`**: standard ones first, then the six kinds of custom fields, one call a page; requests and visits make no call. For `users` the same six calls with `team`: no field, but `custom_fields_not_read`, object `users`, the number of definitions on each page that has any
+**`fields`**: standard ones first, then the six kinds of custom fields in the order `TEXT`, `NUMERIC`, `TRUE_FALSE`, `AREA`, `DROPDOWN`, `LINK`, one call a page; requests and visits make no call. For `users` the same six calls with `team`: no field, but `custom_fields_not_read`, object `users`, the number of definitions on each page that has any
 (no source shows custom values on a `User`, F32). A `team` call that answers `refused` or `not_allowed` gives the notice `custom_fields_hidden`, object `users`, count 1, once, asks no further kind and leaves the standard fields: `TEAM` is known from the 2022 schema only, and a count must not stop an object.
 **`users`**: both states, `active` for ACTIVATED, `role` `owner`, `admin` or null.
 
@@ -63,12 +66,12 @@ The head of the file says what is not confirmed and what follows if it is wrong,
 
 ## Done when
 
-- describe `plain lists`: each of the eight objects read whole and stopped between any two pages; the columns typed by hand; the `query` of **every** request the fake received is in the set the connector exports; with `shift()` a row deleted between two pages gives `rows_fewer`, and without a deletion there is none
-- describe `users`: both states, more than a page; describe `fields`: every kind, the notices, a definition added between two reads, a custom field named `title` whose values stand in its own column `title_2`, a `team` call refused and one hidden
+- describe `plain lists`: each of the eight objects read whole and stopped between any two pages; the columns typed by hand; the `query` of **every** request the fake received is in the set the connector exports; two ids that differ by U+0000 are one row and `row_repeated`; with `shift()` a row deleted between two pages gives `rows_fewer`, and without a deletion there is none
+- describe `users`: both states, more than a page, new cursors for ever and two in turn; describe `fields`: every kind, the notices, a definition added between two reads, a custom field named `title` whose values stand in its own column `title_2`, a `team` call refused and one hidden, new cursors for ever and two in turn
 - describe `failures`: every code on a first page and later; `refused` at the first page of DEACTIVATED and of the second kind of field stays `refused`; describe `waits`; `version_old` once with `oldVersion()`
 - `vi.setConfig({ testTimeout: 60_000 })` is allowed in this new test file; no other limit is raised
 - the type check, the tests of the two folders and the phases pass
 
 ## Out of scope
 
-Lines, notes, reading of changes, the kit's cases (TIMPVJS07); staging, the profile of Jobber (TIMPVW), files, screens.
+Lines, notes (TIMPVJS07a), reading of changes, the kit's cases (TIMPVJS07b); staging, the profile of Jobber (TIMPVW), files, screens.

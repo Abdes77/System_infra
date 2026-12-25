@@ -15,9 +15,9 @@
 
 `tests` wants a passing test in every describe named under "Done when", in the file it belongs to and named exactly so, and none failed, skipped or todo.
 autobuild/steps/timpvj-checks.mjs is the orchestrator's: a check in it that is wrong is reported, not changed.
-Write the report first, then run the commands that read it (`readings` and `full`), and correct the report if one fails. This is the named exception to builder rule 13; after them change nothing.
+After the full run write the report, then run `readings` and `full`, which read it, and correct the report if one fails. This is the named exception to builder rule 13; after them change nothing.
 
-**The full run.** When all of that passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
+**The full run.** When all of that but `readings` and `full` passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
 so never stop it for its time. Right before it: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on erp_test. Then
 `cp .tmp/verify/vitest.json .tmp/jobber-verify-TIMPVJS09.json`, and `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. Write the live test before it.
 The gate reads the copy: every test file of the suite, none failed, begun after the last change of any code file of the track. So change nothing after it.
@@ -58,7 +58,7 @@ token as the secret `oauthAccessToken`, keeps the connector's pace and `waitMs`,
 - one page of every document; the same with `updated_since`; jobs newest first, and whether they are in that order; a page with `first` 100. A page that is `not_allowed` is asked once more without the counts of notes and lines, and the test says which of the two was hidden
 - **whether rows can be missing**: `totalCount` of clients without a filter beside the sum with `isArchived` true and false and with `isLead` true and false, the same for the statuses `archived` of requests, quotes and jobs (no source names these filter members: take them from the introspection; a refused count is printed as refused and fails nothing else), and of users without a filter beside both states; the order each list comes in
 - **the form of the cursor**: whether it decodes to a plain number or a list of values, said as "a place", "a value" or "neither", never printed; a used cursor changed by one character: the code; the filter at the very time of a row: whether that row comes
-- the cost each document really has beside ours; the version the answer names and whether it warns; whether visits name nobody while `users` answers
+- the cost each document really has beside ours, the bytes of each answer beside the limit of 4,194,304; the version the answer names and whether it warns; whether visits name nobody while `users` answers
 - by an introspection query that stands in this file only: the type names and members behind custom values (LINK above all), the custom values of a `User`, `salesperson` of a quote, `sortOrder` of a quote line, `notes`, form answers, contacts of a property, payments of an invoice. Names of the vendor's types and fields are no customer's data and are printed
 
 **Terms** (board order 507). `## Terms` in your report, before the readings: `https://www.getjobber.com/terms-of-service/` and the Developer Center's terms, "answered 403 to automated reading on 24 December 2026", and four lines that start with `- ` and each hold the words `not read at the source` and what the notes report

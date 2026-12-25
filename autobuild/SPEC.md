@@ -3,7 +3,7 @@
 Reading clients, requests, quotes, jobs and invoices from Jobber, a platform of the service trades.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVJS01` to `TIMPVJS10`. No migration, no online step. Branch
+`TIMPVJS01` to `TIMPVJS10`, TIMPVJS07 in two parts (`a` and `b`). No migration, no online step. Branch
 `claude/final-build-timpvj`. **Needs in `main`:** TIMPV1. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
@@ -77,7 +77,8 @@ house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates
 | TIMPVJS04 | Fields and cells | build | The columns, cells and notices of each object | sonnet, medium | opus, high | Q40.237 |
 | TIMPVJS05 | The connector | build | The connector file, feature, labels, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.236, Q40.240 |
 | TIMPVJS06 | The source, first half | build | Plain lists, users, fields, failures, waits | sonnet, medium | opus, high | Q40.237, Q40.238, Q40.240 |
-| TIMPVJS07 | The source, second half | build | Lines and notes, what changed, the kit; KIMP20 to KIMP22 pass; the first full `pnpm verify`, for TIMPVJS01 to TIMPVJS07 | sonnet, medium | opus, high | Q40.237 to Q40.239, Q40.241 |
+| TIMPVJS07a | The source, quote lines and client notes | build | The queue of long lists, a parent too big for one answer, lines passed over | sonnet, medium | opus, high | Q40.237, Q40.238 |
+| TIMPVJS07b | The source, what changed, and the kit | build | What changed, the kit; KIMP20 to KIMP22 pass; the first full `pnpm verify`, for TIMPVJS01 to TIMPVJS07b | sonnet, medium | opus, high | Q40.238, Q40.239, Q40.241 |
 | TIMPVJS08 | Harden | harden | The review reads connector and source as an attacker with a vendor account (hosts, paths, cursors, scopes, endless reads, secrets); repairs with a test each; a full `pnpm verify` | opus, high | opus, high, independent | Q40.235 to Q40.241 |
 | TIMPVJS09 | Acceptance | accept | The live test file; what is known of the terms (order 507); the KPIs; a full `pnpm verify` beside `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` (its suite `verify` stops at 1,000 s, less than the run takes here) | sonnet, medium | opus, high | Q40.242 |
 | TIMPVJS10 | Documents | accept | Q40.242's documents, the paragraph in `docs/THREAT_MODEL.md`, the closing report | sonnet, medium | opus, high | Q40.242 |

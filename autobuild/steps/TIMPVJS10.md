@@ -20,6 +20,7 @@ Someone who did not build this can run it, switch it on, and knows what is left 
 ## Owns
 
 docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md and docs/THREAT_MODEL.md (added lines), one row in docs/HOWTO.md "Commands", `- TIMPVJS10:` lines in docs/DECISIONS.md
+- added lines at the end of autobuild/FINDINGS.md. **This is a named exception to builder rule 11**
 
 ## Do not change
 
@@ -45,6 +46,7 @@ Everything else, autobuild/UI_DEFERRED.md too (CHAIN_D.md, difference 5: no new 
 - **HOWTO**, table "Commands", under the row of `pnpm test:live intake-pipedrive`: `| `pnpm test:live intake-jobber` | ...` with its variable, "not before the terms are answered"
 - **BUILD_REPORT** `## Final build, track TIMPVJ`: the steps with their results, KIMP20, KIMP21, KIMP22 and K6 with their readings, the commands that prove it, `Not verified` (nothing was checked against Jobber; the open facts), **Q40.237 narrowed**: notes are read on clients only, the others counted; `Deploy: nothing to migrate, two
   optional variables; intake.jobber is granted to no workspace before the terms are answered and TIMPVH and TIMPVGS10a are in main`, `Frozen clauses changed: none`, tests red on main too if a step found any, the open list
+- **FINDINGS**: for each row that says `proved` under `## Shared code` of TIMPVJS08 one line `- <date> (track TIMPVJ; TIMPVJ-P1, <severity>, open; for the owner of <file>): ...` with the row's id, what was tried, what came out and the proposal; none for a row that is refuted or was not tried
 - **This step's report**, three lists whose lines start with `- `:
   - `## Screens owed`, at least 3: Jobber in the picker, its sign-in, its list of objects, the words for `not_allowed` (which scope is missing) and for a long wait; say which of them the spec of TIMPVW covers and which nobody does, and that none is offered before the terms allow it: the upload of an export file stays the first way (board order 507)
   - `## Notices`: every notice code of the source with an English sentence a person understands: TIMPVW puts them into the catalog (TIMPVG brings the namespace `connectors.importNotices`)

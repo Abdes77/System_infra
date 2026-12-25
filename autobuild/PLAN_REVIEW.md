@@ -82,6 +82,27 @@ One critic read the ten-step plan again; the report and the review of TIMPVJS01 
 
 **Board order 507**: `secrets: []` in the connector, so no pasted token and no key for one (check `lists`); the four answers, each "not read at the source", in the report of TIMPVJS09 (check `readings`) and first in docs/HUMAN_TODO.md (TIMPVJS10, check `documents`).
 
+## Third round: the hardening list
+
+A security reading of 25 December 2026 gave 14 suspicions; each was compared with the code before it was put in. What belongs to the track is built right in its step, and TIMPVJS08 confirms it.
+
+| Point | Result |
+| --- | --- |
+| 2 one fat parent ends the object | Applied in TIMPVJS07 (input `ids_only` in TIMPVJS05, `setNotes` in TIMPVJS03). The runner allows it: a page without rows and with a new cursor is good. Better than leaving the parent out: its rows are read one at a time, and only a single row over 4 MiB costs the rest of that parent (`parent_cut`). The kit wants `too_large` at size 1 for the object with the most rows only, clients, which this does not touch |
+| 4 `fields` and `users` have no end | Applied in TIMPVJS06: 200 and 1,000 pages. The lost wait lies in the type `Paged`: P4 of the shared table |
+| 9 a customer's text in notices | Applied in TIMPVJS04: no `column` for a custom field. The field's key in its place was tried by reading and does not work: the kit refuses a `column` that is no column |
+| 10, 11, 12 totals, names, ids | Applied in TIMPVJS04, 05 and 06. An impossible `totalCount` of a list stays `bad_answer` (R5); only nested counts never cost a row. Exchanged names of two custom fields are a known limit (F31) |
+| 13 what a cell carries | A test in TIMPVJS04, J16, and a note for TIMPVW |
+| 7 another account in the middle of a read | Known limit in TIMPVJS08, owner TIMPVW; no test |
+| 1, 3, 5, 6, 8, 14 main's own code | `## Shared code` in the report of TIMPVJS08: tried with a throwaway test that the check wants gone, nothing repaired. TIMPVJS10 writes the proved ones into autobuild/FINDINGS.md, a named exception to builder rule 11 as other tracks had it (TIMPV1-F2) |
+
+## Fourth round: briefs 03 to 07 against the code
+
+One reader compared them with the code, the kit and the reports of TIMPVJS01 and 02. All eleven findings were checked and applied: 1 (nested `totalCount`, `left`, `rows_fewer` for lines) in TIMPVJS05 and 07a; 2, 3, 4, 5 and 9 in the data of TIMPVJS03, 4 also in 05 and 06; 6 and 7 in 07a, 7 also in J13; 8 in 04 and 07a; 9 also in 07b; 10 in 07b,
+and the same contradiction in 08 and 09; 11 in 06. TIMPVJS02's documents of `quote_lines` and `client_notes` ask no nested `totalCount`; TIMPVJS05 adds it and says that it wins. In finding 1 an answer with `gone` has no `total`, and `left` never falls below 0.
+
+**TIMPVJS07 is split.** With the counter of lines it had grown past what one step of its tier should carry: TIMPVJS07a has the long lists, all objects still `full`; TIMPVJS07b what changed, the kit and the first full run. "TIMPVJS07" in the earlier rounds, and in the briefs of TIMPVJS01 and 02, means both, and for the full run 07b.
+
 ## One reading of a decision, for the coordinator
 
 "Earlier steps run every test file of the packages they touch": packages/server has 875 test files, more than a third of the suite. TIMPVJS05, which changes shared lists, runs them all once, plus

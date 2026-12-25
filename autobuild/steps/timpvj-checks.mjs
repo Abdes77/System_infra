@@ -25,7 +25,7 @@ mkdirSync('.tmp', { recursive: true });
 const S = 'packages/server/';
 const T = `${S}test/intake/sources/`;
 const ID = (n) => `TIMPVJS${String(n).padStart(2, '0')}`;
-const J = Array.from({ length: 12 }, (_, i) => `J${i + 1}`);
+const J = Array.from({ length: 16 }, (_, i) => `J${i + 1}`);
 const CONTRACT = 'packages/api-contract/test/contract.test.ts';
 const CONNECTORS = `${S}test/connectors/registry.test.ts`;
 const SOURCES = `${T}registry.test.ts`;
@@ -45,8 +45,8 @@ const TESTS = [
   {
     file: `${T}jobber.test.ts`,
     from: 6,
-    want: { 6: ['plain lists', 'users', 'fields', 'failures', 'waits'], 7: ['reading', 'long lists', 'what changed', 'rows lost'] },
-    cases: 7,
+    want: { 6: ['plain lists', 'users', 'fields', 'failures', 'waits'], 7: ['long lists', 'rows lost'], 7.5: ['reading', 'what changed'] },
+    cases: 7.5,
   },
   { file: SOURCES, from: 6, want: {} },
   { file: `${T}jobber-harden.test.ts`, from: 8, want: {} },
@@ -73,6 +73,7 @@ const CODE = [
 ];
 /** What may differ from main when the track closes, besides `CODE` and the folder autobuild. */
 const DOCS = ['ARCHITECTURE', 'BUILD_REPORT', 'DECISIONS', 'HOWTO', 'HUMAN_TODO', 'KPI_LOG', 'THREAT_MODEL'].map((n) => `docs/${n}.md`);
+const FINDINGS = 'autobuild/FINDINGS.md';
 const OTHER = ['.env.example', 'docs/acceptance/suites.json'];
 
 const bad = [];
@@ -96,8 +97,11 @@ const json = (file) => {
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const lines = (value) => value.split('\n').filter((line) => line !== '');
 const report = (step) => text(`autobuild/reports/${step}.md`);
+/** TIMPVJS07a is 7, TIMPVJS07b 7.5: the step was split after the others had their numbers. */
 const numberOf = (step) => {
-  const n = Number(/^TIMPVJS(\d\d)$/.exec(step ?? '')?.[1]);
+  const [, digits, half] = /^TIMPVJS(\d\d)([ab]?)$/.exec(step ?? '') ?? [];
+  if ((digits === '07') !== (half !== '' && half !== undefined)) throw new Error(`no step ${step}`);
+  const n = Number(digits) + (half === 'b' ? 0.5 : 0);
   if (!(n >= 1 && n <= 10)) throw new Error(`no step ${step}`);
   return n;
 };
@@ -274,6 +278,13 @@ function harden() {
     want(found.length === named.length, `${id} points to a test that did not pass or does not exist`);
     want(own || found.length > 0, `${id} has no describe and points to no test (\`<file>.test.ts > <full name>\`)`);
   }
+  const shared = section(r, '## Shared code').map(cellsOf);
+  for (const id of ['P1', 'P3', 'P4', 'P5', 'P6', 'P8', 'P14']) {
+    const said = shared.find((cells) => cells[0] === id)?.[2] ?? '';
+    const may = id === 'P3' || id === 'P8' ? /^(proved|refuted|not tried: .+)/ : /^(proved|refuted)\b/;
+    want(may.test(said), `no row ${id} with "proved" or "refuted" in its third cell under ## Shared code`);
+  }
+  want(!existsSync(`${S}test/connectors/jobber-throwaway.test.ts`), 'the throwaway test is still there');
   want(/^.*TIMPVJ.*review runs on Opus at high/m.test(text('autobuild/FABLE_OWED.md')), 'no line for TIMPVJ in autobuild/FABLE_OWED.md with "review runs on Opus at high"');
 }
 
@@ -312,6 +323,9 @@ function documents() {
   }
   want(answers.length >= 4, `12.TIMPVJ-1 has ${answers.length} answers "not read at the source", not 4`);
   want(todo.filter((line) => line.includes('TIMPVH') && line.includes('TIMPVGS10a')).length >= 2, 'items 2 and 7 do not both name TIMPVH and TIMPVGS10a');
+  const proved = section(report('TIMPVJS08'), '## Shared code').map(cellsOf).filter((cells) => /^proved\b/.test(cells[2] ?? ''));
+  const findings = lines(text(FINDINGS)).filter((line) => line.startsWith('- ')).join('\n');
+  for (const [id] of proved) want(new RegExp(`TIMPVJ-${id}\\b`).test(findings), `no line TIMPVJ-${id} in ${FINDINGS}, though TIMPVJS08 proved it`);
   const r = report('TIMPVJS10');
   const count = (heading) => section(r, heading).filter((line) => line.startsWith('- ')).length;
   want(count('## Screens owed') >= 3, 'fewer than 3 lines under ## Screens owed');
@@ -319,7 +333,7 @@ function documents() {
   want(count('## Left out') >= 8, 'fewer than 8 lines under ## Left out');
   const base = git('log', '-1', '--format=%H', '--grep=^TIMPVJS09: ');
   if (base === '') throw new Error('no commit of TIMPVJS09 found');
-  for (const row of lines(git('diff', '--numstat', base, '--', ...DOCS))) want(row.split('\t')[1] === '0', `lines removed: ${row}`);
+  for (const row of lines(git('diff', '--numstat', base, '--', ...DOCS, FINDINGS))) want(row.split('\t')[1] === '0', `lines removed: ${row}`);
 }
 
 function outside() {

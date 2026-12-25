@@ -13,9 +13,9 @@
 
 `tests` wants a passing test in every describe named under "Done when", in the file it belongs to and named exactly so, and none failed, skipped or todo.
 autobuild/steps/timpvj-checks.mjs is the orchestrator's: a check in it that is wrong is reported, not changed.
-Write the report first, then run the commands that read it (`harden` and `full`), and correct the report if one fails. This is the named exception to builder rule 13; after them change nothing.
+Write the report before the full run, without its line `Verify:`, and run `harden`, which reads it. After the full run add the line and run `full`, which reads both and the copy. Correct the report if one fails. This is the named exception to builder rule 13; after them change nothing.
 
-**The full run.** When all of that passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
+**The full run.** When all of that but `full` passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
 so never stop it for its time. Right before it: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on erp_test. Then
 `cp .tmp/verify/vitest.json .tmp/jobber-verify-TIMPVJS08.json`, and `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. 
 The gate reads the copy: every test file of the suite, none failed, begun after the last change of any code file of the track. So change nothing after it.
@@ -37,7 +37,7 @@ Someone with a Jobber account and with names, notes, ids and cursors of their ow
 
 - docs/design/part-40-sources-review.md section 1 (V1 to V11); docs/design/part-40-sources.md sections 4, 5, 10; docs/THREAT_MODEL.md "Data from a connected platform (track TIMPV1)" and the rows on connectors and OAuth
 - connectors/types/jobber.ts, intake/sources/jobber-fields.ts, jobber.ts and run.ts; the Jobber tests and fakes; packages/server/test/intake/sources/harden.test.ts (the pattern; what it shows of the runner is not shown again)
-- autobuild/steps/TIMPVJS04.md to TIMPVJS07.md; autobuild/reports/TIMPVJS01.md "Not confirmed"
+- autobuild/steps/TIMPVJS04.md to TIMPVJS07b.md; autobuild/reports/TIMPVJS01.md "Not confirmed"
 
 ## Owns
 
@@ -51,13 +51,13 @@ The runner, the kit, connectors/call.ts and oauth/, tools/checks. A fault there 
 
 ## Interfaces
 
-Look at each row, try it, and give the report a table `| J1 | what was tried | what shows it |`. What shows it is a describe `J1` in jobber-harden.test.ts, or a test that exists already, as `` `jobber-connector.test.ts > <its full name, describes included>` ``: write nothing twice.
+Look at each row, try it, and give the report a table `| J1 | what was tried | what shows it |`, J1 to J16. What shows it is a describe `J1` in jobber-harden.test.ts, or a test that exists already, as `` `jobber-connector.test.ts > <its full name, describes included>` ``: write nothing twice.
 
-- J1 requests: no input, answer or cursor changes the host, path, header or text of a document; a document with text in it that looks like a variable; `{{secret:oauthAccessToken}}` in every input and id
+- J1 requests: no input, answer or cursor changes the host, path, header or text of a document; a document with text in it that looks like a variable; `{{secret:oauthAccessToken}}` in every input and id; `query`, `variables`, `operationName` and `extensions` as input names; a 307 to another path makes no second request
 - J2 cursors changed by hand: another object, another `since`, a queue of 10,000 parents, a foreign id in `more`, `total` and `seen` that are negative, huge or text, `__proto__`, valid JSON of another source; none holds a name or a text of the customer's
 - J3 errors in a good answer: rows beside an error, an empty list of errors, errors that are no list, a code in another case, a customer's own text with "hidden due to permissions" in it (must not stop a read), an error on a later page
 - J4 answers of the wrong kind at every member that is read: missing, null, number for text, list for object, 1e308, deep, empty; 204 and 304 in the middle of every kind of read
-- J5 reads that never end: new cursors for ever, `hasNextPage` for ever in one nested list, a parent whose list grows, two cursors in turn: each ends with a code or by the runner's limits; how many calls it took
+- J5 reads that never end: new cursors for ever, `hasNextPage` for ever in one nested list, a parent whose list grows, two cursors in turn: each ends with a code or by the runner's limits, the questions `fields` and `users` by the source's own; how many calls it took
 - J6 rows lost without a word: a row deleted, added or changed between any two calls of each kind of read, with ordinary cursors and with `shift()`; what is missed then, with or without `rows_fewer`, is said in `Known limits:`
 - J7 what changed: many jobs with one time over three pages; the vendor's order not by time; a time in the future; `since` in another zone
 - J8 limits: numbers of the pool that are 0, negative, texts, missing, huge; throttled at every page; a wait of a day; a document dearer than the pool at size 1
@@ -67,12 +67,29 @@ Look at each row, try it, and give the report a table `| J1 | what was tried | w
   in `## Findings` as medium and under `Known limits:`; no test expects the leak
 - J12 size and speed: an answer near 4 MiB, 1,000 rows of 500 columns, a cell of 100,000 characters, a custom field's 20,000 options; every regular expression of the three files on 100,000 characters under 50 ms. Processor time, best of five. `connectors/call.ts` on main is slow on many texts; TIMPVG has a faster one:
   slowness that is its is a known limit until TIMPVG merges, not a repair of yours
+- J13 one fat parent, and more than 6,000 parents in a row without a line at size 1 (`bad_answer` by the runner's `EMPTY_PAGES`, a known limit; show it with the state's own counter, not with 6,000 calls): an ordinary read, a read of changes and a stop at each call around it; what is lost is in `parent_cut` and nowhere else
+- J14 counts and totals: 1e300, 9e15 twice on a page, a `totalCount` that jumps between pages; every cursor the source writes is one it takes; a count that is only a notice never costs a row
+- J15 names and ids: no notice, code, log line or cursor holds a name a customer typed; definitions called `__proto__`; ids that differ by U+0000 only, an id with `|`
+- J16 what a cell may carry into later code: `=cmd|x`, `<script>`, U+202E, U+2066, U+0007, U+2028, `javascript:` in `jobberWebUri`: unchanged in the cell, nowhere else. The CSV export quotes by the first character only (procedures/csv-import.ts): a note for TIMPVW and the screens
 
-`Known limits:` also names: an unknown error after a used cursor starts the object anew, so a vendor that repeats it can make a read start again without end; TIMPVW must bound the restarts. An empty `assignedUsers` may be a missing scope. Removing a connection leaves the grant at Jobber.
+J13 to J16 confirm what TIMPVJS04, 06 and 07a built: name their tests first and write a describe only for what they leave open.
+
+**`## Shared code` in the report.** Suspicions about main's own code, from reading only. Prove or refute each with throwaway tests in packages/server/test/connectors/jobber-throwaway.test.ts, deleted before the full run. Repair nothing there, commit no test that expects a defect. A table
+`| P1 | what was tried | proved, refuted or not tried: <why> | file and line, severity, proposal |`; only P3 and P8 may be left untried:
+- P1 `oauth/refresh.ts`: every answer of the token address but 429 and 5xx marks a code-flow connection as failed until a person signs in. Try 403 and 200 with HTML, an empty 404, 401 `invalid_client` (our own wrong secret), 400 `temporarily_unavailable`, then a good answer: does the next call work without a new sign-in?
+- P3 `run.ts`: the size never grows again after `too_large`: five refusals, then 163 clients; count the calls
+- P4 `define.ts`: `Paged` has no `waitMs`, and `askSource` puts no end to a list
+- P5 `oauth/flow.ts`, `store.ts`: a token the vendor repeats in `scope` reaches `integration_oauth`, the audit row and `connections.oauth.status`
+- P6 the same: 101 scopes in a refresh answer throw after the old token is dead. Is the connection signed out at the next refresh?
+- P8 `call.ts`: a token refreshed between reading the box and sending: is a 401 `signed_out` though a good token is stored?
+- P14 `store.ts`, `oauth/revoke.ts`: the connection removed while a page, and while a refresh, is being answered: no error thrown, no row, box or token left? The audit row says `none` for a grant that lives on
+
+`Known limits:` also names: another Jobber account signed in on the same connection in the middle of a read is not noticed by the source (owner TIMPVW, Q40.339: it compares `account` before each slice); two custom fields whose names are exchanged between `fields` and `read` change places without a word (F31);
+an unknown error after a used cursor starts the object anew, so a vendor that repeats it can make a read start again without end; TIMPVW must bound the restarts. An empty `assignedUsers` may be a missing scope. Removing a connection leaves the grant at Jobber.
 
 ## Done when
 
-- the report has `## Looked at` with rows J1 to J12, `## Findings` (severity, repair, test), `Known limits:` and `Open at high: 0`
+- the report has `## Looked at` with rows J1 to J16, `## Shared code` with P1, P3, P4, P5, P6, P8 and P14, `## Findings` (severity, repair, test), `Known limits:` and `Open at high: 0`
 - each row has its describe or names a test that passes; every test of the two folders passes; the figures stay at 0
 - autobuild/FABLE_OWED.md has the line; `vi.setConfig({ testTimeout: 60_000 })` is allowed in the new file only
 - the type check, the phases; last, the full run
