@@ -885,6 +885,81 @@
       ]
     },
     {
+      "id": "TPO12S07b",
+      "title": "Repairs of the wire and of the live tool",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two second readings found them; the repairs are written out, but what an answer proves asks for judgment.",
+      "depends_on": [
+        "TPO12S07"
+      ],
+      "covers": [
+        "Q58.1201"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S07",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06b",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo12-checks.mjs live",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "docs/research",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/run.ts",
+        "packages/posts-wire-google/test/recorded/run.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    },
+    {
       "id": "TPO12S08",
       "title": "Documents and acceptance",
       "milestone": "M4",
@@ -896,7 +971,8 @@
         "TPO12S06a",
         "TPO12S06a2",
         "TPO12S06b",
-        "TPO12S07"
+        "TPO12S07",
+        "TPO12S07b"
       ],
       "covers": [
         "Q58.1201",
@@ -913,7 +989,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S07",
+          "cmd": "node autobuild/steps/tpo12-checks.mjs verified TPO12S07b",
           "timeout_s": 60
         },
         {
