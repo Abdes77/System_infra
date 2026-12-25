@@ -40,10 +40,10 @@ shippedPacks(): PackRegistry                                     // made at the 
 ```
 
 **Three stages as in the country packs.** (1) Every pack through `checkPack` alone. (2) Across the packs that passed: a `key` used twice is `duplicate` at `key`, a `prefix` used twice
-`duplicate` at `prefix`, **a field id used twice** in two packs `duplicate` at that field's `id` (it is an object id of the platform); each at the later pack. (3) A deep copy of each, frozen
-to the bottom; answers are the same frozen objects at every call. Issues of stages 1 and 2 are given together, in the order of the packs, and `pack` is the pack's key when it can be read
-(guarded: a proxy never makes it throw another error), else `#<index>`. The message names the number of issues and the first five, never a whole pack. `get` answers null for an unknown key,
-also for `__proto__` and `constructor`. The given array and packs are never changed or kept.
+`duplicate` at `prefix`, **a field id used twice** in two packs `duplicate` at that field's `id` (`fields[2].id`, written by `memberPath` of `src/path.ts`) (it is an object id of the
+platform); each at the later pack. (3) A deep copy of each, frozen to the bottom; answers are the same frozen objects at every call. Issues of stages 1 and 2 are given together, in the order
+of the packs, and `pack` is the pack's key when it can be read (guarded: a proxy never makes it throw another error), else `#<index>`. The message names the number of issues and the first
+five, never a whole pack. `get` answers null for an unknown key, also for `__proto__` and `constructor`. The given array and packs are never changed or kept.
 
 **`packs/index.ts`** imports the JSON files (`import first from './<key>.json' with { type: 'json' }`) and exports the list `FILES`, one import and one entry each; it has no entry yet, and
 steps TIP1S09 and TIP1S10 add theirs. **No test asserts that `FILES`, `PACKS` or `shippedPacks()` is empty or has a fixed length**: the next steps add packs and may not change the tests of

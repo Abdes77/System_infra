@@ -7,6 +7,7 @@ Forty packs that try to be more than data are refused, each for the right reason
 ## Read
 
 - packages/industry-packs/src: testing.ts (`samplePack`, `checkPackWith`), check/index.ts, sections/helpers.ts, lists.ts (TIP1S01 to TIP1S05); test/check.test.ts for the form
+- autobuild/steps/TIP1S05.md: the table of rules, "Where an issue stands" and "One value, one judgement"; src/path.ts (how a path is written)
 - autobuild/SPEC.md: Q48.109 and "What it refuses" in the appendix
 
 **What every step of this track must know.** `packages/industry-packs` (`@erp/industry-packs`) holds industry packs: data that gives a company its industry's words, classes and fields.
@@ -59,8 +60,13 @@ the issues of both, so that everything named here stands in one of the 40:
 13. a pattern handed to `RegExp`: `(a+)+$`; hiding the state `sold`; code instead of data: `__proto__` as a member
 
 A value that breaks its form and reads as an address gives two codes at one place: `units.core` as a module `unknown_module` and `address_not_allowed`, `$t(words:unit.one)` in a word
-`placeholder_in_word` and `address_not_allowed` (TIP1S05). When the format answers another code than the author of the attempt would expect, the code of `checkPack` is right as long as the
-pack is refused at the right place; write such cases into the report under `Other code:`.
+`placeholder_in_word` and `address_not_allowed` (TIP1S05). **The answers follow the rules of TIP1S05, not the output of the check**: each issue stands at the value judged, and a value has
+one judgement. So: a filter object in `publicFields` and a percentage given as a number are `format` alone; `cost_total` and `holder_person` are `not_public`; type `reference` or `user` is
+`field_type` alone (its `options` and `unitOf` are not judged), `targetTypeId` `unknown_member` beside it; `=1+1` as `measureUnit` is `format`; a member the format does not have is one
+`unknown_member`, and below it, below `sections.market` (`unknown_section`) and below a word nobody defined only addresses are said; a purpose nobody defined is `unknown_member` at
+`sections.suppliers.<purpose>`; an amount without a currency is `missing_member` at `[0].currency` of its list; **every refusal of a `url` that is a text is one `address_not_allowed` at
+`url`**; `__proto__` is `unknown_member` at its path (`fields[0].__proto__`) and nothing else is judged. Where those rules leave another code than the author of the attempt would expect, the
+rules hold; write such cases into the report under `Other code:`. Where `checkPack` answers otherwise than the rules, that is a fault of an earlier step (`Got through:`).
 
 **Tests** (`attempts.test.ts`): one `it` per attempt, titled `attempt: <name>`, that compares the whole answer, every path and code; the list has exactly 40 entries with 40 names, every kind
 1 to 13 is there; `checkPack(samplePack())` is `[]`, and the sample with the section `demo` filled well is accepted, so no refusal comes from the sample or the section itself; for an attempt

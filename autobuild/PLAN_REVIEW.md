@@ -108,3 +108,44 @@ A third reader read the briefs of S04, S08, S09, S10 and S14 (10 findings, all a
 - **2, the gate** asks that the commit named is an ancestor of both `HEAD` and `origin/main`, and not that it equals the merge base at the time of the gate: `main` may take in work this branch rests on meanwhile, which moves the merge base.
 - **3, `veh_registration`** is `^[A-ZÅÄÖÜÆØ0-9]{2,10}$`: Å, Ä, Ö have a source (`VEH-4`), the other letters and the 10 are a choice the brief calls so.
 - **S01 and S02** keep "20 to 30 minutes": S01 is closed and S02 was issued.
+
+## Fourth round
+
+An independent reader ran the built words of S02 (commit a678d6452) and found seven points and one for S05, each shown by a run; all are applied. S03 would have passed 170 lines, so "Finish of the words" is a step of its own, **TIP1S16** (needs S02, directly before S03, built on opus at high; S05 needs it), and S03 is again without it.
+
+| Finding | Where |
+| --- | --- |
+| 1 a form whose form with a capital passes 40 characters is `long` | S16 `finish long:`; S05 `form:` |
+| 2 a lone surrogate is `format`, by `hasControlSign` | S16 `finish control:`; S05 `form:` (name, label, `ai.about` too) |
+| 3 a form that shows nothing is `empty` | S16 `finish empty:`; S05 `form:` |
+| 4 capitals: the language only for tr, az, lt; Georgian, Dutch `ij`, digraph letters | S16 `finish capital:` |
+| 5 `wordsIn` lists `$t(` + white space + `words:` as not known; the search stays linear | S16 `finish space:`, `finish linear:` |
+| 6 `defineSection` keeps a frozen deep copy of the neutral value | S03 `frozen neutral:` |
+| 7 language tags without case, one part dropped at a time; new DECISIONS lines | S16 `finish language:` |
+| S05 asks `wordFormFault` only with a string | S05 `form:` |
+
+- **7, the order.** "Then the pack's English, then the neutral word" is read for languages without neutral words. The neutral word of the asked language still comes before the pack's English, as Q48.102, the brief of S02 and its test have it; else a Swedish workspace would get English words from a pack that gives a word only in English.
+- **3 changes two answers of S02**: white space alone was `format` and `$` alone was good; both are `empty` now. S16 names the two lines of the test.
+- The rules were tried on a scratch copy of the built code (every case named in S16 for forms, capitals, tags and white space gave the answer the brief names).
+
+## Fifth round
+
+An independent reader looked for places in S16, S03 and S05 where the brief does not decide the answer (10 findings, 6 must and 4 should; S16 was sound). All ten are applied, normally with the reader's text.
+
+| Finding | Where |
+| --- | --- |
+| 1 at which path an issue stands | S05 "Where an issue stands" (`where:`); S11, S13 |
+| 2 what counts as defined when a field is gone or renamed | S05, row `not_defined`; S13 |
+| 3 stage 1: every value JSON cannot hold, the 65th level, an unreadable object inside the pack, the first 100, when `before` and `refs` are read | S05 stage 1 (`plain:`) |
+| 4 one form of a path: `memberPath` and `joinPath` in `src/path.ts`, made by S03, the cut of long names by S05 | S03 (`path:`, new gate check), S05, S06, S08, S11, S13 |
+| 5 one value, one judgement | S05 (`once:`); S11, S13 |
+| 6 codes of `suppliers` and the helpers | S03 (`own code:`) |
+| 7 limits of texts by code points, white space alone, which line breaks are allowed, `unitOf` only for `number` | S05, row `format` |
+| 8 after 1,000 pairs: which stay is not promised, the number and twice the same answer are | S05 |
+| 9 a well-formed `ModuleRef`, `languages`, the types of `checkPackWith`, the first module with the type | S05 |
+| 10 a gate check that compares whole answers | `plan.json`, S05 |
+
+- **Added to 10**: a case with five faults at once and one with `check: null` (good). The check was run on a stub (exit 0), on a stub with one wrong path (exit 1) and on the repository as it is (exit 1).
+- **Added to 2**: with `unit` null the lists of classes and identifiers are empty; `main` and `required` are not compared with a list of the class that is no list of texts.
+- **S11 and S13 write their expected answers from the rules, not from what the check prints.** Where the check answers otherwise, that is a fault of an earlier step.
+- **S05 stays one step**, now over 140 lines; what the new text says once was taken out of the table and the stages. S03 is over 140 lines too, by the two new bullets.

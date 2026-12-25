@@ -6,8 +6,8 @@
 
 ## Read
 
-- packages/industry-packs/src: types.ts, lists.ts, condition.ts, testing.ts (TIP1S01); words/define.ts (`wordFormFault`, S02; `hasControlSign`, S03); sections/issues.ts (`sectionIssues`),
-  define.ts, helpers.ts, address.ts (S03); pattern.ts (S04)
+- packages/industry-packs/src: types.ts, lists.ts, condition.ts, testing.ts (TIP1S01); words/define.ts (`wordFormFault`, S02; `hasControlSign`, S16); sections/issues.ts (`sectionIssues`),
+  define.ts, helpers.ts, address.ts, src/path.ts (S03); pattern.ts (S04)
 - packages/country-packs/src/validate.ts lines 215 to 340: `plainIssues`, the walk that makes a plain copy (the model for the first stage)
 - autobuild/SPEC.md: Q48.104, Q48.109 and the appendix from `checkPack` to the end of "What it refuses"
 
@@ -25,8 +25,8 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 - packages/industry-packs/src/check/{index,plain,shape,rules,versions}.ts, test/check.test.ts, test/check-refs.test.ts, test/check-any.test.ts; one export line each in src/index.ts and
   src/testing.ts; added in src/lists.ts: `RESERVED_PREFIXES` (exported from `index.ts` like the other lists) and `pathName`, `issues` in `PACK_LIMITS`, with test/lists.test.ts, which
-  compares the limits literally and counts the exported lists; in src/sections/issues.ts only how a path is written and where the walk stops, with its cases in test/check.test.ts; DECISIONS
-  lines
+  compares the limits literally and counts the exported lists; in src/path.ts (TIP1S03) only the cut of long names, in src/sections/issues.ts only where the walk stops, with the cases in
+  test/check.test.ts; DECISIONS lines
 
 ## Do not change
 
@@ -36,64 +36,94 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 ```ts
 checkPack(input: unknown, before?: IndustryPack, refs?: { modules: readonly ModuleRef[] }): PackIssue[]     // [] is good
-packRefs(pack: IndustryPack): PackRefs                                                                       // from the pack itself, retired ones too
-checkPackWith(known: { words: …; sections: … }, input, before?, refs?)   // the same with other words and sections: from testing.ts only
+packRefs(pack: IndustryPack): PackRefs   // from the pack itself, retired ones too; languages: the keys of name; read with guards: an entry without a key that is a text is left out, an on or type that is no text is ''
+checkPackWith(known: { words: Readonly<Record<string, WordDefinition>>; sections: Readonly<Record<string, Section>> }, input, before?, refs?)
+                                         // from testing.ts only; known stands instead of WORDS and SECTIONS, it is not added to them
 ```
 
-**Stages.** (1) **A plain copy under a budget**, each member read once through its descriptor, nesting at most 64. While it copies it counts nodes (`PACK_LIMITS.nodes`) and a lower bound of
-the bytes of the JSON (UTF-8 bytes of texts and keys, one for every other value), and **stops at the first excess with the single answer `too_large` at `''`**; at the end the exact bytes are
-compared with `PACK_LIMITS.bytes`. So an object that is named twice on each of 60 levels ends in bounded work and a huge text is never walked further. A function, symbol, accessor, cycle,
-class instance or `NaN` is `not_plain_data` at its path; **an own member `__proto__` at any depth is `unknown_member` at its path** and is not copied (`z.record` would drop it without a
-word); an array with holes is one `not_plain_data` at the array, found from its own keys and not by counting up to its length. After `PACK_LIMITS.firstIssues` issues the stage stops adding.
-When this stage has an issue nothing else is judged. A proxy that throws is caught: `not_plain_data` at `''`. **`before` and `refs` go through the same copy**; each counts as not given only
-when it is `undefined`; what is found there is said once each, at the path `@before` or `@refs` with the code of the stage (`not_plain_data`, `too_large`, `unknown_member`), and the pack is
-then judged without it: an unreadable `before` never lets a pack pass as compared (a `before` that is plain data and no pack, `null` included, is `format` at `@before`: `versionIssues` says
-it, step TIP1S06). `refs` whose `modules` is no list of well-formed `ModuleRef`s, `null` included, is `format` at `@refs`, and then nothing about roles and types is judged.
-`conditionTooLong` is asked only with class keys that have the right form (it throws for others). The spec's "throws for no input" means: **it never throws, for any input**. (2) Form and
-rules together. **Every issue at once** (up to the number below): a broken part hides no issue of another part, and a rule that reads a broken part says nothing about it. The answer is
-frozen, each pair of path and code once, sorted by path and then code (plain comparison of texts). Paths are written `unit.classes[2].fields[0]`; a member that is no plain name `words["a
-b"]`. In a path a member name longer than 64 characters is cut to its first 64 and `…`. Stage 2 and 3 together stop adding after 1,000 issues, in the fixed order of the walk, so that the
-answer stays the same. Both limits stand in `PACK_LIMITS` (`pathName: 64`, `issues: 1000`), and a test gives a key of 500,000 characters over 50,000 addresses, once at the root and once in
-the section `suppliers`: without the limits each path repeats the key and the process runs out of memory. So `sectionIssues` writes its paths through the same function and stops after the
-same number itself; a path is cut when it is made, never afterwards. (3) With `before` (anything but `undefined`): `versionIssues(pack, before)` of `src/check/versions.ts`. Make that file
-now with the signature, a comment and the answer `[]`; step TIP1S06 writes it.
+**Stage 1: a plain copy under a budget.** Each member is read once through its descriptor. While it copies it counts nodes (`PACK_LIMITS.nodes`) and a lower bound of the bytes of the JSON
+(UTF-8 bytes of texts and keys, one for every other value), and **stops at the first excess with the single answer `too_large` at `''`**; at the end the exact bytes are compared with
+`PACK_LIMITS.bytes`.
 
-**The rules** (code: when, path):
+- What JSON cannot hold is `not_plain_data` at its path: a function, symbol, bigint, `undefined` (also as the value of a member), a number that is not finite, an accessor, a member that is
+  not enumerable (but `length` of a list), a cycle, an object (no list) whose prototype is neither `Object.prototype` nor null; a member whose key is a symbol, or a member of a list that is
+  no entry, or a list with holes, at the object or list itself, once (holes are found from its own keys, not by counting up to its length). An object or list on the 65th level
+  (`PACK_LIMITS.nesting`; the pack is level 1) is `not_plain_data` at its path and is not entered.
+- An object that cannot be read (a proxy that throws or is revoked) is `not_plain_data` at its own path, which is `''` only for the pack itself, beside what else is found.
+- **An own member `__proto__` at any depth is `unknown_member` at its path** and is not copied (`z.record` would drop it without a word).
+- The first 100 different pairs (`PACK_LIMITS.firstIssues`) in the order of the walk stay (depth first, own keys in their order); the walk goes on counting and can still end in `too_large`
+  alone. When the pack's own copy has an issue, nothing else is judged, and `before` and `refs` are not looked at.
+- **`before` and `refs` go through the same copy**; each counts as not given only when it is `undefined`. What is found there is said at `@before` or `@refs` alone, each code once, and the
+  pack is then judged without it: an unreadable `before` never lets a pack pass as compared. A `before` that is plain data and no pack, `null` included, is `format` at `@before`
+  (`versionIssues` says it, step TIP1S06). `refs` whose `modules` is no list of well-formed `ModuleRef`s, `null` included, is `format` at `@refs`, and then nothing about roles and types is
+  judged (well formed: `key` a text, `types` an object of texts, `extensible` an object of objects with `class` a text or null, `roles` a list of texts; further members are passed over).
+
+**Stage 2: form and rules together**, every issue at once: a broken part hides no issue of another part, and a rule that reads a broken part says nothing about it (`conditionTooLong` throws
+for a class key without its form: it is asked only with good ones). **`checkPack` never throws, for any input.** The answer is frozen, each pair of path and code once, sorted by path and
+then code (plain comparison of texts); of two issues with the same pair and another `detail` the first stays.
+
+**Paths** are written by `memberPath` and `joinPath` of `src/path.ts`: `unit.classes[2].fields[0]`, `words["a b"]`. There a member name longer than 64 characters (`length`) is cut to its
+first 64 and `…` before it is written, so it always stands in brackets. Stage 2 and 3 together stop after 1,000 different pairs of path and code, those at `@before` and `@refs` among them,
+and `sectionIssues` stops after the same number itself. Which 1,000 of more stay is not promised, only that the same input gives the same answer; tests with more ask for the number and for
+twice the same answer. Both limits stand in `PACK_LIMITS` (`pathName: 64`, `issues: 1000`); a test gives a key of 500,000 characters over 50,000 addresses, once at the root and once in the
+section `suppliers`.
+
+**Stage 3**, with `before` (anything but `undefined`): `versionIssues(pack, before)` of `src/check/versions.ts`. Make that file now with the signature, a comment and the answer `[]`; step
+TIP1S06 writes it.
+
+**The rules** (the paths stand below the table):
 
 | Code | When |
 | --- | --- |
-| `unknown_member`, `missing_member`, `format` | a member that is not of the type; one that is missing (at its own path); a value of another form: `format` not 1, `key` not `^[a-z][a-z0-9_]{0,29}$`, `prefix` not 2 to 5 letters a to z, or the first part of a column of the unit (`RESERVED_PREFIXES`, added to `src/lists.ts`: `legal, model, first, asked, state, days, in, for, sale, sold, usage, on, cost`), so that no key of a pack can be the key of a neutral field, a cost included; `playbook` not `^[a-z][a-z0-9-]{0,39}$` or null, `group` and option ids not `^[a-z][a-z0-9_]{0,39}$`; a field's `on` and the key of a role set not `^[a-z][a-z0-9_]{0,39}$`; a role not `<module>.<role>` with both parts of that form and `<module>` either `crm` or one of `MODULE_KEYS` (so `example.com` is no role); `id` no lower-case UUID, `order` not finite, a text empty or too long (names 100, description 300, `ai.about` 600, a term 40 with at most 20 per language), or one with a control character or a direction mark of `wordFormFault` in it (`hasControlSign`; only `ai.about` and `description` may have line breaks), a language key not `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`, `measureUnit` not `km`/`mi` for distance, `h` for hours, 1 to 20 characters for count, null for null; `options` missing or empty for a choice or given for another type; `unitOf` on a type that is no number; `states.forbidden` not two different states |
-| `missing_language` | no `en` or no `sv` in a name, description, label, state word or `unitOf`; no `en` or `sv` for a word the pack gives, or one of the five forms missing in them (at the form). Other languages may leave forms out. `ai.about` needs only `en` |
-| `word_too_long`, `placeholder_in_word`, `format` | by `wordFormFault`: a form over 40 characters; one that holds `$t(` or `{{` (both would be read again as a placeholder; `$t(words:unit.one)` holds the dotted name `unit.one` and is `address_not_allowed` at the same place too: both are said); one that is empty, has white space at an end, a line break, a control character or a direction mark |
+| `unknown_member`, `missing_member`, `format` | a member that is not of the type; one that is missing; a value of another form: `format` not 1, `key` not `^[a-z][a-z0-9_]{0,29}$`, `prefix` not 2 to 5 letters a to z, or the first part of a column of the unit (`RESERVED_PREFIXES`, added to `src/lists.ts`: `legal, model, first, asked, state, days, in, for, sale, sold, usage, on, cost`), so that no key of a pack can be the key of a neutral field, a cost included; `playbook` not `^[a-z][a-z0-9-]{0,39}$` or null, `group` and option ids not `^[a-z][a-z0-9_]{0,39}$`; a field's `on` and the key of a role set not `^[a-z][a-z0-9_]{0,39}$`; a role not `<module>.<role>` with both parts of that form and `<module>` either `crm` or one of `MODULE_KEYS` (so `example.com` is no role); `id` no lower-case UUID, `order` no number, a text that is empty, only white space, or too long, counted by code points (names, labels, state words and `unitOf` 100, description 300, `ai.about` 600, a term 40 with at most 20 per language), or one with a control character, a direction mark or a lone surrogate in it (`hasControlSign`; for `ai.about` and `description` it is asked with U+000A and U+000D taken out, no other sign is allowed there), a language key not `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`, `measureUnit` not `km`/`mi` for distance, `h` for hours, 1 to 20 characters for count, null for null; `options` that do not fit the type; `unitOf` not null on a type other than `number`; `states.forbidden` not two different states |
+| `missing_language` | no `en` or no `sv` in a name, description, label, state word or `unitOf`; no `en` or `sv` for a word the pack gives, or one of the five forms missing in them. Other languages may leave forms out. `ai.about` needs only `en` |
+| `word_too_long`, `placeholder_in_word`, `format` | by `wordFormFault`, **which is asked only with a string** (it throws for `42`, null and a list; such a form is `format` by our own guard): a form over 40 characters, or whose form with a capital first letter is (`ß` and 39 letters); one that holds `$t(` or `{{` (both would be read again as a placeholder; `$t(words:unit.one)` holds the dotted name `unit.one` and is `address_not_allowed` at the same place too: both are said); one that is empty or shows nothing (U+200B alone), has white space at an end, a line break, a control character, a direction mark or a lone surrogate |
 | `address_not_allowed` | `looksLikeAddress` is true for **any text or record key anywhere in the pack**: words, names, descriptions, labels, `ai`, `measureUnit`, unknown members and sections too. Left out are only the `url` of an accepted `outsideLink` and values that have the closed form the format gives them (keys, ids, `playbook`, patterns, a role such as `crm.sales`). A value that breaks its form is not exempt and is looked at like any text (`example.com` as a role is `format` and `address_not_allowed`) |
-| `unknown_word`, `unknown_section`, `unknown_module`, `unknown_icon`, `unknown_check` | a key nobody defined, `constructor` and `toString` among them (`Object.hasOwn`). **A module of `MODULE_KEYS` is never an issue**, given in `refs` or not |
+| `unknown_word`, `unknown_section`, `unknown_module`, `unknown_icon`, `unknown_check` | a key nobody defined, `constructor` and `toString` among them (`Object.hasOwn`). **A module of `MODULE_KEYS` is never an issue**, given in `refs` or not. `check` absent or `null` is good: the identifier has no check digit |
 | `key_prefix` | a key of a class, field, identifier or equipment that is not `<prefix>_` and at least one more character of `[a-z0-9_]`, 40 at most in all |
-| `duplicate` | the same field id; the same key twice **within** the fields, within the classes, within the identifiers, within the equipment, within the role sets, or within the options of one field (a class and a field may share a key); a repeated entry in any list of keys; at the second place |
-| `not_defined` | a class, field or identifier key that is named and not defined: `identifiers`, `fields`, `main` (must stand in the class's `identifiers`), `required` (must stand in its `fields`), a key with the pack's prefix in `publicFields` that is not in its `fields`; what a section's refs refuse |
-| `not_public` | an entry of `publicFields` that is neither in `PUBLIC_UNIT_COLUMNS` nor one of the class's fields **whose `on` is `unit`**: so no pack can make a cost or a holder public. A key with the pack's prefix that is not in the class's `fields` is `not_defined` alone |
+| `duplicate` | the same field id; the same key twice **within** the fields, within the classes, within the identifiers, within the equipment, within the role sets, or within the options of one field (a class and a field may share a key); a repeated entry in any list of keys, or the same pair twice in `forbidden` |
+| `not_defined` | a class, field or identifier key that is named and not defined: `identifiers`, `fields`, `main` (must stand in the class's `identifiers`), `required` (must stand in its `fields`), a key with the pack's prefix in `publicFields` that is not in its `fields`; what a section's refs refuse. A key counts as defined when it stands as a text in the `key` of an entry of its list, whatever else is said about that entry (with `unit` null the lists of classes and identifiers are empty). When the list is no list, or one of its entries has no `key` that is a text, nothing is `not_defined` because of that list, and the `not_defined` of `sectionIssues` is left out too. `main` and `required` are compared only with the class's own list, and when that is no list of texts not at all. An entry of `publicFields` that stands in the class's `fields` but is defined nowhere is not said again (neither `not_defined` nor `not_public`). A class may list a field of another type in `fields`; that alone is no issue |
+| `not_public` | an entry of `publicFields` that is neither in `PUBLIC_UNIT_COLUMNS` nor one of the class's fields **whose `on` is `unit`**: so no pack can make a cost or a holder public |
 | `field_type` | a field type outside `PACK_FIELD_TYPES` (no reference, no user: a pack knows no data) |
 | `state_not_hideable` | `hidden` names one of `FIXED_STATES` |
 | `pattern` | `parsePattern` answers null |
-| `too_large` | more than 200 classes, 400 fields, 60 fields in a class, 2,000 pieces of equipment (at the list); a field listed by so many classes that `conditionTooLong` (at the field) |
-| from a section | `sectionIssues` with `packRefs`, path `sections.<key>` in front (`address_not_allowed`, `not_defined`, `unknown_member`, `format` …). The walk for addresses in a known section is `sectionIssues`' own; do not do it twice |
+| `too_large` | more than 200 classes, 400 fields, 60 fields in a class, 2,000 pieces of equipment; a field listed by so many classes that `conditionTooLong` |
+| from a section | `sectionIssues` with `packRefs`, joined to `sections.<key>` (`address_not_allowed`, `not_defined`, `unknown_member`, `format` …). The walk for addresses in a known section is `sectionIssues`' own; do not do it twice |
+
+**Where an issue stands**: at the value that is judged, never at the object around it; for the key of a record at that member. A missing member at its own path. A missing language at its own
+key (`name.sv`; `words.unit.sv`, one issue, its forms are not named besides), one issue for each of `en` and `sv`; a missing form at the form. `key_prefix` at the `key`; `duplicate` at the
+second and each later `key`, `id` or list entry (`unit.classes[1].key`, `fields[1].id`, `modules[2]`), of a pair in `forbidden` at the later pair. Too many of something at the list,
+`conditionTooLong` at `fields[i]`. A state nobody defined is `unknown_member` in `states.words` and `format` at the entry in `hidden` and `forbidden` (`unit.states.forbidden[0][1]`); two
+equal states, or an entry that is no pair, is `format` at `unit.states.forbidden[0]`. Too many terms: `format` at `ai.avoid.en`. `options` missing for a choice is `missing_member`, empty or
+given for another type `format`, each at `fields[i].options`. `unknown_role` at the role, `unknown_type` and `not_extensible` at `fields[i].on`.
+
+**One value, one judgement** (`address_not_allowed` and `duplicate` may stand beside it). A value of the wrong JSON type is `format` alone, and no other rule reads it or what is below it. A
+text outside a closed list has the code of that list alone, `format` where the list has none (a state, a measure); a key without its form is `key_prefix` alone. Below an unknown word,
+section or member only addresses are judged. When `type` has an issue, `options` and `unitOf` are not judged; when `measure` has one, `measureUnit` is not. When `prefix` has an issue (a
+reserved one too), no key is `key_prefix`, and no key counts as one "with the pack's prefix": such an entry of `publicFields` is `not_public` when it is neither a public column nor in the
+class's `fields`.
 
 **With `refs`** (without them nothing about roles and types is judged): `unknown_role`: a role `<module>.<role>` whose module is among the given ones and has no such role. `unknown_type`: an
 `on` that no given module has as a type, **only when every module of the pack's `modules` is given** (a module that is in the list of keys and not given is not judged yet). `not_extensible`:
-a given module has the type and does not name it in `extensible`. A given module may have the key `crm` (the base); its types and roles count like the others. A field no class lists is no
-issue: it is shown with every unit.
+the first given module that has the type does not name it in `extensible` (as in TIP1S07). A given module may have the key `crm` (the base); its types and roles count like the others. A
+field no class lists is no issue: it is shown with every unit.
 
 `z.strictObject` serves stage 2 (zod is a dependency, its issues map to the first three codes as in `sectionIssues`), with the rules above in code of our own that reads the copy with small
-guards. Nothing here is a parser to search for.
+guards.
 
 **Tests.** `check.test.ts`: `samplePack()` gives `[]`; **every code of `PACK_ISSUE_CODES` that this step raises has at least one case** made by one change of the sample, compared with the
-whole answer (`toEqual`), and a case that fails when a code of the list has no case (the seven codes of versions are named as TIP1S06's); two broken parts answer both; prefix `cost` with a
-field `cost_total`; a field on `work_order` in `publicFields`; `example.com` as a role, a role of a module nobody defined, `on` and a role set's key without their form; U+202E in a class's
-name and in `ai.about`, a line break in a name (in `ai.about` it is allowed); a class and a field that share a key (no issue); the order; limits at the limit and one over, the two of
-`PACK_LIMITS` above among them. `lists.test.ts` gets a case: the first part of every key of `UNIT_FIELDS` with an underscore, when it has 2 to 5 letters, and `cost` stand in
-`RESERVED_PREFIXES`. `check-refs.test.ts`: the three codes with `sampleModules()`, without refs, with a module missing, and `@refs` for `null`, for `modules` that is no list and for a
-`ModuleRef` without its form. `check-any.test.ts`: fast-check `fc.anything()` with proxies that throw, revoked proxies, cycles, getters that throw, `Object.create(null)`, a `__proto__`
-member, nesting of 10,000, 2 MB of text; an object named twice on each of 60 levels; an array of length 4,000,000,000 with one entry; a throwing and a revoked proxy as `before` and as
-`refs`, a cycle in each; class keys without their form that list a field: an array comes back, never a throw; random single changes of the sample (a member removed, renamed, given another
+whole answer (`toEqual`), and a case that fails when a code of the list has no case (the seven codes of versions are named as TIP1S06's); `where:` each sentence of "Where an issue stands"
+and of the row `not_defined`, `once:` each of "One value, one judgement", among them the prefix `cost` (`format` at `prefix` alone) and **five faults at once** in the sample with the whole
+answer (`name.sv` gone, `fields[0]` gone, `options` of the choice gone, the second class with the key of the first, `$t(words:unit.one)` as `words.unit.sv.many`); `check: null` (no issue); a
+field on `work_order` in `publicFields`; `example.com` as a role, a role of a module nobody defined, `on` and a role set's key without their form; U+202E in a class's name and in `ai.about`,
+a line break in a name (in `ai.about` it is allowed); a class and a field that share a key (no issue); `form:` a word's form of `ß` and 39 letters (`word_too_long`), one of U+200B alone and
+one of U+3164 alone (`format`), one with a lone surrogate (`format`), the forms `42`, null and a list (`format` at the form each, never a throw), and a lone surrogate in a class's name, in
+an option's label and in `ai.about` (`format` each); the order; each limit at the limit and one over. `lists.test.ts` gets a case: the first part of every key of `UNIT_FIELDS` with an
+underscore, when it has 2 to 5 letters, and `cost` stand in `RESERVED_PREFIXES`. `check-refs.test.ts`: the three codes with `sampleModules()`, without refs, with a module missing, and
+`@refs` for `null`, for `modules` that is no list and for a `ModuleRef` without its form. `check-any.test.ts`: fast-check `fc.anything()` with proxies that throw, revoked proxies, cycles,
+getters that throw, `Object.create(null)`, nesting of 10,000, 2 MB of text; an object named twice on each of 60 levels; an array of length 4,000,000,000 with one entry; `plain:` each kind of
+value stage 1 refuses (`__proto__` too), at its whole path, the 64th and 65th level, a proxy inside the pack beside another fault, 101 faults; a throwing and a revoked proxy as `before` and
+as `refs`, a cycle in each; class keys without their form that list a field: an array comes back, never a throw; random single changes of the sample (a member removed, renamed, given another
 JSON value) never throw; the input is never changed; twice the same answer.
 
 ## Working on this machine
@@ -118,8 +148,8 @@ JSON value) never throw; the input is never changed; twice the same answer.
 
 ## Done when
 
-- the three test files pass, nothing skipped, titles starting `code:` (57), `address anywhere:` (7), `refs:` (11), `never throws:` (14), `order:` (1), `limits:` (10), and `lists:` (5) in
-  `lists.test.ts`
+- the three test files pass, nothing skipped, titles starting `code:` (57), `form:` (5), `where:` (12), `once:` (8), `plain:` (12), `address anywhere:` (7), `refs:` (11), `never throws:`
+  (14), `order:` (1), `limits:` (10), and `lists:` (5) in `lists.test.ts`
 - `src/index.ts` exports `checkPack`, `packRefs` and `RESERVED_PREFIXES`; `src/testing.ts` exports `checkPackWith`; the browser bundle builds
 - a test compares the counted work of the first stage for a pack and one four times as large, and never a time; the time of a pack at every limit stands in the report as `Check time:`
 - docs/DECISIONS.md has a line for each choice the table leaves open and one for "never throws"

@@ -3,11 +3,11 @@
 Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-tip1`. The truth is
 `autobuild/state.json`; this page says what it does not.
 
-## State on 25 December 2026, 02:15 UTC
+## State on 25 December 2026, 03:20 UTC
 
 - Done and reviewed: TIP1S01, TIP1S02 (a678d6452; TIP8 and TIP2 may start from it).
-- In work: TIP1S15, the runner `tools/kpi/industry.mjs`. Its reviewed commit goes to the chain
-  session, for TIP9, TIP10 and TIP14.
+- Done and reviewed too: TIP1S15, the runner `tools/kpi/industry.mjs`. In work: TIP1S16 (finish of the words).
+  session, for TIP9, TIP10 and TIP14 (sent).
 - Then, in the order of the plan: S03, S04, S05, S06, S07 (TIP8 waits for S03 and S05 to S07), S12, S08,
   S09, S10, S11, S13, S14.
 
@@ -16,7 +16,7 @@ Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-ti
 1. `pg_ctlcluster 16 main start`. In a new container also `pnpm install`, `pnpm db:setup`,
    `pnpm db:migrate`.
 2. `node autobuild/ab.mjs start` (a new session: `takeover`), then the loop of
-   `autobuild/ORCHESTRATOR.md`. If TIP1S15's work is in the tree without a report, only its full verify
+   `autobuild/ORCHESTRATOR.md`. If the work of the step in hand is in the tree without a report, only its full verify
    and its report are missing.
 
 ## What is good to know

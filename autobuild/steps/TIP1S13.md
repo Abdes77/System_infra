@@ -8,8 +8,8 @@ Q48.110)
 ## Read
 
 - tools/kpi/industry.mjs: its header comment holds the contract of a KPI file (TIP1S15); tools/kpi/test/industry-files.test.ts
-- packages/industry-packs/src/testing.ts (`samplePack`, `attempts`, `checkPackWith`), src/packs.ts, src/lists.ts (`PACK_ISSUE_CODES`), test/check.test.ts; tools/checks/neutral-words.mjs (its
-  output)
+- packages/industry-packs/src/testing.ts (`samplePack`, `attempts`, `checkPackWith`), src/packs.ts, src/lists.ts (`PACK_ISSUE_CODES`), src/path.ts, test/check.test.ts;
+  tools/checks/neutral-words.mjs (its output)
 
 **What every step of this track must know.** `packages/industry-packs` (`@erp/industry-packs`) holds industry packs: data that gives a company its industry's words, classes and fields.
 Nothing uses it yet. It is **pure**: no Node built-in, no input or output, no clock, no randomness; it may import `zod` and nothing else (not even another package of the workspace). Its
@@ -40,13 +40,16 @@ The runner finds a file by its name, reads `id`, `track`, `title`, `figures` and
 - **KIP1**, figures `accepted` (broken packs accepted of 200, `atMost: 0`), `refused` (good packs refused of 3, `atMost: 0`), `wrongReason` (refused, but not with the expected answer,
   `atMost: 0`). `broken.mjs` gives exactly 200 entries `{ name, pack, before?, refs?, issues }`: the 40 of `attempts()` (through `checkPackWith`), and 160 made from the three real packs,
   each by **one change** of a good pack. **`issues` is the whole expected answer, `[{ path, code }]`, the same shape as in TIP1S11: any difference counts as a wrong reason**, a right code at
-  a wrong path and one issue too many included (compared are the pairs of path and code in their order; an optional detail is not). The changes are a table in code, `code → base pack, place,
-  value`, with fixed places, so the set is the same at every run and everybody sees which pack is used for what: at least 60 from `vehicles`, 50 from `boats`, 20 from `services`; no two
-  entries are alike. **Every code of `PACK_ISSUE_CODES` stands in at least three of all 200** (`address_not_allowed` from the attempts too): those of versions with the good pack as `before`,
-  the three of `refs` with invented `ModuleRef`s, `not_plain_data` with a cycle, an accessor and a throwing proxy. A **broken** pack counts as accepted when the check gives `[]` **or
-  throws**; a **good** one counts as refused when any of its three ways gives an issue **or throws** (`createPackRegistry` included; one pack counts once). The good ones: the packs of
-  `PACKS`, each alone, against itself as `before`, and all through `createPackRegistry`. When there are not exactly 200 or not exactly 3, `measure` throws. **`--quick` uses all 200 too**; it
-  takes no time. The detail names the count of each kind and the first five misses.
+  a wrong path and one issue too many included (compared are the pairs of path and code in their order; an optional detail is not). **The answers are written from the rules of TIP1S05**
+  ("Where an issue stands", "One value, one judgement" and its table, in autobuild/steps/TIP1S05.md) **and of TIP1S06, never copied from what the check printed**; paths as `src/path.ts`
+  writes them (`fields.veh_fuel` for a field that is gone, `name["sv-FI"]`). A field taken out is `not_defined` at each place in the `fields` of a class and nowhere else (not in `required`
+  or `publicFields`), and with `before` also `removed_field`; a throwing proxy inside the pack stands at its own path. The changes are a table in code, `code → base pack, place, value`, with
+  fixed places, so the set is the same at every run and everybody sees which pack is used for what: at least 60 from `vehicles`, 50 from `boats`, 20 from `services`; no two entries are
+  alike. **Every code of `PACK_ISSUE_CODES` stands in at least three of all 200** (`address_not_allowed` from the attempts too): those of versions with the good pack as `before`, the three
+  of `refs` with invented `ModuleRef`s, `not_plain_data` with a cycle, an accessor and a throwing proxy. A **broken** pack counts as accepted when the check gives `[]` **or throws**; a
+  **good** one counts as refused when any of its three ways gives an issue **or throws** (`createPackRegistry` included; one pack counts once). The good ones: the packs of `PACKS`, each
+  alone, against itself as `before`, and all through `createPackRegistry`. When there are not exactly 200 or not exactly 3, `measure` throws. **`--quick` uses all 200 too**; it takes no
+  time. The detail names the count of each kind and the first five misses.
 - **KIP2**, figure `words` (`atMost: 0`): runs `node tools/checks/neutral-words.mjs` as a child process and counts the places it prints: the lines of the form `<file>:<line>: "<word>" (…)`,
   line 0 included (a hit in a path); a line `exception for …` is no place. Exit 0 with its line of success is 0; exit 1 with at least one place is their number; anything else (a crash, a
   signal, output that cannot be read, exit 1 without a place) throws. So does a success over **fewer than 2,000 files** (about 2,340 today), and so does a check that no longer bites:

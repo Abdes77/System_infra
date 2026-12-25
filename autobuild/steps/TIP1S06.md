@@ -34,8 +34,9 @@ read **both** with guards: neither a broken `before` nor a broken new pack ever 
 is compared: it is no object (`null` included), its `key` or `prefix` is no text, `fields` is no list, `unit` is neither null nor an object with the lists `classes`, `identifiers`,
 `equipment`, an entry has no readable `id` or `key` (a text; `id` only for fields), or a field's `options` are there and no list of entries with such an `id`. A part of the **new** pack that
 has not its form (`key` or `prefix` no text, `unit` neither null nor an object, a list that is no list) is not compared: its own issue is already said. Paths point into the **new** pack
-where the thing stands; for something that is gone, the path of the list followed by the old key: `fields["veh_fuel"]` in the form TIP1S05 writes such members, through the same function (it
-cuts long names). `checkPack` ends at `PACK_LIMITS.issues` issues in all.
+where the thing stands; for something that is gone, the path of the list followed by the old key: `fields.veh_fuel` (`unit.classes.veh_van`, also when `unit` became null), written by
+`memberPath` of `src/path.ts` (it cuts long names). Two faults of the pack itself are said by the rules of TIP1S05 ("Where an issue stands", "One value, one judgement" in
+autobuild/steps/TIP1S05.md): a field that is gone and still listed by a class is also `not_defined` there. `checkPack` ends at `PACK_LIMITS.issues` issues in all.
 
 | Code | When |
 | --- | --- |
@@ -43,7 +44,7 @@ cuts long names). `checkPack` ends at `PACK_LIMITS.issues` issues in all.
 | `type_changed` | a field with the same `id` has another `type` or another `on`; **a class has another `measure` or `measureUnit`** (its readings would change their meaning) (at that member) |
 | `removed_field` | a field of `before` whose `id` is gone. When its key stands there under a new id, only `key_changed` at that field's `id` is said |
 | `removed_class`, `removed_identifier`, `removed_equipment` | a key of `before` is gone. `unit` that became `null` says it for each |
-| `removed_option` | an option id of a choice is gone (records hold it), at `fields[i].options["<id>"]`; not said for a field whose `type_changed` in `type` is said, nor for a field that is gone |
+| `removed_option` | an option id of a choice is gone (records hold it), at `fields[i].options.<id>`; not said for a field whose `type_changed` in `type` is said, nor for a field that is gone |
 
 - Fields are matched by `id`, everything else by `key`.
 - **Retiring is the way**: `retired: true` on a field, class, identifier, piece of equipment or option is never an issue, nor is taking it back.

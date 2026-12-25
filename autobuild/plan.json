@@ -47,7 +47,7 @@
     },
     {
       "id": "M1",
-      "title": "Sections and patterns"
+      "title": "Finish of the words, sections and patterns"
     },
     {
       "id": "M2",
@@ -437,16 +437,145 @@
       "skip_verify": true
     },
     {
+      "id": "TIP1S16",
+      "title": "Finish of the words",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The rules of language (capitals, invisible signs, tags) are easy to get nearly right and every published text passes through them, so opus at high; the opus review tries other languages.",
+      "depends_on": [
+        "TIP1S02"
+      ],
+      "covers": [
+        "Q48.102"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tip1s16.json && { pnpm exec vitest run packages/industry-packs/ --reporter=json --outputFile=.tmp/tip1s16.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip1s16.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'forms:#1' 'define:#3' 'total:#4' 'fallback:#6' 'capital:#4' 'resolve:#10' 'uses:#4' 'linear:#1' 'finish control:#4' 'finish empty:#2' 'finish long:#2' 'finish capital:#6' 'finish language:#5' 'finish space:#3' 'finish linear:#3' 'finish nested:#3'",
+          "timeout_s": 600
+        },
+        "mkdir -p .tmp && out=$(pnpm exec esbuild packages/industry-packs/src/index.ts --bundle --platform=browser --format=esm --log-level=warning --outfile=.tmp/industry-packs.js 2>&1) && test -z \"$out\" || { echo \"$out\"; echo 'the browser bundle fails or warns'; exit 1; }",
+        "node -e \"import('./packages/industry-packs/src/index.ts').then(m=>{const w=process.argv.slice(1).filter(n=>m[n]===undefined);if(w.length){console.error('not exported: '+w.join(', '));process.exit(1)}})\" defineWord wordFormFault wordsFor resolveWords wordsIn WORDS WORD_KEYS WORD_FORMS",
+        "node -e \"import('./packages/industry-packs/src/words/define.ts').then(m=>{const f=m.hasControlSign;if(typeof f!=='function'||f('a b')!==false||f('a'+String.fromCodePoint(128512))!==false||![9,10,133,1564,8207,8232,8238,8297,55296,56320].every(c=>f('a'+String.fromCharCode(c)+'b')===true)){console.error('src/words/define.ts: hasControlSign is missing or wrong');process.exit(1)}})\"",
+        "node -e \"import('./packages/industry-packs/src/index.ts').then(m=>{const f=m.wordFormFault,u=String.fromCharCode,cap=(l,s)=>m.wordsFor({words:{unit:{[l]:{one:s}}}},l).unit.oneCap;const bad=[[f(u(223)+'a'.repeat(39)),'long'],[f(u(223)+'a'.repeat(38)),null],[f(u(8203)),'empty'],[f(u(12644)),'empty'],[cap('el',u(972,967)),u(908,967)],[cap('nl','ijs'),'IJs'],[cap('ka',u(4315)),u(4315)],[cap('hr',u(454)),u(453)],[cap('tr','i'),u(304)],[m.wordsFor(null,'SV').unit.one,'enhet'],[m.wordsIn('\\$t( words:unit.one)').map(x=>x.known).join(),'false']].map((x,i)=>x[0]===x[1]?'':'case '+(i+1)+': '+x[0]).filter(Boolean);if(bad.length){console.error(bad.join(', '));process.exit(1)}})\"",
+        "! grep -rnE \"RegExp\\(|new RegExp|eval\\(|new Function|from 'node:|from '@erp/\" packages/industry-packs/src || { echo 'the package must not hold this'; exit 1; }",
+        "for w in 'Words:' 'For TIP8:'; do grep -qF \"$w\" autobuild/reports/TIP1S16.md || { echo \"autobuild/reports/TIP1S16.md lacks the line $w\"; exit 1; }; done",
+        "grep -q '^- TIP1S16:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIP1S16'; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIP1S16.md || { echo 'autobuild/reports/TIP1S16.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
+        "test \"$(tail -n 1 .tmp/tip1s16-verify.log)\" = 'TIP1S16 verify exit 0' || { echo 'the last line of .tmp/tip1s16-verify.log is not: TIP1S16 verify exit 0'; exit 1; }"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/automations",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/experiment-rules",
+        "packages/experiments",
+        "packages/formula",
+        "packages/i18n",
+        "packages/inbox-widget-client",
+        "packages/intake",
+        "packages/intake-files",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/site",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/acceptance",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/README.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "autobuild/specs",
+        "docs/HUMAN_TODO.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "packages/industry-packs/package.json",
+        "packages/industry-packs/tsconfig.json",
+        "packages/industry-packs/test/imports.test.ts",
+        "tools",
+        "packages/industry-packs/src/index.ts",
+        "packages/industry-packs/src/types.ts",
+        "packages/industry-packs/src/lists.ts",
+        "packages/industry-packs/src/words/index.ts",
+        "packages/industry-packs/src/words/unit.ts",
+        "packages/industry-packs/test/lists.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TIP1S03",
       "title": "Sections and purposes",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Recorded exception to sonnet: with S05 it is the guard for everything a pack may never do, and the sections of nine later parts rest on it; it also closes three gaps in the words of S02, whose brief was already issued.",
+      "why": "Recorded exception to sonnet: with S05 it is the guard for everything a pack may never do, and the sections of nine later parts rest on it.",
       "depends_on": [
-        "TIP1S01",
-        "TIP1S02"
+        "TIP1S01"
       ],
       "covers": [
         "Q48.103"
@@ -465,14 +594,14 @@
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/tip1s03.json && { pnpm exec vitest run packages/industry-packs/ --reporter=json --outputFile=.tmp/tip1s03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip1s03.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'finish control:#3' 'finish nested:#3' 'finish linear:#2' 'section:#14' 'later parts:#6' 'checked by:#5' 'rules:#9' 'amount:#8' 'percent:#8' 'link ok:#6' 'link refused:#27' 'address:#26' 'no address:#18'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tip1s03.json && { pnpm exec vitest run packages/industry-packs/ --reporter=json --outputFile=.tmp/tip1s03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip1s03.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'section:#14' 'frozen neutral:#3' 'path:#8' 'own code:#9' 'later parts:#6' 'checked by:#5' 'rules:#9' 'amount:#8' 'percent:#8' 'link ok:#6' 'link refused:#27' 'address:#26' 'no address:#18'",
           "timeout_s": 600
         },
         "mkdir -p .tmp && out=$(pnpm exec esbuild packages/industry-packs/src/index.ts --bundle --platform=browser --format=esm --log-level=warning --outfile=.tmp/industry-packs.js 2>&1) && test -z \"$out\" || { echo \"$out\"; echo 'the browser bundle fails or warns'; exit 1; }",
         "node -e \"import('./packages/industry-packs/src/index.ts').then(m=>{const w=process.argv.slice(1).filter(n=>m[n]===undefined);if(w.length){console.error('not exported: '+w.join(', '));process.exit(1)}})\" defineSection SECTIONS SECTION_KEYS startingAmount startingPercent outsideLink classRef fieldRef identifierRef checkedBy looksLikeAddress",
-        "node -e \"import('./packages/industry-packs/src/words/define.ts').then(m=>{const f=m.hasControlSign;if(typeof f!=='function'||f('a b')!==false||![9,10,133,1564,8207,8232,8238,8297].every(c=>f('a'+String.fromCharCode(c)+'b')===true)){console.error('src/words/define.ts: hasControlSign is missing or wrong');process.exit(1)}})\"",
+        "node -e \"import('./packages/industry-packs/src/path.ts').then(({memberPath:m,joinPath:j})=>{const got=[m('','name'),m('name','sv'),m('name','sv-FI'),m('','a b'),m('fields',2),m('a','__proto__'),j('sections.demo','[1].currency'),j('','name.sv'),j('name.sv',''),j('a','b')].join(' | ');const q=String.fromCharCode(34);const want=['name','name.sv','name['+q+'sv-FI'+q+']','['+q+'a b'+q+']','fields[2]','a.__proto__','sections.demo[1].currency','name.sv','name.sv','a.b'].join(' | ');if(got!==want){console.error('src/path.ts gives '+got);process.exit(1)}})\"",
         "! grep -rnE \"RegExp\\(|new RegExp|eval\\(|new Function|from 'node:|from '@erp/\" packages/industry-packs/src || { echo 'the package must not hold this'; exit 1; }",
-        "for w in 'postKinds:' 'Words:'; do grep -qF \"$w\" autobuild/reports/TIP1S03.md || { echo \"autobuild/reports/TIP1S03.md lacks the line $w\"; exit 1; }; done",
+        "for w in 'postKinds:'; do grep -qF \"$w\" autobuild/reports/TIP1S03.md || { echo \"autobuild/reports/TIP1S03.md lacks the line $w\"; exit 1; }; done",
         "grep -q '^- TIP1S03:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIP1S03'; exit 1; }",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TIP1S03.md || { echo 'autobuild/reports/TIP1S03.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
         "test \"$(tail -n 1 .tmp/tip1s03-verify.log)\" = 'TIP1S03 verify exit 0' || { echo 'the last line of .tmp/tip1s03-verify.log is not: TIP1S03 verify exit 0'; exit 1; }"
@@ -552,7 +681,8 @@
         "packages/industry-packs/package.json",
         "packages/industry-packs/tsconfig.json",
         "packages/industry-packs/test/imports.test.ts",
-        "tools"
+        "tools",
+        "packages/industry-packs/src/words"
       ],
       "review": {
         "model": "opus",
@@ -691,7 +821,7 @@
       "effort": "high",
       "why": "Recorded exception to sonnet: the one gate between staff-written data and every workspace; many rules, all issues at once, never a throw.",
       "depends_on": [
-        "TIP1S02",
+        "TIP1S16",
         "TIP1S03",
         "TIP1S04"
       ],
@@ -712,11 +842,12 @@
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/tip1s05.json && { pnpm exec vitest run packages/industry-packs/ --reporter=json --outputFile=.tmp/tip1s05.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip1s05.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'code:#57' 'address anywhere:#7' 'refs:#11' 'never throws:#14' 'order:#1' 'limits:#10' 'lists:#5'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tip1s05.json && { pnpm exec vitest run packages/industry-packs/ --reporter=json --outputFile=.tmp/tip1s05.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip1s05.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'code:#57' 'form:#5' 'where:#12' 'once:#8' 'plain:#12' 'address anywhere:#7' 'refs:#11' 'never throws:#14' 'order:#1' 'limits:#10' 'lists:#5'",
           "timeout_s": 600
         },
         "mkdir -p .tmp && out=$(pnpm exec esbuild packages/industry-packs/src/index.ts --bundle --platform=browser --format=esm --log-level=warning --outfile=.tmp/industry-packs.js 2>&1) && test -z \"$out\" || { echo \"$out\"; echo 'the browser bundle fails or warns'; exit 1; }",
         "node -e \"import('./packages/industry-packs/src/index.ts').then(m=>{const w=process.argv.slice(1).filter(n=>m[n]===undefined);if(w.length){console.error('not exported: '+w.join(', '));process.exit(1)}})\" checkPack packRefs RESERVED_PREFIXES",
+        "node -e \"Promise.all([import('./packages/industry-packs/src/index.ts'),import('./packages/industry-packs/src/testing.ts')]).then(([m,t])=>{if(typeof t.checkPackWith!=='function'){console.error('src/testing.ts does not export checkPackWith');process.exit(1)}const bad=[['',()=>{}],['name.sv:missing_language',p=>{delete p.name.sv}],['unit.classes[0].fields[0]:not_defined,unit.classes[1].fields[0]:not_defined',p=>{p.fields.shift()}],['prefix:format',p=>{p.prefix='cost'}],['fields[0].order:not_plain_data',p=>{p.fields[0].order=Infinity}],['unit.classes[0].icon:unknown_icon',p=>{p.unit.classes[0].icon='constructor'}],['fields[0].options:missing_member,name.sv:missing_language,unit.classes[0].fields[0]:not_defined,unit.classes[1].fields[0]:not_defined,unit.classes[1].key:duplicate,words.unit.sv.many:address_not_allowed,words.unit.sv.many:placeholder_in_word',p=>{delete p.name.sv;p.fields.shift();delete p.fields[0].options;p.unit.classes[1].key=p.unit.classes[0].key;p.words.unit.sv.many='\\$t(words:unit.one)'}],['',p=>{p.unit.identifiers[0].check=null}]].map(([want,change],i)=>{const p=t.samplePack();change(p);const got=m.checkPack(p).map(x=>x.path+':'+x.code).join();return got===want?'':'case '+(i+1)+': '+got}).filter(Boolean);if(bad.length){console.error(bad.join(' | '));process.exit(1)}})\"",
         "! grep -rnE \"RegExp\\(|new RegExp|eval\\(|new Function|from 'node:|from '@erp/\" packages/industry-packs/src || { echo 'the package must not hold this'; exit 1; }",
         "for w in 'Check time:'; do grep -qF \"$w\" autobuild/reports/TIP1S05.md || { echo \"autobuild/reports/TIP1S05.md lacks the line $w\"; exit 1; }; done",
         "grep -q '^- TIP1S05:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIP1S05'; exit 1; }",

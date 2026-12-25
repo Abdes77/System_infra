@@ -8,8 +8,8 @@ requirements)
 ## Read
 
 - packages/industry-packs/src: `index.ts` and the first comment of each other file; the first comments of tools/checks/neutral-words.mjs and tools/kpi/industry.mjs
-- autobuild/reports: TIP1S01 to TIP1S13 and TIP1S15 with their reviews, only the parts on deviations, findings, `For TIP8:`, `For TIP9:`, `For the other tracks:`, `For the chain session:`,
-  `Format gaps:`, `Not confirmed:`
+- autobuild/reports: TIP1S01 to TIP1S13, TIP1S15 and TIP1S16 with their reviews, only the parts on deviations, findings, `For TIP8:`, `For TIP9:`, `For the other tracks:`, `For the chain
+  session:`, `Format gaps:`, `Not confirmed:`
 - docs/ARCHITECTURE.md: the table of section 1, the list of section 2, and the section "Tests of everything: the arithmetic (track TAB7)" (the form of a pure package's section), and section
   17 "KPI measurement" with its table; docs/HOWTO.md: "Add a country pack" and "Add a check"; docs/HUMAN_TODO.md: "Parts 48 to 57"; docs/BUILD_REPORT.md: its last section
 
