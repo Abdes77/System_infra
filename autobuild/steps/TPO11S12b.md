@@ -12,7 +12,7 @@ A caller who does what the design says never doubles a post on LinkedIn and neve
 
 - `autobuild/steps/TPO11-COMMON.md`
 - `docs/design/part-58.md` lines 196 to 229 (section 6)
-- `packages/posts-wire-linkedin/test/rest/**`, `test/contract.test.ts`, `test/lost.ts` (the caller's model), `test/little.test.ts` (the hostile texts)
+- `autobuild/reports/TPO11S12a.review.md`, its findings; `packages/posts-wire-linkedin/test/rest/**`, `test/contract.test.ts`, `test/lost.ts` (the caller's model), `test/little.test.ts` (the hostile texts)
 - `packages/posts/src/stand-in/sending.ts` (`FAULTS`, `Sending`); `packages/posts/src/wire.ts`
 
 ## Owns
@@ -25,6 +25,7 @@ A caller who does what the design says never doubles a post on LinkedIn and neve
 
 ## What is built, in `test/pretended.test.ts`
 
+- The stage comes from `stageOf(options, wire)` of `test/rest/stage.ts`; ids outside of the front are URNs. `failsAfterMs`, `refusesDuplicates` and `accounts` (a second token, without the right to a post) are options; the files a plan names have to stand in `files`. A test may not write a member `skip` (`pure.test.ts`): a fault is put directly before its call. The front saves and loads nothing: a kill is of our side alone.
 - For words, article, picture, pictures and video: a caller in short (prepare until null, publish once, on `unclear` look at 1, 5, 15 and 60 minutes; what counts as found is decided by `test/lost.ts` alone, used here and not written again: every page read, each id once, the code in the link where the plan has one, else exactly the text, never another target's, two that fit are none, `working` is "may still appear"; an error in answer to a look, whatever its class, is no move) through every fault of the network at every call, with a kill after every call (`done` through JSON). **Doubled posts: 0.** Every end agrees with `standing`: published and there, refused and not there, or unsure. A post is `accepted` at its 201, so every history ends with a look.
 - **Unreadable refusals**: the same histories with a proxy in front that replaces each answer in turn by a 401, 403, 404, 409, 422 or 429 with an empty body, once after the network acted and once before: never a second post.
 - **What arrives**: the pretended network holds, for every form, the text sign for sign (200 of the hostile texts of `test/little.test.ts`), each picture in its order with its alternative text, the link and its title. A look by the list names the same link, sign for sign, for every form.
