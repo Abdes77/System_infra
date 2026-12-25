@@ -2,8 +2,10 @@
 // `platform.databases`, whether this staff process has a reporting copy set for it, whether reads
 // may use it now, how far it is behind and why it is not used. The state is `reportingState` of
 // `@erp/db` as this process sees it: it needs the reporting URL and the `erp_client` URL of the
-// database in the staff process, and says `not_configured` or `error` without them, never a wrong
-// "usable". No tenant is read, and no URL, host or error text is in the answer.
+// database in the staff process, and says `not_configured` or `error` without them. The lag is
+// judged by this process's own `REPORTING_MAX_LAG_SECONDS`, so it must be the client API's value for
+// `usable` to tell what the client API does. No tenant is read, and no URL, host or error text is
+// in the answer.
 import { type ReportingState, reportingState } from '@erp/db';
 import { platformDatabaseIds } from '../lifecycle/parts-tick.ts';
 import { impl } from './base.ts';
