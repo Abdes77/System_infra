@@ -42,6 +42,9 @@
 // 5. sets aside the tenant's unprocessed outbox events made after the restore point (point.ts: also
 //    those of a change that began before it and committed after it), staff jobs
 //    (`job.staff.*`) excepted: they belong to the undone time and never go out;
+//    Then, for an undo, the events the undone restore had set aside wait again (outcomes.ts), and
+//    the built-in steps `notifications.sent.keep` and `inbox.takeover.keep` (outcomes.ts): what was
+//    sent stays sent, and a conversation a person took over stays with the person;
 // 6. runs every registered replay hook (none is needed for the built-in steps);
 // 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
 //    before the swap had the lock), the version each table got, with the event `tenant.restore.applied`.
@@ -86,6 +89,15 @@ import { OUTBOX_IDS_MAX } from './count.ts';
 import { deletedToKeep, keepDeleted } from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
+import {
+  keepSent,
+  keepTakeovers,
+  liveOutcomes,
+  reopenEvents,
+  type SendsAtPoint,
+  sendsAtPoint,
+  setAsideSince,
+} from './outcomes.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import {
   BUILT_IN_REPLAYS,
@@ -465,6 +477,10 @@ interface Prepared {
   confirmed: ConfirmedAccess;
   /** The snapshot's `guard` tables. */
   guards: GuardPrints;
+  /** What the snapshot still had to send (outcomes.ts). */
+  sends: SendsAtPoint;
+  /** The events an earlier restore set aside that this one brings back. */
+  reopen: readonly string[];
   /** The versions the audit log names, read before the lock. */
   logged: LoggedVersions;
 }
@@ -493,6 +509,13 @@ async function prepare(ctx: PhaseContext): Promise<Prepared> {
     review: await reviewPoint(snapshot),
     confirmed: await confirmedAccess(run),
     guards: await guardPrints(snapshot, ctx.manifest),
+    sends: await sendsAtPoint(snapshot),
+    reopen: await setAsideSince(db, snapshot, run.at, {
+      outbox: OUTBOX_TABLES,
+      audit: AUDIT_LOG_SOURCE,
+      action: APPLIED_ACTION,
+      staffTopic: STAFF_TOPIC,
+    }),
     logged: await db.read(async (tx) => {
       const q = queryOf(tx);
       return loggedVersions(q, run.tenantId, await versionedNow(ctx, q, tx.storage.records), {
@@ -600,6 +623,7 @@ function swapChange(
       );
       const records = tx.storage.records === 'split' ? 'records_v2' : 'records';
       const deletions = await deletedToKeep(q, run, records, prepared.confirmed.preview);
+      const outcomes = await liveOutcomes(q, tx.tenantId, prepared.sends);
       const keys = await fixedKeys(q, tx.tenantId, versioned);
       const hooks = restoreReplays();
       const hookContext = () => ({ runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
@@ -637,13 +661,18 @@ function swapChange(
       const totals = await rebuildTotals(tx, run.at, known);
       // 5. The outbox.
       const outbox = await setAsideEvents(q, tx.tenantId, run.at, known);
+      // 5. An undo: the events the restore it undoes had set aside.
+      const reopened = await reopenEvents(q, tx.tenantId, prepared.reopen, OUTBOX_TABLES);
+      // 5. notifications.sent.keep and inbox.takeover.keep.
+      await keepSent(q, tx.tenantId, prepared.sends, outcomes);
+      await keepTakeovers(q, tx.tenantId, outcomes);
       // 6. The replay hooks, after the rows are loaded.
       for (const [n, hook] of hooks.entries()) await hook.run(tx, hookContext(), before[n]);
       // 7. The detail: counts and times only.
       const detail: JsonObject = {
         runId: run.id,
         tables: counts,
-        outbox: { setAside: outbox.setAside, byTopic: outbox.byTopic },
+        outbox: { setAside: outbox.setAside, byTopic: outbox.byTopic, ...reopened },
         undoAt,
         swappedAt,
         ms: Math.round(performance.now() - began),
@@ -721,6 +750,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
       setAside: Number(outbox.setAside) || 0,
       byTopic: asObject(outbox.byTopic),
       ids,
+      reopened: Number(outbox.reopened) || 0,
     },
   };
 }

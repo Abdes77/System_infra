@@ -206,6 +206,8 @@ describe('a tenant restore and the imports of the restore point', () => {
         'config.republish',
         IMPORTS_STOP,
         TOTALS_REBUILD,
+        'notifications.sent.keep',
+        'inbox.takeover.keep',
       ]);
       expect(detail?.imports).toEqual({ stopped: 2 });
 

@@ -19,6 +19,7 @@
 // Guards answer codes only.
 import type { Row, SqlRunner, TenantDb, TenantTableInfo, TenantWriteTx } from '@erp/db';
 import { REFUSAL_CODE } from './errors.ts';
+import { SENT_KEEP, TAKEOVER_KEEP } from './outcomes.ts';
 
 /** What a guard reads: the tenant and the run, live and in the snapshot, all read only. */
 export interface RestoreGuardContext {
@@ -113,6 +114,8 @@ export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([
   CONFIG_REPUBLISH,
   IMPORTS_STOP,
   TOTALS_REBUILD,
+  SENT_KEEP,
+  TAKEOVER_KEEP,
 ]);
 
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */

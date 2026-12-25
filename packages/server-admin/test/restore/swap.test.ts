@@ -1057,6 +1057,8 @@ describe('the built-in import step', () => {
       'config.republish',
       'records.imports.stop',
       'records.totals.rebuild',
+      'notifications.sent.keep',
+      'inbox.takeover.keep',
     ]);
     expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
     // The one of the point the test wrote, and the one of the fill (`queued`): both failed.
