@@ -18,6 +18,7 @@ import {
   type ExportPhase,
   exportKeyOf,
 } from '../../src/lifecycle/export.ts';
+import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
 import { cancelOperation, createOperation } from '../../src/lifecycle/operations.ts';
 import { createS3OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -115,6 +116,7 @@ describe('the export operation (T11FS07)', () => {
       bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
       fileName: `tenant-${a.subdomain}.tar.gz`,
+      rule: EXPORT_RULE,
     });
     // Several gzip members, read as one stream.
     const writer = row?.cursor.writer as { members: number } | undefined;
@@ -282,6 +284,23 @@ describe('the export operation (T11FS07)', () => {
     expect(await expiry(at(6 * 86_400_000))).toEqual({ ran: true, units: 0 });
     expect(existsSync(join(stores.opsDir, String(done?.key)))).toBe(true);
     expect((await call('lifecycle.exportLink', { operationId })).status).toBe(200);
+    // A file of another rule, or of a release without one, may hold hashes: no link, though it is there.
+    const ruled = (rule: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `update platform.tenant_operations
+              set result = result - 'rule' || jsonb_strip_nulls(jsonb_build_object('rule', $2::int))
+            where id = $1::uuid`,
+          [operationId, rule],
+        ),
+      );
+    for (const rule of [null, EXPORT_RULE + 1]) {
+      await ruled(rule);
+      const refused = await call('lifecycle.exportLink', { operationId });
+      expect(refused.status).toBe(404);
+      expect(refused.data).toMatchObject({ code: 'NOT_FOUND', message: 'export_expired' });
+    }
+    await ruled(EXPORT_RULE);
     const later = at(7 * 86_400_000 + 60_000);
     expect(await expiry(later)).toEqual({ ran: true, units: 1 });
     expect(existsSync(join(stores.opsDir, String(done?.key)))).toBe(false);

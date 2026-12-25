@@ -11,6 +11,13 @@
 // and addresses that are a secret themselves. What the customer wrote, and hashes of plain data (of
 // an address, a page, a unique value), stay in.
 
+/**
+ * The number of the rule an archive was written by, in the cursor and the result of its operation.
+ * Raise it whenever something that was in the archive is taken out: an export under way then starts
+ * over, and a finished file of another rule is linked no more (`lifecycle.exportLink`).
+ */
+export const EXPORT_RULE = 1;
+
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   activity: 'tenant_id id type_id record_id kind actor_user_id at data',

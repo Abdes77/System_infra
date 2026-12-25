@@ -63,6 +63,7 @@ import {
   reportingStatementTimeoutMs,
 } from './reporting.ts';
 import { type TenantWorkPlace, takeTenantWorkPlace } from './tenant-work.ts';
+import { noteWrite, touchesEnded } from './touch.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
@@ -149,9 +150,13 @@ const openings = new Map<string, Promise<Sql>>();
 /** Every pool of a sealed URL, also once it left the map (a concurrent caller's 28P01, review). */
 const sealedPools = new WeakSet<Sql>();
 
-/** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
+/**
+ * Ends a pool that left the map: a running transaction gets the limit a transaction of an app role
+ * has in this process (30 s in a worker), at least 5 s, and 5 s when there is no limit; then its
+ * connections are closed.
+ */
 function endPool(sql: Sql): void {
-  sql.end({ timeout: 5 }).catch(() => {});
+  sql.end({ timeout: Math.max(5, transactionLimitMs('client') / 1000) }).catch(() => {});
 }
 
 /** The pool of `url` if it is open, marked as the most recently used. */
@@ -165,8 +170,8 @@ function usePool(url: string): Sql | undefined {
 
 /**
  * Keeps `pool` as the most recently used and ends the least recently used ones beyond
- * `TENANT_POOL_MAX`. A transaction on an ended pool finishes within 5 s or fails with the
- * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
+ * `TENANT_POOL_MAX`. A transaction on an ended pool finishes in the time `endPool` gives or fails
+ * with the driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
  */
 function keepPool(url: string, pool: Pool): Sql {
   if (pool.sealed) sealedPools.add(pool.sql);
@@ -437,11 +442,15 @@ export async function reportingStatement(
   return rows.map((row) => ({ ...row }));
 }
 
-/** Ends every pool of this process (a tool before it exits; tests). */
+/**
+ * Ends every pool of this process (a tool before it exits; tests), and waits for the touches its
+ * last writes started, 5 seconds at most (touch.ts).
+ */
 export async function endTenantPools(): Promise<void> {
   const open = [...pools.values()];
   pools.clear();
   await Promise.all(open.map(({ sql }) => sql.end({ timeout: 5 }).catch(() => {})));
+  await touchesEnded();
 }
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
@@ -1110,6 +1119,8 @@ async function transactionOn<T>(
   }
   scope.ended = true;
   log('tx.slow');
+  // Committed, on this database: a dedicated one is noted as in use, beside the caller's way.
+  if (mode === 'read write') noteWrite(databaseId, role, env);
   return result;
 }
 

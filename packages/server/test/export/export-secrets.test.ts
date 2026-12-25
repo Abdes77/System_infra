@@ -217,15 +217,26 @@ beforeAll(async () => {
        values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, now(), now())`,
       [tenantId, id, newId(), STAFF, STAFF_NAME, actor.userId],
     );
-    // The audit row of `routes/handoff.ts`: its detail is the whole row.
-    await q(
-      `insert into tenant.audit_log (tenant_id, id, actor_user_id, actor_staff_id, action,
+    // The audit row of `routes/handoff.ts`: its detail is the whole row. In both logs: a database
+    // whose log was moved writes to the second.
+    for (const log of ['audit_log', 'audit_log_v2']) {
+      await q(
+        `insert into tenant.${log} (tenant_id, id, actor_user_id, actor_staff_id, action,
          object_kind, object_id, detail, request_id)
        values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'staff_access.start', 'staff_access', $5,
          jsonb_build_object('staffId', $4::text, 'staffName', $6::text, 'n', 12345678901234567890),
          'export-secrets')`,
-      [tenantId, newId(), actor.userId, STAFF, id, STAFF_NAME],
-    );
+        [tenantId, newId(), actor.userId, STAFF, id, STAFF_NAME],
+      );
+      // A member's row that names something else than the staff member.
+      await q(
+        `insert into tenant.${log} (tenant_id, id, actor_user_id, action, object_kind, object_id,
+           detail, request_id)
+         values ($1::uuid, $2::uuid, $3::uuid, 'test.kept', 'test', 'the-object',
+           '{"kept":true}', 'export-secrets')`,
+        [tenantId, newId(), actor.userId],
+      );
+    }
     await q(
       `insert into tenant.record_versions
          (tenant_id, type_id, record_id, version, action, changes, actor_staff_id)
@@ -348,10 +359,23 @@ describe('the secrets of a workspace and its export', () => {
       object_id: 'staff',
       actor_user_id: null,
     });
-    expect(audit.find((r) => r.action === 'staff_access.start')).toMatchObject({
-      actor_staff_id: 'staff',
-      detail: { staffId: 'staff', staffName: STAFF_NAME },
-    });
+    for (const log of ['audit_log', 'audit_log_v2']) {
+      const [started, ...more] = rowsOf(log).filter((r) => r.action === 'staff_access.start');
+      expect(more, log).toEqual([]);
+      expect(started, log).toMatchObject({
+        actor_staff_id: 'staff',
+        detail: { staffId: 'staff', staffName: STAFF_NAME },
+      });
+      expect(
+        rowsOf(log).find((r) => r.action === 'test.kept'),
+        log,
+      ).toMatchObject({
+        actor_staff_id: null,
+        actor_user_id: ws.adminId,
+        object_id: 'the-object',
+        detail: { kept: true },
+      });
+    }
     const byMember = audit.find((r) => r.action === 'api_key.create');
     expect(byMember).toMatchObject({ actor_staff_id: null, object_kind: 'api_key' });
     expect(rowsOf('staff_access')).toEqual([
@@ -537,7 +561,58 @@ describe('a table or a column nobody has named', () => {
     expect(COLUMNS_LEFT_OUT.filter((c) => !(c.table in TENANT_COLUMNS))).toEqual([]);
   });
 
+  // Naming a column is not enough to give it away: whoever adds one that looks like a secret or
+  // like a member of staff says here that it is neither, or leaves it out, or replaces it.
+  const SUSPECT = /secret|token|hash|_box$|staff|waived_by|endpoint|route_key|caller_key/;
+  const HARMLESS = [
+    'ai_conversations.tokens', // how many the model used, as in the next two
+    'ai_messages.tokens',
+    'inbox_ai_turns.tokens',
+    'computed_fields.formula_hash', // hashes of plain data or of a definition
+    'email_messages.recipient_hash',
+    'email_suppressions.address_hash',
+    'inbox_widget_sessions.ip_hash',
+    'knowledge_crawl_pages.content_hash',
+    'knowledge_crawl_pages.url_hash',
+    'record_unique_keys.value_hash',
+    'totals_rollups.def_hash',
+    'workflow_definitions.hash',
+    'workflow_runs.def_hash',
+    'inbox_channels.secret_names', // the names of the secrets
+    'integration_connections.secret_names',
+    'script_invocations.token_expires_at',
+    'sso_domains.token', // stands in the public DNS
+    'staff_access.staff_name', // the workspace is shown it
+    'webhook_deliveries.endpoint_id', // the id of a row
+  ];
+
+  it('is no secret and no member of staff, going by its name, and nothing else is out', () => {
+    const suspects = Object.entries(TENANT_COLUMNS)
+      .flatMap(([table, names]) => names.split(' ').map((column) => ({ table, column })))
+      .filter(({ column }) => SUSPECT.test(column))
+      .filter(
+        ({ table, column }) =>
+          !REPLACED_VALUES.some((r) => r.table === table && r.column === column),
+      )
+      .map(({ table, column }) => `${table}.${column}`);
+    expect(suspects.sort()).toEqual([...HARMLESS].sort());
+    // The other way round: what the customer wrote is not left out by mistake.
+    expect(
+      COLUMNS_LEFT_OUT.filter(({ column }) => !SUSPECT.test(column)).map(
+        ({ table, column }) => `${table}.${column}`,
+      ),
+    ).toEqual(['files.bytes']);
+  });
+
   it('is asked of the sign-in tables too', async () => {
+    // Of the person behind a member: the name and the address, never the account.
+    const members = lines(archive.entries.get('auth/members.jsonl'));
+    expect(members.length).toBeGreaterThan(0);
+    for (const row of members) {
+      expect(Object.keys(row).sort()).toEqual(
+        [...AUTH_COLUMNS.member, 'user_email', 'user_name'].sort(),
+      );
+    }
     for (const [table, columns] of Object.entries(AUTH_COLUMNS)) {
       const rows = await withConn('admin', 'platform', (c) =>
         c.query<{ name: string }>(

@@ -34,7 +34,7 @@
 //             of each file kind; `leftOut`: the columns the database has and the archive has not,
 //             `column` null for a whole table; `replaced`: the columns whose values are not all as
 //             stored).
-//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
+//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName, rule }`.
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
@@ -46,7 +46,7 @@ import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
-import { columnSql, isNamedColumn, isNamedTable } from './export-columns.ts';
+import { columnSql, EXPORT_RULE, isNamedColumn, isNamedTable } from './export-columns.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
@@ -352,10 +352,10 @@ const PHASES: readonly ExportPhase[] = [
 interface ExportCursor {
   phase: ExportPhase;
   /**
-   * Set by the source phase: what is written so far holds named columns only (`export-columns.ts`).
-   * An export a release of before that rule began has none, and starts over.
+   * Set by the source phase: the rule (`EXPORT_RULE`) that what is written so far follows.
+   * An export of another rule, or of a release without one, starts over.
    */
-  named: boolean;
+  rule: number | null;
   /** The ops store key of the file; set by the source phase. */
   key: string | null;
   subdomain: string | null;
@@ -386,7 +386,7 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
   const c = raw as Partial<ExportCursor>;
   return {
     phase: PHASES.includes(c.phase as ExportPhase) ? (c.phase as ExportPhase) : 'source',
-    named: c.named === true,
+    rule: typeof c.rule === 'number' ? c.rule : null,
     key: typeof c.key === 'string' ? c.key : null,
     subdomain: typeof c.subdomain === 'string' ? c.subdomain : null,
     exportedAt: typeof c.exportedAt === 'string' ? c.exportedAt : null,
@@ -529,8 +529,8 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
 
     let c = cursorOf(operation.cursor);
-    if (c.phase !== 'source' && !c.named) {
-      // Begun by a release that wrote every column: its file, finished or not, is not gone on with.
+    if (c.phase !== 'source' && c.rule !== EXPORT_RULE) {
+      // Begun by a release of another rule: its file, finished or not, is not gone on with.
       await store.remove(exportKeyOf(operation));
       c = cursorOf({ source: c.source });
     }
@@ -567,7 +567,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           }
           c.source = opened.ready;
           c.snapshot = opened.snapshot ?? source.snapshot;
-          c.named = true;
+          c.rule = EXPORT_RULE;
           c.key = exportKeyOf(operation);
           c.subdomain = tenant.subdomain;
           c.exportedAt = ctx.now.toISOString();
@@ -772,6 +772,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
               bytes: finished.bytes,
               sha256: finished.sha256,
               fileName: archiveName(c.subdomain ?? tenant.subdomain),
+              rule: EXPORT_RULE,
             },
           };
         }
