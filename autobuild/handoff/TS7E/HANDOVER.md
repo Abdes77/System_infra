@@ -8,8 +8,9 @@ The account of chain F stops at its weekly limit. This says where the track is a
 - TS7ES01 is written, and saved in the commit that adds this file. That commit is NOT a closed step: its gate and its formal review (fable, high) have not run. The step's base stays the one in autobuild/state.json.
 
 ## Open for TS7ES01
-- Its report autobuild/reports/TS7ES01.md with a full `pnpm verify` at exit 0 may be missing. packages/server/test/inbox/ai/kpi.test.ts (line 166) is a known unstable test: order 453 allows holding that one file from 66ed8d51b (claude/keeper-repairs-2-c), with a DECISIONS line, main's side at the next merge.
-- Then `node autobuild/ab.mjs gate --wait 540`. If no builder runs and there is no report: `node autobuild/ab.mjs next` starts one, which finds the work in the tree.
+- The builder has reported (autobuild/reports/TS7ES01.md, STATUS: BLOCKED): all its own checks pass; one full verify ended with exit 1 on packages/server/test/inbox/ai/kpi.test.ts alone. After that run the keeper's reviewed repair of that file (66ed8d51b, order 453) was put in, with a DECISIONS line. No full verify has run since.
+- Next: do NOT run the gate on that report (it would open a rescue). Start one builder (opus, high) with: "Finish step TS7ES01 (autobuild/steps/TS7ES01.md); its work is committed and its report says BLOCKED only for want of a full verify. Run one full `pnpm verify` with nothing beside it; if it exits 0, bring the report up to date (STATUS: DONE, the line `Verify: exit 0`, all runs told truly); if not, repair the cause." Then `node autobuild/ab.mjs gate --wait 540`, then the formal review (fable, high) the gate prints.
+- For the reviewer and docs/THREAT_MODEL.md (TS7ES11): SQL run as `erp_client` or `erp_admin` can set `erp.region_quiet` and so leave no mark.
 - An independent reading of its code found nothing that must change (readings/s01-reading.md); its points are in the corrected brief of TS7ES02a.
 
 ## Between TS7ES01 and TS7ES02a, before the next build is started

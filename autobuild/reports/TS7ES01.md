@@ -1,0 +1,60 @@
+STATUS: BLOCKED
+
+Everything this step builds is finished and its own checks pass. One "Done when" item does not hold: no full `pnpm verify` has ended with exit 0. The only run that completed on the present code ended with exit 1, with one failed test: `packages/server/test/inbox/ai/kpi.test.ts` (KINB9). The coordinator names it as a known unstable test of main (order 453) and told this step not to repair it and to start no further full run. What is missing is one full verify with exit 0.
+
+Verify: exit 1 (4,317 s; 2,400 test files passed, 1 failed, 34 skipped; 97,374 tests passed, 1 failed, 63 skipped)
+
+## Every full verify that was run
+
+| Run | Code | How it ended | Failed tests |
+| --- | --- | --- | --- |
+| 1 | first version of 3120 | no exit code of its own: the container restarted after 346 s | none up to then |
+| 2 | first version of 3120 | exit 143: stopped by the builder with SIGTERM after about 28 minutes, because it was already red | 14 files of `packages/server/test/isolation`: schedule, jobs, inbox, platform-api, procedures-2, procedures, print, advertising-transport, part-03, procedures-valid, portal, experiments, cross-cutting, notifications |
+| 3 | present code | no exit code: stopped at the builder's own limit of 60 minutes; more than 1,230 files had passed | `packages/server/test/inbox/ai/kpi.test.ts` (KINB9) |
+| 4 | present code | exit 1, complete | the same one test, KINB9 |
+
+In run 4 typecheck, lint and check were ok; the log is `.tmp/ts7e-verify.log`. In runs 2 and 3 the verify log says the same of the three phases.
+
+Run 2 was a real fault of this step, now repaired. Three of the files, run alone (portal, part-03, print), said `fingerprint: compares nothing of platform.region_marks, ...`: the isolation suites want an entry for each new table that names a tenant. The entries were added. Then all of `packages/server/test/isolation` was run: exit 1, 3,873 of 3,874 passed. The one left was case CF-1 of `client-functions.test.ts` (no security definer function in schema `platform`); see Deviations. After the repair that file passed alone, and runs 3 and 4 showed no failure in the isolation folder.
+
+Flaky: `packages/server/test/inbox/ai/kpi.test.ts`, KINB9.
+- Run 3: failed; the log gives p95 8,120 ms, the target is 8,000. Run 4: failed with `expected [] to have a length of 10 but got +0`. Run 2: it passed (7,514 ms).
+- Alone on the present code: exit 0, three times out of three.
+- Alone with 6 and with 12 busy processes beside it: exit 1 both times, the message of run 4.
+- The same with the marking triggers switched off in `erp_test` (27 of 28; the one on `auth."user"` stayed on by a quoting mistake): alone exit 0; with 6 busy processes exit 1 (p95 9,154 ms); with 12 exit 1 (the message of run 4). So load makes it fail with and without the triggers. They are all on again.
+- Likely cause, not proven: the first reply run comes after the 5 seconds of the debounce are over. This machine was about half as fast after the restart (typecheck 131 s against 75 s).
+
+## Done when
+
+- `pnpm verify` exits 0: **does not hold**, see above.
+- `pnpm db:migrate` twice: exit 0, exit 0. `pnpm check:migrations`: exit 0, `migrations ok: 205 migration files`.
+- `eu-statements.test.ts` passes. Its numbers were taken before 3120 existed: the test was written and passed while `ls packages/db/migrations/platform/3120*` found no file (`.tmp/ts7e-eu-before.log`). They are unchanged with 3120. Statements on the platform pool / the tenant pool: list 10/13, get 10/13, create 10/21, update 10/22, `me.get` 10/8.
+- `triggers.test.ts` passes (3 cases). It reads the four functions from the catalog, follows functions of `platform_api`, `platform` and `auth` they name, and checks tables for insert, update and delete. It also checks that each column they read through an alias is in a `when`. It is proven to fail for a dropped trigger, a disabled trigger, a new column and a new table read through another function. No table is exempt; three key columns are, with their reasons.
+- `marks.test.ts` passes (24 cases), for `na` and `ca`: every row of the table; staff tables also as `erp_admin`; each column of each `when` changed alone, and the list of columns is compared with the catalog; rollback; opposite orders with `lock_timeout` 1 ms; sign-in at the platform address and of an EU tenant (through `auth_session_insert` as `erp_client`); a signup with an offer; a new picture; another active organization; `na` to `ca`; `deleteTenant` over two regions; `42501` for both roles on all six tables.
+- No cost in the EU: the same changes for an EU tenant leave 0 rows. `explain` shows `Index Scan using tenants_pkey`. A whole call of `region_mark` for an EU tenant reads `tenants` once by index and no other table.
+- `pnpm test packages/db/test/security packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts`, run together with the three test files of this step: exit 0, 11 files, 134 tests. `pnpm test:contract packages/db/test/contract`: exit 0, 7 files, 1,547 tests. Both on the present code, after run 4.
+
+## Deviations:
+
+- The trigger functions lie in `platform_api`, not `platform`. The brief wants them security definer, and CF-1 allows none of those in `platform`. `erp_admin` loses its default right on them by name; no application role may execute any function of the marks (tested). `region_mark` is in `platform`, as the brief says.
+- `region_mark` finds the region through a small helper, `platform.region_of_tenant`, which the trigger for ended sessions needs too.
+- `tenant_overrides`: its `when` compares the row without `override_reason`, `override_by` and `override_at`, instead of naming columns. `setting_preset` comes with 3791, which a new database runs after 3120; naming it broke every new database.
+- Tables with a `when` have two triggers, `region_mark_<table>` and `region_mark_<table>_update`; `auth."user"` has only one, for updates.
+- `auth.session` also compares `host`, `token`, `user_id`, `support_staff_id` and `tenant_id`. Nothing changes them today.
+- `erp_admin` may not insert or delete in `platform.databases` and holds nothing on the credentials, so those cases run as the migrator only.
+- Files outside "Owns": `packages/db/test/regions/mark-triggers.ts` (new, shared by two tests); `packages/server/test/isolation/world.ts` (five fingerprint entries); `packages/server/test/isolation/client-functions.test.ts` (the eight new names in the exact list of functions the client may not run). Nothing was removed from either.
+- The local databases `erp_dev`, `erp_test`, `erp_multi_platform` and `erp_moved_platform` were not rebuilt after edits of 3120: its objects and its ledger row were taken out by a script and the file was applied again. New databases (`regionScratch`, `twoRegions`) run the whole file.
+
+Existing code (rule 14): not searched; this is platform-specific code. Existing test helpers were used.
+
+For the reviewer, known limits:
+- A session begun in a transaction that is still open while its tenant moves to another region is marked for the old region; the hourly round repairs it.
+- `truncate` and `session_replication_role = replica` leave no mark; the head of the migration says so for `truncate` and the standby.
+
+Skipped: none.
+
+For docs: `docs/HOWTO.md`: who makes `tenant_runtime`, `resolve_host`, `billing_state` or `auth_subscription_seats` read a new table or column adds its trigger or its column to a `when`; `triggers.test.ts` names what is missing. `docs/ARCHITECTURE.md`: the six tables and the triggers of 3120.
+
+For HUMAN_TODO: none
+
+For THREAT_MODEL: `erp.region_quiet` is a plain setting, so SQL run as `erp_client` or `erp_admin` can set it and make a change without a mark, including the end of a session (no revocation is noted). The hourly round of a later step is the repair; TS7ES11 should judge whether that is enough for ended sessions.
