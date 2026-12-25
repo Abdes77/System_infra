@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 86 findings, 76 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 95 findings, 85 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -427,6 +427,15 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-70 | low | Nobody was told that the assistant's mode could not be read | closed by TAS8S11r (`packages/server/test/assistant/mode.test.ts`) |
 | F-71 | low | A late change could lift a stop another staff member had just set | closed by TAS8S11r (`packages/server-admin/test/assistant-switch.test.ts`) |
 | F-72 | low | "Do not ask" could be stored before it counted | closed by TAS8S11r (`packages/server/test/procedures/assistant.test.ts`) |
+| F-73 | high | A text value hid the words that turn the order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-74 | medium | A link could be saved the wrong way round | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-75 | medium | A change by an amount was saved as a change to it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-76 | medium | A time or a condition became part of a name or a text | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-77 | low | A value went to another field when the one meant was not writable | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-78 | low | A report counted as an order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-79 | low | What a value was counted as what it is to be | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-80 | low | Pasted text on a line or in a sentence of its own was not looked at | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-81 | low | Which of two names was meant was the word of the model | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 
 ## Skipped live checks
 

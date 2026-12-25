@@ -572,7 +572,7 @@ function meaningsOf(found: Found, ctx: Meaning): Read[] | 'unclear' {
   // Without a type the name must be the only one among all types; one that is unclear stops it.
   const known = types.map((t) => ({ t, who: names.get(nameKey(t.id, record.text)) }));
   if (known.some(({ who }) => who === undefined || who.kind === 'unclear')) return 'unclear';
-  // A name typed small is one only behind its type: "set deal acme to Lost".
+  // A name typed small is one only behind its type: "set the order acme to Lost".
   const isSure = found.type !== undefined || isWrittenAsName(record);
   return known.flatMap(({ t, who }) => {
     if (who?.kind !== 'one') return [];

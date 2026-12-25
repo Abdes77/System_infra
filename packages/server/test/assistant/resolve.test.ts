@@ -262,7 +262,7 @@ describe('resolveNames', () => {
       const values = [{ field: 'Name', piece: 'Nord' }];
       const answer = { changes: [{ kind: 'update', record, values }] };
       return readPermit(answer, {
-        typed: [`set the name of ${record} to Nord`],
+        typed: [`set the name of ${record} to "Nord"`],
         place: {},
         schema,
         names,

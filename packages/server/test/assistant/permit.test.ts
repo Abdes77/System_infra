@@ -214,6 +214,7 @@ describe('1. the pieces stand in the message', () => {
   });
 
   it('does not join two typed parts', () => {
+    expect(read(["set Acme's status to Lost", 'if Bosch agrees'], [set(LOST)])).toBeNull();
     const change = [set({ city: 'New York' })];
     expect(read(["set Acme's city to New", 'York'], change)).toBeNull();
     // Between two parts stands text the user did not type: what it says of the change is not known.

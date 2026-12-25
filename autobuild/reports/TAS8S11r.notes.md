@@ -55,7 +55,7 @@ The kpi hook is `beforeAll` of `runSuite` in `tools/kpi/test/kpi.test.ts` (10 s 
 
 # Current state (newest; it wins over everything above)
 
-Written 25 December 2026, 02:31 UTC. The order of work is the coordinator's: permit repair, then the points of the readings `switch` and `run`, then the final checks. No full `pnpm verify` before 03:20 UTC.
+Written 25 December 2026, 03:52 UTC. The closed-forms rewrite of the permit is built and tested; only the final checks and the report are open. The account is full at about 05:05 UTC: a full verify starts by 04:12 or not before the next window.
 
 ## Repaired, each with a red-then-green case, recorded in findings.json and the lock
 - F-39 to F-46: above. F-47 to F-60: readings permit, rows, merge (entries in findings.json name file and case).
@@ -65,15 +65,27 @@ Written 25 December 2026, 02:31 UTC. The order of work is the coordinator's: per
 - Every one of F-62 to F-72 was undone in two batches and its case failed (`.tmp/mutate2.py`, git-ignored).
 - `docs/DECISIONS.md` and `docs/HOWTO.md` are written.
 
-## Passed on the final source (25 December, 02:28 UTC)
+## Passed before the closed forms (02:28 UTC; to be run again)
 - Findings `--closed TAS8S11r`, `--schema`, `--report`: exit 0.
 - The four test paths, with procedures/assistant, api-contract-admin, inbox/ai and webhooks: 78 files, 2049 passed, exit 0 (after it only words in comments of `permit.ts` and `card.ts` changed).
 - `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`: exit 0 (p95 1.19 ms; 0 of 12000 differ; 8432 of 8432).
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0.
 
-## Open
-1. One full `pnpm verify`, started 02:31 UTC in the background, output in `.tmp/verify-TAS8S11r.log`; the last line says `Verify: exit <n> in <seconds> s`. Without that line it was stopped: start it again.
-2. `autobuild/reports/TAS8S11r.md`, last (draft in `.tmp/report.md`, git-ignored).
+## Closed forms (25 December, from 03:05 UTC)
+- `permit.ts` is rewritten: only a whole sentence of `assistant/permit-forms.ts` (one table, en, sv, de, ar) gives a permit. P1 to P9 = F-73 to F-81 in `permit.test.ts`, each red with the old reader (82 of 113 cases) and green now; `docs/DECISIONS.md` (3 lines) and the findings are written.
+- `permit.test.ts` 416 cases passed; the four test paths 1516 cases, green after a quoted text in `resolve.test.ts`. No attack case and no KAS2 row changed, none asks where it saved.
+
+- Every part of the reader was undone and its case failed (`.tmp/mutate3.py`, log `.tmp/mut.log`), but for four that other rules cover twice: the foreign mark, two typed parts (a case was added), the question mark at the end, `isSame` for options.
+
+## Passed on the final source (25 December, 03:59 UTC)
+- `--only check`: exit 0 (typecheck and lint run in the full verify). Findings three commands: exit 0.
+- The four test paths with procedures/assistant, api-contract-admin, inbox/ai and webhooks: 78 files, 2215 passed, exit 0.
+- `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`: exit 0 (p95 1.219 ms; 0 of 12000; 8432 of 8432).
+
+## Open, in this order (exact next command first)
+1. The full verify, started 03:59 UTC in the background, log `.tmp/verify-TAS8S11r.log`: `tail -3 .tmp/verify-TAS8S11r.log`. Its last line is `Verify: exit <n> in <seconds> s`; without that line and without a running `pnpm verify` it was stopped, start it again: `s=$(date +%s); pnpm verify > .tmp/verify-TAS8S11r.log 2>&1; echo "Verify: exit $? in $(( $(date +%s)-s )) s" >> .tmp/verify-TAS8S11r.log`.
+2. `node tools/verify.mjs --only typecheck` and `--only lint` on their own.
+3. `autobuild/reports/TAS8S11r.md` from `.tmp/report.md` (git-ignored; a full draft): put the `Verify: ...` line for `@@VERIFY@@`. Writing it is the last action, then the hand-off.
 
 Report only, no code: S1, S9, S10, R3 store part, two records of one name (R8), the caller's notes of `reading-run.md` ("For TAS1"), `billing.plans` and `billing.preview` offered but refused (R9), S4 after the feature is given back.
 

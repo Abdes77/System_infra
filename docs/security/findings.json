@@ -599,7 +599,7 @@
     "severity": "medium",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "With a record \"Acme\", the words \"set Acme Nordic's status to Lost\" gave a permit for Acme: the piece stood there as a whole word, though names must be equal and not contained (design part 46, D6). The same held for linked records, people, texts (\"New\" of \"New York\") and options (\"Lost\" of \"Not lost\"). Closed by TAS8S11r: beside a name or a text only a known word may stand, or a punctuation mark that ends it, and an option is not part of a longer option.",
+    "fix": "With a record \"Acme\", the words \"set Acme Nordic's status to Lost\" gave a permit for Acme: the piece stood there as a whole word, though names must be equal and not contained (design part 46, D6). The same held for linked records, people, texts (\"New\" of \"New York\") and options (\"Lost\" of \"Not lost\"). Closed by TAS8S11r: a name, a text and an option are all the words between the fixed words of a form (`assistant/permit-forms.ts`), so a part of one is never read.",
     "test": "packages/server/test/assistant/permit.test.ts (F-41: names cut at either end, names joined by \"&\" or \"and\", two changes side by side, linked records, people, texts and options)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
@@ -610,7 +610,7 @@
     "severity": "medium",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "\"Set status to Lost\" was read as an update of the record that is open, which the message does not say, and a \"this\" anywhere in a message about another record was enough. Clause 5.7 of permissions.md wants the change literally in the message. Closed by TAS8S11r: the open record needs a word for \"this\" in the message, all of the message typed, and no word that could name another record.",
+    "fix": "\"Set status to Lost\" was read as an update of the record that is open, which the message does not say, and a \"this\" anywhere in a message about another record was enough. Clause 5.7 of permissions.md wants the change literally in the message. Closed by TAS8S11r: the open record needs a word for \"this\" at the place of the record, and the message holds nothing else.",
     "test": "packages/server/test/assistant/permit.test.ts (F-42: messages without a word for \"this\", and \"this\" beside the name of another record)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
@@ -621,7 +621,7 @@
     "severity": "medium",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "The typed parts of a message reached `readPermit` as bare texts: \"5\" typed with \"000\" pasted after it was read as 5, and \"Acme\" with \" Nordic\" pasted after it as Acme. Closed by TAS8S11r: `typedParts` makes the parts from the whole text and the ranges the browser gives, with a mark where other text goes on; no piece may stand beside the mark, and ranges that overlap or lie outside the text give no part. The turns (track TAS1) must build the parts with it.",
+    "fix": "The typed parts of a message reached `readPermit` as bare texts: \"5\" typed with \"000\" pasted after it was read as 5, and \"Acme\" with \" Nordic\" pasted after it as Acme. Closed by TAS8S11r: `typedParts` makes the parts from the whole text and the ranges the browser gives, with a mark where other text goes on; a message with a mark gives no permit, and ranges that overlap or lie outside the text give no part. The turns (track TAS1) must build the parts with it.",
     "test": "packages/server/test/assistant/permit.test.ts (F-43: pasted text directly beside a piece and past a space, for numbers, names and options; wrong ranges)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
@@ -632,7 +632,7 @@
     "severity": "low",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "\"Set company Acme to Lost\" could be permitted as a new company Acme, and \"set Acme to Nord\" as its city or its name. Closed by TAS8S11r: a create is dropped while a record of the type has one of its texts as name; a text goes only to a field the message names (a new record may have one text without: its name); any other value goes to an unnamed field only when no other field could take it.",
+    "fix": "\"Set company Acme to Lost\" could be permitted as a new company Acme, and \"set Acme to Nord\" as its city or its name. Closed by TAS8S11r: the kind of the change, its record and its field follow from the form of the sentence; a new record needs a name in quotation marks that no record of the type has; only an option may stand without its field, when nothing else of the type can be meant.",
     "test": "packages/server/test/assistant/permit.test.ts (F-44: a create with a taken name or one nobody looked up, texts without the name of a field, two choice fields with one option)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
@@ -665,8 +665,8 @@
     "severity": "medium",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "A permit was read from what the user typed around a pasted stretch: \"Do [not] mark Acme's status as Lost\" with \"not\" pasted gave the change, and so did a condition or a question that was pasted. Closed by TAS8S11r: a change is read only from sentences that were typed whole, and a line break in the pasted text ends no sentence.",
-    "test": "packages/server/test/assistant/permit.test.ts (F-47: nine sentences with a pasted word, clause or line break give no permit, four with the pasted text in another sentence do)",
+    "fix": "A permit was read from what the user typed around a pasted stretch: \"Do [not] mark Acme's status as Lost\" with \"not\" pasted gave the change, and so did a condition or a question that was pasted. Closed by TAS8S11r: a message with pasted text anywhere beside the typed text gives no permit.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-47: sentences with a pasted word, clause, line or sentence give no permit, the same typed whole do)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
   },
@@ -676,8 +676,8 @@
     "severity": "medium",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "Every piece had to stand in the message, but not beside its record and field: \"Set Acme's status to Won and Bosch's status to Lost\" permitted Lost for Acme. Closed by TAS8S11r: `arrange` reads the message word by word from the record; a value belongs to the last field named before it or the one right behind it, and a word it does not know ends the reading.",
-    "test": "packages/server/test/assistant/permit.test.ts (F-48: crossed records, fields, types and new records give no permit, the right assignments of the same sentences do)",
+    "fix": "Every piece had to stand in the message, but not beside its record and field: \"Set Acme's status to Won and Bosch's status to Lost\" permitted Lost for Acme. Closed by TAS8S11r: a message holds one change, and the whole message must be one sentence of `assistant/permit-forms.ts`, where the places of the record, the field and the value are fixed.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-48: two records, fields, types or new records in one message give no permit, however they are assigned)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
   },
@@ -687,7 +687,7 @@
     "severity": "low",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "The word after a number was looked at only without a currency, so \"100 EUR million\" and \"100 EUR per employee\" gave 100 EUR. Closed by TAS8S11r: the word behind any number or amount must be one that changes nothing.",
+    "fix": "The word after a number was looked at only without a currency, so \"100 EUR million\" and \"100 EUR per employee\" gave 100 EUR. Closed by TAS8S11r: a number or an amount is the last thing of its sentence.",
     "test": "packages/server/test/assistant/permit.test.ts (F-49: \"million\", \"per employee\", \"less\" and \"x 5\" behind the currency give no value)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
@@ -819,7 +819,7 @@
     "severity": "medium",
     "boundary": "The assistant acting for a user (part 46)",
     "where": "packages/server/src/assistant/permit.ts",
-    "fix": "A sentence could turn, condition or limit the change in words the reader left aside (\"Set the stage to Won unless Anna says no\") and still give a permit. Closed by TAS8S11r: every word and mark the user typed must be accounted for, in English, Swedish, German and Arabic; one that is left ends the permit.",
+    "fix": "A sentence could turn, condition or limit the change in words the reader left aside (\"Set the stage to Won unless Anna says no\") and still give a permit. Closed by TAS8S11r: code reads the whole sentence as one form of a closed table for English, Swedish, German and Arabic (`assistant/permit-forms.ts`), and the answer of the model must say exactly what the form says; anything else is asked. A first repair, by lists of words that say nothing, still let F-73 to F-81 through.",
     "test": "packages/server/test/assistant/permit.test.ts (F-61: whatever the model answers, only what the whole sentence says is permitted)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
@@ -944,5 +944,104 @@
     "test": "packages/server/test/procedures/assistant.test.ts (F-72: the refusal, and what a workspace that lost the feature is told)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/procedures/assistant.test.ts"
+  },
+  {
+    "id": "F-73",
+    "title": "A text value hid the words that turn the order",
+    "severity": "high",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "A free text ran as far as the model said, so \"Set the note to call back and do not set the stage to Lost\" was a note \"call back and do not\" and a permit for the stage Lost; conditions, times, questions and a second sentence were hidden the same way. Closed by TAS8S11r: a free text and the name of a new record count only in quotation marks that enclose them wholly (or as one code like K7), nothing stands behind them, and a message holds one change.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-73: 20 sentences in four languages, with every answer of one change and answers of two)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-74",
+    "title": "A link could be saved the wrong way round",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Set company Nordic as parent of Bosch\" permitted Bosch as the parent of Nordic, because \"as\" and \"of\" counted as words that say nothing. Closed by TAS8S11r: no form says \"as ... of\"; the field belongs to the record named beside it.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-74: nine such sentences in four languages)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-75",
+    "title": "A change by an amount was saved as a change to it",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Change the amount with 500 EUR\", Swedish \"med\", German \"mit\" and Arabic \"مع\" were read like \"to\", and so was the Swedish \"till\" that means \"more\". Closed by TAS8S11r: only \"to\", \"till\", \"auf\" and their like stand before a value, and nothing behind it.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-75: twelve such sentences in four languages)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-76",
+    "title": "A time or a condition became part of a name or a text",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Create deal tomorrow\" made a deal called \"tomorrow\", and \"Create deal Attic if Bosch agrees\" one with that whole name. Closed by TAS8S11r: a new name and a text need quotation marks, and nothing stands behind them.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-76: 16 such sentences)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-77",
+    "title": "A value went to another field when the one meant was not writable",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "The reader knew only the fields the user may write, so \"Mark deal Acme as Lost\" could set the forecast when the stage was read-only. Closed by TAS8S11r: `PermitSchema` holds every readable field, marked `readOnly`; an option without its field needs to be the only thing of the type it can mean, among options, field names, linked records and people.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-77: a read-only field, a second field, a field, a list and a record of that name)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-78",
+    "title": "A report counted as an order",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "An order word anywhere before the record was enough: \"Mark set deal Acme stage to Lost\", \"Update: Acme's Lost\". Closed by TAS8S11r: the message begins with the order (after \"please\"), and a mark that is typed in Arabic counts: \"I set\" is not \"set\".",
+    "test": "packages/server/test/assistant/permit.test.ts (F-78: 18 reports in four languages)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-79",
+    "title": "What a value was counted as what it is to be",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "German \"von\" and \"vom\" before a value were read as \"to\". Closed by TAS8S11r: no form has a word for \"from\" before a value.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-79: seven such sentences in four languages)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-80",
+    "title": "Pasted text on a line or in a sentence of its own was not looked at",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"[Do not do this:]\" pasted on the line above a typed order did not stop it. Closed by TAS8S11r: with any text beside the typed one, on any side, the message is asked.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-80: ten places of the pasted text)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-81",
+    "title": "Which of two names was meant was the word of the model",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "Beside \"Acme\" a record \"Acme Stage\" was never looked up, and \"Bosch and Volvo\" could be two records or one. Closed by TAS8S11r: every name that any way to read the sentence could mean is looked up, and two of them give no permit; a name that holds a word of the forms or an everyday word needs quotation marks.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-81: twin names, common words as names, words behind a number)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
   }
 ]
