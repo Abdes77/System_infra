@@ -12738,6 +12738,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TAS1S02e: when even giving the lease back finds no database place, twice, the call still answers `working`/`busy`. The lease then ends by its own time, and what the last step left is not in the row (its tokens are in the tenant's usage). `failed` would end a turn for a moment without room.
 - TAS1S02e: an answer cut at its output limit before any text is `stopped` with `limit_tokens`, as no code of its own exists for it. A write that was held up by a restore (`isWriteHeldUp`) ends a run as `busy`, as the API answers it.
 - TAS1S02e: `test/ai/model-callers.test.ts` lists `turns/call.ts` as called by `nobody` yet and checks that no other source names `runCall`. The month's AI allowance (`ai.tokens_month`) is asked by the procedures of TAS1S04, which do not exist; the first source that calls `runCall` turns the test red until its entry names them as `request`.
+- TAS1, merge of TAS8 cac16ad20 (its reviewed head, before it is in main; told free by chain F's chain session): both sides kept in DECISIONS, KPI_LOG and the counts of `tenant-tables.test.ts` (58 restore, 66 keep, 2 counters, 6 transient, 3 guard); TAS8's run files stay, so that a later merge does not delete them on main. An independent review of the joint found nothing weaker in isolation, sign-in or permissions; its two notes on code are in the briefs of TAS1S04b and TAS1S05.
 
 ## Final build, track TAS8
 
