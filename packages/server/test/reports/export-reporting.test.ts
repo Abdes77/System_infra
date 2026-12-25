@@ -417,6 +417,19 @@ const listPage = () =>
     block('report.export', { formats: ['pdf', 'xlsx'] }),
   ]);
 
+/** A list and no total: the loader takes its refused read for an empty table and ends no build. */
+const LIST_ONLY_PAGE = newId();
+const listOnlyPage = () =>
+  reportPage(LIST_ONLY_PAGE, 'x_report_list_only', 'List only', [
+    block('report.list', {
+      typeId: DEAL,
+      title: { en: 'Rows' },
+      sort: [{ field: NAME, dir: 'asc' }],
+      columns: [NAME, AMOUNT, PROBABILITY],
+    }),
+    block('report.export', { formats: ['pdf', 'xlsx'] }),
+  ]);
+
 const stubEnv = reportEnv();
 const seedActor = { userId: null, staffId: null, requestId: 'report-reporting-seed' };
 let ws: PrintWorkspace;
@@ -681,6 +694,7 @@ beforeAll(async () => {
     exportWonRole,
     hiddenPage(),
     listPage(),
+    listOnlyPage(),
     leadsRole,
     storedPage(),
   ]);
@@ -1372,13 +1386,24 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
     }
   }
 
-  it(
-    'copy-cap: a read of the copy keeps the one place of the tenant: the export fails with TenantBusyError at its deadline, never a file with an empty table',
-    async () => {
+  /**
+   * A total that is refused ends its build by itself; after a refused list alone the build gives a
+   * document with an empty table, which only the export's own check keeps out of the file.
+   */
+  const CAPPED: [string, Asked][] = [
+    ['a list and a total', asked],
+    ['a list only', { format: 'xlsx', pageId: LIST_ONLY_PAGE }],
+  ];
+
+  it.each(CAPPED)(
+    'copy-cap: %s: a read of the copy keeps the one place of the tenant: the export fails with TenantBusyError at its deadline, never a file with an empty table',
+    async (_what, capped) => {
       withCopy();
       await withOnePlace(() =>
         holding([{ on: 'copy', at: 'inside', nth: 1 }], async (read) => {
-          await expect(exported(admin(), asked, EXPORT_MS)).rejects.toBeInstanceOf(TenantBusyError);
+          await expect(exported(admin(), capped, EXPORT_MS)).rejects.toBeInstanceOf(
+            TenantBusyError,
+          );
           const took = Date.now() - seam.startedAt;
           expect(read.taken).toBe(true);
           expect(took).toBeGreaterThan(EXPORT_MS - 50);
@@ -1391,10 +1416,10 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
     CASE_MS,
   );
 
-  it(
-    'copy-cap: the second build keeps the one place, so the list of the copy is refused: the build of the copy gives no document, the file is the one of the database itself',
-    async () => {
-      const plain = await todays(admin(), asked);
+  it.each(CAPPED)(
+    'copy-cap: %s: the second build keeps the one place, so the list of the copy is refused: the build of the copy gives no document, the file is the one of the database itself',
+    async (_what, capped) => {
+      const plain = await todays(admin(), capped);
       withCopy();
       await withOnePlace(() =>
         holding(
@@ -1410,7 +1435,7 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
               await later(200);
               second.letGo();
             });
-            const file = await exported(admin(), asked, EXPORT_MS);
+            const file = await exported(admin(), capped, EXPORT_MS);
             expect(seam.runs).toEqual([]);
             expectTheSame(file, plain);
           },
@@ -1420,15 +1445,15 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
     CASE_MS,
   );
 
-  it(
-    'copy-cap: while a read that was given up is held, an export whose list the cap refuses fails with TenantBusyError, never a file with an empty table',
-    async () => {
-      const plain = await todays(admin(), asked);
+  it.each(CAPPED)(
+    'copy-cap: %s: while a read that was given up is held, an export whose list the cap refuses fails with TenantBusyError, never a file with an empty table',
+    async (_what, capped) => {
+      const plain = await todays(admin(), capped);
       withCopy();
       await holding([{ on: 'copy', at: 'inside', nth: 1 }], async () => {
-        expectTheSame(await exported(admin(), asked, EXPORT_MS), plain);
+        expectTheSame(await exported(admin(), capped, EXPORT_MS), plain);
         seam.refuse = { by: 'both', reads: ['list'], how: 'busy' };
-        await expect(exported(admin(), asked, EXPORT_MS)).rejects.toBeInstanceOf(TenantBusyError);
+        await expect(exported(admin(), capped, EXPORT_MS)).rejects.toBeInstanceOf(TenantBusyError);
         expect(seam.asked.handle).toBe(0);
         expect(seam.own).toEqual(['list']);
       });
