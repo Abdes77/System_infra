@@ -1640,8 +1640,9 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    When the preview's `deleted` is not empty, say what happens to these records and comments, else
    `deleted_review_required`: `keepDeleted` names those that stay deleted (their ids, or `all`), and
    `confirmDeleted: true` says that the others come back; with a file in `deleted.files` it is
-   always needed. A file taken off after the preview comes back too: the run counts again, so read
-   `deleted.files` in the report of the run itself. A comment kept deleted stays without its text
+   always needed. A file taken off after the preview ends the run with `deleted_review_required`,
+   nothing changed, and `notConfirmed` in its report names the file: make a new preview, ask the
+   company about that file too, and start again. A comment kept deleted stays without its text
    (`keptComments`). An id that the preview does not name is
    refused (`keep_deleted_unknown`). A record deleted after the preview stays deleted without a
    question. With a kept record stay deleted all records that were deleted because of it (the rule
@@ -1649,7 +1650,10 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    them back, let the first one come back. A record that comes back or is there now and points at a
    kept record stays, and a job empties that field of it a moment after the restore. The report of
    the run counts the records kept deleted (`keptDeleted`) and how many of them only followed
-   another one (`keptAlong`). In the restored history of a kept record its last content is
+   another one (`keptAlong`). A record that two links would have deleted stays deleted when either of
+   the two records does. All this holds again when you restore a second time. A run that ends with
+   `delete_rules_waiting` changed nothing: records are just being deleted together with one that
+   stays deleted; wait some minutes, make a new preview and start again. In the restored history of a kept record its last content is
    still there, as it is for every deleted record.
    Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
    deleted; an export of it waits for the end of a real run (`tenants.export` answers
