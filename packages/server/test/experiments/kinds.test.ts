@@ -239,6 +239,7 @@ describe('@erp/server/experiments', () => {
       'testKind',
       'testKinds',
       'testRowOf',
+      'unstorableText',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');
     expect(source).not.toMatch(/export\s*\*|ForTests/);
