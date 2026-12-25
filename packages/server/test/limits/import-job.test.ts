@@ -445,17 +445,21 @@ describe("records.import: the importer's present rights", () => {
         await c.query('commit');
       });
     // The other ways a stored row error names a field: its id, a path into it, its second column.
-    const others = named(AMOUNT, `${AMOUNT}.value`, 'amount_currency', 'amounts', null);
+    const others = named(AMOUNT, `${AMOUNT}.value`, 'amount_currency', null);
     await store([first, second, ...others]);
     await roleOf(ws.mover, LIMITED_ROLE);
     expect(await errorsNow()).toEqual([
       { ...first, field: null },
       second,
-      ...named(null, null, null, 'amounts', null),
+      ...named(null, null, null, null),
     ]);
     // The importer who sees the field again reads its name again: nothing stored was changed.
     await roleOf(ws.mover, ROLE_IDS.admin);
     expect((await errorsNow())[0]).toEqual(first);
+
+    // A name of no field today may be one that was hidden from the importer and is deleted since.
+    await store([second, ...named('x_gone', newId(), 'x_gone_currency', 'id')]);
+    expect(await errorsNow()).toEqual([second, ...named(null, null, null, 'id')]);
 
     // A field the importer sees keeps its name, also where a hidden one's column is called the same.
     await store(named('x_fee', FEE, 'x_fee_currency', FEE_CURRENCY));

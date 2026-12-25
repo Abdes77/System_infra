@@ -566,25 +566,24 @@ type ImportRow = {
 };
 
 /**
- * The row errors of an import for the importer as they are now: a field they may no longer see is
- * not named, by its key, its id, a path into it or a column of it; the row and its code stay. No
- * field is named without a policy for the type, or once the type is gone.
+ * The row errors of an import for the importer as they are now: only a field they may see is named,
+ * by its key, its id, a path into it or a column of it, and the record id. Any other name is cut,
+ * also one of no field today: it may be of a field that was hidden from them and is deleted since.
+ * The row and its code stay.
  */
 function shownErrors(ctx: TenantContext, row: ImportRow): ImportError[] {
   const errors = Array.isArray(row.errors) ? (row.errors as ImportError[]) : [];
   const type = ctx.schema.types.find((t) => t.id === row.type_id);
   const rule = policyOf(ctx.policy, row.type_id);
-  if (!type || !rule) return errors.map((e) => ({ ...e, field: null }));
-  /** Every name an error may give a field: its id, its key and its column headers. */
-  const namesOf = (fields: readonly FieldDef[]) =>
-    new Set([...fields.flatMap((f) => [f.id, f.key]), ...columnsOf(fields).map((c) => c.header)]);
-  const visible = visibleFields(type, rule);
-  // A name that a visible field carries too tells nothing of the hidden one.
-  const kept = namesOf(visible);
-  const cut = namesOf(type.fields.filter((f) => !visible.includes(f)));
-  const cuts = (name: string) => cut.has(name) && !kept.has(name);
+  // No field is named without a policy for the type, or once the type is gone.
+  const visible = type && rule ? visibleFields(type, rule) : [];
+  const names = new Set([
+    'id',
+    ...visible.flatMap((f) => [f.id, f.key]),
+    ...columnsOf(visible).map((c) => c.header),
+  ]);
   return errors.map((e) =>
-    e.field !== null && cuts(e.field.split('.', 1)[0] as string) ? { ...e, field: null } : e,
+    e.field === null || names.has(e.field.split('.', 1)[0] as string) ? e : { ...e, field: null },
   );
 }
 
