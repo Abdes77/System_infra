@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T05:55:56Z",
   "runner": "016RdqYkb3F4VSHaVFsZbpDj",
   "lean": true,
-  "current": {
-    "id": "TPO10S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0c53f4fe84c6a1d8a64346eb70f56198c9197d1d",
-    "issued": false,
-    "issued_at": "2026-12-25T10:30:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO10S01a": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TPO10S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:32:16Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TPO10S10": {
       "status": "todo",
@@ -154,5 +149,6 @@
   ],
   "watchdog": "trig_01VUVkx3pUaKPW7mf7yNXFig",
   "runner_started_at": "2026-12-24T05:55:58Z",
-  "taken_over_at": "2026-12-24T23:14:50Z"
+  "taken_over_at": "2026-12-24T23:14:50Z",
+  "reason": "S14 split, later briefs"
 }

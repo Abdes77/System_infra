@@ -470,6 +470,7 @@ The request of `ig.status`.
   - `from.id` "Instagram-scoped ID of the Instagram user who made the comment".
   - Neither form has a word for a change, a removal or hiding; `media.id` is "Media's ID that was commented on", so for an ad made from a post the post is `original_media_id`.
   - Neither form has a time of the comment (`entry.time` is "Time Meta sent the notification") nor a word on whether the account that is notified wrote it.
+  - With Business Login for Instagram a mention comes as `comments` too: "Mentions on apps that use Business Login for Instagram are included in the `comments` notifications." (webhooks examples, under `mentions` on media and on comments; read 2026-12-25). Its medium is then not one of ours, and no page shows its `value`. With Facebook Login for Business `mentions` is a field of its own.
   - `live_comments` is another field. "Advanced Access is required for comments and live_comments notifications." "The account that owns the media must be public."
   - Switched on with `POST /<FACEBOOK_PAGE_ID>/subscribed_apps?subscribed_fields=…` with a Page token (Facebook Login); the Page reference says: "You cannot use the subscribed_fields parameter to configure or subscribe to Webhooks for Instagram . You must use your app dashboard".
   - Signature and retries as under `fb.notice`.
@@ -890,6 +891,7 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - fb_notice_comment: Does the notice of a new comment on a Page post hold `comment_id`, `post_id`, `from`, `message` and `created_time`? (by hand)
 - fb_notice_parent: Is `parent_id` in the notice of a comment directly on a post the id of the post? (by hand)
 - fb_notice_verbs: Do changing, removing, hiding and showing a comment each send a notice with one of the verbs `edited`, `remove`, `hide` and `unhide`? (by hand)
+- fb_notice_own: Does the notice of a comment the Page itself wrote name the entry's id in `from.id`, also at a Page of the new kind? (by hand)
 - ig_notice_page: Do notices of Instagram comments come when `comments` is chosen in the app dashboard and the Page has our app with Facebook's fields alone? (by hand)
 - fb_fields_own: Does `GET /<page>/subscribed_apps` answer an entry whose `id` is our app's id, with `subscribed_fields`? (live tool)
 - fb_fields_replace: Does `POST /<page>/subscribed_apps` replace the list of `subscribed_fields` instead of adding to it? (by hand)

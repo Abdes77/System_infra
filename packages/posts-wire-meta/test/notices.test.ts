@@ -208,6 +208,22 @@ describe('a Page', () => {
     expect(parent('9001_9100')).toBe('9001_9100');
   });
 
+  it('knows the post as parent in each way its id can be written', () => {
+    const parent = (post_id: unknown, parent_id: unknown) =>
+      fb(one({ post_id, parent_id }))?.[0]?.comment?.parentExternalId;
+    expect(parent('3001_9001', '9001')).toBeNull();
+    expect(parent('3001_9001', 9001)).toBeNull();
+    expect(parent('9001', '3001_9001')).toBeNull();
+    expect(parent('3001_9001', '7777_9001')).toBeNull();
+    expect(parent('9001', '9001_9100')).toBe('9001_9100');
+    expect(parent('3001_9001', '3001')).toBe('3001');
+  });
+
+  it('takes the id of a post or a comment for no account and no author', () => {
+    expect(fb(page(entry('3001_9001', feed())))).toEqual([]);
+    expect(fb(one({ from: { id: '3001_9001' } }))).toMatchObject([{ comment: null }]);
+  });
+
   it('has an empty text for a sticker and null for a name not given', () => {
     const comment = fb(one({ message: undefined, from: { id: '6001' } }))?.[0]?.comment;
     expect(comment).toMatchObject({ text: '', authorName: null });
