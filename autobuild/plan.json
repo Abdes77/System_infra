@@ -1,0 +1,1449 @@
+{
+  "version": 1,
+  "project": "erp-final-TUI01",
+  "branch": "claude/final-build-tui01-f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhPNveq7C5s6uKTR7F",
+  "requirements": {
+    "QU01.9": "Two people, one browser: the tabs of an address follow a sign-in or sign-out at once, and nothing of the first person is painted for the second",
+    "QU01.10": "The sign-in page offers what the workspace accepts, in the look of the mock-up, and leads on to the page or workspace that was wanted",
+    "QU01.11": "A person signs in with a password, and sets or resets it with an emailed code",
+    "QU01.12": "A person sets an authenticator up of their own free will, removes it and gets new backup codes, shown once",
+    "QU01.13": "Passkeys, Google and Microsoft from the platform address and back; a refused sign-in says why in plain words",
+    "QU01.14": "One answer when a sign-in is too old or too weak; what was typed stays",
+    "QU01.15": "The account page on the platform address",
+    "QU01.16": "Where one is signed in, the way to the account page, and signing a member out of the workspace",
+    "QU01.17": "The sign-in rules of the workspace, with the count before saving and nobody locked out",
+    "QU01.18": "Staff passkeys, \"Remove authenticator\" and a staff header for the phone",
+    "QU01.19": "The address in a notification's email and push message opens the member's notifications",
+    "QU01.20": "A record's page says which record it is and its status; signing up switched off is said in plain words",
+    "QU01.21": "No page tells a stranger whether an address has an account; English and right to left, accessible, phone and desktop, within the first load of 350 kB"
+  },
+  "milestones": [
+    {
+      "id": "B1",
+      "title": "Two people in one browser; the sign-in page"
+    },
+    {
+      "id": "B2",
+      "title": "Every way of signing in, and signing in again"
+    },
+    {
+      "id": "B3",
+      "title": "Offline changes, one's own account, and the workspace's rules"
+    },
+    {
+      "id": "B4",
+      "title": "Staff, notifications, the head of a record"
+    },
+    {
+      "id": "B5",
+      "title": "Looked at, attacked, measured, written down"
+    }
+  ],
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUI01S22"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUI01S22"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation p95 and size of the first load",
+      "target": "navigation p95 <= 150 ms, first load <= 350 kB gzip, at most 3.0 kB more by all steps together, each its budget",
+      "how": "pnpm kpi:k6 --gate; pnpm bundle:report in each step that changes the client",
+      "step": "TUI01S22"
+    },
+    {
+      "id": "KTUI01B1",
+      "name": "Sign-in browser suite",
+      "target": "every test passes, each run at most 420 s (75 to 85 s before)",
+      "how": "pnpm test:second-factor, three times in a row in S22",
+      "step": "TUI01S22"
+    },
+    {
+      "id": "KTUI01B2",
+      "name": "Accessibility of the new screens",
+      "target": "0 serious or critical findings at 1280 and 390 px, in English and ar-XB",
+      "how": "scans in e2e/second-factor and pnpm accept:run --only test:a11y --strict",
+      "step": "TUI01S22"
+    },
+    {
+      "id": "KTUI01B3",
+      "name": "No test lost, browser suite inside its time",
+      "target": "0 tests of the baseline lost or newly skipped; test:e2e under 2,400 s with at most 40 s added by part B (2,291.6 s and 2,136.9 s before)",
+      "how": "tools/test/count.mjs --compare with the baseline of f85fe1386; pnpm accept:run --only test:e2e --strict",
+      "step": "TUI01S22"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUI01S10",
+      "title": "Two people in one browser: the tabs tell each other of sign-in and sign-out, on the platform address too",
+      "milestone": "B1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Races between tabs, the poll, the feed and two query clients decide whose data is painted, and the platform address has no owner rule yet, so opus at high; signing in and isolation between people, so one review on fable at high; the witness in the browser test checks it. Verify group: the full run after the review of TUI01S12 proves it.",
+      "depends_on": [],
+      "covers": [
+        "QU01.9"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S10 TUI01S12",
+        "node autobuild/steps/tui01-checks.mjs baseline f85fe13866",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/runtime/test/data",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S10",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/two-users.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/ui"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S11",
+      "title": "The sign-in form: what the workspace accepts, plain refusals, the look of the mock-up",
+      "milestone": "B1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The shared form on which every later step builds, across client and ui, where a refusal must not tell a stranger anything, so opus at high; sign-in, so fable reviews at high. Verify group: the full run after the review of TUI01S12 proves it.",
+      "depends_on": [
+        "TUI01S10"
+      ],
+      "covers": [
+        "QU01.10",
+        "QU01.13",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S11 TUI01S12",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/ui/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S11",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/picker.spec.ts e2e/rtl.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/runtime",
+        "e2e/second-factor/flow.spec.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S11b",
+      "title": "Where a person arrives after signing in: search keys, hand-off, the kept page, the set-up of one's own free will",
+      "milestone": "B1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two addresses with separate sessions, a path that may not be steered from outside, and a second mode in the state machine of the second-factor page, so opus at high; sign-in, so fable reviews at high. Verify group: the full run after the review of TUI01S12 proves it.",
+      "depends_on": [
+        "TUI01S10",
+        "TUI01S11"
+      ],
+      "covers": [
+        "QU01.10",
+        "QU01.12",
+        "QU01.13",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S11b TUI01S12",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S11b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/picker.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "e2e/second-factor/flow.spec.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S12",
+      "title": "Password: signing in, setting it, forgetting it",
+      "milestone": "B2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page and one view of the form in one app, every answer of the server listed and the tests named, so sonnet at medium; sign-in, so fable reviews at high. Verify group: the full run after the review of this step proves the group.",
+      "depends_on": [
+        "TUI01S11b"
+      ],
+      "covers": [
+        "QU01.11",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S12 TUI01S12",
+        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S12 after-review",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S12",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S13",
+      "title": "Passkey, Google and Microsoft, and the page after a refused sign-in",
+      "milestone": "B2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Redirects through another party and two addresses with a return path that must not be steered from outside, and the start of the test stack, so opus at high; sign-in, so fable reviews at high. Verify group: the full run after the review of TUI01S15 proves it.",
+      "depends_on": [
+        "TUI01S11b",
+        "TUI01S12"
+      ],
+      "covers": [
+        "QU01.13",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S13 TUI01S15",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs group-ok TUI01S12",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S13",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/picker.spec.ts e2e/smoke.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        ".env.e2e",
+        "e2e/ui.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S14",
+      "title": "One answer when a sign-in is too old or too weak, keeping what was typed in every tab",
+      "milestone": "B2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One window for two kinds of address, a moment without a session that every open tab has to survive, refusals that arrive together and a possible change of person, so opus at high; sign-in, so fable reviews at high. Verify group: the full run after the review of TUI01S15 proves it.",
+      "depends_on": [
+        "TUI01S10",
+        "TUI01S11b",
+        "TUI01S13"
+      ],
+      "covers": [
+        "QU01.14",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S14 TUI01S15",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/runtime/test/data packages/runtime/test/live packages/runtime/test/offline-app packages/blocks/test/inbox",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S14",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/runtime/src/offline",
+        "packages/runtime/test/offline"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S14b",
+      "title": "The offline queue waits for a sign-in instead of giving up",
+      "milestone": "B3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One outcome that exists already gets a second cause, in one package and one hook of the client, with every case named, so sonnet at medium; whose changes are sent, and when, hangs on it, so fable reviews at high. Verify group: the full run after the review of TUI01S15 proves it.",
+      "depends_on": [
+        "TUI01S14"
+      ],
+      "covers": [
+        "QU01.14"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S14b TUI01S15",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/runtime/test/offline packages/runtime/test/offline-app apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S14b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/ui",
+        "packages/runtime/src/data",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S15",
+      "title": "Account page: how one signs in, where one is signed in, and the way to it",
+      "milestone": "B3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A page of sections in one app over procedures that exist, each state and test named in the brief, and the set-up mode is built before it (S11b), so sonnet at medium; credentials, so fable reviews at high. Verify group: the full run after the review of this step proves the group.",
+      "depends_on": [
+        "TUI01S12",
+        "TUI01S13",
+        "TUI01S14"
+      ],
+      "covers": [
+        "QU01.12",
+        "QU01.15",
+        "QU01.16",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S15 TUI01S15",
+        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S15 after-review",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S15",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "e2e/second-factor/flow.spec.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S17",
+      "title": "The sign-in rules of the workspace, and signing a member out",
+      "milestone": "B3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Client and server, a version conflict, a dry run, kept rules that may only be loosened and the danger of locking people out, and the last step of its group, so opus at high; rules of signing in, so fable reviews at high. Verify group: the full run after the review of TUI01S20 proves it.",
+      "depends_on": [
+        "TUI01S13",
+        "TUI01S14",
+        "TUI01S15"
+      ],
+      "covers": [
+        "QU01.16",
+        "QU01.17",
+        "QU01.19",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S17 TUI01S20",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs group-ok TUI01S15",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/server/test/shell",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S17",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/members.spec.ts e2e/support.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/routes",
+        "packages/server/src/shell",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/ui",
+        "e2e/members.spec.ts",
+        "e2e/support.spec.ts",
+        "e2e/second-factor/flow.spec.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S18",
+      "title": "Staff console: passkeys, \"Remove authenticator\", a header for the phone",
+      "milestone": "B4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One small app over routes that exist, with the texts and tests named, so sonnet at medium; signing in of staff, so fable reviews at high. Verify group: the full run after the review of TUI01S20 proves it.",
+      "depends_on": [
+        "TUI01S13"
+      ],
+      "covers": [
+        "QU01.18",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S18 TUI01S20",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs group-ok TUI01S15",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/admin packages/i18n/test packages/server-admin/test/auth",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S18",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/admin/signin.spec.ts e2e/a11y/admin.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "apps/client",
+        "e2e/admin",
+        "e2e/a11y"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S19",
+      "title": "A member's notifications: /inbox",
+      "milestone": "B4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One screen over three procedures that return the caller's own rows only, so sonnet at medium; no sign-in and no permission is changed, so opus reviews at high. Verify group: the full run after the review of TUI01S20 proves it.",
+      "depends_on": [
+        "TUI01S11b",
+        "TUI01S13",
+        "TUI01S17"
+      ],
+      "covers": [
+        "QU01.19",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S19 TUI01S20",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S19",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:second-factor",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/ui",
+        "e2e/second-factor/flow.spec.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S20",
+      "title": "The head of a record's page, and signing up switched off",
+      "milestone": "B4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The head of every page of every workspace, across ui, runtime and client, where a hidden name must stay hidden and no request may be added, so opus at high; opus reviews at high, as the server decides what is hidden. Verify group: the full run after the review of this step proves the group.",
+      "depends_on": [],
+      "covers": [
+        "QU01.20",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S20 TUI01S20",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs group-ok TUI01S15",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S20 after-review",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui/test packages/runtime/test/render packages/runtime/test/print packages/builder/test/preview apps/client/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S20",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/crm.spec.ts e2e/navigation.spec.ts e2e/modal.spec.ts e2e/a11y/shell.spec.ts e2e/two-users.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "playwright.second-factor.config.ts",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/builder/src",
+        "e2e/two-users.spec.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S21",
+      "title": "Part B looked at and attacked",
+      "milestone": "B5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks across all pages of signing in, and repairs wherever they lead, so opus at high; sign-in and what one person sees of another, so fable reviews at high. Verify group: the full run after the review of this step proves the group.",
+      "depends_on": [
+        "TUI01S10",
+        "TUI01S11",
+        "TUI01S11b",
+        "TUI01S12",
+        "TUI01S13",
+        "TUI01S14",
+        "TUI01S14b",
+        "TUI01S15",
+        "TUI01S17",
+        "TUI01S18",
+        "TUI01S19",
+        "TUI01S20"
+      ],
+      "covers": [
+        "QU01.9",
+        "QU01.10",
+        "QU01.11",
+        "QU01.12",
+        "QU01.13",
+        "QU01.14",
+        "QU01.15",
+        "QU01.16",
+        "QU01.17",
+        "QU01.18",
+        "QU01.19",
+        "QU01.20",
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S21 TUI01S21",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs group-ok TUI01S20",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S21 after-review",
+        "grep -qE '^Browser suite: exit 0, [0-9.]+ s' autobuild/reports/TUI01S21.md",
+        "test \"$(find .tmp/pictures/tui01b -name '*.png' -size +5k | wc -l)\" -ge 24",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test apps/admin packages/runtime/test packages/ui/test packages/server/test/shell",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell TUI01S21",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs signin-suite TUI01S21 1",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/two-users.spec.ts e2e/signin.spec.ts e2e/a11y/shell.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/routes",
+        "packages/server/src/shell",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks/src/hooks.ts",
+        "e2e/two-users.spec.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S22",
+      "title": "Acceptance: the readings of part B",
+      "milestone": "B5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and writes down readings the gate takes again, and repairs nothing (code, tests and templates are protected), so sonnet at medium without a review; a failed reading goes back as a repair step with a review of its own. Verify group: the full run after the review of TUI01S23 proves it.",
+      "depends_on": [
+        "TUI01S21"
+      ],
+      "covers": [
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S22 TUI01S23",
+        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S22 or TUI01S21",
+        "node autobuild/steps/tui01-checks.mjs baseline f85fe13866",
+        "test -f .tmp/tui01b-moves.json && node autobuild/steps/tui01-checks.mjs ours .tmp/tui01-baseline.json .tmp/TUI01S22-vitest.json .tmp/tui01-baseline-ours.json && node tools/test/count.mjs --compare .tmp/tui01-baseline-ours.json .tmp/TUI01S22-vitest.json --moves .tmp/tui01b-moves.json",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/tui01-checks.mjs suite test:e2e",
+        {
+          "cmd": "pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 900
+        },
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs signin-suite TUI01S22 3",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "K6_STEP=TUI01S22 pnpm kpi:k6 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:pwa",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "package.json",
+        "pnpm-lock.yaml",
+        "playwright.second-factor.config.ts",
+        "playwright.pictures.config.ts",
+        "tools/dev"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI01S23",
+      "title": "Documents of part B",
+      "milestone": "B5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what the code and the reports say along a fixed list, so sonnet at medium; opus reviews at high, because later tracks follow this text and no command can tell a wrong sentence. Verify group: the full run after the review of this step proves the group.",
+      "depends_on": [
+        "TUI01S22"
+      ],
+      "covers": [
+        "QU01.10",
+        "QU01.14",
+        "QU01.15"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S23 TUI01S23",
+        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S23 after-review",
+        "test \"$(grep -cxF '## Show a way of signing in' docs/HOWTO.md)\" = 1 && test \"$(grep -cxF '## Signing in on the screen (track TUI01)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## Final build, track TUI01, part B' docs/BUILD_REPORT.md)\" = 1",
+        "for w in signInAgain SignInForm goOnAfterSignIn test:second-factor; do grep -qF \"$w\" docs/HOWTO.md || { echo \"docs/HOWTO.md does not name $w\"; exit 1; }; done",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "packages",
+        "apps",
+        "templates",
+        "e2e/second-factor",
+        "docs/acceptance",
+        "playwright.second-factor.config.ts"
+      ],
+      "skip_verify": true
+    }
+  ]
+}
