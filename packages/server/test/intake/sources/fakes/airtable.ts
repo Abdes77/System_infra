@@ -874,8 +874,11 @@ export function airtableWorld(options: AirtableOptions = {}): AirtableWorld {
   function answerTo(req: RecordedRequest, tokens: ReadonlySet<string>): TestReply {
     if (req.headers.host?.replace(/:443$/, '') !== HOST) return MISSING_PATH;
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
-    // The two words are those of the support page, in the form of the other errors.
-    if (token === undefined) return refused(401, 'AUTHENTICATION_REQUIRED');
+    // The two words are those of the support page, in the form of the other errors. It names the
+    // first one also for a personal token cut off before its point.
+    if (token === undefined || /^pat[^.]*$/.test(token)) {
+      return refused(401, 'AUTHENTICATION_REQUIRED');
+    }
     if (!tokens.has(token)) return refused(401, 'UNAUTHORIZED', 'Invalid authentication token');
     requests += 1;
     if (tooFast !== undefined) {

@@ -4,20 +4,15 @@
   "started_at": "2026-12-25T00:01:53Z",
   "runner": "016RdqYjBNAxwpNLWdnXk4Ne",
   "lean": true,
-  "current": {
-    "id": "TIMPVAS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "80469add807269532839bbc2361335a1db455252",
-    "issued": false,
-    "issued_at": "2026-12-25T00:01:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVAS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:39:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVAS02": {
       "status": "todo",

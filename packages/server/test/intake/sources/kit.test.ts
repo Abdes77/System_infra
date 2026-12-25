@@ -584,4 +584,11 @@ describe('cursor names', () => {
       judged(byOffset({ offset: REASON }, (cursor) => cursor, '&start=x7')),
     ).rejects.toThrow(/people is read by start, the fake does not name it as read by offset/);
   });
+
+  it('judges the lists as well as the objects', async () => {
+    const { offsetLists: _lists, ...fake } = sampleFake;
+    await expect(
+      runCase('row-deleted', sample, { ...fake, cursorNames: { start: REASON } }),
+    ).rejects.toThrow(/the list of files is read by a number in start, which the fake calls/);
+  });
 });

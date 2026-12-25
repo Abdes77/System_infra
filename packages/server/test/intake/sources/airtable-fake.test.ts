@@ -141,7 +141,13 @@ describe('answers', () => {
         status: 401,
         body: { error: { type: 'AUTHENTICATION_REQUIRED' } },
       });
-      for (const token of ['wrong', AIRTABLE_TOKEN.split('.')[0], `${AIRTABLE_TOKEN} `]) {
+      // A personal token without its secret is answered as if there were none, says the page.
+      const id = AIRTABLE_TOKEN.split('.')[0];
+      expect(await ask(world, path, { authorization: `Bearer ${id}` })).toMatchObject({
+        status: 401,
+        body: { error: { type: 'AUTHENTICATION_REQUIRED' } },
+      });
+      for (const token of ['wrong', `${id}.wrong`, `${AIRTABLE_TOKEN} `]) {
         const wrong = await ask(world, path, { authorization: `Bearer ${token}` });
         expect(wrong).toMatchObject({ status: 401, body: { error: { type: 'UNAUTHORIZED' } } });
       }
