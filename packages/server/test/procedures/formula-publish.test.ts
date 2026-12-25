@@ -81,7 +81,13 @@ const shown = (before: ConfigStack, after: ConfigStack, earlier?: [string, Confi
     prev: schemaOf(before),
     next: schemaOf(after),
     rights: { was: rightsOf(before), now: rightsOf(after) },
-    ...(earlier ? { earlier: new Map(earlier.map(([f, s]) => [f, schemaOf(s)])) } : {}),
+    ...(earlier
+      ? {
+          earlier: new Map(
+            earlier.map(([f, s]) => [f, [{ schema: schemaOf(s), rights: rightsOf(s) }]]),
+          ),
+        }
+      : {}),
   });
 /** Both checks of a write, as `publishCheck` asks them. */
 const judged = (before: ConfigStack, after: ConfigStack, newTypeIds: string[] = []) =>
@@ -237,6 +243,17 @@ describe('formulaPublishIssues', () => {
     const [had, none] = [withTag(['pii']), stack([...rest, byTag, ticket()])];
     expect(shown(none, had, [[F.other, had]])).toEqual([]);
     expect(shown(none, withTag([]), [[F.other, had]])).toHaveLength(1);
+    // Judged by the roles of the version that held it: the field took its rule along.
+    const held = stack([...BASE, ticket()]);
+    const cleaned = stack([...rest.filter((o) => o.id !== F.secret), roleWith({}), ticket()]);
+    const again = stack([...rest, roleWith({}), ticket()]);
+    expect(shown(cleaned, again)).toEqual([]);
+    expect(shown(cleaned, again, [[F.secret, held]]).map((i) => i.path)).toEqual([
+      `objects.${F.secret}`,
+    ]);
+    // A version without the role shows nothing of it.
+    const without = stack([...rest, ticket()]);
+    expect(shown(cleaned, again, [[F.secret, without]])).toHaveLength(1);
   });
 
   it('fieldsFilled: what fills a field hidden from the publisher stays as it is', () => {

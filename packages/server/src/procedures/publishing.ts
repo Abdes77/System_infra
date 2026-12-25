@@ -149,11 +149,15 @@ export function publishCheck(
       const refused = exceeding.some((i) => roles.has(i.path));
       const rights = { was: rightsIn(was), ...(refused ? {} : { now: rightsIn(now) }) };
       // A field that comes back under its id shows what is stored under it: judged by the newest
-      // version that held it. Read only when a field is added that they would see.
+      // version that held it, with the roles of that version. Read only when a field is added that
+      // they would see.
       const back = new Set(fieldsAdded(prev, next, rightsIn(now)(next)));
       if (back.size > 0) for (const id of await neverHeld([...back])) back.delete(id);
       const earlier = new Map(
-        [...(await lastLive([...back]))].map(([id, s]) => [id, toSchemaView(effectiveConfig(s))]),
+        [...(await lastLive([...back]))].map(([id, stack]) => {
+          const held = effectiveConfig(stack);
+          return [id, [{ schema: toSchemaView(held), rights: rightsIn(held) }]];
+        }),
       );
       const opened = fieldsShown({ prev, next, rights, earlier });
       const said = new Set(opened.map((i) => i.path));

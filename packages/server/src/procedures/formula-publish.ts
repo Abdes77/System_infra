@@ -64,6 +64,19 @@ const hiddenIn = (policy: AccessPolicy, schema: SchemaView): Seen =>
 const homesOf = (schema: SchemaView): Map<string, string> =>
   new Map(schema.types.flatMap((t) => t.fields.map((f) => [f.id, t.id] as const)));
 
+/**
+ * Whether a field was hidden from the publisher in a version of the past: by the roles they hold
+ * today as that version had them, or by those roles as published. Who removes a field takes it out
+ * of the roles as well, so today's roles alone no longer say that it was hidden; and a role that
+ * version had not shows nothing of it.
+ */
+function hiddenThen(held: HeldField, id: string, today: HeldField['rights']): boolean {
+  const { schema } = held;
+  const typeId = homesOf(schema).get(id);
+  if (typeId === undefined) return false;
+  return [held.rights, today].some((rights) => hiddenIn(rights(schema), schema)(typeId, id));
+}
+
 export interface FieldsShownInput {
   /** The schemas of the published stack and of the one the write makes live. */
   prev: SchemaView;
@@ -74,16 +87,23 @@ export interface FieldsShownInput {
    * when a role of the write is refused already).
    */
   rights: { was: (schema: SchemaView) => AccessPolicy; now?: (schema: SchemaView) => AccessPolicy };
-  /** The schema of the newest version that held each field `next` has and `prev` has not. */
-  earlier?: ReadonlyMap<string, SchemaView>;
+  /** The versions that judge each field `next` has and `prev` has not (`HeldField`). */
+  earlier?: ReadonlyMap<string, readonly HeldField[]>;
+}
+/** A version of the past that held a field, with the rights its own roles give the publisher. */
+export interface HeldField {
+  schema: SchemaView;
+  /** The roles the publisher holds today, as that version had them. */
+  rights: (schema: SchemaView) => AccessPolicy;
 }
 
 /**
  * `exceeds_own_rights` (`field_shown`) at each field that was hidden from the publisher and that
  * they see once the write is live: in the published version, or, for a field the write brings back
- * under its id, in the newest version that held it. The whole of both definitions is compared, so
- * it does not matter what opens the field: its own formula, default or number pattern, those of a
- * field it reads, a tag or a role. The values stored in it stay, and so does their history.
+ * under its id, in a version that held it (`hiddenThen`). The whole of both definitions is
+ * compared, so it does not matter what opens the field: its own formula, default or number
+ * pattern, those of a field it reads, a tag or a role. The values stored in it stay, and so does
+ * their history.
  */
 export function fieldsShown({ prev, next, rights, earlier }: FieldsShownInput): ValidationIssue[] {
   const before = hiddenIn(rights.was(prev), prev);
@@ -98,14 +118,12 @@ export function fieldsShown({ prev, next, rights, earlier }: FieldsShownInput): 
   const issues: ValidationIssue[] = [];
   for (const type of next.types) {
     for (const { id } of type.fields) {
-      let was = home.get(id);
-      let hidden = before;
-      const old = was === undefined ? earlier?.get(id) : undefined;
-      if (old !== undefined) {
-        was = homesOf(old).get(id);
-        hidden = hiddenIn(rights.was(old), old);
-      }
-      if (was === undefined || !hidden(was, id)) continue;
+      const was = home.get(id);
+      const hidden =
+        was === undefined
+          ? (earlier?.get(id) ?? []).some((held) => hiddenThen(held, id, rights.was))
+          : before(was, id);
+      if (!hidden) continue;
       if (after.every((stillHidden) => stillHidden(type.id, id))) continue;
       issues.push(refusal(id, 'field_shown'));
     }
