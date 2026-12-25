@@ -5,10 +5,12 @@ started from chain D's `3a8f66d3aa`. Chain D's branch `claude/final-build-tui10-
 its wake. Who continues after chain E: check the claim on the board, copy the branch, change `branch` in `plan.json`, then
 `node autobuild/ab.mjs takeover --lean`.
 
-## Where it stands (25 December 2026, 11:30 UTC)
+## Where it stands (25 December 2026, 13:30 UTC)
 
-- Closed and reviewed: S01 to S09, S06a to S06d: **13 of 24**. S10 was started at 11:30; if it stands issued with nothing
-  committed, its work (if any was saved) is `TUI10S10.patch` in this folder.
+- Closed and reviewed: S01 to S10, S06a to S06d: **14 of 24**. S11 was started at 13:30; if it stands issued with nothing
+  committed, its work (if any was saved) is `TUI10S11.patch` in this folder.
+- S10's review repaired six faults; full verify on the final code: exit 0 in 3011 s. The repairs were not seen in a browser. Under
+  the visual editor the document preview stands beside the canvas only from 1920 px (the brief said 1280).
 - S09's review ended with a full verify on the final code: exit 0 in 3118 s, 114,910 passed, 63 skipped. It read the merges of
   main `c4da0cdb7` and `b10d0b3e7` too: nothing lost or doubled. Its fix of the dialog "New page" (Escape and "Cancel" wait
   while the page is sent) was not seen in a browser.
@@ -26,7 +28,7 @@ its wake. Who continues after chain E: check the claim on the board, copy the br
 
 ## Next
 
-`node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`: S10, S11, S12 and so on as in `plan.json`.
+`node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`: S11, S12, S13 and so on as in `plan.json`.
 
 ## Owed
 
