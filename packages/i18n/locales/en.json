@@ -1143,6 +1143,8 @@
         "none": "There is no saved view of this record type yet.",
         "fromView": "Comes from the view"
       },
+      "amountWaits": "This change is not saved yet. Write the currency after each amount, for example 100.00 EUR.",
+      "amountNeedsCurrency": "Write the currency after each amount, for example 100.00 EUR.",
       "valueKind": {
         "label": "Value kind",
         "value": "Value",
@@ -1150,7 +1152,8 @@
         "user": "The current user",
         "today": "Today",
         "now": "Now",
-        "pageName": "Name of the page parameter"
+        "pageName": "Name of the page parameter",
+        "pageNamed": "Page parameter: {{name}}"
       }
     },
     "title": "Builder",

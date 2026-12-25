@@ -2,7 +2,7 @@
 // expression of `@erp/records/expr` and back. Pure. An expression the editor cannot show (a
 // page variable, a field compared with a field) is `null` from `exprToQuery`; the editor then
 // offers the expression as JSON instead of changing it.
-import { DEFAULT_CURRENCY, majorToMinor, minorToMajor } from '@erp/blocks';
+import { majorToMinor, minorToMajor } from '@erp/blocks';
 import { type Expr, type ExprNode, type Literal, parseExpr } from '@erp/records/expr';
 import { FIELD_TYPES, type FieldTypeKey } from '@erp/records/model';
 
@@ -10,7 +10,10 @@ import { FIELD_TYPES, type FieldTypeKey } from '@erp/records/model';
 export interface RuleField {
   id: string;
   type: FieldTypeKey;
-  /** `choice` and `multiChoice`: the option ids. */
+  /**
+   * `choice` and `multiChoice`: the option ids. `money`: the workspace's base currency alone,
+   * where the caller knows it (the condition editor hands on only this member).
+   */
   options?: readonly string[];
 }
 
@@ -65,8 +68,9 @@ export function literalOf(field: RuleField, raw: unknown): Literal | undefined {
     }
     case 'money': {
       const m = MONEY.exec(s);
-      if (!m) return undefined;
-      const currency = (m[2] ?? DEFAULT_CURRENCY).toUpperCase();
+      // Never a guessed currency: without one typed or known, the line is not finished.
+      const currency = (m?.[2] ?? field.options?.[0])?.toUpperCase();
+      if (!m || !currency) return undefined;
       const amount = majorToMinor(m[1] ?? '', currency);
       return typeof amount === 'number' && Number.isSafeInteger(amount)
         ? { amount, currency }

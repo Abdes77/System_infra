@@ -16,7 +16,7 @@ import {
   TypeScopeProvider,
 } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
-import { lookupsOf } from '../page-editor/lookups.ts';
+import { draftModes, lookupsOf } from '../page-editor/lookups.ts';
 import { textValid } from '../schema-editor/model.ts';
 import { CopyRole } from './CopyRole.tsx';
 import { batchOps } from './copy.ts';
@@ -72,7 +72,11 @@ export function RolesEditor() {
   const prefix = useKeyPrefix();
   const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
   const types = useMemo(() => typeViews(store.objects), [store.objects]);
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // A field calculated when shown is not offered in a condition: no condition can read it.
+  const lookups = useMemo(() => {
+    const modes = draftModes(store.state);
+    return lookupsOf(store.objects.filter((o) => modes.get(o.id) !== 'read'));
+  }, [store.objects, store.state]);
   const [roleId, setRoleId] = useState<string | null>(null);
   const role = roles.find((r) => r.id === roleId);
   const nameOf = (r: RoleObject) => text(r.body.name, i18n.language) || r.key;
