@@ -1,0 +1,26 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/ad_group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "First the ad groups. The ids need no budget and no kind of the campaign, so they are not read.",
+  "context": {},
+  "input": {
+    "level": "ad_group",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT ad_group.id, segments.date, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value FROM ad_group WHERE segments.date BETWEEN '2026-12-01' AND '2026-12-21'"
+    },
+    "maxResponseBytes": 8388608
+  }
+}

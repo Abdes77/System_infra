@@ -1,0 +1,26 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/understand-api-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "There is no error to read, so the code is `http_` with the status and the message is empty; text of the page is never taken. 502 is not in the table of Google's page; the page is invented.",
+  "context": {},
+  "input": null,
+  "status": 502,
+  "headers": {
+    "content-type": "text/html; charset=UTF-8"
+  },
+  "body": {
+    "$text": "<!DOCTYPE html>\n<html lang=\"en\">\n  <title>Error 502 (Server Error)!!1</title>\n  <p><b>502.</b> That is an error.</p>\n</html>\n"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "http_502",
+      "message": "",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}
