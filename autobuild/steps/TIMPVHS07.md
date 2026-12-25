@@ -56,6 +56,12 @@ host and connector that refused; L2, the second sealed box also holds the connec
 refused before a lease is claimed. L4 may not let the job skip or starve other rows. Its list of mutants that would live: a test for each that can be reached.
 From the second review of S04a (autobuild/reviews/TIMPVHS04a-second-review.md): only its mutants that live; F1 and F2 were S04b's.
 The second review of S04b (autobuild/reviews/TIMPVHS04b-second-review.md) was S04c's, its mutants too: repeat nothing of it. A mutant of S04c's own: the step budget of `holds` left out.
+From the second review of S04c (autobuild/reviews/TIMPVHS04c-second-review.md, read after the mutants):
+F1, `cleanable` also refuses `%` and `&` in a platform value (check first that its time claim then holds; `A` + `%41` × 65 + `Z!Z!` is refused, in V02); the comments claim only what is so.
+F2, with platform values `response_bytes` counts the body after the first pass; without them the record keeps today's number, both tested.
+F3, for a connector with `platformSecrets` a built URL with `%` and at most one hex digit straight before `{{secret:` is `invalid_input`, tested; the comment at `build` says never to join typed text straight before or after a platform placeholder.
+F4, no code: two values that overlap end to start are a line of `Known limits:`. Of the tests it names: the `hidden` form in the `detail` of a 404.
+Left by the first review (autobuild/reports/TIMPVHS04c.review.md): a platform value with a dot segment (`x/../y`, `x/./y`), which a URL shortens, is refused like the other forms, with a V02 test; try by `new URL` whether another allowed sign changes a value in a path or a query so that neither the gate nor the first pass finds it.
 
 For M10 use `stopBeforeClaim` (release within 10 s), for a redirect or a wrong content type at the token address a token address of your own, answered by the vendor's `other`.
 

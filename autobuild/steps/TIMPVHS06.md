@@ -39,6 +39,9 @@ Every existing test, the test files of S01 to S05 and S04c, the staff list, both
 - The runner: `{ error }` inside a **200** is mapped already (TIMPV1). New is only the failed call: when `result.detail` is an object with its own member `error` that
   `isSourceCode` accepts, that code is used in place of `codeOfCall(result)`. **Except `bad_answer`, which counts as no detail:** `readAnswer`, the safe reader a vendor will build its `readError` on, gives it for every error body nobody can read, and a
   passing 502 with HTML would end the import instead of waiting. Any other detail is ignored and never logged or shown. `timedOut` stays as it is.
+- **Found by TIMPVD (its F8, medium), closed by the same rule:** a first page too dear for the vendor's budget and refused with **HTTP 429** is `rate_limited` today, so the same page is waited for again and again and the source may never start. With a detail
+  `{ error: 'too_large' }` the loop of the slice must take its existing way for `too_large`: half the size, the pace only. One more P06 test in `read-error.test.ts`, run red first (its words in the report under `Failed before:`): a slice whose first page is refused with 429 and that detail
+  asks again with half the size and then reads its rows; the same 429 without a detail still waits as today.
 
 **Fixtures** (`account-support.ts`, as built): `accountWorkspace({ features: ['intake.pipedrive'] })` with `types()`, and `staffConnectorTypes()`, for P04; `vendor.asked` proves for P01 that
 nothing was sent. `account-today.json` leaves `import_*` out of `connections.types` and keeps them in the staff list: it stays green.

@@ -11,3 +11,6 @@ Track session `session_016RdqYmk1GTFEK8bqcYL78Y`, check-in `trig_01W7mXM3Bh8gxVV
 **Update, 08:05 UTC:** S01 to S04b are closed; main b0f3c081fd is merged (one conflict, DECISIONS, both sides kept; the three phases and 1,685 tests of the connectors, sign-in, intake sources and staff list pass; the full verify comes with S05). The second reading of S04b runs; its result goes to `autobuild/reviews/TIMPVHS04b-second-review.md`. S05 is being built.
 
 **Update, 09:35 UTC:** S05 is closed (full verify exit 0, 114,244 tests; review added two tests). The second reading of S04b found one high fault (a typed secret beside a platform value), so S04c was added; its design was checked before the build and the brief corrected. Not exposed: no connector uses `platformSecrets`, and the branch is not in main. S04c is next, with a second independent reading after its review; then S06.
+
+**Rule of 25 December 2026, 11:08 UTC (board orders 871, 874, 877):** Fable only for the one required independent review of the whole track before the merge. Every other reading (also the second reading of S06 and later steps, if one is made) runs on Opus at high.
+**Update, 11:10 UTC:** S04c is built (full verify exit 0, 114,255 tests) and read a second time: sound, four low findings, in the brief of S07. TIMPVD's F8 is in the brief of S06.

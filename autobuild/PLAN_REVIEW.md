@@ -191,3 +191,9 @@ An independent reader tried to break the repair (autobuild/reviews/TIMPVHS04c-de
 | 4 | `+` read from a query as a space | Applied |
 | 5 | Some allowed values make the first pass take minutes | Applied: no backslash, the first 4 characters stand once |
 | 6 | One of the five shapes cannot give "no scopes" | Applied: the four hostile shapes |
+
+## Second review of S04c (25 December 2026)
+
+Sound; four low findings (autobuild/reviews/TIMPVHS04c-second-review.md). F1 (the time bound is not true for a value that holds an encoded form of its own beginning), F2 (`response_bytes` gives the length of an echoed form) and F3 (typed text straight before a placeholder) are work of S07, each with a test; F4 is a known limit. No case id, requirement or check changed.
+
+**F8 of TIMPVD** (a 429 for a page that is too dear is waited for, not made smaller): it holds, `codeOfCall` turns every 429 into `rate_limited`. The rule S06 already had for `result.detail` repairs it; S06 gets a test through the whole slice, red first. No case id changed (P06).
