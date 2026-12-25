@@ -261,7 +261,8 @@ workflow step and store a page in the run. TIMPVH closes it with `ConnectorOpera
 For a connector that signs a person in (`oauth`) the `http` connector gives no such ability: with
 `http` the builder brings the credential, here the token is that person's and a step reads their
 private data. So `intake.microsoft_contacts` is granted to no customer before TIMPVH has closed
-`import_*` to workflows.
+`import_*` to workflows. `intake.google_sheets` and `intake.google_contacts` are granted to no
+workspace before it, a test workspace included.
 
 ## 5. Isolation, sign-in and permissions
 

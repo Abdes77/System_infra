@@ -12099,7 +12099,7 @@ person should do is in `autobuild/handoff/TIMPVG/NOTICES.md`.
 
 ## Reading from Outlook contacts (track TIMPVM)
 
-The second vendor on the source interface: one person's Outlook address book, read through Microsoft Graph. The
+Another vendor on the source interface: one person's Outlook address book, read through Microsoft Graph. The
 interface, the runner, `ReadState`, the codes and the limits are in "Reading from a connected platform (track TIMPV1)"
 and are not repeated here. No migration, table, procedure, job or screen; nothing in the app starts a read yet. The
 feature `intake.microsoft_contacts` is off. It is proven against a made-up vendor only: **nothing was checked against

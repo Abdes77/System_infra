@@ -1829,9 +1829,8 @@ const escaped = (text: string) =>
 describe('H11 secrets', () => {
   /**
    * The planted values in every text of an answer, the address of the account and a name of each
-   * group in their list among them, in every form the gate cleans. The refresh token also stands
-   * there in escapes, which only the cleaning of the parsed answer finds. (The access token in
-   * escapes is a known limit of every connector: docs/THREAT_MODEL.md, "The token".)
+   * group in their list among them, in every form the gate cleans. Both tokens also stand there in
+   * escapes, which only the cleaning of the parsed answer finds.
    */
   function echoing(t: Started): Fault {
     const { oauthAccessToken = '', oauthRefreshToken = '' } = t.s.planted;
@@ -1850,7 +1849,8 @@ describe('H11 secrets', () => {
         return json({ ...body, value: value.map((row) => ({ ...row, displayName: 'x' })) });
       });
       if ('hang' in reply) return reply;
-      return { ...reply, body: String(reply.body).replaceAll(mark, escaped(oauthRefreshToken)) };
+      const both = `${escaped(oauthRefreshToken)} ${escaped(oauthAccessToken)}`;
+      return { ...reply, body: String(reply.body).replaceAll(mark, both) };
     };
   }
   const marksIn = (value: unknown) => textOf(value).split('[secret]').length - 1;
@@ -1870,8 +1870,8 @@ describe('H11 secrets', () => {
       }
       return { told, answer };
     };
-    // Four forms of each of the two values, and the escapes.
-    const all = 9;
+    // Four forms of each of the two values, and each in escapes.
+    const all = 10;
     const account = await asked(() => askSource(t.open, 'account', {}));
     expect(marksIn(account.told)).toBeGreaterThanOrEqual(all);
     expect(marksIn(account.answer)).toBeGreaterThanOrEqual(all);

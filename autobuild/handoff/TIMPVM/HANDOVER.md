@@ -42,8 +42,8 @@ Owed: a second look, on the stronger model if there is one, at the repair the re
 
 ## Traps
 
-- `packages/server/src/connectors/call.ts` and `packages/egress` are not ours: TIMPVG's S10c repairs the cleaning there. Known
-  until then: an access token echoed in JSON `\u` escapes reaches a page; our test leaves that one form out and says so.
+- `packages/server/src/connectors/call.ts` and `packages/egress` are not ours: TIMPVG's S10c repaired the cleaning there: an
+  access token echoed in JSON `\u` escapes no longer reaches a page, and since the join with TIMPVG our test covers that form.
 - Files of TIMPV1 (define, run, answer, cells, table, wait, kit, cases, registry beyond our line) are not changed here.
 - `SOURCE_LIMITS.pageMs` is 12,000: `pace.maxCalls` times `timeoutMs` may not pass it (now 3 times 4,000).
 - Before a full verify or a K gate: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze`, with the

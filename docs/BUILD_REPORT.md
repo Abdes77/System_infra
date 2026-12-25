@@ -7744,7 +7744,7 @@ Not verified:
   `parentFolderId`, whether a removed person is answered by id, the form of the links, the signs of ids and tokens,
   two preferences in one header, birthdays without a year, and distribution lists.
 - The sign-in, the consent screen, publisher verification and the refusals of a company's rules were never seen.
-- A token sent back split, in base64 or in `\u` escapes reaches a page (as for TIMPV1; `docs/THREAT_MODEL.md`).
+- A token sent back split, in base64 or in another form than JSON escapes reaches a page (as for TIMPV1; `docs/THREAT_MODEL.md`).
 - Nothing calls the read from the app; TIMPVW does. The app has no button for an OAuth sign-in yet.
 - `pnpm test:e2e` was run by no step of this track (no screen changed; K6 ran its one navigation test).
 - Open at medium, in a file of the sign-in code (track TOAU): a refresh refused for our own wrong or expired client

@@ -1440,6 +1440,7 @@ The operation is not told who calls, so the connector cannot refuse; TIMPVH clos
 `packages/server/test/intake/sources/google-connectors.test.ts` ("who can call") holds the gap as it is and turns
 red when it is closed. A data source and a scheduled import (part 9) cannot call one: they refuse an operation that
 does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
+For `microsoft_contacts` see "Data from a person's Outlook address book (track TIMPVM)".
 
 **Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
 person's right to use the connection and the project at the start of a read and again in each job slice.
