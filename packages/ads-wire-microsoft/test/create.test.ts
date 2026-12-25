@@ -275,8 +275,35 @@ describe('an ad', () => {
     `https://www.example.com/\u001b/${MARKER}`,
     `https://www.example.com/?a=\u007f&m=${MARKER}`,
     `https://www.example.com/\u0085#${MARKER}`,
+    // No URL parser reads these.
+    `https://exa%00mple.com/${MARKER}`,
+    `https://xn--a/${MARKER}`,
+    `https://example.com:99999/${MARKER}`,
+    `https://exa<mple.com/${MARKER}`,
+    `https://example.com|x/${MARKER}`,
+    // A parser reads this one, but nobody sees which host it is.
+    `https://%65xample.com/${MARKER}`,
   ])('refuses the address "%s"', (finalUrl) => {
     refused('bad_url', 'finalUrl', () => adOf({ finalUrl }));
+  });
+
+  it.each([
+    `https://www.example.com/a%20b/?m=${MARKER}&from=100%25`,
+    `https://www.example.com/?off=100%&m=${MARKER}`,
+    `https://www.example.com/%zz#${MARKER}`,
+    `http://example.com:8080?m=${MARKER}`,
+    `https://b\u00fccher.example/${MARKER}`,
+    `https://xn--bcher-kva.example/${MARKER}`,
+    `https://\u043f\u0440\u0438\u043c\u0435\u0440.example/${MARKER}`,
+    `https://\u4f8b\u3048.example/\u4fee\u7406?m=${MARKER}`,
+    `https://\u0645\u062b\u0627\u0644.example/${MARKER}`,
+    `https://www.example.com/caf\u00e9?name=J\u00f6rg&m=${MARKER}`,
+  ])('sends the address "%s" exactly as it is given', (finalUrl) => {
+    expect(adOf({ finalUrl }).FinalUrls).toEqual([finalUrl]);
+  });
+
+  it('has a note that says which characters of an address nobody looks at', () => {
+    expect(CREATE_NOTES.createAd?.note).toMatch(/no URL parser reads.*soft hyphen.*not looked at/);
   });
 });
 

@@ -1887,7 +1887,7 @@ Added by TADBS15b. Nothing here was tried against Microsoft.
 - `getAccount`, `listAccounts`: the pages above say nothing of a `PauseReason` other than 1, 2 and 4 beside `ClearFinancialStatus`. The wire gives `payable` true only for no reason, 0 and 1, and null for one it does not know (TADBS05).
 - `createKeywords`, `addNegativeKeywords`: an answer without the list of errors is decided by the ids, as "Values in JSON" and "Open: answer of a change" say; the strict rule is for changes only (TADBS07b).
 - `Confirmed:` above and `confirmed` in `WIRE_NOTES` differ for seven operations: `addNegativeKeywords`, `listAccounts`, `listObjects`, `findByMarker`, `submitReport`, `createCampaign` and `createAdGroup` are "yes" here and `false` there, because each note names an open part of its own. `WIRE_NOTES` is the more careful one and counts (TADBS12b).
-- **Digits of a currency.** The wire no longer takes `ctx.currencyDigits` on trust: `src/vendor/currencies.json` holds the 176 codes of `@erp/money` with their digits (CLDR, not ISO 4217: HUF, IDR, COP and IQD have
-  none), and an operation with an amount refuses a pair that does not fit (`bad_currency`). `packages/server/test/advertising/wire-microsoft-currencies.test.ts` compares the two tables (2026-12-24).
+- **Digits of a currency.** The wire no longer takes `ctx.currencyDigits` on trust: `src/vendor/currencies.json` holds the 176 codes of `@erp/money` with their digits (CLDR, not ISO 4217: for example HUF, IDR, COP,
+  PKR and IQD have none), and an operation with an amount refuses a pair that does not fit (`bad_currency`). `packages/server/test/advertising/wire-microsoft-currencies.test.ts` compares the two tables (2026-12-24).
 - `addNegativeKeywords`: what the list of ids holds when the campaign itself is refused is on no page. Only one place for each word is read; an empty list is unreadable, so `confirmed` is `false` in
   `WIRE_NOTES` (TADB follow-up, 2026-12-25).

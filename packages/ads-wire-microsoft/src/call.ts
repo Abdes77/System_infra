@@ -1,7 +1,8 @@
 // The telephone number of a campaign: a call extension, and its place at the campaign. An ad of
 // Microsoft carries no number itself.
-// The full data (`/max`) knows the ranges of numbers of each country; the small one of `hash.ts` only
-// looks at the general form, and an ad would show a number that no line can have.
+// The full data (`/max`) knows the ranges of numbers of each country. The small one of `hash.ts` has them
+// only where countries share a calling code (+1) and else looks at the general form: an ad would show a
+// number that no line can have. Neither knows a range that is newer than the library.
 import {
   type CountryCode,
   getCountryCallingCode,
@@ -122,7 +123,8 @@ export const CALL_NOTES: Record<string, WireNote> = {
       'without quoting the number: one that is not in E.164 or not in the ranges of numbers of its country, one whose calling code is not ' +
       'that of the country, and a country that is not one of the 33 in which Microsoft shows numbers. A ' +
       'number of another country with the same calling code (all of +1 for US and CA) and a number that costs ' +
-      'the caller more are not refused here. Nothing ' +
+      'the caller more are not refused here. The ranges are those of the installed libphonenumber-js: a ' +
+      'number in a very new area code is refused until the library knows it. Nothing ' +
       'marks an extension as ours: a repeat, also after the outcome unknown, makes a second number that ' +
       'nobody sees.',
   },

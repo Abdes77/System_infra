@@ -67,8 +67,9 @@ function jsonRequest(
 }
 
 /**
- * For a `parse` that looks at the context: every member read once, and none when there is no context
- * or one that cannot be read. `parse` never throws, so what is missing is found by what needs it.
+ * For a `build` that checks a member and uses it, and a `parse` that looks at the context: every member
+ * read once, and none when there is no context or one that cannot be read. It never throws, so what is
+ * missing is found by what needs it.
  */
 export function heldContext(ctx: WireContext): WireContext {
   try {

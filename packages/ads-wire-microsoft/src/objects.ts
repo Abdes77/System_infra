@@ -12,6 +12,7 @@ import {
   idText,
   isObject,
   readJson,
+  refusal,
   refuse,
 } from './request.ts';
 import type {
@@ -20,6 +21,7 @@ import type {
   WireError,
   WireObject,
   WireObjectKind,
+  WireOperation,
   WireOperations,
   WireRequest,
   WireResponse,
@@ -116,11 +118,14 @@ const KINDS: Readonly<Record<WireObjectKind, Kind>> = {
 
 // ---------- requests ----------
 
-/** `KINDS[kind]` alone would find members that every object has, and make an address of them. */
-const kindOf = (kind: WireObjectKind): Kind =>
-  Object.hasOwn(KINDS, kind)
-    ? KINDS[kind]
-    : refuse('not_supported', 'kind', 'This kind of object is not known.');
+/**
+ * `KINDS[kind]` alone would find members that every object has, and take `['campaign']` for a campaign:
+ * its budget would then be read as none.
+ */
+const isKind = (kind: unknown): kind is WireObjectKind =>
+  typeof kind === 'string' && Object.hasOwn(KINDS, kind);
+const NO_KIND = ['not_supported', 'kind', 'This kind of object is not known.'] as const;
+const kindOf = (kind: unknown): Kind => (isKind(kind) ? KINDS[kind] : refuse(...NO_KIND));
 
 /** The parent as Microsoft wants it: the account for a campaign, else the object above. */
 function parentMember(ctx: WireContext, kind: WireObjectKind, parentId: string | null): Row {
@@ -296,48 +301,55 @@ function readList(
 /** Ad groups, ads and keywords hold no amount: they are read with any currency, also for a stop. */
 const isCampaign = ({ kind }: { kind: WireObjectKind }) => kind === 'campaign';
 
-export const listObjects: WireOperations['listObjects'] = withCurrency(
-  {
-    effect: 'read',
-    build: listRequest,
-    parse(ctx, input, response) {
-      const answer = readList(ctx, input, response);
-      if (!answer.ok) return answer;
-      return { ok: true, value: { items: answer.value.map(({ item }) => item), nextCursor: null } };
+/** A read of one of the four kinds. Of another one `build` asked nothing, so no answer is read. */
+const readingKinds = <I extends { kind: WireObjectKind }, O>(
+  operation: WireOperation<I, O>,
+): WireOperation<I, O> =>
+  withCurrency(
+    {
+      ...operation,
+      parse: (ctx, input, response) =>
+        isKind(input.kind)
+          ? operation.parse(ctx, input, response)
+          : { ok: false, error: refusal(...NO_KIND) },
     },
-  },
-  isCampaign,
-);
+    isCampaign,
+  );
 
-export const getObject: WireOperations['getObject'] = withCurrency(
-  {
-    effect: 'read',
-    build(ctx, { kind, id, parentId }) {
-      const { list, ids, asked } = kindOf(kind);
-      return campaignRequest(ctx, 'POST', `${list}/QueryByIds`, {
-        ...parentMember(ctx, kind, parentId),
-        [ids]: [idText(id, 'id')],
-        ...asked,
-      });
-    },
-    parse(ctx, { kind, id, parentId }, response) {
-      const { list } = KINDS[kind];
-      const answer = readRows(response, list);
-      if ('fault' in answer) return { ok: false, error: answer.fault };
-      const { rows, partial } = answer;
-      if (partial !== null && partial.class !== 'notFound') return { ok: false, error: partial };
-      // One id was asked for, so a longer list is not the answer to this question.
-      if (rows === null || rows.length > 1) return { ok: false, error: unreadable(list) };
-      const row = rows[0] ?? null;
-      if (row === null) return { ok: true, value: null };
-      const object = readObject(ctx, kind, parentId, row);
-      return object?.id === id
-        ? { ok: true, value: object }
-        : { ok: false, error: unreadable(list) };
-    },
+export const listObjects: WireOperations['listObjects'] = readingKinds({
+  effect: 'read',
+  build: listRequest,
+  parse(ctx, input, response) {
+    const answer = readList(ctx, input, response);
+    if (!answer.ok) return answer;
+    return { ok: true, value: { items: answer.value.map(({ item }) => item), nextCursor: null } };
   },
-  isCampaign,
-);
+});
+
+export const getObject: WireOperations['getObject'] = readingKinds({
+  effect: 'read',
+  build(ctx, { kind, id, parentId }) {
+    const { list, ids, asked } = kindOf(kind);
+    return campaignRequest(ctx, 'POST', `${list}/QueryByIds`, {
+      ...parentMember(ctx, kind, parentId),
+      [ids]: [idText(id, 'id')],
+      ...asked,
+    });
+  },
+  parse(ctx, { kind, id, parentId }, response) {
+    const { list } = KINDS[kind];
+    const answer = readRows(response, list);
+    if ('fault' in answer) return { ok: false, error: answer.fault };
+    const { rows, partial } = answer;
+    if (partial !== null && partial.class !== 'notFound') return { ok: false, error: partial };
+    // One id was asked for, so a longer list is not the answer to this question.
+    if (rows === null || rows.length > 1) return { ok: false, error: unreadable(list) };
+    const row = rows[0] ?? null;
+    if (row === null) return { ok: true, value: null };
+    const object = readObject(ctx, kind, parentId, row);
+    return object?.id === id ? { ok: true, value: object } : { ok: false, error: unreadable(list) };
+  },
+});
 
 /** Our marker: 12 characters without white space. A shorter one would find what is not ours. */
 export function checkMarker(marker: unknown): void {
@@ -346,28 +358,25 @@ export function checkMarker(marker: unknown): void {
   }
 }
 
-export const findByMarker: WireOperations['findByMarker'] = withCurrency(
-  {
-    effect: 'read',
-    build(ctx, input) {
-      checkMarker(input.marker);
-      return listRequest(ctx, input);
-    },
-    parse(ctx, input, response) {
-      const answer = readList(ctx, input, response);
-      if (!answer.ok) return answer;
-      const items: WireObject[] = [];
-      for (const { item, row } of answer.value) {
-        const text = input.kind === 'ad' ? firstAddress(row) : item.name || undefined;
-        // It may be ours: "not found" would lead to a second one.
-        if (text === undefined) return { ok: false, error: unreadable(KINDS[input.kind].list) };
-        if (text?.includes(input.marker)) items.push(item);
-      }
-      return { ok: true, value: { items, nextCursor: null } };
-    },
+export const findByMarker: WireOperations['findByMarker'] = readingKinds({
+  effect: 'read',
+  build(ctx, input) {
+    checkMarker(input.marker);
+    return listRequest(ctx, input);
   },
-  isCampaign,
-);
+  parse(ctx, input, response) {
+    const answer = readList(ctx, input, response);
+    if (!answer.ok) return answer;
+    const items: WireObject[] = [];
+    for (const { item, row } of answer.value) {
+      const text = input.kind === 'ad' ? firstAddress(row) : item.name || undefined;
+      // It may be ours: "not found" would lead to a second one.
+      if (text === undefined) return { ok: false, error: unreadable(KINDS[input.kind].list) };
+      if (text?.includes(input.marker)) items.push(item);
+    }
+    return { ok: true, value: { items, nextCursor: null } };
+  },
+});
 
 export const findTargets: WireOperations['findTargets'] = {
   effect: 'read',

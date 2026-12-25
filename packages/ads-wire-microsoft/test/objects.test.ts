@@ -273,3 +273,43 @@ it('a kind that every object has as a member makes no address', () => {
     findByMarker.build(BASE_CONTEXT, { cursor: null, kind, parentId: '1', marker: MARKER });
   expect(refusalProblems({ code: 'not_supported', field: 'kind' }, run)).toEqual([]);
 });
+
+it('a kind that is no text of the four is refused, and its answer is never read', () => {
+  const throwing = {
+    toString() {
+      throw new Error('no text');
+    },
+  };
+  const texts = ['', 'Campaign', 'campaigns', 'constructor', '__proto__'];
+  const likeOne = [['campaign'], [['ad']], new String('campaign'), { toString: () => 'campaign' }];
+  const others = [undefined, null, 7, {}, Symbol('campaign'), throwing];
+  const responses = [
+    answer({ Campaigns: [{ Id: '9000000301', Name: MARKER }], PartialErrors: [] }),
+    answer({}),
+    { ...answer({}), status: 401 },
+  ];
+  const operations = { listObjects, getObject, findByMarker };
+  for (const kind of [...texts, ...likeOne, ...others]) {
+    const input = { kind, parentId: '9000000401', cursor: null, id: '9000000301', marker: MARKER };
+    for (const [name, { build, parse }] of Object.entries(operations)) {
+      // A pair that does not fit changes nothing: what is no campaign holds no amount.
+      for (const ctx of [BASE_CONTEXT, { ...BASE_CONTEXT, currencyDigits: 0 }]) {
+        const run = () => build(ctx, input as never);
+        expect(refusalProblems({ code: 'not_supported', field: 'kind' }, run), name).toEqual([]);
+        for (const response of responses) {
+          expect(parse(ctx, input as never, response), name).toEqual({
+            ok: false,
+            error: {
+              class: 'invalid',
+              code: 'not_supported',
+              message: expect.stringMatching(/^.{1,1000}$/),
+              retryAfterMs: null,
+              field: 'kind',
+              outcome: 'not_applied',
+            },
+          });
+        }
+      }
+    }
+  }
+});

@@ -577,6 +577,7 @@ and planted 176 faults, of which 166 turned a test red; the findings are repaire
 - TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
 - TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
 - TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84; done on Opus, sufficient by the rule of 22 December 2026.
+- TADB follow-up: independent review of the money parts of the follow-up (currency, outcomes, places); reviewed on Fable at high on 25 December 2026 before the last commit of the follow-up: sound with findings, no high, no medium, seven low, 62 planted faults; repaired in that last commit.
 
 ## Track TADG: Google Ads wire
 

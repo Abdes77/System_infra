@@ -6,7 +6,7 @@ Sources: reviews A and B (Fable, 25 December 2026, commit `b335ddd8a`) and C (Op
 
 ## Done when
 
-- `pnpm test packages/ads-wire-microsoft`: exit 0, `Test Files 27 passed (27)`, `Tests 4617 passed (4617)` (4503 before).
+- `pnpm test packages/ads-wire-microsoft`: exit 0, `Test Files 27 passed (27)`, `Tests 4618 passed (4618)` (4503 before).
 - `pnpm test packages/server/test/advertising`: exit 0, `Test Files 19 passed (19)`, `Tests 1269 passed (1269)`.
 - `node tools/verify.mjs --only typecheck`: exit 0. `--only lint`: exit 0. `--only check`: exit 0 (`check ok: layout, pins, licences, imports, ...`, 106 s).
 - `node tools/checks/frozen.mjs --reviewed`: exit 0, `frozen ok: 54 frozen files match the manifest and are reviewed`.
@@ -93,10 +93,41 @@ Deviations:
 Left, for whoever comes next:
 
 - Added after this report was written: the notes of `setTargets`, `readTargets` and `setIntent` say too that the account stands in the header only; `setTargets` says that only places in the United States are sent for a campaign we pay for; `setBudget` and `setEndDay` name the two open live checks.
-- The notes of `setBudget` and `setEndDay` do not name the two open questions of E; they stand in the documents. TADB2 may want them there.
 - Two other cases of `hardening.test.ts` ("stops soon after 64 MiB", zip and GZip) took 2.8 to 4.3 s with 16 busy loops. That is the product's own unpacking.
 - A few rare valid numbers have no national form in the data (`+49382633`) and go out without the leading 0.
 
 Reuse (rule 14): no search; `libphonenumber-js` was installed, and its `max` entry is part of it.
 
 Skipped: the two live checks, `docs/HUMAN_TODO.md` TADB-3 and TADB-4.
+
+## Repairs after the final reviews
+
+Sources: reviews E (Opus, everything but money, E1 to E8) and F (Fable, money, F1 to F7), both of commit `4026f4057`. Nothing was sent to a platform. `src/wire.ts`, `test/wire.test.ts`, `test/imports.test.ts` and all fixtures are untouched.
+
+| Finding | What was done | Red first, in short |
+| --- | --- | --- |
+| E1 | `instant` in `src/results.ts` reads texts only. `sendResults.parse` with a `now` that is no instant gives every entry `bad_time`, field `now`, `unknown`; `build` refuses with its cause. 18 values of `now`, four answers. A result's own `at` that is no text is `bad_time` too. | `expected [ { class: 'invalid', …(5) }, …(3) ] to deeply equal …`; `TypeError: Cannot convert a Symbol value to a string` |
+| E2 | A code of class `conflict` at the campaign is `unknown` when several words were sent. The note takes "done" only where the error names the word, or one word was sent. | `expected [ '4335 conflict not_applied', …(2) ] to deeply equal [ '4335 conflict unknown', …(2) ]` |
+| E3, F6 | One id for two keywords or two words: `unreadable`, `unknown` at each. F6 also: two lists of ids for the one campaign are `unreadable`. | `expected [ '1', '1', '3' ] …`; `expected [ 'done', 'done', 'done' ] …` |
+| E4 | `createAd` also asks `URL.canParse`; the address goes out as given. No type, import rule or purity check had to change. The note names the soft hyphen. | five of the review's addresses: `expected [ Array(1) ] to deeply equal []` |
+| E5 | A sentence in the note of `createPhone`; the comment on the small data is corrected. No area code is named. | the note test |
+| E6 | Ten addresses that go out exactly as given (percent signs, `%zz`, five international hosts), a host that begins with a percent sign refused, five toll-free numbers of three countries, a context whose `accountId` or `now` throws. | the code was right: planted faults, below |
+| E7 | A report row whose account cannot be read is refused, also when the context has none. | `expected { ok: true, value: [ { …(8) } ] } to match object { ok: false, … }` |
+| E8 | The four corrections: the double "TADB flake" line is out, the report above (4,618 tests, one false line out), `NOTES-FOR-TADB2.md` section 1, and the `createAccount` line of "TADB digits". | |
+| F1 | `build` reads the context once, through `heldContext`: `withCurrency`, `sendResults`, and `createConversion`, which sends the currency code. This replaces the last line of "Deviations" above. | nine of the ten operations: `… builds what it checked` (the request of `downloadReport` takes nothing from the context) |
+| F2 | One case for `build` and one for `parse` with a context whose members all answer otherwise the second time. | planted faults M06 and M39, below |
+| F3 | The note said it already; it now says plainly that another `now` or currency that can be read makes a sent result look refused (`not_applied`). | |
+| F4 | A kind that is no text of the four: `build` refuses, `parse` answers `not_supported`, field `kind`. 15 kinds, three operations, two contexts. | `TypeError: Cannot destructure property 'list' of 'KINDS[input.kind]' as it is undefined.` |
+| F5 | "for example HUF, IDR, COP, PKR and IQD" in the nine notes, `src/money.ts`, the research document and `NOTES-FOR-TADB2.md`. The TADB lines of `docs/DECISIONS.md` and `docs/ARCHITECTURE.md` name none of them. | the note test, nine times |
+| F7 | One line in `NOTES-FOR-TADB2.md` section 1. Not in the wire. | |
+
+The new tests against the old `src`: `Tests 33 failed | 4642 passed (4675)`; after the repairs `Tests 4675 passed (4675)`.
+
+22 faults planted one at a time against the whole package, each put back; all red. Of the reviews: M06 (4 failed), M39, which is F5 of review E (20), F6 `getAccount` (1), F10 toll-free (5), F14 percent signs (3), F15 host in ASCII (3), F16 address in ASCII (5), G5 (1). The other 14 undo a part of the code repaired here, one at a time.
+
+Deviations:
+
+- E1: a `now` that throws when it is read is a context without members, as decided before, so it answers `bad_currency`, outcome `unknown`, and not `bad_time`. It never throws.
+- E3: an entry that has an error of its own beside the shared id keeps that error, with the outcome `unknown`; it says more than `unreadable`.
+
+Seen and left: `level` of a report has the gap of F4 (`['campaign']` passes the check of `submitReport` and `downloadReport`). No review named it as a finding, and no amount goes wrong.

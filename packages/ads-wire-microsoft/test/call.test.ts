@@ -67,6 +67,16 @@ describe('the number', () => {
     expect(run).not.toThrow(phone.slice(3));
   });
 
+  it.each([
+    ['US', '+18005550155', '8005550155'],
+    ['US', '+18335550155', '8335550155'],
+    ['CA', '+18885550155', '8885550155'],
+    ['GB', '+448081570155', '08081570155'],
+    ['DE', '+498001234567', '08001234567'],
+  ])('of %s that costs the caller nothing goes out: %s', (country, phone, digits) => {
+    expect(extensionOf(country, phone).PhoneNumber).toBe(digits);
+  });
+
   it('of every country Microsoft shows goes out as it is written there', () => {
     const wrong = COUNTRIES.filter((country) => {
       const example = getExampleNumber(country, mobiles);
@@ -143,6 +153,7 @@ it('notes say what a caller must know', () => {
   expect(Object.keys(CALL_NOTES)).toEqual(['createPhone', 'attachPhone']);
   expect(CALL_NOTES.createPhone?.note).toMatch(/not confirmed.*a repeat.* second number/);
   expect(CALL_NOTES.createPhone?.note).toContain('the ranges of numbers of its country');
+  expect(CALL_NOTES.createPhone?.note).toMatch(/very new area code is refused until the library/);
   expect(CALL_NOTES.attachPhone?.note).toContain('Only for a campaign without a number');
 });
 

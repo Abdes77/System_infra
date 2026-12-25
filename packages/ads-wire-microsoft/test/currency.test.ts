@@ -237,6 +237,10 @@ describe('the notes on the pair', () => {
     expect(WIRE_NOTES[name]?.note).toContain('Refused too, for a campaign only');
   });
 
+  it.each(WITH_AMOUNTS)('%s: names currencies without digits as examples, not as all', (name) => {
+    expect(WIRE_NOTES[name]?.note).toContain('for example HUF, IDR, COP, PKR and IQD');
+  });
+
   it('tell nobody to look for what no operation reads', () => {
     const { sendResults, setBid, setBudget } = WIRE_NOTES;
     for (const note of [sendResults?.note, setBid?.note]) {
@@ -248,14 +252,60 @@ describe('the notes on the pair', () => {
   });
 });
 
-describe('an answer without a context', () => {
-  const throwing = Object.defineProperty({}, 'currency', {
-    enumerable: true,
-    get() {
-      throw new Error('no currency');
-    },
+describe('a context that answers otherwise the second time', () => {
+  /** Right at the first look at each member, another account, currency and time from then on. */
+  function turning(ctx: WireContext): WireContext {
+    const later = {
+      ...{ accountId: '9000000199', managerId: '9000000299', identityId: null },
+      ...{ currency: 'JPY', currencyDigits: 4, timeZone: 'Asia/Tokyo' },
+      now: '2020-01-01T00:00:00Z',
+    };
+    const turned = {} as WireContext;
+    for (const [name, second] of Object.entries(later)) {
+      let isRead = false;
+      Object.defineProperty(turned, name, {
+        enumerable: true,
+        get() {
+          if (isRead) return second;
+          isRead = true;
+          return ctx[name as keyof WireContext];
+        },
+      });
+    }
+    return turned;
+  }
+
+  it.each([...WITH_AMOUNTS, 'createConversion'])('%s builds what it checked', (name) => {
+    const { build } = operationOf(name);
+    for (const { file, ctx, input } of withAmount(name)) {
+      const built = build(turning(ctx), input as never);
+      expect(built, file).toEqual(build(ctx, input as never));
+    }
   });
-  const NONE = [undefined, null, {}, [], 7, 'USD', throwing] as unknown as WireContext[];
+
+  it.each([...WITH_AMOUNTS, 'getAccount'])('%s reads with what it checked', (name) => {
+    const { parse } = operationOf(name);
+    for (const { file, ctx, input } of withAmount(name)) {
+      for (const [what, response] of responsesOf(name)) {
+        const read = parse(turning(ctx), input as never, response);
+        expect(read, `${file}, ${what}`).toEqual(parse(ctx, input as never, response));
+      }
+    }
+  });
+});
+
+describe('an answer without a context', () => {
+  const throwing = (member: keyof WireContext) =>
+    Object.defineProperty({ ...BASE_CONTEXT }, member, {
+      enumerable: true,
+      get() {
+        throw new Error(`no ${member}`);
+      },
+    });
+  const NONE = [
+    ...[undefined, null, {}, [], 7, 'USD'],
+    ...[throwing('currency'), throwing('accountId'), throwing('now')],
+  ] as unknown as WireContext[];
   /** These alone look at the context; the others read the answer as with any other. */
   const LOOKS = [...WITH_AMOUNTS, 'getAccount'];
 

@@ -61,8 +61,8 @@ const CHECK_ACCOUNT =
 const CURRENCY =
   'a ctx whose currency is not one of ours (three capital ' +
   'letters) or whose currencyDigits are not the digits of that currency (bad_currency). The digits ' +
-  'follow CLDR, as our minor units do, not ISO 4217: HUF, IDR, COP and IQD have none. With such a ctx ' +
-  'the answer is bad_currency as well, whatever Microsoft said, and never an amount.';
+  'follow CLDR, as our minor units do, not ISO 4217: for example HUF, IDR, COP, ' +
+  'PKR and IQD have none. With such a ctx the answer is bad_currency as well, whatever Microsoft said, and never an amount.';
 const ALWAYS = `Refused too, whatever the input holds: ${CURRENCY}`;
 const CAMPAIGN_ONLY = `Refused too, for a campaign only, because ad groups, ads and keywords hold no amount: ${CURRENCY}`;
 const CHANGED = `${ALWAYS} Its outcome is unknown, because the change may have been made: put the ctx right and`;
@@ -139,7 +139,9 @@ const ADDED: Readonly<Record<string, string>> = {
   sendResults:
     'Refused as a whole too: a ctx.now that is not written like at. Of the codes 5600 to 5627 two are not ' +
     'invalid: 5612 is transient, and 5613 (the feature is not open to the customer) is permission. A ' +
-    'bad_currency of the answer stands on every input, also on those the wire refuses for another reason.',
+    'bad_currency of the answer stands on every input, also on those the wire refuses for another reason. ' +
+    'So does a bad_time with the field now, when ctx.now cannot be read there: its outcome is unknown too, ' +
+    'and the same holds for sending again.',
 };
 
 function whole(name: string, note: WireNote): WireNote {

@@ -155,9 +155,45 @@ describe('what the wire refuses', () => {
   });
 
   it('refuses the whole call without a present time, and parse still does not throw', () => {
-    const ctx = { ...BASE_CONTEXT, now: 'now' };
-    refuses('bad_time', 'now', () => sendResults.build(ctx, inputOf(result())));
-    expect(errorsOf(inputOf(result()), DONE, ctx)[0]?.code).toBe('bad_time');
+    // Two that go out and two that never do: with such a `now` nobody can tell them apart.
+    const input = inputOf(
+      result(),
+      result({ key: 'b', consent: 'unknown' }),
+      result({ key: 'c', at: 'yesterday' }),
+      result({ key: 'd' }),
+    );
+    const throwing = {
+      toString() {
+        throw new Error('no text');
+      },
+    };
+    const texts = ['now', '', '2027-01-04', '2027-02-30T14:00:00Z'];
+    const others = [undefined, null, 5, 5n, true, [], ['2027-01-04T15:00:00Z'], {}, throwing];
+    const odd = [Symbol('now'), Object.create(null), new Date(0), () => 1];
+    // Reads like an instant, and is no text.
+    const boxed = new String('2027-01-04T15:00:00Z');
+    for (const now of [...texts, ...others, ...odd, boxed]) {
+      const ctx = { ...BASE_CONTEXT, now } as unknown as WireContext;
+      refuses('bad_time', 'now', () => sendResults.build(ctx, input));
+      for (const response of [DONE, answered({}), answered({}, 401), answered({}, 503)]) {
+        expect(errorsOf(input, response, ctx)).toEqual(
+          Array(4).fill({
+            class: 'invalid',
+            code: 'bad_time',
+            message: expect.stringMatching(/^.{1,1000}$/),
+            retryAfterMs: null,
+            field: 'now',
+            outcome: 'unknown',
+          }),
+        );
+      }
+    }
+  });
+
+  it('refuses a time that is no text', () => {
+    for (const at of [Symbol('at'), null, 5, ['2027-01-04T14:00:00Z']]) {
+      expect(refusedFor({ at: at as never })).toBe('bad_time');
+    }
   });
 
   it('names the first reason in the settled order', () => {

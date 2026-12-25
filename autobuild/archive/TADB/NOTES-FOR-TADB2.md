@@ -9,9 +9,11 @@ disagree, ask the chain session. Nothing here was tried against Microsoft.
 
 - The wire refuses a `ctx` whose `currencyDigits` do not fit `ctx.currency`, and a currency that
   `@erp/money` does not know: `build` throws `bad_currency` for every operation that sends or reads an
-  amount. The digits are those of `@erp/money` (CLDR), **not** those printed in ISO 4217: HUF, IDR, COP
-  and PKR have 0. Take both members of the context from `@erp/money`, never from Microsoft's page.
+  amount; `listObjects`, `getObject` and `findByMarker` ask for the pair only for a campaign, because ad
+  groups, ads and keywords hold no amount. The digits are those of `@erp/money` (CLDR), **not** those
+  printed in ISO 4217: HUF, IDR, COP, PKR and IQD, for example, have 0. Take both members of the context from `@erp/money`, never from Microsoft's page.
 - Pausing, removing and the end day still work with a wrong pair. So a stop never waits for it.
+- A pair that fits but is not the account's is seen nowhere. TADB2 looks whether the report can ask for the currency (`CurrencyCode`, a column not yet read on Microsoft's page) and compares it with the account.
 
 ## 2. A managed row names places in the United States only (order 529)
 

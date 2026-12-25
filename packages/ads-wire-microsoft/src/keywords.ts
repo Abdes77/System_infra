@@ -24,19 +24,24 @@ const matchType = (match: WireKeyword['match']): string =>
   MATCH_TYPES.get(match) ?? refuse('not_supported', 'keywords', 'This match type is not known.');
 
 /**
- * One item: an id only where there is one and no error. An error beside an id leaves the outcome
- * open, and so does an item with neither.
+ * Each item: an id only where there is one and no error. An error beside an id leaves the outcome
+ * open, and so does an item with neither. One id for two items says that one of them is not there.
  */
-function itemResult(
-  raw: unknown,
-  error: WireError | null,
+function itemResults(
+  raws: readonly unknown[],
+  errors: readonly (WireError | null)[],
   member: string,
-): { id: string | null; error: WireError | null } {
-  if (error !== null) {
-    return { id: null, error: raw === null ? error : { ...error, outcome: 'unknown' } };
-  }
-  const id = idFrom(raw);
-  return id === null ? { id: null, error: unreadable(member) } : { id, error: null };
+): { id: string | null; error: WireError | null }[] {
+  const ids = raws.map(idFrom);
+  return raws.map((raw, i) => {
+    const error = errors[i] ?? null;
+    if (error !== null) {
+      return { id: null, error: raw === null ? error : { ...error, outcome: 'unknown' } };
+    }
+    const id = ids[i] ?? null;
+    const isAlone = ids.indexOf(id) === ids.lastIndexOf(id);
+    return id !== null && isAlone ? { id, error: null } : { id: null, error: unreadable(member) };
+  });
 }
 
 /**
@@ -73,7 +78,8 @@ function errorEntries(value: unknown): unknown[] | null {
 /**
  * The error of each negative word. Each entry of `NestedPartialErrors` stands for our one campaign:
  * its own code holds for every word without an error of its own, and `BatchErrors` names words by
- * `Index`. null: a list of words that cannot be read.
+ * `Index`. That something is there already is no error of a campaign: of several words nobody knows
+ * which one it means. null: a list of words that cannot be read.
  */
 function wordErrors(
   entries: readonly unknown[],
@@ -96,6 +102,7 @@ function wordErrors(
       own[i] ??= error;
     });
   }
+  if (campaign?.class === 'conflict' && count > 1) campaign = { ...campaign, outcome: 'unknown' };
   return own.map((error) => error ?? campaign);
 }
 
@@ -120,13 +127,10 @@ export const createKeywords: NonNullable<WireOperations['createKeywords']> = {
     if (ids === null) return { ok: false, error: unreadable('KeywordIds') };
     const entries = errorEntries(answer.body.PartialErrors);
     if (entries === null) return { ok: false, error: unreadable('PartialErrors') };
-    const errors = partialErrors(entries, count, response);
+    const items = itemResults(ids, partialErrors(entries, count, response), 'KeywordIds');
     return {
       ok: true,
-      value: input.keywords.map(({ text }, i) => ({
-        text,
-        ...itemResult(ids[i], errors[i] ?? null, 'KeywordIds'),
-      })),
+      value: items.map((item, i) => ({ text: (input.keywords[i] as WireKeyword).text, ...item })),
     };
   },
 };
@@ -154,18 +158,17 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
     if ('error' in answer) return { ok: false, error: answer.error };
     const count = input.texts.length;
     const collections = answer.body.NegativeKeywordIds;
-    const first = Array.isArray(collections) ? collections[0] : null;
-    const ids = idList(isObject(first) ? first.Ids : null, count);
+    // One campaign was sent: a second list of ids belongs to something else.
+    const only = Array.isArray(collections) && collections.length === 1 ? collections[0] : null;
+    const ids = idList(isObject(only) ? only.Ids : null, count);
     if (ids === null) return { ok: false, error: unreadable('NegativeKeywordIds') };
     const entries = errorEntries(answer.body.NestedPartialErrors);
     const errors = entries === null ? null : wordErrors(entries, count, response);
     if (errors === null) return { ok: false, error: unreadable('NestedPartialErrors') };
+    const items = itemResults(ids, errors, 'NegativeKeywordIds');
     return {
       ok: true,
-      value: input.texts.map((text, i) => ({
-        text,
-        error: itemResult(ids[i], errors[i] ?? null, 'NegativeKeywordIds').error,
-      })),
+      value: items.map(({ error }, i) => ({ text: input.texts[i] as string, error })),
     };
   },
 };
@@ -175,8 +178,9 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
 const PAGES = 'https://learn.microsoft.com/en-us/advertising/campaign-management-service';
 const PER_ITEM =
   'One entry per input, in order. An error without a usable Index names no item: it stands at every one ' +
-  'that has no error of its own, with the outcome unknown when several were sent. An error of class unknown or with the outcome unknown leaves open ' +
-  'whether it was made: ';
+  'that has no error of its own, with the outcome unknown when several were sent. One id for two of them ' +
+  'is unreadable at both. An error of class unknown or with the outcome unknown leaves open whether it ' +
+  'was made: ';
 const LENGTH =
   'The length of a text is not checked (Microsoft takes 100 characters and refuses the item). ';
 
@@ -200,8 +204,10 @@ export const KEYWORD_NOTES: Record<string, WireNote> = {
       'Excludes words for the whole campaign, always as phrase match, added to those that are there. ' +
       `Refused: no word or more than 100. ${LENGTH}` +
       'An error of the campaign is the error of every word that has none of its own. A word that is ' +
-      'excluded already is reported as conflict (4335) with the outcome not_applied: it is then excluded, ' +
-      `and the caller may take it as done. ${PER_ITEM}adding it again does no harm. ` +
+      'excluded already is reported as conflict (4335), with the outcome not_applied only when its error ' +
+      'names the word or when one word was sent: it is then excluded, and the caller may take it as done. ' +
+      'With the outcome unknown it is not done: the code stands at the campaign, names none of the words, ' +
+      `or an id stands beside it. ${PER_ITEM}adding it again does no harm. ` +
       'Open, not confirmed: what the list of ids holds when the campaign itself is refused. When that ' +
       'list of ids is empty, the answer is unreadable with the outcome unknown, and the code is lost.',
   },

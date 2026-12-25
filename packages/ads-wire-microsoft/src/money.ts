@@ -6,7 +6,8 @@ import type { WireContext, WireError, WireOperation } from './wire.ts';
 
 /**
  * The codes and digits of `@erp/money`, which our minor units are counted with. They follow CLDR,
- * not ISO 4217: HUF, IDR, COP and IQD have none. A server test compares the two tables.
+ * not ISO 4217: HUF, IDR, COP, PKR and IQD, for example, have none. A server test compares the two
+ * tables.
  */
 const DIGITS_OF: ReadonlyMap<unknown, number> = new Map(Object.entries(currencies));
 
@@ -48,8 +49,10 @@ export const withCurrency = <I, O>(
 ): WireOperation<I, O> => ({
   effect: operation.effect,
   build(ctx, input) {
-    if (holdsAmount(input)) checkCurrency(ctx);
-    return operation.build(ctx, input);
+    // The amount is made with the digits that were checked, also when the context changes meanwhile.
+    const held = heldContext(ctx);
+    if (holdsAmount(input)) checkCurrency(held);
+    return operation.build(held, input);
   },
   parse(ctx, input, response) {
     const held = heldContext(ctx);

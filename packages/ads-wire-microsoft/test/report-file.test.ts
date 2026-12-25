@@ -265,6 +265,25 @@ describe('a row', () => {
     expect(read(row(), row(change))).toMatchObject(unreadable(column));
   });
 
+  it('without an account that can be read is refused, also when the context has none', () => {
+    const response = (account: string) => ({
+      status: 200,
+      headers: {},
+      body: zip(HEAD + row() + row({ account })),
+    });
+    const input = { ...INPUT, downloadUrl: 'https://example.blob.core.windows.net/a' };
+    for (const accountId of [null, undefined, CTX.accountId]) {
+      const ctx = { ...CTX, accountId } as typeof CTX;
+      for (const account of ['oops', '', '0', '--']) {
+        const packed = zip(HEAD + row({ account }));
+        expect(readReportFile(packed, ctx, INPUT)).toMatchObject(unreadable('AccountId'));
+        expect(downloadReport.parse(ctx, input, response(account))).toMatchObject(
+          unreadable('AccountId'),
+        );
+      }
+    }
+  });
+
   it('on a day that does not exist is refused', () => {
     const packed = zip(HEAD + row({ day: '2027-02-30' }));
     const range = { ...INPUT, from: '2027-02-01', to: '2027-03-31' };
