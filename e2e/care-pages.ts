@@ -10,6 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { findings } from './a11y/scan';
 import { ADMIN } from './admin/helpers';
 import { pinToTemplate } from './db';
 import { api, unique } from './helpers';
@@ -28,14 +29,92 @@ export const fullRun = FULL || PICTURES;
  */
 export const fourTimes: ReadonlySet<string> = new Set<string>();
 
+/** How long `scan` of a11y/scan.ts waits before each reading, whatever the page does. */
+const FIXED_WAIT = 500;
+/** An animation, a font or a language that is not there after this time is a failure of its own. */
+const GIVE_UP = 10_000;
+/** So long nothing changes before a page counts as still: two frames alone can pass in 5 ms. */
+const QUIET = 50;
+
+/**
+ * Waits until the page stands still, which `scan` gives a fixed half second: `QUIET` and two
+ * frames in which nothing in the document changed, every finite animation and transition over,
+ * the pictures and the fonts loaded, and the language that is chosen in place. Asked again until
+ * all of it holds at once, because the end of one movement can begin the next. An endless
+ * animation (a spinner, a skeleton) has no end to wait for, and it says that something is still
+ * loading: while one runs, or the document keeps changing, the wait is as long as that of `scan`.
+ */
+async function standsStill(page: Page): Promise<void> {
+  const missing = await page.evaluate(
+    async ({ fixed, giveUp, quiet }) => {
+      const began = performance.now();
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      // One that is paused stands still, and one that is over may still hold its last frame.
+      const moves = (one: Animation) => one.pending || one.playState === 'running';
+      let changed = false;
+      const changes = new MutationObserver(() => {
+        changed = true;
+      });
+      changes.observe(document, {
+        attributes: true,
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+      const finite = () =>
+        document
+          .getAnimations()
+          .filter((one) => moves(one) && one.effect?.getComputedTiming().endTime !== Infinity);
+      const notInPlace = () => {
+        const { lang } = document.documentElement;
+        const languages = [...document.querySelectorAll('select')].filter((select) =>
+          [...select.options].some((option) => option.value === 'ar-XB'),
+        );
+        if (languages.some((select) => select.value !== lang)) return 'the chosen language';
+        if (document.fonts.status !== 'loaded') return 'a font';
+        return [...document.images].every((img) => img.complete) ? '' : 'a picture';
+      };
+      try {
+        for (;;) {
+          changed = false;
+          await frame();
+          await frame();
+          if (finite().length === 0) await pause(quiet);
+          const last = finite();
+          const waited = performance.now() - began;
+          const missing = last.length > 0 ? 'the end of an animation' : notInPlace();
+          const restless = changed || document.getAnimations().some(moves);
+          if (missing && waited > giveUp) return missing;
+          if (last.length > 0) {
+            const over = Promise.allSettled(last.map((one) => one.finished));
+            await Promise.race([over, pause(giveUp - waited)]);
+          } else if (!missing && (waited >= fixed || !restless)) return '';
+        }
+      } finally {
+        changes.disconnect();
+      }
+    },
+    { fixed: FIXED_WAIT, giveUp: GIVE_UP, quiet: QUIET },
+  );
+  expect(missing, 'what the page still waited for').toBe('');
+}
+
+/** `scan` of a11y/scan.ts, as strict and as soft, with the wait for a page that stands still. */
+async function read(page: Page, label: string): Promise<void> {
+  await standsStill(page);
+  const found = await findings(page);
+  expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
+}
+
 /** Reads the state `name` as it stands, twice or four times; an open dialog stays open. */
 export async function scanned(page: Page, name: string): Promise<void> {
   await test.step(`scan: ${name}`, async () => {
-    if (fourTimes.has(name)) await scanEverywhere(page, name);
-    else if ((await page.getByRole('dialog').count()) > 0) await scanOpen(page, name);
-    else await scanTwice(page, name);
+    if (fourTimes.has(name)) await scanEverywhere(page, name, read);
+    else if ((await page.getByRole('dialog').count()) > 0) await scanOpen(page, name, read);
+    else await scanTwice(page, name, read);
   });
-  if (FULL) await test.step(`scan: ${name}-full`, () => scanEverywhere(page, `${name}-full`));
+  if (FULL) await test.step(`scan: ${name}-full`, () => scanEverywhere(page, `${name}-full`, read));
 }
 
 const DIR = join(import.meta.dirname, '..', 'docs', 'pictures', 'TUI19');

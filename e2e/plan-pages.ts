@@ -14,6 +14,9 @@ const DESKTOP = { width: 1600, height: 1000 };
 const PHONE = { width: 390, height: 844 };
 const TOUCH_HEIGHT = 44;
 
+/** One accessibility reading of the page as it stands, soft like `scan`, which is the default. */
+export type Reading = (page: Page, label: string) => Promise<void>;
+
 /** Chooses the language in the header; also behind an open drawer, which only covers the switch. */
 async function choose(page: Page, lang: 'en' | 'ar-XB'): Promise<void> {
   await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(lang);
@@ -56,9 +59,9 @@ async function phoneFindings(page: Page): Promise<string[]> {
 }
 
 /** One reading at phone width, in the language that is chosen; back to desktop width after it. */
-async function readPhone(page: Page, label: string): Promise<void> {
+async function readPhone(page: Page, label: string, read: Reading = scan): Promise<void> {
   await page.setViewportSize(PHONE);
-  await scan(page, label);
+  await read(page, label);
   const found = await phoneFindings(page);
   expect.soft(found, `${label}: findings at phone width\n${found.join('\n')}`).toEqual([]);
   await page.setViewportSize(DESKTOP);
@@ -68,12 +71,16 @@ async function readPhone(page: Page, label: string): Promise<void> {
  * Four readings of the page as it stands, with its drawer open where it has one (it stays open):
  * desktop and phone width, English and `ar-XB`.
  */
-export async function scanEverywhere(page: Page, label: string): Promise<void> {
-  await scan(page, `${label} (desktop, en)`);
-  await readPhone(page, `${label} (phone, en)`);
+export async function scanEverywhere(
+  page: Page,
+  label: string,
+  read: Reading = scan,
+): Promise<void> {
+  await read(page, `${label} (desktop, en)`);
+  await readPhone(page, `${label} (phone, en)`, read);
   await choose(page, 'ar-XB');
-  await scan(page, `${label} (desktop, ar-XB)`);
-  await readPhone(page, `${label} (phone, ar-XB)`);
+  await read(page, `${label} (desktop, ar-XB)`);
+  await readPhone(page, `${label} (phone, ar-XB)`, read);
   await choose(page, 'en');
 }
 
@@ -86,12 +93,12 @@ export async function scanPhone(page: Page, label: string): Promise<void> {
 }
 
 /** Two readings of a second drawer or dialog, which stays open: desktop English, phone `ar-XB`. */
-export async function scanOpen(page: Page, label: string): Promise<void> {
+export async function scanOpen(page: Page, label: string, read: Reading = scan): Promise<void> {
   const open = page.getByRole('dialog');
   await expect(open).toBeVisible();
-  await scan(page, `${label} (desktop, en)`);
+  await read(page, `${label} (desktop, en)`);
   await choose(page, 'ar-XB');
-  await readPhone(page, `${label} (phone, ar-XB)`);
+  await readPhone(page, `${label} (phone, ar-XB)`, read);
   await choose(page, 'en');
   await expect(open).toBeVisible();
 }
@@ -100,9 +107,9 @@ export async function scanOpen(page: Page, label: string): Promise<void> {
  * The two readings of `scanOpen` for a page without a drawer or dialog, which most pages are:
  * desktop English, phone `ar-XB`.
  */
-export async function scanTwice(page: Page, label: string): Promise<void> {
-  await scan(page, `${label} (desktop, en)`);
+export async function scanTwice(page: Page, label: string, read: Reading = scan): Promise<void> {
+  await read(page, `${label} (desktop, en)`);
   await choose(page, 'ar-XB');
-  await readPhone(page, `${label} (phone, ar-XB)`);
+  await readPhone(page, `${label} (phone, ar-XB)`, read);
   await choose(page, 'en');
 }

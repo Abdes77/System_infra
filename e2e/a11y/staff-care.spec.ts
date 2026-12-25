@@ -85,7 +85,8 @@ test('staff look after customers', async ({ page }) => {
     const change = `Priority of a repair ${own.subdomain.slice(-6)}`;
     await test.step('change set: made in its form', async () => {
       undo.push(() => removeChangeSets(change));
-      await page.goto(`http://${ADMIN}/upgrades/change-sets`);
+      await page.getByRole('link', { name: 'Upgrades', exact: true }).click();
+      await page.getByRole('link', { name: 'Change sets', exact: true }).click();
       await page.getByRole('button', { name: 'New change set' }).first().click();
       const form = page.getByRole('dialog', { name: 'New change set' });
       await form.getByLabel('Name').fill(change);

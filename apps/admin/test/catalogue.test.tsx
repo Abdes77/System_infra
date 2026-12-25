@@ -968,6 +968,10 @@ describe('the removed businesses', () => {
     const shown = dialog().textContent ?? '';
     expect(shown).toContain(`${PLACE_WORDS}; ${RECORD_WORDS}`);
     expect(shown).toContain('This holds for every customer at once.');
+    // It is on the list still: that it is off it is said of afterwards.
+    expect(shown).toContain(
+      `${tx('catalogue.undo.afterwards')}${tx('catalogue.undo.after.offList')}`,
+    );
     expect(shown).toContain('the entry stays on the list and keeps what it named before.');
     // The server took the completion back: the entry names again what it named before.
     staff.answers['finder.removals.list'] = {
@@ -1109,7 +1113,8 @@ describe('taking a business out', () => {
         { placeId: PLACE, ...POSITION },
         null,
         'done',
-        `${nobody}, because the catalogue could not be read.`,
+        // `isPlaceInUse` answers null for each of the three: a wrong country is no broken catalogue.
+        `${nobody}, because the catalogue could not be read: no release is in use, it does not have this country, or its files cannot be read.`,
       ],
       [{ placeId: PLACE }, null, 'done', `${nobody}, because no position was given.`],
       [RECORD, null, 'done', `${nobody}, because no place id was given. ${next}`],

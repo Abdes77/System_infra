@@ -146,6 +146,7 @@ function PutBack({
       {about ? (
         <div data-slot="put-back" className="flex min-w-0 flex-col gap-2 text-sm wrap-anywhere">
           <p className="m-0 font-semibold">{placeWords(about, t)}</p>
+          <p className="m-0 font-semibold">{t('catalogue.undo.afterwards')}</p>
           <p className="m-0">{t('catalogue.undo.after.offList')}</p>
           <p className="m-0">{t('catalogue.removals.completed')}</p>
           <p className="m-0 text-muted-foreground">{t('catalogue.reason.kept')}</p>

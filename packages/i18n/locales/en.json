@@ -3750,7 +3750,7 @@
           "notHidden": "On the list, but NOTHING was hidden: the release in use has no place of this id at this position. Look at the id and the position again.",
           "noPosition": "On the list. Nobody looked whether it was hidden, because no position was given.",
           "noPlaceId": "On the list. Nobody looked whether it was hidden, because no place id was given.",
-          "notRead": "On the list. Nobody looked whether it was hidden, because the catalogue could not be read.",
+          "notRead": "On the list. Nobody looked whether it was hidden, because the catalogue could not be read: no release is in use, it does not have this country, or its files cannot be read.",
           "nextImport": "It stays visible to every customer until a release that is imported after today is put into use."
         },
         "noAnswer": "No clear answer came, so it is not known whether the business is on the list. Close this form and look at the list, which is read again.",
