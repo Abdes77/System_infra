@@ -358,8 +358,9 @@ async function valuesFor(
     if (fieldId === fields.name && current === stands) return true;
     const marked = row.unconfirmed.has(fieldId);
     if (run.unproven && run.facts.has(fieldId) && !marked) return false;
-    // The name the ingest took from an email nobody proved gives way to proven words.
-    if (!run.unproven && marked && fieldId === fields.name) return true;
+    // What nobody confirmed gives way to proven words, whoever wrote it there: also the name the ingest
+    // took from an email, and a fact that a workflow of the company wrote anew.
+    if (!run.unproven && marked) return true;
     if (fieldId in row.written) return same(current, row.written[fieldId]);
     // Not written and not touched since the lead was created: the status it began with.
     return fieldId === statusFieldId;
@@ -642,6 +643,8 @@ async function confirm(
       // Of a field the write left out (`save`) it says nothing; one that had the value already counts.
       const stands = fieldId in sent && same(lead.values[fieldId] ?? null, sent[fieldId]);
       if (!(fieldId in wrote) && !stands) continue;
+      // A member set the same value before the write arrived: it is theirs.
+      if (!(fieldId in wrote) && theirs.has(fieldId)) continue;
       if (now.unconfirmed.pending?.includes(fieldId)) marks.add(fieldId);
       else marks.delete(fieldId);
     }

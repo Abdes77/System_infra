@@ -611,6 +611,24 @@ describe.concurrent('the order of trust', () => {
     });
   });
 
+  it('proven words also replace a marked fact that a workflow of the company wrote anew', async () => {
+    const c = newCase();
+    const form = await c.form(FORM);
+    await c.assess(form, FORM_FACTS);
+    const { store } = await ownRecords();
+    const { version } = await recordOf(form.leadId);
+    await store.update(lead.typeId, form.leadId, {
+      expectedVersion: version,
+      values: { [lead.fields.service as string]: 'ROOF REPAIR' },
+    });
+    expect((await seen(form.leadId)).unconfirmed).toContain('service');
+    await c.assess(await c.proven('Please clean gutters.'), [['service', 'clean gutters']]);
+    expect(await seen(form.leadId)).toMatchObject({
+      values: { service: 'clean gutters' },
+      unconfirmed: ['address', 'budget', 'name'],
+    });
+  });
+
   it('the AI may repeat to a writer nobody proved their own address, not a number they wrote', async () => {
     const c = newCase();
     const form = await c.form(`Call me at ${PHONE}.`);
@@ -869,6 +887,18 @@ describe.concurrent('a run that is cut off, and repeated', () => {
     });
   });
 
+  it('a write of the form that ends after a member set the same value marks none of theirs', async () => {
+    const c = newCase();
+    const form = await c.form(FORM);
+    cuts.set(form.leadId, 'stored');
+    await expect(c.assess(form, FORM_FACTS)).rejects.toThrow('cut off');
+    await edits(form.leadId, 'budget', usd(5000));
+    await c.assess(form, FORM_FACTS, 2);
+    const { values, unconfirmed } = await seen(form.leadId);
+    expect(values.budget).toEqual(usd(5000));
+    expect(unconfirmed).toEqual(['address', 'email', 'name', 'service']);
+  });
+
   it.each([2, 3, 4])(
     'after step %i of the ingest: the name is marked, and confirmed',
     async (step) => {
@@ -941,6 +971,10 @@ describe.concurrent('a merge a member decided', () => {
     for (const key of ['budget', 'service', 'address', 'phone'])
       expect(values[key]).toBeUndefined();
     expect(unconfirmed).toEqual(['name']);
+    // The merged lead's own record can still be opened, and says the same of its facts as before.
+    const { values: left, unconfirmed: still } = await seen(form.leadId);
+    expect(left).toMatchObject({ budget: usd(5000), phone: '+15125550142' });
+    expect(still).toEqual(['address', 'budget', 'name', 'phone', 'service']);
   });
 
   it('keeps the marks of the kept lead, and gives way to what the other lead has confirmed', async () => {

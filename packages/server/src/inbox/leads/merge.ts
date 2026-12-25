@@ -903,6 +903,9 @@ async function updateOnce(
  *
  * A name nobody confirmed is carried all the same: it is remembered as such, and the kept lead's name is
  * marked here, before step 6 fills it, when that lead has none.
+ *
+ * The merged record keeps its facts, and members can still open it: its row is made anew with the marks
+ * of those and nothing else.
  */
 async function dropAssessment(
   run: MergeRun,
@@ -913,7 +916,11 @@ async function dropAssessment(
     const marks = merge ? await marksOf(run, records, merge) : new Set<string>();
     const unconfirmed = nameFields(records).filter((fieldId) => marks.has(fieldId));
     const fills = unconfirmed.filter((fieldId) => keep && isNameless(keep.values[fieldId]));
-    const found = await dropAssessmentOf(run, merge, attempt < 2, { unconfirmed, fills });
+    const found = await dropAssessmentOf(run, merge, attempt < 2, {
+      unconfirmed,
+      fills,
+      left: [...marks],
+    });
     if (found === 'open') return { state: 'again', afterSeconds: PENDING_ASSESSMENT_SECONDS };
     if (found === 'dropped') return;
   }
@@ -927,7 +934,7 @@ async function dropAssessmentOf(
   run: MergeRun,
   merge: RecordRow | undefined,
   mayBeStale: boolean,
-  marks: { unconfirmed: string[]; fills: string[] },
+  marks: { unconfirmed: string[]; fills: string[]; left: string[] },
 ): Promise<'dropped' | 'open' | 'stale'> {
   let found: 'dropped' | 'open' | 'stale' = 'dropped';
   await mergeChange(run, 4, async (tx) => {
@@ -948,6 +955,11 @@ async function dropAssessmentOf(
         where tenant_id = $1::uuid and lead_id = $2::uuid`,
       [tx.tenantId, run.mergeId],
     );
+    if (merge) {
+      for (const fieldId of marks.left) {
+        await markUnconfirmed(tx, { id: run.mergeId, typeId: merge.typeId }, fieldId);
+      }
+    }
     for (const fieldId of marks.fills) {
       await markUnconfirmed(tx, { id: run.keepId, typeId: merge?.typeId as string }, fieldId);
     }
@@ -1275,7 +1287,8 @@ async function originsOf(
 /**
  * Looks again, under the locks of the keys both leads have now, which are the ones step 2 held and
  * any added since: an ingest that had read the merged lead before step 2 has ended by then. If
- * something still points at the merged lead, steps 2 to 6 run again.
+ * something still points at the merged lead, steps 2 to 6 run again. The row step 4 leaves, which has
+ * marks and nothing of a run, is not such a thing.
  */
 async function checkNothingLeft(
   run: MergeRun,
@@ -1293,7 +1306,9 @@ async function checkNothingLeft(
            or exists (select 1 from tenant.inbox_lead_state
                        where tenant_id = $1::uuid and lead_id = $2::uuid and unread_count > 0)
            or exists (select 1 from tenant.inbox_lead_assessments
-                       where tenant_id = $1::uuid and lead_id = $2::uuid)
+                       where tenant_id = $1::uuid and lead_id = $2::uuid
+                         and (assessed_seq > 0 or writing_seq is not null
+                              or requested_at is not null or last_run_at is not null))
            or exists (select 1 from tenant.schedule_holds
                        where tenant_id = $1::uuid and caller_kind = 'inbox_lead'
                          and caller_key = $2::uuid::text and state <> 'cancelled') as found`,
