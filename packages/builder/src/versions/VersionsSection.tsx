@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { canPublish } from '../access.ts';
 import { useBuilder } from '../context.tsx';
 import type { VersionEntry } from '../source.ts';
-import { describeError } from '../store.ts';
+import { describeError, publishIssueText } from '../store.ts';
 
 const NOTE_MAX = 500;
 
@@ -78,7 +78,7 @@ export function VersionsSection() {
       await store.reload();
       await load();
     } catch (e) {
-      setError(describeError(e));
+      setError(describeError(e, (code) => publishIssueText(t, code)));
     } finally {
       setWorking(false);
     }

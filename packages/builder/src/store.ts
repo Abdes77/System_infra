@@ -65,16 +65,33 @@ export interface DraftStore {
 
 const EMPTY_DOC: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
-export function describeError(error: unknown): string {
+/** The text of a refusal's code, from the catalog; undefined for a code without one. */
+export type IssueText = (code: string) => string | undefined;
+
+/** The codes of a refused publish or rollback that `builder.publishIssue` has a text for. */
+const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights'];
+
+/** The `IssueText` of a publish or a rollback; `t` translates in the namespace `builder`. */
+export const publishIssueText = (t: (key: string) => string, code: string): string | undefined =>
+  PUBLISH_ISSUES.includes(code) ? t(`publishIssue.${code}`) : undefined;
+
+/**
+ * An error as one line of text: what the codes of its issues mean (`issueText`), each once, or
+ * without such a text the error's own message; then the reason or the issues themselves.
+ */
+export function describeError(error: unknown, issueText?: IssueText): string {
   const e = error as { message?: unknown; data?: { issues?: unknown; reason?: unknown } } | null;
   const message = typeof e?.message === 'string' ? e.message : String(error);
-  const issues = Array.isArray(e?.data?.issues)
+  const found = Array.isArray(e?.data?.issues)
     ? (e.data.issues as { path?: unknown; code?: unknown }[])
-        .map((i) => `${String(i.path)}: ${String(i.code)}`)
-        .join(', ')
-    : '';
+    : [];
+  const issues = found.map((i) => `${String(i.path)}: ${String(i.code)}`).join(', ');
+  const texts = new Set(found.flatMap((i) => issueText?.(String(i.code)) ?? []));
   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
-  return [message, reason, issues].filter(Boolean).join(' (') + (reason || issues ? ')' : '');
+  return (
+    [texts.size > 0 ? [...texts].join(' ') : message, reason, issues].filter(Boolean).join(' (') +
+    (reason || issues ? ')' : '')
+  );
 }
 
 /** The live objects of each state, worked out once: `adopt` and the render both need them. */
@@ -119,7 +136,7 @@ function startOf(source: DraftSource): {
   return { status: 'loading', state: null, base: new Map(), error: null };
 }
 
-export function useDraftStore(source: DraftSource): DraftStore {
+export function useDraftStore(source: DraftSource, issueText?: IssueText): DraftStore {
   // A source handed a loaded draft (or its load error) starts there and loads nothing on mount.
   const [start] = useState(() => startOf(source));
   const preloaded = start.status !== 'loading';
@@ -131,6 +148,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
 
+  const issueTextRef = useRef(issueText);
+  issueTextRef.current = issueText;
   const stateRef = useRef<DraftState | null>(start.state);
   /** The page bodies of `stateRef`'s state; only `adopt` (and the start) sets it, with the state. */
   const baseRef = useRef<Map<string, PageBody>>(start.base);
@@ -311,7 +330,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
         await sourceRef.current.publish(now, note);
       } catch (e) {
         await reload();
-        setError(describeError(e));
+        setError(describeError(e, issueTextRef.current));
         return false;
       }
       await reload();
