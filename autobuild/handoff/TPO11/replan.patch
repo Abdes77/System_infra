@@ -561,7 +561,7 @@ index 1e3c72216..8d1ac80b1 100644
          "packages/ads-signals",
          "packages/ads-wire-meta",
 diff --git a/autobuild/steps/TPO11-COMMON.md b/autobuild/steps/TPO11-COMMON.md
-index 8e0b35c36..79283cec9 100644
+index 8e0b35c36..3f85d038e 100644
 --- a/autobuild/steps/TPO11-COMMON.md
 +++ b/autobuild/steps/TPO11-COMMON.md
 @@ -8,13 +8,13 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`):
@@ -612,7 +612,7 @@ index 8e0b35c36..79283cec9 100644
 +
 +By the word of chain F's chain session of 25 December 2026, for this track: a local run takes about 70 minutes, and GitHub's job runs the same `tools/verify.mjs`, in parts on several machines. It takes the place of the local run which `CLAUDE.md` and section 7 of `autobuild/COORDINATION.md` ask for.
 +
-+**Builder and reviewer, TPO11S02b to TPO11S11b:** you run **no** full `pnpm verify`, push nothing and wait for nothing. The report has the line `Verify: open, GitHub decides on this commit`, and names the commands you ran, each with its exit code. Never write that a full verify passed. If `closed` is red when you try it, that is not your step's fault and not yours to repair: say so in the report.
++**Builder and reviewer, TPO11S02b to TPO11S11b:** you run **no** full `pnpm verify`, push nothing and wait for nothing. The report has the line `Verify: open, GitHub decides on this commit`, and names the commands you ran, each with its exit code. Never write that a full verify passed. A run that is still going when you finish is no fault of yours. **Only when you are started because the gate failed on `closed`:** try that command first. Still red: change nothing, and report `STATUS: BLOCKED` with the run, the step it belongs to and the tests that are red; that opens the way to a repair step. It is not yours to repair here.
 +
 +**The session that runs the build:**
 +
@@ -621,7 +621,7 @@ index 8e0b35c36..79283cec9 100644
 +- Push nothing while that run is going. The next step is built meanwhile.
 +- **Try `node autobuild/steps/tpo11-checks.mjs closed <step before>` by hand before you start a gate,** and start the gate only when it exits 0: a gate that finds the run still going counts as a failed attempt of the step that waits. The mode only reads, waits for nothing and starts nothing again; missing, going, cancelled and red all end with 1 and say which.
 +- GitHub tests a pull request merged with `main`. The mode prints the commit that was tested, the `main` in it, and whether its files are those of the step's commit; if they are not, the commit alone was not tested, and no report says it was.
-+- **Red by this track's fault:** the gate that waits stays shut until a repair step is green. Add it with `replan` before the step that waits: the checks of the step that was red, without `verified`, with the review of that step, and with no `closed` for the red step; and put its id into the `closed` of the step that waits. `replan` saves the unfinished work of the step that waits as a patch in `autobuild/failed/`; its next builder begins with it.
++- **Red by this track's fault:** the gate that waits stays shut until a repair step is green. `replan` refuses while a step is being built, so let its builder finish and run the gate: it fails on `closed` at once, the next builder reports `STATUS: BLOCKED` (above), and in the rescue that follows `replan` adds the repair step before the step that waits: with the checks and the review of the step that was red, and no `closed` for that step. The `closed` of the step that waits names the repair step instead. `ab.mjs` saves the unfinished work of the step that waits as `autobuild/failed/<step>.patch`; its next builder begins with it. This uses up the one rescue of the step that waits. If the red run is seen before the next step begins, `replan` is enough.
 +- **Red outside the track** (a test it does not touch): re-run the failed jobs once. A second red goes into the report as a finding for the keeper, with the run and the tests, and the gate stays shut. No run is repeated until it is green.
 +
 +**The full run on this machine, in TPO11S13.** Begin it only when all other commands have exited 0. Run nothing beside it, and from its beginning on change no file but your report: `… verified TPO11S13` compares the log with the changed files.
