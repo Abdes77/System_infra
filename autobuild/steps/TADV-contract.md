@@ -88,8 +88,8 @@ next step's full run covers the change.
   (TADVS08 says why). The first step that finds the form in `main` writes it; while it is not there, the report says so.
 - Writes only through `commitChange` (in a job `ctx.commit`), with ids and codes only in audit rows and events. Ids from
   `newId()`.
-- Migrations: ours are `tenant/4190`, `tenant/4191`, `platform/4192` (a line of 24 December 2026 in docs/DECISIONS.md calls 4192 "the
-  reach list" beside TADV's two: it is ours, TADR takes 4196 and 4197). An applied file cannot change (`MigrationChangedError`):
+- Migrations: ours are `tenant/4190`, `tenant/4191`, `platform/4193`. 4192 is TADR's reach list (docs/DECISIONS.md, order 446; settled by the
+  chain session on 25 December 2026). An applied file cannot change (`MigrationChangedError`):
   until the track is merged a mistake is corrected in the file itself and the local databases are rebuilt (drop the databases
   listed in `tools/db/lib.mjs`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`).
 - **Use what exists** (builder rules 14 and 15); the brief names it. No new package is expected. The report has the line

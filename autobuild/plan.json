@@ -72,7 +72,7 @@
   },
   {
    "id": "K4",
-   "name": "Failed requests during the upgrade with 4190 to 4192",
+   "name": "Failed requests during the upgrade with 4190, 4191 and 4193",
    "target": "0",
    "how": "pnpm kpi:k4 --gate",
    "step": "TADVS10B"

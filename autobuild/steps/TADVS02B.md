@@ -22,7 +22,7 @@ public report answers; within 30 seconds the code can know it.
 
 ## Owns
 
-- packages/db/migrations/platform/4192_ads_reach.sql; packages/db/src/platform-api.ts, contract.ts, schema/platform.ts where the
+- packages/db/migrations/platform/4193_ads_reach.sql; packages/db/src/platform-api.ts, contract.ts, schema/platform.ts where the
   table is listed
 - packages/server/src/advertising/reach/off.ts (new)
 - packages/server-admin/src/advertising/switch.ts and tools/ads/platform-switch.mjs (four commands), and the test
@@ -40,7 +40,7 @@ public report answers; within 30 seconds the code can know it.
 
 ## Interfaces and what is settled
 
-- 4192 adds `events_off_at` and `public_off_at` (`timestamptz`, null) to `platform.ads_platforms`; only the row `all` is read. It makes
+- 4193 adds `events_off_at` and `public_off_at` (`timestamptz`, null) to `platform.ads_platforms`; only the row `all` is read. It makes
   no table, so the fingerprint of K1 needs no entry. TADO's `setSwitch` will write these two names (Q41.1924): they stay as they are.
   `platform_api.ads_reach_off()` answers one row `(events_off boolean, public_off boolean)`, for `erp_client` and `erp_admin`;
   without the row `all` both are **true** (nothing known is treated as off).

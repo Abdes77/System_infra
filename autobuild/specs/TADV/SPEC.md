@@ -3,7 +3,7 @@
 Part 41, advertising (the owner, 21 December 2026, `docs/REQUIREMENTS.md` section 16). The track
 session reads `CLAUDE.md`, this file, and of `docs/design/part-41.md` sections 6 (A2, A21), 8.1,
 8.3, 8.4 (the events) and 10.1. Step ids: `TADVS01` to `TADVS10`. Migrations: `4190`, `4191`
-(tenant), `4192` (platform); `4193` to `4199` stay free. Branch: `claude/final-build-tadv`. Needs:
+(tenant), `4193` (platform); `4192` is TADR's (settled 25 December 2026). Branch: `claude/final-build-tadv`. Needs:
 TADS in `main`. The chain rules of this track are `autobuild/CHAIN.md` with the differences of
 `autobuild/CHAIN_E.md`.
 
@@ -298,7 +298,7 @@ feature costs nothing.
 
 ### Switching off, proof, rest
 
-**Q41.2030 All tenants off, without a deployment.** `platform/4192_ads_reach.sql`: `ads_platforms`
+**Q41.2030 All tenants off, without a deployment.** `platform/4193_ads_reach.sql`: `ads_platforms`
 gets `events_off_at` and `public_off_at` (used in the row `all`), and the function
 `platform_api.ads_reach_off()` → both as booleans. `node tools/ads/platform-switch.mjs
 --events-off`, `--public-off`, `--events-on`, `--public-on`, each with `--reason`, writes a staff
@@ -355,7 +355,7 @@ line; the owner has nothing to do.
 ## What changes for people using the app
 
 Nothing until the keys are on. Then a workflow can be started by an advertising event, and a program
-can read the report. `Deploy:` line: "migrations 4190 to 4192 run; no variable; nothing new runs but
+can read the report. `Deploy:` line: "migrations 4190, 4191 and 4193 run; no variable; nothing new runs but
 the meters of tenants that have `advertising.core`".
 
 ## Frozen clauses changed
@@ -431,7 +431,7 @@ longer than about 770 lines; a longer one is split by its builder's report, not 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TADVS01 | Check what was merged; cases first | test | Names and shared files checked; under `packages/server/test/advertising/reach/cases/`: right and wrong event workflows with the expected issue, the table of who may read the report worked out by hand, expected meters of 5 tenants, and their reader. Proven by `node tools/verify.mjs --only check` and the reader | `opus` high | Opus | Q41.2001, 2002, 2011 |
-| TADVS02 | The database | build | `4190`, `4191`, `4192`, typed method, isolation input, the switch in the tool. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k4 --gate` | `opus` high | Opus | Q41.2007, 2030 |
+| TADVS02 | The database | build | `4190`, `4191`, `4193`, typed method, isolation input, the switch in the tool. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k4 --gate` | `opus` high | Opus | Q41.2007, 2030 |
 | TADVS03 | The kind `event` in the format | build | `packages/workflow` with corpus and exact lists, `packages/config`, the contract's value, the builder's list text, the feature keys, the section of `docs/WORKFLOWS.md`. Proven by `pnpm test packages/workflow packages/config packages/builder packages/api-contract` | `opus` high | Opus | Q41.2001 to 2004 |
 | TADVS04 | Publishing | build | `publish-check.ts`, `procedures/workflows.ts`, `plans.ts`, both places of `run_as_required`. Proven by `pnpm test packages/server/test/workflows` | `sonnet` medium | Opus | Q41.2008, 2009 |
 | TADVS05 | Starting runs | build | The index by topic, the job, `where`, the kill points as fixed cases, the read-only stages. Proven by `pnpm test packages/server/test/advertising/reach packages/server/test/workflows` | `opus` high | Opus | Q41.2003 to 2006, 2009 |

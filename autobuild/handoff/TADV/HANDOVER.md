@@ -9,7 +9,8 @@
 **To go on.** `autobuild/PLAN_REVIEW.md`, "The wait after TADVS00": when `node autobuild/steps/tadv-checks.mjs needs` can pass,
 merge `origin/main` with the checklist there (12 files conflict against `8bd90d915`), then `ab.mjs resume`, `ab.mjs next`.
 In a new container first: `git fetch --unshallow origin`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`,
-`pnpm db:setup`; another session runs `node autobuild/ab.mjs takeover`. The review of TADVS07 runs on Fable (same file).
+`pnpm db:setup`; another session runs `node autobuild/ab.mjs takeover`. The hourly
+check-in is switched off while the track waits; switch it on again when it goes on. The review of TADVS07 runs on Fable (same file).
 
 **What is built.** A published workflow can start from an event of the list `WORKFLOW_EVENTS`, once per event and workflow.
 Feature key `advertising.workflows`, off. No sender of these events is in `main` yet, so nothing starts.
@@ -27,5 +28,7 @@ TADVS05B is in `main`, nor while a build older than TADVS03 serves or can be rol
 
 **Accounts that do not pay** (order 684). `workflows.event-trigger`: `drops`. `advertising.meters` (not built): `records`.
 
+**Settled by the chain session.** The switch migration of TADVS02B is `platform/4193` (4192 is TADR's).
+
 **Open.** TADV-F1, F3, F4 in `autobuild/FINDINGS.md`. `docs/WORKFLOWS.md`, "Feature keys", says a run fails when its key is
-switched off; for webhook and schedule runs the code does not do that (not this track's to decide).
+switched off; for webhook and schedule runs the code does not do that (recorded for the keeper; this track changes nothing there).

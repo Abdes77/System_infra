@@ -40,12 +40,12 @@ contracts alone, which may land earlier, are not enough):
 - [ ] `tools/contract-frozen.json`: take `main`'s, then `pnpm contract:record`, and its "merge of" line for `docs/contracts/configuration.md` into docs/DECISIONS.md (docs/HOWTO.md, "How to change a frozen contract";
   ours is a741f35c..., `main`'s was ab3cf6e1...).
 - [ ] No conflict, but read them: `packages/server/src/workflows/index.ts`, `publish-check.ts` (its new rule on portal roles holds for event workflows too), docs/WORKFLOWS.md.
-- [ ] `pnpm install --frozen-lockfile`; `pg_ctlcluster 16 main start`; `pnpm db:migrate`, `pnpm db:migrate --target test`. Migrations 4190 and 4191 are ours; no other track has them or 4192.
+- [ ] `pnpm install --frozen-lockfile`; `pg_ctlcluster 16 main start`; `pnpm db:migrate`, `pnpm db:migrate --target test`. Migrations 4190 and 4191 are ours; 4193 is ours too, 4192 is TADR's.
 - [ ] Run **one** small test file before `tools/db/prune-test-tenants.mjs` or its test: else it fails with a table that does not exist.
 - [ ] fast-check: every `fc.assert(` in a test of ours is awaited or returned (none is there today).
 - [ ] `pnpm check:json-types`: every `postgres(` call names `types: JSON_TYPES`. `tools/kpi/ads-reach-worker.ts` gives `JSON.stringify(…)` for `$2::jsonb`: after the merge that must store an object, not a text; if not, one encoding goes.
 - [ ] No `URL.canParse` in a file of ours (none is there today).
-- [ ] K1's fingerprint (`packages/server/test/isolation/whole.ts`): every new table that names a tenant needs its entry. We have none (4190, 4191 and 4192 alter tables); `pnpm kpi:k1 --gate` shows it.
+- [ ] K1's fingerprint (`packages/server/test/isolation/whole.ts`): every new table that names a tenant needs its entry. We have none (4190, 4191 and 4193 alter tables); `pnpm kpi:k1 --gate` shows it.
 - [ ] `packages/jobs/src/account.ts` there? Then TADVS01B writes `account: 'drops'` into our job.
 - [ ] The records of KAD20 and KAD21 are void after the merge; TADVS05B, 09C and 09D measure again. **`advertising.workflows` stays ungranted until TADVS05B is in `main`.**
 - [ ] Commit, push.
@@ -163,3 +163,5 @@ Sources: `Plan changes needed:` and `Merge notes:` of TADVS00 with its review; t
 
 **What our plan expects of TADS and its new plan does not bring:** nothing by name. Its table "For the waiting tracks" has no row for TADV, so nothing there is promised to us in writing: `adsReport` exported from `advertising/index.ts` (25c), the four
 events (27), the switch module (19b, built). For the chain session: ask for that row.
+- Chain session, 25 December 2026, 05:47 UTC: our switch migration is `platform/4193_ads_reach.sql` (4192 is TADR's); corrected in the spec, the contract, 01B, 02B, 10B and the K4 line.
+  The report's `known` and `customersKnown` are agreed. The text of `docs/WORKFLOWS.md` on keys that go off is the keeper's; we change nothing there.

@@ -68,7 +68,7 @@ real tables.
   `FEATURES` and the exact list of contract.test.ts have `main`'s keys in `main`'s order and `advertising.workflows` after them;
   `packages/server/test/workflows/statement-count.ts` is gone and both users import `test/support/statements.ts`; K1 is green, so
   each table that names a tenant is in the fingerprint of packages/server/test/isolation/whole.ts (4190 and 4191 make no table);
-  `frozen.mjs --reviewed` passes; no list of ours sorted by a time pages with a cursor of its own; no migration 4192 of another track.
+  `frozen.mjs --reviewed` passes; no list of ours sorted by a time pages with a cursor of its own; no migration 4193 of another track (4192 is TADR's).
 - The chain from the workflow engine into advertising that is known and harmless once TADY is there: `middleware/tenant-state.ts`
   → `billing/index.ts` → `billing/events.ts` → `advertising/funds/events.ts`. Check that it is so, and that no chain from
   `workflows/steps/**` or `connectors/call.ts` reaches a module that defines one of the writing functions TADVS05B names; the keys

@@ -29,7 +29,7 @@ Every promise of the track stands beside its reading, taken on the final code, r
 - First of all: `git rev-parse --is-shallow-repository` prints `false`, else `git fetch --unshallow origin` (a new container is a
   shallow clone; `frozen.mjs --reviewed` and `C` need the history).
 - One at a time, nothing beside it, in this order: `pnpm check:licences`; `pnpm kpi:k1 --gate`, `kpi:k2`, `kpi:k4` (its reading
-  names 4190, 4191 and 4192), `pnpm kpi:k6 --gate` (as the spec has it), each with the reading at the start beside it; `proof KAD20`, `proof KAD20-planted`,
+  names 4190, 4191 and 4193), `pnpm kpi:k6 --gate` (as the spec has it), each with the reading at the start beside it; `proof KAD20`, `proof KAD20-planted`,
   `proof KAD21-events`, `proof KAD21-rest`, each with `TADVS10B`; a record on the same code counts.
 - **Differs from the spec:** the full `pnpm verify` is your `save` run, not `pnpm accept:run --only verify`, which is stopped at
   1,000 s on this container (`autobuild/CHAIN_C.md`, difference 5). The gate runs
@@ -40,12 +40,12 @@ Every promise of the track stands beside its reading, taken on the final code, r
   acceptance run yet". No limit is lowered or raised for it.
 - What this track says of an open security fault in docs/BUILD_REPORT.md and the report is its number, area, severity and who
   repairs it (contract, section 3).
-- For the track session the report has: `Deploy:` ("migrations 4190 to 4192 run; no variable; nothing new runs but the meters of
+- For the track session the report has: `Deploy:` ("migrations 4190, 4191 and 4193 run; no variable; nothing new runs but the meters of
   tenants that have `advertising.core`; `advertising.workflows` is granted to nobody while a build older than TADVS03 serves or is the
   target of a rollback"), `Account:` (`workflows.event-trigger` `'drops'`, `advertising.meters` `'records'`: written at their `defineJob`, or
   to be written when chain F's form is in `main`), `Deleted files: none`, `Fable owed:` (none, or TADVS07), `For the screens:` (the
   section of TADVS10A's report, whole), `For the chain session:` (the sentence for design part 9; the point on docs/WORKFLOWS.md, "Feature
-  keys", of TADVS10A; what TADI must add; `setSwitch` of TADO for the two columns; that 4192 is this track's migration), and the reminder `autobuild/specs/TADV/ is deleted by the track
+  keys", of TADVS10A; what TADI must add; `setSwitch` of TADO for the two columns; that 4193 is this track's migration, 4192 is TADR's), and the reminder `autobuild/specs/TADV/ is deleted by the track
   session once the archive holds the final spec`: no builder deletes it.
 - `pnpm test:e2e`, the merge of `main` and the archive are the track session's at closing.
 
