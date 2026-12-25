@@ -2,12 +2,12 @@
 
 Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
-## Where it stands (03:55 UTC, 25 December)
+## Where it stands (04:20 UTC, 25 December)
 - Closed (gated, reviewed, pushed; 24 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 3ba862cac; TUI09S01 to S07 (a133c6562). Main has moved to f4948a84c (order 705: an old cursor of a time sort is refused with `invalid_cursor`; use `utcText` of records/src/store/get.ts and `afterSql` of records/src/store/cursor.ts, no own copies).
-- Built and reviewed: S30 (S30.patch, now before S25 in the plan). Built, in review: S24 (S24.patch, on top of S22b; the reviewer's repairs so far: S24.open.patch).
+- Built and reviewed, in full verify V11 since 04:16 (ends about 05:10, then gates and pushes by itself): S24.patch, then S30.patch. If the log of this branch has no `TUI05S24:`/`TUI05S30:` commit, V11 did not end: `git am -3` both patches, one shared verify, gates (scripts in tools.tar.gz: lay.sh, v5pre.sh, verify-and-close.sh). On both together 4,333 near tests, types, lint, check were green.
 - Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
-- Next three things: (1) one full verify and the gates for S24 and S30 together (no common file); (2) K1 (next line); (3) S25.
+- Next three things: (1) S24 and S30 closed, if they are not; (2) K1 (next line) if no reading of 25 December stands in docs/KPI_LOG.md for TUI05S11c; (3) S25 (s25-probe.spec.ts in tools.tar.gz shows how to fake a lost answer; NOTES.md, "For S25").
 - After S11c: `pnpm kpi:k1 --gate` once for S11b and S11c together (owed to the chain; alone on the machine, exit 0).
 
 ## Where the unfinished work lies: autobuild/ahead/
