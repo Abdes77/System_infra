@@ -437,6 +437,15 @@ describe('audit.list', () => {
         { outbox: { setAside: 5, byTopic: { 'mail.send': 5 } } },
         { outbox: { setAside: 5, byTopic: { 'mail.send': 5 } } },
       ],
+      // The events an undo sends after all, a total without topics, are left out whole.
+      [
+        { outbox: { setAside: 5, byTopic: { 'mail.send': 5 }, reopened: 3 } },
+        { outbox: { setAside: 5, byTopic: { 'mail.send': 5 } } },
+      ],
+      [
+        { outbox: { setAside: 2, byTopic: { 'personal.swept': 2 }, reopened: 1 } },
+        { outbox: { setAside: 0, byTopic: {} } },
+      ],
     ];
     await seed(details.map(([detail]) => ({ action, kind: 'tenant_restore_run', detail })));
     expect((await walk({ action })).map((i) => i.detail)).toEqual(details.map(([, want]) => want));

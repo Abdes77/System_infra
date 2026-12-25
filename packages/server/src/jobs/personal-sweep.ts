@@ -18,6 +18,9 @@ export function registerPersonalSweepJob(): void {
     name: PERSONAL_SWEEP_JOB,
     queue: 'bulk',
     feature: 'core',
+    // Deletes what is due, notes and stamps, and nothing else: it goes on for an account that does
+    // not pay (`@erp/jobs` account.ts).
+    account: 'records',
     handler: (ctx) => sweepRun(ctx),
   });
   defineSchedule({ name: PERSONAL_SWEEP_JOB, job, everySeconds: 86400 });

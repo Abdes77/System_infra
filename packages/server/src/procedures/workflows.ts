@@ -676,6 +676,8 @@ export async function startButton(
         ...(input.recordId !== undefined ? { recordId: input.recordId } : {}),
       },
       startedBy: t.user.id,
+      // A button pressed in a support session: the run writes with the staff id too.
+      startedByStaff: t.actor.staffId ?? null,
       depth: 1,
     },
     // The tenant's state as this request read it: its features, limits and billing stage.

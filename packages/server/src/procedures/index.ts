@@ -32,12 +32,14 @@ import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
+import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { publicApi } from './public-api.ts';
+import { publishing } from './publishing.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
@@ -70,7 +72,7 @@ export const procedures = {
   me,
   billing,
   branding,
-  builder,
+  builder: { ...builder, ...publishing },
   changes,
   comments,
   config,
@@ -98,6 +100,7 @@ export const procedures = {
   money,
   finance,
   org,
+  payments,
   people,
   portalDomains,
   portalSettings,

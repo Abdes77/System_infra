@@ -122,6 +122,13 @@ catalog:
   "@types/papaparse": 5.5.2
   "@types/yauzl": 3.4.0
   "fast-check": 5.0.1
+  # The sum the browser solves at the door of the websites (TWS18S02; MIT, no dependencies).
+  "altcha-lib": 2.10.0
+  # Decodes, shrinks and encodes foreign pictures again (TWS18S03; Apache-2.0, WebAssembly).
+  "@jsquash/jpeg": 1.6.0
+  "@jsquash/png": 3.1.1
+  "@jsquash/resize": 2.1.1
+  "@jsquash/webp": 1.5.0
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
@@ -138,6 +145,11 @@ catalog:
   "openid-client": 6.9.1
   "@node-saml/node-saml": 5.2.0
   "xml-crypto": 6.4.0
+  # Checks the query texts of the monday.com fake against a schema (TIMPVDS01b; MIT, development only).
+  graphql: 17.1.0
+  # The open-source Workers runtime: runs the script runtime's own files as Cloudflare does
+  # (packages/script-sdk/test/workerd.test.ts; Apache-2.0, development only; no install script runs).
+  workerd: 1.20261223.1
 
 onlyBuiltDependencies:
   - esbuild

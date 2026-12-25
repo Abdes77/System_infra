@@ -96,8 +96,12 @@ export async function applyPolicy(
   dryRun?: boolean,
   deps: SigninDeps = {},
 ): Promise<number> {
-  const { policy } = await policyOf(tenantId, deps);
-  return applyEffective(tenantId, policy, keepToken, dryRun);
+  const { policy, row } = await policyOf(tenantId, deps);
+  // A saved policy none of whose methods is deployed: the sessions made with them stay (the request
+  // path treats them as absent meanwhile), all others end.
+  const methods = policy.methods.length > 0 ? policy.methods : [...(row?.methods ?? [])];
+  if (methods.length === 0) return 0;
+  return applyEffective(tenantId, { ...policy, methods }, keepToken, dryRun);
 }
 
 /**

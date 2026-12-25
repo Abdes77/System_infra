@@ -10,12 +10,26 @@
 //   `/api/ops/local/<token>` (ops-local-route.ts).
 // - In production without a bucket: null (the operations then fail with `no_store`).
 //
-// Only two key shapes exist, checked by a pattern before any input or output:
+// Two key shapes exist for files, checked by a pattern before any input or output:
 // `retained/<tenant>/<kind>/<name>.jsonl.gz` and `exports/<tenant>/<operation>.tar.gz` (lower-case
 // UUIDs), plus the writer's own `<one of those>.pending`. Any other key is a TypeError. No method
 // takes a free prefix: `removeExports(tenantId)` builds `exports/<tenant>/` itself.
+//
+// A third shape is the list of finished deletions (`deleted.ts`): one small object
+// `deletions/<tenant>/<operation>.json.gz` each. It is written, read and listed (`listDeletions`)
+// only: no link opens it and nothing here removes it.
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, rename, rm, stat, truncate, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   AbortMultipartUploadCommand,
@@ -59,6 +73,8 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_ONLY = new RegExp(`^${UUID}$`);
 const RETAINED_KEY = new RegExp(`^retained/${UUID}/[a-z]+/[A-Za-z0-9._-]{1,120}\\.jsonl\\.gz$`);
 const EXPORT_KEY = new RegExp(`^exports/${UUID}/${UUID}\\.tar\\.gz$`);
+const DELETIONS_PREFIX = 'deletions/';
+const DELETION_KEY = new RegExp(`^${DELETIONS_PREFIX}(${UUID})/(${UUID})\\.json\\.gz$`);
 const FILE_NAME = /^[^\p{Cc}/\\]{1,200}$/u;
 
 /** Whether `key` is a key of a finished ops file (not a pending one). */
@@ -94,6 +110,24 @@ export function retainedKey(tenantId: string, kind: string, name: string): strin
 /** The key of an export `exports/<tenant>/<operation>.tar.gz`. */
 export function exportKey(tenantId: string, operationId: string): string {
   return checkOpsKey(`exports/${tenantId}/${operationId}.tar.gz`);
+}
+
+/** A finished deletion as the list names it. */
+export interface ListedDeletion {
+  tenantId: string;
+  operationId: string;
+}
+
+const deletionOf = (key: unknown): ListedDeletion | null => {
+  const m = typeof key === 'string' ? DELETION_KEY.exec(key) : null;
+  return m ? { tenantId: m[1] as string, operationId: m[2] as string } : null;
+};
+
+/** The key of a deletion's entry `deletions/<tenant>/<operation>.json.gz`. */
+export function deletionKey(tenantId: string, operationId: string): string {
+  const key = `${DELETIONS_PREFIX}${tenantId}/${operationId}.json.gz`;
+  if (!deletionOf(key)) throw new TypeError('ops-store: not a key of the ops store');
+  return key;
 }
 
 function exportsPrefix(tenantId: unknown): string {
@@ -138,6 +172,12 @@ export interface OpsPart {
 
 /** What both stores do. Every key is checked (`checkStoredKey` or `checkOpsKey`) first. */
 interface OpsStoreBase {
+  /** Writes the entry of a finished deletion (`deletionKey`); the same one again replaces it. */
+  putDeletion(entry: ListedDeletion, bytes: Uint8Array): Promise<void>;
+  /** An entry's bytes; null when there is none. */
+  readDeletion(entry: ListedDeletion): Promise<Uint8Array | null>;
+  /** Every entry there is, in the order of its key. */
+  listDeletions(): Promise<ListedDeletion[]>;
   /** Writes a small object at once (the writer's pending object, or a small finished file). */
   put(key: string, bytes: Uint8Array): Promise<void>;
   /** Removes an object; a missing one is no error. */
@@ -333,8 +373,49 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
     return uploadId;
   };
 
+  const putBytes = async (key: string, bytes: Uint8Array): Promise<void> => {
+    const body = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    await send(
+      'put',
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: body,
+        ContentType: OPS_CONTENT_TYPE,
+        ContentLength: body.byteLength,
+      }),
+    );
+  };
+
   return {
     kind: 's3',
+    putDeletion: async (entry, bytes) =>
+      putBytes(deletionKey(entry.tenantId, entry.operationId), bytes),
+    readDeletion: async (entry) => getBytes(deletionKey(entry.tenantId, entry.operationId)),
+    async listDeletions() {
+      const out: ListedDeletion[] = [];
+      let token: string | undefined;
+      do {
+        const page = await send<{
+          Contents?: { Key?: string }[];
+          IsTruncated?: boolean;
+          NextContinuationToken?: string;
+        }>(
+          'list',
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: DELETIONS_PREFIX,
+            ContinuationToken: token,
+          }),
+        );
+        for (const o of page.Contents ?? []) {
+          const entry = deletionOf(o.Key);
+          if (entry) out.push(entry);
+        }
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
+      return out;
+    },
     async createMultipart(key) {
       checkOpsKey(key);
       const out = await send<{ UploadId?: string }>(
@@ -401,17 +482,7 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
     },
     async put(key, bytes) {
       checkStoredKey(key);
-      const body = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      await send(
-        'put',
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: key,
-          Body: body,
-          ContentType: OPS_CONTENT_TYPE,
-          ContentLength: body.byteLength,
-        }),
-      );
+      await putBytes(key, bytes);
     },
     async remove(key) {
       checkStoredKey(key);
@@ -532,16 +603,46 @@ export function createLocalOpsStore(options: LocalOpsStoreOptions): LocalOpsStor
   const pathOf = (key: string): string => join(dir, checkStoredKey(key));
   const pendingOf = (key: string): string => join(dir, `${checkOpsKey(key)}${PENDING_SUFFIX}`);
 
+  const putFile = async (path: string, bytes: Uint8Array): Promise<void> => {
+    await mkdir(dirname(path), { recursive: true });
+    const temp = `${path}.${randomUUID()}.part`;
+    await writeFile(temp, bytes);
+    await rename(temp, path);
+  };
+
   return {
     kind: 'local',
     dir,
-    async put(key, bytes) {
-      const path = pathOf(key);
-      await mkdir(dirname(path), { recursive: true });
-      const temp = `${path}.${randomUUID()}.part`;
-      await writeFile(temp, bytes);
-      await rename(temp, path);
+    putDeletion: async (entry, bytes) =>
+      putFile(join(dir, deletionKey(entry.tenantId, entry.operationId)), bytes),
+    async readDeletion(entry) {
+      const path = join(dir, deletionKey(entry.tenantId, entry.operationId));
+      try {
+        return new Uint8Array(await readFile(path));
+      } catch (e) {
+        if (isAbsent(e)) return null;
+        throw e;
+      }
     },
+    async listDeletions() {
+      const names = async (path: string): Promise<string[]> => {
+        try {
+          return (await readdir(path)).sort();
+        } catch (e) {
+          if (isAbsent(e)) return [];
+          throw e;
+        }
+      };
+      const out: ListedDeletion[] = [];
+      for (const tenant of await names(join(dir, DELETIONS_PREFIX))) {
+        for (const file of await names(join(dir, DELETIONS_PREFIX, tenant))) {
+          const entry = deletionOf(`${DELETIONS_PREFIX}${tenant}/${file}`);
+          if (entry) out.push(entry);
+        }
+      }
+      return out;
+    },
+    put: async (key, bytes) => putFile(pathOf(key), bytes),
     async remove(key) {
       await rm(pathOf(key), { force: true });
     },

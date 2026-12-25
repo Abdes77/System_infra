@@ -932,6 +932,8 @@ async function transactionOn<T>(
   if (placeHolder === 'self') scope.placeHolder = scope;
   let result: T;
   try {
+    // Read committed, the server's own level, and it must stay so: `hosting.enter` sees a mark set while
+    // it waited for the hosting lock only because its look takes a new snapshot.
     result = (await sql.begin(mode, (tx) => {
       const started = performance.now();
       const beganAt = new Date();

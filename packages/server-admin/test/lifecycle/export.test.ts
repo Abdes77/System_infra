@@ -18,6 +18,7 @@ import {
   type ExportPhase,
   exportKeyOf,
 } from '../../src/lifecycle/export.ts';
+import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
 import { cancelOperation, createOperation } from '../../src/lifecycle/operations.ts';
 import { createS3OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -59,13 +60,19 @@ async function plantFiles(tenantId: string, n: number, text: string): Promise<st
 }
 
 /** A stored file of the object store with its row. */
-async function plantObject(tenantId: string, bytes: Buffer): Promise<string> {
+async function plantObject(
+  tenantId: string,
+  bytes: Buffer,
+  status = 'clean',
+  detail: string | null = null,
+): Promise<string> {
   const id = newId();
   await inTenant(tenantId, (q) =>
     q(
-      `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
-       values ($1, $2, 'attachment', 'f.bin', 'application/octet-stream', $3, 'clean')`,
-      [tenantId, id, bytes.length],
+      `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status,
+                                       scan_detail)
+       values ($1, $2, 'attachment', 'f.bin', 'application/octet-stream', $3, $4, $5)`,
+      [tenantId, id, bytes.length, status, detail],
     ),
   );
   await stores.objects.write({
@@ -115,6 +122,7 @@ describe('the export operation (T11FS07)', () => {
       bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
       fileName: `tenant-${a.subdomain}.tar.gz`,
+      rule: EXPORT_RULE,
     });
     // Several gzip members, read as one stream.
     const writer = row?.cursor.writer as { members: number } | undefined;
@@ -215,6 +223,40 @@ describe('the export operation (T11FS07)', () => {
     }
   });
 
+  it('says in the manifest how many of its files the scanner has not found clean', async () => {
+    const c = await newTenant('exc', 'active');
+    const plant = (text: string, status?: string, detail?: string) =>
+      plantObject(c.tenantId, Buffer.from(text), status, detail);
+    await plant('clean');
+    const kept = [
+      await plant('locked 1', 'failed', 'cannot be scanned'),
+      await plant('locked 2', 'failed', 'cannot be scanned'),
+      await plant('waiting', 'scanning'),
+    ];
+    // Without bytes there is no entry, so nothing to warn of.
+    const gone = await plant('gone', 'failed');
+    await stores.objects.remove({ tenantId: c.tenantId, fileId: gone });
+    const op = await createOperation(c.tenantId, 'export', { notBefore: START });
+    // Cut off once after files were appended (those read again are counted once) and once after
+    // the count was saved (it is read back from the operation's row).
+    const died: ExportPhase[] = [];
+    const cut = runner({
+      afterAppend: (phase) => {
+        if ((phase !== 'files' && phase !== 'platform') || died.includes(phase)) return;
+        died.push(phase);
+        throw new Error('cut off');
+      },
+    });
+    const ran = await runExport(op.id, { runner: cut, start: START, step: 50 });
+    expect(ran.state).toBe('done');
+    expect(died).toEqual(['files', 'platform']);
+    const { entries, manifest } = readArchive(await exportedFile(op.id, opsStore() as never));
+    for (const id of kept) expect(entries.has(`file_objects/${id}`)).toBe(true);
+    expect(entries.has(`file_objects/${gone}`)).toBe(false);
+    expect(manifest.entries.file_objects).toBe(4);
+    expect(manifest.notClean).toEqual({ failed: 2, scanning: 1 });
+  });
+
   it('starts an export with tenants.export and hands out its link with lifecycle.exportLink', async () => {
     const owner = await signInStaff('owner');
     const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
@@ -282,6 +324,23 @@ describe('the export operation (T11FS07)', () => {
     expect(await expiry(at(6 * 86_400_000))).toEqual({ ran: true, units: 0 });
     expect(existsSync(join(stores.opsDir, String(done?.key)))).toBe(true);
     expect((await call('lifecycle.exportLink', { operationId })).status).toBe(200);
+    // A file of another rule, or of a release without one, may hold hashes: no link, though it is there.
+    const ruled = (rule: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `update platform.tenant_operations
+              set result = result - 'rule' || jsonb_strip_nulls(jsonb_build_object('rule', $2::int))
+            where id = $1::uuid`,
+          [operationId, rule],
+        ),
+      );
+    for (const rule of [null, EXPORT_RULE + 1]) {
+      await ruled(rule);
+      const refused = await call('lifecycle.exportLink', { operationId });
+      expect(refused.status).toBe(404);
+      expect(refused.data).toMatchObject({ code: 'NOT_FOUND', message: 'export_expired' });
+    }
+    await ruled(EXPORT_RULE);
     const later = at(7 * 86_400_000 + 60_000);
     expect(await expiry(later)).toEqual({ ran: true, units: 1 });
     expect(existsSync(join(stores.opsDir, String(done?.key)))).toBe(false);

@@ -33,7 +33,9 @@ type ThreatRow =
   | 'CF-8'
   | 'CF-10'
   | 'CF-TS6A-1'
-  | 'CF-TS6C-1';
+  | 'CF-TS6C-1'
+  | 'CF-TS6C-2'
+  | 'CF-TS6C-3';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -86,6 +88,7 @@ const SURFACE: Record<string, Surface> = {
   auth_subscription_by_stripe_id: at('CF-3', 'recommended'),
   auth_subscription_seats: at('CF-3', 'recommended'),
   auth_customer_of_tenant: at('CF-3', 'recommended'),
+  billing_subscription_ids: at('CF-3', 'recommended'),
   auth_verification_by_identifier: at('CF-3', 'recommended'),
   auth_verification_get: at('CF-3', 'recommended'),
   // CF-4: the rows those keys reach, changed in any tenant.
@@ -118,6 +121,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7: billing, signup and provisioning state of any tenant.
   billing_set_past_due: at('CF-7', 'recommended'),
   billing_event_once: at('CF-7', 'recommended'),
+  billing_event_begin: at('CF-7', 'recommended'),
+  billing_event_finish: at('CF-7', 'recommended'),
+  billing_event_release: at('CF-7', 'recommended'),
   // CF-7 too: what a company paid (track TAB2, migration 4312; pg_temp last): rows written once,
   // for the company the database finds by the Stripe subscription id the webhook passes.
   revenue_put: at('CF-7', 'recommended'),
@@ -248,6 +254,8 @@ const SURFACE: Record<string, Surface> = {
   signin_handoff_create: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
+  // Closes the open invitations of one address in the named tenant (migration 3744; pg_temp last).
+  signin_invitations_close: at('CF-10'),
   // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
   // server passes; they return no code, only a script's key, name, role key, hosts and flags.
   script_run_target: at('CF-8'),
@@ -269,6 +277,12 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the payment accounts of track TWS9 (migration 4530; pg_temp last), read, bound and
+  // set by the tenant id the server passes; found by the provider's account id alone.
+  payment_account_get: at('CF-8'),
+  payment_account_find: at('CF-8'),
+  payment_account_put: at('CF-8'),
+  payment_account_set: at('CF-8'),
   // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
   // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
   // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing
@@ -296,6 +310,13 @@ const SURFACE: Record<string, Surface> = {
   ads_hold_put: at('CF-8'),
   ads_hold_clear: at('CF-8'),
   ads_alarm_note: at('CF-8'),
+  // CF-8 too: that a vendor refused our own OAuth client (migration 3742; pg_temp last), one row per
+  // connector type, of no tenant; it answers nothing.
+  oauth_client_refusal_note: at('CF-8'),
+  // And what refreshes came to per connector type (migration 3743; pg_temp last), of no tenant: a
+  // note that answers nothing, and a time.
+  oauth_refresh_outcome_note: at('CF-8'),
+  oauth_refreshed_at: at('CF-8'),
   // CF-8 too: our manager credential at each advertising platform (migration 4101; pg_temp last), a
   // row of no tenant: read sealed, leased, stored under the lease's id.
   ads_manager_get: at('CF-8'),
@@ -310,6 +331,12 @@ const SURFACE: Record<string, Surface> = {
   intake_profile_offers_of: at('CF-8'),
   intake_profile_withdraw: at('CF-8'),
   intake_profiles_by_signature: at('CF-8'),
+  // CF-8 too: the door's own table (track TWS18, migrations 4578 and 4579; pg_temp last): counters by a
+  // hashed key, used tickets by their id, and what is past its end deleted; no tenant, no person.
+  door_count: at('CF-8'),
+  door_count_all: at('CF-8'),
+  door_use: at('CF-8'),
+  door_clean: at('CF-8'),
 };
 
 /**
@@ -1267,6 +1294,45 @@ describe('the chain, as erp_client, from no id at all', () => {
         [array(Object.values(w.b.ids).filter((id) => typeof id === 'string'))],
       );
       expect(removed).toEqual([]);
+    });
+  });
+
+  it('CF-8 admitted: the door’s functions answer a number, a time or a yes, never a key, and write platform.door_marks alone; what still counts cannot be cleaned (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const key = `cf-door-${newId()}`;
+      const count = async (seconds: number) =>
+        rowsOf(q, 'door_count', ['text', 'int4'], [key, seconds]);
+      const [once] = await count(60);
+      expect(Object.keys(once ?? {}).sort()).toEqual(['count', 'expires_at']);
+      expect(once?.count).toBe(1);
+      // Several at once: the same, with each one's place in the list and never its key.
+      const pair = [0, 5].map((max) => [`cf-door-${newId()}`, 60, max]);
+      const several = await rowsOf(q, 'door_count_all', ['jsonb'], [JSON.stringify(pair)]);
+      expect(several).toEqual([{ place: 1, count: 1, expires_at: expect.anything() }]);
+      const ticket = newId();
+      const use = () => rowsOf(q, 'door_use', ['uuid', 'timestamptz'], [ticket, later(HOUR)]);
+      expect(await use()).toEqual([{ door_use: true }]);
+      // Whatever a caller cleans, a live counter keeps its count and a used ticket stays used.
+      const [cleaned] = await rowsOf(q, 'door_clean', ['int4'], [10_000]);
+      expect(Object.keys(cleaned ?? {})).toEqual(['door_clean']);
+      expect(typeof cleaned?.door_clean).toBe('number');
+      expect((await count(1))[0]).toEqual({ count: 2, expires_at: once?.expires_at });
+      expect(await use()).toEqual([{ door_use: false }]);
+      const wrote = await q(
+        `select schemaname::text || '.' || relname::text as t from pg_stat_xact_user_tables
+          where n_tup_ins + n_tup_upd + n_tup_del > 0`,
+      );
+      expect(wrote.rows).toEqual([{ t: 'platform.door_marks' }]);
+      for (const text of [
+        'select 1 from platform.door_marks',
+        'select count(*) from platform.door_marks',
+        `insert into platform.door_marks values ('${key}', 0, now())`,
+        `update platform.door_marks set count = 0 where key = '${key}'`,
+        'delete from platform.door_marks',
+        'truncate platform.door_marks',
+      ]) {
+        expect((await q(text)).code, text).toBe('42501');
+      }
     });
   });
 

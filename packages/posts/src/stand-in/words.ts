@@ -56,13 +56,19 @@ function endOfAddress(text: string, at: number): number | null {
   return end + kept;
 }
 
+/**
+ * The dots and hyphens at the end of a mail host, from the first of them on: without the look behind, the
+ * search would begin anew at each sign of a run that another sign follows. Exported for its test only.
+ */
+export const HOST_END = /(?<![.-])[.-]+$/;
+
 /** Mail addresses (3), but for what lies inside a certain address. */
 function mailsIn(text: string, certain: readonly Span[]): Span[] {
   const found: Span[] = [];
   for (const { 0: run, index } of text.matchAll(/[^\s<>()",;:]+/gu)) {
     const at = run.indexOf('@');
     if (at < 1 || at !== run.lastIndexOf('@')) continue;
-    const host = (/^[\p{L}\p{M}\p{N}.-]+/u.exec(run.slice(at + 1))?.[0] ?? '').split(/[.-]+$/)[0];
+    const host = (/^[\p{L}\p{M}\p{N}.-]+/u.exec(run.slice(at + 1))?.[0] ?? '').split(HOST_END)[0];
     const labels = (host ?? '').split('.');
     if (labels.length < 2 || labels.includes('')) continue;
     if (!/^\p{L}{2,}$/u.test(labels.at(-1) ?? '')) continue;
@@ -218,9 +224,13 @@ export function hasPhone(text: string): boolean {
 
 /** No half of a surrogate pair (7). */
 export const isWellFormed = (text: string): boolean => !/\p{Surrogate}/u.test(text);
-/** Nothing left after white space and the signs that show nothing (7). */
-export const isEmpty = (text: string): boolean =>
-  /^(?:\s|\u200B|\u2060|\uFEFF|\u00AD)*$/.test(text);
+/**
+ * White space and the signs that show nothing (7). `\s` holds U+FEFF already: named once more beside it, the
+ * time would double with each one that stands before another sign. Exported for its test only.
+ */
+export const NOTHING_SHOWN = /^[\s\u200B\u2060\u00AD]*$/;
+/** Nothing left after them. */
+export const isEmpty = (text: string): boolean => NOTHING_SHOWN.test(text);
 
 const LIGHT = [
   [0, 4351],

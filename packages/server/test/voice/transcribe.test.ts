@@ -78,7 +78,7 @@ beforeEach(async () => {
     },
   });
   await Promise.all([ws, other].map((w) => forget(w.tenantId)));
-  await setLimits(ws.tenantId, { [LIMIT]: 1800, 'limits.enforce': 0, 'voice.seconds_month': 0 });
+  await setLimits(ws.tenantId, { [LIMIT]: 1800, 'limits.enforce': 0, 'voice.seconds_month': null });
 });
 afterEach(() => {
   vi.unstubAllEnvs();

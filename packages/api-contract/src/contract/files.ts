@@ -76,7 +76,8 @@ export const files = {
   /**
    * A link to the bytes of one file of an `attachment` field, valid for 60 seconds. The record is
    * read as for `files.info`, and `fileId` must be in the field value the caller sees, otherwise
-   * `NOT_FOUND`. A file still being scanned is `CONFLICT` `reason: 'file_not_ready'`; an infected
+   * `NOT_FOUND`. A file still being scanned is `CONFLICT` `reason: 'file_not_ready'`; one that
+   * could not be checked for malware is `reason: 'file_not_checkable'`; an infected
    * or failed file, or one whose bytes are deleted, is `CONFLICT` `reason: 'file_blocked'`. With
    * `inline`, a PNG, JPEG, GIF, WebP or PDF is shown in the browser; every other file, and every
    * file without `inline`, is a download of type `application/octet-stream`. No object storage

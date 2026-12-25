@@ -35,6 +35,8 @@ export interface PrincipalRef {
   kind: 'user' | 'role';
   userId: string | null;
   roleId: string | null;
+  /** Kind `user` only: the staff member of the support session the person acts in, if any. */
+  staffId?: string | null;
 }
 
 /** The columns of a run's row `principalFor` reads. */
@@ -43,18 +45,25 @@ export interface PrincipalRun {
   principalKind: 'user' | 'role';
   principalUserId: string | null;
   principalRoleId: string | null;
+  /** The staff member of the support session that started the run; null without one. */
+  startedByStaff: string | null;
 }
 
+/**
+ * `staffId` is the staff member of the support session that started the run, when one did: the
+ * person's writes carry it, as that session's requests do (repair F4). It gives no right.
+ */
 async function userPrincipal(
   db: TenantDb,
   userId: string | null,
   requestId: string,
+  staffId: string | null,
 ): Promise<RunPrincipal> {
   if (userId === null) throw new RunFailure('principal_gone');
   const member = await tenantMember(db.tenantId, userId);
   if (!member) throw new RunFailure('principal_gone');
   const runtime = await platformApi().tenant_runtime(db.tenantId);
-  const actor: Actor = { userId: member.userId, staffId: null, requestId };
+  const actor: Actor = { userId: member.userId, staffId, requestId };
   const { store, policy } = await accessFor({
     tenantId: db.tenantId,
     user: { id: member.userId },
@@ -88,7 +97,7 @@ export function principalOf(
   requestId: string,
 ): Promise<RunPrincipal> {
   return ref.kind === 'user'
-    ? userPrincipal(db, ref.userId, requestId)
+    ? userPrincipal(db, ref.userId, requestId, ref.staffId ?? null)
     : rolePrincipal(db, ref.roleId, requestId);
 }
 
@@ -100,7 +109,13 @@ export function principalFor(
 ): Promise<RunPrincipal> {
   return principalOf(
     db,
-    { kind: run.principalKind, userId: run.principalUserId, roleId: run.principalRoleId },
+    {
+      kind: run.principalKind,
+      userId: run.principalUserId,
+      roleId: run.principalRoleId,
+      // Only a run that acts as a person carries the session's staff member; a role is nobody's.
+      staffId: run.principalKind === 'user' ? run.startedByStaff : null,
+    },
     `wf:${run.id}:${stepRunId}`,
   );
 }

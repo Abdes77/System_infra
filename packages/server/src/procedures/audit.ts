@@ -19,6 +19,9 @@
 // module settings are read with that grant alone (`settings.module.*`), so they are cut as well, and
 // so is the content of an offline working set: its stored filter may name a field hidden from the
 // reader since, which `offline.policy` keeps from them.
+// The rows of the payments of the workspace's customers and of its payment account say what
+// `payments.*` answers with the grant `customize` alone (sums, refunds, what was paid for): without
+// it their detail is `{}`.
 // The row of a raised number counter says how many records were numbered: its values are for a reader
 // who sees that counter in `money.numbering.list` (the grant, the field, a scope of its present
 // pattern, the record it is kept for).
@@ -90,6 +93,8 @@ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
  * settings (`settings-module/store.ts`) and offline working sets (`offline/settings.ts`).
  */
 const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
+/** The object kinds of tenant payments (`tenant-payments/`): `{}` without the grant `customize`. */
+const PAYMENT_KINDS: ReadonlySet<string> = new Set(['payment', 'payments', 'payment_account']);
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
 
@@ -153,7 +158,8 @@ function cutCounts(counts: Json | undefined, prefix: string) {
  * The detail of a restore's row without what it counts of the members' own things: the tables
  * `personal_*`, with the versions the swap gave them (how often somebody saved), the event topics
  * `personal.*`, and these events in the total `setAside`, whose difference to the topics left would
- * give their number away.
+ * give their number away. The total `reopened` (the events an undo sends after all) names no topics,
+ * so nothing can be taken off it: it is left out whole, whatever it counts.
  */
 function withoutPersonalCounts(detail: Json): Json {
   if (!isObject(detail)) return detail;
@@ -164,9 +170,13 @@ function withoutPersonalCounts(detail: Json): Json {
   const cut = { ...detail };
   if (tables) cut.tables = tables.rest;
   if (versions) cut.versions = versions.rest;
-  if (topics && isObject(outbox)) {
-    cut.outbox = { ...outbox, byTopic: topics.rest };
-    if (typeof outbox.setAside === 'number') cut.outbox.setAside = outbox.setAside - topics.gone;
+  if (isObject(outbox)) {
+    const shown = Object.fromEntries(Object.entries(outbox).filter(([key]) => key !== 'reopened'));
+    if (topics) {
+      shown.byTopic = topics.rest;
+      if (typeof outbox.setAside === 'number') shown.setAside = outbox.setAside - topics.gone;
+    }
+    cut.outbox = shown;
   }
   return cut;
 }
@@ -295,6 +305,7 @@ export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]):
     if (kind === RESTORE_KIND) return withoutPersonalCounts(detail);
     if (kind === FILE_KIND) return without(detail, ['name']);
     if (t.grants.customize) return detail;
+    if (PAYMENT_KINDS.has(kind)) return {};
     if (CUSTOMIZE_KINDS.has(kind)) return without(detail, ['before', 'after']);
     const shown = MONEY_SHOWN.get(kind);
     return shown ? shownChanges(detail, shown) : detail;

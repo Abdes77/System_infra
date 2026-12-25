@@ -404,6 +404,10 @@ export const integrationOauth = tenantSchema.table(
     refreshedAt: at('refreshed_at'),
     refreshFailedAt: at('refresh_failed_at'),
     refreshFailedCode: text('refresh_failed_code'),
+    refreshRetryAt: at('refresh_retry_at'),
+    refreshTries: integer('refresh_tries').notNull().default(0),
+    refreshRefusedSince: at('refresh_refused_since'),
+    refreshRefusedCode: text('refresh_refused_code'),
     refreshLeaseId: uuid('refresh_lease_id'),
     refreshLeaseUntil: at('refresh_lease_until'),
     version: integer('version').notNull().default(1),
@@ -418,6 +422,11 @@ export const integrationOauth = tenantSchema.table(
       sql`${t.refreshFailedCode} is null or ${t.refreshFailedCode} ~ '^[a-z0-9_]{1,60}$'`,
     ),
     check('integration_oauth_version_min', sql`${t.version} >= 1`),
+    check('integration_oauth_tries_min', sql`${t.refreshTries} >= 0`),
+    check(
+      'integration_oauth_refused_code_pattern',
+      sql`${t.refreshRefusedCode} is null or ${t.refreshRefusedCode} ~ '^[a-z0-9_]{1,60}$'`,
+    ),
     index('integration_oauth_expiry_idx').on(t.tenantId, t.expiresAt),
   ],
 );
@@ -523,6 +532,7 @@ export const workflowRuns = tenantSchema.table(
     recordVersion: integer('record_version'),
     event: text('event'),
     startedBy: uuid('started_by'),
+    startedByStaff: uuid('started_by_staff'),
     principalKind: text('principal_kind').notNull(),
     principalUserId: uuid('principal_user_id'),
     principalRoleId: uuid('principal_role_id'),
@@ -2630,6 +2640,207 @@ export const exchangeRates = tenantSchema.table(
   ],
 );
 
+/**
+ * Tenant payments (track TWS9, 4531): what a tenant's customer pays through the tenant's own
+ * connected account. The database holds the rules: `state` follows from the facts beside it
+ * (23514), what was agreed never changes and a fact is set once (42501). Lock a row with
+ * `for no key update` only.
+ */
+export const payments = tenantSchema.table(
+  'payments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    purpose: text('purpose').notNull(),
+    referenceId: text('reference_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    lines: jsonb('lines').notNull(),
+    email: text('email'),
+    automaticTax: boolean('automatic_tax').notNull(),
+    successUrl: text('success_url').notNull(),
+    cancelUrl: text('cancel_url').notNull(),
+    accountId: text('account_id').notNull(),
+    /** The SHA-256 of the token of its pay address in hex, never the token (4531). */
+    payTokenHash: text('pay_token_hash').notNull(),
+    payUntil: at('pay_until').notNull(),
+    sessionId: text('session_id'),
+    sessionUrl: text('session_url'),
+    intentId: text('intent_id'),
+    paidAt: at('paid_at'),
+    expiredAt: at('expired_at'),
+    /** The provider said that the money of a finished page comes later. */
+    waitingAt: at('waiting_at'),
+    /** What came in, in `receivedCurrency`; `paidAt` says whether it counts as paid. */
+    receivedMinor: bigint('received_minor', { mode: 'number' }).notNull().default(0),
+    receivedCurrency: text('received_currency'),
+    refundedMinor: bigint('refunded_minor', { mode: 'number' }).notNull().default(0),
+    /** The latest look showed a refund that is under way. */
+    refundPending: boolean('refund_pending').notNull().default(false),
+    /** How many refunds the list merged last had, and how many of them had failed (4531). */
+    refundsListed: integer('refunds_listed').notNull().default(0),
+    refundsFailed: integer('refunds_failed').notNull().default(0),
+    /** When a list last had a new refund and money was given back; `refundedMinor` need not rise. */
+    refundedAt: at('refunded_at'),
+    dispute: text('dispute'),
+    state: text('state').notNull(),
+    alarmCode: text('alarm_code'),
+    /** The beginning of the latest look whose facts were merged. */
+    mergedLookAt: at('merged_look_at'),
+    /** When a look was last tried; never compared with the beginning of one. */
+    lookedAt: at('looked_at'),
+    /** When the next look is due; null: none. */
+    lookAt: at('look_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('payments_purpose_check', sql`${t.purpose} ~ '^[a-z][a-z0-9_.]{0,39}$'`),
+    check(
+      'payments_reference_id_check',
+      sql`${t.referenceId} ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$'`,
+    ),
+    check('payments_amount_check', sql`${t.amountMinor} between 1 and 99999999`),
+    check('payments_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('payments_lines_check', sql`jsonb_typeof(${t.lines}) = 'array'`),
+    check('payments_email_len', sql`char_length(${t.email}) <= 320`),
+    check('payments_success_url_len', sql`char_length(${t.successUrl}) <= 2000`),
+    check('payments_cancel_url_len', sql`char_length(${t.cancelUrl}) <= 2000`),
+    check(
+      'payments_account_id_check',
+      sql`char_length(${t.accountId}) between 1 and 100 and ${t.accountId} ~ '^[A-Za-z0-9_]+$'`,
+    ),
+    check('payments_pay_token_hash_check', sql`${t.payTokenHash} ~ '^[0-9a-f]{64}$'`),
+    check('payments_session_id_len', sql`char_length(${t.sessionId}) between 1 and 255`),
+    check('payments_intent_id_len', sql`char_length(${t.intentId}) between 1 and 255`),
+    check('payments_received_check', sql`${t.receivedMinor} between 0 and 9007199254740991`),
+    check(
+      'payments_received_currency_check',
+      sql`${t.receivedCurrency} ~ '^[A-Z]{3}$' and (${t.receivedCurrency} is null) = (${t.receivedMinor} = 0)`,
+    ),
+    check('payments_paid_check', sql`${t.paidAt} is null or ${t.receivedMinor} > 0`),
+    check('payments_refunded_check', sql`${t.refundedMinor} between 0 and ${t.receivedMinor}`),
+    check('payments_refunds_listed_check', sql`${t.refundsListed} >= 0`),
+    check(
+      'payments_refunds_failed_check',
+      sql`${t.refundsFailed} between 0 and ${t.refundsListed}`,
+    ),
+    check('payments_dispute_check', sql`${t.dispute} in ('open', 'won', 'lost')`),
+    check('payments_alarm_code_len', sql`char_length(${t.alarmCode}) <= 64`),
+    check(
+      'payments_state_check',
+      sql`${t.state} = case
+        when ${t.receivedMinor} > 0 then
+          case
+            when ${t.refundedMinor} >= ${t.receivedMinor} then 'refunded'
+            when ${t.paidAt} is null then 'differs'
+            when ${t.refundedMinor} > 0 then 'partly_refunded'
+            else 'paid'
+          end
+        when ${t.expiredAt} is not null then 'expired'
+        when ${t.waitingAt} is not null then 'waiting'
+        else 'started'
+      end`,
+    ),
+    uniqueIndex('payments_command_idx').on(t.tenantId, t.commandId),
+    uniqueIndex('payments_pay_token_idx').on(t.tenantId, t.payTokenHash),
+    uniqueIndex('payments_session_idx')
+      .on(t.tenantId, t.sessionId)
+      .where(sql`${t.sessionId} is not null`),
+    uniqueIndex('payments_intent_idx')
+      .on(t.tenantId, t.intentId)
+      .where(sql`${t.intentId} is not null`),
+    index('payments_look_idx')
+      .on(t.tenantId, t.lookAt)
+      .where(sql`${t.state} in ('started', 'waiting')`),
+    index('payments_reference_idx').on(t.tenantId, t.purpose, t.referenceId),
+    index('payments_opened_idx').on(t.tenantId, t.createdAt).where(sql`${t.sessionId} is not null`),
+    index('payments_refund_pending_idx').on(t.tenantId, t.id).where(sql`${t.refundPending}`),
+    index('payments_refunded_idx')
+      .on(t.tenantId, t.refundedAt)
+      .where(sql`${t.refundedAt} is not null`),
+  ],
+);
+
+/** The provider's events worked off for a payment (4532): one row per event id, no payload. */
+export const paymentEvents = tenantSchema.table(
+  'payment_events',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    eventId: text('event_id').notNull(),
+    paymentId: uuid('payment_id').notNull(),
+    type: text('type').notNull(),
+    outcome: text('outcome').notNull(),
+    at: at('at').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.eventId] }),
+    check('payment_events_event_id_len', sql`char_length(${t.eventId}) between 1 and 255`),
+    check('payment_events_type_len', sql`char_length(${t.type}) between 1 and 255`),
+    check(
+      'payment_events_outcome_check',
+      sql`${t.outcome} in ('changed', 'no_change', 'mismatch')`,
+    ),
+    foreignKey({
+      name: 'payment_events_tenant_id_payment_id_fkey',
+      columns: [t.tenantId, t.paymentId],
+      foreignColumns: [payments.tenantId, payments.id],
+    }),
+    index('payment_events_payment_idx').on(t.tenantId, t.paymentId, t.at),
+  ],
+);
+
+/**
+ * Our own refunds of a payment (4533): `asked`, then `done` or `failed`. One made by hand at the
+ * provider has no row and counts through `refundedMinor` of its payment. The database refuses
+ * (42501) one above what is left of what came in.
+ */
+export const paymentRefunds = tenantSchema.table(
+  'payment_refunds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    paymentId: uuid('payment_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    state: text('state').notNull(),
+    errorCode: text('error_code'),
+    providerRefundId: text('provider_refund_id'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('payment_refunds_amount_check', sql`${t.amountMinor} > 0`),
+    check('payment_refunds_state_check', sql`${t.state} in ('asked', 'done', 'failed')`),
+    check(
+      'payment_refunds_done_check',
+      sql`${t.state} <> 'done' or ${t.providerRefundId} is not null`,
+    ),
+    check(
+      'payment_refunds_provider_refund_id_len',
+      sql`char_length(${t.providerRefundId}) between 1 and 255`,
+    ),
+    check('payment_refunds_error_code_len', sql`char_length(${t.errorCode}) <= 200`),
+    foreignKey({
+      name: 'payment_refunds_tenant_id_payment_id_fkey',
+      columns: [t.tenantId, t.paymentId],
+      foreignColumns: [payments.tenantId, payments.id],
+    }),
+    uniqueIndex('payment_refunds_command_idx').on(t.tenantId, t.commandId),
+    uniqueIndex('payment_refunds_provider_idx')
+      .on(t.tenantId, t.providerRefundId)
+      .where(sql`${t.providerRefundId} is not null`),
+    index('payment_refunds_payment_idx').on(t.tenantId, t.paymentId),
+    index('payment_refunds_changed_idx').on(t.tenantId, t.updatedAt),
+    index('payment_refunds_asked_idx').on(t.tenantId, t.updatedAt).where(sql`${t.state} = 'asked'`),
+  ],
+);
+
 export const countryPackEntities = tenantSchema.table(
   'country_pack_entities',
   {
@@ -2938,6 +3149,7 @@ export const ssoConnections = tenantSchema.table(
     oidcIssuer: text('oidc_issuer'),
     oidcClientId: text('oidc_client_id'),
     oidcClientSecret: jsonb('oidc_client_secret'),
+    oidcCompanyOnly: boolean('oidc_company_only').notNull().default(false),
     samlEntityId: text('saml_entity_id'),
     samlSsoUrl: text('saml_sso_url'),
     samlCertificates: text('saml_certificates').array(),

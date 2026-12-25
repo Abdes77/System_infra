@@ -111,9 +111,9 @@ describe('the quotas of track T06C', () => {
     );
   });
 
-  it('a quota without a positive whole value is no quota', () => {
+  it('a quota without a whole value of 0 or more is no quota, and 0 allows none', () => {
     expect(quotaLimit({}, 'records.count')).toBeNull();
-    expect(quotaLimit({ 'records.count': 0 }, 'records.count')).toBeNull();
+    expect(quotaLimit({ 'records.count': 0 }, 'records.count')).toBe(0);
     expect(quotaLimit({ 'records.count': -3 }, 'records.count')).toBeNull();
     expect(quotaLimit({ 'records.count': 2.5 }, 'records.count')).toBeNull();
     expect(quotaLimit({ 'records.count': 10 }, 'records.count')).toBe(10);

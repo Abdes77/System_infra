@@ -199,6 +199,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TWS9: money that moved at the provider, its events (a repeated one is not worked off again),
+  // its refunds and the hashes of its pay addresses.
+  payments: { restore: 'keep' },
+  payment_events: { restore: 'keep' },
+  payment_refunds: { restore: 'keep' },
   // TAB1: a test with real visitors or cases and who saw which version are a record of what
   // happened outside; rewound, a unit would be drawn anew and see another version.
   experiments: { restore: 'keep' },
@@ -253,6 +258,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
 export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
   .filter(([, info]) => info.restore === 'transient')
   .map(([name]) => name);
+
+/**
+ * The personal tables (part 47) no export of a workspace holds. `personal_users` says who has a
+ * layer of their own and of which parts, and whoever gets the file must not learn that of a
+ * colleague. The file's manifest names the table as left out, which tells of nobody. A later table
+ * `personal_*` is decided by the track that makes it: a member's own fields belong in the full
+ * export by default (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
+ */
+export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users'];
 
 const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
 
