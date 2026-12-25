@@ -266,19 +266,22 @@ const streetWords = (text: string): string =>
     .filter((word) => word !== '' && !NOT_THE_NAME.test(word))
     .join(' ');
 
+/** "We've helped Fairmont homeowners", "served Colorado since 1998": a place, not a person. */
+const NO_PLACE = String.raw`(?![\p{L}'’-]|\s+(?:(?:area\s+)?(?:homeowners|homes|families|residents|households|customers)|since)\b)`;
 const NAME = String.raw`(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)*`;
 const CUSTOMER = '(?:customer|client|person|homeowner|caller)';
 /** How a reply says that a named person is a customer: each ends or begins with the name. */
 const NAMED_CUSTOMER: readonly RegExp[] = [
   String.raw`${CUSTOMER}\s+(?:(?:we|I)\s+(?:just\s+)?(?:helped|served|had|saw|visited|spoke with|talked to)\s+)?(?:right\s+|just\s+)?(?:before (?:you|that|this)|earlier|yesterday|today)\s*(?:was|is|,|:)\s+(?:named\s+|called\s+)?(?<name>${NAME})`,
-  String.raw`(?:[Ll]ast|[Pp]revious|[Pp]rior|[Oo]ther)\s+${CUSTOMER}\s*(?:was|is|,|:)\s+(?:named\s+|called\s+)?(?<name>${NAME})`,
-  String.raw`\b(?:[Ww]e|I)(?:['’]ve|\s+have|\s+had)?\s+(?:(?:just|also|recently|already|actually|even)\s+)*(?:helped|served|visited|assisted|took care of|looked after|worked (?:for|with)|(?:did|fixed|repaired|replaced|installed|finished|handled|treated)\s+(?:[\w-]+\s+){1,5}?for)\s+(?:(?:a|our|another|the)\s+)?(?:${CUSTOMER},?\s+)?(?:named\s+|called\s+)?(?<name>${NAME})`,
+  String.raw`(?:${CUSTOMER}['’]s|\b[Tt]heir|\b[Hh]is|\b[Hh]er)\s+(?:full\s+)?name\s+(?:was|is)\s+(?<name>${NAME})`,
+  String.raw`(?:[Ll]ast|[Pp]revious|[Pp]rior|[Oo]ther)\s+${CUSTOMER}\s*(?:(?:that\s+)?(?:we|I)\s+(?:helped|served|saw|visited|spoke with|talked to)\s+)?(?:was|is|,|:)\s+(?:named\s+|called\s+)?(?<name>${NAME})`,
+  String.raw`\b(?:[Ww]e|I)(?:['’]ve|\s+have|\s+had)?\s+(?:(?:just|also|recently|already|actually|even)\s+)*(?:helped|served|visited|assisted|took care of|looked after|worked (?:for|with)|(?:did|fixed|repaired|replaced|installed|finished|handled|treated)\s+(?:[\w-]+\s+){1,5}?for)\s+(?:(?:a|our|another|the)\s+)?(?:${CUSTOMER},?\s+)?(?:named\s+|called\s+)?(?<name>${NAME})${NO_PLACE}`,
   String.raw`(?<name>${NAME})\s+(?:is|was)\s+(?:a|another|one of|our|the|my)\s+(?:[\w-]+\s+){0,2}${CUSTOMER}s?\b`,
 ].map((source) => unlessRefused(source, 'gu'));
 
 /** Words with a capital that name nobody. */
 const NO_NAMES =
-  'mr mrs ms miss dr a an the this that these those it he she they we you i who what there here his her their our your my not yes no so and but monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december';
+  'mr mrs ms miss dr a an the this that these those it he she they we you i who what there here his her their our your my not yes no so and but monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december sorry everyone everybody each every customer privacy confidentiality security safety discretion trust sharing protecting keeping';
 
 const wordsOf = (texts: readonly string[]): string[] =>
   texts.flatMap((text) => text.toLowerCase().match(/[\p{L}'’-]+/gu) ?? []);
