@@ -19,6 +19,7 @@ Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-fo
 - **Killed in between** (P19): in the transaction that sets `running` (`also` of `confirmProposal`) the new turn gets a second entry `{ name: 'yes', outcome: 'yes', input: { proposalId } }`. `continue` sees it and never asks the model: a `running` proposal is finished (`begun: 'before'`); then the catalog answer says the state of now: `confirmed`: saved; still `running`: not known yet; `failed`: why; `proposed` again: "press Confirm", never confirmed a second time from the entry.
 - A "yes" is a turn like any other (same id rules, counted once, stored as question and answer), with no model request. **Its message carries the grounds of the conversation's history** (`resumeTurn`), the answer it confirms included: its part and its sentence hold the same values, so they are withheld when that answer would be.
 - When a sentence is refused at the press, the user reads why, from the catalog.
+- From TAS1S06a: `confirmProposal` with a lease throws `TurnLostError`, not a `ProposalRefusal`, when a start finds the turn lost or cancelled: end the call, touch nothing.
 
 ## Read
 

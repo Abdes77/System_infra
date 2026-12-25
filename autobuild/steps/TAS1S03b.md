@@ -25,6 +25,7 @@ In this order:
 - **Attempts** (P3), the present call included: `row.attempts` is exactly 7: `runCall` with `lastStepOnly` (one step without tools), after which the turn ends whatever came but a busy provider or database (such a call does not count), code `slow` when there is no text; more than 7: no model at all, `stopped`, `slow`. So a call that is killed every time cannot be paid for without end. The reads take at most 6 of the 13 seconds in which a step may start, so a call within that number gets its step.
 - **`lastStepOnly` in `call.ts`** (TAS1S02e left this open): a step of such a call that is cut or declined gives the lease back as `working` today. It must end the turn instead, with the lease still held: `stopped`, `slow`. Only a busy provider or database leaves it `working`. Built and tested here.
 - `row.code` `declined`: this call asks with `attempt: 'fallback'`. A busy tenant while reading (`TenantBusyError`, thrown on) leaves the turn `working` with `retryAfterMs`: `workOn` (TAS1S03c) gives the lease back as `unused`.
+- From TAS1S06a: `confirmProposal` with a lease throws `TurnLostError`, not a `ProposalRefusal`, when a start finds the turn lost or cancelled: end the call, touch nothing. `decided_by` of a row begun by the old code is null: pass `'user'`.
 
 ## Read
 
