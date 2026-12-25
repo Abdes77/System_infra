@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNex3z1pj1x9mF5AnACX7",
   "lean": true,
@@ -160,7 +160,8 @@
     },
     "TADMS01": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TADMS11b": {
       "status": "todo",
@@ -418,5 +419,14 @@
   ],
   "watchdog": "trig_016kPRZFoPH1QMohLrhfW7KA",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-25T01:39:00Z"
+  "taken_over_at": "2026-12-25T01:39:00Z",
+  "reason": "TADMS01 was issued too early; the new plan comes in next",
+  "last_failure": {
+    "id": "TADMS01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADMS01.md) says:\nWritten by the orchestrator; no agent was started and nothing was built. The step was issued before the plan of 25 December 2026 was in, which puts the free steps first. It needs TADS, which is not in `origin/main`. Its first check says:\n\n    - packages/server/src/advertising/limits/guard-input.ts is not in origin/main: TADS is not merged, or it uses another name (TADMS01)\n    - packages/server/src/advertising/limits/guard-input.ts is not in this checkout: merge origin/main first\n    - packages/server/src/advertising/wire.ts with WireManager is not in origin/main: TADS is not merged, or it uses another name (TADMS01)\n    - packages/server/src/advertising/wire.ts is not in this checkout: merge origin/main first\n\nIt is issued again, unchanged, when TADS is in `main`.",
+    "log": null,
+    "at": "2026-12-25T10:09:57Z"
+  }
 }
