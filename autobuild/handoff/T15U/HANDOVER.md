@@ -19,3 +19,24 @@
   session has decided about that protected test (asked at 21:57 UTC); attempt 2 is not started.
 - 22:09 UTC: attempt 2 ended BLOCKED on the contradiction; the plan was then changed by `replan` as chain F's session decided. T15US05 is
   issued again with that one test exempted; its brief says how. After it: gate, independent review from `ad7087a1c`, one line to chain F.
+
+## Paused 25 December 2026, 22:12 UTC, for the weekly limit (goes on by itself after 31 December, 13:00 UTC)
+
+- Chain F's session: no agent, builder or review before then; an hourly check-in is answered with one word.
+- T15US05 is issued (attempt 1 after the replan). The builder was stopped on purpose, after it had made the one allowed edit in
+  `tools/seed/template-intake.test.ts`; its closing checks had not ended and it had written no report. **Not gated, not reviewed.**
+- The full verify of attempt 1 ran on this same code tree (checked at 22:11 UTC). Its log `.tmp/T15US05-verify.log` is not in git; from it:
+
+```
+tree 788436f68b2c2653581ae05b3fa22c5a5a2ee998
+ Test Files  3142 passed | 37 skipped (3179)
+      Tests  141123 passed | 84 skipped (141207)
+   Duration  6698.95s (tests 77%, import 21%, environment 1%, transform 1%)
+exit 0 in 6703 s
+```
+
+- To go on: `node autobuild/ab.mjs resume`, `next`, start the printed builder (it finds the edit made, and still owes the brief's checks and the report; earlier
+  reports: `git show cacff8fe7:autobuild/reports/T15US05.md`). When the container is new, `.tmp` is gone and the full verify has to run
+  again: it took 6703 s here against 1756 s for T15US04, for a reason nobody has looked into.
+- Then: gate, the one independent review from `ad7087a1c` (isolation and guards), the head to chain F, the merge of main (`c235e15c79` or newer),
+  T15US06, T15US07.

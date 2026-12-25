@@ -253,7 +253,7 @@ const ENGLISH: Record<string, Header[]> = {
     ['Business sector', 'choice', 'industry'],
     ['Number of employees', 'choice', 'size'],
     ['Street address', 'text', 'address'],
-    ['City', 'text', null],
+    ['City', 'text', 'city'],
     ['Account manager email', 'email', 'owner'],
   ],
   contact: [
