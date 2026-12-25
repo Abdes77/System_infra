@@ -1,5 +1,5 @@
 diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
-index 0d00a8116..0dee77c1a 100644
+index 0d00a8116..a1767eb70 100644
 --- a/autobuild/PLAN_REVIEW.md
 +++ b/autobuild/PLAN_REVIEW.md
 @@ -18,12 +18,12 @@
@@ -13,7 +13,7 @@ index 0d00a8116..0dee77c1a 100644
  | D3, C9 | The contract's faults do not fit the small LinkedIn; missing files in "Read" | Yes: the front counts the wire's calls and keeps the faults; the `sign_in` case of videos is left out by name with a case of our own; the files are listed. Checked in `contract.ts` (`faultBefore`) and `network.ts` (`handle`) |
  | D4 | Judges a builder can edit | Yes, as listed |
 -| D5 | The full verify rests on a sentence | Yes: mode `verified` reads the log (its start is in it), asks for all four phases, exit 0 and the report's line, and compares the start with the changed files. After a review that changed code or tests, also in our own packages, it asks for a second log and for the line in the review's report. The form "red only on …" that stood here first is gone |
-+| D5 | The full verify rests on a sentence | Yes: mode `verified` reads the log (its start is in it), asks for all four phases, exit 0 and the report's line, and compares the start with the changed files. After a review that changed code or tests, also in our own packages, it asks for a second log and for the line in the review's report. The form "red only on …" that stood here first is gone. Since V1 only for TPO11S02a and TPO11S13 |
++| D5 | The full verify rests on a sentence | Yes: mode `verified` reads the log (its start is in it), asks for all four phases, exit 0 and the report's line, and compares the start with the changed files. After a review that changed code or tests, also in our own packages, it asks for a second log and for the line in the review's report. The form "red only on …" that stood here first is gone. Since V2 only for TPO11S02a and TPO11S13; the others have `prove` and `closed` |
  | D6 | 100 % without trying a missing id | Yes: an empty `needs` fails but for the four keys |
  | D7 | The record of the KPI is never checked | Yes, in `docs` |
  | D8 | The research page is nobody's | Yes: owned by S03 to S10, `judged` in their gates and in S13 |
@@ -23,16 +23,16 @@ index 0d00a8116..0dee77c1a 100644
  | C5 | The judge is invented again | Yes: commit c0ec6800d of `claude/final-build-tpo10` as the exemplar (S02a, S02b), with what differs and what its review found; reachable with `git show` after `git fetch origin claude/final-build-tpo10` |
 -| C6 | Twelve full verifies | **Refused.** It was applied first (S02a, S10, S13 and the closing) and taken back at the replan: `CLAUDE.md` and `autobuild/COORDINATION.md` section 7 ask for one full run in every build step, and no track can waive that; TPO9's precedent is no ground. The cost is met by fewer, whole steps instead |
 -| C7 | The verify starts too early, wrong time | Yes: after every other command of the gate, in each step; about 2,600 s |
-+| C6 | Twelve full verifies | **Refused.** It was applied first (S02a, S10, S13 and the closing) and taken back at the replan: `CLAUDE.md` and `autobuild/COORDINATION.md` section 7 ask for one full run in every build step, and no track can waive that; TPO9's precedent is no ground. The cost is met by fewer, whole steps instead. **Superseded in part by V1:** still one full verify for every step, but GitHub runs it |
-+| C7 | The verify starts too early, wrong time | Yes: after every other command of the gate, in each step; about 2,600 s, measured later at about 70 minutes. Since V1 only in S13 |
++| C6 | Twelve full verifies | **Refused.** It was applied first (S02a, S10, S13 and the closing) and taken back at the replan: `CLAUDE.md` and `autobuild/COORDINATION.md` section 7 ask for one full run in every build step, and no track can waive that; TPO9's precedent is no ground. The cost is met by fewer, whole steps instead. **Superseded in part by V2:** still one full verify for every step, but the session runs it, on the final commit |
++| C7 | The verify starts too early, wrong time | Yes: after every other command of the gate, in each step; about 2,600 s, measured later at about 70 minutes. Since V2 the builder does so only in S13 |
  | C8 | S12 waits for the live tool | Yes: S12a and S11 depend on S10, S12 comes first |
  | C10 | Error pages opened five times | Yes: S01a quotes them under `## Error texts`, S01b judges from there; its review still compares with the pages |
 -| C11 | Reviewers repeat the gate | Yes: once, at the end, only after a change; the full verify only when code or a test was changed, and then by the reviewer |
-+| C11 | Reviewers repeat the gate | Yes: once, at the end, only after a change; the full verify only when code or a test was changed, and then by the reviewer. Since V1 the last only in S13 |
++| C11 | Reviewers repeat the gate | Yes: once, at the end, only after a change; the full verify only when code or a test was changed, and then by the reviewer. Since V2 the last only in S13 |
  | C12, C13 | S07: reason and reading list | Yes. It stays on Opus: it models the caller of design section 6 |
  | C14 | No word on Fable | Yes, below and in S10 |
  | Z1 (second look, MUST) | `comments.answer` cannot pass the run; its rule on `actor` cannot be built | Yes, S15: the id comes from `commentUrn` alone, `needs` is `body.commentUrn` and `body.actor`; `actor` must be an organisation. Checked: LinkedIn's sample holds `commentUrn`, `id` and `object` together, and `read` in `wire.ts` gets no account |
-@@ -48,16 +48,49 @@
+@@ -48,16 +48,50 @@
  | Z4 (SHOULD) | What a comment without answers returns in the small LinkedIn | Yes, S12a: 200 with empty `elements`. Checked in `contract-beside.ts` (`answered`) |
  | T1 (track TPO1) | One organisation in several rows, a weak role hides a strong one | Yes, S14: merged by the wire itself over all pages, for `next` is opaque and can carry what was seen. The first plan gave it twice, which `accountsFound` of the shared contract fails ("an account stands there twice"). A test over two pages in both orders |
  | T2 (track TPO1) | One account asked for by its id | Yes: `wire.ts` offers `facts` and `readFacts`. S14 builds them on `organizationsLookup`, the 30th key `accounts.facts` (its section is written by S01b), `account_one` in the table of S03. Only LinkedIn's own entry of 404 for this number is `not_found`; missing, unreadable or a 404 to the whole request is `unclear` |
@@ -65,7 +65,8 @@ index 0d00a8116..0dee77c1a 100644
 +| H8 | A lost edit cannot be settled | Yes, with two changes. Checked: `PARTIAL_UPDATE` changes "only specific portions of an existing entity" and names the post in the address, so a repeat makes no second post; no page calls it idempotent. **But LinkedIn says of a failed post that an edit re-attempts publishing**: so only a post that a look called `published` is changed. And the list does tell the text (`LookPost.text`), so a change can be proven without a repeat |
 +| H9 | An exception prints an upload address | Yes, S11a |
 +| H10 | A file that is not in the tree | Yes, common file |
-+| V1 (chain F's chain session, 25 December 2026, for TPO11; handed on by the session that runs this build) | A local full verify takes about 70 minutes: a step may be closed by GitHub's green job `verify` on its commit | Yes, from S02b to S11b: mode `closed` in the gate of the next step; S02a and S13 keep the run on this machine. The bar stays, one full green verify and one review for every step with code; it comes after the report and not before it. **That departs from the letter** of `CLAUDE.md` ("Run `pnpm verify` before you report a step") and of `autobuild/COORDINATION.md` section 7 (the builder's line `Verify: exit 0`). No line of the owner and no line in `docs/DECISIONS.md` for it was found on 25 December 2026; the session has it recorded. Two things were added to the order. The job starts only in an open pull request without a conflict with `main`, and on that day this branch had no pull request and conflicts in `docs/DECISIONS.md` and `tools/checks/layout.mjs`: so `closed` also takes the merge of `main` right after the final commit. And `.github` is protected in these steps, because its workflow is now the judge |
++| V1, **replaced by V2** (chain F's chain session, 25 December 2026, for TPO11; handed on by the session that runs this build) | A local full verify takes about 70 minutes: a step may be closed by GitHub's green job `verify` on its commit | It was written into the plan and never installed. From S02b to S11b: mode `closed` in the gate of the next step; S02a and S13 keep the run on this machine. The bar stays, one full green verify and one review for every step with code; it comes after the report and not before it. **That departs from the letter** of `CLAUDE.md` ("Run `pnpm verify` before you report a step") and of `autobuild/COORDINATION.md` section 7 (the builder's line `Verify: exit 0`). No line of the owner and no line in `docs/DECISIONS.md` for it was found on 25 December 2026; the session has it recorded. Two things were added to the order. The job starts only in an open pull request without a conflict with `main`, and on that day this branch had no pull request and conflicts in `docs/DECISIONS.md` and `tools/checks/layout.mjs`: so `closed` also takes the merge of `main` right after the final commit. And `.github` is protected in these steps, because its workflow is now the judge |
++| V2 (orders 629, 675 and 684 of 25 December 2026) | 629 allowed GitHub's job for TPO11 and T12H. 675: GitHub's queue is clogged, a branch that is not next in the lane is not pushed with an open pull request. 684: "That ends 629: TPO11 and T12H close steps by the local verify again" | Yes. The session runs one full `pnpm verify` for each step from S02b to S11b and each repair step, on this machine, on the final commit after the review, in a clean worktree: mode `prove`; `closed` reads its log and no longer asks GitHub. S02a and S13 keep the builder's run. The worktree lies in the temporary folder: the globs of vitest, biome, the checks and git do not look into `.tmp/`, but below the repository Node would find a package that a commit forgot in the `node_modules` above it, and a wrong commit could be green. The next step may be built during the run, as 629 had it, and its gate stays shut. **Two things still differ from the rules' letter:** the builder reports before the full run and not after it (`CLAUDE.md`; a step is called closed only when the run is green), and the report has no line `Verify: exit 0` (`autobuild/COORDINATION.md` section 7; the log and `runs.md` have it). 684 names the local verify and not this order of things: that is the session's. `.github` is no longer protected for this reason |
 +| R1 (reading of the corrections, 25 December 2026) | MUST: the look cut a link in the text at a bracket or a letter outside Latin, before its code, so a post that stands was not found and could be sent twice | Yes, S07: the address is taken from its beginning to the end of the code, whatever stands between; tests with brackets, Cyrillic and Arabic |
 +| R2 | S11a asks whether S12b is closed and did not depend on it: with S12b blocked its gate never opens | Yes, plan: S11a depends on S12b |
 +| R3 | S14 is the longest brief and on Sonnet, medium | Yes, plan: Opus, high |
@@ -80,11 +81,11 @@ index 0d00a8116..0dee77c1a 100644
  ## Replan of 25 December 2026
  
 -One full `pnpm verify` in each of the steps from S02a on, and fewer steps: 15 in place of 16, 13 of them with the full run.
-+One full verify for each of the steps from S02a on (who runs it: V1), and fewer steps: 15 in place of 16, 13 of them with the full verify.
++One full verify for each of the steps from S02a on (who runs it: V2), and fewer steps: 15 in place of 16, 13 of them with the full verify.
  
  | Join | Decision |
  | --- | --- |
-@@ -65,9 +98,11 @@ One full `pnpm verify` in each of the steps from S02a on, and fewer steps: 15 in
+@@ -65,9 +99,11 @@ One full `pnpm verify` in each of the steps from S02a on, and fewer steps: 15 in
  | S03 with S04 | Refused. One wrong cell of the table of errors doubles a public post; a step and a review have it alone. S01b, which stays as it is, judges against `TPO11S03.md` |
  | S05 with S06 | Refused. About 600 lines, twelve keys with some forty recorded files, 2,000 hostile texts and the borders of video parts: more than one sitting on Sonnet, and Opus for both costs more than the join saves |
  | S12a with S12b | Refused. D11 split it because it was too big, and nothing in it became smaller |
@@ -92,14 +93,14 @@ index 0d00a8116..0dee77c1a 100644
 +| S11 with S13 | Refused, and S11 itself split in two since K and H (below). A tool that posts and deletes, and the documents and acceptance of the track, are two unrelated verbs with two different reviews; and the acceptance would judge its own builder's code |
  
 -**The full verify is run by the builder, not in a worktree during the review.** `ab.mjs` runs a gate's commands in the working tree and starts none beside a review, so no command could make sure that such a run was begun, or of which state; the rules ask for the run before a step is reported; and difference 6 of `autobuild/CHAIN_F.md` gives a full verify the container to itself, while a reviewer runs tests.
-+**The full verify is run by the builder, not in a worktree during the review** (since V1 this holds for S02a and S13 alone; GitHub's machines take nothing from this container)**.** `ab.mjs` runs a gate's commands in the working tree and starts none beside a review, so no command could make sure that such a run was begun, or of which state; the rules ask for the run before a step is reported; and difference 6 of chain F gives a full verify the container to itself, while a reviewer runs tests.
++**The full verify was to be run by the builder, not in a worktree during the review.** Since V2 this holds for S02a and S13 alone. The reasons were that no command could make sure that such a run was begun, or of which state, and that a reviewer runs tests beside it. Both are met now: `closed` asks for the log of exactly the final commit, and the run begins after the review; what a builder may do beside it stands in section 4 of the common file.
 +
-+**S11 is S11a and S11b since the findings K and H.** With H3, H6, H7 and H9 it held the guards of a tool that posts in public and 42 questions, more than one sitting on Sonnet. S11a builds what keeps the page clean, with one post of words; S11b the forms and the questions. That makes 16 steps, 14 with a full verify: two on this machine, twelve on GitHub. S07 stays whole: it is on Opus, and what was added are rules and tests, no new file; S12a too.
++**S11 is S11a and S11b since the findings K and H.** With H3, H6, H7 and H9 it held the guards of a tool that posts in public and 42 questions, more than one sitting on Sonnet. S11a builds what keeps the page clean, with one post of words; S11b the forms and the questions. That makes 16 steps, 14 with a full verify: two run by the builder, twelve by the session. S07 stays whole: it is on Opus, and what was added are rules and tests, no new file; S12a too.
  
  ## Warnings of `validate` that remain
  
 diff --git a/autobuild/SPEC.md b/autobuild/SPEC.md
-index cd9079e31..2cf900c54 100644
+index cd9079e31..8c3b9685e 100644
 --- a/autobuild/SPEC.md
 +++ b/autobuild/SPEC.md
 @@ -21,7 +21,7 @@ Needs: TPO9.
@@ -107,7 +108,7 @@ index cd9079e31..2cf900c54 100644
  - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
  - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
 -- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides runs one full `pnpm verify` of its work to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log; so does a review that changed code or tests. It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
-+- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides needs one full green verify and its review. TPO11S02a and TPO11S13 run `pnpm verify` on this machine, to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log. The steps between them are closed by GitHub's job `verify` on the step's final commit, merged with `main`; the gate of the next step asks for it (`tpo11-checks.mjs closed`), and TPO11S13 lists every such run with its commit. The source and the departure from the rules' letter stand in `autobuild/PLAN_REVIEW.md` (V1). It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
++- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides needs one full green verify and its review. TPO11S02a and TPO11S13 run `pnpm verify` on this machine, to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log. For the steps between them the session that runs the build runs it once on the step's final commit, after the review, in a worktree of its own (`tpo11-checks.mjs prove`); the gate of the next step asks for it (`closed`), and TPO11S13 lists every such run with its commit. Orders 675 and 684; `autobuild/PLAN_REVIEW.md`, V2. It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
  
  ## Requirements
  
@@ -130,7 +131,7 @@ index cd9079e31..2cf900c54 100644
 +| TPO11S11b | The live tool: every form and the open questions | build | 42 questions in two parts, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
 +| TPO11S13 | Documents and acceptance | accept | documents, KPI, the closing runs, the full verify | Sonnet, medium | Opus, high | all |
 diff --git a/autobuild/plan.json b/autobuild/plan.json
-index 1e3c72216..659fa364a 100644
+index 1e3c72216..49e0bab90 100644
 --- a/autobuild/plan.json
 +++ b/autobuild/plan.json
 @@ -264,10 +264,6 @@
@@ -144,15 +145,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -286,6 +282,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -313,6 +310,10 @@
+@@ -313,6 +309,10 @@
          "Q58.1108"
        ],
        "checks": [
@@ -163,7 +156,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S03",
            "timeout_s": 600
-@@ -332,10 +333,6 @@
+@@ -332,10 +332,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -174,15 +167,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -354,6 +351,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -375,9 +373,9 @@
+@@ -375,9 +371,9 @@
        "title": "Accounts and figures, and whose account a request names",
        "milestone": "M3",
        "kind": "build",
@@ -195,7 +180,7 @@ index 1e3c72216..659fa364a 100644
        "depends_on": [
          "TPO11S03"
        ],
-@@ -387,6 +385,10 @@
+@@ -387,6 +383,10 @@
          "Q58.1108"
        ],
        "checks": [
@@ -206,7 +191,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S14",
            "timeout_s": 600
-@@ -406,10 +408,6 @@
+@@ -406,10 +406,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -217,15 +202,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -428,6 +426,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -459,6 +458,10 @@
+@@ -459,6 +455,10 @@
          "Q58.1103"
        ],
        "checks": [
@@ -236,7 +213,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S05",
            "timeout_s": 600
-@@ -478,10 +481,6 @@
+@@ -478,10 +478,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -247,15 +224,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -500,6 +499,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -532,6 +532,10 @@
+@@ -532,6 +528,10 @@
          "Q58.1108"
        ],
        "checks": [
@@ -266,7 +235,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S06",
            "timeout_s": 600
-@@ -551,10 +555,6 @@
+@@ -551,10 +551,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -277,15 +246,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -573,6 +573,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -605,6 +606,10 @@
+@@ -605,6 +601,10 @@
          "Q58.1105"
        ],
        "checks": [
@@ -296,7 +257,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S07",
            "timeout_s": 600
-@@ -624,10 +629,6 @@
+@@ -624,10 +624,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -307,15 +268,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -646,6 +647,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -677,6 +679,10 @@
+@@ -677,6 +673,10 @@
          "Q58.1106"
        ],
        "checks": [
@@ -326,7 +279,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S15",
            "timeout_s": 600
-@@ -696,10 +702,6 @@
+@@ -696,10 +696,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -337,15 +290,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -718,6 +720,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -751,6 +754,10 @@
+@@ -751,6 +747,10 @@
          "Q58.1108"
        ],
        "checks": [
@@ -356,7 +301,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S10",
            "timeout_s": 600
-@@ -774,10 +781,6 @@
+@@ -774,10 +774,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -367,15 +312,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -796,6 +799,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -826,6 +830,10 @@
+@@ -826,6 +822,10 @@
          "Q58.1107"
        ],
        "checks": [
@@ -386,7 +323,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12a",
            "timeout_s": 600
-@@ -845,10 +853,6 @@
+@@ -845,10 +845,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -397,15 +334,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -867,6 +871,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -903,6 +908,10 @@
+@@ -903,6 +899,10 @@
          "Q58.1107"
        ],
        "checks": [
@@ -416,7 +345,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12b",
            "timeout_s": 600
-@@ -922,10 +931,81 @@
+@@ -922,10 +922,80 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -439,7 +368,6 @@ index 1e3c72216..659fa364a 100644
 +        "tsconfig.base.json",
 +        "tools/verify.mjs",
 +        "tools/verify-run.mjs",
-+        ".github",
 +        "packages/posts",
 +        "packages/ads-signals",
 +        "packages/ads-wire-meta",
@@ -500,15 +428,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -944,6 +1024,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -962,21 +1043,25 @@
+@@ -962,21 +1032,25 @@
        ]
      },
      {
@@ -538,7 +458,7 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
            "timeout_s": 600
-@@ -996,10 +1081,6 @@
+@@ -996,10 +1070,6 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -549,15 +469,7 @@ index 1e3c72216..659fa364a 100644
          }
        ],
        "review": {
-@@ -1018,6 +1099,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -1044,7 +1126,7 @@
+@@ -1044,7 +1114,7 @@
        "effort": "medium",
        "why": "Documents from the code and the reports, then commands and records; opus compares both with the code, because other tracks build from them.",
        "depends_on": [
@@ -566,7 +478,7 @@ index 1e3c72216..659fa364a 100644
          "TPO11S12b"
        ],
        "covers": [
-@@ -1058,6 +1140,10 @@
+@@ -1058,6 +1128,10 @@
          "Q58.1108"
        ],
        "checks": [
@@ -577,19 +489,11 @@ index 1e3c72216..659fa364a 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs docs",
            "timeout_s": 60
-@@ -1127,6 +1213,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
 diff --git a/autobuild/steps/TPO11-COMMON.md b/autobuild/steps/TPO11-COMMON.md
-index 8e0b35c36..3f85d038e 100644
+index 8e0b35c36..f5ab8d238 100644
 --- a/autobuild/steps/TPO11-COMMON.md
 +++ b/autobuild/steps/TPO11-COMMON.md
-@@ -8,13 +8,13 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`):
+@@ -8,22 +8,23 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`):
  
  - **The package.** `src` is pure: no `node:` module, no connection, clock, chance, process, locale or changing module state; a time comes in as an argument, and `Date` stands in `src/time.ts` alone. Imports: relative ones with `.ts`; from `@erp/posts` types, and the values `rulesOf` and `NO_ACCOUNT_FACTS`; `@erp/linkedin-restli` in `src/request.ts` alone; `@noble/hashes/{hmac,sha2,utils}.js` in `src/notice.ts` alone. Erasable TypeScript only (plain `node` runs it). Held by `test/pure.test.ts`.
  - **What a reader believes.** `errorOf` is asked first. Only statuses, states and codes that are named are believed. A missing id, half a body, a 5xx, a 408, a 3xx, an unexpected 2xx, a state nobody named: `unclear`. A reader never throws, whatever comes back; unknown members are ignored. Text that is read loses U+0000 and halves of characters (the replacement sign takes their place), for PostgreSQL stores neither. A builder throws a `TypeError` for an input that no caller may give (a malformed id, a missing file), and its text quotes no value.
@@ -606,8 +510,10 @@ index 8e0b35c36..3f85d038e 100644
 +- **Facts** come from `docs/research/posting-linkedin.md`. A fact that is missing there: open LinkedIn's page, add it with page, day and `Confirmed` (the steps whose brief names the page under "Owns"; TPO11S11a, TPO11S11b, TPO11S12a, TPO11S12b and TPO11S13 name the fact in the report instead, for there the page judges them). `judged` runs in the gate. Never from memory, a forum, an SDK or another library's code. `Confirmed: yes` only where the page itself shows it. What no page says is `Confirmed: no`, has its careful behaviour and a question under "For the live check".
  - **Ids.** An account is the organisation's number (`externalId` of digits). A post's id is the whole URN, `urn:li:share:<digits>` or `urn:li:ugcPost:<digits>`; a comment's the whole URN `urn:li:comment:(urn:li:activity:<digits>,<digits>)`, also with `share` or `ugcPost` inside. In an address each value is percent-encoded whole, brackets and commas too (`value` of `@erp/linkedin-restli`).
  - **Whose account.** Where address or body names the organisation (`author`, `owner`, `actor`, `organizationalEntity`), the request carries no `account`; every other request carries `account`, and there the token alone is the guard; TPO11S10 lists those by name.
++- **Never `URL.canParse`:** in our Node (22.24.0) it answers false for good for a host with an umlaut after about 5,000 calls in one process (order 679). Use `new URL` in a `try`.
  - **Relative paths across packages** in tests and tools: a package finds only the packages it names as dependencies, the root none. A test reaches `../../ads-wire-linkedin/src/restli.ts` and `../../posts/test/walk/run.ts`, a tool `../../packages/posts-wire-linkedin/src/index.ts`, as `packages/posts/test/walk/walk.test.ts` does.
-@@ -23,7 +23,7 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`):
+ - The words `company`, `contact`, `deal` stand in no identifier and no string of `src` (`no-crm-code`); comments may have them.
+ - Every test file begins with `// @vitest-environment node`. No test over 5 s, none reads `autobuild/` or `docs/`, no skip, no retry.
  - **Rule 14** of `autobuild/RULES.md` (existing code first). Searched when this was planned: SHA-256 and HMAC are `@noble/hashes` (in the catalog); a maintained package for Rest.li's addresses under an allowed licence does not exist (`docs/DECISIONS.md`, TADLS01), ours is in `packages/ads-wire-linkedin/src/restli.ts`; no package reads or writes LinkedIn's `little` format. Where your brief asks for no search, the report says `Rule 14: nothing generic in this step`.
  - **`packages/ads-wire-linkedin` keeps its behaviour and its tests.** Its `test/imports.test.ts` refuses any import of a workspace package, so `restli.ts` cannot move away and be imported back. It stays; its `package.json` gets one more entry, `./restli`; `packages/linkedin-restli` hands exactly that on.
  - No screen, migration, feature key or procedure. `docs/DECISIONS.md` (2 MB: `tail -n 20`, never open it whole): lines only at its very end, each beginning `- TPO11S<nn>: `, at least one per step from TPO11S02a on.
@@ -616,7 +522,7 @@ index 8e0b35c36..3f85d038e 100644
  
  **Network.** The line in `autobuild/RULES.md` that no other host can be reached is outdated: LinkedIn's public pages open with `curl` (tried on 24 December 2026).
  
-@@ -55,29 +55,51 @@ Each request the package can write has a key. When a step builds one it adds, in
+@@ -55,29 +56,59 @@ Each request the package can write has a key. When a step builds one it adds, in
  
  `page` is the address of LinkedIn's page, `read` the day it was read, `confirmed` true only when the page shows this very shape (ids, names and texts are always invented); false needs a `note`. `needs` names what must be there (`body.elements.0.id`, `headers.x-restli-id`); it is never empty but for the four keys of `STATUS_ONLY` in `keys.ts` (`image.upload`, `video.finish`, `edit`, `remove`), whose page promises a status and no body. **Write the file from the research page first, see the test fail, then write the code.** The run (`test/recorded/run.ts`) besides tries every good answer with unknown members added, `answer.json` with each member of `needs` taken away, and the broken answers of section 1, the eighteen unreadable 4xx among them. **After TPO11S02b only TPO11S10 may change the run itself** (`run.ts`, `run.test.ts`, `keys.ts`, `test/recorded.test.ts`): it judges all of you.
  
@@ -627,29 +533,37 @@ index 8e0b35c36..3f85d038e 100644
 +The gate runs, from TPO11S03 on, first `node autobuild/steps/tpo11-checks.mjs closed <the step before>`; then `… step <your step>` (your test files with their least number of tests, `open.json`, a line in `docs/DECISIONS.md`), in the steps that own the research page and in TPO11S13 `… judged`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. While working: `pnpm test packages/posts-wire-linkedin`; `pnpm exec biome check --write packages/posts-wire-linkedin`. Before you report, run every command of your gate but `closed`, and `pnpm test <folder>` over every package and every folder of `tools/` in which you changed a file; each must exit 0. Repair the code; never loosen a test, raise a limit, skip or retry.
  
 -**Every step from TPO11S02a on ends with one full `pnpm verify` of its work, run to its end with exit 0.** Begin it only when all the other commands have exited 0: it takes up to about 2,600 s here. Run nothing beside it, and from its beginning on change no file but your report: `… verified <step>` compares the log with the changed files.
-+**The bar is one full green verify and one review for every step that changes code. Who runs the verify:**
++**While the full run of the step before is going** (`… closed <the step before>` says "still going"), nothing else may use the database or much of the machine: its tests have time limits. `--only check` makes a database and builds the apps, so then run in its place the lines below, `--only typecheck` and `--only lint` too in this form, and say so in the report; the gate runs the whole `check` once the other run has ended. The tests of `packages/posts-wire-linkedin` need no database.
 +
-+| Step | The full verify |
++    nice -n 19 pnpm typecheck && nice -n 19 pnpm lint
++    for c in layout pins licences imports no-eval literal-text no-crm-code claude-md; do nice -n 19 node tools/checks/$c.mjs || break; done
++
++**The bar is one full `pnpm verify` with exit 0 and one independent review for every step that changes code. Who runs the verify:**
++
++| Step | The full verify, always on this machine |
 +| --- | --- |
-+| TPO11S02a | closed the old way: the builder's run on this machine, mode `verified` |
-+| TPO11S02b to TPO11S11b, and every repair step | GitHub's job `verify`, on the step's final commit, the one after its review; mode `closed` in the gate of the next step |
-+| TPO11S13 | the builder's run on this machine (below), mode `verified`; it is the acceptance |
++| TPO11S02a | the builder, mode `verified`; this step is closed |
++| TPO11S02b to TPO11S11b, and every repair step | the session that runs the build, once, on the step's final commit, the one after its review, in a worktree of its own: mode `prove`; the gate of the next step asks for it with `closed` |
++| TPO11S13 | the builder (below), mode `verified`; it is the acceptance |
 +
-+By the word of chain F's chain session of 25 December 2026, for this track: a local run takes about 70 minutes, and GitHub's job runs the same `tools/verify.mjs`, in parts on several machines. It takes the place of the local run which `CLAUDE.md` and section 7 of `autobuild/COORDINATION.md` ask for.
-+
-+**Builder and reviewer, TPO11S02b to TPO11S11b:** you run **no** full `pnpm verify`, push nothing and wait for nothing. The report has the line `Verify: open, GitHub decides on this commit`, and names the commands you ran, each with its exit code. Never write that a full verify passed. A run that is still going when you finish is no fault of yours. **Only when you are started because the gate failed on `closed`:** try that command first. Still red: change nothing, and report `STATUS: BLOCKED` with the run, the step it belongs to and the tests that are red; that opens the way to a repair step. It is not yours to repair here.
++**Builder and reviewer, TPO11S02b to TPO11S11b and repair steps:** you run **no** full `pnpm verify` and wait for none. The report has the line `Verify: open, the session runs it on the final commit`, and names the commands you ran, each with its exit code. Never write that a full verify passed. **Only when you are started because the gate failed on `closed`:** try that command first. Still red: change nothing, and report `STATUS: BLOCKED` with the step it belongs to, the log and the tests that are red; that opens the way to a repair step. It is not yours to repair here.
 +
 +**The session that runs the build:**
 +
-+- GitHub starts the job only for the head of an **open pull request** (a draft counts) that has **no conflict with `main`**. Without both, no run comes, and `closed` says so. Most tracks add lines at the end of `docs/DECISIONS.md`, so a conflict is the ordinary case once `main` has moved.
-+- `ab.mjs` pushes the final commit itself when the gate after the review passes. If the pull request then has a conflict (`gh api repos/Abdes77/System_infra/pulls/<number> --jq .mergeable` gives `false`), merge `main` and push that merge, before the next step begins: the run on it closes the step. `closed` takes such a merge, right after the final commit, and a commit that touches `autobuild/` alone; the newest of them that has a run decides, and it prints what the older ones gave.
-+- Push nothing while that run is going. The next step is built meanwhile.
-+- **Try `node autobuild/steps/tpo11-checks.mjs closed <step before>` by hand before you start a gate,** and start the gate only when it exits 0: a gate that finds the run still going counts as a failed attempt of the step that waits. The mode only reads, waits for nothing and starts nothing again; missing, going, cancelled and red all end with 1 and say which.
-+- GitHub tests a pull request merged with `main`. The mode prints the commit that was tested, the `main` in it, and whether its files are those of the step's commit; if they are not, the commit alone was not tested, and no report says it was.
-+- **Red by this track's fault:** the gate that waits stays shut until a repair step is green. `replan` refuses while a step is being built, so let its builder finish and run the gate: it fails on `closed` at once, the next builder reports `STATUS: BLOCKED` (above), and in the rescue that follows `replan` adds the repair step before the step that waits: with the checks and the review of the step that was red, and no `closed` for that step. The `closed` of the step that waits names the repair step instead. `ab.mjs` saves the unfinished work of the step that waits as `autobuild/failed/<step>.patch`; its next builder begins with it. This uses up the one rescue of the step that waits. If the red run is seen before the next step begins, `replan` is enough.
-+- **Red outside the track** (a test it does not touch): re-run the failed jobs once. A second red goes into the report as a finding for the keeper, with the run and the tests, and the gate stays shut. No run is repeated until it is green.
++- When the gate after a review has passed, and `main` is merged if it is to be merged: start the run in the background. No test run, server or other full verify of this machine may be going; a test database that has grown is rebuilt before (order 165).
 +
-+**The full run on this machine, in TPO11S13.** Begin it only when all other commands have exited 0. Run nothing beside it, and from its beginning on change no file but your report: `… verified TPO11S13` compares the log with the changed files.
++      mkdir -p .tmp/prove; nohup node autobuild/steps/tpo11-checks.mjs prove <step> > .tmp/prove/start.txt 2>&1 &
++
++  It takes about 70 minutes. It tests the final commit, or the merge of `main` right after it, in a clean worktree in the temporary folder, whatever the working tree holds. It refuses while another full verify is going, and it makes no third run of a commit that was red twice.
++- The next step may be **built** meanwhile; its gate stays shut until the run ended with exit 0. **But the builders of TPO11S11a, TPO11S11b and TPO11S13 start only when the run of the step before has ended:** tests under `tools/` use the test database. After TPO11S12b, TPO11S11a and TPO11S11b so wait for `closed` before you start the next agent.
++- **Try `… closed <step>` by hand before you start the next gate,** and start it only when it exits 0: a gate that finds the run still going counts as a failed attempt of the step that waits. `closed` only reads; missing, still going, cut, red, another commit and changed files all end with 1 and say which.
++- Green: keep its line, for `.tmp/` is lost with the machine, and commit it with the next commit: `… closed <step> >> autobuild/handoff/TPO11/runs.md`. A log that is gone before the gates of the next step have passed means: run it again. A line in `runs.md` replaces no log there.
++- A step is called closed, to the chain and on the board, only when its run is green.
++- The branch is pushed after every step, as `ab.mjs` does it. **No pull request is opened before the closing,** not even a draft: without one a push of this branch starts no run at GitHub (order 675).
++- **Red by this track's fault:** the gate that waits stays shut until a repair step is green. `replan` refuses while a step is being built, so let its builder finish and run the gate: it fails on `closed` at once, the next builder reports `STATUS: BLOCKED` (above), and in the rescue that follows `replan` adds the repair step before the step that waits: with the checks and the review of the step that was red, and no `closed` for that step. The `closed` of the step that waits names the repair step instead. `ab.mjs` saves the unfinished work of the step that waits as `autobuild/failed/<step>.patch`; its next builder begins with it. This uses up the one rescue of the step that waits. If the red run is seen before the next step begins, `replan` is enough. When the repair step is green, `runs.md` gets, by hand, `<red step>: commit <sha>, red, closed by <repair step>`.
++- **Red outside the track** (tests it does not touch): run each red file alone (`pnpm test <file>`), then the whole **once** more, with `prove <step>` again; the first log is kept as `.tmp/prove/<step>.first.log`. Still red: the gate stays shut, and it goes to the chain session with both logs. No run is repeated until it is green. Known on 25 December 2026, by causes that are not ours: a test that compares ids or their times (`id.test.ts` sets the year 2103, order 591); `packages/server/test/billing-stage/states.test.ts` (671); `packages/ads-text/test/hardening.test.ts`, 200 ms (673); `packages/intake/test/plan-size.test.ts` (682). They too get that one more run and no other favour.
++
++**The full run by the builder, in TPO11S13.** Begin it only when all other commands have exited 0. Run nothing beside it, and from its beginning on change no file but your report: `… verified TPO11S13` compares the log with the changed files.
  
      pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/tpo11-verify.log
      nohup sh -c 'echo "TPO11-START $(date +%s)" > .tmp/tpo11-verify.log; pnpm verify >> .tmp/tpo11-verify.log 2>&1; echo "TPO11-EXIT $?" >> .tmp/tpo11-verify.log' >/dev/null 2>&1 &
@@ -671,13 +585,13 @@ index 8e0b35c36..3f85d038e 100644
 -   - **You changed nothing, or only `.md` files below `docs/`:** no full `pnpm verify`; the builder's run is of this very code. If you changed a file, run the other commands of the gate once, at the end.
 -   - **You changed code or a test, also in our own package:** you run the full `pnpm verify` on that state yourself, last, when every trial of item 2 is restored and the other commands pass: as in section 4, but with the log `.tmp/tpo11-verify-review.log`, and with the line `Verify: exit 0` in your own report, `autobuild/reports/<step>.review.md`. `verified` asks for exactly that after your review. The same when `.tmp/tpo11-verify.log` is gone. Red outside the track after the second run: say so with both runs, and never write `Verify: exit 0`.
 +1. The gate passed before you began.
-+   - **TPO11S02b to TPO11S11b:** you run no full `pnpm verify`, whatever you changed: GitHub tests the commit that is made after your review. If you changed a file, run once, at the end, when every trial of item 2 is restored: all commands of the gate but `closed`, and `pnpm test <folder>` over every package and every folder of `tools/` in which the step or you changed a file. The report names them, each with its exit code, and has the line `Verify: open, GitHub decides on this commit`.
++   - **TPO11S02b to TPO11S11b:** you run no full `pnpm verify`, whatever you changed: the session runs it on the commit that is made after your review. If you changed a file, run once, at the end, when every trial of item 2 is restored: all commands of the gate but `closed`, and `pnpm test <folder>` over every package and every folder of `tools/` in which the step or you changed a file. The rule of section 4 for the time while another full run is going holds for you too. The report names the commands, each with its exit code, and has the line `Verify: open, the session runs it on the final commit`.
 +   - **TPO11S13:** if you changed nothing, or only `.md` files below `docs/`, the builder's run counts. If you changed code or a test, you run the full `pnpm verify` on that state yourself, last, when the other commands pass: as in section 4, but with the log `.tmp/tpo11-verify-review.log`, and with the line `Verify: exit 0` in your own report, `autobuild/reports/TPO11S13.review.md`. `verified` asks for exactly that after your review. The same when `.tmp/tpo11-verify.log` is gone. Red outside the track after the second run: say so with both runs, and never write `Verify: exit 0`.
  2. **Try to break the tests.** Change the code in at least five places where a mistake would hurt (a class of an error, a member that must be there, a state, a comparison of ids, a limit), one after the other, see a test fail each time, and restore the file (`git diff` proves it). A change no test notices is a finding: add the test.
  3. **Follow each new operation to all its callers:** the member of `PostWire`, its place in `test/recorded/requests.ts`, its row in `accountOf`, the walk in the tests, the live tool once it exists.
  4. Compare each recorded file with its section of `docs/research/posting-linkedin.md`: same shape, page, day and `confirmed`. Open LinkedIn's page itself only for a fact that says `Confirmed: no`, one this step added or changed, or a real contradiction.
 diff --git a/autobuild/steps/TPO11S02b.md b/autobuild/steps/TPO11S02b.md
-index ce18cf407..c5389ec9d 100644
+index ce18cf407..783fee3fe 100644
 --- a/autobuild/steps/TPO11S02b.md
 +++ b/autobuild/steps/TPO11S02b.md
 @@ -43,7 +43,7 @@ The run that measures the KPI TPO11-K1 and judges every reader of the package fr
@@ -685,12 +599,12 @@ index ce18cf407..c5389ec9d 100644
  
  - `test/recorded/run.test.ts` proves the run on made-up keys: it passes when all is right, for one with a body, one of `STATUS_ONLY` with 204, `video.finish` and a notice, each with at least the numbers above; and it fails for each of the faults it looks for, one test per fault. Among them: a reader that takes a 401, 404 or 429 with an empty body for "not sent"; a good answer recorded with 503; an empty `needs`; a missing id read as a good answer; a `video.finish` that believes half a body, and one that refuses `{}`; an unreadable `remove`.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`; `kpi` prints `0 of 30`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`; `kpi` prints `0 of 30`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`; `kpi` prints `0 of 30`.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S03.md b/autobuild/steps/TPO11S03.md
-index ff614617b..39b01ce48 100644
+index ff614617b..27194e249 100644
 --- a/autobuild/steps/TPO11S03.md
 +++ b/autobuild/steps/TPO11S03.md
 @@ -2,7 +2,7 @@
@@ -716,12 +630,12 @@ index ff614617b..39b01ce48 100644
  - 5,000 generated answers (any status 100 to 599, any JSON or bytes, a fixed seed) never throw, always give a code of `CODES`, and never hold a piece of the answer's text; a planted token in `message`, `code`, `serviceErrorCode` and a header is not in the error.
  - No class but `unclear` for a status of 500 or more.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S05.md b/autobuild/steps/TPO11S05.md
-index ae0953481..2cbb3e828 100644
+index ae0953481..2370e11ab 100644
 --- a/autobuild/steps/TPO11S05.md
 +++ b/autobuild/steps/TPO11S05.md
 @@ -2,7 +2,7 @@
@@ -747,12 +661,12 @@ index ae0953481..2cbb3e828 100644
  - Ten pictures are 22 calls. A run stopped after any call goes on from `done` alone (through JSON and back) and uploads nothing twice; the same input gives the same bytes; frozen `t` and `done` stay unchanged. Text with quotes, line breaks, right-to-left letters and `{{secret:oauthAccessToken}}` arrives, escaped, as it was.
  - An upload answered by 401 without a body, by 401 readable, by 200, by 500; a start with an address on another host, with `http`, without an address: each leaves `done` as it was. The address stands in `url` alone.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S06.md b/autobuild/steps/TPO11S06.md
-index 1c63347c2..192eb6c9b 100644
+index 1c63347c2..7f90cbd2b 100644
 --- a/autobuild/steps/TPO11S06.md
 +++ b/autobuild/steps/TPO11S06.md
 @@ -2,7 +2,7 @@
@@ -778,12 +692,12 @@ index 1c63347c2..192eb6c9b 100644
  - No request to an upload address of a video holds the token or an authorization header; the address stands in `url` alone.
  - `test/carried.test.ts` has the video with its alternative text and title.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S07.md b/autobuild/steps/TPO11S07.md
-index 57a010c45..f3796016d 100644
+index 57a010c45..e78550c72 100644
 --- a/autobuild/steps/TPO11S07.md
 +++ b/autobuild/steps/TPO11S07.md
 @@ -2,7 +2,7 @@
@@ -831,12 +745,12 @@ index 57a010c45..f3796016d 100644
 +- `test/lost.ts`, a small driver of our own: `walk` of TPO9 stops at a `publish` that was `unclear` and never looks. It goes on from there by `look` step for step. With it a lost `publish` for each of words, article, picture, pictures and video, once done and once not done, says what stands there, with the exact calls; so does a `publish` answered by a readable 404, 409 and 422, and by a 401, 404 and 429 without a body. **What the driver does stands in design section 6 and is modelled here, not guessed:** it writes `sentAt` before the sending, looks at 1, 5, 15 and 60 minutes, reads every page of a look and counts each id once, takes only a public post not older than `sentAt` less 2 minutes that is not yet another target's, **with the code in its link where the plan has a `linkCode`, and only without one exactly the text (`normalText` of `@erp/posts` on both sides) and the same link, if any**; two that fit are not found; one that fits and is `working` is not found either, but no end: it is probably ours and is reported as "may still appear". It treats an error in answer to a look as no move, and never sends a second time. Tests of these rules: the same words with another link beside the lost post; two posts of the same words; one that belongs to another target; one id on two pages; one that stays `working` through all four looks.
  - `test/change.test.ts`: change and delete with 204, 200, 202, 500, 404, 403, 409, 401, each with and without a readable body; a delete twice; an id that is no post's URN; a text with every reserved sign.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S10.md b/autobuild/steps/TPO11S10.md
-index 0db3940b6..8ca9f7697 100644
+index 0db3940b6..0aab29780 100644
 --- a/autobuild/steps/TPO11S10.md
 +++ b/autobuild/steps/TPO11S10.md
 @@ -2,7 +2,7 @@
@@ -878,7 +792,7 @@ index 0db3940b6..8ca9f7697 100644
 +- Lines `For TPO9:`, `For TPO1:`, `For TPO2:`, `For TPO6:`, `For TPO7:` say what those tracks must know, each at most eight lines. Always among them: for TPO1 what TPO11S14 says of the list and of `facts`, that there is no list of granted permissions, that a subscription to notices needs the person's URN, and **the list "the token alone is the guard", for the review of TPO1 on Fable (`docs/design/part-58.md` section 9) by its name**; for TPO2 that `unclear`, `maybe_there` is probably the post itself (look, never offer it anew at once), that an error in answer to a look is no move, that a candidate which fits and is `working` is probably the post itself (*send it again* is not offered while one is there), that ids are counted once over all pages of a look, and what TPO11S07 says of a change (`published` never confirms one, an `unclear` one is read in the list or repeated with the newest text, one at a time, and only a post that a look called `published` is changed at all); for TPO9 that the type has no place for a subscription, and what TPO9S09d left open of the values in the report of TPO11S01b, 500 MB for a video above all (the lengths of title and alternative text are done); for TPO6 who subscribes and renews (`expiresAt`), that until then only `notices` works, that an answer which is not found is no proof and is never sent again without a person, that a 404 to one comment under an `activity` proves no removal before the list of comments does (TPO11S15), whether its table of names is a cache or a store in the words of the Profile API, that the order of comments is not certain, that a notice names the post only sometimes, that LinkedIn's challenge is the route's, that a name lives 24 and a text 48 hours; for TPO7 what TPO11S14 says of it.
  - `Plan changes needed:` with the correction for TPO11S12a to TPO11S13, or `none`.
 -- The report has its line `Verify: exit 0`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`.
  
  ## Out of scope
  
@@ -947,7 +861,7 @@ index 69c85fec0..000000000
 -As `TPO11-COMMON.md` section 5 (its item 3: the tool is a caller; follow each member it uses). Above all: a way in which a post stays on the page unnoticed, in which something is sent without `--yes`, and in which a secret is printed. Do not run it with `--yes`.
 diff --git a/autobuild/steps/TPO11S11a.md b/autobuild/steps/TPO11S11a.md
 new file mode 100644
-index 000000000..609256f25
+index 000000000..c35a9b8f0
 --- /dev/null
 +++ b/autobuild/steps/TPO11S11a.md
 @@ -0,0 +1,61 @@
@@ -1003,7 +917,7 @@ index 000000000..609256f25
 +  - the planted token, address and name in no line, also from a `send` that throws an error whose message, `cause` and `stack` hold them, at each kind of request, and from one thrown outside `send`.
 +- `node tools/posts/live-linkedin.mjs` without variables prints the plan and exits 0 here.
 +- The report says `Skipped: the live run (docs/HUMAN_TODO.md, 12.TPO-8)`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`. A fact that is missing on the research page goes into the report; the page is not changed here.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`. A fact that is missing on the research page goes into the report; the page is not changed here.
 +
 +## Out of scope
 +
@@ -1014,7 +928,7 @@ index 000000000..609256f25
 +As `TPO11-COMMON.md` section 5 (its item 3: the tool is a caller; follow each member it uses). Above all: a way in which a post stays on the page unnoticed, in which something is sent without the page's number, and in which a secret is printed. Never run it with `--yes`.
 diff --git a/autobuild/steps/TPO11S11b.md b/autobuild/steps/TPO11S11b.md
 new file mode 100644
-index 000000000..0e6b13e65
+index 000000000..68a349898
 --- /dev/null
 +++ b/autobuild/steps/TPO11S11b.md
 @@ -0,0 +1,47 @@
@@ -1056,7 +970,7 @@ index 000000000..0e6b13e65
 +- `tools/posts/test/live-linkedin-questions.test.ts`, at least 14 tests with a made-up `send`: a good run of each part, in which each key of `QUESTIONS` gets exactly one line over both, everything made is deleted, and the calls, the end among them, are at most 100 in each; a wrong answer to a question gives `no`, an unreadable one `unclear`; the second post of the same words that no answer named, found and deleted; calls that run out: `not_tried` and all deleted; a 429 in the middle of part 2; the first comment refused; the planted token, address, person's name and comment text in no line.
 +- The tests of TPO11S11a pass unchanged but for the way of part 1.
 +- The report says `Skipped: the live run (docs/HUMAN_TODO.md, 12.TPO-8)` and names the calls each part needs.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`. A fact that is missing on the research page goes into the report; the page is not changed here.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`. A fact that is missing on the research page goes into the report; the page is not changed here.
 +
 +## Out of scope
 +
@@ -1066,7 +980,7 @@ index 000000000..0e6b13e65
 +
 +As `TPO11-COMMON.md` section 5 (its item 3: the tool is a caller; follow each member it uses). Above all: a question answered "yes" although nothing was proven, and whether a way put in here gets past what TPO11S11a guards. Never run it with `--yes`.
 diff --git a/autobuild/steps/TPO11S12a.md b/autobuild/steps/TPO11S12a.md
-index ec7819a24..14a994453 100644
+index ec7819a24..479d8a179 100644
 --- a/autobuild/steps/TPO11S12a.md
 +++ b/autobuild/steps/TPO11S12a.md
 @@ -2,7 +2,7 @@
@@ -1106,12 +1020,12 @@ index ec7819a24..14a994453 100644
  - A planted fault in `src` for each of: a missing id read as `refused`, `PUBLISH_REQUESTED` read as public, a 201 read as `published`, a picture left out, the last byte of a part, a finish that believes half a body, is found by these tests alone (tried and restored; the report says which case fell).
  - Every fault of `src` that was found is repaired with a recorded answer or a test of its own.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`; the package's tests stay under 60 s; `Plan changes needed:` for TPO11S12b (or `none`).
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`; the package's tests stay under 60 s; `Plan changes needed:` for TPO11S12b (or `none`).
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`; the package's tests stay under 60 s; `Plan changes needed:` for TPO11S12b (or `none`).
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S12b.md b/autobuild/steps/TPO11S12b.md
-index bdcd1ffe4..4269e62a7 100644
+index bdcd1ffe4..ae78fb700 100644
 --- a/autobuild/steps/TPO11S12b.md
 +++ b/autobuild/steps/TPO11S12b.md
 @@ -2,7 +2,7 @@
@@ -1141,12 +1055,12 @@ index bdcd1ffe4..4269e62a7 100644
  - A planted fault in `src` for each of: a readable 404 to a post read as `not_found`, a 422 to a post read as `refused`, a 500 read as `later`, a 401 with an empty body read as `sign_in`, is found by these tests alone (tried and restored; the report says which case fell).
  - Every fault of `src` that was found is repaired with a recorded answer or a test of its own.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`; the package's tests stay under 60 s; the report has `Plan changes needed:` (or `none`).
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`; the package's tests stay under 60 s; the report has `Plan changes needed:` (or `none`).
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`; the package's tests stay under 60 s; the report has `Plan changes needed:` (or `none`).
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S13.md b/autobuild/steps/TPO11S13.md
-index 48404abb8..4644bd99f 100644
+index 48404abb8..fdad4190e 100644
 --- a/autobuild/steps/TPO11S13.md
 +++ b/autobuild/steps/TPO11S13.md
 @@ -2,9 +2,9 @@
@@ -1157,7 +1071,7 @@ index 48404abb8..4644bd99f 100644
 +`node autobuild/steps/tpo11-checks.mjs closed TPO11S11b`, `… docs`, `… kpi`, `… judged`, `… step TPO11S12b`, `node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live`, `pnpm test packages/ads-wire-linkedin`, `node tools/checks/kpi-log.mjs TPO11-K1`, `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and `… verified TPO11S13`.
  
 -**You run the full `pnpm verify`, last, to its end, as `TPO11-COMMON.md` section 4 shows.** After the run change no file but your report.
-+**You run the full `pnpm verify`, last, to its end, as `TPO11-COMMON.md` section 4 shows.** It is the only full run on this machine since TPO11S02a, and the acceptance of the track. After the run change no file but your report.
++**You run the full `pnpm verify`, last, to its end, as `TPO11-COMMON.md` section 4 shows.** The steps from TPO11S02b on were run by the session, each on its final commit; this run is yours, and the acceptance of the track. You are started only when the run of TPO11S11b has ended, for your tests use the database. After the run change no file but your report.
  
  ## Outcome
  
@@ -1180,12 +1094,12 @@ index 48404abb8..4644bd99f 100644
 -- The report has the lines `Deploy: nothing`, `Wires:`, `Facts:` (how many requests are confirmed by a page and how many wait for the live check), `Not verified:` (LinkedIn's interface was never called), `For TPO1:`, `For TPO2:`, `For TPO6:`, `For TPO7:`, `For TPO9:`, each with what that track must know, gathered from the reports; the lines of TPO11S10 are the least, among them the subscription (TPO1, TPO6, TPO9), the two numbers of the rule file and who changes them before release (TPO9), and the list "the token alone is the guard" for the Fable review of TPO1.
 +- The report has the lines `Deploy: nothing`, `Wires:`, `Facts:` (how many requests are confirmed by a page and how many wait for the live check), `Not verified:` (LinkedIn's interface was never called), `For TPO1:`, `For TPO2:`, `For TPO6:`, `For TPO7:`, `For TPO9:`, each with what that track must know, gathered from the reports; the lines of TPO11S10 are the least, among them the subscription (TPO1, TPO6, TPO9), what is still open in the rule file (TPO9), and the list "the token alone is the guard" for the Fable review of TPO1.
 +
-+- The report has the line `Closing runs:` and below it one line for each step from TPO11S02b to TPO11S11b, and for each repair step: `- <step>: commit <sha>, run <number>, green, merged with main at <sha>`, taken from what `node autobuild/steps/tpo11-checks.mjs closed <step>` prints; where `main` had been merged in after the step, that commit too. A step whose run was red stands there as red, with the repair step that closed it. `docs` compares steps and commits.
++- The report has the line `Closing runs:` and below it, each after `- `, the lines of `autobuild/handoff/TPO11/runs.md`, word for word: one for each step from TPO11S02b to TPO11S11b and for each repair step (`<step>: commit <sha>, <seconds> s, <number> tests, exit 0`; a step whose run was red: `<step>: commit <sha>, red, closed by <repair step>`). `docs` compares both with the commits. A line that is missing there is not made up: the session has to run `prove` for that step again.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S14.md b/autobuild/steps/TPO11S14.md
-index 2bdb2a8ab..7c3b59037 100644
+index 2bdb2a8ab..3eb5f700d 100644
 --- a/autobuild/steps/TPO11S14.md
 +++ b/autobuild/steps/TPO11S14.md
 @@ -2,7 +2,7 @@
@@ -1245,12 +1159,12 @@ index 2bdb2a8ab..7c3b59037 100644
  - 2,000 generated addresses and bodies (fixed seed) never give an id that is not in the request.
  - `test/figures.test.ts`: all given, some, none, a number as text, 1.5, below 0; a post missing alone, among others, and in a request of both kinds; an answer with a next page; a foreign row; 401, 403, 500; no id, 11 ids, a comment's URN; a full list with one missing. Each request names the account in `accountOf`.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S15.md b/autobuild/steps/TPO11S15.md
-index 7042d2534..fbd132890 100644
+index 7042d2534..18790378e 100644
 --- a/autobuild/steps/TPO11S15.md
 +++ b/autobuild/steps/TPO11S15.md
 @@ -2,7 +2,7 @@
@@ -1301,30 +1215,40 @@ index 7042d2534..fbd132890 100644
  - `test/names.test.ts`: persons and organisations mixed, only one kind, an unknown kind; one missing in `results`; a name in one part; a 403 for persons after the organisations came. No name stands in a `FoundComment` or in an error.
  - `rulesOf('linkedin')` says `commentNameHours` 24 and `commentTextHours` 48: a test holds both, for Q58.1106 rests on them.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
-+- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
++- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`.
  
  ## Out of scope
  
 diff --git a/autobuild/steps/tpo11-checks.mjs b/autobuild/steps/tpo11-checks.mjs
-index d09f30fe8..90030981f 100644
+index d09f30fe8..23532c438 100644
 --- a/autobuild/steps/tpo11-checks.mjs
 +++ b/autobuild/steps/tpo11-checks.mjs
-@@ -11,9 +11,13 @@
+@@ -11,13 +11,21 @@
  //   verified <id>  a full `pnpm verify` of exactly this work ran to its end with exit 0: after the build
  //                  .tmp/tpo11-verify.log and the step's report say so; after a review that changed code or
  //                  tests, .tmp/tpo11-verify-review.log and the review's report
 +//                  (TPO11S02a and TPO11S13; the steps between them are closed by `closed`)
-+//   closed <id>    GitHub's job `verify` is green on the final commit of a finished step, or on a merge of `main` right
-+//                  after it. Reads only, waits for nothing, starts nothing again; at most 30 s
++//   prove <id>     runs the full `pnpm verify` of a finished step on its final commit, in a git worktree of its own
++//                  outside the repository; takes over an hour, ends with verify's code; log .tmp/prove/<id>.log
++//   closed <id>    that run ended with exit 0 on exactly that commit; prints the line for
++//                  autobuild/handoff/TPO11/runs.md. Reads only and waits for nothing
  //   kpi [--record] the KPI TPO11-K1: every request against a recorded answer; with --record it writes
  //                  autobuild/kpi.json
 -//   live           tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests
 +//   live [id]      tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests;
 +//                  with TPO11S11a the tool and its own tests alone, for the questions come with TPO11S11b
  //   docs           the sections and lines of TPO11S13 and the record of the KPI are there, and the step deleted
- //                  no line of a document
+-//                  no line of a document
++//                  no line of a document; the closing runs stand in runs.md and in the report
  import { spawnSync } from 'node:child_process';
-@@ -48,10 +52,10 @@ const TESTS = {
+-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { createHash } from 'node:crypto';
++import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
+ import { dirname, join } from 'node:path';
+ import { fileURLToPath, pathToFileURL } from 'node:url';
+ 
+@@ -48,10 +56,10 @@ const TESTS = {
    TPO11S14: { 'accounts.test.ts': 25, 'account-of.test.ts': 30, 'figures.test.ts': 15 },
    TPO11S05: { 'little.test.ts': 20, 'post.test.ts': 25, 'carried.test.ts': 10 },
    TPO11S06: { 'video.test.ts': 25 },
@@ -1337,7 +1261,7 @@ index d09f30fe8..90030981f 100644
    TPO11S12b: { 'pretended.test.ts': 40 },
  };
  const ORDER = Object.keys(TESTS);
-@@ -123,6 +127,66 @@ const changedSince = (base) => [
+@@ -123,6 +131,51 @@ const changedSince = (base) => [
  const isText = (f) => f.startsWith('autobuild/') || (f.startsWith('docs/') && f.endsWith('.md'));
  const PHASES = ['pnpm typecheck', 'pnpm lint', 'pnpm check', 'pnpm test'];
  
@@ -1355,18 +1279,7 @@ index d09f30fe8..90030981f 100644
 +  }
 +  errors.push(`no commit "${subject}" with ${id} as done in its autobuild/state.json`);
 +}
-+const REPO = 'repos/Abdes77/System_infra';
-+/** Reads from GitHub, all calls of one run together within 25 s; null after an error was noted. */
-+const until = Date.now() + 25_000;
-+function github(path, isText = false) {
-+  const r = spawnSync('gh', ['api', '--method', 'GET', `${REPO}/${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, timeout: Math.max(1, until - Date.now()) });
-+  if (r.status === 0) return isText ? r.stdout : JSON.parse(r.stdout);
-+  errors.push(`GitHub did not answer ${path}: ${r.error?.code === 'ETIMEDOUT' ? 'no time left' : (r.stderr || String(r.error)).trim().split('\n')[0]}`);
-+  return null;
-+}
-+
-+/** The commits right after a step's last one that bring `main` in or touch `autobuild/` alone, newest first. When the
-+ *  branch is in conflict with `main` GitHub starts no run, so the first commit it can test is such a merge. */
++/** The commits right after a step's last one that bring `main` in or touch `autobuild/` alone, newest first. */
 +function mergedAfter(sha) {
 +  const out = [];
 +  for (const line of run('git', ['rev-list', '--first-parent', '--reverse', '--parents', `${sha}..HEAD`]).stdout.split('\n').filter(Boolean)) {
@@ -1378,33 +1291,29 @@ index d09f30fe8..90030981f 100644
 +  }
 +  return out;
 +}
-+/** The newest run of `verify` on a commit; null when GitHub did not answer. */
-+function runOn(sha) {
-+  const found = [];
-+  for (let page = 1, total = 1; found.length < total; page++) {
-+    const answer = github(`commits/${sha}/check-runs?per_page=100&page=${page}`);
-+    if (!answer) return null;
-+    if (answer.check_runs.length === 0) break;
-+    total = answer.total_count;
-+    found.push(...answer.check_runs);
-+  }
-+  // `verify` itself is listed only when its parts have ended, so they show that a run is going.
-+  const runOf = (c) => Number(/\/actions\/runs\/(\d+)\//.exec(c.details_url ?? '')?.[1] ?? 0);
-+  const ours = found.filter((c) => c.app?.slug === 'github-actions' && c.head_sha === sha && /^(verify|static|tests \(\d+\))$/.test(c.name));
-+  const newest = Math.max(0, ...ours.map(runOf));
-+  if (newest === 0) return { sha, state: 'none' };
-+  const jobs = ours.filter((c) => runOf(c) === newest);
-+  const verify = jobs.find((c) => c.name === 'verify');
-+  const parts = jobs.map((c) => `${c.name} ${c.conclusion ?? c.status}`).sort().join(', ');
-+  // A run that was cut ends with `verify failure`, for that job only looks at its parts.
-+  const state = !verify || jobs.some((c) => c.status !== 'completed') ? 'still going' : jobs.some((c) => c.conclusion === 'cancelled') ? 'cancelled' : verify.conclusion === 'success' ? 'green' : 'red';
-+  return { sha, run: newest, state, parts, log: jobs.find((c) => c.name === 'static')?.id };
++const LOGS = '.tmp/prove';
++const LOCK = join(root, LOGS, 'lock');
++/** Outside the repository: below it, Node would find a package that the commit forgot in the node_modules above. */
++const TREE = join(tmpdir(), `tpo11-prove-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`);
++/** The step whose run is going, or null. */
++function going() {
++  const [pid, id] = (existsSync(LOCK) ? readFileSync(LOCK, 'utf8') : '').split(' ');
++  const command = `/proc/${pid}/cmdline`;
++  return pid && existsSync(command) && readFileSync(command, 'utf8').includes('tpo11-checks.mjs') ? id : null;
++}
++/** A log of `prove`: the commit at its start, and what its last line says; null when there is no log. */
++function logOf(file) {
++  const text = read(file).replace(/\u001b\[[0-9;]*m/g, '');
++  const start = /^TPO11-START (\d+) ([0-9a-f]{40})\n/.exec(text);
++  if (!start) return null;
++  const end = /\nTPO11-EXIT (\d+) ([0-9a-f]{40}) (\d+)\s*$/.exec(text);
++  return { text, at: start[1], sha: start[2], exit: end && Number(end[1]), last: end?.[2], changed: end && Number(end[3]) };
 +}
 +
  /** The steps the run gave up: later ones are not judged by them. */
  const leftOut = () => {
    const states = JSON.parse(read('autobuild/state.json') || '{}').steps ?? {};
-@@ -208,14 +272,17 @@ const modes = {
+@@ -208,14 +261,17 @@ const modes = {
        if (named.length === 0 || named.some((k) => !keys.has(k.replace(/`/g, '')))) errors.push(`### ${key}: "Confirmed: no" without a line "- Live check: <key>, <key>" that names questions of "For the live check"`);
      }
    },
@@ -1427,57 +1336,106 @@ index d09f30fe8..90030981f 100644
    },
    step(id) {
      if (!ORDER.includes(id)) return errors.push(`no such step: ${id} (one of ${ORDER.join(', ')})`);
-@@ -250,6 +317,35 @@ const modes = {
+@@ -250,6 +306,70 @@ const modes = {
      if (built && !isReview) return;
      for (const f of isReview ? repaired : changedSince(base).filter((x) => !x.startsWith('autobuild/'))) if (existsSync(join(root, f)) && lstatSync(join(root, f)).mtimeMs > start * 1000 + 999) errors.push(`${f} was changed after the full verify began`);
    },
-+  closed(id) {
-+    const last = finalCommit(id);
-+    if (!last) return;
-+    // The newest state of this very work that GitHub ran on decides; what older ones gave is printed too.
-+    const runs = [];
-+    for (const sha of [...mergedAfter(last), last]) {
-+      const r = runOn(sha);
-+      if (!r) return errors.push(`${id}, commit ${sha}: not proven. Was it pushed?`);
-+      if (r.state !== 'none') runs.push(r);
++  prove(id) {
++    const final = finalCommit(id);
++    if (!final) return;
++    // When `main` was merged in right after the step, the next one is built on that merge: it is what has to be green.
++    const sha = mergedAfter(final).find((c) => run('git', ['rev-parse', '--verify', '--quiet', `${c}^2`]).status === 0) ?? final;
++    if (going()) return errors.push(`the run of ${going()} is still going; nothing was started`);
++    if (run('ps', ['-eo', 'args=']).stdout.split('\n').some((l) => /\bnode tools\/verify\.mjs$/.test(l.trim()))) return errors.push('another full verify is running on this machine; nothing was started');
++    const log = `${LOGS}/${id}.log`;
++    const first = `${LOGS}/${id}.first.log`;
++    const move = (from, to) => existsSync(join(root, from)) && renameSync(join(root, from), join(root, to));
++    const [before, older] = [logOf(log), logOf(first)];
++    const isGood = before?.exit === 0 && before.last === before.sha && before.changed === 0;
++    const isRed = before?.sha === sha && before.exit !== null && !isGood;
++    if (before?.sha === sha && isGood) return errors.push(`${log} already ended with exit 0 on ${sha}; nothing was started (ask \`closed ${id}\`)`);
++    if (isRed && older?.sha === sha) return errors.push(`${sha} was red twice (${first}, ${log}); there is no third run, this goes to the chain session`);
++    if (older && older.sha !== sha) move(first, `${LOGS}/${id}.${older.at}.log`);
++    // Only a run that came to its end counts as the first one.
++    move(log, isRed ? first : `${LOGS}/${id}.${before?.at ?? Date.now()}.log`);
++    mkdirSync(join(root, LOGS), { recursive: true });
++    rmSync(LOCK, { force: true });
++    writeFileSync(LOCK, `${process.pid} ${id}`, { flag: 'wx' });
++    let code = 1;
++    try {
++      const inTree = (...args) => run('git', ['-C', TREE, ...args]);
++      const isOurs = run('git', ['worktree', 'list', '--porcelain']).stdout.split('\n').includes(`worktree ${TREE}`);
++      const made = isOurs && existsSync(TREE) ? inTree('checkout', '--quiet', '--force', '--detach', sha) : run('git', ['worktree', 'add', '--quiet', '--force', '--detach', TREE, sha]);
++      if (made.status !== 0) return errors.push(`no worktree at ${TREE}: ${made.stderr.trim()}`);
++      // What the lock file and the hashes of turbo vouch for may stay; everything else an earlier run left goes.
++      inTree('clean', '-ffdxq', '-e', 'node_modules', '-e', '.turbo');
++      const state = () => `${inTree('rev-parse', 'HEAD').stdout.trim()} ${inTree('status', '--porcelain', '--untracked-files=no').stdout.split('\n').filter(Boolean).length}`;
++      if (state() !== `${sha} 0`) return errors.push(`${TREE} is not a clean tree of ${sha}: ${state()}`);
++      writeFileSync(join(root, log), `TPO11-START ${Math.floor(Date.now() / 1000)} ${sha}\n`);
++      const out = openSync(join(root, log), 'a');
++      const pnpm = (...args) => spawnSync('pnpm', args, { cwd: TREE, stdio: ['ignore', out, out] }).status ?? 1;
++      code = pnpm('install', '--frozen-lockfile') || pnpm('verify');
++      closeSync(out);
++      appendFileSync(join(root, log), `\nTPO11-EXIT ${code} ${state()}\n`);
++      console.log(`${id}: the full verify of ${sha} ended with ${code}, ${log}`);
++    } finally {
++      rmSync(LOCK, { force: true });
 +    }
-+    if (runs.length === 0) return errors.push(`${id}, commit ${last}: no run of the job verify. It starts only for a pushed commit at the head of an open pull request that has no conflict with main (TPO11-COMMON.md, section 4)`);
-+    const [r, ...older] = runs;
-+    const where = `${id}, commit ${last}${r.sha === last ? '' : ` with main merged in as ${r.sha}`}, run ${r.run}`;
-+    for (const o of older) console.log(`  before it: commit ${o.sha}, run ${o.run}: ${o.state} (${o.parts})`);
-+    if (r.state === 'still going') return errors.push(`${where}: still going (${r.parts}). Ask again later; nothing was started`);
-+    if (r.state !== 'green') return errors.push(`${where}: ${r.state}, so nothing is proven (${r.parts})`);
-+    const it = github(`actions/runs/${r.run}`);
-+    if (!it) return;
-+    if (it.path !== '.github/workflows/ci.yml' || it.head_sha !== r.sha) return errors.push(`${where}: is ${it.path} on ${it.head_sha}, not the workflow ci on this commit`);
-+    console.log(`${where}, try ${it.run_attempt}: verify is green (${r.parts})`);
-+    if (it.event !== 'pull_request') return console.log(`  event ${it.event}: commit ${r.sha} itself was tested`);
-+    // What was checked out stands in the log of a part; the run itself tells the base only while the pull request is open.
-+    const merge = /\+([0-9a-f]{40}):refs\/remotes\/pull\/\d+\/merge/.exec(github(`actions/jobs/${r.log}/logs`, true) ?? '')?.[1];
-+    const tested = merge ? github(`commits/${merge}`) : null;
-+    const [base, head] = tested?.parents?.map((p) => p.sha) ?? [];
-+    if (!base || head !== r.sha) return errors.push(`${where}: green, but what it was tested with cannot be read (merge commit ${merge ?? 'not in the log'})`);
-+    const same = tested.commit.tree.sha === run('git', ['rev-parse', `${last}^{tree}`]).stdout.trim();
-+    console.log(`  tested was ${merge}, that commit merged with main at ${base}: ${same ? `the same files as ${last} alone` : `other files than ${last} alone, which itself was not tested`}`);
++    if (code !== 0) process.exit(code);
++  },
++  closed(id) {
++    const final = finalCommit(id);
++    if (!final) return;
++    const file = `${LOGS}/${id}.log`;
++    const log = logOf(file);
++    if (going() === id) return errors.push(`${id}: the full verify is still going`);
++    if (!log) return errors.push(`${id}: there is no run (${file} is missing); start \`prove ${id}\``);
++    if (log.exit === null) return errors.push(`${id}: the run was cut before its end (${file}); start \`prove ${id}\` again`);
++    if (![...mergedAfter(final), final].includes(log.sha)) return errors.push(`${id}: ${file} is of commit ${log.sha}, not of ${final}, the final commit of the step, or a merge of main right after it`);
++    if (log.exit !== 0) {
++      const red = [...new Set([...log.text.matchAll(/^ ?FAIL .*?([\w@./-]+\.test\.tsx?)/gm)].map((m) => m[1]))];
++      return errors.push(`${id}: red, the full verify of ${log.sha} ended with ${log.exit} (${[...log.text.matchAll(/^verify: FAILED at "(.*)"$/gm)].map((m) => m[1]).join(', ') || 'before its first phase'}${red.length > 0 ? `: ${red.join(', ')}` : ''}); see ${file}`);
++    }
++    if (log.last !== log.sha || log.changed !== 0) errors.push(`${id}: the tree did not stay as it was: ${log.last} at the end, ${log.changed} tracked files changed`);
++    const seconds = /^verify: ok in ([\d.]+) s$/m.exec(log.text)?.[1];
++    if (!seconds) errors.push(`${file} does not say that verify was ok`);
++    for (const p of PHASES) if (!log.text.includes(`\nverify: ${p} ok in `)) errors.push(`${file} does not say that ${p} was ok: it is no full run`);
++    const count = [...log.text.matchAll(/^ *Tests +(\d+) passed\b/gm)].at(-1)?.[1];
++    if (!count) errors.push(`${file} does not say how many tests passed`);
++    if (errors.length === 0) console.log(`${id}: commit ${log.sha}, ${Math.round(Number(seconds))} s, ${count} tests, exit 0`);
 +  },
    kpi(flag) {
      const files = tests(`${PKG}/test/recorded.test.ts`);
      const open = JSON.parse(read(`${PKG}/test/recorded/open.json`) || JSON.stringify(ALL));
-@@ -281,6 +377,14 @@ const modes = {
+@@ -281,6 +401,21 @@ const modes = {
      if (!read('docs/HUMAN_TODO.md').includes('node tools/posts/live-linkedin.mjs')) errors.push('docs/HUMAN_TODO.md, 12.TPO-8, does not name `node tools/posts/live-linkedin.mjs`');
      const report = read('autobuild/reports/TPO11S13.md').split('\n');
      for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'Facts:', 'For TPO1:', 'For TPO2:', 'For TPO6:', 'For TPO7:', 'For TPO9:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
-+    // Every step that GitHub closed, with its commit and its run.
-+    const closing = report.slice(report.findIndex((x) => x.startsWith('Closing runs:')) + 1);
-+    if (closing.length === report.length) errors.push('the report has no line "Closing runs:"');
++    // Every step between TPO11S02a and this one, with the line of its run: in the kept list and in the report.
++    const kept = read('autobuild/handoff/TPO11/runs.md').split('\n');
++    const at = report.findIndex((x) => x.startsWith('Closing runs:'));
++    if (at < 0) errors.push('the report has no line "Closing runs:"');
 +    const states = JSON.parse(read('autobuild/state.json') || '{}').steps ?? {};
 +    for (const id of Object.keys(states).filter((s) => states[s].status === 'done' && !['TPO11S01a', 'TPO11S01b', 'TPO11S02a', 'TPO11S13'].includes(s))) {
-+      const sha = finalCommit(id);
-+      if (sha && !closing.some((x) => x.includes(id) && x.includes(sha.slice(0, 9)) && /\brun \d{6,}\b/.test(x))) errors.push(`"Closing runs:" of the report has no line with ${id}, ${sha.slice(0, 9)} and "run <number>"`);
++      const final = finalCommit(id);
++      if (!final) continue;
++      const shas = [...mergedAfter(final), final].join('|');
++      const green = new RegExp(`^${id}: commit (?:${shas}), \\d+ s, \\d+ tests, exit 0$`);
++      const red = new RegExp(`^${id}: commit (?:${shas}), red, closed by (\\S+)$`);
++      const line = kept.find((x) => green.test(x)) ?? kept.find((x) => states[red.exec(x)?.[1]]?.status === 'done');
++      if (!line) errors.push(`autobuild/handoff/TPO11/runs.md has no closing line of ${id} for commit ${final}`);
++      else if (at >= 0 && !report.slice(at).some((x) => x.replace(/^- /, '') === line)) errors.push(`"Closing runs:" of the report does not have the line "${line}"`);
 +    }
      const kpi = JSON.parse(read('autobuild/kpi.json') || '{}')['TPO11-K1'];
      if (kpi?.pass !== true || kpi.value !== 100) errors.push('autobuild/kpi.json does not hold TPO11-K1 with 100 % (`kpi --record`)');
      // From the commit this step began at: what `main` brought before is not its work.
+@@ -298,4 +433,5 @@ if (errors.length > 0) {
+   console.error(`tpo11 ${mode} ${arg ?? ''} failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
+   process.exit(1);
+ }
+-console.log(`tpo11 ${mode} ${arg ?? ''}: ok`);
++// `closed` prints the one line that is kept, `prove` its own.
++if (!['closed', 'prove'].includes(mode)) console.log(`tpo11 ${mode} ${arg ?? ''}: ok`);
 diff --git a/docs/research/posting-linkedin.md b/docs/research/posting-linkedin.md
 index 4da12e623..4f53f50dd 100644
 --- a/docs/research/posting-linkedin.md
