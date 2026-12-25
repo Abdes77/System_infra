@@ -10,7 +10,7 @@ import { vi } from 'vitest';
 export function useLocalStore(): string {
   const dir = mkdtempSync(join(tmpdir(), 'erp-objects-'));
   vi.stubEnv('FILES_S3_BUCKET', '');
-  vi.stubEnv('FILES_SCAN', '');
+  vi.stubEnv('FILES_SCAN', 'eicar');
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', 'test');
   vi.stubEnv('FILES_DIR', dir);

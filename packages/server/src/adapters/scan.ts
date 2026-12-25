@@ -4,9 +4,16 @@
 //   `GuardDutyMalwareScanStatus`. `NO_THREATS_FOUND` is clean, `THREATS_FOUND` infected, no tag
 //   yet pending. The other values GuardDuty writes (`UNSUPPORTED`, `ACCESS_DENIED`, `FAILED`)
 //   are never clean: they answer pending with the value as `detail`, so the scan job decides.
-// - Otherwise the stand-in: it reads the bytes from the active object store and answers
-//   infected exactly when they contain the EICAR test string, clean otherwise.
+// - FILES_SCAN=eicar: the stand-in of development and the suites, named on purpose. It reads the
+//   bytes from the active object store and answers infected exactly when they contain the EICAR
+//   test string, clean otherwise. It is no scanner on the hosted production (`refusalApplies`).
+// - Anything else (unset, empty, a mistyped value, the stand-in on the hosted production): there
+//   is no scanner, and no file is called clean: the answer is pending with the detail
+//   `no scanner`, so the scan job keeps the file out of reach and fails it after 24 hours. The
+//   readiness check names `FILES_SCAN` as missing on a production that stores files
+//   (`health/facts.ts`).
 import { GetObjectTaggingCommand } from '@aws-sdk/client-s3';
+import { refusalApplies } from '../domain.ts';
 import {
   type ObjectRef,
   type ObjectStore,
@@ -47,14 +54,28 @@ export function guardDutyVerdict(status: string | undefined): ScanResult {
   return { verdict: 'pending', detail: status.replace(/[^\w]/g, '').slice(0, 40) };
 }
 
-/** The scan mode: `guardduty` or the EICAR stand-in. */
-export const scanMode = (): 'guardduty' | 'eicar' =>
-  (process.env.FILES_SCAN ?? '').trim().toLowerCase() === 'guardduty' ? 'guardduty' : 'eicar';
+/** The detail of the pending answer when no scanner is set. */
+export const NO_SCANNER = 'no scanner';
+
+/**
+ * The scanner `FILES_SCAN` names (case and spaces do not count): `guardduty`, the stand-in
+ * `eicar`, or null for none. An unset or unknown value names none, and so does the stand-in on
+ * the hosted production: it calls every file but one clean, which is no scan of a customer's file.
+ */
+export function scanMode(env: NodeJS.ProcessEnv = process.env): 'guardduty' | 'eicar' | null {
+  const value = (env.FILES_SCAN ?? '').trim().toLowerCase();
+  if (value === 'guardduty') return 'guardduty';
+  if (value === 'eicar' && !refusalApplies(env)) return 'eicar';
+  return null;
+}
 
 /** The verdict on one object; rejects with an ObjectStoreError when it does not exist. */
 export async function scanFile(ref: ObjectRef, deps: ScanDeps = {}): Promise<ScanResult> {
   const key = objectKey(ref);
-  if (scanMode() === 'guardduty') {
+  const mode = scanMode();
+  // Without a scanner nothing is read and nothing is called clean.
+  if (mode === null) return { verdict: 'pending', detail: NO_SCANNER };
+  if (mode === 'guardduty') {
     const bucket = (process.env.FILES_S3_BUCKET ?? '').trim();
     if (!bucket)
       throw new ObjectStoreError('bad_input', 'FILES_SCAN=guardduty needs FILES_S3_BUCKET');

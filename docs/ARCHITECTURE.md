@@ -5333,7 +5333,9 @@ production it is the local stand-in: a folder (`FILES_DIR`) with HMAC-signed rou
 (`routes/files-local.ts`, which send `X-Content-Type-Options: nosniff`). In production
 (`NODE_ENV` or `APP_ENV` is `production`) without a bucket it is `null`: the routes are not
 mounted and `files.uploadStart` answers `CONFLICT`, `reason: 'files_not_configured'`. `scanFile`
-(`scan.ts`): the stand-in calls a file infected exactly when it holds the EICAR test string; with
+(`scan.ts`): the stand-in (`FILES_SCAN=eicar`, never on the hosted production) calls a file infected
+exactly when it holds the EICAR test string; without a named scanner the verdict is pending
+(`no scanner`), never clean, and a production with a bucket is not ready (`health/facts.ts`); with
 `FILES_SCAN=guardduty` the verdict is the object's `GuardDutyMalwareScanStatus` tag
 (`NO_THREATS_FOUND` clean, `THREATS_FOUND` infected, no tag or any other value pending, never
 clean). A presigned S3 link cannot carry `X-Content-Type-Options`, so every type that is not shown
@@ -5490,7 +5492,8 @@ with `fields`; the condition editor converts `hasAny` and `hasAll` on the two ne
 
 `FILES_S3_BUCKET`, `FILES_S3_REGION` (default `eu-central-1`), `FILES_S3_ACCESS_KEY_ID` and
 `FILES_S3_SECRET_ACCESS_KEY` (secret; empty uses the host's own AWS credentials) select the S3
-store; `FILES_SCAN` (`guardduty` or empty for the EICAR stand-in); `FILES_DIR` (default
+store; `FILES_SCAN` (`guardduty`, or `eicar` for the stand-in of local runs; anything else is no
+scanner); `FILES_DIR` (default
 `.tmp/objects`) and `FILES_SIGNING_SECRET` for the local stand-in; `NODE_ENV` (`production` switches
 the stand-in off). Each is explained in `.env.example`. The two live checks run with
 `pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket

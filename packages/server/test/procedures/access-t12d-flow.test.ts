@@ -159,7 +159,7 @@ let lead: Row;
 const stubEnv = () => {
   for (const [key, value] of Object.entries({
     FILES_S3_BUCKET: '',
-    FILES_SCAN: '',
+    FILES_SCAN: 'eicar',
     NODE_ENV: 'test',
     APP_ENV: 'test',
     FILES_DIR: dirs.objects,

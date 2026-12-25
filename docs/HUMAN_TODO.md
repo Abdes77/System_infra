@@ -230,7 +230,9 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
 2.13 (from T03) **GuardDuty Malware Protection for S3** switched on for the bucket (an AWS setting, it
    tags every uploaded object with the scan result). Waits for the AWS keys. Then set
    `FILES_SCAN=guardduty` (item 5.T03-1). Without it no file is ever scanned by a real service: do not
-   switch `files.attachments` on before this is done (item 12.T03-2).
+   switch `files.attachments` on before this is done (item 12.T03-2). The code holds the same line
+   since chain F's repair F5: with the bucket set and `FILES_SCAN` not `guardduty`, production
+   answers "not ready" and every upload stays `scanning` (never clean).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
 2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyretechnologies.com`), an OAuth client of type web application with the redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.

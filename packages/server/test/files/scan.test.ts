@@ -9,6 +9,7 @@ import {
   ObjectStoreError,
   objectStore,
   scanFile,
+  scanMode,
 } from '../../src/adapters/index.ts';
 import { bytesOf, useLocalStore, useS3Store } from './support.ts';
 
@@ -114,5 +115,55 @@ describe('GuardDuty (FILES_SCAN=guardduty, fake client)', () => {
     useLocalStore();
     vi.stubEnv('FILES_SCAN', 'guardduty');
     await expect(scanFile(ref())).rejects.toThrow(ObjectStoreError);
+  });
+});
+
+// Repair F5 of the chain F review: the stand-in is a scanner only when it is named, and never on
+// the hosted production; without a scanner no file is called clean.
+describe('no scanner (FILES_SCAN unset, unknown, or the stand-in on the hosted production)', () => {
+  const exe = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0]);
+
+  it('reads the setting: guardduty, the named stand-in, or no scanner', () => {
+    expect(scanMode({ FILES_SCAN: ' GuardDuty ' })).toBe('guardduty');
+    expect(scanMode({ FILES_SCAN: 'eicar', APP_ENV: 'test' })).toBe('eicar');
+    expect(scanMode({ FILES_SCAN: 'EICAR' })).toBe('eicar');
+    for (const value of [undefined, '', '  ', 'guard-duty', 'on', 'true', 'none', 'clamav']) {
+      expect(scanMode({ FILES_SCAN: value, APP_ENV: 'test' })).toBeNull();
+    }
+    // The stand-in is no scanner where real files arrive.
+    expect(scanMode({ FILES_SCAN: 'eicar', APP_ENV: 'production' })).toBeNull();
+    expect(scanMode({ FILES_SCAN: 'eicar', APP_ENV: 'test', VERCEL_ENV: 'production' })).toBeNull();
+    expect(scanMode({ FILES_SCAN: 'guardduty', APP_ENV: 'production' })).toBe('guardduty');
+  });
+
+  it('answers pending, never clean, for an unset or unknown setting', async () => {
+    useLocalStore();
+    const store = objectStore() as ObjectStore;
+    const r = ref();
+    await store.write({ ...r, contentType: 'application/octet-stream', bytes: exe });
+    for (const value of ['', 'guard-duty', 'on', 'true']) {
+      vi.stubEnv('FILES_SCAN', value);
+      expect(await scanFile(r)).toEqual({ verdict: 'pending', detail: 'no scanner' });
+    }
+  });
+
+  it('answers pending on the hosted production for the stand-in, with and without a bucket', async () => {
+    const dir = useLocalStore();
+    const store = objectStore() as ObjectStore;
+    const r = ref();
+    await store.write({ ...r, contentType: 'application/octet-stream', bytes: exe });
+    expect(dir).not.toBe('');
+    for (const env of [{ APP_ENV: 'production' }, { APP_ENV: 'test', VERCEL_ENV: 'production' }]) {
+      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+      for (const value of ['', 'eicar', 'on']) {
+        vi.stubEnv('FILES_SCAN', value);
+        expect(await scanFile(r, { store })).toEqual({ verdict: 'pending', detail: 'no scanner' });
+      }
+      useS3Store();
+      vi.stubEnv('FILES_SCAN', '');
+      expect(await scanFile(r)).toEqual({ verdict: 'pending', detail: 'no scanner' });
+      vi.stubEnv('FILES_S3_BUCKET', '');
+      vi.stubEnv('VERCEL_ENV', '');
+    }
   });
 });

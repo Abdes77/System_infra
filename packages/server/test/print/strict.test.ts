@@ -157,7 +157,7 @@ beforeAll(async () => {
 /** The local object store of `beforeAll`: the bytes written there stay readable. */
 beforeEach(() => {
   vi.stubEnv('FILES_S3_BUCKET', '');
-  vi.stubEnv('FILES_SCAN', '');
+  vi.stubEnv('FILES_SCAN', 'eicar');
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', 'test');
   vi.stubEnv('FILES_DIR', dir);
