@@ -24,7 +24,7 @@ export interface ProviderAccountSetting {
   provider: typeof PROVIDER;
   /** Null while none is stored. */
   accountRef: string | null;
-  /** 0 while none is stored. */
+  /** 0 before the first one; above 0 without one after a restore. A set sends what was read. */
   version: number;
 }
 export interface ProviderAccountInput {

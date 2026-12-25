@@ -139,7 +139,7 @@ export const taxProviderAccountSchema = z.object({
   provider: word,
   /** Null while none is stored. */
   accountRef: z.string().nullable(),
-  /** 0 while none is stored. */
+  /** 0 before the first one; above 0 without one after a restore. A set sends what was read. */
   version,
 });
 

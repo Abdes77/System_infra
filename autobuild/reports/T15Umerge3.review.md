@@ -118,4 +118,38 @@ under `autobuild/side` and kept T15U's plan, spec and state, as a track's merge 
 
 The restore suites (`packages/server-admin/test/restore`), K1 and `pnpm verify` must run on the repaired head.
 
-VERDICT: changes needed
+Verdict of the first reading, at `b34139be8`: changes needed (MUST 1). The verdict that counts is at the end.
+
+## Second reading: the repair (`28879402a`)
+
+Read against `b34139be8` by the same reviewer: the code, the tests and the last lines of docs/DECISIONS.md. Nothing was run.
+
+- **MUST 1 is repaired.** Migration `1543` only drops `not null` from `account_ref`; the check of its form still holds for a
+  value. `EMPTY_FORMS` has the table with its key and the one column that has no default (`provider`), so the insert of
+  `leaveEmptyForms` is complete, and the step that follows raises the row above the version held. The Drizzle schema agrees.
+- **Readers of `account_ref`.** `accountIn` is the only SQL that reads it. `providerAccount`, for the tax engine, answers null
+  for the empty form; `getProviderAccount` answers a null account with the row's version; `setProviderAccount` refuses 0 and
+  the old version, writes over the empty form, counts on, and its audit row says null before. The contract's answer was
+  nullable already. `tax-transaction.ts` takes the account from the invoice's facts and refuses a null one. The export names
+  the column and writes a null as it is.
+- **SHOULD 1 is repaired.** The case takes the `restore` tables from the manifest and asks the catalog which have a version,
+  in both record layouts, so a forgotten table is red. By the column lists of `export-columns.ts` the result equals `VERSIONED`
+  (`config_versions` and `record_versions` have theirs in the key).
+- **SHOULD 2 is noted** in docs/DECISIONS.md.
+- **Tests.** The restore case shows the row gone empty at version 2 where 1 was held; `tax-provider.test.ts` shows both old
+  versions refused and the next save at 3. `takeEmptySettings` fails for a row that holds an account.
+- **`export-secrets.test.ts`.** `invoicing_tax_waits.content_hash` in the list of harmless names is right: a hash of a draft
+  that is in the archive. The first reading judged the column and missed that this list had to name it.
+- No frozen contract or frozen test changed.
+
+### SHOULD 3. Three texts still say that the version is 0 while no account is stored
+
+`packages/api-contract/src/schemas/finance.ts` (`taxProviderAccountSchema.version`), `ProviderAccountSetting.version` in
+`packages/server/src/finance/tax-provider-accounts.ts`, and the row of `taxProvider.get` in docs/ARCHITECTURE.md. After a
+restore the account can be null at a version above 0. A screen that sends 0 whenever `accountRef` is null would be refused for
+ever, so the texts should say: send the version that was read. `docs/design/part-15.md` still has `account_ref` as `not null`.
+Text only; it does not hold the merge up.
+
+Still to run on this head: the restore suites, `tax-provider.test.ts`, `export-secrets.test.ts`, K1 and `pnpm verify`.
+
+VERDICT: approved
