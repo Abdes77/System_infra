@@ -13,6 +13,11 @@
 // WHO HAS THE LEASE afterwards: with `working`, and when the provider is down (which throws), it was
 // given back here. With `answer`, `stopped` and `failed` it is still held and `last` is what no write
 // has stored yet; the end of the turn stores it. `lost` and `cancelled` write nothing more.
+//
+// THE LAST CALL of a turn (`MODEL_CALLS`, the calls that were killed included) has one step without
+// tools and ends the turn whatever comes of it: `stopped` with `slow` when there is no text. Only a
+// call that does not count, because the provider or the database was busy, leaves it `working`. A
+// call after the last one asks no model. So a turn whose every call is killed is not paid for forever.
 import { TenantBusyError } from '@erp/db';
 import { APICallError, ToolChoiceViolationError, type ToolSet } from 'ai';
 import {
@@ -47,6 +52,7 @@ import {
   commitTurn,
   type LastWrite,
   type Lease,
+  MODEL_CALLS,
   ownTurn,
   releaseTurn,
   type TurnRow,
@@ -164,7 +170,7 @@ export interface CallInput {
   startedAt: number;
   /** The turn has a proposal that is no workflow start. */
   holdsValues?: boolean;
-  /** One step without tools: the turn has no further call. */
+  /** The last call of the turn, whatever its row says (`MODEL_CALLS`): one step without tools. */
   lastStepOnly?: boolean;
 }
 
@@ -183,6 +189,8 @@ class Call {
   private limit: LimitCode | null = null;
   /** The clock allows no further step. */
   private late = false;
+  /** The turn has no further call; see the head of this file. */
+  private readonly lastCall: boolean;
 
   constructor(
     private readonly ctx: TenantContext,
@@ -191,6 +199,7 @@ class Call {
   ) {
     const controller = new AbortController();
     this.cutSteps = of.row.cutSteps;
+    this.lastCall = of.lastStepOnly === true || of.row.attempts >= MODEL_CALLS;
     this.run = {
       held: { lease: of.lease, row: of.row },
       clock: callClock(of.startedAt, deps.now),
@@ -295,6 +304,7 @@ class Call {
 
   /** The whole call. */
   async work(): Promise<CallOutcome> {
+    if (this.of.row.attempts > MODEL_CALLS) return this.stopped('slow');
     try {
       // Once the first model has declined, the turn stays with the fallback model to its end.
       return await this.ask(this.of.row.code === 'declined' ? 'fallback' : 'primary');
@@ -330,7 +340,7 @@ class Call {
         system,
         messages: of.messages,
         tools,
-        maxSteps: of.lastStepOnly ? 1 : TURN_LIMITS.steps - run.held.row.steps,
+        maxSteps: this.lastCall ? 1 : TURN_LIMITS.steps - run.held.row.steps,
         lastStepNote: ASSISTANT_LAST_STEP,
         stepTimeoutMs: stepMs,
         timeoutMs: run.clock.leftMs(),
@@ -370,6 +380,7 @@ class Call {
     const { text, modelId, stop } = result;
     if (this.run.ended || this.late) return this.over(text, modelId);
     if (stop === 'refusal') return this.refused(result, attempt);
+    if (this.lastCall && !text) return this.stopped('slow');
     if (stop === 'max_tokens') {
       return text ? this.answer('step_limit', text, modelId) : this.stopped('limit_tokens');
     }
@@ -386,7 +397,8 @@ class Call {
     }
     this.declined = true;
     const empty = held.row.calls.length === 0 && waiting.length === 0;
-    return empty && clock.mayStart() ? this.ask('fallback') : this.giveBack('declined');
+    const again = empty && !this.lastCall && clock.mayStart();
+    return again ? this.ask('fallback') : this.giveBack('declined');
   }
 
   /** The run threw; `stepMs` is the time of the step it cut, 0 when none was under way. */
@@ -398,7 +410,9 @@ class Call {
       return this.cutSteps > 1 ? this.stopped('slow') : this.giveBack('slow');
     }
     // A tool call in the step that may not call one.
-    if (ToolChoiceViolationError.isInstance(error)) return this.stopped('limit_steps');
+    if (ToolChoiceViolationError.isInstance(error)) {
+      return this.stopped(this.lastCall ? 'slow' : 'limit_steps');
+    }
     if (error instanceof ModelUnavailableError && error.reason === 'route') {
       return this.failed('ai_route');
     }
@@ -462,13 +476,18 @@ class Call {
     return { kind: 'failed', code, last: this.last() };
   }
 
-  /** Gives the lease back with what is left to write; the turn stays `working`. */
+  /**
+   * Gives the lease back with what is left to write; the turn stays `working`. The last call of a
+   * turn ends it instead, with the lease still held, unless the call does not count.
+   */
   private async giveBack(
     why: Extract<CallOutcome, { kind: 'working' }>['why'],
     waitMs?: number,
   ): Promise<CallOutcome> {
     const { ctx, run } = this;
-    const last = this.last(why === 'busy' && !this.asked);
+    const unused = why === 'busy' && !this.asked;
+    if (this.lastCall && !unused) return this.stopped('slow');
+    const last = this.last(unused);
     const working = { kind: 'working' as const, why };
     for (let tries = 1; ; tries += 1) {
       try {

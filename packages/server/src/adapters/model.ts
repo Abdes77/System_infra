@@ -393,7 +393,7 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
 // ---------- real model ----------
 
 /** The messages in the form the AI SDK takes. */
-function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
+export function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   return messages.map((m): SdkMessage => {
     if (m.role === 'user') return { role: 'user', content: m.content };
     if (m.role === 'assistant') {

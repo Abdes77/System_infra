@@ -1465,6 +1465,10 @@ From `docs/design/part-13.md`, section 8.
 12.T13D-1 (**owner, with the privacy notice**, before `ai.history` is switched on for a customer) Privacy notice and data-processing agreement: AI conversations are stored per user for 90 days by default (`ai.conversationDays`).
    - Confirm: the line is in both published texts.
 
+## Part 46: the assistant (track TAS1)
+
+- **46.TAS1-1** (Claude, after item 5.5, the AI key) **Check once with the real model that a turn can go on after a cut**: the calls of the earlier part go back with ids of ours (`done-1`) and without the model's thinking. Set `ANTHROPIC_API_KEY` and `AI_MODEL`, run `pnpm test:live assistant-turn`. Confirm: it passes; a refusal of the message by the provider would show as `ai_request`.
+
 ## Several databases (track TS6A)
 
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.

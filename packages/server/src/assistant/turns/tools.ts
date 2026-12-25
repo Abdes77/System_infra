@@ -224,7 +224,7 @@ const NAMES_LATER =
   ' Give all values of the new record at once: it cannot be changed before it is saved. The result has the recordId it will have; a later proposal of this answer may use that id as the value of a link, or as the recordId of propose_workflow.';
 
 /** What the model is told of a proposal: a repeat answers the first one as it is now. */
-function proposalAnswer(row: ProposalRow, note: unknown): ToolAnswer {
+export function proposalAnswer(row: ProposalRow, note: unknown): ToolAnswer {
   const state = row.state === 'proposed' && row.pastExpiry ? 'expired' : row.state;
   const open = state === 'proposed';
   const named = row.kind === 'create' && (open || state === 'confirmed');
@@ -419,6 +419,27 @@ async function perform(
   }
 }
 
+type ReadGrounds = NonNullable<ToolAnswer['grounds']>;
+
+/**
+ * Whether the model may have what rests on these records. Once a proposal holds values only what
+ * the grounds can take: confirm checks them again, and past their bound they cannot be checked
+ * (`pastBound` of `ai/loop.ts`).
+ */
+export function mayGive(
+  run: Pick<ToolRun, 'grounds' | 'holdsValues'>,
+  grounds: ReadGrounds,
+): boolean {
+  if (!run.holdsValues) return true;
+  return grounds !== 'overflow' && (grounds.length === 0 || run.grounds.fits(grounds));
+}
+
+/** Notes the records behind what the model was given. */
+export function noteGiven(collector: GroundsCollector, grounds: ReadGrounds): void {
+  if (grounds === 'overflow') collector.markOverflow();
+  else collector.add(grounds);
+}
+
 /** The answer as the model may have it: neutral, within the bounds, and with grounds that can be kept. */
 function settled(run: ToolRun, step: Step, given: ToolAnswer): ToolAnswer {
   const { isError, part, ...rest } = given;
@@ -443,9 +464,7 @@ function settled(run: ToolRun, step: Step, given: ToolAnswer): ToolAnswer {
     return refusal('too_many_parts', `at most ${MAX_DISPLAY_PARTS} parts per answer`);
   }
   const grounds = rest.grounds ?? 'overflow';
-  // Confirm checks the grounds again; past their bound they cannot be checked (`pastBound`).
-  const fits = grounds !== 'overflow' && (grounds.length === 0 || run.grounds.fits(grounds));
-  if (run.holdsValues && !fits) return refused(tooManyRecords());
+  if (!mayGive(run, grounds)) return refused(tooManyRecords());
   return { output, outcome: rest.outcome, grounds, ...(part ? { part } : {}) };
 }
 
@@ -475,8 +494,7 @@ async function answerCall(
   step.bytes += bytes;
   run.given.calls += 1;
   run.given.bytes += bytes;
-  if (answer.grounds === 'overflow') run.grounds.markOverflow();
-  else if (answer.grounds) run.grounds.add(answer.grounds);
+  if (answer.grounds) noteGiven(run.grounds, answer.grounds);
   if (answer.part) run.shown.push(answer.part);
   if (!answer.stored) run.waiting.push({ call: { name, input, outcome: answer.outcome }, answer });
   return answer;
@@ -505,11 +523,12 @@ export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet {
 
 /**
  * A `read` entry once more, with the rights of now, in a `ToolRun` of its own of which nothing is
- * written; what would end that run is thrown. The caller notes the grounds.
+ * written; what would end that run is thrown. The caller notes the grounds (`mayGive`, `noteGiven`).
+ * To a tool that asks for the mode the assistant is `read_only`: nothing is saved by a read.
  */
 export async function readAgain(
   ctx: TenantContext,
-  at: Pick<ToolRun, 'held' | 'clock' | 'deps'>,
+  at: Pick<ToolRun, 'held' | 'clock'>,
   call: TurnCall,
 ): Promise<ToolAnswer> {
   if (call.outcome !== 'read') throw new TypeError('readAgain: only a read may run again');
@@ -517,7 +536,7 @@ export async function readAgain(
   const run: ToolRun = {
     held: at.held,
     clock: at.clock,
-    deps: at.deps,
+    deps: { state: async () => ({ mode: 'read_only', featuresOn: true }), text: async () => '' },
     signal: new AbortController().signal,
     ended: null,
     end(reason, error) {

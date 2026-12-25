@@ -22,6 +22,7 @@ import {
   CALLS_MAX_BYTES,
   cancelTurn,
   type Lease,
+  MODEL_CALLS,
   readTurn,
   TurnLostError,
   type TurnRow,
@@ -961,5 +962,83 @@ describe('the limits of a turn', () => {
     const { outcome } = await work(near, [odd, says('Yes.')]);
     expect(outcome).toMatchObject({ kind: 'answer', stopped: 'done' });
     expect((await now(near.row.id)).toolCalls).toBe(TURN_LIMITS.toolCalls);
+  });
+});
+
+// ---------- the last call ----------
+
+describe('the last call of a turn', () => {
+  beforeEach(() => vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model'));
+  const LAST = `attempts = ${MODEL_CALLS}`;
+
+  const ENDS: [string, Step][] = [
+    ['is slow', after(21_000)],
+    ['is cut before it was slow', after(26_000)],
+    ['is declined', declines],
+    ['calls a tool all the same', probes()],
+    ['is cut at the output limit without a text', cutShort('')],
+    ['has no text', () => result([], 'end_turn')],
+    ['loses its connection, which may have cost something', refusedWith(undefined)],
+  ];
+  it.each(ENDS)(
+    'whose step %s: `slow`, after one request, the lease still held',
+    async (_, step) => {
+      const turn = await startWith(LAST);
+      const { outcome, error, asked, requests, tokens } = await work(turn, [step]);
+      expect(error).toBeUndefined();
+      expect(outcome).toMatchObject({ kind: 'stopped', code: 'slow' });
+      expect([asked, requests[0]?.toolChoice]).toEqual([1, { type: 'none' }]);
+      // What it used is told, to the counter of the tenant and to the end of the turn.
+      expect(lastOf(outcome).counters.tokens).toBe(tokens);
+      expect(tokens).toBeGreaterThan(0);
+      const row = await now(turn.row.id);
+      expect([row.state, row.leaseId]).toEqual(['working', turn.lease.leaseId]);
+      expect(await writes(turn)).toEqual(['start']);
+    },
+  );
+
+  it('with a text is the answer, also one cut at the output limit', async () => {
+    const { outcome } = await work(await startWith(LAST), [says('Yes.')]);
+    expect(outcome).toMatchObject({ kind: 'answer', text: 'Yes.', stopped: 'done' });
+    const cut = await work(await startWith(LAST), [cutShort('Two de')]);
+    expect(cut.outcome).toMatchObject({ kind: 'answer', text: 'Two de', stopped: 'step_limit' });
+  });
+
+  it('that the fallback model declines too says so', async () => {
+    const { outcome } = await work(await startWith(`${LAST}, code = 'declined'`), [declines]);
+    expect(outcome).toMatchObject({ kind: 'answer', stopped: 'declined' });
+    expect(attempts()).toEqual(['fallback']);
+  });
+
+  it('that comes too late for a step ends the turn without a request', async () => {
+    const { outcome, asked } = await work(await startWith(LAST), [], { at: 13_000 });
+    expect([outcome, asked]).toMatchObject([{ kind: 'stopped', code: 'slow' }, 0]);
+  });
+
+  it.each([429, 500])('that got %i does not count and leaves the turn working', async (status) => {
+    const turn = await startWith(LAST);
+    const { outcome, error } = await work(turn, [refusedWith(status)]);
+    if (status === 429) expect(outcome).toMatchObject({ kind: 'working', why: 'busy' });
+    else expect(error).toBeInstanceOf(ModelUnavailableError);
+    const row = await now(turn.row.id);
+    expect(row).toMatchObject({ state: 'working', leaseId: null, attempts: MODEL_CALLS - 1 });
+  });
+
+  it('that finds no place in the database does not count either', async () => {
+    const turn = await startWith(LAST);
+    const state = async () => {
+      throw new TenantBusyError();
+    };
+    const { outcome, asked } = await work(turn, [], { deps: { state } });
+    expect([outcome, asked]).toMatchObject([{ kind: 'working', why: 'busy' }, 0]);
+    expect((await now(turn.row.id)).attempts).toBe(MODEL_CALLS - 1);
+  });
+
+  it('is the sixth no more than any other, and one past the last asks nobody', async () => {
+    const sixth = await work(await startWith(`attempts = ${MODEL_CALLS - 1}`), [after(21_000)]);
+    expect(sixth.outcome).toEqual({ kind: 'working', why: 'slow' });
+    expect(sixth.requests[0]?.toolChoice).toEqual({ type: 'auto' });
+    const { outcome, asked } = await work(await startWith(`attempts = ${MODEL_CALLS + 1}`), []);
+    expect([outcome, asked]).toMatchObject([{ kind: 'stopped', code: 'slow' }, 0]);
   });
 });
