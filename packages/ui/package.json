@@ -8,6 +8,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./code-reader": "./src/components/code-reader/index.ts",
     "./formula-editor": "./src/formula-editor/index.ts",
     "./styles.css": "./src/styles.css"
   },

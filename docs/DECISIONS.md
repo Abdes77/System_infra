@@ -11208,3 +11208,14 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## TIP10: the code reader (24 December 2026)
+
+- TIP10S01: the reader's package is `@zxing/library` 0.23.0 (Apache-2.0), without `@zxing/browser`, by deep imports from `@zxing/library/esm/core/...`: all seven formats in plain JavaScript, 79 kB gzip as a worker (119 kB by the root import, the fallback). Risk: the package is in maintenance mode and the deep paths are not promised, so S03 pins the version exactly.
+- TIP10S01: besides `ts-custom-error` (MIT) the package names an optional dependency, `@zxing/text-encoding` 0.9.0 (Unlicense or Apache-2.0), which an install fetches; no file of `esm` names it, so it is in no bundle.
+- TIP10S01: the reader is imported as `@erp/ui/code-reader` only, never from the index of `@erp/ui`, so no start page carries it; `apps/client/test/code-reader-bytes.test.ts` holds that and that its folder has no class of its own.
+- TIP10S01: its texts stand in `common.codeReader`, all 27 at once, because a namespace of its own would add bytes to the shell's list (`packages/i18n/src/init.ts`).
+- TIP10S01: the 2,000 characters of a code are counted as `text.length` (UTF-16 units), after the ends of a typed text are trimmed: the same count the browser, the server and a `maxLength` use.
+- TIP10S01: a code that is too long, or holds NUL or a half surrogate, is refused with a sentence and stays in the field; it is never cut or repaired, because a changed code is a wrong code. The refused text is marked whole, so the next scan replaces it instead of adding to it.
+- TIP10S01: `acceptCode` calls only the text without a character `empty`; blanks alone are handed on from a camera unchanged, while the field trims them away first.
+- TIP10S01: an empty field answers Enter and the button with the focus and no sentence, because the catalog of the step has none for it; the Enter is stopped all the same.

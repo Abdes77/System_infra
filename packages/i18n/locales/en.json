@@ -23,7 +23,36 @@
         "vanyre": "Vanyre"
       }
     },
-    "brand": "Vanyre"
+    "brand": "Vanyre",
+    "codeReader": {
+      "scan": "Scan with the camera",
+      "typeHint": "Type the code, or use a hand scanner.",
+      "use": "Use this code",
+      "choosePicture": "Choose a picture",
+      "title": "Scan a code",
+      "aim": "Hold the code inside the frame.",
+      "opening": "Opening the camera…",
+      "preparing": "Getting the reader ready…",
+      "readingPicture": "Reading the picture…",
+      "torchOn": "Turn the light on",
+      "torchOff": "Turn the light off",
+      "changeCamera": "Change camera",
+      "found": "Code found: {{code}}",
+      "ended": "The camera was turned off after 60 seconds.",
+      "hidden": "The camera was turned off because the page was hidden.",
+      "again": "Turn the camera on again",
+      "notAllowed": "The camera cannot be used here. It may be blocked in the browser's settings; loading the page again can help. You can type the code or choose a picture.",
+      "noCamera": "No camera was found. Type the code or choose a picture.",
+      "busy": "Another program is using the camera. Close it and try again, or type the code.",
+      "stopped": "The camera was disconnected or is no longer allowed. Try again, or type the code.",
+      "failed": "The camera could not be started. Type the code or choose a picture.",
+      "readerFailed": "The reader could not be loaded. Check the connection and try again, or type the code.",
+      "noCode": "No code was found in this picture. Try a sharper one, or type the code.",
+      "tooLarge": "This picture is too large. Choose one of at most 20 MB.",
+      "wrongFile": "This file is not a picture that can be read here.",
+      "tooLong": "This code is longer than 2,000 characters and cannot be used.",
+      "unusable": "This code holds characters that cannot be used."
+    }
   },
   "auth": {
     "signIn": "Sign in",

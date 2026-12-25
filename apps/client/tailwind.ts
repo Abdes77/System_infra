@@ -4,7 +4,7 @@
 // UI package already depends on) and scans the sources of the UI package, the blocks, the runtime,
 // the builder and this app.
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { compile } from 'tailwindcss';
 import type { Plugin } from 'vite';
 
@@ -34,10 +34,18 @@ function sourceFiles(dir: string): string[] {
  */
 const CANDIDATE = /(?:\[[^\]\s"'`]*\]|[^\s"'`<>{}=;,[])+/g;
 
+interface TailwindOptions {
+  /** The folders to scan (absolute paths); by default those of the build. */
+  dirs?: readonly string[];
+  /** One folder below them to leave out (an absolute path). */
+  without?: string;
+}
+
 /** Every token of the sources: the candidates the compiler keeps when they are classes. */
-function candidates(): string[] {
+function candidates({ dirs = sourceDirs, without }: TailwindOptions): string[] {
   const found = new Set<string>();
-  for (const file of sourceDirs.flatMap(sourceFiles)) {
+  for (const file of dirs.flatMap(sourceFiles)) {
+    if (without !== undefined && file.startsWith(join(without, sep))) continue;
     for (const token of readFileSync(file, 'utf8').match(CANDIDATE) ?? []) {
       found.add(token);
     }
@@ -56,7 +64,7 @@ function locate(id: string, base: string): string {
     : join(root, main);
 }
 
-export function tailwind(): Plugin {
+export function tailwind(options: TailwindOptions = {}): Plugin {
   return {
     name: 'erp-tailwind',
     enforce: 'pre',
@@ -73,7 +81,7 @@ export function tailwind(): Plugin {
           throw new Error('JavaScript configuration files are not supported');
         },
       });
-      return { code: compiler.build(candidates()), map: null };
+      return { code: compiler.build(candidates(options)), map: null };
     },
   };
 }
