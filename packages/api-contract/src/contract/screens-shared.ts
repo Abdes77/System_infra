@@ -1,13 +1,19 @@
-// `screens.share` and `screens.shared*`: sharing a screen, and the screens a member shared
-// (docs/design/part-46.md 4.6, track TAS5); the rest of the group `screens` is in `screens.ts`. A
-// person sees and takes back their own shares only. An answer says of each address whether a mail
-// went out, never why one did not: a reason would tell that the address is dead or that its owner
-// complained.
+// `screens.share` and `screens.shared*`: sharing a screen, opening a shared one, and the screens a
+// member shared (docs/design/part-46.md 4.6, track TAS5); the rest of the group `screens` is in
+// `screens.ts`. Any member opens a link and gets what they may see of it themselves; a person lists
+// and takes back their own shares only. An answer says of each address whether a mail went out,
+// never why one did not: a reason would tell that the address is dead or that its owner complained.
+//
+// `sharedRevoke` needs no `assistant.share` and answers in a read-only or shut workspace: links go
+// on opening in a read-only one, so they must be stoppable there. It names the feature `core`,
+// because the features of lock-exempt procedures stay on in a read-only plan, and `assistant.share`
+// must not.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { screenSchema } from '../schemas/screen.ts';
 
 const sharing = { feature: 'assistant.share', scope: 'tenant' } as const;
+const always = { ...sharing, feature: 'core', lockExempt: true } as const;
 
 /** The most shares one `screens.sharedList` page holds, and the default. */
 const SHARED_LIST_MAX = 50;
@@ -16,8 +22,9 @@ const SHARED_LIST_DEFAULT = 20;
 /**
  * `open`: a link that works, of whose mails nothing is said (it had none, or their addresses were
  * removed after 30 days). `sending`: mails still go out. `sent`, `partly_sent`, `not_sent`: to
- * every address, to some, to none. `rights_changed`: the copy was not sent, because what the
- * sender may see changed since. `taken_back` and `expired` go before all of these.
+ * every address, to some, to none. `rights_changed`: stopped, because the sender's rights or
+ * the set-up of the workspace changed; some mails may be out. `taken_back` and `expired` go before
+ * all of these.
  */
 const sharedScreenStateSchema = z.enum([
   'open',
@@ -81,6 +88,35 @@ export const sharedScreens = {
       z.object({ id: z.string(), path: z.string().nullable(), state: z.enum(['ready', 'queued']) }),
     ),
   /**
+   * Opens a link: any member of the workspace who is signed in and has it. `screen` is cut to what
+   * the caller may see now and read through their own record store; for anybody but its owner it
+   * holds no title, caption or text, and of the values in a filter only a date, a time, a yes or
+   * no, an option of a field they see and a record they can read stay (permissions.md §5.7): a
+   * part whose filter holds any other value is missing. `removed` counts the parts that are missing
+   * for the caller, `screen` is null when none is left. `title` is what the sender typed when
+   * sharing, else the catalog text in the language of the share; `owner.name` is `''` for a sender
+   * without a name, never their address. `mine`: the caller is the owner.
+   *
+   * The first opening of a person and UTC day is noted, but the owner's. A support session opens
+   * as the member it acts for, and a preview never opens more than the same request without it.
+   *
+   * One and the same `NOT_FOUND` for an unknown id, another tenant's, a copy, a link that expired
+   * or was taken back, one whose owner is no member any more, and without `assistant.screens`. No
+   * `publicApi`: a key has a role and no person.
+   */
+  sharedGet: procedure({ ...sharing, effect: 'read' })
+    .input(z.object({ id: z.string().max(100) }))
+    .output(
+      z.object({
+        title: z.string(),
+        owner: z.object({ id: z.string(), name: z.string() }),
+        mine: z.boolean(),
+        screen: screenSchema.nullable(),
+        removed: z.number().int().min(0),
+        expiresAt: z.string(),
+      }),
+    ),
+  /**
    * The caller's own shares, ended ones too, newest first, with an opaque cursor; any other cursor
    * is `VALIDATION` `{ path: 'cursor', code: 'invalid_cursor' }`. `FORBIDDEN` to a support
    * session: the list holds addresses.
@@ -99,9 +135,10 @@ export const sharedScreens = {
    * Takes one of the caller's own shares back at once: nobody opens it any more, and a mail that
    * was not begun is not sent. `alreadySent` counts the mails that went out or are going out. A
    * second call answers the first time. Any id that is no share of the caller is `NOT_FOUND`;
-   * `FORBIDDEN` to a support session and under an honoured preview header.
+   * `FORBIDDEN` to a support session and under an honoured preview header. Lock-exempt, and there
+   * without `assistant.share`.
    */
-  sharedRevoke: procedure({ ...sharing, effect: 'change' })
+  sharedRevoke: procedure({ ...always, effect: 'change' })
     .input(z.object({ id: z.string().max(100) }))
     .output(z.object({ id: z.string(), revokedAt: z.string(), alreadySent: z.number().int() })),
 };

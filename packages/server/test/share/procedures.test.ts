@@ -2,10 +2,13 @@
 // members of a CRM workspace: whose shares a member sees, what they are told of each and of each
 // address, and taking one back. The mails themselves are a later step's: the states a sending job
 // leaves are written into the rows here.
+import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
+import { LOCK_EXEMPT_FEATURES } from '../../src/middleware/allowance.ts';
 import { createShare, type NewShare, type RecipientState } from '../../src/share/store.ts';
 import { testApp } from '../../src/testing.ts';
 import { redeemedSupportHandoff } from '../notifications/support.ts';
@@ -42,10 +45,19 @@ let ws: Workspace;
 let other: Workspace;
 /** A workspace without `assistant.share`. */
 let off: Workspace;
+/** A workspace whose payment two tests make overdue. */
+let unpaid: Workspace;
 let app: ReturnType<typeof testApp>;
 beforeAll(async () => {
-  [ws, other, off] = [await crmWorkspace(), await crmWorkspace(), await crmWorkspace()];
+  [ws, other, off, unpaid] = [
+    await crmWorkspace(),
+    await crmWorkspace(),
+    await crmWorkspace(),
+    await crmWorkspace(),
+  ];
   for (const w of [ws, other]) await overrideFeatures(w.tenantId, { 'assistant.share': true });
+  const sharing = { 'assistant.share': true, 'assistant.screens': true };
+  await overrideFeatures(unpaid.tenantId, sharing);
   app = testApp();
 }, 180_000);
 
@@ -355,11 +367,65 @@ describe('screens.sharedRevoke', () => {
     expect((await itemOf(m, id)).state).toBe('taken_back');
   });
 
-  it('is NOT_FOUND without the feature, and the share stays', async () => {
+  it("takes a share back without the feature too, and never a colleague's", async () => {
     const m = off.members.sales;
     const id = await share(m, {}, undefined, off);
-    refused(await revoke(m, id, off), 404, 'NOT_FOUND');
+    refused(await call(off, m, 'screens.sharedGet', { id }), 404, 'NOT_FOUND');
+    refused(await revoke(off.members.admin, id, off), 404, 'NOT_FOUND');
     expect(await revokedAtOf(m, id, off)).toBeNull();
+    const res = await revoke(m, id, off);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await revokedAtOf(m, id, off)).not.toBeNull();
+  });
+
+  /** Makes the payment of `unpaid` overdue since so many days, which gives the stage. */
+  const overdue = async (days: number, stage: string) => {
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+         values ($1::uuid, now() - make_interval(days => $2::int), now())
+         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+        [unpaid.tenantId, days],
+      ),
+    );
+    expect((await platformApi().billing_stage(unpaid.tenantId)).stage).toBe(stage);
+    // The state of the workspace is kept for 30 seconds: this app reads it anew.
+    app = testApp();
+  };
+
+  it('takes a link back in the stage shut, where nothing else of a share answers', async () => {
+    const { admin, sales } = unpaid.members;
+    const id = await share(sales, {}, undefined, unpaid);
+    await overdue(31, 'shut');
+    refused(await call(unpaid, admin, 'screens.sharedGet', { id }), 402, 'TENANT_LOCKED');
+    refused(await call(unpaid, sales, 'screens.sharedList'), 402, 'TENANT_LOCKED');
+    refused(await revoke(admin, id, unpaid), 404, 'NOT_FOUND');
+    expect(await revokedAtOf(sales, id, unpaid)).toBeNull();
+    const res = await revoke(sales, id, unpaid);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await revokedAtOf(sales, id, unpaid)).not.toBeNull();
+  });
+
+  it('takes a link back in the stage restricted, where links open and none is made', async () => {
+    const { admin, sales } = unpaid.members;
+    const block = { id: newId(), type: 'text', v: 1, settings: { text: {} } };
+    const screen = { format: 1, title: '', root: block };
+    const id = await share(sales, { screen }, undefined, unpaid);
+    await overdue(15, 'restricted');
+    const get = () => call(unpaid, admin, 'screens.sharedGet', { id });
+    expect((await get()).status).toBe(200);
+    refused(await revoke(admin, id, unpaid), 404, 'NOT_FOUND');
+    expect(await revokedAtOf(sales, id, unpaid)).toBeNull();
+    const res = await revoke(sales, id, unpaid);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    refused(await get(), 404, 'NOT_FOUND');
+    const again = { screen, to: 'link', kind: 'link', commandId: newId() };
+    refused(await call(unpaid, sales, 'screens.share', again), 402, 'TENANT_READ_ONLY');
+  });
+
+  it('frees nothing else: the feature of sharing is not one of the lock-exempt ones', () => {
+    expect(LOCK_EXEMPT_FEATURES).toContain('core');
+    expect(LOCK_EXEMPT_FEATURES).not.toContain('assistant.share');
   });
 
   it('is FORBIDDEN under an honoured preview; a header that is not honoured changes nothing', async () => {

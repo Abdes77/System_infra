@@ -1,14 +1,18 @@
-// `screens.share` and `screens.shared*` (docs/design/part-46.md 4.6, steps TAS5S05 and TAS5S10r).
-// The request path has already checked the feature `assistant.share` (else NOT_FOUND).
+// `screens.share` and `screens.shared*` (docs/design/part-46.md 4.6, track TAS5).
+// The request path has already checked the feature `assistant.share` (else NOT_FOUND), but for
+// `sharedRevoke`, which is there without it and in a read-only or shut workspace.
 //
 // `share` stores what `checkScreen` made of the screen for the caller, never the input: so nothing
 // the sender may not see and nothing unpublished gets into a row. It acts for one member, so it
 // reads `tenantContext`, which no API key has.
 //
-// `shared*` are a member's own shares. Every statement of the store names the caller as the owner,
-// so another person's share, another tenant's and an unknown id are the same NOT_FOUND. What a
-// share and its mails are called to the sender is `publicState`; the row's code, notes and mail ids
-// are not answered.
+// `sharedGet` opens a link for any member: `openableShare` says whether it opens, `openShared` what
+// of the screen this person gets. Whatever stands in the way is one NOT_FOUND.
+//
+// `sharedList` and `sharedRevoke` are a member's own shares. Every statement of the store names the
+// caller as the owner, so another person's share, another tenant's and an unknown id are the same
+// NOT_FOUND. What a share and its mails are called to the sender is `publicState`; the row's code,
+// notes and mail ids are not answered.
 import type { ScreenDoc } from '@erp/api-contract/screen';
 import { type Json, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
@@ -17,14 +21,18 @@ import { checkScreen } from '../assistant/screens.ts';
 import { permissionsVersion } from '../context.ts';
 import { shareTitle } from '../emails/screen-share-title.tsx';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { listPeople } from '../notifications/people.ts';
 import { exportAccess } from '../print/access.ts';
 import { isPreviewRequest } from '../print/outputs.ts';
 import { mayExport, mayExportTypes } from '../reports/may-export.ts';
 import { shareAddresses } from '../share/addresses.ts';
+import { openShared } from '../share/open.ts';
 import { jsonbHolds, screenTypeIds } from '../share/screen-types.ts';
 import {
   createShare,
   listShares,
+  noteOpen,
+  openableShare,
   publicState,
   revokeShare,
   type ShareKind,
@@ -124,6 +132,19 @@ const sharedScreen = (row: ShareRow, now: Date) => ({
   ...publicState(row, { now }),
 });
 
+/**
+ * `noteOpen` for the caller, awaited; a failure is logged by its code and not thrown, because the
+ * answer is made by then and right without the note.
+ */
+async function noteOpening(t: TenantContext, shareId: string): Promise<void> {
+  try {
+    await noteOpen(t.db, t.actor, shareId, t.user.id);
+  } catch (error) {
+    const { code, name } = error as { code?: unknown; name?: unknown };
+    console.error('screens.share_open_not_noted', { shareId, error: code ?? name ?? 'unknown' });
+  }
+}
+
 export const sharedScreens = {
   share: impl.screens.share.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
@@ -168,6 +189,30 @@ export const sharedScreens = {
       // A repeat is answered as the first call was, wherever the mails are by now.
       const state = share.state === 'ready' ? 'ready' : 'queued';
       return { id: share.id, path: sharedPath(share.kind, share.id), state };
+    }),
+  ),
+
+  sharedGet: impl.screens.sharedGet.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      if (!t.features.includes('assistant.screens')) throw new NotFoundError('no screens');
+      const share = await openableShare(t.db, input.id);
+      if (share === null) throw new NotFoundError('unknown share');
+      const { ownerId } = share;
+      const mine = ownerId === t.user.id;
+      const { screen, removed } = await openShared(t, share.screen, mine);
+      const [owner] = await listPeople(t.tenant.id, { ids: [ownerId] });
+      // Under a preview too: else a holder of a builder's grant could open links without a trace. And
+      // of a link taken back since the row was read: this answer stands, the next is refused.
+      if (!mine) await noteOpening(t, share.id);
+      return {
+        title: shareTitle(share.title, share.lang),
+        owner: { id: ownerId, name: owner?.name ?? '' },
+        mine,
+        screen,
+        removed,
+        expiresAt: share.expiresAt,
+      };
     }),
   ),
 

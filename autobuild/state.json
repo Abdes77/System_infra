@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TAS5S11r",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "951a08aee8e8f1e9ea025d0307c9b4cc0d3c409f",
-    "issued": true,
-    "issued_at": "2026-12-25T05:19:21Z"
+    "issued": false,
+    "issued_at": "2026-12-25T05:19:21Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAS5S01": {

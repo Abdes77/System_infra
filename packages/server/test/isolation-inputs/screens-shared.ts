@@ -3,6 +3,8 @@
 // `createShare`, whose title, note and screen carry the sentinel:
 // - `screens.share` keeps a link of a figure of A's own type and field. B's type or field in its
 //   place is refused as an id nobody has (`not_available`), and nothing is stored.
+// - `screens.sharedGet` opens `sharedScreenId`; B's in its place, a link B's owner could open in B,
+//   is `NOT_FOUND` with nothing of it in the answer.
 // - `screens.sharedList` takes no id: the answer to A holds A's shares and nothing of B.
 // - `screens.sharedRevoke` takes back `spareSharedScreenId`; B's in its place, a link B's owner
 //   could take back in B, is `NOT_FOUND` and stays open.
@@ -27,6 +29,10 @@ export const procedures: ProcedureInputs = {
       commandId: newId(),
     }),
     swap: { typeId: 'typeId', fieldId: 'fieldId' },
+  },
+  'screens.sharedGet': {
+    input: (t) => ({ id: t.sharedScreenId }),
+    swap: { sharedScreenId: 'sharedScreenId' },
   },
   'screens.sharedList': { input: () => ({ limit: 50 }), swap: {} },
   'screens.sharedRevoke': {
