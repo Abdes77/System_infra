@@ -104,3 +104,8 @@ NOT run: the whole verify, the whole browser suite, `test:pwa`, any KPI.
 
 - Conflicts only in documents: `autobuild/FINDINGS.md`, `autobuild/kpi.json` (theirs, then K1 read again), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`: both sides' lines, sections that came by both ways once.
 - All code merged by itself; it is the other side's own (staff side of large record types, the sound check, the contents of pull request 254 that were here already).
+
+## Repairs 13 (b89c4fcc8d; TUI02-F3)
+
+- Conflicts in two documents only: `docs/THREAT_MODEL.md` (both rows) and `autobuild/kpi.json` (the reading of this tree, 4,116 cases). No permission code conflicted.
+- The join, read: `config-edit-rules.ts`, `tenant-config.ts` and `store.ts` of the builder are the repair's to the byte; `procedures/builder.ts` differs from it by our menu entry alone, which writes nothing.

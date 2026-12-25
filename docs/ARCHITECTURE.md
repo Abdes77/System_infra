@@ -2546,6 +2546,11 @@ short form of this subsection.
   authoring of these rules, not their effect: without it `builder.draftApply` refuses an operation that
   adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
   (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
+  `builder.rollback` is held to it too (`rollbackFeatureIssues`), and so are platform staff on
+  `tenantConfig.draftApply` and `tenantConfig.rollback`: the refusal `feature_off` has the key as the
+  issue's `message`, which the builder shows in the client and in the staff app, and staff switch the
+  key on first (`overrides.setFeature`). Staff without a user stay free of the delegation rule.
+  `upgrades.rollback` and `rollouts.rollback` have the check of a template upgrade instead.
 - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
   `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
   `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and

@@ -816,18 +816,23 @@ describe('the tenant configuration edited by staff', () => {
         ops,
       });
     };
-    const featureOffAt = (res: { status: number; data: unknown }, index: number) => {
+    /** Refused at one operation; the issue names the key it needs, which staff may switch on. */
+    const featureOffAt = (res: { status: number; data: unknown }, index: number, key: string) => {
       expect(res.status, JSON.stringify(res.data)).toBe(422);
       expect(res.data).toMatchObject({
-        data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
+        data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: key }] },
       });
     };
     try {
       // The plan holds no workflow key.
-      featureOffAt(await apply([field('x_staff_before_wf'), workflow(record)]), 1);
+      featureOffAt(
+        await apply([field('x_staff_before_wf'), workflow(record)]),
+        1,
+        'workflows.core',
+      );
       expect((await setFeature(ws.tenantId, 'workflows.core', true)).status).toBe(200);
       // `workflows.core` alone: a schedule trigger still needs its own key.
-      featureOffAt(await apply([workflow(schedule)]), 0);
+      featureOffAt(await apply([workflow(schedule)]), 0, 'workflows.schedule');
       const applied = await apply([workflow(record)]);
       expect(applied.status, JSON.stringify(applied.data)).toBe(200);
       const discard = await call('tenantConfig.draftDiscard', {
