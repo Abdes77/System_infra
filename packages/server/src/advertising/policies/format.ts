@@ -2,7 +2,14 @@
 // A rule names no amount and nothing of the pace (Q41.1301): every member and parameter is listed here,
 // and whatever is not listed is a problem. Money comes from the signals and the limits only.
 import { createHash } from 'node:crypto';
-import { DEFAULTS } from '@erp/ads-signals';
+import {
+  type anomaly,
+  DEFAULTS,
+  type fatigue,
+  type pacing,
+  type splitBudget,
+  type waste,
+} from '@erp/ads-signals';
 import { type ExprNode, evaluate, type Operand, parseExpr } from '@erp/records/expr';
 import { canonicalJson } from '@erp/workflow';
 import {
@@ -65,7 +72,7 @@ const whole = (low: number, high: number): Range => ({ low, high, whole: true })
 const own = (low: number, high: number): Range => ({ low, high, whole: true, own: true });
 
 /** Q41.1310. The largest `minPoints` is also held to `window`. */
-const RANGES: Record<Signal, Record<string, Range>> = {
+export const RANGES: Record<Signal, Record<string, Range>> = {
   waste: {
     alpha: range(0.001, 0.2),
     tolerance: range(1, 5),
@@ -113,6 +120,18 @@ function ownDefaults(signal: Signal, level: Level): Record<string, number> {
     case 'anomaly':
       return {};
   }
+}
+
+/**
+ * What each signal takes as its parameters. The set of `paramsOf` goes to it whole: a name it does not know
+ * makes it throw, and is never dropped on the way, or a rule that was not checked would be judged without it.
+ */
+export interface SignalParams {
+  waste: NonNullable<Parameters<typeof waste>[1]>;
+  pacing: NonNullable<Parameters<typeof pacing>[1]>;
+  split: NonNullable<Parameters<typeof splitBudget>[2]>;
+  fatigue: NonNullable<Parameters<typeof fatigue>[2]>;
+  anomaly: NonNullable<Parameters<typeof anomaly>[3]>;
 }
 
 /**

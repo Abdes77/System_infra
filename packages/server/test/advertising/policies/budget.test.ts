@@ -665,6 +665,25 @@ describe('what no day case has', () => {
     expect(short(low(withItem({ active: true, dailyMinor: 600 })))).toEqual(['a 500>400']);
   });
 
+  it('a campaign whose end day is past does not run: nobody pays for it, and it is not changed', () => {
+    const input = day([runs('a', 500), runs('b', 600)]);
+    const items = input.pace.items.map((item) => ({ ...item, active: item.id === 'a' }));
+    const pace = { ...input.pace, items, sumAgoMinor: 500 };
+    const within = (fullDailyMinor: number): DayInput => ({
+      ...input,
+      pace,
+      account: { ...input.account, limitMinor: fullDailyMinor * 35, fullDailyMinor },
+    });
+    // 500 runs, and not 1,100: above 700 nobody has to give anything up.
+    expect(short(decide(within(700)))).toEqual(['a 500>600']);
+    expect(short(decide(within(400)))).toEqual(['a 500>400']);
+    // A person's campaign has no word of the pace: its status tells.
+    const person = { ...input.campaigns[1], ours: false } as DayCampaign;
+    const beside = { ...within(700), campaigns: [input.campaigns[0] as DayCampaign, person] };
+    const own = { ...beside, pace: { ...pace, items: items.slice(0, 1) } };
+    expect(short(decide(own))).toEqual(['a 500>100']);
+  });
+
   it('nothing of ours that may be changed: staff are told only when ours run and the sum is too high', () => {
     const young = { id: 'a', dailyMinor: 900, since: '2026-06-14' };
     const person = { id: 'p', ours: false, dailyMinor: 900 };

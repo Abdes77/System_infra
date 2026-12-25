@@ -1,6 +1,7 @@
 // Which wasteful ad groups and keywords are paused today (Q41.1317), the most certain first. Pure. The
 // last running ad stays: every pause is checked against the campaign as the pauses before it left it.
 import type { DayCampaign, DayDecision, DayGroup, DayInput, DayKeyword, Finding } from './day.ts';
+import { byText, figuresFrom } from './decisions.ts';
 import { paramsOf } from './format.ts';
 
 /** In the order in which a day asks them; a group goes before what is in it (point 11). */
@@ -26,20 +27,9 @@ function canShow(campaign: DayCampaign, paused: Paused): boolean {
   );
 }
 
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 /** The smallest probability that nothing is wrong first, then the id. */
 const mostCertainFirst = (a: Finding, b: Finding): number =>
   Number(a.vars.probability) - Number(b.vars.probability) || byText(a.subjectId, b.subjectId);
-
-function figuresOf(vars: Finding['vars']): DayDecision['figures'] {
-  const figures: DayDecision['figures'] = {};
-  for (const [name, value] of Object.entries(vars)) {
-    if (typeof value === 'number') figures[name] = Math.round(value * 1e6) / 1e6;
-    else if (typeof value === 'string') figures[name] = value;
-  }
-  return figures;
-}
 
 /**
  * The pauses of one account day, and after them the ones that are not made because the campaign would
@@ -70,7 +60,7 @@ export function planPauses(input: DayInput, findings: readonly Finding[]): DayDe
         policyKey: key,
         subjectId: finding.subjectId,
         refresh: null,
-        figures: figuresOf(finding.vars),
+        figures: figuresFrom(finding.vars),
       };
       if (canShow(campaign, paused)) {
         places -= 1;

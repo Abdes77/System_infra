@@ -15,6 +15,7 @@ import {
   type Figures,
   type GroupPatch,
 } from './cases/days.ts';
+import { shuffled } from './generate.ts';
 
 const spent = (spendMinor: number, more: Partial<Figures> = {}): Figures[] => [
   { from: '2026-05-12', to: '2026-05-14', spendMinor, clicks: 30, ...more },
@@ -333,43 +334,6 @@ it(`${attackCase('A-39').id}: old figures give one row and no change`, () => {
   ]);
 });
 
-/** A fixed permutation for each `n`; 0 is the order as given. */
-function turned<T>(list: readonly T[], n: number): T[] {
-  const rank = (i: number) => ((i + 1) * (2 * n + 7919)) % 10_007;
-  return n === 0
-    ? [...list]
-    : [...list.keys()].sort((a, b) => rank(a) - rank(b)).map((i) => list[i] as T);
-}
-
-function reordered(input: DayInput, n: number): DayInput {
-  const { account, campaigns, pace, terms, rules } = input;
-  return {
-    ...input,
-    readDays: turned(input.readDays, n),
-    account: { ...account, days: turned(account.days, n) },
-    campaigns: turned(campaigns, n).map((campaign) => ({
-      ...campaign,
-      days: turned(campaign.days, n),
-      groups: turned(campaign.groups, n).map((group) => ({
-        ...group,
-        days: turned(group.days, n),
-        ads: turned(group.ads, n).map((each) => ({ ...each, days: turned(each.days, n) })),
-        keywords: turned(group.keywords, n).map((each) => ({
-          ...each,
-          days: turned(each.days, n),
-        })),
-      })),
-    })),
-    rules: {
-      ...rules,
-      rules: Object.fromEntries(turned(Object.entries(rules.rules), n)) as RulesInForce['rules'],
-    },
-    pace: { ...pace, items: turned(pace.items, n) },
-    sums: turned(input.sums, n),
-    terms: terms && { ...terms, rows: turned(terms.rows, n), brands: turned(terms.brands, n) },
-  };
-}
-
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null) {
     for (const member of Object.values(value)) deepFreeze(member);
@@ -382,7 +346,7 @@ it(`${attackCase('A-38').id}: every case in five other orders and frozen gives t
   for (const { id, input } of dayCases()) {
     const bytes = canonicalJson(decideDay(input));
     for (let n = 1; n <= 5; n += 1) {
-      expect(canonicalJson(decideDay(deepFreeze(reordered(input, n)))), `${id} ${n}`).toBe(bytes);
+      expect(canonicalJson(decideDay(deepFreeze(shuffled(input, n)))), `${id} ${n}`).toBe(bytes);
     }
     expect(canonicalJson(decideDay(deepFreeze(input))), id).toBe(bytes);
   }

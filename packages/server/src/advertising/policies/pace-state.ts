@@ -37,7 +37,7 @@ export interface PaceRows {
   changes: readonly PaceChange[];
   sums: readonly SumEntry[];
 }
-export interface PaceState {
+interface PaceState {
   /**
    * False: a campaign of ours that runs has no known budget, or something is in flight for a
    * campaign that is not listed. The guard refuses every raise then, and no sum is noted.

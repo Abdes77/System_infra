@@ -5,8 +5,9 @@ import { createHash } from 'node:crypto';
 import { waste } from '@erp/ads-signals';
 import { ExprError, evaluate } from '@erp/records/expr';
 import type { DayCampaign, DayDecision, DayInput, TermRow } from './day.ts';
+import { byText, rounded, rowOf } from './decisions.ts';
 import { paramsOf } from './format.ts';
-import { ageDays, isMonday, judgeable, resultsCount, targetOf, usdToMinor } from './series.ts';
+import { ageDays, isMonday, judgeable, resultsCount, targetOf, wasteParams } from './series.ts';
 
 /** The most words blocked in one campaign, and the longest word that is blocked. */
 const MOST_BLOCKED = 200;
@@ -29,15 +30,12 @@ export function termId(campaignId: string, text: string): string {
   return hash.digest('hex').slice(0, 32);
 }
 
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 function row(
   subjectId: string,
   outcome: 'full' | 'bad_input' | 'list_incomplete' | 'results_not_measured',
   alarm: DayDecision['alarm'] = null,
 ): DayDecision {
-  const policyKey = 'block_wasteful_terms';
-  return { policyKey, subjectId, outcome, proposal: null, refresh: null, alarm, figures: {} };
+  return rowOf('block_wasteful_terms', subjectId, outcome, { alarm });
 }
 
 interface Wasteful {
@@ -97,9 +95,7 @@ function judge(
 
   const window = own.windowDays as number;
   const counted = resultsCount(input, window);
-  const minSpendMinor = usdToMinor(signal.minSpendMinor as number, input.minorPerUsdCent);
-  // The set of `paramsOf` goes to the signal whole, as in `findings.ts`.
-  const params = { ...signal, minSpendMinor } as NonNullable<Parameters<typeof waste>[1]>;
+  const params = wasteParams(input, signal);
   const targets = new Map<string, number>();
   let unmeasured = false;
   for (const total of totals.values()) {
@@ -119,7 +115,7 @@ function judge(
       const vars = {
         ...result,
         spendMinor,
-        leads: Math.round(leads * 1e6) / 1e6,
+        leads: rounded(leads),
         clicks,
         ageDays: ageDays(campaign.since, input.day),
       };

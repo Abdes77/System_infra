@@ -1,9 +1,10 @@
 // The complete series the signals are asked with, and the objects a rule may judge (Q41.1314). Pure:
 // no clock and no time zone, days are `YYYY-MM-DD` of the account's zone and are counted with
 // `Date.UTC`. Sums are `totals` of `@erp/ads-signals`; nothing here adds figures up a second time.
-import { type DayPoint, type Series, totals } from '@erp/ads-signals';
+import { type DayPoint, type Series, type Totals, totals } from '@erp/ads-signals';
 import type { DayAd, DayCampaign, DayGroup, DayInput, DayKeyword } from './day.ts';
-import { paramsOf } from './format.ts';
+import { byText } from './decisions.ts';
+import { paramsOf, type SignalParams } from './format.ts';
 import type { PolicyRule } from './types.ts';
 
 const DAY_MS = 86_400_000;
@@ -86,7 +87,7 @@ export function seriesOf(
 }
 
 /** The rows `totals` takes: without a broken one, and without a day that has two. */
-export function soundRows(days: readonly DayPoint[]): DayPoint[] {
+function soundRows(days: readonly DayPoint[]): DayPoint[] {
   const times = new Map<string, number>();
   for (const { day } of days) times.set(day, (times.get(day) ?? 0) + 1);
   return days.filter((row) => {
@@ -102,14 +103,21 @@ export function soundRows(days: readonly DayPoint[]): DayPoint[] {
 }
 
 /**
- * The sums of the account's last `window` settled days. A broken row, and a day with two, is left out: it stops the subjects
- * it belongs to, not every other one that needs a target or a count.
+ * The sums of the last `window` settled days. A broken row, and a day with two, is left out: it stops the
+ * subjects it belongs to, not every other one that needs a target, a count or a comparison.
  */
-function accountTotals(input: DayInput, window: number) {
+export function soundTotals(
+  id: string,
+  days: readonly DayPoint[],
+  input: DayInput,
+  window: number,
+): Totals {
   const from = addDays(input.settledThrough, 1 - window);
-  const { id, days } = seriesOf(input.accountId, input.account.days, input, from);
-  return totals({ id, days: soundRows(days) }, from, input.settledThrough);
+  const series = seriesOf(id, days, input, from);
+  return totals({ id, days: soundRows(series.days) }, from, input.settledThrough);
 }
+const accountTotals = (input: DayInput, window: number): Totals =>
+  soundTotals(input.accountId, input.account.days, input, window);
 
 interface Levels {
   campaign: DayCampaign;
@@ -152,9 +160,7 @@ export function judgeable<L extends keyof Levels>(
       }
     }
   }
-  return (found as Judged<L>[]).sort((a, b) =>
-    a.object.id < b.object.id ? -1 : a.object.id > b.object.id ? 1 : 0,
-  );
+  return (found as Judged<L>[]).sort((a, b) => byText(a.object.id, b.object.id));
 }
 
 const DECIMAL = /^(\d+)(?:\.(\d+))?$/;
@@ -174,6 +180,15 @@ export function usdToMinor(cents: number, minorPerUsdCent: string): number {
   if (!Number.isSafeInteger(minor)) throw new RangeError('usdToMinor: cents');
   return minor;
 }
+
+/** The set of `paramsOf` for the waste signal, its smallest spending in the account's coin. */
+export const wasteParams = (
+  input: DayInput,
+  signal: Record<string, number>,
+): SignalParams['waste'] => {
+  const minSpendMinor = usdToMinor(signal.minSpendMinor as number, input.minorPerUsdCent);
+  return { ...signal, minSpendMinor } as SignalParams['waste'];
+};
 
 /** `spend / leads` rounded up, exact: `totals` gives leads with at most 6 decimals. */
 function costPerLead(spendMinor: number, leads: number): number {

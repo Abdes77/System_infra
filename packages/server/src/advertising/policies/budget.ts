@@ -1,15 +1,16 @@
 // The budgets of one account day (Q41.1316): one step for `keep_course` and `move_budget`, so that a
 // campaign gets at most one new budget a day and the month's limit is used and not passed. Pure. The
 // pace (`pace.ts`) holds raises and starts back and never asks for a cut.
-import { pacing, splitBudget, totals } from '@erp/ads-signals';
+import { pacing, splitBudget } from '@erp/ads-signals';
 import { mayRun, mostAccount, mostDaily, type PaceInput } from '../pace.ts';
 import type { DayCampaign, DayDecision, DayInput, Finding } from './day.ts';
-import { paramsOf } from './format.ts';
+import { byText, inOrder, isLowering } from './decisions.ts';
+import { paramsOf, type SignalParams } from './format.ts';
 import { GAP_MS, instant, iso, paceAt } from './pace-sums.ts';
-import { addDays, isMonday, judgeable, monthSoFar, seriesOf, soundRows } from './series.ts';
+import { isMonday, judgeable, monthSoFar, soundTotals } from './series.ts';
 import type { PolicyKey } from './types.ts';
 
-type Split = NonNullable<Parameters<typeof splitBudget>[2]>;
+type Split = SignalParams['split'];
 type Item = Parameters<typeof splitBudget>[0][number];
 
 /** Settled days whose leads and clicks tell the weak campaigns from the strong ones. */
@@ -19,7 +20,6 @@ const MOST_SPENDING = 1_000_000_000_000;
 /** `splitBudget` over items without figures keeps their proportions; only their own bounds hold. */
 const IN_PROPORTION: Split = { maxShift: 1, customerWeight: 0, weight: 0, floor: 0 };
 
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const sumOf = <T>(list: readonly T[], amount: (one: T) => number): number =>
   list.reduce((sum, one) => sum + amount(one), 0);
 
@@ -54,9 +54,7 @@ interface Strength {
 }
 
 function figuresOf(input: DayInput, campaign: DayCampaign) {
-  const from = addDays(input.settledThrough, 1 - FIGURE_DAYS);
-  const { id, days } = seriesOf(campaign.id, campaign.days, input, from);
-  return totals({ id, days: soundRows(days) }, from, input.settledThrough);
+  return soundTotals(campaign.id, campaign.days, input, FIGURE_DAYS);
 }
 
 /** The order in which campaigns are paused, the weakest first; they start again in the reverse one. */
@@ -84,8 +82,9 @@ function ranked(
 }
 
 /**
- * What each campaign runs at. For ours the pace says it too: what is in flight counts at the higher
- * amount, and a campaign that safety holds counts, so that its return changes no sum.
+ * What each campaign runs at. Which of ours run is the word of the pace (Q41.1306): what is in flight
+ * counts at the higher amount, a campaign that safety holds counts, so that its return changes no sum,
+ * and one whose end day is past does not, whatever its status says.
  */
 function runningOf(input: DayInput): { amounts: Map<string, number>; known: boolean } {
   const items = new Map(input.pace.items.map((item) => [item.id, item]));
@@ -93,9 +92,9 @@ function runningOf(input: DayInput): { amounts: Map<string, number>; known: bool
   let known = true;
   for (const { id, ours, active, dailyMinor } of input.campaigns) {
     const item = ours ? items.get(id) : undefined;
-    if (!active && !item?.active) continue;
+    if (!(item ? item.active : active)) continue;
     if (dailyMinor === null) known = false;
-    amounts.set(id, Math.max(dailyMinor ?? 0, item?.active ? item.dailyMinor : 0));
+    amounts.set(id, Math.max(dailyMinor ?? 0, item ? item.dailyMinor : 0));
   }
   return { amounts, known };
 }
@@ -107,7 +106,7 @@ function dailyToFinish(input: DayInput): number | null {
   const { signal } = paramsOf(input.rules.rules.keep_course.rule);
   return pacing(
     { limitMinor: input.account.limitMinor, ...month, currentDailyMinor: 0 },
-    signal as unknown as NonNullable<Parameters<typeof pacing>[1]>,
+    signal as unknown as SignalParams['pacing'],
   ).dailyToFinishMinor;
 }
 
@@ -287,23 +286,6 @@ function settle(parts: readonly Part[], goal: number, mustCut: boolean): void {
   }
 }
 
-/** Pauses and cuts first, then raises and starts, then what changes nothing; by rule, then id. */
-function inOrder(rows: readonly DayDecision[]): DayDecision[] {
-  const rank = (row: DayDecision) => (row.proposal ? (isLowering(row) ? 0 : 1) : 2);
-  return [...rows].sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      // `keep_course` stands before `move_budget`, in the rules and in the alphabet.
-      byText(a.policyKey, b.policyKey) ||
-      byText(a.subjectId, b.subjectId),
-  );
-}
-
-function isLowering({ proposal }: DayDecision): boolean {
-  if (proposal?.do === 'set_budget') return proposal.toMinor < proposal.fromMinor;
-  return proposal?.do === 'pause';
-}
-
 /**
  * The parameters of Monday's move, or null when they are none. No finding tells: the signal of
  * `move_budget` is asked here for the first time.
@@ -361,7 +343,7 @@ export function planBudgets(input: DayInput, findings: readonly Finding[]): DayD
   const minAgeDays = paramsOf(rules.move_budget.rule).own.minAgeDays as number;
   const parts = judgeable(input, 'campaign', minAgeDays).flatMap(({ campaign }): Part[] => {
     const { id, dailyMinor: before } = campaign;
-    if (before === null) return [];
+    if (before === null || !amounts.has(id)) return [];
     const most = known && !isOver ? mostDaily(input.pace, id) : before;
     // One that cannot reach the platform's smallest budget keeps what it has; the others share the rest.
     const high = most < campaign.smallestMinor ? before : most;
@@ -419,7 +401,7 @@ export function planBudgets(input: DayInput, findings: readonly Finding[]): DayD
     const row = { policyKey: follows ? 'keep_course' : basis, subjectId: input.accountId } as const;
     add({ ...row, outcome: 'noted', proposal: null }, present, runs, 'rule_note');
   }
-  return inOrder(rows);
+  return rows.sort(inOrder);
 }
 
 const startAmount = ({ dailyMinor }: DayCampaign): number => dailyMinor ?? 0;

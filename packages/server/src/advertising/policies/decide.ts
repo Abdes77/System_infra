@@ -4,7 +4,8 @@
 // account is not asked here: the journal makes a proposal where it asks for one (Q41.1323).
 import type { DayPoint } from '@erp/ads-signals';
 import { dayTotal, fitChanges, planBudgets } from './budget.ts';
-import type { DayDecision, DayInput, Finding, Outcome } from './day.ts';
+import type { DayDecision, DayInput, Finding } from './day.ts';
+import { byText, figuresFrom, inOrder, rowOf, ruleOrder } from './decisions.ts';
 import { findingsOf } from './findings.ts';
 import { paramsOf } from './format.ts';
 import { planPauses } from './pause.ts';
@@ -15,7 +16,6 @@ import { POLICY_KEYS, type PolicyKey } from './types.ts';
 /** The most changes of one account on one day (Q41.1322). */
 export const MAX_CHANGES = 20;
 
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const sortedBy = <T>(list: readonly T[], text: (one: T) => string): T[] =>
   [...list].sort((a, b) => byText(text(a), text(b)));
 const byId = <T extends { id: string }>(list: readonly T[]): T[] => sortedBy(list, (one) => one.id);
@@ -59,27 +59,6 @@ function inOneOrder(input: DayInput): DayInput {
       ),
     },
   };
-}
-
-function rowOf(
-  policyKey: DayDecision['policyKey'],
-  subjectId: string,
-  outcome: Outcome,
-  more: Partial<DayDecision> = {},
-): DayDecision {
-  const none = { proposal: null, refresh: null, alarm: null, figures: {} };
-  return { policyKey, subjectId, outcome, ...none, ...more };
-}
-
-/** The named values of a finding; one that is not known is left out. */
-function figuresOf(vars: Finding['vars'], names: readonly string[]): DayDecision['figures'] {
-  const figures: DayDecision['figures'] = {};
-  for (const name of names) {
-    const value = vars[name];
-    if (typeof value === 'number') figures[name] = Math.round(value * 1e6) / 1e6;
-    else if (typeof value === 'string') figures[name] = value;
-  }
-  return figures;
 }
 
 /**
@@ -129,7 +108,7 @@ function refreshOf(
   return tired.slice(0, most).map((f) =>
     rowOf('refresh_tired_ad', f.subjectId, 'no_writer', {
       refresh: plans.get(f.subjectId) ?? null,
-      figures: figuresOf(f.vars, ['recentRate', 'beforeRate', 'ageDays']),
+      figures: figuresFrom(f.vars, ['recentRate', 'beforeRate', 'ageDays']),
     }),
   );
 }
@@ -140,24 +119,10 @@ function noticesOf(findings: readonly Finding[]): DayDecision[] {
     .map((f) =>
       rowOf('notify_anomaly', f.subjectId, 'noted', {
         alarm: 'rule_note',
-        figures: figuresOf(f.vars, ['metric', 'value', 'median', 'score', 'state']),
+        figures: figuresFrom(f.vars, ['metric', 'value', 'median', 'score', 'state']),
       }),
     );
 }
-
-const ruleOrder = ({ policyKey }: DayDecision): number =>
-  POLICY_KEYS.indexOf(policyKey as PolicyKey);
-
-/** Pauses and cuts, raises and starts, blocked words, then what changes nothing. */
-function rankOf({ proposal }: DayDecision): number {
-  if (!proposal) return 3;
-  if (proposal.do === 'block_term') return 2;
-  if (proposal.do === 'set_budget') return proposal.toMinor < proposal.fromMinor ? 0 : 1;
-  return proposal.do === 'pause' ? 0 : 1;
-}
-
-const inOrder = (a: DayDecision, b: DayDecision): number =>
-  rankOf(a) - rankOf(b) || ruleOrder(a) - ruleOrder(b) || byText(a.subjectId, b.subjectId);
 
 /** The changes of `rows` that are among the `places` most certain ones, and every row without one. */
 function mostCertain(rows: readonly DayDecision[], places: number): DayDecision[] {
@@ -219,7 +184,7 @@ function dayRow(
     now: input.pace.now,
   };
   const course = findings.find((finding) => finding.policyKey === 'keep_course');
-  if (course) Object.assign(figures, figuresOf(course.vars, ['state', 'ratio']));
+  if (course) Object.assign(figures, figuresFrom(course.vars, ['state', 'ratio']));
   const { total, unknown } = dayTotal(input, findings);
   if (total !== null) figures.total = total;
   if (unknown > 0) figures.budget_unknown = unknown;

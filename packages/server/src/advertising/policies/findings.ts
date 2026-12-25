@@ -4,7 +4,8 @@
 import { anomaly, fatigue, type Metric, pacing, totals, waste } from '@erp/ads-signals';
 import { ExprError, evaluate } from '@erp/records/expr';
 import type { DayDecision, DayInput, Finding } from './day.ts';
-import { paramsOf } from './format.ts';
+import { rounded, rowOf } from './decisions.ts';
+import { paramsOf, type SignalParams } from './format.ts';
 import {
   addDays,
   ageDays,
@@ -15,7 +16,7 @@ import {
   resultsCount,
   seriesOf,
   targetOf,
-  usdToMinor,
+  wasteParams,
 } from './series.ts';
 import type { PolicyKey, PolicyRule } from './types.ts';
 
@@ -24,17 +25,6 @@ const NO_OWN_AGE = 0;
 const ANOMALY_METRICS = ['spend', 'clicks', 'leads', 'costPerClick'] as const;
 /** A change of fewer leads than this against the median is no finding. */
 const LEADS_APART = 3;
-
-/**
- * What each signal takes as its parameters. The set of `paramsOf` goes to it whole: a name it does not know
- * makes it throw, and is never dropped here, or a rule that was not checked would be judged without it.
- */
-interface SignalParams {
-  waste: NonNullable<Parameters<typeof waste>[1]>;
-  pacing: NonNullable<Parameters<typeof pacing>[1]>;
-  fatigue: NonNullable<Parameters<typeof fatigue>[2]>;
-  anomaly: NonNullable<Parameters<typeof anomaly>[3]>;
-}
 
 interface Subject {
   subjectId: string;
@@ -61,15 +51,7 @@ function refuse(
   outcome: 'bad_input' | 'results_not_measured',
   alarm: DayDecision['alarm'] = null,
 ): void {
-  out.refused.push({
-    policyKey: key,
-    subjectId,
-    outcome,
-    proposal: null,
-    refresh: null,
-    alarm,
-    figures: {},
-  });
+  out.refused.push(rowOf(key, subjectId, outcome, { alarm }));
 }
 
 /**
@@ -105,8 +87,7 @@ function wasteRule(run: Run, level: 'ad_group' | 'keyword'): void {
   const judged = units.filter((unit) => counted && unit.campaign.countsLeads);
   if (judged.length < units.length) notMeasured(run);
   if (judged.length === 0) return;
-  const minSpendMinor = usdToMinor(signal.minSpendMinor as number, input.minorPerUsdCent);
-  const params = { ...signal, minSpendMinor } as SignalParams['waste'];
+  const params = wasteParams(input, signal);
   for (const { object, campaign, group } of judged) {
     const subject = { subjectId: object.id, campaignId: campaign.id, groupId: group?.id ?? null };
     ask(run, subject, () => {
@@ -191,7 +172,7 @@ function valueOn(metric: (typeof ANOMALY_METRICS)[number], input: DayInput): num
   if (metric === 'spend') return sum.spendMinor;
   if (metric === 'clicks') return sum.clicks;
   if (metric === 'leads') return sum.leads;
-  return sum.clicks === 0 ? null : Math.round((sum.spendMinor / sum.clicks) * 1e6) / 1e6;
+  return sum.clicks === 0 ? null : rounded(sum.spendMinor / sum.clicks);
 }
 
 function anomalyRule(run: Run): void {
