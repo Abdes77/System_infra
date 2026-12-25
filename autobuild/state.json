@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADYS14c",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "cf18b1d7dcf7193108d42d9308adad3df712fa40",
-    "issued": true,
-    "issued_at": "2026-12-24T23:27:40Z"
+    "issued": false,
+    "issued_at": "2026-12-24T23:27:40Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADYS01": {
