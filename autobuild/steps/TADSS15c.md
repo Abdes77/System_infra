@@ -23,7 +23,6 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - packages/server/src/advertising/changes/{claim,fresh}.ts, limits/exposure.ts
 - packages/server/test/advertising/changes/{claim,exposure}.test.ts
 - packages/server/src/advertising/changes/journal.ts: `raising` in `SET_COLUMNS.sending`, the cancel reason `overtaken`; changes/checks.ts (TADSS07d): the list is used
-- `packages/server/src/advertising/limits/protection.ts` and its test
 
 ## Do not change
 
@@ -89,13 +88,14 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - **The exposure holds the platform's fee** (contract section 11): `exposureCents` in limits/exposure.ts, one function for here and
   TADSS20a: what may still be spent, plus `platformFeeOn` with the dearest rate of the tenant's managed platforms, then to US cents,
   each rounded up. Q41.1136 says nothing of it; a DECISIONS line.
-- **A cap is claimed only while `capMayLeave`** (TADSS13b, contract section 12, 4) says so, with what the other accounts' caps leave; else cancelled (`overtaken`), and `end_days` made due. A cap that meets a stop here is
+- **A cap is claimed only while `capMayLeave`** (TADSS13b, contract section 12, 4) says so on the **newest complete reading at this moment**, which also goes into `facts.cap`, with what the other accounts' caps leave; else cancelled (`overtaken`), and `end_days` made due. A cap that meets a stop here is
   `cancelled`, `stopped`, not `refused`. One under way is never asked it. No start and no raise of a managed account is claimed while the caps do not fit: `waiting`, `funds`.
 - `malformed` of the input (TADSS13) raises `account_malformed`; a cut that passes unjudged there (25) is still sent.
-- `protectionOf` (contract section 12) is built here, in `limits/protection.ts`, and asked for every start and raise of a managed account.
+- `protectionOf` (TADSS13c, contract section 12) is asked for every start and raise of a managed account; unknown: **held, never refused** (`waiting`, `limit_unknown`), and in the same transaction `refresh` of the platform's balance is called, never for a pause or a lowering.
+- **What a null of the verdict means for the exposure**: `worstCase` null: nobody knows, so the tenant counts **at its ceiling**, never at 0; `fundsNeededMinor` null inside a `worstCase`: there is no managed account, so 0 (`fundsNeeded` answers `none`).
 ## Done when
 
-- **protection** (contract section 12): cap platform with `capAvailable` true, false, throwing, never answering; balance platform with a balance, null, no filler; LinkedIn. Unknown: start and raise wait `limit_unknown`, a pause and a lowering leave, a connected account is untouched; `guard`: starts under the guard and proposes no cap. Planted fault: unknown read as `guard` turns it red
+- **an unknown protection holds**: a start and a raise wait `limit_unknown`, `refresh` is called in the same transaction, a pause and a lowering beside them leave, `balanceRead` wakes the start and it leaves; `refresh` throws: held all the same, nothing leaves. Planted fault: held read as refused
 - **a cap that stands too high never meets a running campaign** (contract section 12, 4): all campaigns of a managed account are paused, a refund leaves its cap above the money; `set_status active` by a person, by going on and by the runner: each waits (`waiting`, `funds`), the lowering cap is claimed first, then the start leaves. Planted fault: the check taken out turns it red
 - `effect` and `raising` of every action kind compared with what `guardChanges` refuses at 0.01 received (contract section 13); a cap above, at and below what the one in force leaves, and beside an unknown one: a raised one is held by a check and by the watchdog, a lowered one by neither (**both faults planted**); a cap under a stop: `cancelled`, and after going on the same cap is written again; a cap of a second
   account that fits only after the first is lowered waits for it; a copy that is old because reads failed: a raise waits, `stale`; and: a raise the guard allows and the watchdog does not: nothing leaves, the watch is due; a budget "cut" that starts a Google month anew
@@ -105,15 +105,13 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - a start older than the last safety pause; one account with a held change: a raise waits, a pause and a lower budget go out,
   another account is free; a pause of basis `runner` in `approve` and `suggest`
 - a second account is connected while a raise is ready: it waits and goes on after the first read; the same with a budget nobody can
-  read
-- a share that rises between the preview and the claim: the claim counts the new one
+  read; a share that rises between the preview and the claim: the claim counts the new one
 - two workers, a stop between read and commit, a limit lowered in flight, a refund during the claim, 50 raises of which one fits:
   each on real connections
 - `month_turn`: Kiritimati and Pago Pago on the 1st: waits, then passes after the last midnight; the same in the middle of a month
-  is `refused`; a pause goes through meanwhile
-- the order of locks on every path; exposure with fifty tenants at the ceiling (its own database)
+  is `refused`; a pause goes through meanwhile; the order of locks on every path; exposure with fifty tenants at the ceiling (its own database)
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts
-  packages/server/test/advertising/changes/exposure.test.ts packages/server/test/advertising/limits/protection.test.ts` passes, and so do the other commands of the plan for this step
+  packages/server/test/advertising/changes/exposure.test.ts` passes, and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS15c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15c` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,

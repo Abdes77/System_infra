@@ -41,6 +41,7 @@ that waits for a person says for whom and does not wait in silence.
   need and hold are gone. `changeNeeds(db)` answers them for `status` (TADSS25c), staff's apart.
 - **No wait in silence**: a verdict that waited on 3 different days, and a start whose reads did not fit into one run for 6 hours
   since `first_sent_at`: alarm `change_stuck`, once.
+- A check before a start that refuses with `waits` (no cap at work yet: TADSS07b, contract section 12, 4) is no failed check: the start waits (`funds`) and is judged again when the caps are; the campaign is not paused for it and no alarm rises.
 
 ## Done when
 

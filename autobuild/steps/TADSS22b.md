@@ -72,20 +72,21 @@ The spending of every account is read when it is due, by whichever way its platf
 - A read that fails with class `invalid` (wrong currency digits) stores nothing and leaves `figures_read_at` as it is: never 0 spent.
 - The first reading begins on the first day of the platform's week that holds the 1st (TADK, point 23), and Meta's last 28 days are read
   again (10).
-- **The platform's counter** (contract section 12): a reading with the level `account` of a managed account whose binding has `capCounter` asks it **before its first page**, keeps it in the cursor and stores it with `completeRead` (`cap_counter_minor`, `cap_counter_at`, `cap_counter_id`). Without an answer the reading is complete and the counter stays as it was, with its instant.
+- **The platform's counter** (contract section 12): a reading with the level `account` of a managed account whose binding has `capCounter` asks it **before its first page**, keeps it in the cursor and stores it with `completeRead` as `cap_reading`, made by `nextCapReading` (TADSS13b). Without an answer the reading is complete and `cap_reading` stays as it was, with its instant. A reading is due at `restartsAt` of the binding, where it
+  has one.
 - **A completed reading may set a cap free**, that of **any** account of the tenant: in its transaction `nextCaps(capFacts)` is asked for the tenant; when it would write or end something, `end_days` is made due now. No amount is kept from it.
+- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
 
 ## Done when
 
-- a counter with another `counterId` than the stored one replaces all three together, and changes no figure and no spending of the account
+- a counter with another `counterId`, and a lower one with the same: what was spent stays spent, no figure of the account changes; figures 60 minutes behind the counter; a counter that begins anew at midnight on the 1st: read within minutes
 - the counter is asked before the first page also when the reading is resumed, and is never newer than the figures it stands with; after a reading of A only, a cap of B that is too high now is lowered in the same hour; money arrives with a reading 61 minutes old: figures are read, then the cap is proposed and sent, in the same hour; a reading after which nothing is to be done makes nothing due; and: wrong digits in the middle of a reading: no figure, no complete reading, `accountSpent` null; and: a report that says `done` without a
   link
 - `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
 - `figures_read_at` is the instant before the first page also through the job; without `advertising.core`: only unsettled days of
   managed accounts are asked for, and none after the last is booked (count the requests over 40 days); a second account connected
-  while a raise waits: its first complete reading takes the raise up
-- an account connected on the 20th with 900 spent since the 1st and a limit of 1,000: after the first reading the guard refuses a
+  while a raise waits: its first complete reading takes the raise up; an account connected on the 20th with 900 spent since the 1st and a limit of 1,000: after the first reading the guard refuses a
   raise that needs more than the 100 left
 - the job dead for 5 days, then one `watch`: the guard's verdict counts every day in between
 - TikTok: spending of an unlisted campaign is in the account's row; a managed account at Meta: level `account` missing for one day

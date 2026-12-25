@@ -68,6 +68,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 - After a lost feature, as after `restricted`: `start` is the only way on; it asks terms, stage and money anew. The watch of a tenant in `starting` calls `settleBudget` and `settleState` (TADSS23).
 - In `starting`, the same version with the amount goes on where the call before stopped (contract section 14); "the same version again writes nothing" holds in `on`.
 - **`port_owed`** (contract section 14): every transaction that stops notes it, the answer of the port clears it; step 3 that does not find `starting` notes and calls the port's `stop` again. `start` in `on` ends the account stops with the reason `feature_off` whose keys are back, after the checks of a first start, and runs `resume` for them; nothing is charged.
+- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
 
 ## Done when
 
@@ -81,8 +82,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
   `termsParagraphs` under its key; accepted version and instant of a tenant with older terms; and: newer terms accepted while `starting`
   and `on`: version, person, time, audit row, and nothing else (events, port, state and budget compared before and after); an older, a
   future and a made-up version, a member who is no admin, staff: refused; twice at once: one audit row; `stop`: at the moment the fake
-  port is asked, `advertisingStopped` answers `tenant`
-- one attack case of your own (contract section 4) in group `people`: somebody who is no admin accepts newer terms, or an admin a
+  port is asked, `advertisingStopped` answers `tenant`; one attack case of your own (contract section 4) in group `people`: somebody who is no admin accepts newer terms, or an admin a
   version nobody was shown
 - every pair of states and moves; start twice at once, start during `stopping`, stop during `starting`; a member who is no admin, an admin removed a second ago, staff; production without `ADVERTISING_TERMS_READY`: `terms_not_ready`
 - the funds arrive after a stop: nothing starts; each of the three events twice, late and in the wrong order

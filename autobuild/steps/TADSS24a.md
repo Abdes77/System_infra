@@ -53,6 +53,7 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
 
 - The kind of reading `country` (TADSS22d) needs no line in the sweep: its day is asked again by the figures run.
 - **`advertising.sweep` runs in every billing stage** (contract section 8). `registerSweep(name, run: (db: TenantDb, now: string) => Promise<void>)`: a line of a later track (TADM), after ours, each caught by itself; a name twice throws. A sweep closes, repairs or makes due; it never raises.
+- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
 
 ## Done when
 

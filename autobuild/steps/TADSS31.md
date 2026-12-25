@@ -41,7 +41,7 @@ named.
 - Beside NOTES section 8: the 25 points of TADK (autobuild/PLAN_REVIEW.md, the table of the replan), each with its test; contract
   section 11, number by number, in the code; the six points of TADT2 in the same file.
 - `Notes:` also has the lines "Chain E (25 December 2026" of docs/DECISIONS.md.
-- When the other chain's rule in `runJob` is in `main` (order 652): the eight jobs of contract section 8 stand on its list, and `every-stage.test.ts` passes on the merged tree. Is it not: a line for the closing merge.
+- When chain F's form is in this checkout (orders 652, 684): every job of ours has its `account` as in contract section 8 (`jobs-account.test.ts` is then strict), and `every-stage.test.ts` passes on the merged tree. Is it not: a line for the closing merge.
 
 **The money port's kit** (chain session, 25 December 2026): the report has a line `Money port:` that says for each of the six cases of `funds-view-kit.ts` by whom it was proven: our stand-in, or TADY's real ledger; and that managed charging is closed in code (`no_money_port`) until a filler is registered.
 

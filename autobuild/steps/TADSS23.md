@@ -70,6 +70,7 @@ Accounts are looked at as often as their spending asks for, and paused before a 
   which account and why, once a day, and the pause ends only when the account can be computed again.
 - A tenant in `starting`: `settleBudget` and `settleState` before anything else (contract section 14), so that money that arrived without its event starts the advertising within one interval. `spendEffect` decides what the watchdog may still let out (section 13).
 - **`port_owed`** (contract section 14) is told to the money's port in each run, in `off` and in every stage, in the name of the person who asked, until it answers; a tenant in `off` whose `summary().nextChargeOn` is not null is stopped there again. A row of `watch` stays while something is owed.
+- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
 
 ## Done when
 

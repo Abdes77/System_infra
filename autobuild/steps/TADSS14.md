@@ -66,6 +66,7 @@ word is handed on.
   "unknown".
 - A campaign of a person that is seen for the first time gets a row of `ads_budget_days` for every day since `from` on which it may have
   run, with its present budget (TADK, point 17; Q41.1135, 5).
+- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
 
 ## Done when
 

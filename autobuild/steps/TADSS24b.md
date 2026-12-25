@@ -19,7 +19,7 @@ stage and in every plan.
 
 ## Owns
 
-- packages/server/test/advertising/watch/{stages,every-stage}.test.ts
+- packages/server/test/advertising/watch/{stages,every-stage}.test.ts, jobs-account.test.ts
 - packages/server/src/advertising/watch/lifecycle.ts
 - packages/server/test/advertising/watch/lifecycle.test.ts
 - packages/server-admin/src/procedures/tenants.ts and lifecycle/delete.ts: one call each (in `deleteTenant` itself, so that the automatic deletion asks too),
@@ -69,7 +69,7 @@ stage and in every plan.
 ## Done when
 
 - **`every-stage.test.ts`, through the real job runner** (`runJob` of `packages/jobs` with a queue, never the watch's own function; it knows nothing of how another chain names jobs, and a later merge of `main` runs it again): a workspace in `restricted`, one in `shut` and one without the key, each with a running campaign: **after one round of the runner the pause
-  has reached the simulated platform**. In the same three: a start, a higher and a lower budget, a later end day and a cap that stand ready are sent by no round; the eight jobs of the table in contract section 8 each run and end
+  has reached the simulated platform**. In the same three: a start, a higher and a lower budget, a later end day and a cap that stand ready are sent by no round; the eight jobs of the table in contract section 8 each run and end; `advertising.apply` with a start that stands ready and `advertising.money` with money that arrives start nothing there; `jobs-account.test.ts` as contract section 8 says, with a planted job that is missing in the table
 - **off and on**: the key gone for one watch run and back: paused, and nothing runs before `start`, which refuses with old terms and without money; gone and back between two runs: nothing paused, nothing written; the report names the interval
 - **two planted faults are found**: a key off whose campaigns go on, and a pause that is sent as a removal; the customer's own `stop` without the key: procedure, job, claim and door, until the simulated platform says paused
 - **`stages.test.ts`**, a table: stage `ok`, `past_due`, `restricted`, `shut`, a trial 40 hours before its close, each with a policy
@@ -84,7 +84,7 @@ stage and in every plan.
 - the watch of a tenant at each stage; close refused, then done after the pauses; delete refused with a day not settled
 - `pnpm test packages/server-admin` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts
-  packages/server/test/advertising/watch/stages.test.ts packages/server/test/advertising/watch/every-stage.test.ts
+  packages/server/test/advertising/watch/stages.test.ts packages/server/test/advertising/watch/every-stage.test.ts packages/server/test/advertising/jobs-account.test.ts
   packages/server-admin/test/advertising/lifecycle.test.ts` passes, and so do
   the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks

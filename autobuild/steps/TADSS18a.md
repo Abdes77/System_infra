@@ -63,6 +63,7 @@ anything.
   `problemsLeftOut`).
 - For Google `largestMovableDaily` holds for a campaign alone in its account whose budget does not change in that month (2): say "at
   most", never "you can".
+- `checkAdText` alone is called; `writeAdTexts` is not (contract section 4).
 
 ## Done when
 
