@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/settings/personal`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
@@ -56,6 +56,10 @@ const NavigationSettingsPage = pageChunk(
   () => import('./views/settings/navigation'),
   (m) => m.NavigationSettingsPage,
 );
+const PersonalSettingsPage = pageChunk(
+  () => import('./views/settings/personal'),
+  (m) => m.PersonalSettingsPage,
+);
 const LazyGroups = pageChunk(
   () => import('./views/settings/groups'),
   (m) => m.GroupsPage,
@@ -65,6 +69,7 @@ const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
 const NavigationSettingsPending = chunkPending('shell', 'navigation.loading');
+const PersonalSettingsPending = chunkPending('shell', 'personal.loading');
 const EmailPending = chunkPending('email', 'loading');
 
 /**
@@ -210,6 +215,16 @@ const navigationSettingsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <NavigationSettingsPage />),
 });
 
+const personalSettingsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/personal',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => PersonalSettingsPage.load(),
+  pendingComponent: PersonalSettingsPending,
+  component: () => (isAppHost() ? <NotFound /> : <PersonalSettingsPage />),
+});
+
 const organisationRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/organisation',
@@ -327,6 +342,7 @@ export const router = createRouter({
       builderRoute,
       membersRoute,
       navigationSettingsRoute,
+      personalSettingsRoute,
       organisationRoute,
       groupsRoute,
       domainRoute,

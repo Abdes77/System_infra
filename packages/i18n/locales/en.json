@@ -126,7 +126,32 @@
       "keepVisibleItem": "Menu item or block",
       "offFor": "Members this is off for",
       "offForHelp": "These members see the app as their role has it. Nothing they made is deleted: it is back when they are taken off this list.",
-      "offForMember": "Member"
+      "offForMember": "Member",
+      "menu": "Personal changes",
+      "title": "Personal changes",
+      "intro": "Choose what members may change for themselves. Switching something off deletes nothing: what members made is kept, and it is back when you switch it on again.",
+      "loading": "Loading the settings for personal changes…",
+      "loadFailed": "The settings for personal changes could not be loaded.",
+      "partsTitle": "What members may do",
+      "partsHelp": "Each switch applies to every member of the workspace and is saved at once.",
+      "saved": "Saved.",
+      "saveFailed": "The change could not be saved. Try again.",
+      "conflict": "Someone else changed this setting, so your change was not saved. The page shows the newest values.",
+      "keepIntro": "Members can hide entries of their own menu. They cannot hide the ones ticked here.",
+      "keepEntry": "Everyone keeps this entry",
+      "keepEmpty": "Your menu has no entries.",
+      "keepOthers_one": "{{count}} more item is always visible: a block, or an entry that is not in your menu. It stays that way.",
+      "keepOthers_other": "{{count}} more items are always visible: blocks, or entries that are not in your menu. They stay that way.",
+      "keepFull": "The list is full: it takes at most {{most}}. Untick an entry to keep another one.",
+      "offForNote": "This is your own list. Whether a person is on it says nothing about whether they have changed anything for themselves.",
+      "offForEmpty": "Nobody is on the list.",
+      "offForFull": "The list is full: it takes at most {{most}}. Remove somebody to add another member.",
+      "former": "No longer a member",
+      "addMember": "Add to the list",
+      "chooseMember": "Choose a member",
+      "remove": "Remove",
+      "membersLoading": "Loading the members…",
+      "membersFailed": "The members could not be loaded."
     },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
@@ -2514,6 +2539,60 @@
         "topbar": "Top bar"
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "personalSwitch": {
+      "nav": "Personal changes",
+      "title": "Personal changes",
+      "intro": "This stops what users may change for themselves in ALL companies on the platform, not in one company. To switch it off for one company, change that company's features.",
+      "kept": "Nothing is deleted. What users made is back when you allow the part again.",
+      "timing": "The servers follow within 10 seconds. A browser that is open follows within about a minute, or within six minutes where the change feed is on.",
+      "loading": "Loading the switch for personal changes…",
+      "loadFailed": "The switch for personal changes could not be loaded.",
+      "notAllowed": "You are not allowed to see or change this switch.",
+      "allowedMeans": "Allowed does not mean on: a company has a part when its plan includes it and its own admin has not switched it off.",
+      "parts": {
+        "layout": "Own layout",
+        "fields": "Own fields",
+        "pages": "Own pages",
+        "share": "Showing own pages to others"
+      },
+      "help": {
+        "layout": "Users move and hide menu items and blocks for themselves.",
+        "fields": "Users add fields to records that only they see.",
+        "pages": "Users make pages that only they see.",
+        "share": "Users show a page of their own to colleagues."
+      },
+      "state": {
+        "allowed": "Allowed",
+        "stopped": "Stopped for all companies"
+      },
+      "stop": "Stop for all companies",
+      "allow": "Allow again",
+      "stopAll": "Stop all four",
+      "last": "Last change",
+      "lastReason": "Reason: {{reason}}",
+      "lastAt": "{{when}} (UTC)",
+      "never": "Nobody has changed this switch yet.",
+      "ask": {
+        "stop": "Stop “{{part}}” for ALL companies?",
+        "allow": "Allow “{{part}}” again for ALL companies?",
+        "stopAll": "Stop all four parts for ALL companies?",
+        "stopText": "This applies to ALL companies on the platform, not to one. Users go back to the app as their company set it up. Nothing is deleted.",
+        "allowText": "This applies to ALL companies on the platform, not to one. Companies that have this part get it back, with everything their users made.",
+        "reason": "Reason",
+        "reasonHelp": "At least {{least}} characters. The reason is kept in the staff log.",
+        "cancel": "Cancel",
+        "confirmStop": "Stop for ALL companies",
+        "confirmAllow": "Allow for ALL companies",
+        "sending": "Sending…",
+        "failed": "The change could not be made. Your reason is kept: try again."
+      },
+      "done": {
+        "stop": "“{{part}}” is stopped for all companies.",
+        "allow": "“{{part}}” is allowed again for all companies.",
+        "stopAll": "All four parts are stopped for all companies."
+      },
+      "changed": "The switch was changed while you were deciding, so your change was not sent. The page shows the state as it is now."
     }
   },
   "emails": {

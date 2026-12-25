@@ -1,5 +1,5 @@
 // The settings pages that are chunks of their own (members, groups, domain, email, connections,
-// legal entities, scheduling, voice)
+// legal entities, scheduling, voice, personal changes)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -124,6 +124,15 @@ const ANSWERS: Record<string, unknown> = {
       },
     ],
     limit: 5,
+  },
+  'settings.module.get': {
+    module: 'personal',
+    hash: 'h',
+    settings: [
+      { key: 'layout', field: {}, value: true, tenantVersion: null },
+      { key: 'off_for', field: { maxItems: 400 }, value: ['u2'], tenantVersion: 1 },
+    ],
+    issues: [],
   },
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
@@ -265,13 +274,24 @@ const meOf = (over: Record<string, unknown> = {}) =>
     support: null,
     ...over,
   });
+// The page of the personal changes alone needs these two: with `settings.module` the voice page
+// would ask for its setting too.
+const PERSONAL = [...FEATURES, 'settings.module', 'personal.layout'];
 const withoutFeature = (feature: string) =>
   meOf({ features: FEATURES.filter((f) => f !== feature) });
+const personalWithout = (feature: string) =>
+  meOf({ features: PERSONAL.filter((f) => f !== feature) });
 const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: false } });
 
 type Texts = { loading: string; loadFailed: string };
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
-  shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
+  shell: {
+    error: string;
+    members: Texts;
+    userGroups: Texts;
+    domain: Texts;
+    personal: Texts & { membersFailed: string };
+  };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
   money: { entities: Texts };
@@ -282,6 +302,8 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
 type PageSpec = {
   name: string;
   path: string;
+  /** What `me` has for this page and not for the others. */
+  over?: Record<string, unknown>;
   /** The module the route imports, as the test mocks it. */
   module: string;
   /** The data calls the page draws at first paint. */
@@ -292,6 +314,8 @@ type PageSpec = {
   /** The loading text and the error text of the page. */
   loading: string;
   failed: string;
+  /** The error text of a call whose failure leaves the rest of the page standing. */
+  failedPart?: Record<string, string>;
   /** Each part of the page's check turned off. */
   refused: { name: string; me: unknown }[];
 };
@@ -415,6 +439,31 @@ const PAGES: PageSpec[] = [
     loading: en.assistant.voice.page.loading,
     failed: en.assistant.voice.page.loadFailed,
     refused: [{ name: 'assistant.voice off', me: withoutFeature('assistant.voice') }],
+  },
+  {
+    name: 'personal changes',
+    path: '/settings/personal',
+    over: { features: PERSONAL },
+    module: '../src/views/settings/personal.tsx',
+    calls: ['settings.module.get', 'members.list'],
+    page: section('personal-title'),
+    // The values of the settings, and the name of the member on the list.
+    hasData: (host) =>
+      host.querySelector('#personal-layout')?.getAttribute('aria-checked') === 'true' &&
+      host
+        .querySelector('ul[aria-labelledby="personal-off-for"]')
+        ?.textContent?.includes(MEMBER) === true,
+    loading: en.shell.personal.loading,
+    failed: en.shell.personal.loadFailed,
+    failedPart: { 'members.list': en.shell.personal.membersFailed },
+    refused: [
+      { name: 'settings.module off', me: personalWithout('settings.module') },
+      { name: 'no personal feature', me: personalWithout('personal.layout') },
+      {
+        name: 'no customize',
+        me: meOf({ features: PERSONAL, grants: { ...GRANTS, customize: false } }),
+      },
+    ],
   },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);
@@ -557,13 +606,16 @@ async function unmount(): Promise<void> {
   mounted = null;
 }
 
-/** A new app for the next case of a loop: modules afresh, state reset, `setup` applied. */
-async function restart(setup: () => void = () => {}): Promise<void> {
+/**
+ * A new app for the next case of a loop: modules afresh, state reset, `me` as the page needs it,
+ * `setup` applied.
+ */
+async function restart(setup: () => void = () => {}, opened?: PageSpec): Promise<void> {
   await unmount();
   vi.resetModules();
   for (const spec of PAGES) vi.doMock(spec.module, heldModule(spec));
   fake.host.app = false;
-  fake.me = meOf();
+  fake.me = meOf(opened?.over);
   fake.sessionEnded = false;
   fake.signedOut = false;
   fake.failures = {};
@@ -619,7 +671,7 @@ afterEach(async () => {
 describe('the settings pages that are their own chunks load chunk and data in their loaders', () => {
   it("keeps the previous page visible until the next page's chunk and data have loaded", async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       const shell = app.shell();
@@ -654,7 +706,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
   it('draws each settings page with its data on first paint, without a loading text', async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       const from = app.seen.length;
@@ -722,7 +774,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
       // A locked workspace is sent from the page to /billing.
       await restart(() => {
-        fake.me = meOf({ locked: true });
+        fake.me = meOf({ ...spec.over, locked: true });
       });
       await releaseAll();
       app = await mountApp(spec.path, spec);
@@ -737,16 +789,17 @@ describe('the settings pages that are their own chunks load chunk and data in th
     for (const spec of PAGES) {
       for (const call of spec.calls) {
         const label = `${spec.name}: ${call}`;
+        const failed = spec.failedPart?.[call] ?? spec.failed;
         await restart(() => {
           fake.failures[call] = 'INTERNAL_SERVER_ERROR';
-        });
+        }, spec);
         const app = await mountApp('/', spec);
         await vi.waitFor(() => expect(visible(app.welcome()), label).toBe(true));
         const from = app.seen.length;
         await app.go(spec.path);
         expect(visible(app.welcome()), label).toBe(true);
         await releaseAll();
-        await vi.waitFor(() => expect(app.host.textContent, label).toContain(spec.failed));
+        await vi.waitFor(() => expect(app.host.textContent, label).toContain(failed));
         await settle();
         expect(visible(spec.page(app.host)), label).toBe(true);
         expect(visible(app.shell()), label).toBe(true);
@@ -763,7 +816,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         }
         // From the first state without the welcome page, the error is there.
         for (const state of after(app.seen, from)) {
-          expect(state.text, label).toContain(spec.failed);
+          expect(state.text, label).toContain(failed);
         }
         // The page draws the error the loader met, and does not ask again.
         expect(fake.counts[call], label).toBe(1);
@@ -773,7 +826,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
   it('asks the API once for each query of a navigation', async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       const meBefore = fake.counts['me.get'] ?? 0;
@@ -789,7 +842,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
   it('waits again for the data on a second visit', async () => {
     for (const spec of PAGES) {
-      await restart();
+      await restart(undefined, spec);
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       await app.go(spec.path);
@@ -849,7 +902,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         const label = `${spec.name}: ${call}`;
         await restart(() => {
           fake.failures[call] = 'UNAUTHENTICATED';
-        });
+        }, spec);
         await releaseAll();
         const app = await mountApp(spec.path, spec);
         await vi.waitFor(() => expect(app.resolved(), label).toBe('/login'));

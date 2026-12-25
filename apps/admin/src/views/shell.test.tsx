@@ -1,5 +1,5 @@
 // The sidebar of the admin app against a fake staff session: Tenants, Templates, Upgrades, Email
-// (track T09C) and Connectors (track T08A) are always there; Operations needs `jobs.read`, Service credits `credits.read` and Staff
+// (track T09C) and Connectors (track T08A) are always there; Personal changes (track TUP5) needs `jobs.manage`, Operations `jobs.read`, Service credits `credits.read` and Staff
 // `staff.manage`. Staff roles are rows that staff edit (track T12A), so a role can hold any mix of
 // these, also none: an entry whose page would only answer "not allowed" is not offered.
 import { readFileSync } from 'node:fs';
@@ -113,7 +113,26 @@ describe('the sidebar of the admin app', () => {
   });
 
   it('does not take the manage names for the read names', async () => {
-    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual(ALWAYS);
+    // `jobs.manage` is the permission of an entry of its own (track TUP5), and of no other.
+    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual([
+      ...ALWAYS,
+      '/personal-switch',
+    ]);
+  });
+
+  it('offers Personal changes to a role that holds jobs.manage, after Design and before Operations', async () => {
+    expect(await entries(['tenants.read', 'jobs.read', 'jobs.manage'])).toEqual([
+      ...ALWAYS,
+      '/plans',
+      '/design',
+      '/personal-switch',
+      '/operations',
+    ]);
+    const link = host.querySelector('[data-slot="sidebar"] a[href="/personal-switch"]');
+    expect(link?.textContent).toBe('Personal changes');
+    // Both procedures of its page name that permission.
+    expect(permissionOf('personalSwitch.get')).toBe('jobs.manage');
+    expect(permissionOf('personalSwitch.set')).toBe('jobs.manage');
   });
 
   it('offers all eight, in order, to a role that holds the three', async () => {

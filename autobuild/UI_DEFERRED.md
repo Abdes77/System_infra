@@ -384,7 +384,7 @@ No editor is built before the mock-ups (`docs/design/part-47.md`, section 13). U
 | TUP6 | the screen's own step | Choosing own columns in a list | `personal.layout.change` |
 | TUP3 | the screen's own step | Own pages: build by hand from the eight blocks, rename, order, remove | `personal.pages.*` |
 | TUP4 | the screen's own step | (Only after C47-6 is answered.) "Show to…" with people, groups and teams, who sees it, take back; "shown to me", with "keep a copy" and the line that a copy stays when the page is taken back | `personal.pages.share`, `.unshare`, `.shares`, `personal.shared.*` |
-| TUP5 | the screen's own step | Staff: the stop for all with its reason. The tenant's own switches stand in the generic settings page; choosing `keepVisible` by pointing at a block belongs to the builder | `personalSwitch.get`, `.set`; `settings.module.set` |
+| TUP5 | TUP5S10 | (Built on 25 December 2026 by TUP5S10: the staff's page `/personal-switch`, the stop for all with its reason, and the company's own page `/settings/personal`, the switches, the menu entries everyone keeps and the members it is off for; there is no generic settings page; the rest stays deferred.) Choosing blocks of `keepVisible` by pointing at them, which belongs to the builder; the control for `share`, which waits for C47-6 (TUP4) | `personalSwitch.get`, `.set`; `settings.module.get`, `.set`; `members.list` |
 
 ### Track TAB1 (the test engine), added by TAB1S13
 
