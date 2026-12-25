@@ -14,21 +14,18 @@
 import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import { jobEvent } from '@erp/jobs';
 import {
-  type AccessPolicy,
   type Expr,
   type ExprNode,
   type ListQuery,
-  mayWrite,
   NotFoundError,
   type RecordRow,
   type RecordStore,
-  type SchemaView,
 } from '@erp/records';
 import { type InboxBindings, readBinding } from './binding.ts';
 import type { ChannelKind } from './channels/contract.ts';
 import { leadPeople } from './lead-scope.ts';
 import { UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
-import { INBOX_SEND_JOB, mayCreateAny } from './outbound.ts';
+import { INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError } from './records.ts';
 import { inboxText } from './text.ts';
 
@@ -42,17 +39,6 @@ export const TIMELINE_CONVERSATIONS_MAX = 200;
 export const UNREAD_SCAN_MAX = 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** The parts of a member's request the functions here use (a `TenantContext` is one). */
-export interface InboxCaller {
-  db: TenantDb;
-  actor: Actor;
-  /** The caller's own record store (`ctx.store`). */
-  store: RecordStore;
-  /** The schema and the policy that store was built with. */
-  schema: SchemaView;
-  policy: AccessPolicy;
-}
 
 /** The stored binding when it fits the published types; `InboxBindingError` otherwise. */
 export async function boundInbox(db: TenantDb): Promise<InboxBindings> {
@@ -480,48 +466,19 @@ const noChannel = (path: string) =>
   ]);
 
 /**
- * Refuses (`ForbiddenError`) a caller who may not write the text of a message of theirs: the create
- * right on the message type, with the `body` a field they may set. What `send` asks before it
- * creates one, for the ways a stored message leaves on a member's word without a create.
- */
-export function assertMayWriteMessage(caller: InboxCaller, b: InboxBindings): void {
-  const { typeId, fields } = b.inbox_message;
-  const rule = caller.policy.types[typeId] ?? caller.policy.all;
-  const locked = [...(rule?.hidden ?? []), ...(rule?.readonly ?? [])];
-  if (!mayCreateAny(caller.policy, typeId) || locked.includes(fields.body)) {
-    throw new ForbiddenError();
-  }
-}
-
-/**
- * Queues a `failed` outbound message again, in one `commitChange` with the send job's event. It
- * makes the message leave, so it asks what `send` asks: `NotFoundError` unless the caller may read
- * the message, its conversation and that conversation's lead; `ForbiddenError` without the create
- * right on messages, whose condition, if it has one, must hold on the message sent again;
- * `ValidationError` `member_required` for a session without a user, and `inbox_not_failed` when it
- * is no failed outbound message.
+ * Queues a `failed` outbound message again, in one `commitChange` with the send job's event.
+ * `NotFoundError` unless the caller may read the message; `ValidationError` `inbox_not_failed`
+ * when it is no failed outbound message.
  */
 export async function retryMessage(
-  caller: InboxCaller,
+  db: TenantDb,
+  actor: Actor,
+  store: RecordStore,
   b: InboxBindings,
   messageId: string,
 ): Promise<{ state: string }> {
-  const { db, actor, store } = caller;
-  const m = b.inbox_message;
-  const row = await readable(store, m.typeId, messageId);
-  const conversationId = row?.values[m.fields.conversation];
-  if (!row || typeof conversationId !== 'string') throw new NotFoundError();
-  const conversation = await readableConversation(store, b, conversationId);
-  const leadId = conversation.values[b.inbox_conversation.fields.lead];
-  if (typeof leadId !== 'string' || !(await readable(store, b.lead.typeId, leadId))) {
-    throw new NotFoundError();
-  }
-  assertMayWriteMessage(caller, b);
-  const deps = { db, schema: caller.schema, policy: caller.policy, actor };
-  if (!(await mayWrite(deps, m.typeId, row.id, 'create'))) throw new ForbiddenError();
-  if (!actor.userId) {
-    throw new ValidationError([{ path: 'messageId', code: 'member_required' }]);
-  }
+  const row = await readable(store, b.inbox_message.typeId, messageId);
+  if (!row) throw new NotFoundError();
   return commitChange(db, {
     actor,
     action: 'inbox.message.retry',

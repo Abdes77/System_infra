@@ -150,7 +150,7 @@ export interface QueueOutboundOptions {
 }
 
 /** Whether `policy` lets its holder create a record of `typeId` at all (a condition aside). */
-export function mayCreateAny(policy: AccessPolicy, typeId: string): boolean {
+function mayCreateAny(policy: AccessPolicy, typeId: string): boolean {
   const rule = policy.types[typeId] ?? policy.all;
   return rule?.create?.allow === true;
 }

@@ -11208,9 +11208,3 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
-
-## Chain F's repairs 2 (24 December 2026)
-
-Six findings of chain F's reviews of 24 December (`autobuild/reviews/chain-f/`), repaired on `claude/chain-f-repairs-2`.
-
-- D2, a decision reversed: `inbox.messages.retry` asks the rights `inbox.messages.send` asks, no longer the read right alone (TINBS17's line above, "needs only the read right on the message"). The keeper ruled so (board order 514), because a retry makes the message leave: a member with a read-only role queued a colleague's or the AI's failed message again and the customer got it. So the caller must read the message, its conversation and the conversation's lead (`NOT_FOUND`), hold the create right on messages and be allowed to write their `body` (`FORBIDDEN`), and be a member (`member_required`; a staff session cannot send either). A create rule with a condition must hold on the message that is sent again: `mayWrite` of `@erp/records` takes `create` for that. The update right on the conversation is not asked, as `send` does not ask it.

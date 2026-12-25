@@ -6584,7 +6584,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 | `inbox.conversations.assign` | `inbox.core` | member | `{ id, expectedVersion, userId \| null }` -> conversation item |
 | `inbox.messages.list` | `inbox.core` | member | `{ conversationId, cursor?, limit? }` -> `{ items, nextCursor }` |
 | `inbox.messages.send` | `inbox.core` | member | `{ leadId, conversationId?, channel?, text, commandId }` -> message item |
-| `inbox.messages.retry` | `inbox.core` | member (the rights of `send`) | `{ messageId }` -> `{ state }` |
+| `inbox.messages.retry` | `inbox.core` | member | `{ messageId }` -> `{ state }` |
 | `inbox.leads.list` | `inbox.core` | member | `{ filter?: { channel?, assignee?, unreadOnly? }, cursor?, limit? <= 50 }` -> `{ items: lead item[], nextCursor }` |
 | `inbox.leads.timeline` | `inbox.core` | member | `{ leadId, cursor?, limit? <= 100 }` -> `{ items: message item[], nextCursor }` |
 | `inbox.leads.markRead` | `inbox.core` | member | `{ leadId }` -> `{}` |

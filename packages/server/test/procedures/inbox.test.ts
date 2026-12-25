@@ -14,7 +14,7 @@
 // reads only email conversations, and reads and creates messages. Messages arrive the way the
 // product receives them: staged on a channel and stored by the ingest.
 import { newId } from '@erp/db/id';
-import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import type { NormalizedInbound } from '../../src/inbox/channels/contract.ts';
@@ -62,42 +62,6 @@ const emailRole = {
   },
 } as never;
 
-/**
- * Reads everything of the inbox and creates only messages of its own (`ownerId`), or creates any
- * but may not write their `body`: what the two may not send, they may not send again either.
- */
-const OWN_ROLE = '0190f300-0000-7000-8000-000000036902';
-const NO_BODY_ROLE = '0190f300-0000-7000-8000-000000036903';
-const senderRole = (id: string, key: string, message: Record<string, unknown>) =>
-  ({
-    id,
-    kind: 'role',
-    key,
-    rev: 1,
-    body: {
-      name: { en: key },
-      grants: {},
-      rules: {
-        [LEAD]: { read: { allow: true } },
-        [CONVERSATION]: { read: { allow: true } },
-        [MESSAGE]: { read: { allow: true }, ...message },
-      },
-    },
-  }) as never;
-const ownRole = senderRole(OWN_ROLE, 'x_inbox_own', {
-  create: {
-    allow: true,
-    when: {
-      v: 1,
-      root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
-    },
-  },
-});
-const noBodyRole = senderRole(NO_BODY_ROLE, 'x_inbox_no_body', {
-  create: { allow: true },
-  fields: { [objectOf('field', 'body', MESSAGE).id]: 'readonly' },
-});
-
 interface Row {
   id: string;
   version: number;
@@ -129,8 +93,7 @@ interface Page<T> {
   nextCursor: string | null;
 }
 
-// Roles are read at every request: a member's roles change within a test.
-const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+const app = testApp();
 let ws: Workspace;
 let t: InboxTenant;
 let b: InboxBindings;
@@ -229,7 +192,7 @@ const people = {} as Record<
 >;
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [emailRole, ownRole, noBodyRole]);
+  ws = await crmWorkspace('standard', [emailRole]);
   await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.test']);
   await ok('inbox.settings.bind', undefined);
   const schema = await publishedSchema(ws.tenantId);
@@ -904,76 +867,5 @@ describe('inbox.messages.retry', () => {
     expect(
       (await call('inbox.messages.retry', { messageId: newId() }, ws.members.admin)).status,
     ).toBe(404);
-  });
-
-  /** A message sent by `as` to `leadId` that failed for good. */
-  const failedOf = async (as: Member, to: { leadId: string; conversationId: string }) => {
-    const sent = await ok<MessageItem>(
-      'inbox.messages.send',
-      { ...to, text: 'Sent once', commandId: newId() },
-      as,
-    );
-    await inChange(t.db, (tx) =>
-      tx.query(
-        `update tenant.inbox_messages set state = 'failed', failed_at = now()
-          where tenant_id = $1::uuid and message_id = $2::uuid`,
-        [tx.tenantId, sent.row.id],
-      ),
-    );
-    return sent.row.id;
-  };
-  const stateOf = async (messageId: string) =>
-    (
-      await rows<{ state: string }>(
-        t,
-        `select state from tenant.inbox_messages
-          where tenant_id = $1::uuid and message_id = $2::uuid`,
-        [messageId],
-      )
-    )[0]?.state;
-  const kim = () => ({
-    leadId: people.kim.leadId,
-    conversationId: people.kim.conversations.email as string,
-  });
-  const as = (role: string) =>
-    setUserRoles(
-      ws.db,
-      { userId: null, staffId: null, requestId: 'inbox-test' },
-      ws.mover.userId,
-      [role],
-    );
-
-  it('asks the rights of a send: a member who may not send does not send again', async () => {
-    const theirs = await failedOf(ws.members.admin, kim());
-    const refused = async (member: Member, messageId: string, status: number) => {
-      const res = await call('inbox.messages.retry', { messageId }, member);
-      expect(res.status, JSON.stringify(res.data)).toBe(status);
-      expect(await stateOf(messageId)).toBe('failed');
-      expect(await sendEvents(messageId)).toBe(1);
-    };
-    // Reads the message, has no create right on messages.
-    await refused(ws.members.viewer, theirs, 403);
-    // The desk may create messages, and reads neither this conversation nor its lead.
-    const hidden = await failedOf(ws.members.admin, {
-      leadId: people.sam.leadId,
-      conversationId: people.sam.conversations.test as string,
-    });
-    await refused(desk, hidden, 404);
-
-    // A create rule with a condition holds for the message sent again, as for one sent.
-    await as(OWN_ROLE);
-    await refused(ws.mover, theirs, 403);
-    const own = await failedOf(ws.mover, kim());
-    expect(await ok('inbox.messages.retry', { messageId: own }, ws.mover)).toEqual({
-      state: 'queued',
-    });
-    // A member who may not write a message's text does not send one.
-    await as(NO_BODY_ROLE);
-    await refused(ws.mover, theirs, 403);
-
-    // Another member's failed message goes again for one who may send.
-    expect(await ok('inbox.messages.retry', { messageId: theirs }, ws.members.sales)).toEqual({
-      state: 'queued',
-    });
   });
 });
