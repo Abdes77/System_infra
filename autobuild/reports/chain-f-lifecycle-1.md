@@ -1,0 +1,323 @@
+# chain-f-lifecycle-1: the automatic deletion of closed accounts, made safe to switch on
+
+Build session of chain F. Board orders 501 (1) and 514 (F). Branch `claude/chain-f-lifecycle-1`, from main 2e056ed73.
+
+## What main already has (the orders say it has nothing)
+
+`packages/server-admin/src/lifecycle/auto.ts` (T11FS06) is an hourly part of the lifecycle tick
+(`LIFECYCLE_HOURLY`; admin cron route and staff worker). It makes a `delete` operation 7 days before
+the day, `notice.ts` mails the billing user, `delete.ts` runs it. So no job is added here. The faults
+below are in that job. Read in the code; each needs a test that is red on main first.
+
+| # | Fault | Where |
+| --- | --- | --- |
+| G1 | No switch. It runs as soon as `OPS_S3_BUCKET` is set, which RUNBOOK asks for before the next hosted release | auto.ts |
+| G2 | Reopened between the last look (`reopened()`) and the first removal: the open account is deleted. RUNBOOK says so itself | delete.ts, `objects` |
+| G3 | `setRetention` moves or cancels only a `queued` deletion; one that is `running` in `check` or `retain` goes on | delete.ts, lifecycle.ts |
+| G4 | All days are judged on the process clock (`new Date()` of the tick). One wrong clock mails every closed account a wrong day, or deletes early; `closed_at` can be dated in the past | auto.ts, delete.ts |
+
+## The questions, answered
+
+1. **Which closings count, from when.** Only `platform.tenants.status = 'closed'`, from `closed_at`:
+   closed on the customer's wish (`tenants.close`), and a trial without a card that ended (30 days
+   read-only, then `billing_advance` closes it). **Unpaid never counts**: `past_due`, `restricted` and
+   `shut` leave the status `active`; a test holds an account that has been `shut` for a year.
+2. **Reopened, extended, restored, held.**
+   - Reopened: the waiting deletion is cancelled (exists). Closed again: new 30 days, new notice.
+   - At the same moment: "The line" below. Longer retention: read again at both looks.
+   - Restore open: the deletion ends `restore_open` (exists), now also asked under the lock. A finished
+     restore does not move the day: REQUIREMENTS counts from the closing; staff lengthen the retention.
+   - Held: `lifecycle.cancel` holds until the account is closed again (exists).
+3. **The tenant's own longer retention** wins, never a shorter one (database checks, exist).
+4. **A clock that jumps.** The hourly part compares the tick's time with the database's `now()`: more
+   than 5 minutes apart, it makes, mails and dates nothing and reports `skipped: 'clock'`. Both looks of
+   the runner judge the closing day and the 7 days since the notice on the database's clock. One wrong
+   clock can delay a deletion, never bring it forward.
+5. **What is kept.** The audit log 7 years or longer, the certificate, `retained_archives`,
+   `trial_uses`, `service_credits`. **Financial documents: a gap, not closed here.** Main has no table of
+   issued documents: a customer's invoice is a record of a type it built, and its PDF, and the deletion
+   removes both. No rule can recognise them. RUNBOOK and HUMAN_TODO make it a condition until that is
+   solved: the key goes to **single accounts that staff have checked** for such documents, **never to a
+   plan**. The gap is an entry of OPEN_QUESTIONS, and told to the chain session.
+6. **Who is told.** The person responsible for payment, by email, at least 7 days before, naming the day
+   (exists); staff by the alert `deletion_due`. **Nobody told, nothing deleted** (the chain session,
+   25 December, 01:06 UTC): for an account without a usable address no automatic operation is made. The
+   hourly part looks again each hour, so an address entered later starts the notice and its 7 days. Once
+   its day has passed, staff get an alert of severity warning (which is mailed) that says why it was not
+   deleted; they delete it by hand or enter an address. `progress.notice` no longer stands in for a sent
+   notice. A departure from T11F's decision: recorded in DECISIONS, no owner question.
+7. **How staff see and stop it.** `lifecycle.retention`, `cancel`, `setRetention` and the switch. Their
+   screen is `autobuild/UI_DEFERRED.md` line 84, not built here.
+8. **The switch**, feature key `lifecycle.auto_delete`, off everywhere at first. Staff give it to one
+   account with the overrides they have (audited). The code allows a plan too, for later; point 5 says
+   why nobody does that now. RUNBOOK says that `pnpm seed:platform` must have run.
+   - **Off:** nothing new is made or mailed. A waiting automatic operation stays `queued`, removes
+     nothing and gets the mark `progress.paused`.
+   - **On again:** the hourly part replaces a marked operation nobody took over (`requested_by` null)
+     by a new one with a new notice and 7 full days. Until then a marked one never goes on, key on or not.
+     Off and on again before anybody looked: no mark, the old notice and its day still hold.
+   - A deletion staff asked for, or took over, never looks at the switch, the day or the notice.
+   - Not shown to customers: `me` and `billing` leave the key out of what they answer.
+
+## The line
+
+`mayDelete(tx)` is the one question: closed, the same `closed_at` as the operation's own (for **every**
+deletion, not only automatic ones), no open restore; for an automatic one also: key on, not marked
+paused, day reached, `not_before <= now()`, notice sent 7 days ago (always one that was sent), on the database's clock.
+
+- **Look 1, in `check`, before Stripe.** Nothing was done yet, so key off: marked and `wait` (`queued`).
+- **Look 2, `beginRemoval`, right before the first removal.** One transaction: `lockTenant`, then
+  `mayDelete`, then the mark `cursor.removalStartedAt` written by the lease-fenced checkpoint on the same
+  transaction, so a holder that lost its lease rolls back and stops. No: it ends `cancelled` with
+  `not_closed`, `extended`, `switched_off` or `not_due`; none is a hold (`blocked` in auto.ts), and it is
+  never put back to `queued` at a later phase.
+- **After that commit it runs to its end**, whatever the status or the key say.
+- Only the operation that is itself past the line (its own mark, or its phase `purge`/`platform`, or its
+  `filesRemoved` not null: this covers one `running` at the release) skips `mayDelete`. **Every later
+  operation asks it in full**: staff may have restored the account after a deletion failed half-way.
+  A failed one is finished by staff with `tenants.delete` (the alert `lifecycle_failed` names it), or by
+  the next automatic one with its own notice.
+- **Financial documents** (chain C, order 591): an account with a posted financial document is never
+  deleted by the automatic job. S2 leaves one named place for the question, before phase `objects` and
+  outside the lock (it reads the tenant's database); the call, `countPostedDocuments(tx)` of
+  `packages/records/src/store/document-state.ts`, is built after T15D is in main. Until then main has no
+  such document and no status to ask; RUNBOOK carries the rule.
+- `removalBegun(tenantId, conn)`, the same over all deletions of the tenant not `cancelled`, serves a
+  reopening only.
+- The operation's own `closed_at` is saved at look 1 before any `wait`; one that was null and is dated
+  later is no new closing.
+- **Paused** has one definition, used everywhere (claim, replacing, alert, archive drop, restore guard):
+  `state = 'queued' and requested_by is null and reason = 'automatic' and progress ? 'paused'`. A
+  taken-over one is not paused and blocks an archive drop and a restore like any other.
+- The claim leaves out only `queued` automatic operations that are paused or whose key is off. A
+  `running` one is always claimed, so it ends or finishes.
+- `check` still cancels the Stripe subscriptions before `retain`: an account reopened in between needs a
+  new subscription (RUNBOOK says so).
+
+**Migration: none.** The marks are in `cursor` and `progress`, which `cursorOf` and `progressOf` carry on.
+
+## TUI08 (`claude/final-build-tui08`, not in main)
+
+Its reopen asks only `tenants.removal_started_at` (its 5989), set in the old `procedures/delete.ts`, where
+nothing is removed any more. **Condition of its merge:** `beginRemoval` sets that column in its
+transaction (one line), or reopen asks `removalBegun`. A test here fails when the column exists and
+`beginRemoval` leaves it null, so the merge cannot forget it. None of its files is changed here.
+
+## Steps (one builder, opus; each reviewed on opus at high by an agent that did not see the work)
+
+- **S1. The switch and the hourly part.** `features.ts`; `auto.ts` and `notice.ts` (key in the SQL, before
+  the limits; mark, replace, clock); `tick.ts` (a paused or switched-off automatic operation is not
+  claimed; the seam `databaseNow` in `LifecycleSeams`, never from the environment); `alert-rules.ts`
+  (`deletion_due` without paused ones; the new warning for an account nobody can be told about, with its
+  text); `packages/db/src/archive-drop.ts` and the restore guard (a paused
+  operation blocks neither); `me.ts`, `billing.ts`; `testing.ts` and `isolation/world.ts` (key out).
+- **S2. The line.** `delete.ts`, `operations.ts`, `tick.ts` (checkpoint on a given transaction),
+  `auto.ts` (the codes). The race is proved with two real connections in both orders, held at the lock,
+  never with a sleep. Also: a stale lease holder; off, marked, on, claimed before the hourly part;
+  takeover, `setRetention` and `cancel` on a paused one; key off and longer retention during `retain`;
+  reopened and closed again under a staff deletion;
+  key off between two slices of `purge` and of `retain`; a restore open after a failure past the mark, then
+  the next deletion; closed a year ago, notice sent, process clock 8 days ahead; a failure after the mark; one running at the release.
+- **S3. Documents.** RUNBOOK, ARCHITECTURE, DECISIONS, design part 11 (2.12), THREAT_MODEL, HUMAN_TODO,
+  OPEN_QUESTIONS.
+
+Existing tests run on a time 400 days ahead: they get `databaseNow` and the key by override; no assertion
+of theirs is loosened. Each step: its own tests, then one full `pnpm verify` with exit 0. At the end:
+fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
+`node tools/checks/frozen.mjs --reviewed`, push, draft pull request.
+
+## Record
+
+- 25 December 2026: premise corrected and sent to the chain session.
+- 25 December 2026, 00:58 UTC: the chain session confirmed the premise, corrected orders 501 and 514,
+  approved G1 to G4 and set the rules for the switch in point 8. The Deploy line and
+  `docs/HUMAN_TODO.md` name that staff turn the key on; RUNBOOK's sentence on the bucket changes (S3).
+- Baseline: 7 lifecycle test files, 91 tests, pass on unchanged code.
+- Part 2: no branch has `login-second-factor.tsx` (386 heads swept). TUI01 plans it in its part B without
+  a step (`claude/final-build-tui01-c`, `autobuild/handoff/TUI01/facts-account.md` section 3); the chain
+  session was asked to say on the board that chain F builds it. Look at that branch again before the first commit.
+- 25 December 2026: plan review, round 1 (opus, high): 10 MUST, 5 SHOULD. Taken: 1 to 8, 11 to 13, 15.
+  9, 10 and 14 are met by leaving out what the plan had added beyond the approved points (no deletion
+  without a notice; the rule for financial documents; the day after a restore), each written down above.
+  13 in part: the key stays allowed in a plan, else the 30 days of REQUIREMENTS need a click per account.
+- 25 December 2026: plan review, round 2: five MUST, all taken (claim of running ones, `mayDelete` for
+  later operations, one definition of paused, `not_before` on the database's clock, no plan-level key
+  now). By the reviewer's word no third round is needed. S1 starts.
+- 25 December 2026, 01:10 UTC, chain D's answer (order 575): TUI08 writes nothing into
+  `lifecycle/delete.ts`; it waits for the reviewed commit of `beginRemoval` and `removalBegun` and then sets
+  its column there or drops it. Its reopen ends a waiting automatic deletion and refuses once
+  `removalBegun` is true. So S2 is pushed as soon as it is reviewed, before S3, and its commit goes to the
+  chain session at once.
+- At the merge of main: pull request 189 (TIMPL1) adds one call near the end of `deleteTenant` in
+  `lifecycle/delete.ts` (it leaves the shelf of import profiles). Keep it.
+- Part 2, 25 December 2026, 01:50 UTC, the chain session: the wider scope is agreed. The changes in the
+  sign-in callers go in one commit of their own, for TUI01. The browser test gets a stack or project of its
+  own with authenticator sign-in on; `.env.e2e` and `docs/DECISIONS.md` line 2732 stay as they are and no
+  time limit is raised. `docs/HUMAN_TODO.md` 12.T05-1 says that no customer may be required to use a second
+  factor before the pages for renewing backup codes and for a forgotten password exist (board, for TUI01).
+  The uncounted wrong passwords at `/two-factor/enable` are repairs 3's.
+- S2's brief is `chain-f-lifecycle-1-S2-brief.md`; where it differs from "The line" above, the brief holds
+  (the question about documents stands inside `objects`; a takeover starts with the closing staff saw; a
+  retention lengthened by more than 7 days ends `extended` at look 1). Accepted: after a deletion that
+  failed half-way `removalBegun` stays true, also after a restore, so such an account cannot be reopened.
+  For chain D, with the commit of S2: that sentence, and that its reopen should end or refuse every queued
+  deletion, also one staff asked for, and locks overrides before the tenant, against `tenant-lock.ts`.
+- Part 2, 25 December 2026, 01:56 UTC, the chain session: the suite `test:second-factor` and its GitHub
+  step are agreed. Its room comes only from `workflow-engine`, `billing-stage:matrix`,
+  `workflow-permissions` and `kpi:lifecycle:kl4` (fresh run each, limit at least 1.5 times the reading);
+  `check:selftest` is left alone (pull request 138). The limits change last, just before the pull request,
+  on the main of that hour. The pull request shows that the page's test really ran on GitHub.
+- S3's texts are drafted: `chain-f-lifecycle-1-S3-texts.md` (31 places, 10 files; `[CHECK S2]` marks to
+  settle). Decided on what it found: (1) no staff procedure sets the person responsible for payment, so the
+  alert must not promise "enter an address"; S2 corrects its text to deleting by hand or RUNBOOK.
+  (2) The staff app's plan page offers the key; its files are TUI08's, so chain D is asked to add the key
+  to `NOT_FOR_PLANS`. (3) With the key off nobody is reminded of the 30 days: written in RUNBOOK and
+  HUMAN_TODO as a task of staff.
+- 02:00 UTC: S1's independent review started on a fixed snapshot of its diff while its verify runs.
+  Chain D asked, through the chain session, for `lifecycle.auto_delete` in `NOT_FOR_PLANS`.
+- Part 2's plan is rewritten after its review (`chain-f-second-factor-plan.md`, all 12 findings); a second
+  reading by an agent that did not write it is started. Open: the core list of the acceptance has too little
+  room for the new suite (83 s to be found against about 174 needed), put to the chain session; and the
+  form of the CI step (a condition in the shell, because the rule allows no `if` on a step), to be judged
+  by the reviewer and shown openly in the pull request.
+- Chain session, 02:02 UTC: measure the new suite, take only the room the rule gives after pull request
+  138's 16 s; if that is not enough, land without the acceptance entry, with GitHub running it and one open
+  line in the pull request and in docs/DECISIONS.md; no cap is raised. CI: a job of its own that the joining
+  job `browser` needs is preferred, if ci-workflow.test.ts allows it unchanged; the shell condition is second
+  choice; the plan's reviewer decides. `NOT_FOR_PLANS` is on the board for chain D.
+- **S1, independent review (opus, high; snapshot tree 786cad706, read only): one MUST, seven SHOULD, no path
+  found that deletes a queued operation with the key off.** Decided:
+  - M1 (key off and on again between two hourly parts keeps the old notice and day): stays as the reviewed
+    plan has it. The account still had its full 7 days from a notice it got; what is missing is a second
+    notice. The repair belongs where the key is written (`overrides.ts`, `plans.ts`), files of TUI08, which
+    this session may not change. Written openly in DECISIONS and RUNBOOK (S3): whoever wants to stop ONE
+    deletion cancels it or extends the retention, and does not flick the key. Told to the chain session.
+  - S1 (a half-done deletion that ended `failed` with the key off is made no more, and its alert goes away
+    after 7 days): repaired in step S2, where "past the first removal" gets its definition: the alert stays
+    until the deletion is done. Nothing is started by itself with the key off.
+  - S2 (no mail key: the stand-in answers "sent"), S3 (a notice refused for ever raises no alert and fills
+    the batch), S4 (`deletion_due` announces what will not happen), S5 (one account's error stops the hour):
+    repaired now, each with a test. Tests for planted faults 5 and 6 (7 and 8 if a seam exists).
+  - S6 (staff refused once in a rare race; pressing again works) and S7 (`readRetention` shows a paused one as
+    pending, no screen reads it): left, recorded here.
+- **M1 is repaired after all** (the chain session asked, 02:03 UTC, whether it closes in this chain's own
+  files). `override_at` is not written by `overrides.setFeature`, but its `platform.staff_audit` row is, in the
+  same transaction, with the time. A queued automatic deletion made before the key's last switching off is
+  held back from then on, marked by the next hourly part and replaced: new notice, 7 full days. It can only
+  hold back. A switching off through a plan leaves no such row; there the hourly part stays the net. This
+  replaces the sentence "Off and on again before anybody looked" in the plan above.
+- Part 2's plan, second reading (opus, high): "change first", 3 MUST and 3 SHOULD, all taken into the third
+  version: the ten codes can no longer be lost in `scan`; the callers and the page reach main in one merge;
+  CI gets a job of its own that the joining job `e2e` needs. That job needs `ci-workflow.test.ts` to demand
+  two jobs in place of one (stricter, nothing taken away), so not "unchanged" as the chain session hoped;
+  the reviewer chose it all the same, because the shell condition slips past a rule's wording.
+- Chain session, 02:07 UTC: the stricter CI rule (`e2e` needs `browser` and `second-factor`, both results
+  demanded, each seen red) is agreed; it gets a line of its own in part 2's pull request.
+
+## Hand-over (02:12 UTC, 25 December; the account may stop at about 03:20 UTC)
+**The newest state is always the last entry of this section.**
+- *Done and reviewed:* both plans (part 1; part 2 in its third version), the S2 brief with its additions.
+- *S1, pushed as an interim state, NOT ready:* built and read by the independent reviewer; first full verify not
+  ended (2,208 test files through, none failed). Its repairs are open: no mail key counts as "sent"; alert for
+  a notice refused for ever, and the batch's order; `deletion_due` only when it will happen; one candidate's
+  error must not stop the hour; off and on again read from `staff_audit`; the alert's text; tests for staff
+  deleting a paused account and for the untold alert while a deletion runs. Details: S1's review above.
+- *Next:* repairs, focused tests, commit, push, second full verify. If that cannot end by 03:10 UTC: draft pull
+  request, and GitHub's whole run on exactly that commit is the proof (chain session, 02:10).
+- *Then:* S2 by its brief, push, name the reviewed commit of `beginRemoval`/`removalBegun` to the chain session;
+  S3 from the draft texts; fable review of the whole diff; `pnpm kpi:k1 --gate`; `node tools/checks/frozen.mjs
+  --reviewed`; part 2 from its plan on `claude/chain-f-second-factor`.
+- *Correction to part 2's room:* chain E measured `workflow-permissions` and `billing-stage:matrix` as tight
+  (order 626): do not count on their seconds. `workflow-engine` and `kpi:lifecycle:kl4` remain, about 52 s before
+  pull request 138's 16, so expect to land without the acceptance entry.
+- 02:22 UTC, decided by the chain session: `test:second-factor` lands without an acceptance entry and lowers no
+  other suite's limit; an open line in DECISIONS and in the pull request says so. The plan is changed.
+- 02:23 UTC. **S1's first full verify: exit 1** after 2,694 s at `pnpm test`: 6 tests in 4 files failed, 106,140
+  passed, 63 skipped; the checks after `pnpm test` did not run. (The entry of 02:12 says "none failed": true
+  of what had run by then only.) Causes: two inventories that must name what is new (`exports.test.ts` twice,
+  `contract.test.ts` once: `pausedDeletionSql`, `lifecycle.auto_delete`), and the key left in a plan of the
+  shared test database by this step's own tests (`tools/seed/platform.test.ts` twice, `device/open.test.ts`
+  once, to be confirmed by the second run). Being repaired with the review's points. The feature list of
+  `contract.test.ts` needs its line in DECISIONS (S3) and the frozen check.
+- 02:31 UTC, board order 655 (keeper's ruling): the automatic deletion must ask `countPostedDocuments` before
+  phase `objects`; an account with a posted financial document is never deleted automatically. It does not
+  apply on main: `git merge-tree` of `e62ebe79c` conflicts, `document-state.ts` and both its test files are not in
+  main, and the commit also changes `rights.ts` (permissions), which must not come along. **So it is a step of
+  its own, S4, built after T15D is in main:** in `mayDelete`, at both looks, for automatic operations only,
+  `getTenantDb(id, 'admin').read(countPostedDocuments)` (at look 2 before the transaction on the platform
+  database; an answer that fails counts as "do not delete"); refusal code and a staff alert; staff's deletion
+  by hand unchanged; tests with a posted, a reversed and a draft document. S2 leaves one clearly named place
+  for it. **Until S4 is in, the key is switched on for no account** (RUNBOOK, HUMAN_TODO, Deploy line).
+- 02:38 UTC. **S1's repairs are in** (review points S2 to S5, M1, the missing tests, the six failures of the first
+  verify). By the builder: 44 planted faults, each turned a test red, all taken out; typecheck, lint and check 0;
+  focused run 370 files passed, 1 failed (9,393 tests passed, 6 failed). The failed file, `billing-stage/
+  states.test.ts`, met a tenant that was suddenly `closed`; it passed twice since and in the first verify; the
+  cause is NOT proven (suspected: another file's billing job in the shared database). Watch it in the whole run.
+  `stack.slow.test.ts` (`ERP_SLOW_TESTS=1`): 2 tests of "drops the old month" fail; the same 2 fail on main 2e056ed73.
+  `deletion_untold` opens on the first possible day, not on `not_before`, which moves on each hour.
+- **Next:** draft pull request; GitHub's whole run on this commit is S1's second verify. The reviewer reads the
+  repairs. S2's builder starts.
+- 02:42 UTC. **The six failures of `billing-stage/states.test.ts` are explained; not S1's, the gap is in main.**
+  Trace in the test database: that file's tenant had the stored state `closed` since the day its 40-day-old
+  trial was over; only `platform_api.billing_advance` writes that, and `billing/advance-notices.test.ts` ran it in
+  the same four seconds. Its helper `narrowedPlatform` holds all other tenants with `skip locked`: a row being
+  written at that moment is skipped, and after its commit the sweep takes it. Reproduced by a test that puts the
+  commit there (red: `closed`; green after). Repair: a hold that is not whole is let go and tried again
+  (`holdOthers`); a commit of its own. The three files beside each other 4 times: 105 of 105 each time.
+  *The product:* the sweep closes only a card-less trial whose read-only days are over, by the database's clock,
+  which is its rule; no other account was closed, and nothing was deleted. S1's own tests run no billing sweep.
+- **S1's review, second round: accepted, no MUST.** SHOULD 1 (`no_mail`/`no_store` say nothing aloud) and 2
+  (match the audit row by `input.tenantId`, not `target`) go to S2's builder. SHOULD 3 (an index on
+  `staff_audit`) needs a migration: with S4, its number asked first. SHOULD 4 (`plans.setFeature` refuses the
+  key) after TUI08, whose file it is: with S4.
+- 02:53 UTC, board order 675 (GitHub is clogged): no push to `claude/chain-f-lifecycle-1` (pull request 227) until it
+  is among the next three of the lane; commits are collected on **`claude/chain-f-lifecycle-1-work`** (no pull request).
+  Unfinished work is saved there as commits marked "snapshot"; they are not part of the branch's history.
+- **S1's proof is one full local verify of `92a6080f4`, started 02:51 UTC** in a worktree of its own
+  (`/home/user/s1-verify`) with a PostgreSQL and a network of its own (`unshare -n -m`): every start of a test
+  run closes test tenants older than 5 minutes, so two runs on one database are no proof. Result: `s1-verify.exit`
+  and `s1-verify.txt` in the session's scratchpad.
+- 02:54 UTC: pull request 227 shows `verify` and `e2e` red on `385f46a89` and `92a6080f4`: both runs were cancelled
+  (order 675), no part failed, `static` passed on `385f46a89`. Said once in a comment there. Needs a new run at its turn.
+- 03:24 UTC, board order 711: two faults of main go into S2, red tests first. (a) `createOperation` for a deletion
+  takes no tenant lock: it now locks the tenant and looks at `closed` in the transaction of the insert; the
+  takeover in `procedures/delete.ts` too. (b) a staff request is bound to its closing at the request, not only
+  at `check`. TUI08 (`f1a839bb0`) reopens with the tenant's row first and a table lock on `tenant_operations` last;
+  `beginRemoval` takes the tenant, then the operation: read, no ring; a test holds it. TUI08 has no column
+  `removal_started_at` any more; what S2 had for it is taken out. For TUI08 later: its own `removalBegun` is
+  to be replaced by the one of `lifecycle/delete.ts`.
+- 03:47 UTC. **S2 is built** (`beginRemoval`, `removalBegun`, `mayDelete`, `checkpointOn`; S1's two review points; the
+  two faults of order 711). By the builder: 56 planted faults, one at a time, each turned a test red; server-admin,
+  lifecycle isolation and db lifecycle 159 files, 2,220 tests passed; typecheck, lint, check 0. `ERP_SLOW_TESTS=1`:
+  18 passed, 2 failed, the two "drops the old month" that S1's builder saw failing on main 2e056ed73 too. Not
+  run: full verify, `export-full.slow`, `tools/perf/lifecycle-run.ts`. Open: independent review, then S3 (the
+  builder's sentences for `[CHECK S2]` are below).
+- Lock order against TUI08's reopening: nothing holds a row or write lock on `tenant_operations` and then waits
+  for a tenant's row (every file read; one test with the exact table lock; the reversed order gave a real deadlock).
+- **For chain D:** `removalBegun(tenantId, conn)` from `lifecycle/delete.ts` (their own has the arguments the other way
+  round and also looks at `deletion_certificates`; mine does not). It stays true after a half-way failure, also when
+  staff restored the account since: such an account is not reopened.
+
+### S2's answers to `[CHECK S2]` in the S3 texts
+1. Line: add "Its mark is `removalStartedAt` in the operation's `progress`."
+2. Reopening list: `running`/`failed` with `progress.removalStartedAt`, or phase `purge`/`platform`: do not reopen. Phase
+   `objects` without it: `running`: reopen at once and read again; `failed`: nothing was removed. An earlier release's
+   deletion with `filesRemoved` above 0 also counts as begun.
+3. Failed half-way: `lifecycle_failed` stays open until a later deletion is done, whoever asked for it; key off: nothing
+   starts by itself.
+4. Running deletion and the switch: before the line it ends `cancelled`/`switched_off`; in `check` it is marked paused and
+   waits. Off and on again counts as switched off (new email, 7 full days); only a switch through a plan is not seen
+   before the hourly job. The older sentence on this in the texts and DECISIONS goes.
+5. Clock: day and 7 days judged on the database's clock at both looks; too early: first look waits, last look `not_due`.
+6. More time: in `check` a new day at most 7 days away makes it wait; from `retain` on a day not reached ends it `extended`.
+7. Codes: `not_closed`, `extended`, `switched_off`, `not_due` (cancelled), `restore_open` (failed); `posted_documents` with S4.
+8. Posted documents: a named place in `mayDelete`, automatic only; one comment today, asks nothing.
+9. The closing is written with the request under the tenant's lock; a takeover replaces it; a request right before a
+   reopening is refused `not_closed`; an earlier release's deletion whose tenant was closed after it was made ends
+   `not_closed`: ask again.
+10. THREAT_MODEL: new row "a request in the instant before a reopening": lock and closing; proof `line.test.ts`; for the
+    runners add `tick.test.ts` "checkpointOn".
+11. No migration. 12. Deploy: one in `retain`, or in `objects` before its file count, is asked again and ends
+    `switched_off`; its Stripe subscriptions are already cancelled.
+13. No bucket or no mail provider: the log says `lifecycle: auto_deletion.skipped no_store` / `no_mail`, with an error report.
+Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated since" from "closed again since".
