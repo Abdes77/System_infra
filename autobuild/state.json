@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNex3z1pj1x9mF5AnACX7",
   "lean": true,
-  "current": {
-    "id": "TADMS05d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "64b79e20965a957793b442e011c8f6cf0d039ab7",
-    "issued": false,
-    "issued_at": "2026-12-25T10:12:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -360,9 +351,13 @@
       "attempts": 0
     },
     "TADMS05d": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-25T11:25:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADMS20e": {
       "status": "todo",
@@ -520,13 +515,5 @@
   ],
   "watchdog": "trig_016kPRZFoPH1QMohLrhfW7KA",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-25T01:39:00Z",
-  "last_failure": {
-    "id": "TADMS05d",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADMS05d.md) says:\nWritten by the orchestrator. The step is built and reviewed in lane 1. Its check `apart` cannot pass as it is written: it refuses `platform.ads_alarms` in `own-door.test.ts` (TADMS07c), a table of TADH that is in `main`, although the check is there for the names of TADS and TADY. The check is corrected between the steps, and the step is issued again with the same work.",
-    "log": null,
-    "at": "2026-12-25T10:12:33Z"
-  }
+  "taken_over_at": "2026-12-25T01:39:00Z"
 }
