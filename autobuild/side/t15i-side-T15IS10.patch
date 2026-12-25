@@ -1424,6 +1424,55 @@ index 000000000..a0d3dc1d7
 +    }
 +  });
 +});
+diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
+index 4ede65b2d..d254916a1 100644
+--- a/packages/server/test/invoicing/recalc.test.ts
++++ b/packages/server/test/invoicing/recalc.test.ts
+@@ -16,6 +16,7 @@ import { calculateInvoice } from '../../src/invoicing/calculate.ts';
+ import type { InvoicingContext } from '../../src/invoicing/context.ts';
+ import { creditInvoice } from '../../src/invoicing/credit.ts';
+ import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
++import { recordPayment, voidPayment } from '../../src/invoicing/payments.ts';
+ import { recalcInvoices } from '../../src/invoicing/recalc.ts';
+ import {
+   packEngine,
+@@ -33,6 +34,7 @@ import {
+   expectEventPerVersion,
+   fieldId,
+   type InvoicingWorkspace,
++  ISSUED,
+   invoicingWorkspace,
+   memberOf,
+   pastMidnight,
+@@ -905,7 +907,7 @@ describe('a formula of the tenant on a value of the money', () => {
+     await own.run();
+   }, 60_000);
+ 
+-  it('that reads such a figure: no write of a posting or a credit starts the job again', async () => {
++  it('that reads such a figure: no write of a posting, a payment or a credit starts the job again', async () => {
+     // Settles after the second save: the line is then computed with the discount it leads to.
+     const discount = { formula: 'IF(AMOUNT(net_amount) > 5, 50, 0)' };
+     const own = await owned([onTemplate('discount_percent', 'line', discount)]);
+@@ -928,6 +930,19 @@ describe('a formula of the tenant on a value of the money', () => {
+     expect((await postDocument(own.member, { id })).refused).toBeNull();
+     expect(await storedInvoice(own.tenant, id)).toMatchObject({ status: 'posted', total: 6_250 });
+     await rests(id);
++    // A payment and its voiding write the same document.
++    const amount = SEK(1_000);
++    const { id: payment } = await recordPayment(own.member, {
++      documentId: id,
++      paidOn: ISSUED,
++      amount,
++      method: 'bank',
++      commandId: newId(),
++    });
++    expect(await storedInvoice(own.tenant, id)).toMatchObject({ paid_amount: 1_000 });
++    await rests(id);
++    await voidPayment(own.member, { id: payment, reason: 'Mistake' });
++    await rests(id);
+     // The draft of a credit note ends its runs too, and so does its posting, also for the invoice.
+     const { id: note } = await creditInvoice(own.member, { id, commandId: newId() });
+     await own.run();
 diff --git a/packages/server/test/isolation-inputs/invoicing.ts b/packages/server/test/isolation-inputs/invoicing.ts
 index cb72ead50..a3a65185d 100644
 --- a/packages/server/test/isolation-inputs/invoicing.ts

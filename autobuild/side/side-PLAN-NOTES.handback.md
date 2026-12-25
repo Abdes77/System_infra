@@ -188,3 +188,7 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 - repeat.sh for merge 5: MERGE_HEAD is main then: look at the rule for T15D's step files and the list of files that stay ours; it stops when there is more than one merge base.
 - resolve.py: keep the general part; renew the rules made for merge 4 (contract hash 6e2ae8d7, tenancy.md 1.4, permissions.md 6, inbox kpi, feature keys). after.py: empty it, then look for silent double repairs, as in isolation/reports.test.ts.
 - autobuild/kpi.json holds T15D's values: measure again at the end.
+
+## 25 December 08:50 UTC: T15IS06 green on 350d17ba0 (side: 447/447, 594/594, contract 831/831)
+- Two faults of the draft repaired: a discount formula reading `net_amount` moved by the posting itself (posted 100.00 with 50 % discount), and a field a formula leaves empty gave a 500. Both now refused `formula_conflict` (NEW code: text in 13; contract/error list?).
+- For 06's reviewer: the exception (an empty tax code on a line posts with `posted_tax_code`): right, or a hidden wrong tax? `expectedTotal`; formulas that read what the posting writes, on header, line and tax row, chained over two fields; a posted document whose stored rows no longer add up is the worst case: compare rows with totals after every posting of every test.

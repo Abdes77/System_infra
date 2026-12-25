@@ -233,10 +233,10 @@ index 000000000..53981f3e6
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 392bf4a3e..d7ef062ee 100644
+index 392bf4a3e..6da7db6c8 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -3424,5 +3424,84 @@
+@@ -3424,5 +3424,85 @@
    },
    "money": {
      "unknownEntity": "⟦Ûñķñöŵñ çöɱþáñý⟧"
@@ -254,6 +254,7 @@ index 392bf4a3e..d7ef062ee 100644
 +      "credit_not_positive": "⟦Å çŕéðíţ ñöţé ɱüšţ çŕéðíţ áñ áɱöüñţ. Éñţéŕ ļíñéš ţĥáţ áðð üþ ţö ɱöŕé ţĥáñ žéŕö.⟧",
 +      "currency_mix": "⟦Ţĥé çüŕŕéñçý ɱüšţ ƀé ţĥé öñé öƒ ţĥé íñṽöíçé.⟧",
 +      "entity_country_missing": "⟦Ţĥé çöɱþáñý öƒ ţĥíš íñṽöíçé ĥáš ñö çöüñţŕý. Éñţéŕ íţ íñ ţĥé çöɱþáñý šéţţíñĝš.⟧",
++      "formula_conflict": "⟦Å ƒöŕɱüļá ðöéš ñöţ ƒíţ ŵĥáţ þöšţíñĝ ŵŕíţéš ĥéŕé. Çĥáñĝé ţĥé ƒöŕɱüļá ƒíŕšţ.⟧",
 +      "fully_credited": "⟦Ţĥíš íñṽöíçé íš áļŕéáðý çŕéðíţéð íñ ƒüļļ.⟧",
 +      "hidden_field": "⟦Šöɱéţĥíñĝ íñ á ƒíéļð ýöü çáññöţ šéé šţáñðš áĝáíñšţ ţĥíš. Åšķ šöɱéƀöðý ŵĥö çáñ šéé ţĥé ŵĥöļé íñṽöíçé ţö ļööķ áţ íţ.⟧",
 +      "in_future": "⟦Ţĥíš ðáý íš íñ ţĥé ƒüţüŕé. Éñţéŕ ţĥé ðáý ţĥé ɱöñéý ŵáš þáíð.⟧",
@@ -322,10 +323,10 @@ index 392bf4a3e..d7ef062ee 100644
    }
  }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index b9f064995..81ae52435 100644
+index b9f064995..2693c5a44 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -3424,5 +3424,84 @@
+@@ -3424,5 +3424,85 @@
    },
    "money": {
      "unknownEntity": "Unknown company"
@@ -343,6 +344,7 @@ index b9f064995..81ae52435 100644
 +      "credit_not_positive": "A credit note must credit an amount. Enter lines that add up to more than zero.",
 +      "currency_mix": "The currency must be the one of the invoice.",
 +      "entity_country_missing": "The company of this invoice has no country. Enter it in the company settings.",
++      "formula_conflict": "A formula does not fit what posting writes here. Change the formula first.",
 +      "fully_credited": "This invoice is already credited in full.",
 +      "hidden_field": "Something in a field you cannot see stands against this. Ask somebody who can see the whole invoice to look at it.",
 +      "in_future": "This day is in the future. Enter the day the money was paid.",

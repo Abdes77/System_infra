@@ -1195,10 +1195,10 @@ index fd9248b26..cb11128a7 100644
    settings: {
 diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
 new file mode 100644
-index 000000000..879a41e38
+index 000000000..5d7101546
 --- /dev/null
 +++ b/packages/server/test/invoicing/post.test.ts
-@@ -0,0 +1,1550 @@
+@@ -0,0 +1,1594 @@
 +// Posting an invoice (step T15IS06; design part 15, D12 to D16; Q15.65, Q15.70): every refusal
 +// leaves nothing behind, what a posted document holds, what a poster may learn, and postings at the
 +// same time as other work. Every posting goes through `post` of `support.ts`, which checks that the
@@ -2605,13 +2605,57 @@ index 000000000..879a41e38
 +    expect((await storedInvoice(own.ws.tenantId, id)).status).toBe('draft');
 +  }, 60_000);
 +
-+  it('is refused while a value of the money is worked out only when shown, or not stored yet', async () => {
-+    const template = (key: string, type: string, computed: JsonObject) => {
-+      const field = objectOf('field', key, type);
-+      const { defaultValue: _none, required: _any, ...body } = field.body as JsonObject;
-+      const base = { layer: w.ws.pin.templateId, rev: field.rev };
-+      return { ...field, base, body: { ...body, computed } } as unknown as ConfigObject;
++  /** The template's field `key`, worked out by a formula. */
++  const template = (key: string, type: string, computed: JsonObject) => {
++    const field = objectOf('field', key, type);
++    const { defaultValue: _none, required: _any, ...body } = field.body as JsonObject;
++    const base = { layer: w.ws.pin.templateId, rev: field.rev };
++    return { ...field, base, body: { ...body, computed } } as unknown as ConfigObject;
++  };
++
++  it('is refused when a formula would make it contradict itself, or keeps a field empty', async () => {
++    const said = async (field: ConfigObject, bought = false) => {
++      const own = await invoicingWorkspace([field]);
++      const client = await memberOf(own, templateRole('admin'));
++      const maker = documentMaker(own, client);
++      const { id } = await maker.draft({
++        legal_entity: await maker.sweden(),
++        buyer_name: 'Kim',
++        ...(bought ? { customer: await maker.company({ country: 'SE' }) } : {}),
++      });
++      const { refused } = await post(client, { id });
++      const [line] = await storedRows(own.ws.tenantId, 'rt_invoice_line', id);
++      const { status, number, total } = await storedInvoice(own.ws.tenantId, id);
++      return { refused, status, number, total, net: line?.net_amount, code: line?.tax_code };
 +    };
++    // The amounts are computed without the discount, and writing them would give the line one.
++    const discount = { formula: 'IF(AMOUNT(net_amount) > 5, 50, 0)' };
++    expect(await said(template('discount_percent', TYPES.line, discount))).toEqual({
++      refused: issue('lines', 'formula_conflict'),
++      status: 'draft',
++      number: null,
++      total: null,
++      net: null,
++      code: null,
++    });
++    // The customer's country cannot be kept on the invoice.
++    const none = { formula: 'IF(LEN(note) > 1000, "SE", "")' };
++    const country = template('buyer_country', TYPES.invoice, none);
++    expect(await said(country, true)).toMatchObject({
++      refused: issue('buyer_country', 'formula_conflict'),
++      status: 'draft',
++      number: null,
++    });
++    // Without a customer there is nothing to keep; a line keeps its code as `posted_tax_code`.
++    expect(await said(country)).toMatchObject({ refused: null, total: 12_500 });
++    const empty = { formula: 'IF(quantity > 1000, "S25", "")' };
++    expect(await said(template('tax_code', TYPES.line, empty))).toMatchObject({
++      refused: null,
++      total: 12_500,
++    });
++  }, 120_000);
++
++  it('is refused while a value of the money is worked out only when shown, or not stored yet', async () => {
 +    const added = (key: string, body: JsonObject) =>
 +      ({
 +        id: newId(),
@@ -2749,6 +2793,50 @@ index 000000000..879a41e38
 +    expect(cut).toContain(fieldId('invoice', 'net_total'));
 +  });
 +});
+diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
+index 23608b1a4..89414e91d 100644
+--- a/packages/server/test/invoicing/recalc.test.ts
++++ b/packages/server/test/invoicing/recalc.test.ts
+@@ -35,6 +35,7 @@ import {
+   invoicingWorkspace,
+   memberOf,
+   pastMidnight,
++  post as postDocument,
+   SEK,
+   sql,
+   storedInvoice,
+@@ -903,6 +904,31 @@ describe('a formula of the tenant on a value of the money', () => {
+     await own.run();
+   }, 60_000);
+ 
++  it('that reads such a figure: no write of a posting starts the job again', async () => {
++    // Settles after the second save: the line is then computed with the discount it leads to.
++    const discount = { formula: 'IF(AMOUNT(net_amount) > 5, 50, 0)' };
++    const own = await owned([onTemplate('discount_percent', 'line', discount)]);
++    const { id } = await own.maker.draft({ legal_entity: own.seller, buyer_name: 'Kim Berg' });
++    await own.run();
++    await own.maker.change('invoice', id, { note: 'settled' });
++    await own.run();
++    /** What stands now, and again after the jobs: they must have written nothing. */
++    const rests = async (document: string) => {
++      const all = async () => [
++        await storedInvoice(own.tenant, document),
++        await storedRows(own.tenant, 'rt_invoice_line', document),
++        await storedRows(own.tenant, 'rt_invoice_tax', document),
++      ];
++      const before = await all();
++      const ran = await own.run();
++      expect(ran.filter((r) => r.outcome !== 'done')).toEqual([]);
++      expect(await all()).toEqual(before);
++    };
++    expect((await postDocument(own.member, { id })).refused).toBeNull();
++    expect(await storedInvoice(own.tenant, id)).toMatchObject({ status: 'posted', total: 6_250 });
++    await rests(id);
++  }, 60_000);
++
+   it('worked out only when shown, or not stored yet: no figures, and the reason, never a wrong sum', async () => {
+     const issue = (path: string, code: string) => ({ total: null, issues: [{ path, code }] });
+     const discounted = await owned([
 diff --git a/packages/server/test/invoicing/support.ts b/packages/server/test/invoicing/support.ts
 index a6070c353..c9e7d3ce1 100644
 --- a/packages/server/test/invoicing/support.ts

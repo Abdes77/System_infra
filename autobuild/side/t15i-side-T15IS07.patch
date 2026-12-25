@@ -343,7 +343,7 @@ index 000000000..ff4082793
 +  );
 +});
 diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
-index 879a41e38..e7f7b30e1 100644
+index 5d7101546..301c265ac 100644
 --- a/packages/server/test/invoicing/post.test.ts
 +++ b/packages/server/test/invoicing/post.test.ts
 @@ -5,6 +5,7 @@

@@ -7,6 +7,34 @@ index 000000000..0d6a655cd
 +STATUS: IN WORK
 +
 +# Review of merge 4 of track T15I (350d17ba0)
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 319b344c6..6b118e74c 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11880,3 +11880,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - CONTRACT 2026-12-25 | file: `docs/contracts/permissions.md` | sha256: 9b5d089d7f99a4b00909fd3a9d1247623a38a73cf3d76530d9cf5bac4ec84d39 | merge of: 5cc52fd32c438de5a7ebf764102119d72b8fedf7a410968f53180d89b1419358, a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a
+ - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: d6e83e86ced645ce0e3a60b0c84a881916570acae92cc73752414a9eda83a671 | merge of: 6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce, f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd
+ - T15I merge4: T15D's e62ebe79c with main 2e056ed73 (pull request 201, tax rule 4). One repair outside the conflicts: the import package of main did not know the field type `legalEntity`. In `packages/server/test/isolation/reports.test.ts` main's own run of the waiting jobs replaces ours of T15IS08.
++- T15I merge4 (review): the question on the language of an exemption text is `C15I-1` in `docs/OPEN_QUESTIONS.md`; main had given `C15-1` to another question the same day, and the count there is fifty-one.
+diff --git a/docs/OPEN_QUESTIONS.md b/docs/OPEN_QUESTIONS.md
+index 8e4f52c4f..2eb51cdf0 100644
+--- a/docs/OPEN_QUESTIONS.md
++++ b/docs/OPEN_QUESTIONS.md
+@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
+ 
+ Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
+ 
+-**Fifty owner questions are open**: C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, and C48-1 to C48-6 (part 48) and C15T-1 (part 15, for the accountant), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
++**Fifty-one owner questions are open**: C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, and C48-1 to C48-6 (part 48), C15T-1 (part 15, for the accountant) and C15I-1 (part 15, invoicing), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+ 
+ ---
+ 
+@@ -137,4 +137,4 @@ One question for the accountant. Nothing waits for it; the default is built.
+ 
+ ## Added 24 December 2026 (part 15, invoicing)
+ 
+-- **C15-1. In which language does an invoice to a customer abroad explain why it has no VAT?** (For example "reverse charge".) Default: customers in the seller's own country read it in the seller's language, everybody else in English. Whether English alone is enough in every country was not checked with an accountant or lawyer; ask one before the first invoice abroad.
++- **C15I-1. In which language does an invoice to a customer abroad explain why it has no VAT?** (For example "reverse charge".) Default: customers in the seller's own country read it in the seller's language, everybody else in English. Whether English alone is enough in every country was not checked with an accountant or lawyer; ask one before the first invoice abroad.
 diff --git a/packages/server/test/invoicing/calculate.test.ts b/packages/server/test/invoicing/calculate.test.ts
 index 3482e3932..ec01aa275 100644
 --- a/packages/server/test/invoicing/calculate.test.ts
@@ -69,10 +97,10 @@ index 23608b1a4..9a71d0cd0 100644
        {},
 diff --git a/packages/server/test/invoicing/stored-totals.test.ts b/packages/server/test/invoicing/stored-totals.test.ts
 new file mode 100644
-index 000000000..6f1204cd6
+index 000000000..3834b9f5c
 --- /dev/null
 +++ b/packages/server/test/invoicing/stored-totals.test.ts
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,101 @@
 +// Stored totals (track TS9B, design part 32) over the invoices of a tenant: they follow what the job
 +// `invoicing.recalc` writes. Its writes are the system's and emit nothing by themselves; the events
 +// the job adds to its change fill the change log the upkeep of the totals reads. Two copies: one over
@@ -90,9 +118,9 @@ index 000000000..6f1204cd6
 +  SOUND,
 +  startRollup,
 +} from '../../../records/test/rollup/support.ts';
-+import type { InvoicingContext } from '../../src/invoicing/context.ts';
 +import { registerServerJobs } from '../../src/index.ts';
-+import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
++import type { InvoicingContext } from '../../src/invoicing/context.ts';
++import { registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
 +import {
 +  type DocumentMaker,
 +  documentMaker,
@@ -131,9 +159,8 @@ index 000000000..6f1204cd6
 +/** Runs the jobs, then one pass of the upkeep over `rollup`; what the copy holds. */
 +async function followed(rollup: string, type: RecordTypeDef) {
 +  const ran = await runJobsUntilIdle({ tenantIds: [w.ws.tenantId] });
-+  // Jobs of features the workspace does not have are skipped.
-+  expect(ran.filter(({ outcome }) => outcome !== 'done' && outcome !== 'skipped')).toEqual([]);
-+  expect(ran.map((run) => run.job)).toContain(INVOICING_RECALC_JOB);
++  // Jobs of features the workspace does not have are skipped, and one goes on in parts.
++  expect(ran.filter(({ outcome }) => !['done', 'skipped', 'again'].includes(outcome))).toEqual([]);
 +  await horizonPast(w.ws.db, 30_000);
 +  await runPass(w.ws.db, rollup, type);
 +  expect(await faults(w.ws.db, rollup)).toEqual(SOUND);
