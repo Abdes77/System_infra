@@ -32,12 +32,12 @@ export function countryProblems(rows: readonly CountrySpend[], account: readonly
 - That a wire refuses *every* pair would pass this: so at least `USD`, `EUR` and `JPY` must build with their digits, and a currency the wire takes in `sends` it must read in `reads`.
 - **One shared test, run where it can hold.** On 25 December 2026 none of the five wires in `main` has its whole repair, so the test runs over the toy (a good one, and four broken: no check, a table with HUF 2, one that checks when sending alone, one that refuses all) and **lists** the five wires with what is found, without failing for it: `console.info` of one line for each platform. TADRS05b makes it a test that fails for
   every wire in the list of `platforms/index.ts`; each wire's own repair is that wire's track.
-- `countryProblems`: for each day the known countries' amounts are those of the rows; `unassignedMinor` is the rows that are not known plus what the account's figure has more than all rows; never below 0; more rows than the figure: `differs` when the surplus is larger than one minor unit for each row, and nothing taken off; a day in either list is there once.
+- `countryProblems`: for each day the known countries' amounts are those of the rows; `unassignedMinor` is the rows that are not known plus what the account's figure has more than all rows; never below 0; **an amount the platform itself names as belonging to no country** is one of the rows that are not known and is counted once, not again as the difference to the account's figure; more rows than the figure: `differs` when the surplus is larger than one minor unit for each row, and nothing taken off; a day in either list is there once.
 - The fee and the tax are cases of `PS/cases/spending.json` (TADRS01c); nothing is built for them here.
 
 ## Done when
 
-- `PS/money-checks.test.ts`: good toy none; each broken one found by its own sentence; a split that drops the row without a country, one that spreads the rest over the countries, one that goes below 0 are found
+- `PS/money-checks.test.ts`: good toy none; each broken one found by its own sentence; a split that drops the row without a country, one that counts the platform's own unassigned amount twice, one that spreads the rest over the countries, one that goes below 0 are found
 - the five lines about the wires in `main` stand in the report (`Wires today:`), with codes and digits
 - the test ends in under 5 s; `C quick PS/`, `C types`, `C free`, `C scope TADRS02e` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Wires today:`

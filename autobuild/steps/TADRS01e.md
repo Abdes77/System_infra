@@ -16,7 +16,7 @@ The last part of the shared cases, in the form of TADRS01b: what the core does f
 
 ## Interfaces and what is settled
 
-- **`errors.json`** (Q41.1510): one case for each class of `WireErrorClass`, for a create, a pause and a read where they differ; a limit of one object while a pause of the same account leaves; pauses before anything else; `quota` at the platform's limit.
+- **`errors.json`** (Q41.1510): one case for each class of `WireErrorClass`, for a create, a pause and a read where they differ; a limit of one object while a pause of the same account leaves; pauses before anything else; `quota` at the platform's limit. **What an error says beside its class**: one that names a wait (it is waited for that long, no shorter), one that names none, one that blames a field (the need names the field in our words). The platform's own message stands in no text for a tenant, no notification and no log.
 - **`live.json`** (Q41.1511): `--send` missing; every point confirmed; one that differs; a kill half-way and the tidy-up of the next run; an attempt of each forbidden operation; an account with a stranger's campaign. **An object that comes out active although it was asked for paused**: it is paused, removed, its point is `differs`, and the run stops.
 - **`leads/`, `results/`** (Q41.1513): as its two lists say, with the traits `batchNamesNothing` and `repeatCountsTwice`, and a count for the whole request that differs from what was sent (`received`).
 - Not in a case: whether the core has these behaviours today. They are planned by TADS, TADI and TADC; TADRS04 compares.

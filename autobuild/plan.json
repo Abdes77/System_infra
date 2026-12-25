@@ -14,6 +14,7 @@
   "notes": [
     "No BUILD attempt ever runs on Fable. ab.mjs cannot be told so while the plan also names Fable reviews (it takes the strongest tier of \"models\" from the third attempt of an opus build, the fourth of any build, and the third try of any review, and refuses a review on a tier that is not in \"models\"). So the track session, by order of the chain session, starts an action of kind build that is printed for fable on opus at high effort, and the third try of a review that is not named in the next note too.",
     "Reviews on Fable at high effort: TADRS05a and TADRS05b (the rule that guards our money), the review steps TADRS15 and TADRS16, and the review of their repairs, TADRS17. The last runs on opus at high effort when TADRS17 changed none of the files the two reviews name under \"Read\". While the account's weekly Fable usage is 70 % or more, such a review runs on opus at high effort with a line in autobuild/FABLE_OWED.md and is repeated on Fable after the reset.",
+    "The repository is public: the reports of TADRS14 to TADRS17 hold number, area, severity and who repairs of every fault that is not repaired in main, and nothing of how it is done. That stands in /tmp/claude-0/s/215165835495/scratchpad/private/<step id>.md; the track session passes it on by message, and puts the files back before TADRS17 when the container is a new one.",
     "Should the free half be merged into main before the rest, TADRS15 runs first over the door's three files, because TADRS06a changes tenant isolation; it runs again after TADRS14.",
     "HOW TO STOP BETWEEN TWO STEPS: the gate that closes a step issues the next one in the same call. So run \"node autobuild/ab.mjs pause <reason>\" while the LAST REVIEW of the step before runs; its gate then closes the step and answers \"paused\". Work, replan, then \"resume\".",
     "After TADRS03 (pause while its review runs): the chain session's last word on the rule of the United States goes into the brief TADRS05a; replan; resume. Without a change just resume.",
@@ -227,6 +228,45 @@
       "skip_verify": true
     },
     {
+      "id": "TADRS01f",
+      "title": "[free] The shared types, completed",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Members whose names and forms the brief settles, in one package with every test named: sonnet at medium. Five tracks import them, so an unseen opus tries them against the three speakers.",
+      "depends_on": [
+        "TADRS01a"
+      ],
+      "covers": [
+        "Q41.1503",
+        "Q41.1504"
+      ],
+      "checks": [
+        "node autobuild/steps/tadr-checks.mjs free",
+        "node autobuild/steps/tadr-checks.mjs scope TADRS01f",
+        "node autobuild/steps/tadr-checks.mjs report TADRS01f 'Rule 14:' 'Provides:' 'Fits:' 'Shared types changed:'",
+        "node autobuild/steps/tadr-checks.mjs verified TADRS01f",
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs types",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadr-checks.mjs",
+        "autobuild/specs"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADRS01b",
       "title": "[free] Cases first: accounts, managed accounts, whose account, switching off",
       "milestone": "M1",
@@ -235,7 +275,7 @@
       "effort": "high",
       "why": "The words of the case format and the attacks are judgment no command checks: opus at high, and a second opus writes three attacks before it opens the file.",
       "depends_on": [
-        "TADRS01a"
+        "TADRS01f"
       ],
       "covers": [
         "Q41.1505",
@@ -368,7 +408,7 @@
       "effort": "high",
       "why": "Who gets the last place and which change passes are the specification of a money rule and of a queue: opus at high, played again by hand in the review.",
       "depends_on": [
-        "TADRS01a"
+        "TADRS01f"
       ],
       "covers": [
         "Q41.2202",
@@ -451,7 +491,7 @@
       "effort": "medium",
       "why": "One reader whose result is compared with about 700 recorded requests of five wires: a mistake shows at once, so sonnet at medium; opus looks for a fixture that is left out in silence.",
       "depends_on": [
-        "TADRS01a"
+        "TADRS01f"
       ],
       "covers": [
         "Q41.1504"
@@ -489,7 +529,7 @@
       "effort": "high",
       "why": "A check that is too kind hides the mistakes of five wires; three existing checks have to fit into one: opus at high, and an unseen opus writes broken speakers.",
       "depends_on": [
-        "TADRS01a",
+        "TADRS01f",
         "TADRS02b"
       ],
       "covers": [
@@ -561,6 +601,45 @@
       "skip_verify": true
     },
     {
+      "id": "TADRS02f",
+      "title": "[free] The speaker's check: a mistake at every member",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One function over a toy with every mistake, place and planted fault named: sonnet at medium. A check that tries nothing would pass, so an unseen opus spoils members by hand.",
+      "depends_on": [
+        "TADRS02d"
+      ],
+      "covers": [
+        "Q41.1504",
+        "Q41.2204"
+      ],
+      "checks": [
+        "node autobuild/steps/tadr-checks.mjs free",
+        "node autobuild/steps/tadr-checks.mjs scope TADRS02f",
+        "node autobuild/steps/tadr-checks.mjs report TADRS02f 'Rule 14:' 'Provides:' 'Planted:' 'Seconds:'",
+        "node autobuild/steps/tadr-checks.mjs verified TADRS02f",
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs types",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadr-checks.mjs",
+        "autobuild/specs"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADRS02e",
       "title": "[free] What every wire must hold about money",
       "milestone": "M1",
@@ -569,7 +648,7 @@
       "effort": "medium",
       "why": "Two test functions with every rule and every broken stand-in named: sonnet at medium; opus looks for a wrong amount that still passes.",
       "depends_on": [
-        "TADRS02d"
+        "TADRS02f"
       ],
       "covers": [
         "Q41.1508",
@@ -675,7 +754,7 @@
       "effort": "high",
       "why": "Processes, databases, seeds and a gate that must not pass for the wrong reason, used by five tracks: opus at high.",
       "depends_on": [
-        "TADRS01a"
+        "TADRS01f"
       ],
       "covers": [
         "Q41.2205"
@@ -756,7 +835,8 @@
       "effort": "medium",
       "why": "One pure file whose every rule and border the brief settles, with its cases written first and planted faults that must be found: sonnet at medium. It guards our money, so its review runs on Fable at high (the chain session, 25 December 2026).",
       "depends_on": [
-        "TADRS01d"
+        "TADRS01d",
+        "TADRS02a"
       ],
       "covers": [
         "Q41.2201"

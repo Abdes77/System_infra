@@ -63,3 +63,56 @@ Round 1, 25 December 2026: three critics (A architecture, S step design, C model
 ## The nine conditions of the United States rule
 
 N1 to N3, N7, N8 in 05a; N1 to N9 checked in 05b, with planted faults both ways; both reviews on Fable at high effort. None is left out. N4 is held by a test over all callers, because a refusal inside `registerAdsBinding` would be a change of TADS's file.
+
+# Round 2: after TADRS01a, 25 December 2026
+
+Before: 36 steps, 15 free. After: 38 steps, 17 free. TADRS01a is untouched. What rests on TADS rests on its plan at `cd34e15db` alone: nothing of it is built, and TADRS04 compares.
+
+## The plan of TADS (contract sections 12, 13, 15)
+
+| Point | | What was done |
+| --- | --- | --- |
+| `spendEffect`, `effectOfChange`, `facts.effect` | Applied | 01d, 02a, 05a, 05b, 09, 16: one of four words in place of true, false, null; null strict; `neither` settled for each rule in the notes |
+| a cap that lowers is never asked | Applied | 01d, 02a, 09: it passes with open facts, against the letter of Q41.2208, 1 |
+| `bare_binding`, `markWrapped`, `bareOf` | Applied | 05b (N4 held twice); our `isHeld` is gone |
+| read-back asks the bare binding, no `build` | Applied | 05b (N5), 04 point 6; the refusal as a step of its own stays |
+| `setAdsBindingForTests`, `setSendObserverForTests` | Applied | 05b (N6), 06b; our `setPlacesRuleForTests` is gone |
+| `facts.foundPlaces`, `facts.places` | Applied | 05b: label by the id, a foreign country refuses, every standing ad group is judged; 01c, 07a, 07c: case and fault `group_abroad_ignored` |
+| `capCounter`, `facts.cap`, `limitMinor` | Applied | 01c, 06b, 07a, 07c (fault `cap_from_live_counter`), 04 |
+| `objectIds` with 19 kinds | Applied | 01f, 01b, 02c, 03, 04, 06b |
+| `changes/checks.ts` | Applied | 09, 14, 16, 17 own or read it in place of `claim.ts` |
+
+## The 20 points of TADF2 (report of its S04b)
+
+| Point | | What was done |
+| --- | --- | --- |
+| 1, 9, 11, 12 | There already | 01a: the look, `refusalOf`, `now`, an absent member is unknown |
+| 2 | Applied in part | 01f, 02c: a speaker refuses what it cannot pass on. **Not taken: `limit` in `Heard`**, no run needs it |
+| 3, 5, 14, 15 | Applied | 01f, as sentences of the contract; 06b |
+| 4, 7 | Applied | 01f: `clientPages`, `isVideo`, in Meta's own form |
+| 6 | Applied | 01f: `AccountFacts.spentMinor` |
+| 8 | Applied | 01f, 02d: `retryAfterMs`, `field`; message, field and wait compared; 01e |
+| 10 | Applied in part | 01a: `received`. An error for some results only is said by the value itself where a platform has one; Meta has none |
+| 13 | Applied | 01f (sentence), 02c (`changed`), 06b (a cap is set, not added) |
+| 16 | Nothing to do | Meta's own |
+| 17 | There already | 02c hears what the wire builds now, too |
+| 18 | Applied | 02d (`given`), 02f (an operation nobody probed is a finding) |
+| 19 | Applied | 02f, a step of its own: every member, and every error |
+| 20 | Applied | 02f says what it cannot see; 07b (`marker_not_compared`), 06b and 07b (two tenants in one world) |
+
+## The review of TADRS01a
+
+| Point | | What was done |
+| --- | --- | --- |
+| Bare names of extras at LinkedIn and Meta | Applied | 01f: `withContractNames`; 02b: `names` for folders, which Meta's and Microsoft's manager operations need as well |
+| Members Meta's look and `say` have and ours lacked | Applied | 01f |
+| Limits of the import rule | Left | named in the report; `TADRS05b`'s test over callers and the reviews read past a single file |
+
+## Rules of the board
+
+| Point | | What was done |
+| --- | --- | --- |
+| No `URL.canParse` | Applied | common file; no brief named it |
+| The repository is public | Applied | common file; 14, 15, 16 write how a fault is used outside the repository, 17 reads it there and stops when a named file is missing; 18 |
+| Known reds of `main` | Applied | common file; `packages/server/test/knowledge/profile.test.ts` does not exist, `packages/intake/test/profile.test.ts` is written in its place |
+| New form of `defineJob` | Checked | no brief adds a job |

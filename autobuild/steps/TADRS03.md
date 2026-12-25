@@ -30,7 +30,7 @@ export async function runLive(binding, given)
 
 **Settled**
 
-- `nextStep` gives steps of the shape of `ApplyStep` as the spec quotes it; the frame uses only `key`, `name`, `operation`, `input`, `objectIds`, `after`, `keep`, `expect`, `raises`, `waitWhen`, `readBack`. Names that come out differently are corrected in TADRS13.
+- `nextStep` gives steps of the shape of `ApplyStep` as the spec quotes it; the frame uses only `key`, `name`, `operation`, `input`, `objectIds`, `after`, `keep`, `expect`, `raises`, `waitWhen`, `readBack`. Names that come out differently are corrected in TADRS13. **`objectIds` is read by one function** that takes both forms, a text and `{ kind, id }` (TADS plans the second), so that nothing else of the frame knows which it was.
 - **One closed list of refusals (`refusals.mjs`), asked twice**: over the step before its request is built, and over what `speaker.hear` reads out of the finished request. A request the speaker cannot hear, or hears as something else than the step says, is refused. Refused are: an operation that is not on `raising`; `setStatus` with `active` on a campaign; a transfer; a budget or end day above what this run made; a cap; every other raising use of an
   operation that `raises`; any request about an object this run or its marker did not make; an account other than `--account`. A point with a `flag` may pass exactly one of these, up to the amount the flag names, and only when the flag is given.
 - **It cannot spend by accident**: what is made is made paused, with the smallest budget the platform takes and an end day of tomorrow; the frame never sends a request whose word is `raises` without a flag.

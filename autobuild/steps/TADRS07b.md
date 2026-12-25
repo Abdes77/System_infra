@@ -9,7 +9,7 @@ Brief to be corrected from TADRS04.
 ## Read
 
 - `autobuild/steps/TADR-common.md`; "TADR: names that differ from the specs"; `C req Q41.1507 Q41.1509 Q41.2205`; the rows KAD26 and KAD27 of A3
-- `tools/kpi/ads-bindings-lib/`, `KB/selftest.mjs`; `PS/{run,connect,kit}.ts`; the merged `tools/kpi/ads-server.mjs` with its run file, and the generator of histories of `packages/ads/test/kad1/`
+- `tools/kpi/ads-bindings-lib/`, `KB/selftest.mjs`; `PS/{run,connect,kit}.ts`; the merged `tools/kpi/ads-server.mjs` with its run file (planned: `tools/kpi/ads-server-run.ts`), and the generator of histories of `packages/ads/test/kad1/`
 
 ## Owns
 
@@ -18,8 +18,8 @@ Brief to be corrected from TADRS04.
 
 ## Interfaces and what is settled
 
-- **KAD26**: 200 histories by default, seeds by number; each draws a world and a list of doings from all kinds of Q41.1507 with fates, kills excepted (KAD29). The reading is the number of differences; `pass` only at 0, with every kind of doing and every fate drawn at least once in the run (printed as counts).
-- **KAD27**: not random: every attack case of `PS/cases/attacks.json` and every case under `platforms/<platform>/attacks/`, for every operation of the kit. The reading counts accounts, identities, objects or leads of another tenant that were reached or stored.
+- **KAD26**: 200 histories by default, seeds by number; each draws a world **with two tenants on one simulated platform, under one manager and one sign-in,** and a list of doings from all kinds of Q41.1507 with fates, kills excepted (KAD29). The reading is the number of differences; `pass` only at 0, with every kind of doing and every fate drawn at least once in the run (printed as counts).
+- **KAD27**: not random: every attack case of `PS/cases/attacks.json` and every case under `platforms/<platform>/attacks/`, for every operation of the kit. The reading counts accounts, identities, objects or leads of another tenant that were reached or stored, and ids of our own that passed under another kind.
 - The histories of TADK are used by relative path, never copied.
 - Shared planted faults: `raise_not_last`, `raise_in_create`, `answer_of_another` and `marker_not_compared` (a `findByMarker` that takes any object: no check of a speaker can see it, because the marker does not leave), and those of the kit's `faults`.
 - 200 histories are the target of the spec and are never lowered. With one child for each CPU they should end near a minute; when the real pipeline needs more, the report gives seconds for one history and what takes them.

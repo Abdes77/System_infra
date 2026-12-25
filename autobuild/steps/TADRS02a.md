@@ -17,11 +17,13 @@ Small pure pieces that later steps only call: reading and judging a platform's `
 
 ## Interfaces
 
-**There is one definition of "this change lowers", and it is not here**: TADS exports it from `@erp/ads`. These files take the word as an argument.
+**What a change does to spending is not worked out here**: the core says it. These files take its word as an argument.
 
 ```ts
-// P/facts-rule.ts (pure): the rule of Q41.2208, 1; TADRS09 only calls it. `lowers`: the kernel's word, null when nobody gave it.
-export function heldByFacts(action: { kind: string; status?: string }, lowers: boolean | null): boolean;
+// P/facts-rule.ts (pure): the rule of Q41.2208, 1; TADRS09 only calls it.
+/** The core's word; null when nobody gave it. Four words written out: `@erp/ads` cannot be imported yet, and TADS's `SpendEffect` fits by shape. */
+export type SpendWord = 'lowers' | 'raises' | 'neither' | null;
+export function heldByFacts(action: { kind: string; status?: string }, effect: SpendWord): boolean;
 
 // P/live-file.ts (pure)
 export type PointState = 'open' | 'confirmed' | 'differs';
@@ -50,7 +52,7 @@ export function accountLimit(setting: CapacityNumbers): number;
 **Settled**
 
 - `mayRegister` takes `local` as a value, not the environment: `auth/instance.ts`, which holds `LOCAL_ENVS`, loads the whole sign-in; the caller (TADRS05b) looks there. `readLive` does not take the wire's version (the spec's second argument): the version is asked only by `factsHold` and `liveCheckOf`.
-- `heldByFacts`: true for `set_status` `active`, for `set_budget` and `set_end_day` unless `lowers` is exactly true, for **every** `set_account_cap`, and for a kind nobody knows; false, whatever `lowers` says, for creates, `set_bid`, keywords, lead forms, pauses, removals.
+- `heldByFacts`: true for `set_status` `active` and for a kind or status nobody knows, whatever `effect` says; true for `set_budget`, `set_end_day` and `set_account_cap` unless `effect` is exactly `lowers`; a word that is none of the four counts as null; false, whatever `effect` says, for creates, `set_bid`, keywords, lead forms, pauses, removals.
 - `liveCheckOf`: `checkedOn` null is `never`; a point `differs` wins over an old version; another `apiVersion` is `live_check_old`.
 - The reasons beside each default: whose estimate it is and that a fifth for `safety` is taken off, as the table of Q41.2209 says.
 

@@ -20,7 +20,8 @@ A written answer to one question: can the third argument of the fake, or the fra
 
 ## Done when
 
-- the report has `Reviewed on:` (the model), `Read:` (files and commit), `Findings:` (each: how serious, file and line, the way to it step by step, the test that would show it; or "none"), `Looked at and found sound:` (at least eight ways tried in thought)
+- the report has `Reviewed on:` (the model), `Read:` (files and commit), `Findings:` (each: number, area, how serious, who repairs it; or "none"), `Looked at and found sound:` (at least eight ways tried in thought; none that touches a finding)
+- **the repository is public**: for each finding file and line, the way to it step by step and the test that would show it stand under its number in `/tmp/claude-0/s/215165835495/scratchpad/private/TADRS15.md`, and in no pushed text; the report names that file
 - answered one by one: outside `APP_ENV=test`; a fake that outlives its test; the id of a Page before it was checked; what a log, an error or a stored row could hold of it; `ADS_APP_RATE` through the door's index; the two looks `checkAccount` and `staysInAccount` in the frame, for managed and connected rows; a managed request without `objects`; the manager row a managed run writes; what `ads_capacity_take` and `ads_capacity_free` tell or take from another tenant
 - `C tests packages/server/test/advertising/transport PS/` and `C scope TADRS15` pass
 

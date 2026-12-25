@@ -9,7 +9,7 @@ One pure file holds, once for all five bindings, the rule of the chain session: 
 ## Read
 
 - `autobuild/steps/TADR-common.md`; the line of `docs/DECISIONS.md` that begins `- Chain E (25 December 2026, fees and tax` (`grep -n "fees and tax on top" docs/DECISIONS.md`)
-- `packages/ads/src/model.ts` (`PlanPlace`), `packages/ads/src/change.ts` lines 25 to 60 (`ChangeAction`), `packages/ads/test/guard-inputs.ts`; `packages/ads-wire-microsoft/src/targeting.ts` lines 85 to 125 (excluded places in a request of their own); `packages/server/src/advertising/transport/platforms.ts`; `PS/imports.ts`
+- `packages/ads/src/model.ts` (`PlanPlace`), `packages/ads/src/change.ts` lines 25 to 60 (`ChangeAction`), `packages/ads/test/guard-inputs.ts`; `packages/ads-wire-microsoft/src/targeting.ts` lines 85 to 125 (excluded places in a request of their own); `packages/server/src/advertising/transport/platforms.ts`; `P/facts-rule.ts` (`SpendWord`); `PS/imports.ts`
 - to see that it can take the place of Meta's own file, never to copy: `git show origin/claude/final-build-tadf2:autobuild/steps/TADF2S04c.md`, its part on `us-only.ts`
 
 ## Owns
@@ -29,8 +29,8 @@ export interface PlannedPlace { country: string; radiusKm: number | null; latitu
 /** The binding's word for one place by its id. `label`: the platform's own stored answer about that id, '' when there is none; never a text of the plan or of the request. Anything but true refuses, a throw too. */
 export type IsUsPlace = (place: { id: string; label: string }) => boolean;
 export const PLACE_NOT_ALLOWED = 'place_not_allowed';
-/** Whether places are asked for at all. `lowers`: the kernel's word that this change lowers; null when nobody gave it. */
-export function asksForPlaces(change: { kind: string; status?: string }, lowers: boolean | null): boolean;
+/** Whether places are asked for at all. `effect`: the core's word for what this change does to spending (`SpendWord` of P/facts-rule.ts); null when nobody gave it. */
+export function asksForPlaces(change: { kind: string; status?: string }, effect: SpendWord): boolean;
 /** The places of the plan, before anything is sent. null: nobody knows them, which is refused. */
 export function plannedRefusal(platform: BuiltAdsPlatform, places: readonly PlannedPlace[] | null, rule?: ManagedPlaces): typeof PLACE_NOT_ALLOWED | null;
 /** The places in the input of one step. `creates`: the step is `createCampaign` or `createAdGroup`. `isUsPlace` undefined refuses. */
@@ -43,7 +43,7 @@ export function placesProblems(rule: PlacesRule): string[];
 
 ## The nine conditions
 
-- **N1. Asked** at a create (campaign, ad group, ad, keywords), at a start of any object, at a higher budget, at a later end day. Later is judged by the end days of **all** ad groups that stand: one that ends before the new day is enough; never by the change's own `fromDay`.
+- **N1. Asked** at a create (campaign, ad group, ad, keywords), at a start of any object, at a higher budget, at a later end day. Later is judged by the end days of **all** ad groups that stand: one that ends before the new day is enough; never by the change's own `fromDay`. (The core gives null there, and null asks.)
 - **N2. Never asked** at a pause, a removal, an equal or lower budget, an equal, earlier or first end day, also when the facts hold no plan. What raises without a known plan is refused.
 - **N3.** At Meta the widest circle is 80 km. A found place is judged by the platform's own id, through `isUsPlace`, for **every** place in the input of `createCampaign` and `createAdGroup`.
 - **N4, N5, N6** (no binding registered past the wrapper; a step in doubt may be rebuilt for its read-back only; a way to play a binding without the rule in a test only) are TADRS05b's.
@@ -53,15 +53,16 @@ export function placesProblems(rule: PlacesRule): string[];
 
 **Settled**
 
-- **There is one definition of "this change lowers", and it is not here.** TADS exports it from `@erp/ads` and uses it in `guard.ts`; the chain session names file and commit; TADRS05b hands its answer in as `lowers`. This file reads no `fromMinor`, `toMinor`, `fromDay` or `toDay`. What it does with the word:
+- **What a change does to spending is not worked out here.** The core says it (`facts.effect`, planned by TADS), TADRS05b hands it in. This file reads no `fromMinor`, `toMinor`, `fromDay` or `toDay`. What it does with the four words:
 
   | Change | Asked |
   | --- | --- |
-  | `set_status` `paused`, `removed` | never, whatever `lowers` says, also null |
-  | `create_campaign`, `create_ad_group`, `create_ad`, `create_keywords`, `set_status` `active` | always, whatever `lowers` says |
-  | `set_budget`, `set_end_day` | unless `lowers` is exactly true; so null asks |
-  | `set_account_cap`, `create_lead_form`, `add_negative_keywords`, `set_bid` | never: no campaign, or nothing that can spend beyond a budget already judged |
-  | a kind or a status nobody knows | always |
+  | `set_status` `paused`, `removed` | never, whatever `effect` says, also null |
+  | `set_account_cap`, `create_lead_form` | never: they belong to the account. Asked, no managed account could get its first cap, and the cap is what holds the money |
+  | `set_budget`, `set_end_day` | unless `effect` is exactly `lowers`; so `raises`, `neither` and null ask. A cut that starts a month anew `raises`, and is asked |
+  | everything else (`create_campaign`, `create_ad_group`, `create_ad`, `create_keywords`, `add_negative_keywords`, `set_bid`, `set_status` `active`, a kind or a status nobody knows) | always, whatever `effect` says, also `neither` |
+
+  **`neither` is no permission.** The core says it of every create and bid, and means only that spending does not rise by this change alone. The kernel has no renaming today; one that comes gets a row of its own here, never the way through `neither`.
 
 - **What it does not know it refuses**: null, an empty list, one refused place in a list of a hundred, a number that is not finite. `country` is exactly `US`: `PR`, `GU`, `us`, `USA` are refused, also with a region, a city or a postal code. When one of the three numbers of a radius is not null, all three must be finite, the radius above 0 and at most the platform's.
 - **Found places**: kind `platform` through `isUsPlace`, kind `radius` through the boxes, any other kind refused. A step that `creates` with no place at all is refused. Any other step with an empty `places` beside a non-empty `excludedPlaces` is **not** judged: Microsoft sends excluded places in a request of their own, after the wanted ones were judged in theirs. Excluded places, languages, interests and ages add no place.
@@ -70,18 +71,18 @@ export function placesProblems(rule: PlacesRule): string[];
 
 ## Done when
 
-- `places.json`, written first: at least 60 cases, each row of the table with `lowers` true, false and null, both city lists, the borders of each box and just outside, the corner of Alaska, each platform's radius at its limit and 0.1 km above, Microsoft's step with excluded places alone, `isUsPlace` missing, throwing, answering `'true'` and 1
-- `placesProblems` finds nothing for the real file and **something for each planted one**: "allow all"; "refuse a pause"; "refuse a removal without a plan"; "ask only the first place"; "a throw counts as yes"; "null counts as lowering"
+- `places.json`, written first: at least 60 cases, each row of the table with all four words, both city lists, the borders of each box and just outside, the corner of Alaska, each platform's radius at its limit and 0.1 km above, Microsoft's step with excluded places alone, `isUsPlace` missing, throwing, answering `'true'` and 1
+- `placesProblems` finds nothing for the real file and **something for each planted one**: "allow all"; "refuse a pause"; "refuse a removal without a plan"; "ask only the first place"; "a throw counts as yes"; "null counts as lowering"; "`neither` counts as lowering"; "a cap is asked"
 - 2,000 generated lists and changes (fast-check, seeded): one refused place always refuses the list; no pause or removal is ever asked; the capitals of the six countries with a fee are refused; with `any` nothing is; `PlanPlace` and `ChangeAction` fit by type
-- the kernel is asked: `lowers` is taken from `guardChanges` under `stopped: true` (what passes lowers), and with it every generated budget, end day and status it refuses is asked, and every one it passes is not; two ad groups, one ending before the new day, are among them (N1)
+- the kernel is asked: what `guardChanges` lets pass under `stopped: true` is `lowers`, anything else `raises`; every generated budget, end day and start it refuses is asked, and every one it passes is not; two ad groups, one ending before the new day, are among them (N1)
 - the report says for Meta, TikTok, LinkedIn and Microsoft what their `isUsPlace` reads and what an import replaces (`Replaces:`)
 - `C quick PS/`, `C types`, `C free`, `C scope TADRS05a` pass; the full verify ended with exit 0
 - the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Replaces:`, `Conditions:` (N1 to N3, N7, N8, each with its test), `Free half:` (one line for each free step: what is there for TADRS04)
 
 ## Out of scope
 
-- The wrapper (TADRS05b); a platform's own place data (its binding); a table of rates; any function that says whether a change lowers.
+- The wrapper (TADRS05b); a platform's own place data (its binding); a table of rates; any function that says what a change does to spending.
 
 ## Review
 
-On Fable at high effort (on Opus with a line in `autobuild/FABLE_OWED.md` while Fable's weekly usage is 70 % or more), by an agent that did not see the work. Check N1 to N3, N7 and N8 one by one. Find a place outside the United States that passes, beyond the cities named here; a value or an error that opens the rule; and a change that pauses, removes or lowers and is asked although the kernel says it lowers.
+On Fable at high effort (on Opus with a line in `autobuild/FABLE_OWED.md` while Fable's weekly usage is 70 % or more), by an agent that did not see the work. Check N1 to N3, N7 and N8 one by one. Find a place outside the United States that passes, beyond the cities named here; a value or an error that opens the rule; and a change that pauses, removes or lowers and is asked although the core says it lowers; a change that comes as `neither` and gets by.
