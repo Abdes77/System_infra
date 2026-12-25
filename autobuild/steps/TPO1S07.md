@@ -14,11 +14,11 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
 
 ## Owns
 
-- packages/server/src/posts/transport.ts, packages/server/src/posts/channels/read.ts; one point in posts/seams.ts; one optional member in packages/server/src/connectors/send/{page,send}.ts, those two files only, with its case in packages/server/test/connectors/send; packages/server/test/posts/{transport.test,support}.ts; the row for `posts/transport.ts` in the scan of TPO1S01
+- packages/server/src/posts/transport.ts, packages/server/src/posts/channels/read.ts; one point in posts/seams.ts; two optional members (`pageRefused`, `timeoutMs`) in packages/server/src/connectors/send/{page,send}.ts, those two files only, with their cases in packages/server/test/connectors/send; packages/server/test/posts/{transport.test,support}.ts; the row for `posts/transport.ts` in the scan of TPO1S01
 
 ## Do not change
 
-- packages/posts/**, connectors/send/** but for that member (another gap there: report it and take the smallest change; `moved-golden.json` stays as it is and its test passes). What TPO1S07d decided is used, not written again.
+- packages/posts/**, connectors/send/** but for those two members (another gap there: report it and take the smallest change; `moved-golden.json` stays as it is and its test passes). What TPO1S07d decided is used, not written again.
 
 ## What to build
 
@@ -60,8 +60,11 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
 
 Pacing: vendor key, priority `normal` always (`safety` is advertising's), pace key `post:<our channel id>`: ids of networks may be `*`, long, or equal to an advertising
 account. A sign-in without a channel has `post:sign-in:<connection id>`. A 429 for one channel holds that channel, never the vendor (`noteRate` without an account is out of reach). App secret and cleaning take the client of the
-**connection's connector**. At most 15 seconds. An unexpected throw gives a fixed text without cause; an `EgressError` is never logged,
+**connection's connector**. An unexpected throw gives a fixed text without cause; an `EgressError` is never logged,
 rethrown or stored, only its `code` (its `call.path` holds an address).
+
+**How long a request may take** (DECISIONS line): the door's own table by operation, never an argument of its caller: **5 s for reads** (`accounts`, `granted`, `facts`, `look`, `figures`), the sender's 15 s for everything else, a new operation included. A check has 20 s for several reads, and at 15 s only one could start. `Call` gets an optional `timeoutMs`; left out it is
+15 s as today, so advertising and `moved-golden.json` do not change. It holds for each attempt, and for the read of a Page's token that goes before a read. The door exports the time of an operation for who counts its time (TPO1S09).
 
 The point of `postSeams` here is `statusOf` (reads the channel's row). One company gets 4 calls a second at `meta`, so a test with many calls sets its own `setPaceScopeForTests`.
 
@@ -98,7 +101,7 @@ The point of `postSeams` here is `statusOf` (reads the channel's row). One compa
 - `'removal'` with `publish`, `prepare` or `edit`: `TypeError`, nothing at the gate; with `remove` it reaches the renewal; a feature taken between the start and the renewal: no renewal
 - A's channel gets 429 with a day's `retry-after`: advertising of A and B still sends, and the only hold is `post:<id>`; a 429 on `accounts` leaves other companies' `found` and advertising untouched
 - `accounts`, `granted` and `facts` answered 200, and after a renewal inside the call: `tokenSince` is that of the token that went out; the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves; advertising's answers to the same six are as before
-- a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
+- a read that hangs ends as `lost` after 5 s, each of the five; `publish` that hangs after 15 s; a time handed in by the caller changes nothing; a `Call` without `timeoutMs` gives the gate 15 s; a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
 
 ## Out of scope
 

@@ -718,6 +718,10 @@
           "timeout_s": 30
         },
         {
+          "cmd": "grep -q '^- TPO1S07:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/server/test/adapters/max-request-bytes.test.ts",
           "timeout_s": 900
         },
