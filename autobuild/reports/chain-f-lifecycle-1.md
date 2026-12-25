@@ -185,3 +185,18 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   line in the pull request and in docs/DECISIONS.md; no cap is raised. CI: a job of its own that the joining
   job `browser` needs is preferred, if ci-workflow.test.ts allows it unchanged; the shell condition is second
   choice; the plan's reviewer decides. `NOT_FOR_PLANS` is on the board for chain D.
+- **S1, independent review (opus, high; snapshot tree 786cad706, read only): one MUST, seven SHOULD, no path
+  found that deletes a queued operation with the key off.** Decided:
+  - M1 (key off and on again between two hourly parts keeps the old notice and day): stays as the reviewed
+    plan has it. The account still had its full 7 days from a notice it got; what is missing is a second
+    notice. The repair belongs where the key is written (`overrides.ts`, `plans.ts`), files of TUI08, which
+    this session may not change. Written openly in DECISIONS and RUNBOOK (S3): whoever wants to stop ONE
+    deletion cancels it or extends the retention, and does not flick the key. Told to the chain session.
+  - S1 (a half-done deletion that ended `failed` with the key off is made no more, and its alert goes away
+    after 7 days): repaired in step S2, where "past the first removal" gets its definition: the alert stays
+    until the deletion is done. Nothing is started by itself with the key off.
+  - S2 (no mail key: the stand-in answers "sent"), S3 (a notice refused for ever raises no alert and fills
+    the batch), S4 (`deletion_due` announces what will not happen), S5 (one account's error stops the hour):
+    repaired now, each with a test. Tests for planted faults 5 and 6 (7 and 8 if a seam exists).
+  - S6 (staff refused once in a rare race; pressing again works) and S7 (`readRetention` shows a paused one as
+    pending, no screen reads it): left, recorded here.
