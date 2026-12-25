@@ -70,6 +70,7 @@ interface Workspace extends Tenant {
 interface Person {
   sub: string;
   email: string;
+  emailVerified: boolean;
   fault?: string;
 }
 
@@ -82,6 +83,7 @@ let warnings: string[] = [];
 const person = (w: Workspace, over: Partial<Person> = {}): Person => ({
   sub: unique('sub'),
   email: `${unique('p')}@${w.domain}`,
+  emailVerified: true,
   ...over,
 });
 
@@ -292,7 +294,7 @@ describe('another workspace, another domain', () => {
     for (const protocol of PROTOCOLS) {
       const colleague = await known(a, protocol);
       for (const sub of [unique('sub'), b.admin, colleague.sub]) {
-        const who = { sub, email: b.admin };
+        const who = { sub, email: b.admin, emailVerified: true };
         await refused(who, 'sso_domain_not_verified', () => signIn(a, protocol, who));
       }
     }

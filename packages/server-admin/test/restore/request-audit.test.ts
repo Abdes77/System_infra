@@ -6,7 +6,8 @@
 // the run row was the only trace. The request's change is made to fail with an event without a
 // topic (`commitChange` refuses it inside the change, so nothing of it is written); no snapshot is
 // needed, since the request reads only the source's window.
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, TenantMovingError } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { requestRun } from '../../src/restore/engine.ts';
@@ -96,5 +97,45 @@ describe('a request whose tenant entry fails', () => {
       dryRun: true,
       code: 'internal',
     });
+  });
+
+  it('says so when a deletion that began closed the database, and leaves no run open', async () => {
+    const operation = newId();
+    const setState = (state: string) =>
+      withConn('migrator', 'tenant', (conn) =>
+        conn.query('select hosting.set_state($1::uuid, $2, null)', [t.tenantId, state]),
+      );
+    const ask = () =>
+      requestRun(
+        { tenantId: t.tenantId, at: new Date(Date.now() - 120_000), reason: REASON },
+        owner.actor(),
+        { source: windowOnly },
+      );
+    await setState('read_only');
+    try {
+      await expect(ask()).rejects.toBeInstanceOf(TenantMovingError);
+      await platformSql(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+         values ($1::uuid, $2::uuid, 'delete', 'failed', '{"phase": "purge"}')`,
+        [operation, t.tenantId],
+      );
+      await expect(ask()).rejects.toMatchObject({
+        name: 'RestoreError',
+        kind: 'CONFLICT',
+        code: 'deletion_begun',
+      });
+    } finally {
+      await setState('active');
+      await platformSql('delete from platform.tenant_operations where id = $1::uuid', [operation]);
+    }
+    const runs = await platformSql(
+      `select state, error_code from platform.tenant_restore_runs
+        where tenant_id = $1::uuid order by id desc limit 2`,
+      [t.tenantId],
+    );
+    expect(runs).toEqual([
+      { state: 'failed', error_code: 'deletion_begun' },
+      { state: 'failed', error_code: 'internal' },
+    ]);
   });
 });

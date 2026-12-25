@@ -2,7 +2,7 @@
   "page": "https://support.google.com/google-ads/answer/13321563",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "A lead shared between clicks is a fraction and stays one. Costs are rounded half up to cents: 12,345 millionths are 1 cent, 15,000 are 2.",
+  "note": "A lead shared between clicks is a fraction and stays one. Costs are rounded up to cents (C20): 12,345 millionths are 2 cents, 15,000 are 2. The value of the conversions stays rounded half up.",
   "context": {},
   "input": {
     "level": "account",
@@ -60,7 +60,7 @@
           "day": "2026-12-01",
           "level": "account",
           "id": "1234567890",
-          "spendMinor": 1,
+          "spendMinor": 2,
           "impressions": 11,
           "clicks": 1,
           "leads": 0.33,

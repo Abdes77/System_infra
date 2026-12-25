@@ -150,6 +150,11 @@ export interface DeleteRulesInput {
   recordId: string;
   /** The most pointing records handled by this call: 1 to `DELETE_RULES_LIMIT_MAX`. */
   limit: number;
+  /**
+   * When given: the only pointing records that `cascade` may delete; any other is emptied as by
+   * `clear`. A tenant restore gives it (docs/DECISIONS.md F12-18). Default: every one.
+   */
+  cascade?: readonly string[];
 }
 
 export interface DeleteRulesResult {
@@ -177,6 +182,8 @@ interface Pointing {
 interface Target {
   typeId: string;
   recordId: string;
+  /** `DeleteRulesInput.cascade`. */
+  cascade?: ReadonlySet<string>;
 }
 /** What the rule does to one pointing record, judged on its stored row. */
 type Plan =
@@ -272,7 +279,8 @@ async function planOf(
       ? { kind: 'prune', fields: rows.map((r) => r.field_id) }
       : { kind: 'none' };
   }
-  const cascade = holding.some((f) => f.onDelete === 'cascade');
+  const cascade =
+    holding.some((f) => f.onDelete === 'cascade') && (target.cascade?.has(id) ?? true);
   if (cascade && !(await blockedBy(tx, schema, p.from, id))) return { kind: 'delete' };
   return { kind: 'clear', fields: holding.map((f) => f.id) };
 }
@@ -579,7 +587,11 @@ export async function applyDeleteRules(
     .filter((p) => p.fields.length > 0);
   if (!type || pointing.length === 0) return nothing;
 
-  const target: Target = { typeId, recordId };
+  const target: Target = {
+    typeId,
+    recordId,
+    ...(input.cascade === undefined ? {} : { cascade: new Set(input.cascade) }),
+  };
   const found = await ctx.db.read(async (tx) => {
     // Only a deleted record of this tenant has rules to apply.
     const gone = await tx.query(

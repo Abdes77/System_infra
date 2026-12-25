@@ -182,6 +182,23 @@ function referenceCandidate(
   return rate === null ? null : { rate, day, source: 'ecb', reversed: false };
 }
 
+/**
+ * The ECB reference rate of the pair on a day, from the shared cache; null without one or when it
+ * is more than 7 days older.
+ */
+export async function referenceRateOn(
+  platform: PlatformApi,
+  from: string,
+  to: string,
+  day: string,
+  now: () => Date = () => new Date(),
+): Promise<Rate | null> {
+  if (from === to) return '1';
+  const rows = await referenceRows(platform, day, now);
+  const candidate = referenceCandidate(rows, from, to);
+  return candidate === null || isStale(candidate.day, day) ? null : candidate.rate;
+}
+
 type ManualRow = {
   base: string;
   quote: string;

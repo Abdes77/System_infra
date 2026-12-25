@@ -11,8 +11,8 @@ import { EgressError, type EgressPolicy, type EgressResponse } from '@erp/egress
 import { egress } from '../../adapters/egress.ts';
 import {
   boxOwner,
+  clientSecretValues,
   getConnector,
-  oauthClient,
   openSecrets,
   readConnection,
   readOAuthStatus,
@@ -156,10 +156,10 @@ export interface Call {
   priority?: 'normal' | 'safety' | undefined;
 }
 
-/** The secret of our app at the platform; empty when it is not configured. */
-export function appSecretOf(platform: BuiltAdsPlatform): string {
+/** What stands for the secret of our app at the platform; none when it is not configured. */
+export function appSecretsOf(platform: BuiltAdsPlatform): string[] {
   const def = getConnector(ADS_PLATFORMS[platform].connector);
-  return (def === undefined ? null : oauthClient(def))?.secret ?? '';
+  return def === undefined ? [] : clientSecretValues(def);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -216,7 +216,7 @@ async function readToken(call: Connection): Promise<HeldToken | NotSent> {
   }
   const { oauthAccessToken: value = '', oauthRefreshToken = '' } = box;
   if (value === '') return notSent('sign_in_again');
-  const madeFrom = [oauthRefreshToken, appSecretOf(call.platform)].filter((v) => v !== '');
+  const madeFrom = [oauthRefreshToken, ...appSecretsOf(call.platform)].filter((v) => v !== '');
   return { value, madeFrom, since: row.updatedAt };
 }
 

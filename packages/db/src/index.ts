@@ -130,6 +130,7 @@ export {
   uuid7Floor,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
+export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
   type AuthDb,
   authDb,
@@ -139,7 +140,7 @@ export {
   platformApi,
   staffChangeWaitMs,
 } from './platform-api.ts';
-export { purgeOrder, purgeTenantBatch } from './purge.ts';
+export { closeTenantToChanges, purgeOrder, purgeTenantBatch, tenantRowsLeft } from './purge.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
 // (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
 export {

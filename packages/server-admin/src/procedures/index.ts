@@ -42,8 +42,10 @@ import {
 import {
   experimentsCreate,
   experimentsEvents,
+  experimentsForecast,
   experimentsGet,
   experimentsList,
+  experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
@@ -100,6 +102,15 @@ import {
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  recordTypeMovesCancel,
+  recordTypeMovesConfirm,
+  recordTypeMovesList,
+  recordTypeMovesPrepare,
+  recordTypeMovesRetry,
+  recordTypeMovesSettings,
+  recordTypeMovesSettingsSet,
+} from './record-type-moves.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -246,6 +257,15 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  recordTypeMoves: {
+    list: recordTypeMovesList,
+    settings: recordTypeMovesSettings,
+    settingsSet: recordTypeMovesSettingsSet,
+    prepare: recordTypeMovesPrepare,
+    confirm: recordTypeMovesConfirm,
+    cancel: recordTypeMovesCancel,
+    retry: recordTypeMovesRetry,
+  },
   totalsRollups: {
     tenant: totalsRollupsTenant,
     create: totalsRollupsCreate,
@@ -337,6 +357,8 @@ export const implemented: Tree = {
     list: experimentsList,
     get: experimentsGet,
     events: experimentsEvents,
+    report: experimentsReport,
+    forecast: experimentsForecast,
     create: experimentsCreate,
     start: experimentsStart,
     setShares: experimentsSetShares,

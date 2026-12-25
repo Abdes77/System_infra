@@ -25,7 +25,19 @@ export {
   cancelSubscription,
   createStripeClient,
   customerOfTenant,
+  EVENT_STRIPE_MS,
+  idOf as stripeIdOf,
+  putChargeRefunds,
+  putDisputeRevenue,
+  putInvoiceRevenue,
+  REVENUE_BATCH,
+  REVENUE_EVENTS,
+  type RevenueDeps,
+  type RevenueResult,
+  revenueOfEvent,
   stripeClient,
+  subscriptionOfInvoice,
+  usesStripeMock,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
@@ -58,6 +70,8 @@ export {
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
+export { keepStricterAfterRestore, knowledgeInForce } from './knowledge/restore.ts';
+export { busySeconds } from './middleware/busy.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -72,6 +86,8 @@ export {
   SERVICE_RETRY_AFTER_SECONDS,
   serviceUnavailable,
   serviceUnavailableError,
+  tenantBusyError,
+  tenantBusyResponse,
 } from './middleware/errors.ts';
 export {
   hostingRefusal,
@@ -114,6 +130,7 @@ export {
   type ProvisionRefusal,
   provision,
 } from './provision.ts';
+export { reusedFieldIssues } from './reused-fields.ts';
 export {
   CRON_BUDGET_MS,
   type CronDrain,
@@ -135,6 +152,8 @@ export {
   SettingNotFoundError,
 } from './settings-module/index.ts';
 export { publishedConfigOf } from './usage-sweep.ts';
+export { VOICE_RECORDING_KIND } from './voice/recordings.ts';
+export { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from './voice/settings.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_LIMIT_KEYS,

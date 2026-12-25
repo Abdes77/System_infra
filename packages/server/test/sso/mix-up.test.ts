@@ -125,7 +125,11 @@ afterAll(async () => {
 
 describe('two connections of one workspace', () => {
   it("a code of the honest provider never reaches another connection's token endpoint, and signs nobody in", async () => {
-    const victim = { sub: unique('sub'), email: `${unique('boss')}@${DOMAIN}` };
+    const victim = {
+      sub: unique('sub'),
+      email: `${unique('boss')}@${DOMAIN}`,
+      emailVerified: true,
+    };
     const next = () =>
       provider.ask('POST', `${IDP}/control/next`, { provider: 'oidc:acme', ...victim });
     // The victim is known at the honest connection.
