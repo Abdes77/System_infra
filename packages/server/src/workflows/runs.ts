@@ -263,8 +263,12 @@ async function publishedWorkflow(
   return { body, version: published.version };
 }
 
-/** The staff member beside the person who started the run: none without a person. */
-const staffOf = (s: StartRunInput): string | null =>
+/**
+ * The staff member beside the person who started the run: none without a person, whatever the
+ * caller hands over (a staff id beside nobody would name a support session that acted as nobody).
+ * Exported for its test.
+ */
+export const staffOf = (s: Pick<StartRunInput, 'startedBy' | 'startedByStaff'>): string | null =>
   s.startedBy === null ? null : (s.startedByStaff ?? null);
 
 /** Adds one to a skipped counter: in `tx`, or in a change of its own. */
