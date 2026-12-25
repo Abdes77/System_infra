@@ -135,4 +135,7 @@ export const definers: DefinerInputs = {
       { type: 'boolean', value: () => false },
     ],
   },
+  // tenant_fn.close_tenant_writes of migration 1136 (chain F, repairs 22), erp_admin only, in every tenant
+  // database: a tenant with no row anywhere; every session of the case is rolled back.
+  'tenant_fn.close_tenant_writes': { args: [{ type: 'uuid', value: () => newTenantId() }] },
 };

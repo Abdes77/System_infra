@@ -93,6 +93,7 @@
     "seed:templates": "tsx tools/seed/templates.mjs",
     "seed:platform": "tsx tools/seed/platform.mjs",
     "email:orphans": "tsx tools/email/orphans.mjs",
+    "deletions:check": "tsx tools/lifecycle/deletions-check.mjs",
     "staff:owner": "tsx tools/staff/owner.mjs",
     "perf:writes": "tsx tools/perf/writes.ts",
     "perf:csv": "tsx --tsconfig tsconfig.base.json tools/perf/csv.ts",

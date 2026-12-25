@@ -62,6 +62,9 @@ const ENTRY_FUNCTIONS = [
   'claimCommand',
   // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
   'closeSnapshot',
+  // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes` on the admin pool:
+  // the mark that ends every write of one tenant; it hands out no row and no handle.
+  'closeTenantToChanges',
   'commitChange',
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.

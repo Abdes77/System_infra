@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gatherReadinessFacts, type ReadinessQueue } from '../../src/health/facts.ts';
 import type { ReadinessFacts } from '../../src/health/readiness.ts';
 import { readinessRouteWith } from '../../src/routes/health.ts';
+import { readinessRoute } from '../../src/routes/index.ts';
 import { testApp } from '../../src/testing.ts';
 
 const SECRET = 'ready-route-test-secret';
@@ -25,6 +26,7 @@ const good: ReadinessFacts = {
   deadJobs: 0,
   missingConfiguration: [],
   signInWithoutAddress: false,
+  missingMailSettings: [],
 };
 
 function appWith(facts: ReadinessFacts, now: () => number = () => 0) {
@@ -67,6 +69,7 @@ describe('GET /api/health/ready with a stub gather', () => {
     [{ deadJobs: 51 }, 'jobs-dead'],
     [{ missingConfiguration: ['AUTH_SECRET'] }, 'configuration-missing'],
     [{ signInWithoutAddress: true }, 'client-address-missing'],
+    [{ missingMailSettings: ['RESEND_API_KEY'] }, 'mail-missing'],
   ];
   it.each(failing)(
     '%j alone answers 503 with exactly %s for the token holder',
@@ -437,6 +440,64 @@ describe('the file scanner among the settings of the hosted production (repair F
       expect((await gatherReadinessFacts({ ...seams, env })).missingConfiguration).toEqual([]);
     }
   });
+});
+
+describe('the mail of the sign-in codes on the hosted production (repairs 22)', () => {
+  const seams = {
+    checkRole: ok,
+    ping: ok,
+    openQueue: async () => fakeQueue({}).queue,
+    signInCodesByMail: true,
+  };
+  const set = { ...process.env, RESEND_API_KEY: 're_value', EMAIL_FROM: 'App <mail@example.com>' };
+  const missing = async (env: NodeJS.ProcessEnv, more = {}) =>
+    (await gatherReadinessFacts({ ...seams, ...more, env })).missingMailSettings;
+
+  it('names what the mail adapter lacks, in the log only, never a value', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const hosted of [
+      { APP_ENV: 'production' },
+      { APP_ENV: 'test', VERCEL_ENV: 'production' },
+    ]) {
+      const env = { ...set, ...hosted };
+      expect(await missing(env)).toEqual([]);
+      for (const none of [undefined, '', '  ']) {
+        expect(await missing({ ...env, RESEND_API_KEY: none })).toEqual(['RESEND_API_KEY']);
+        expect(await missing({ ...env, EMAIL_FROM: none })).toEqual(['EMAIL_FROM']);
+      }
+      // The provider's test sender reaches nobody but the owner of its account.
+      expect(await missing({ ...env, EMAIL_FROM: 'Test <onboarding@resend.dev>' })).toEqual([
+        'EMAIL_FROM',
+      ]);
+      // A folder is no mail.
+      expect(await missing({ ...env, RESEND_API_KEY: '', FAKE_INBOX_DIR: '/tmp/x' })).toEqual([
+        'RESEND_API_KEY',
+      ]);
+    }
+    expect(error).toHaveBeenCalledWith('health: mail_missing', ['RESEND_API_KEY']);
+    expect(JSON.stringify(error.mock.calls)).not.toMatch(/re_value|example\.com/);
+  });
+
+  it('asks for nothing in development and preview, nor where no emailed code signs anybody in', async () => {
+    const none = { ...process.env, RESEND_API_KEY: '', EMAIL_FROM: '' };
+    expect(await missing({ ...none, APP_ENV: 'development' })).toEqual([]);
+    expect(await missing({ ...none, APP_ENV: 'test', VERCEL_ENV: 'preview' })).toEqual([]);
+    const production = { ...none, APP_ENV: 'production' };
+    expect(await missing(production, { signInCodesByMail: false })).toBeNull();
+    expect(await missing(production, { signInCodesByMail: undefined })).toBeNull();
+  });
+
+  it('is asked by the client API, whose sign-in always offers the emailed code', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('APP_DOMAIN', 'app.example.com');
+    vi.stubEnv('TENANT_DOMAIN', 'example.net');
+    vi.stubEnv('RESEND_API_KEY', '');
+    vi.stubEnv('CRON_SECRET', SECRET);
+    const r = await ask(testApp({ routes: [readinessRoute] }), SECRET);
+    expect(r.status, r.text).toBe(503);
+    expect((JSON.parse(r.text) as { codes?: string[] }).codes, r.text).toContain('mail-missing');
+  }, 20_000);
 });
 
 describe('gatherReadinessFacts on the local database', () => {

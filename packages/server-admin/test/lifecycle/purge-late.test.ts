@@ -6,10 +6,18 @@
 //
 // No foreign key of today refuses a batch (each deletes with its parent), so the refusal is the
 // wrapper's, on the rule such a key has: no conversation goes while a message names it.
+//
+// Since repairs 22 a deletion past its line marks the tenant's database (`closeTenantToChanges`): no app
+// role writes for the tenant any more, so what comes late in the other cases is the owner's write.
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
-import { createDeleteRunner, deleteTenant, PURGE_RESTARTS } from '../../src/lifecycle/delete.ts';
+import {
+  createDeleteRunner,
+  type DeleteRunnerOptions,
+  deleteTenant,
+  PURGE_RESTARTS,
+} from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import {
   auditLog,
@@ -22,6 +30,7 @@ import {
   registered,
   retainedLines,
   runToEnd,
+  setStatus,
   stubStores,
 } from './delete-support.ts';
 
@@ -45,7 +54,7 @@ vi.mock('@erp/db', async (importOriginal) => {
     },
   };
 });
-const { commitChange, getTenantDb } = await import('@erp/db');
+const { commitChange, getTenantDb, TenantMovingError } = await import('@erp/db');
 
 const TABLES = ['ai_messages', 'ai_conversations', 'file_objects'];
 const CLOSED = { cancelSubscriptions: false };
@@ -91,9 +100,39 @@ async function refuseNamed(tenantId: string, table: string): Promise<void> {
   }
 }
 
-async function run(tenantId: string) {
+/** A write of the app role: a file and its audit row; `inside` runs before it commits. */
+const appWrite = (tenantId: string, inside: () => Promise<void> = async () => {}) =>
+  commitChange(getTenantDb(tenantId, 'client'), {
+    actor: { userId: null, staffId: null, requestId: 'test-late' },
+    action: 'test.late',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(FILE, [tenantId, newId()]);
+      await inside();
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'test.late', payload: {} }],
+  });
+/** The tenant's row of `hosting.tenants`, as the owner sees it. */
+const mark = async (tenantId: string): Promise<string | null> =>
+  inTenant(tenantId, async (q) => {
+    const [row] = await q('select state from hosting.tenants where tenant_id = $1', [tenantId]);
+    return row ? String(row.state) : null;
+  });
+/** Every audit row of the tenant in the retained files, by its action. */
+async function keptActions(tenantId: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const f of await registered(tenantId)) {
+    for (const line of await retainedLines(f.object_key)) out.push(String(line.action));
+  }
+  return out;
+}
+
+async function run(tenantId: string, options: DeleteRunnerOptions = {}) {
   const op = await createOperation(tenantId, 'delete');
-  const runner = createDeleteRunner({ ...CLOSED, onlyTables: TABLES });
+  const runner = createDeleteRunner({ ...CLOSED, onlyTables: TABLES, ...options });
   const { state, runs } = await quietly(() => runToEnd(op.id, { runner }));
   return { state, runs, row: await operationRow(op.id) };
 }
@@ -196,34 +235,119 @@ describe('a write that commits while the tenant is purged', () => {
     expect(kept.sort()).toEqual([...before.keys(), audit].sort());
   }, 60_000);
 
-  it('finds a row written after the whole purge, committed or not, before it ends done', async () => {
-    const { tenantId } = await newTenant('plf');
+  it('takes no write of an app role after its line, waits for one under way and keeps its audit row', async () => {
+    const { tenantId } = await newTenant('plj');
+    const markB = await mark(b.tenantId);
     let writer: Promise<unknown> | undefined;
+    const late: unknown[] = [];
+    const tryLate = async () => {
+      late.push(await appWrite(tenantId).catch((error: unknown) => error));
+    };
+    hooks.beforeBatch = async (_tenant, table) => {
+      // The last tables: the tail of the audit log is written by now.
+      if (table === 'audit_log' || table === 'audit_log_v2') await tryLate();
+    };
+    hooks.beforeRest = tryLate;
+    hooks.afterRest = tryLate;
+    const { state } = await run(tenantId, {
+      afterLine: async () => {
+        await new Promise<void>((written) => {
+          writer = appWrite(tenantId, async () => {
+            written();
+            await new Promise((r) => setTimeout(r, 400));
+          });
+        });
+      },
+    });
+    await writer;
+    expect(state).toBe('done');
+    expect(late.length).toBeGreaterThanOrEqual(4);
+    for (const answer of late) expect(answer).toBeInstanceOf(TenantMovingError);
+    expect(await left(tenantId)).toEqual([0, 0, 0, 0, 0]);
+    // The one write that was let in, and nothing of those that were refused.
+    expect((await keptActions(tenantId)).filter((a) => a === 'test.late')).toEqual(['test.late']);
+    // The mark stays for a process that still knows the database; no other tenant has it.
+    expect(await mark(tenantId)).toBe('read_only');
+    expect(await mark(b.tenantId)).toBe(markB);
+    await appWrite(b.tenantId);
+  }, 60_000);
+
+  it('does not mark a tenant whose deletion ends before its line; one that fails after it stays marked', async () => {
+    const { tenantId } = await newTenant('plk');
+    vi.stubEnv('OPS_S3_BUCKET', '');
+    vi.stubEnv('APP_ENV', 'production');
+    const early = await run(tenantId);
+    stubStores();
+    vi.stubEnv('APP_ENV', 'test');
+    expect([early.state, early.row?.error_code]).toEqual(['failed', 'no_store']);
+    expect(await mark(tenantId)).not.toBe('read_only');
+    await appWrite(tenantId);
+
+    hooks.beforeBatch = async () => {
+      throw new Error('stop');
+    };
+    expect((await run(tenantId)).state).toBe('failed');
+    expect(await mark(tenantId)).toBe('read_only');
+    await expect(appWrite(tenantId)).rejects.toBeInstanceOf(TenantMovingError);
+    hooks.beforeBatch = undefined;
+    expect((await run(tenantId)).state).toBe('done');
+    expect(await keptActions(tenantId)).toContain('test.late');
+  }, 90_000);
+
+  it('marks before the files go, and again before each table does', async () => {
+    const { tenantId } = await newTenant('plm');
+    const marks: unknown[] = [];
+    hooks.beforeBatch = async () => {
+      if (marks.length < 2) marks.push(await mark(tenantId));
+    };
+    const { state } = await run(tenantId, {
+      afterPhase: async (next) => {
+        if (next !== 'purge') return;
+        marks.push(await mark(tenantId));
+        // As a deletion of a release without the mark enters its purge.
+        await inTenant(tenantId, (q) => q('select hosting.set_state($1, null, null)', [tenantId]));
+      },
+    });
+    expect([state, marks]).toEqual(['done', ['read_only', 'read_only']]);
+  }, 60_000);
+
+  it('does not mark a tenant that was reopened right before the line', async () => {
+    const { tenantId } = await newTenant('pln');
+    const { state, row } = await run(tenantId, {
+      afterPhase: async (next) => {
+        if (next === 'objects') await setStatus(tenantId, 'active');
+      },
+    });
+    expect([state, row?.error_code]).toEqual(['cancelled', 'not_closed']);
+    expect(await mark(tenantId)).not.toBe('read_only');
+    await appWrite(tenantId);
+  }, 60_000);
+
+  it('goes back to the look when the tenant still took writes in the last phase', async () => {
+    const { tenantId } = await newTenant('pll');
+    let done = false;
+    const { state } = await run(tenantId, {
+      // As a deletion of a release without the mark stands there: a write came after its look.
+      afterPhase: async (next) => {
+        if (next !== 'platform' || done) return;
+        done = true;
+        await inTenant(tenantId, (q) => q('select hosting.set_state($1, null, null)', [tenantId]));
+        await appWrite(tenantId);
+      },
+    });
+    expect([state, done]).toEqual(['done', true]);
+    expect(await keptActions(tenantId)).toContain('test.late');
+    expect(await left(tenantId)).toEqual([0, 0, 0, 0, 0]);
+  }, 60_000);
+
+  it('finds a row written after the whole purge before it ends done', async () => {
+    const { tenantId } = await newTenant('plf');
     let times = 0;
     hooks.afterRest = async () => {
       times += 1;
-      if (times === 1) await file(tenantId);
-      if (times !== 2) return;
-      // A write of the app role that has its row and commits a moment later.
-      await new Promise<void>((written) => {
-        writer = commitChange(getTenantDb(tenantId, 'client'), {
-          actor: { userId: null, staffId: null, requestId: 'test-late' },
-          action: 'test.late',
-          object: { kind: 'test', id: newId() },
-          authorize: async () => {},
-          validate: async () => {},
-          apply: async (tx) => {
-            await tx.query(FILE, [tenantId, newId()]);
-            written();
-            await new Promise((r) => setTimeout(r, 400));
-          },
-          audit: () => ({}),
-          events: () => [{ topic: 'test.late', payload: {} }],
-        });
-      });
+      if (times < 3) await file(tenantId);
     };
     const { state } = await run(tenantId);
-    await writer;
     expect(state).toBe('done');
     expect(await left(tenantId)).toEqual([0, 0, 0, 0, 0]);
     expect(times).toBe(3);

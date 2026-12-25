@@ -22,6 +22,7 @@ const WORDS: Readonly<Record<string, string>> = {
   run_open:
     'Another restore or preview of this workspace is still open. Finish or cancel it first.',
   lifecycle_operation_open: `An export or the deletion of this workspace is waiting or under way. ${NOTHING} Wait until the export has ended, or cancel the operation, then begin again.`,
+  deletion_begun: `A deletion of this workspace has begun to remove its data, so its database takes no change any more. ${NOTHING} Delete the workspace again; docs/RUNBOOK.md, "A deleted workspace put back", says what else there is.`,
   needs_command: `The restore takes longer than the server allows. ${NOTHING} Finish it with: pnpm tenant:restore resume --run <id> --staff <email>`,
   swap_busy:
     'The workspace is saving without a pause, so the restore could not begin its swap. Resume the run in a quiet minute.',
