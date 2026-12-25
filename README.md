@@ -992,7 +992,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TAS8: chain f, since 2026-12-24T23:10Z
 - TEVL2: chain f, since 2026-12-24T23:10Z
 - TIMPS1: chain f, since 2026-12-25T13:39Z
-- TIMPU2: chain e, since 2026-12-25T13:35Z
 - TIMPVA: chain f, since 2026-12-24T23:11Z
 - TIMPVD: chain f, since 2026-12-24T23:12Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
