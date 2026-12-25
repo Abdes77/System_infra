@@ -1,0 +1,85 @@
+# TPO1S10 · Switches and the ceiling: staff procedures, and the reader
+
+## Outcome
+
+Staff can stop posting for everyone, for one network or for one company, and it holds within ten seconds; when the switch cannot be read,
+nothing is sent. Staff set the ceiling of costs.
+
+## Read
+
+- docs/design/part-58.md section 10 (row "Off without a deployment"), 14.3 screen 8; autobuild/SPEC.md Q58.109, Q58.110; 5804 (TPO1S04b)
+- packages/server-admin/src/procedures/experiments.ts lines 505 to 565 (the model) and packages/db/migrations/platform/4302_experiments_staff_permissions.sql
+- packages/db/src/logs.ts around line 134 (an answer with an age); packages/server/src/experiments/open.ts around line 172 (what **not** to copy)
+- docs/HOWTO.md: "Add a staff permission"; packages/api-contract-admin/src/roles.ts, contract.ts (search `experiments`); packages/server-admin/src/audit.ts (`READ_ONLY_PROCEDURES`)
+
+## Owns
+
+- packages/server/src/posts/switches.ts; packages/server/test/posts/switches.test.ts
+- packages/api-contract-admin/src/posts.ts, one line in contract.ts, roles.ts; packages/server-admin/src/procedures/posts.ts and its lines in procedures/index.ts, audit.ts; packages/db/migrations/platform/5807_posts_staff_permissions.sql
+- packages/server-admin/test/posts/{switch,costs}.test.ts; rows in test/staff-roles/matrix.test.ts, test/gate/gate.test.ts, test/overrides/no-record-data.test.ts, test/coverage.test.ts and the texts of the permissions in every locale
+
+## Do not change
+
+- 5800 and 5804 (TPO1S04, TPO1S04b). If one is wrong, say so in the report and stop.
+
+## What to build
+
+**The reader**, `isPostingOff(tenantId, network): Promise<boolean>`:
+
+- An answer is used for less than 10 s counted from the **start** of its read, **by a monotonic clock** (`performance.now()`), and only while the wall clock agrees (`now >= at && now - at < 10_000`): a wall clock set back by 9 s would make an answer live 19 s, and a process
+  that was frozen can wake with a monotonic clock that stood still. One of the two says no: read again.
+- An error, no answer within 2 s, or anything but a boolean is **off** and is not kept: the next call reads again. Never the old answer on an error, as
+  `experiments/open.ts` does.
+- **One read at a time** for each company and network: who comes meanwhile shares it, each waiting at most 2 s from its own start. An answer that comes later counts for nobody and is not kept. A read still running after 10 s no longer holds up a new one. Else 100 sends
+  on a hanging database open 100 reads.
+- **The bound of ten seconds runs to the moment the request leaves**: the doors ask the switch last, after status and reservation (TPO1S07, TPO1S11). Say so in the comment of the function.
+- It says no reason. Off or not readable makes a call `not_sent` with `switched_off`; it never turns a channel and sends no notice.
+- A removal does not pass a switch either: the design lets it pass a missing feature, not a switch (7.3, 14.4: what is public is then taken off at the
+  network) (DECISIONS line).
+
+**Staff**: permissions `posts.read` and `posts.manage`; `support` gets `posts.read` by 5807 and in `STAFF_ROLES`, in the same change.
+
+- `posts.switch({ scope, off, reason })`, `posts.manage`: `all`, `network:<one of the seven>`, `tenant:<id>` in lower case; the tenant's row `for key share`; reason 3 to 500
+  characters; the row and its audit row in one transaction.
+- `posts.status()`, `posts.read`, in `READ_ONLY_PROCEDURES`: the switches in force, and per network whether it is configured and since when that is
+  known (5806; no row: not known yet); **how many companies** posting is on for, in all and per network, counted from their features (staff cannot see channels), for the question before a switch
+  (design 14.3, screen 8); per purpose ceiling, used, of it not settled, the month, `rev`; no company's figure. **`month` is always the one now**: without its row, `used` is 0 and ceiling and `rev` are those of the newest earlier row; without any row the ceiling is null and `rev` 0, and `posts.costs.set` with `rev` 0 makes the first row. **An addition**: the spec names two writing procedures and a page that shows more (DECISIONS line).
+- `posts.costs.set({ purpose, month, ceilingMicroUsd: whole number from 0 or null, rev })`, `posts.manage`: **`month` is the one the page showed**. It takes the purpose's lock of TPO1S04b (the same key, before anything of the month is read), reads the month from `clock_timestamp()` (UTC, the same expression as in `platform.post_month`, which nobody may call),
+  makes the month's row as `post_cost_begin` makes it when it is missing, and writes only that row. Another `month` than the one now is `CONFLICT`: else a 0 pressed after midnight on a page of 31 December would change December and leave January running. It changes only the ceiling, never `used`, under `rev` (`CONFLICT`), with its audit row in the same transaction.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S10.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S10.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S10.md`.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S10: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. Fable, because this adds staff permissions and sets a limit of money. Look for a way in which an error, a hang or a strange answer counts as "on", and for one in which `used` falls. Check with the matrix that `support` can read and gets `FORBIDDEN` from the two others.
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S10.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
+- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S10 and its commits.
+
+## Done when
+
+- with fake clocks, both: read at 0 s, the database away: 9.9 s is used, 10.0 s is off; back: read at once; a hanging read is off within 2 s; the wall clock set back by an hour, and by 8.9 s after 9 s, and a monotonic clock that stood still for an hour read anew
+- 100 calls with a read that hangs: one read, 100 times off, its late "on" is used by nobody
+- `network:facebok` is `VALIDATION`, an unknown tenant `NOT_FOUND`, an upper-case id is stored in lower case or refused; no row from a refusal
+- the audit row fails: no switch and no ceiling is stored; two staff members with the same `rev`: one `CONFLICT`; the ceiling set beside 20 begins: `used` never above the one in force at its begin
+- only last month's row, or none at all: `posts.status`, then `posts.costs.set` with what it answered, succeeds
+- the page of last month (only its row is there, `rev` right): `CONFLICT`, no row changed; set to 0 beside the first begin of a month, in both orders: the month's ceiling is 0, and a begin after it gets null
+- the staff matrix covers the three procedures; the counts of companies are right for a feature of a plan, one given and one taken by staff
+
+## Out of scope
+
+- Asking the switch before a request (TPO1S07); the reservation (TPO1S11); the page (TPO1S17).

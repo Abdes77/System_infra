@@ -1,0 +1,71 @@
+# TPO1S16 · Screen: a channel, its states, sign in again, remove
+
+## Outcome
+
+An administrator sees the state of each channel in words, signs in again, sets its branches, pauses it and takes it away knowing what will happen.
+
+## Read
+
+- docs/research/posts-sign-in.md: "Taking a sign-in away", "Signing in again"
+- docs/design/part-58.md 14.3 screen 1 (rows "A channel", "States", "Remove"), 14.1, 14.4; D26; mock-ups 21 v2 and 28 of autobuild/designs/vanyre/
+- apps/client/src/views/settings/post-channels.tsx and its parts (TPO1S15); apps/client/src/views/settings/org-pages.tsx (choosing units)
+- packages/api-contract/src/contract/posts.ts; e2e/posts-networks.ts (steers the pretended networks). The browser tests use the seeded workspace `gallery`, where posting is on (TPO1S07c), and switch no feature
+
+## Owns
+
+- apps/client/src/views/settings/post-channels.tsx and post-channels/; apps/client/test/post-channels-states.test.tsx; e2e/posts-channels.spec.ts, e2e/a11y/posts.spec.ts (added); `posts:` texts it needs
+
+## Do not change
+
+- The shell, the navigation, the tokens, the server.
+
+## What to build
+
+- **A channel**: name, network, state as icon and word, "Sign-in ends on 3 March", who connected it, the branches that may use it, comments on or off, automatic posting allowed or
+  not (a switch; what it does comes with TPO5, and the text says so).
+- **States**: *Connected*, *Sign-in ends in 7 days*, *Sign in again* ("Nothing is posted here until then"; the button does the sign-in and nothing else), *Paused*, *Not checked yet*, and
+  the reason when the network or the feature is off. A **note** beside *Connected*, never a state of its own: Google is checking this place at the moment (`not_verified`); the page was not in the network's last list and is asked for again (`account_missing`). *Comments are received by another workspace* is built as a state of the component; no server answers it before TPO6.
+- **Back from signing in again** with `?oauth=ok`: the page asks `posts.channels.test` for the channel. It answers for every channel of that sign-in. Only one that it lists shows *Connected*;
+  else: "You signed in, but this sign-in cannot post for {name}", with *Try again* and one line on what to do: at LinkedIn, whoever is signed in there in this browser is taken without a question, so sign out there first; at Meta, choose the page in the dialog. A channel that had used advertising's sign-in is found again under what was found.
+- **Remove**: a dialog from `removePreview`: what stops, what is deleted, and when the permission has to be taken away at the network by hand: the place from the server's answer, a link only for Google, words for Meta and LinkedIn. For Meta it says that removing our app there ends advertising too. No number
+  before TPO2 and TPO6 give one.
+- **Pause** and **branches** with `rev`: on `CONFLICT` the page says that somebody changed it meanwhile, keeps the choice and shows the new state. A branch that no longer
+  exists is shown as such; the channel is closed, not open.
+- A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
+- The browser file grows by: lose the sign-in, sign in again, remove, in the same session and page as the flow of TPO1S15.
+- **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
+  serve several assertions and both widths where that proves the same; states belong into the component test.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S16.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S16.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S16.md`.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S16: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. Open the page yourself in each state (as in TPO1S15). Is anything said by colour alone? Does every sentence say what to do next?
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S16.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
+
+## Done when
+
+- the flow connect, choose, add, lose the sign-in, sign in again, remove passes on the desktop and at 390 px
+- a sign-in without the page leaves the channel as it was, with the sentence for it
+- every state has its component test and its scan in English and `ar-XB`, 0 serious findings
+- a support sign-in and a company in `restricted` see no button that changes anything, and why
+- pictures lie in `.tmp/screens/TPO1S16/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 60)
+
+## Out of scope
+
+- Consent to the automatic mode (TPO5); taking over comments (TPO6); numbers of held posts (TPO2).
