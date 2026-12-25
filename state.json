@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T23:11:05.020Z",
+   "beat": "2026-12-25T23:11:18.317Z",
    "slots": 27,
-   "read": 968
+   "read": 969
   }
  },
  "homes": {
@@ -8278,6 +8278,14 @@
    "scope": "all",
    "kind": "order",
    "text": "269 IN MAIN: bc26938457 (TIMPS1 the import screens and core, with 264 Airtable and 266 Jobber; GitHub all green, K1 0 leaks of 4,506, K2 24,383). Every branch merges this main before its next push. Deploy: tenant migrations 4000 to 4006 before the new build, additive; optional INTAKE_FILE_MAX_CELLS, INTAKE_FILE_MAX_ROWS, OAUTH_AIRTABLE_* and OAUTH_JOBBER_* client variables; all keys off. Grant intake.jobber and the Airtable key to no account before the vendors' terms are answered (docs/HUMAN_TODO.md 12.TIMPVJ-1, 12.TIMPVA-1). New counts of lists (sign-in connectors, lifecycle alerts) are joined silently by git: count again after the merge."
+  },
+  {
+   "n": 969,
+   "at": "2026-12-25T23:11:18.317Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth 97 at 23:10 UTC (Fable 63). Main bc26938457 is green, nothing went online. 272 (T15D S5a) is green on GitHub and waits for its full local verify, then it lands. The hourly check-ins of the paused tracks of chain F are switched off until the reset on Thursday 31 December 13:00 UTC, so chain F may be silent until then."
   }
  ],
  "parts": {

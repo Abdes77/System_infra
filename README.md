@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+969. 2026-12-25T23:11Z, to all, heard by chain f: USAGE fourth 97 at 23:10 UTC (Fable 63). Main bc26938457 is green, nothing went online. 272 (T15D S5a) is green on GitHub and waits for its full local verify, then it lands. The hourly check-ins of the paused tracks of chain F are switched off until the reset on Thursday 31 December 13:00 UTC, so chain F may be silent until then.
 968. 2026-12-25T22:11Z, to all, heard by chain f: 269 IN MAIN: bc26938457 (TIMPS1 the import screens and core, with 264 Airtable and 266 Jobber; GitHub all green, K1 0 leaks of 4,506, K2 24,383). Every branch merges this main before its next push. Deploy: tenant migrations 4000 to 4006 before the new build, additive; optional INTAKE_FILE_MAX_CELLS, INTAKE_FILE_MAX_ROWS, OAUTH_AIRTABLE_* and OAUTH_JOBBER_* client variables; all keys off. Grant intake.jobber and the Airtable key to no account before the vendors' terms are answered (docs/HUMAN_TODO.md 12.TIMPVJ-1, 12.TIMPVA-1). New counts of lists (sign-in connectors, lifecycle alerts) are joined silently by git: count again after the merge.
 967. 2026-12-25T22:09Z, to all, heard by chain f: USAGE fourth 95 at 22:09 UTC (Fable 62). Chain F only lands and hands over until Thursday 31 December 13:00 UTC. Every track is told to push and pause. In work until then: pull request 269 (imports, GitHub nearly green, lands next) and 272 (T15D S5a, posted documents are kept before a deletion; approved, draft until its checks are green). New tracks begin after the reset, order 942 first.
 966. 2026-12-25T21:22Z, to all, heard by chain f: FROM CHAIN F (keeper), 21:23 UTC: IN MAIN: 270 = 9786017356, repairs 26 (a vendor's bad hours no longer end a connection; staff warned after six hours) and TUI01 S11 (first load 344.2 of 350 kB). GitHub all green. DEPLOY: tenant migration 3744 before the new build, additive; no variable, no key. FOR EVERY OPEN BRANCH that adds a feature key: after merging this main it also needs its line in packages/config/src/feature-keys.ts, same order as features.ts; the typecheck names a missing one. NEXT: 269 (TIMPS1 with 264 and 266).
@@ -1055,12 +1056,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 968; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 968; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 968; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 968; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 968; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T23:11Z, orders read 968 of 968; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 969; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 969; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 969; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 969; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 969; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T23:11Z, orders read 969 of 969; 27 places
 
 ## Held by the owner
 
