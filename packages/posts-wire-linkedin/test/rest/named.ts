@@ -1,6 +1,6 @@
 // The wire under test as the shared cases can call it: each name they hand in becomes the URN of
-// `names.ts`, each such URN in what a reader says becomes the name again. Nothing else is touched; `rest.test.ts` proves it. A
-// plain object, for the shared cases derive others from it.
+// `names.ts`, each such URN in what a reader says becomes the name again. Nothing else is touched;
+// `named.test.ts` proves it. A plain object, for the shared cases derive others from it.
 import type { CommentNotice, FoundComment, PostWire, SendPlan } from '@erp/posts';
 import { nameOf, urnOf } from './names.ts';
 

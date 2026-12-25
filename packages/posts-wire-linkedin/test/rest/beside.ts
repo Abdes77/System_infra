@@ -214,6 +214,10 @@ export function besideOf(ids: Ids, posts: Posts, secret: string): Beside {
     return { status: 200, body: { ...page, elements } };
   };
 
+  /**
+   * Kinder than the page: it lists a share, a ugcPost and a comment here, and no page says whether an
+   * `activity` is taken too (question `comment_one_activity`), which is all that a notice names.
+   */
   const commentOf = (turn: Turn, asked: Asked, urn: string, number: string): Said => {
     only(asked, []);
     const { thread, post, comment: parent, account } = targetOf(urn);

@@ -171,11 +171,15 @@ describe('it knows each request of the wire', () => {
     return new TextDecoder().decode(first?.response.body);
   };
 
+  const expectRead = (said: string) => {
+    for (const words of [UNKNOWN, 'Invalid query parameters', 'Syntax exception']) {
+      expect(said).not.toContain(words);
+    }
+  };
+
   it.each(CALLS.filter(({ key }) => key !== 'image.upload' && key !== 'video.part'))(
     '$name',
-    ({ build }) => {
-      expect(ask(build(OURS))).not.toContain(UNKNOWN);
-    },
+    ({ build }) => expectRead(ask(build(OURS))),
   );
 
   const RECORDED = KEYS.flatMap((key) => {
@@ -189,9 +193,7 @@ describe('it knows each request of the wire', () => {
       headers: { ...headers, ...SIGNED },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    expect(said).not.toContain(UNKNOWN);
-    expect(said).not.toContain('Invalid query parameters');
-    expect(said).not.toContain('Syntax exception');
+    expectRead(said);
   });
 });
 
@@ -241,6 +243,17 @@ describe('files', () => {
       statuses: { [urn]: 200, 'urn:li:image:NONE': 404 },
       errors: { 'urn:li:image:NONE': { status: 404 } },
     });
+  });
+
+  it('a missing picture is told by 400, a missing video by 404', () => {
+    const { ask } = talk();
+    for (const [kind, status] of [
+      ['image', 400],
+      ['video', 404],
+    ] as const) {
+      const said = ask(`rest/${kind}s/${enc(`urn:li:${kind}:NONE`)}`);
+      expect(said).toMatchObject({ status, body: { status, code: 'NOT_FOUND' } });
+    }
   });
 
   const PART = 4_194_304;

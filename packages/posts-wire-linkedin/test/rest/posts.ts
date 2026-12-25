@@ -10,6 +10,7 @@ import {
   missing,
   no,
   noPost,
+  Refused,
   type Said,
   tooLong,
   unknown,
@@ -39,6 +40,7 @@ interface Failed {
 interface Told {
   id: string;
   state: string;
+  text: string;
   at: string;
 }
 interface Content {
@@ -51,7 +53,7 @@ interface Content {
 
 export interface Posts {
   answer(turn: Turn, asked: Asked): Said | null;
-  /** A post that is there or will be, by its name at the network. */
+  /** A post that is there, will be or was, by its name at the network, which alone knows what is there now. */
   kept(post: string): StandingPost | undefined;
   all(): readonly StandingPost[];
   /** What the network says stands there, with our files and all that came in LinkedIn's form. */
@@ -141,9 +143,16 @@ export function postsOf(
   const failed = new Map<string, Failed>();
   const sent: { body: string; at: number }[] = [];
 
-  const all = () => net.standing(FAR);
-  const kept = (post: string) =>
-    all().find(({ id }) => id === post) ?? failed.get(post)?.post ?? undefined;
+  /** Every post there ever was: its account and its form, and with it the kind of its URN, outlive it. */
+  const known = new Map<string, StandingPost>();
+
+  // As it will be once all that is under way has happened, so a removal that comes late is in it already.
+  const all = () => {
+    const posts = net.standing(FAR);
+    for (const post of posts) known.set(post.id, post);
+    return posts;
+  };
+  const kept = (post: string) => all().find(({ id }) => id === post) ?? known.get(post);
 
   const wordsOf = (x: unknown): string => {
     if (typeof x !== 'string') throw missing('commentary');
@@ -239,10 +248,11 @@ export function postsOf(
     const state = isOver ? 'PUBLISH_FAILED' : 'PUBLISH_REQUESTED';
     return shown(post, state, new Date(since).toISOString());
   };
-  const toldShown = ({ id, state, at }: Told): Bag => {
+  /** The words are those of now: `kept` has a change already that comes late. */
+  const toldShown = ({ id, state, text, at }: Told): Bag => {
     const post = kept(id);
     if (post === undefined) throw new Error(`the network told of ${id}, which it does not have`);
-    return shown(post, state === 'public' ? 'PUBLISHED' : 'PUBLISH_REQUESTED', at);
+    return shown({ ...post, text }, state === 'public' ? 'PUBLISHED' : 'PUBLISH_REQUESTED', at);
   };
 
   /** "By default, viewContext is READER", who sees only what was published. */
@@ -313,11 +323,17 @@ export function postsOf(
     only(asked, []);
     if (asked.header('x-restli-method') !== 'DELETE') throw no(400, 'Bad Request');
     const account = kept(post)?.account;
-    // "Deletion requests for a previously deleted UGC Post will return a 204 code".
-    if (account === undefined && removed.has(post)) return { status: 204 };
     if (account === undefined) throw noPost();
+    const isAgain = removed.has(post);
     turn.own(() => removed.add(post));
-    if (!failed.delete(post)) turn.act('DELETE', `posts/${post}`, { account });
+    if (failed.delete(post)) return { status: 204 };
+    try {
+      turn.act('DELETE', `posts/${post}`, { account });
+    } catch (error) {
+      // "Deletion requests for a previously deleted UGC Post will return a 204 code".
+      const isGone = error instanceof Refused && error.said.status === 404;
+      if (!isAgain || !isGone) throw error;
+    }
     return { status: 204 };
   };
 
