@@ -67,6 +67,10 @@ export interface FakeTable {
    * query are a 404.
    */
   readable?: boolean;
+  /** Search does not name the data source: only the pages in it show that it is there. */
+  unsearched?: boolean;
+  /** Synced from elsewhere: every page holds `_external_object_url`, which no schema names. */
+  external?: boolean;
   columns: readonly FakeColumn[];
   rows: readonly FakeNotionRow[];
   /** A time, and the rows a read since then gives. */
@@ -127,6 +131,16 @@ export interface NotionSettings {
   partialResults: boolean;
   /** The requests, counted from 1 over the world's life, that are refused as too many. */
   limited: readonly Limited[];
+  /** A search for data sources gives, behind a cursor, the last one of the page before again. */
+  repeatedSource: boolean;
+  /** This row is answered by its query with `in_trash: true`. */
+  trashedRow: string | null;
+  /** This row is answered by its query without `properties`. */
+  bareRow: string | null;
+  /** Every answer to a query holds a data source behind its first row. */
+  sourceAmongRows: boolean;
+  /** Every schema holds one more column, whose id no rule takes. */
+  refusedId: boolean;
 }
 
 export interface Limited {
@@ -525,6 +539,841 @@ const USERS: readonly FakeUser[] = [
 ];
 
 const WORKSPACE = { id: notionId('workspace'), name: 'Nordic Harbour Works' };
+
+// ---------- the odd tables ----------
+//
+// One table for each odd thing the vendor does, for `fullNotionFake`. The cells and the notices are
+// written by hand from the rules, never taken from what the code gives.
+
+/** A column that only the option `refusedId` puts into a schema. */
+const REFUSED_COLUMN: FakeColumn = { name: 'Refused', id: '%2e%2e', type: 'rich_text' };
+
+const externalUrl = (row: string): JsonObject => ({
+  id: '%3Aex',
+  type: 'url',
+  url: `https://tracker.example.com/item/${row}`,
+});
+
+export const GEAR = notionId('source/gear');
+export const CREWS = notionId('source/crews');
+export const TALLIES = notionId('source/tallies');
+export const JOBS = notionId('source/jobs');
+export const OLD_JOBS = notionId('source/jobs-old');
+export const UNNAMED = notionId('source/unnamed');
+export const SALARIES = notionId('source/salaries');
+export const MIRROR = notionId('source/mirror');
+export const LOOSE = notionId('source/loose');
+export const PROJECTS_DATABASE = notionId('database/projects');
+export const MIRROR_DATABASE = notionId('database/mirror');
+export const gearRow = (n: number): string => notionId(`gear/${n}`);
+export const crewRow = (n: number): string => notionId(`crews/${n}`);
+export const tallyRow = (n: number): string => notionId(`tallies/${n}`);
+export const oddRow = (table: string, n: number): string => notionId(`${table}/${n}`);
+
+/** A minute before the one of `SINCE_AT`, that one, and one behind it. */
+const BEFORE = '2026-04-01T10:04:00.000Z';
+const AT_MINUTE = '2026-04-01T10:05:00.000Z';
+const AFTER = '2026-04-01T10:09:00.000Z';
+
+const AUTHOR = notionId('user/1');
+
+/** The cells of our own five columns. */
+const ownCells = (
+  id: string,
+  created: string,
+  edited: string = created,
+  archived = false,
+): Record<string, Cell> => ({
+  id,
+  created_time: created,
+  last_edited_time: edited,
+  is_archived: archived ? 'true' : 'false',
+  url: urlOf(id),
+});
+
+/** `count` ids of one kind, the first being number 1. */
+const many = (count: number, of: (n: number) => string): string[] =>
+  Array.from({ length: count }, (_, i) => of(i + 1));
+const links = (ids: readonly string[]): Json => ids.map((id) => ({ id }));
+const personId = (n: number): string => notionId(`person/${n}`);
+const person = (id: string): JsonObject => ({
+  object: 'user',
+  id,
+  name: 'Crew member',
+  type: 'person',
+  person: {},
+});
+const pageMention = (n: number): JsonObject => ({
+  type: 'mention',
+  mention: { type: 'page', page: { id: notionId(`mentioned/${n}`) } },
+  plain_text: `M${n};`,
+  href: null,
+  annotations: ANNOTATIONS,
+});
+const external = (name: string, url: string): JsonObject => ({
+  name,
+  type: 'external',
+  external: { url },
+});
+
+const GEAR_OPTIONS = [
+  { id: 'o1', name: 'Red', color: 'red' },
+  { id: 'o2', name: 'Red', color: 'pink' },
+  { id: 'o3', name: 'a|b', color: 'gray' },
+];
+const GEAR_STATES = [
+  { id: 's1', name: 'Open', color: 'blue' },
+  { id: 's2', name: 'Done', color: 'green' },
+];
+
+const LONG_TEXT = 'Rope, shackle and fender counted on the quay. '.repeat(60);
+
+/** Every type of column that holds a value of its own, and the odd names and ids. */
+function gear(): FakeTable {
+  const made = (n: number) => minute(700 + n);
+  /** The cells of a row with no values but its name. */
+  const empty = (n: number, edited = made(n)): Record<string, Cell> => ({
+    ...ownCells(gearRow(n), made(n), edited),
+    Name: null,
+    Text: null,
+    Price: null,
+    'Price (currency)': null,
+    Dollars: null,
+    Kronor: null,
+    Coins: null,
+    Colour: null,
+    Tags: null,
+    State: null,
+    Due: null,
+    'Due (end)': null,
+    'Due (end)_2': null,
+    Crew: null,
+    Papers: null,
+    Ready: 'false',
+    Site: null,
+    Mail: null,
+    Phone: null,
+    Made: made(n),
+    Maker: AUTHOR,
+    Touched: edited,
+    Toucher: AUTHOR,
+    Ticket: null,
+    Where: null,
+    Check: null,
+    Gizmo: null,
+    id_2: null,
+    created_time_2: null,
+    ['__proto__']: null,
+    own4: null,
+    Code: null,
+    code: null,
+  });
+  const odd: FakeNotionRow[] = [
+    {
+      id: gearRow(1),
+      created: made(1),
+      values: { Name: richText('Bare') },
+      cells: { ...empty(1), Name: 'Bare' },
+    },
+    {
+      id: gearRow(2),
+      created: made(2),
+      edited: BEFORE,
+      values: {
+        Name: richText('עוגן | مرساة ', '⚓🚢'),
+        Text: richText(LONG_TEXT),
+        Price: 12.5,
+        Dollars: 3,
+        Kronor: -0.5,
+        Coins: 1e-8,
+        Colour: GEAR_OPTIONS[0] as JsonObject,
+        Tags: [GEAR_OPTIONS[1] as JsonObject, GEAR_OPTIONS[2] as JsonObject],
+        State: GEAR_STATES[0] as JsonObject,
+        Due: { start: '2026-05-01', end: null, time_zone: null },
+        'Due (end)': richText('port | starboard'),
+        Crew: [person(personId(1)), userOf(personId(2))],
+        Papers: [
+          external('plan|a.pdf', 'https://files.example.net/p1'),
+          {
+            name: 'map ⚓.png',
+            type: 'file',
+            file: {
+              url: 'https://s3.example.net/m?X-Amz-Signature=1',
+              expiry_time: '2026-04-02T00:00:00.000Z',
+            },
+          },
+        ],
+        Ready: true,
+        Site: 'https://example.com/?q=a|b',
+        Mail: 'quay@example.com',
+        Phone: '+46 70 000 00 00',
+        Maker: userOf(personId(3)),
+        Toucher: userOf(personId(4)),
+        Ticket: { prefix: 'GEAR', number: 7 },
+        Where: { lat: 59.3, lon: 18.1, name: 'Quay', address: 'Hamngatan 1' },
+        Check: { state: 'verified', date: null, verified_by: null },
+        Press: {},
+        id: richText('their id'),
+        created_time: richText('their time'),
+        ['__proto__']: richText('proto'),
+        '': richText('no name'),
+        Code: richText('UPPER'),
+        code: richText('lower'),
+      },
+      cells: {
+        ...empty(2, BEFORE),
+        Name: 'עוגן | مرساة ⚓🚢',
+        Text: LONG_TEXT,
+        Price: '12.5',
+        'Price (currency)': 'EUR',
+        Dollars: '3',
+        Kronor: '-0.5',
+        Coins: '0.00000001',
+        Colour: 'Red',
+        Tags: 'Red|a/b',
+        State: 'Open',
+        Due: '2026-05-01',
+        'Due (end)_2': 'port | starboard',
+        Crew: `${personId(1)}|${personId(2)}`,
+        Papers: 'plan/a.pdf|map ⚓.png',
+        Ready: 'true',
+        Site: 'https://example.com/?q=a|b',
+        Mail: 'quay@example.com',
+        Phone: '+46 70 000 00 00',
+        Maker: personId(3),
+        Toucher: personId(4),
+        Ticket: 'GEAR-7',
+        Where: 'Hamngatan 1',
+        Check: 'verified',
+        id_2: 'their id',
+        created_time_2: 'their time',
+        ['__proto__']: 'proto',
+        own4: 'no name',
+        Code: 'UPPER',
+        code: 'lower',
+      },
+    },
+    {
+      id: gearRow(3),
+      created: made(3),
+      edited: AT_MINUTE,
+      values: {
+        Name: richText('With a time'),
+        Due: { start: '2026-05-02T09:30:00.000+02:00', end: null, time_zone: null },
+        Ticket: { prefix: null, number: 8 },
+        Where: { lat: 59.3, lon: 18.1, name: 'Old pier', address: null },
+      },
+      cells: {
+        ...empty(3, AT_MINUTE),
+        Name: 'With a time',
+        Due: '2026-05-02T07:30:00.000Z',
+        Ticket: '8',
+        Where: 'Old pier',
+      },
+    },
+    {
+      // Gizmo: a type nobody knows (value_not_read).
+      id: gearRow(4),
+      created: made(4),
+      edited: AFTER,
+      values: {
+        Name: richText('With an end'),
+        Due: { start: '2026-05-03', end: '2026-05-07', time_zone: null },
+        Ticket: { prefix: 'GEAR', number: null },
+        Gizmo: { beam: 'on' },
+      },
+      cells: {
+        ...empty(4, AFTER),
+        Name: 'With an end',
+        Due: '2026-05-03',
+        'Due (end)': '2026-05-07',
+      },
+    },
+    {
+      // A time with a zone by name, and a place of coordinates only (value_not_read in Where).
+      id: gearRow(5),
+      created: made(5),
+      values: {
+        Name: richText('Zoned'),
+        Due: { start: '2026-07-01T12:00:00', end: null, time_zone: 'Europe/Stockholm' },
+        Where: { lat: 59.3, lon: 18.1, name: null, address: null },
+      },
+      cells: { ...empty(5), Name: 'Zoned', Due: '2026-07-01T10:00:00.000Z' },
+    },
+    {
+      // A time without offset and zone (date_not_read in Due).
+      id: gearRow(6),
+      created: made(6),
+      values: {
+        Name: richText('No zone'),
+        Due: { start: '2026-05-04T10:00:00', end: null, time_zone: null },
+      },
+      cells: { ...empty(6), Name: 'No zone' },
+    },
+    {
+      // A file that is named by its address is left out (value_not_read in Papers).
+      id: gearRow(7),
+      created: made(7),
+      values: {
+        Name: richText('Linked paper'),
+        Papers: [
+          external('https://files.example.net/z.pdf', 'https://files.example.net/z.pdf'),
+          external('ok.txt', 'https://files.example.net/ok'),
+        ],
+      },
+      cells: { ...empty(7), Name: 'Linked paper', Papers: 'ok.txt' },
+    },
+    {
+      // Two groups among the people, one without a name (person_is_group, 2), and a bare id.
+      id: gearRow(8),
+      created: made(8),
+      values: {
+        Name: richText('Groups'),
+        Crew: [
+          { object: 'group', id: personId(90), name: null },
+          userOf(personId(5)),
+          { object: 'group', id: personId(91), name: 'Divers' },
+        ],
+      },
+      cells: {
+        ...empty(8),
+        Name: 'Groups',
+        Crew: `${personId(90)}|${personId(5)}|${personId(91)}`,
+      },
+    },
+  ];
+  const filler = [9, 10, 11, 12].map((n) => ({
+    id: gearRow(n),
+    created: made(n),
+    values: { Name: richText(`Item ${n}`), Price: n, Ready: true },
+  }));
+  return {
+    id: GEAR,
+    databaseId: notionId('database/gear'),
+    name: 'Gear',
+    columns: [
+      { name: 'Name', id: 'title', type: 'title' },
+      { name: 'Text', id: 'tx%3At', type: 'rich_text' },
+      { name: 'Price', id: 'pr%40', type: 'number', config: { format: 'euro' } },
+      { name: 'Dollars', id: 'do%3Al', type: 'number', config: { format: 'dollar' } },
+      { name: 'Kronor', id: 'kr!o', type: 'number', config: { format: 'krona' } },
+      { name: 'Coins', id: 'bt~c', type: 'number', config: { format: 'bitcoin' } },
+      { name: 'Colour', id: '%3AUP%3C', type: 'select', config: { options: GEAR_OPTIONS } },
+      { name: 'Tags', id: 'f%5C%5C%3Ap', type: 'multi_select', config: { options: GEAR_OPTIONS } },
+      { name: 'State', id: 'a%2Fb', type: 'status', config: { options: GEAR_STATES, groups: [] } },
+      { name: 'Due', id: 'du!e', type: 'date' },
+      { name: 'Due (end)', id: 'due%3Ae', type: 'rich_text' },
+      { name: 'Crew', id: 'crw1', type: 'people' },
+      { name: 'Papers', id: 'fil1', type: 'files' },
+      { name: 'Ready', id: 'chk1', type: 'checkbox' },
+      { name: 'Site', id: 'url1', type: 'url' },
+      { name: 'Mail', id: 'eml1', type: 'email' },
+      { name: 'Phone', id: 'tel1', type: 'phone_number' },
+      { name: 'Made', id: 'mad1', type: 'created_time' },
+      { name: 'Maker', id: 'mkr1', type: 'created_by' },
+      { name: 'Touched', id: 'tch1', type: 'last_edited_time' },
+      { name: 'Toucher', id: 'tcr1', type: 'last_edited_by' },
+      { name: 'Ticket', id: 'tic1', type: 'unique_id', config: { prefix: 'GEAR' } },
+      { name: 'Where', id: 'plc1', type: 'place' },
+      { name: 'Check', id: 'ver1', type: 'verification' },
+      { name: 'Press', id: 'btn1', type: 'button' },
+      { name: 'Gizmo', id: 'gzm1', type: 'hologram' },
+      { name: 'id', id: 'own1', type: 'rich_text' },
+      { name: 'created_time', id: 'own2', type: 'rich_text' },
+      { name: '__proto__', id: 'own3', type: 'rich_text' },
+      { name: '', id: 'own4', type: 'rich_text' },
+      { name: 'Code', id: 'cod1', type: 'rich_text' },
+      { name: 'code', id: 'cod2', type: 'rich_text' },
+    ],
+    rows: [...odd, ...filler],
+    since: { at: SINCE_AT, ids: [gearRow(3), gearRow(4)] },
+    // The end and the currency stand behind their column; a button has none. Names that were taken
+    // get a number, and the empty name is the id.
+    sourceColumns: [
+      ...OWN_COLUMNS,
+      'Name',
+      'Text',
+      'Price',
+      'Price (currency)',
+      'Dollars',
+      'Kronor',
+      'Coins',
+      'Colour',
+      'Tags',
+      'State',
+      'Due',
+      'Due (end)',
+      'Due (end)_2',
+      'Crew',
+      'Papers',
+      'Ready',
+      'Site',
+      'Mail',
+      'Phone',
+      'Made',
+      'Maker',
+      'Touched',
+      'Toucher',
+      'Ticket',
+      'Where',
+      'Check',
+      'Gizmo',
+      'id_2',
+      'created_time_2',
+      '__proto__',
+      'own4',
+      'Code',
+      'code',
+    ],
+  };
+}
+
+const relationTo = (target: string): JsonObject => ({
+  data_source_id: target,
+  database_id: notionId(`database-of/${target}`),
+  type: 'single_property',
+  single_property: {},
+});
+
+/**
+ * Lists cut at 25. A page of rows has three calls for them: the two relations the vendor says are cut
+ * (rows 1 and 2), then the first unsure one by row (the 27 people of row 3). The text of row 4 and the
+ * 25 people of row 5 stay as the row had them.
+ */
+function crews(): FakeTable {
+  const made = (n: number) => minute(800 + n);
+  const link = (count: number) => many(count, berthLogRow);
+  const people = (count: number) => many(count, personId);
+  const mentions = many(40, String).map((_, i) => pageMention(i + 1));
+  const shown = (count: number) => many(count, (n) => `M${n};`).join('');
+  const row = (
+    n: number,
+    values: Record<string, Json>,
+    cells: Record<string, Cell>,
+    edited = made(n),
+  ): FakeNotionRow => ({
+    id: crewRow(n),
+    created: made(n),
+    edited,
+    values: { Name: richText(`Crew ${n}`), ...values },
+    cells: {
+      ...ownCells(crewRow(n), made(n), edited),
+      Name: `Crew ${n}`,
+      Crew: null,
+      Story: null,
+      Links: null,
+      ...cells,
+    },
+  });
+  return {
+    id: CREWS,
+    databaseId: notionId('database/crews'),
+    name: 'Crews',
+    // Search does not name it: only its pages show that it is there.
+    unsearched: true,
+    columns: [
+      { name: 'Name', id: 'title', type: 'title' },
+      { name: 'Links', id: 'lnk1', type: 'relation', config: relationTo(BERTH_LOG) },
+      { name: 'Crew', id: 'crw1', type: 'people' },
+      { name: 'Story', id: 'sto1', type: 'rich_text' },
+    ],
+    rows: [
+      row(1, { Links: links(link(26)) }, { Links: link(26).join('|') }, BEFORE),
+      row(2, { Links: links(link(60)) }, { Links: link(60).join('|') }),
+      row(3, { Crew: people(27).map(person) }, { Crew: people(27).join('|') }),
+      // Stays cut (may_be_cut in Story).
+      row(4, { Story: mentions }, { Story: shown(25) }),
+      // Exactly 25, which cannot be told from more (may_be_cut in Crew).
+      row(5, { Crew: people(25).map(person) }, { Crew: people(25).join('|') }),
+      // 25 links with `has_more: false` are all.
+      row(6, { Links: links(link(25)) }, { Links: link(25).join('|') }, AT_MINUTE),
+      ...[7, 8, 9].map((n) => ({
+        id: crewRow(n),
+        created: made(n),
+        ...(n === 7 && { edited: AFTER }),
+        values: { Name: richText(`Crew ${n}`), Crew: [userOf(personId(n))] },
+      })),
+    ],
+    since: { at: SINCE_AT, ids: [crewRow(6), crewRow(7)] },
+    sourceColumns: [...OWN_COLUMNS, 'Name', 'Crew', 'Story', 'Links'],
+  };
+}
+
+const formula = (type: string, value: Json): Json => ({ type, [type]: value });
+const rollup = (fn: string, type: string, value: Json): Json => ({
+  function: fn,
+  type,
+  [type]: value,
+});
+const overColumn = (relation: string, fn: string): JsonObject => ({
+  relation_property_id: relation,
+  function: fn,
+});
+
+/** Formulas, rollups and relations, one of them to a table that is not shared. */
+function tallies(): FakeTable {
+  const made = (n: number) => minute(900 + n);
+  const numbers = (count: number): JsonObject[] =>
+    many(count, String).map((_, i) => ({ type: 'number', number: i + 1 }));
+  const words = (count: number) => many(count, (n) => `w${n}`);
+  const asRow = (word: string) => ({ type: 'rich_text', rich_text: richText(word) });
+  const relationItems = (count: number): JsonObject[] =>
+    many(count, berthLogRow).map((id) => ({ type: 'relation', relation: { id } }));
+  const empty = (n: number, edited = made(n)): Record<string, Cell> => ({
+    ...ownCells(tallyRow(n), made(n), edited),
+    Name: `Tally ${n}`,
+    Word: null,
+    Number: null,
+    Flag: null,
+    Day: null,
+    Odd: null,
+    'Pay sum': null,
+    Depths: null,
+    Notes: null,
+    Total: null,
+    Seen: null,
+    Berths: null,
+  });
+  const name = (n: number) => ({ Name: richText(`Tally ${n}`) });
+  return {
+    id: TALLIES,
+    databaseId: notionId('database/tallies'),
+    name: 'Tallies',
+    columns: [
+      { name: 'Name', id: 'title', type: 'title' },
+      { name: 'Berths', id: 'rel1', type: 'relation', config: relationTo(BERTHS) },
+      { name: 'Pay', id: 'rel2', type: 'relation', config: relationTo(SALARIES) },
+      { name: 'Word', id: 'fs1', type: 'formula', config: { expression: '' } },
+      { name: 'Number', id: 'fn1', type: 'formula', config: { expression: '' } },
+      { name: 'Flag', id: 'fb1', type: 'formula', config: { expression: '' } },
+      { name: 'Day', id: 'fd1', type: 'formula', config: { expression: '' } },
+      { name: 'Odd', id: 'fu1', type: 'formula', config: { expression: '' } },
+      { name: 'Pay sum', id: 'rp1', type: 'rollup', config: overColumn('rel2', 'sum') },
+      { name: 'Depths', id: 'rn1', type: 'rollup', config: overColumn('rel1', 'show_original') },
+      { name: 'Notes', id: 'rt1', type: 'rollup', config: overColumn('rel1', 'show_original') },
+      { name: 'Total', id: 'rc1', type: 'rollup', config: overColumn('rel1', 'count') },
+      { name: 'Seen', id: 'ru1', type: 'rollup', config: overColumn('rel1', 'show_unique') },
+    ],
+    rows: [
+      {
+        // Odd: a result the vendor does not give (value_not_read).
+        id: tallyRow(1),
+        created: made(1),
+        edited: BEFORE,
+        values: {
+          ...name(1),
+          Word: formula('string', 'aft | fore 🚢'),
+          Number: formula('number', 4.5),
+          Flag: formula('boolean', true),
+          Day: formula('date', { start: '2026-05-01', end: '2026-05-02', time_zone: null }),
+          Odd: formula('unsupported', {}),
+          Berths: links([berthRow(1), berthRow(2)]),
+        },
+        cells: {
+          ...empty(1, BEFORE),
+          Word: 'aft | fore 🚢',
+          Number: '4.5',
+          Flag: 'true',
+          Day: '2026-05-01/2026-05-02',
+          Berths: `${berthRow(1)}|${berthRow(2)}`,
+        },
+      },
+      {
+        // 25 entries in the row, 30 on the property endpoint: numbers are filled, texts stay cut
+        // (may_be_cut in Notes).
+        id: tallyRow(2),
+        created: made(2),
+        values: {
+          ...name(2),
+          Depths: rollup('show_original', 'array', numbers(25)),
+          Notes: rollup('show_original', 'array', words(25).map(asRow)),
+        },
+        items: {
+          Depths: numbers(30),
+          Notes: words(30).map((word) => ({
+            type: 'rich_text',
+            rich_text: richText(word)[0] as Json,
+          })),
+        },
+        cells: {
+          ...empty(2),
+          Depths: many(30, String).join('|'),
+          Notes: words(25).join('|'),
+        },
+      },
+      {
+        // Seen: unsupported, with items that are not its values (value_not_read). Pay sum: over the
+        // relation that is left out (value_not_read).
+        id: tallyRow(3),
+        created: made(3),
+        values: {
+          ...name(3),
+          'Pay sum': rollup('sum', 'incomplete', {}),
+          Total: rollup('count', 'number', 101),
+          Seen: rollup('show_unique', 'unsupported', {}),
+        },
+        items: { Total: relationItems(101), Seen: relationItems(3) },
+        cells: { ...empty(3), Total: '101' },
+      },
+      {
+        id: tallyRow(4),
+        created: made(4),
+        edited: AT_MINUTE,
+        values: name(4),
+        cells: empty(4, AT_MINUTE),
+      },
+      ...[5, 6].map((n) => ({
+        id: tallyRow(n),
+        created: made(n),
+        ...(n === 5 && { edited: AFTER }),
+        values: { ...name(n), Number: formula('number', n) },
+      })),
+    ],
+    since: { at: SINCE_AT, ids: [tallyRow(4), tallyRow(5)] },
+    // The relation to a table that is not shared is not there; the other stands last.
+    sourceColumns: [
+      ...OWN_COLUMNS,
+      'Name',
+      'Word',
+      'Number',
+      'Flag',
+      'Day',
+      'Odd',
+      'Pay sum',
+      'Depths',
+      'Notes',
+      'Total',
+      'Seen',
+      'Berths',
+    ],
+  };
+}
+
+/** A small table: a title and one more column; row 1 is named, the others are filler. */
+function small(
+  table: Pick<FakeTable, 'id' | 'databaseId' | 'name'> & Partial<FakeTable>,
+  slug: string,
+  column: FakeColumn & { value: (n: number) => Json; cell: Cell },
+  titleId = 'title',
+  archivedRow = 0,
+): FakeTable {
+  const made = (n: number) => minute(1000 + n);
+  const times: Record<number, string> = { 1: BEFORE, 2: AT_MINUTE, 3: AFTER };
+  const rows = [1, 2, 3].map((n) => {
+    const id = oddRow(slug, n);
+    const edited = times[n] as string;
+    const archived = n === archivedRow;
+    const named = n === 1 || archived;
+    return {
+      id,
+      created: made(n),
+      edited,
+      ...(archived && { archived }),
+      values: { Name: richText(`${slug} ${n}`), [column.name]: column.value(n) },
+      ...(named && {
+        cells: {
+          ...ownCells(id, made(n), edited, archived),
+          Name: `${slug} ${n}`,
+          [column.name]: n === 1 ? column.cell : String(column.value(n)),
+        },
+      }),
+    };
+  });
+  const { value: _value, cell: _cell, ...schema } = column;
+  return {
+    ...table,
+    columns: [{ name: 'Name', id: titleId, type: 'title' }, schema],
+    rows,
+    since: { at: SINCE_AT, ids: [oddRow(slug, 2), oddRow(slug, 3)] },
+  };
+}
+
+const flag = {
+  name: 'Done',
+  id: 'don1',
+  type: 'checkbox',
+  value: (n: number) => n > 1,
+  cell: 'false',
+};
+const figure = (name: string) => ({
+  name,
+  id: 'fig1',
+  type: 'number',
+  config: { format: 'number' },
+  value: (n: number) => n * 10,
+  cell: '10',
+});
+
+const PROJECTS = { databaseId: PROJECTS_DATABASE };
+
+function oddTables(): FakeTable[] {
+  return [
+    gear(),
+    crews(),
+    tallies(),
+    small({ id: JOBS, ...PROJECTS, name: 'Jobs' }, 'jobs', flag),
+    // Its second row is archived.
+    small({ id: OLD_JOBS, ...PROJECTS, name: 'Jobs' }, 'old-jobs', figure('Size'), 'title', 2),
+    small({ id: UNNAMED, ...PROJECTS, name: '' }, 'unnamed', figure('Size')),
+    // Listed in Projects but not readable, and the target of the hidden relation.
+    small({ id: SALARIES, ...PROJECTS, name: 'Salaries', readable: false }, 'salaries', flag),
+    // Synced: its database is a 404, and its title has another id.
+    small(
+      {
+        id: MIRROR,
+        databaseId: MIRROR_DATABASE,
+        name: 'Mirror',
+        parent: {
+          type: 'data_source_id',
+          data_source_id: notionId('source/elsewhere'),
+          database_id: MIRROR_DATABASE,
+        },
+        external: true,
+      },
+      'mirror',
+      figure('Stage'),
+      'sy%3Ant',
+    ),
+    small(
+      {
+        id: LOOSE,
+        databaseId: notionId('database/loose'),
+        name: 'Loose sheet',
+        parent: { type: 'page_id', page_id: notionId('page/holding') },
+      },
+      'loose',
+      flag,
+    ),
+  ];
+}
+
+const ODD_DATABASES: readonly FakeDatabase[] = [
+  { id: PROJECTS_DATABASE, title: 'Projects' },
+  { id: MIRROR_DATABASE, title: 'Mirror', shared: false },
+  { id: notionId('database/gear'), title: 'Gear' },
+  { id: notionId('database/crews'), title: 'Crews' },
+  { id: notionId('database/tallies'), title: 'Tallies' },
+];
+
+/** Three pages that are in no table. */
+const LOOSE_PARENTS: readonly JsonObject[] = [
+  { type: 'workspace', workspace: true },
+  { type: 'page_id', page_id: notionId('page/holding') },
+  { type: 'block_id', block_id: notionId('block/holding') },
+];
+const LOOSE_PAGES: readonly JsonObject[] = LOOSE_PARENTS.map((parent, i) => ({
+  object: 'page',
+  id: notionId(`loose-page/${i}`),
+  created_time: minute(i),
+  last_edited_time: minute(i),
+  in_trash: false,
+  is_archived: false,
+  url: urlOf(notionId(`loose-page/${i}`)),
+  parent,
+  properties: { title: { id: 'title', type: 'title', title: richText(`Handbook ${i}`) } },
+}));
+
+/** The sums over the pages of rows of a complete read; each comment says which rows make it. */
+const ROW_NOTICES: readonly SourceNotice[] = [
+  // Gear row 4: a type nobody knows.
+  { code: 'value_not_read', object: GEAR, column: 'Gizmo', count: 1 },
+  // Gear row 5: a place of coordinates only.
+  { code: 'value_not_read', object: GEAR, column: 'Where', count: 1 },
+  // Gear row 6: a time without offset and zone.
+  { code: 'date_not_read', object: GEAR, column: 'Due', count: 1 },
+  // Gear row 7: a file named by its address.
+  { code: 'value_not_read', object: GEAR, column: 'Papers', count: 1 },
+  // Gear row 8: two groups.
+  { code: 'person_is_group', object: GEAR, column: 'Crew', count: 2 },
+  // Crews row 4: 25 mentions, and no call left.
+  { code: 'may_be_cut', object: CREWS, column: 'Story', count: 1 },
+  // Crews row 5: 25 people, and no call left.
+  { code: 'may_be_cut', object: CREWS, column: 'Crew', count: 1 },
+  // Tallies row 1: an unsupported formula.
+  { code: 'value_not_read', object: TALLIES, column: 'Odd', count: 1 },
+  // Tallies row 2: a rollup of texts, whose pieces cannot be put together.
+  { code: 'may_be_cut', object: TALLIES, column: 'Notes', count: 1 },
+  // Tallies row 3: an incomplete and an unsupported rollup.
+  { code: 'value_not_read', object: TALLIES, column: 'Pay sum', count: 1 },
+  { code: 'value_not_read', object: TALLIES, column: 'Seen', count: 1 },
+];
+
+/** The notices of the lists, for the tests of the lists; the kit counts only those of `read`. */
+export const listNotices: Record<'objects' | 'fields' | 'users', readonly SourceNotice[]> = {
+  objects: [
+    // Mirror (its database is a 404) and Loose sheet (its parent is a page).
+    { code: 'table_parent_hidden', count: 2 },
+    // Salaries.
+    { code: 'table_not_readable', count: 1 },
+    { code: 'pages_outside', count: 3 },
+    // Crews, which only its pages show.
+    { code: 'list_may_be_short', count: 1 },
+  ],
+  fields: [
+    { code: 'currency_not_sure', object: GEAR, column: 'Dollars', count: 1 },
+    { code: 'currency_not_sure', object: GEAR, column: 'Kronor', count: 1 },
+    { code: 'currency_not_sure', object: GEAR, column: 'Coins', count: 1 },
+    // Five formulas and five rollups.
+    { code: 'computed_columns', object: TALLIES, count: 10 },
+    // Pay sum, whose relation is left out.
+    { code: 'relation_hidden', object: TALLIES, count: 1 },
+  ],
+  users: [{ code: 'bots_left_out', count: 1 }],
+};
+
+// ---------- the wide table ----------
+
+export const WIDE = notionId('source/wide');
+export const wideRow = (n: number): string => notionId(`wide/${n}`);
+export const WIDE_DATABASE: FakeDatabase = { id: notionId('database/wide'), title: 'Wide' };
+
+/**
+ * 130 properties, so two groups of columns, and 20 rows, 12 of them in one minute. By option only:
+ * `makeNotionFake({ tables: [wideTable()], databases: [WIDE_DATABASE] })`.
+ */
+export function wideTable(): FakeTable {
+  const names = many(129, (n) => `Field ${n}`);
+  const made = (n: number) => minute(1100 + (n <= 4 ? n : n <= 16 ? 5 : n - 11));
+  const rows = many(20, String).map((_, i) => {
+    const n = i + 1;
+    const edited = n === 2 ? BEFORE : n === 3 ? AT_MINUTE : made(n);
+    return {
+      id: wideRow(n),
+      created: made(n),
+      edited,
+      values: {
+        Name: richText(`Wide ${n}`),
+        ...Object.fromEntries(names.map((name, c) => [name, n * 1000 + c + 1])),
+      },
+      ...(n === 1 && {
+        cells: {
+          ...ownCells(wideRow(1), made(1)),
+          Name: 'Wide 1',
+          'Field 1': '1001',
+          'Field 99': '1099',
+          'Field 100': '1100',
+          'Field 129': '1129',
+        },
+      }),
+    };
+  });
+  return {
+    id: WIDE,
+    databaseId: WIDE_DATABASE.id,
+    name: 'Wide',
+    columns: [
+      { name: 'Name', id: 'title', type: 'title' },
+      ...names.map((name, c) => ({
+        name,
+        id: `w${c + 1}`,
+        type: 'number',
+        config: { format: 'number' },
+      })),
+    ],
+    rows,
+    since: { at: SINCE_AT, ids: [wideRow(3)] },
+  };
+}
 
 // ---------- answers ----------
 
@@ -1018,7 +1867,10 @@ function notionWorld(
         data_source_id: table.def.id,
         database_id: table.def.databaseId,
       },
-      properties: Object.fromEntries(columns.map((c) => [c.name, valueIn(row, c)])),
+      properties: {
+        ...Object.fromEntries(columns.map((c) => [c.name, valueIn(row, c)])),
+        ...(table.def.external && { _external_object_url: externalUrl(row.id) }),
+      },
       icon: null,
       cover: null,
       created_by: author,
@@ -1062,7 +1914,7 @@ function notionWorld(
       is_inline: false,
       database_type: null,
       properties: Object.fromEntries(
-        visible(table).map((c) => [
+        [...visible(table), ...(settings.refusedId ? [REFUSED_COLUMN] : [])].map((c) => [
           c.name,
           {
             id: c.id,
@@ -1104,7 +1956,7 @@ function notionWorld(
       entries.push({ key, value: make });
     };
     for (const table of tables.filter(readable)) {
-      if (q.object !== 'page' && !q.trashed) {
+      if (q.object !== 'page' && !q.trashed && !table.def.unsearched) {
         add(table.def.id, table.def.name, minute(0), () => dataSourceAnswer(table));
       }
       if (q.object === 'data_source') continue;
@@ -1121,7 +1973,19 @@ function notionWorld(
       }
     }
     const scope = JSON.stringify(['search', q.query, q.byTime, q.object, q.trashed]);
-    const { results, next } = paginate(entries, scope, q.cursor, q.size);
+    // Room for the repeated one, so that the page is not over the size asked.
+    const before =
+      settings.repeatedSource && q.object === 'data_source' && q.size > 1
+        ? cursors.get(q.cursor ?? '')
+        : undefined;
+    const again =
+      before &&
+      [...entries]
+        .sort((a, b) => compareKeys(a.key, b.key))
+        .findLast((entry) => compareKeys(entry.key, before.key) <= 0);
+    const size = again ? q.size - 1 : q.size;
+    const { results, next } = paginate(entries, scope, q.cursor, size);
+    if (again) results.unshift(again.value);
     return list(
       results.map((make) => make()),
       next,
@@ -1198,17 +2062,26 @@ function notionWorld(
         ? null
         : { type: 'complete' };
     const partial = settings.partialResults ? (table.rows[1] ?? table.rows[0]) : undefined;
-    return list(
-      results.map((row) =>
-        row === partial ? { object: 'page', id: row.id } : pageObject(table, row, columns),
-      ),
-      next,
-      {
-        type: 'page_or_data_source',
-        page_or_data_source: {},
-        ...(status && { request_status: status }),
-      },
-    );
+    const answered = results.map((row): JsonObject => {
+      if (row === partial) return { object: 'page', id: row.id };
+      const { properties, ...page } = pageObject(table, row, columns);
+      return {
+        ...page,
+        ...(row.id === settings.trashedRow && { in_trash: true }),
+        ...(row.id !== settings.bareRow && { properties: properties as Json }),
+      };
+    });
+    const first = results[0];
+    if (settings.sourceAmongRows && first !== undefined) {
+      // Of the time of the row before it, so that the order stays.
+      const among = { ...dataSource(table), id: notionId('source/among') };
+      answered.splice(1, 0, { ...among, created_time: first.created });
+    }
+    return list(answered, next, {
+      type: 'page_or_data_source',
+      page_or_data_source: {},
+      ...(status && { request_status: status }),
+    });
   }
 
   function property(
@@ -1645,6 +2518,11 @@ export function makeNotionFake(options: NotionOptions = {}): NotionFake {
     idEncoding: 'once',
     partialResults: false,
     limited: [],
+    repeatedSource: false,
+    trashedRow: null,
+    bareRow: null,
+    sourceAmongRows: false,
+    refusedId: false,
     ...given,
   };
   for (const table of tables) for (const row of table.rows) checkRow(table.columns, row);
@@ -1727,3 +2605,11 @@ export function makeNotionFake(options: NotionOptions = {}): NotionFake {
 }
 
 export const notionFake: NotionFake = makeNotionFake();
+
+/** The two tables of above and the odd ones: what the kit runs the source against. */
+export const fullNotionFake: NotionFake = makeNotionFake({
+  tables: [berthLog(), berths(), ...oddTables()],
+  databases: [...DATABASES, ...ODD_DATABASES],
+  pages: LOOSE_PAGES,
+  notices: ROW_NOTICES,
+});
