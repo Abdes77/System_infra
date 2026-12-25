@@ -83,6 +83,11 @@ describe('the true cost', () => {
       { model: 'claude-opus-5-5', usage: usage({ input: 1, cacheRead: 1_000 }) },
       DOLLAR,
     ],
+    [
+      'of a usage that contradicts itself and would still cost something: the dollar',
+      { model: 'claude-opus-5-5', usage: usage({ input: 1, output: 1_000, cacheWrite: 1_000 }) },
+      DOLLAR,
+    ],
     ['of zeros', { model: 'claude-opus-5-5', usage: usage() }, 0],
     ['of zeros on a model without a price', { model: 'unheard-of', usage: usage() }, 0],
     ['of zeros without a model', { model: null, usage: usage() }, 0],

@@ -79,8 +79,11 @@ export function costInBooks(spent: Spent): number {
   if (usage === null) return RESERVED_MICRO_USD;
   // Nothing used costs nothing, whoever would have answered.
   if (usage.input + usage.output + usage.cacheRead + usage.cacheWrite === 0) return 0;
+  // `input` includes what the cache read and wrote. With less than that, `costOf` would take the
+  // difference off the price of the rest, and the books would hold less than was paid.
+  if (usage.cacheRead + usage.cacheWrite > usage.input) return RESERVED_MICRO_USD;
   const cost = spent.model === null ? null : costOf(spent.model, usage);
-  return cost === null || cost < 0 ? RESERVED_MICRO_USD : Math.ceil(cost * 1_000_000);
+  return cost === null ? RESERVED_MICRO_USD : Math.ceil(cost * 1_000_000);
 }
 
 /**
