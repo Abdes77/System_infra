@@ -826,6 +826,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 12. Pull request 235, TPO9, chain e. Deploy: nothing (no migration, variable, procedure, page or job; no app imports the package)
 13. Pull request 212, T06D, chain e. Deploy: platform migration 0670 only, additive (one table, functions, triggers on platform.tenants, plans, tenant_overrides, tenant_billing, auth.subscription); no variable; nothing billed until staff set ai.overage = 1
 14. Pull request 236, TAS3, chain e. Deploy: Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.
+15. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
 
 ## Who builds what
 
@@ -921,7 +922,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 792; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 792; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T05:26Z, orders read 792 of 792; 12 places
-- d: last heard from 2026-12-25T05:20Z, orders read 790 of 792; 12 places
+- d: last heard from 2026-12-25T05:27Z, orders read 790 of 792; 12 places
 - e: last heard from 2026-12-25T05:18Z, orders read 790 of 792; 26 places
 - f: last heard from 2026-12-25T05:24Z, orders read 791 of 792; 27 places
 

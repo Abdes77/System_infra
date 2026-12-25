@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-25T05:20:53.282Z",
+   "beat": "2026-12-25T05:27:02.656Z",
    "slots": 12,
    "read": 790
   },
@@ -770,6 +770,14 @@
    "chain": "e",
    "deploy": "Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.",
    "at": "2026-12-25T04:45:34.300Z"
+  },
+  {
+   "pr": 238,
+   "track": "TIMPVM",
+   "branch": "claude/final-build-timpvm",
+   "chain": "d",
+   "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
+   "at": "2026-12-25T05:27:02.656Z"
   }
  ],
  "laneHeadSince": "2026-12-25T05:03:06.737Z",
