@@ -7,5 +7,11 @@
       "contacts": "Contacts",
       "contact_groups": "Labels"
     }
+  },
+  "microsoft_contacts": {
+    "objects": {
+      "contacts": "Contacts",
+      "contact_groups": "Distribution lists"
+    }
   }
 }

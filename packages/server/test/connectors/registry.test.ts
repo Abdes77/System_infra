@@ -35,6 +35,7 @@ const KEYS = [
   'google_sheets',
   'google_contacts',
   ...ADS,
+  'microsoft_contacts',
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [
@@ -44,6 +45,7 @@ const KEYS_WITH_OAUTH: readonly string[] = [
   'google_sheets',
   'google_contacts',
   ...ADS,
+  'microsoft_contacts',
 ];
 /** Settings a connector needs before it has a host; `{}` for a connector not named here. */
 const SAMPLE_SETTINGS: Readonly<Record<string, JsonObject>> = {

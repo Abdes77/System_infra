@@ -1509,3 +1509,54 @@ suite (`pnpm kpi:k1`) and the `part 15 K2 tax:` cases (`pnpm kpi:k2`).
 | TV-8 (T15K) | the **tax applier writes outside the change**, undoes an admin's choice, or loses a change made at the same moment | it uses only the transaction it is given and imports neither the packs index nor a tenant handle; its row and event go with the apply or not at all. Every change of settings, registrations and entities takes the tenant's one entity lock first, so sets, creates, updates, archives and applies run one after another and each judges what the other left | closed; the changes of one tenant's entities wait for each other (row TK-4) | `packages/server/test/packs/hardening.test.ts` ("holds for every file under packages/*/src that registers an applier"), `packages/server/test/isolation/part-15.test.ts` (case 4), `packages/server/test/finance/applier.test.ts` ("a later applier that throws leaves no row and no event"; "twenty pairs at once: every pair ends in one of the two ways"), `packages/server/test/finance/hardening.test.ts` ("sets, creates and applies beside update and setArchived: each real change once in the logs"; "three times as many calls as the pool has connections: all end, and another tenant is answered") |
 | TV-9 (T15K) | **members changing settings** or registrations, or using the procedures with the feature off or in a read-only workspace | six of the nine need `customize` (else `FORBIDDEN`, whatever the id); every member reads the codes and the settings and may check a number. With `finance.tax` off (it is in no plan) each is `NOT_FOUND`, for an admin too; in a restricted workspace the changes and `finance.vat.check` are `TENANT_READ_ONLY` | closed | `packages/permissions/test/matrix/part-15.test.ts` (the `part 15 K2 tax:` cases), `packages/server/test/finance/procedures.test.ts` ("without `customize` a member gets the three open ones and FORBIDDEN for the six others"; "is NOT_FOUND with the feature off, for the admin too, and writes nothing"; "in a read-only workspace the reads answer, the changes and finance.vat.check are refused") |
 | TV-10 (T15K) | a **typed rate**: a member stores or sends a tax rate of their own, or a code no pack has | rates come from the country pack only (Q15.38): no table has a column for one, and no input has a member for one or takes an unknown member. A code, exemption, scheme, region or day outside the pack's is refused; one found in a row all the same is named in `dropped` and never offered | closed | `packages/db/test/tenant/tax-tables.test.ts` ("has no column named like a rate: rates stay in the country pack"), `packages/server/test/finance/procedures.test.ts` ("no input schema has a member `rate` at any depth, and every object refuses unknown members (Q15.38)"; "refuses a member `rate`, wherever it is added (Q15.38)"), `packages/server/test/finance/hardening.test.ts` (the "every member spoiled in turn is a 4xx and writes nothing" cases; "codes the pack never had are named in `dropped`, whatever they hold, and nothing fails") |
+
+## Data from a person's Outlook address book (track TIMPVM)
+
+A member signs in at Microsoft and the app can read the contacts of that Microsoft account (`docs/ARCHITECTURE.md`,
+"Reading from Outlook contacts (track TIMPVM)"). What "Data from a connected platform (track TIMPV1)" says of hostile
+answers, cursors, reads without end, cleaning and `openSource` holds here too and is not repeated. Nothing in the app
+starts a read, `intake.microsoft_contacts` is off, and everything is proven against a made-up vendor only.
+
+**Whose data.** The address book is that of the person who signed in, who may choose any account at Microsoft, a
+private one too. It holds other people's names, addresses, phones, birthdays, spouses, children and notes. A
+connection belongs to the workspace, not to that person: whoever may manage connections can test, change and remove it.
+This track writes no table of its own; the tokens are sealed in the connection's secret box.
+
+**The workflow gap (no customer before TIMPVH).** Where `workflows.connectors` is on, everybody with
+`config.edit.workflows` can have a `callConnector` step call `import_page`, `import_person` and the other operations
+with the signed-in person's token. What was read is the step's output, and later steps can send it elsewhere. The
+`http` connector is no measure for this: there the builder brings the credential. The person who signs in is told
+nowhere. So the key is granted to no customer before TIMPVH has closed `import_*` to workflows. `current_user` is no
+`import_*` and is not covered by that: it gives the account's id, name and addresses.
+
+**One app, two connectors.** `microsoft_contacts` and `microsoft_calendar` use one client id and secret. Each asks
+for its own permissions only; from memory, not tried, a token of Microsoft may also carry what the same person allowed
+this app before, so a contacts token could also write that person's calendar. No operation of this connector does.
+
+**The client secret.** It goes in the form body of the token requests (not in a header), over TLS, to the one token
+address. A wrong or expired secret is not told apart from a refused grant: each connection refreshed in that time is
+marked, works on until the access token it holds ends, and is not refreshed again until a new sign-in
+(`autobuild/FINDINGS.md`, TIMPVM-F3; `docs/HUMAN_TODO.md`, 12.TIMPVM-1 says how the secret is changed).
+
+**The `common` address.** Any account of any directory, or a personal one, can be attached. No id token is asked for
+and no identity is compared at the sign-in.
+
+**After "remove".** `connections.remove` deletes our copy of the tokens. By our notes Microsoft has no address to take
+back one grant (`docs/research/advertising-sign-in.md`), so the app stays among the person's allowed apps until they
+remove it in their account at Microsoft. A refresh token copied before, from a backup for example, stays good until
+Microsoft ends it; whoever has the copy also needs the key of the secret box and our client secret to use it. A screen
+for disconnecting has to say where the person removes the app.
+
+**A connection nobody uses is kept alive.** The job `connections.oauth.refresh` runs every half hour and refreshes
+every active connection whose token ends within the hour, whether anything reads or not. A disabled or removed
+connection, or one of a workspace without the features, is left alone. TIMPVW should disable or remove the connection
+when an import is over.
+
+**Another mailbox after a new sign-in.** A new sign-in on the same connection may choose another account, and a mark
+does not say whose it is: two address books could be mixed. The source cannot tell. TIMPVW must keep the account's id
+beside the mark and compare it before every read.
+
+**What a 404 may mean.** From memory, Microsoft also answers 404 for a mailbox that is moving, has lost its licence or
+is not there, so a living person could be named as deleted. Since TIMPVMS10 a 404 is believed only when the mailbox
+answered after it and the thing is a 404 once more. What still gets through is in the track's "Known limits" in
+ARCHITECTURE.

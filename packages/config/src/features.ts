@@ -473,6 +473,11 @@ export const FEATURES = [
     description:
       "Reading a person's address book from Google Contacts for an import, after a sign-in and never writing; off unless granted",
   },
+  {
+    key: 'intake.microsoft_contacts',
+    description:
+      "Reading a person's Outlook contacts for an import, signed in at Microsoft; not for customers before track TIMPVH, as until then workflow builders could read those contacts; never writing; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
