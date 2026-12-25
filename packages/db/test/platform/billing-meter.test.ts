@@ -2241,16 +2241,39 @@ describe('two connections (0670)', () => {
     });
   });
 
+  /**
+   * Begins a transaction that holds the lock of `meter_note` and all of `tenant_overrides`. The deletion
+   * needs the first while it holds the second. Other files run at the same time: `meter_open` holds the
+   * first and reads the table, a writer of an override holds the table and asks for the first. So it
+   * never waits for one while it holds the other. No code of the product locks this whole table.
+   */
+  async function holdOverrides(c: SqlRunner): Promise<void> {
+    for (let i = 0; i < 500; i += 1) {
+      await c.query('begin');
+      await c.query(`set local lock_timeout = '10s'`);
+      await c.query(
+        `select pg_advisory_xact_lock(hashtextextended('platform.meter_reports:open', 0))`,
+      );
+      try {
+        await c.query('lock table platform.tenant_overrides in access exclusive mode nowait');
+        return;
+      } catch (error) {
+        await c.query('rollback');
+        if ((error as { code?: string }).code !== '55P03') throw error;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    }
+    throw new Error('platform.tenant_overrides was never free');
+  }
+
   it('tenants deleted and committed while meter_due waits inside billing_state do not fail it', async () => {
     await committed(3, async ({ ids, month }) => {
       const gone = ids.slice(0, 2);
       await withConn('migrator', 'platform', (deleter) =>
         withConn('client', 'platform', async (reader) => {
           const pid = await pidOf(reader);
-          await deleter.query('begin');
-          await deleter.query(`set local lock_timeout = '10s'`);
           // Read by `billing_state` only, not by `meter_due`'s own query.
-          await deleter.query('lock table platform.tenant_overrides in access exclusive mode');
+          await holdOverrides(deleter);
           await deleteTenants(deleter, gone);
           const running = due(reader, ids).then(
             (rows) => ({ rows, error: null as string | null }),

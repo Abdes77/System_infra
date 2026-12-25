@@ -224,7 +224,15 @@ describe('sounds that take long to read', () => {
         'webm',
         pad(webm({ seconds: 1, blockBytes: 60, claims: 60 }), MAX_SOUND_BYTES, [0xec, 0x80]),
       ],
-      ['mp3', pad(fixture('beep.mp3').slice(0, 400), MAX_SOUND_BYTES, [0xff])],
+      // About 48,000 places that look like the start of a frame: as many as the parser is given.
+      [
+        'mp3',
+        pad(fixture('beep.mp3').slice(0, 400), MAX_SOUND_BYTES, [
+          0xff,
+          0xff,
+          ...new Array<number>(29).fill(0),
+        ]),
+      ],
     ];
     for (const [name, bytes] of hostile) {
       let turns = 0;
@@ -239,6 +247,9 @@ describe('sounds that take long to read', () => {
       expect(await read, name).toBe('sound_kind');
       expect(turns, name).toBeGreaterThan(10);
     }
+    // One that looks like it everywhere is given up before the parser reads it.
+    const everywhere = pad(fixture('beep.mp3').slice(0, 400), MAX_SOUND_BYTES, [0xff]);
+    expect(await refusal(everywhere)).toBe('sound_kind');
   }, 60_000);
 
   it('a small file whose tag unpacks to 60 MB is read without unpacking it', async () => {

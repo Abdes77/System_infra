@@ -10,6 +10,7 @@ import { advertisingManagers } from './advertising/managers.ts';
 import { finder } from './finder.ts';
 import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
+import { recordTypeMovesContract } from './record-type-moves.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
@@ -2348,6 +2349,7 @@ export const adminContract = {
   usage,
   limits,
   recordStorage,
+  recordTypeMoves: recordTypeMovesContract,
   totalsRollups,
   emailOps,
   connectorTypes,

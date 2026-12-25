@@ -619,6 +619,8 @@
           "match_not_indexed": "Records cannot be found by the match field, because it is not indexed.",
           "duplicate_column": "The column {{column}} is listed twice.",
           "unknown_column": "The column {{column}} is not known.",
+          "duplicate_column_unnamed": "A column of the file is listed twice.",
+          "unknown_column_unnamed": "A column of the file is not known, or you may no longer see it.",
           "other": "The import did not finish."
         }
       }
@@ -2305,6 +2307,14 @@
       "alerts.manage": {
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
+      },
+      "recordTypeMoves.read": {
+        "label": "See large record types",
+        "description": "See which record types are moving to a table of their own, and the settings of these moves."
+      },
+      "recordTypeMoves.manage": {
+        "label": "Manage large record types",
+        "description": "Prepare, confirm, cancel and retry the move of a record type, and change the settings."
       },
       "experiments.read": {
         "label": "View tests",

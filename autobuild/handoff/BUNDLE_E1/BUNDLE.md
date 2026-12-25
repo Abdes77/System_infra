@@ -142,10 +142,43 @@ finding is recorded, E1-F5.
 
 Pull request 251 (test tools and records) went to main first and is joined too, without a conflict.
 
+## After the first run on GitHub
+
+Run 51790037962 on 55b4bd86f was red in two cases, both from the bundle; both are repaired by their cause:
+
+| Case | Cause | Repair | Before, after (here) |
+|---|---|---|---|
+| `packages/db/test/ads-pace.test.ts`, the seed of 5,000 workspaces | the meter's trigger looked each row up in a table without statistics, in one transaction | the seed alone uses the index; every assertion and the 5,000 rows stay | seed 8.9 s; whole case 2.1 s |
+| `packages/server/test/voice/harden-sound.test.ts`, the MP3 that looks like frames everywhere | the library tries each place where nothing can stop it | such a file is refused before the library reads it; tests first | 700 ms of processor time; a few ms |
+
+The repair of the MP3 was reviewed by an agent that did not see the work: changes needed. It counted the places inside
+frames and tags too, so it refused real recordings of some encoders (one `must`), and another kind behind a tag with a
+footer went around it. Both are repaired, tests first; 22 encoder files, up to 1.44 MB, are read as before the bundle's
+repair. A file with more than 50,000 bytes `ff` behind its sound is now refused. The same reviewer read the repair: sound, one low point (E1-F6).
+
+A third fault was found here, in a test of T06D: two locks taken in the other order than `meter_open` takes them
+(3 deadlocks in 10 runs under load, 0 in 9 after the repair). The product is not affected.
+
+One new workspace costs the same on a large table: median 1.0 to 1.8 ms on 5,000 rows, 1.3 to 1.5 ms on 50,000.
+
+## The pushed tree
+
+Main moved while the repairs were made: pull requests 251, 244, 254 and 245 are joined, each without a conflict in code.
+
+| Check | Tree | Result |
+|---|---|---|
+| typecheck, lint, `pnpm check`, both `--reviewed` checks | 056b4c682 (with 245), and again on the head | 0 |
+| Tests of what 254 and the repairs touch (client app, runtime, blocks, contracts, voice, limits, billing, isolation, platform database, tools) | 9e1d90637, before 245 | 16,455 passed, 1 skipped, 1,154 s |
+| Tests of `packages/ads*`, the contracts, ad texts, advertising | 651bf5b2b, with 244 | 29,634 passed |
+| Tests of what 245 and the bundle share (staff side, permissions matrix, platform database) | 056b4c682 | 18,237 passed, 283 s |
+| K1 `--gate` | 056b4c682 | 0 leaks, 4,113 cases, 137 of 137 tables, 322 of 322 procedures, 70 of 70 jobs; 236 s |
+
+The browser suite had 217 passed tests on GitHub (run 51790037962, on 55b4bd86f); the floor is 216.
+
 ## Not verified here
 
 - K2 to K7, `kpi:meter`, `rehearse:tenant-restore` and everything against a live vendor were not run on the joined tree.
-- K1 has 0 leaks but took 254 s, and 292 s on the last merge; the acceptance runner stops it at 240 s: not met on time. No limit was raised.
+- K1 has 0 leaks but took 254 s, and 236 s on the pushed tree; the acceptance runner stops it at 240 s: not met on time. No limit was raised.
 - The browser suite took 2,326 s; its limit in the acceptance runner is 2,400 s, so the margin is thin.
 - Of the four callers repaired in b16596432, the test of the ad text was not cleanly seen red before the repair.
 - The whole `pnpm verify` and the browser run were made before the last merge; they were not repeated on it here.
