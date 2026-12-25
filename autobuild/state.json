@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016RdqYjSk8pGBf5cNjvpq4C",
   "lean": true,
-  "current": {
-    "id": "T12HS01c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "37626a07f9c5a18e964f29b96eda5b5fbc067ef3",
-    "issued": true,
-    "issued_at": "2026-12-25T07:56:32Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "3ff535588f3795d139605f2824f6469d871c54ac"
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -137,8 +127,12 @@
       "attempts": 0
     },
     "T12HS01c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:57:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -172,5 +166,6 @@
     "T12HS19"
   ],
   "watchdog": "trig_01ASCpkdMoH1kVLoAZGyJw7S",
-  "runner_started_at": "2026-12-25T01:57:29Z"
+  "runner_started_at": "2026-12-25T01:57:29Z",
+  "reason": "plan change: five readings' corrections, merge of main"
 }
