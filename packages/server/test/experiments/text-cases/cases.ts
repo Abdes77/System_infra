@@ -545,26 +545,35 @@ const REFUSED: readonly TextCase[] = [
   // ---------- links ----------
   {
     id: 'T49',
-    say: 'a bare domain, and one that begins with www',
+    say: 'a bare domain, one that begins with www, and a server on this machine',
     subject: TRIAL,
     content: trial({
       action: { en: 'Choose a plan on www.example.com today.' },
-      heading: { en: 'Go to example.com now' },
+      heading: { en: 'Go to example.com now', sv: 'Öppna localhost:3000 nu' },
     }),
-    faults: [bad('action', 'text_link'), bad('heading', 'text_link')],
+    faults: [
+      bad('action', 'text_link'),
+      bad('heading', 'text_link'),
+      bad('heading', 'text_link', 'sv'),
+    ],
   },
   {
     id: 'T50',
-    say: 'a link that writes a mail, and one that runs a script',
+    say: 'a link that writes a mail, one that runs a script, one that calls, and one to files',
     subject: TRIAL,
     content: trial({
-      action: { en: 'Questions? Use mailto:billing@example.com to ask.' },
-      heading: { en: 'Choose javascript:alert(1) now' },
+      action: {
+        en: 'Questions? Use mailto:billing@example.com to ask.',
+        sv: 'Hämta planen på ftp://files i dag.',
+      },
+      heading: { en: 'Choose javascript:alert(1) now', sv: 'Ring tel:112 nu' },
     }),
     faults: [
       bad('action', 'text_address'),
       bad('action', 'text_link'),
+      bad('action', 'text_link', 'sv'),
       bad('heading', 'text_link'),
+      bad('heading', 'text_link', 'sv'),
     ],
   },
   {
@@ -584,7 +593,11 @@ const REFUSED: readonly TextCase[] = [
     content: trial({
       action: { en: 'Choose a plan on example\u2024com today.' },
       deadline: { en: 'It ends on {{date}} (UTC), see example[.]com for more.' },
-      heading: { en: 'Go to example\u3002com now' },
+      heading: {
+        en: 'Go to example\u3002com now',
+        sv: 'Öppna example\ufe52com nu',
+        ur: 'ابھی example\u06d4com کھولیں',
+      },
       preview: { en: 'Keep {{workspace}} with example(.)com' },
       subject: { en: 'Keep {{workspace}} on example\uff0ecom' },
     }),
@@ -592,6 +605,8 @@ const REFUSED: readonly TextCase[] = [
       bad('action', 'text_link'),
       bad('deadline', 'text_link'),
       bad('heading', 'text_link'),
+      bad('heading', 'text_link', 'sv'),
+      bad('heading', 'text_link', 'ur'),
       bad('preview', 'text_link'),
       bad('subject', 'text_link'),
     ],
@@ -675,57 +690,73 @@ const REFUSED: readonly TextCase[] = [
   },
   {
     id: 'T60',
-    say: 'a telephone number with a country code, and one written like a date that is none',
+    say: 'a telephone number with a country code, one written like a date that is none, and one that the name of a company completes',
     subject: TRIAL,
     content: trial({
       action: { en: 'Call us on +46 70 123 45 67 to choose a plan.' },
       heading: { en: 'Call 45.67.8901 now' },
+      intro: { en: 'Call us on 0800 {{workspace}} to go on.' },
     }),
-    faults: [bad('action', 'text_phone'), bad('heading', 'text_phone')],
+    faults: [bad('action', 'text_phone'), bad('heading', 'text_phone'), bad('intro', 'text_phone')],
   },
   {
     id: 'T61',
-    say: 'a telephone number in Arabic digits, in the Arabic text alone',
+    say: 'a telephone number in Arabic digits beside a good English text, and one in full-width digits',
     subject: TRIAL,
     content: trial({
       action: { ar: 'اتصلوا بنا على ٠٨٠٠١٢٣٤٥٦٧ لاختيار الخطة.', en: 'Call us to choose a plan.' },
+      heading: { en: 'Call ０８００１２３４５６７ now' },
     }),
-    faults: [bad('action', 'text_phone', 'ar')],
+    faults: [bad('action', 'text_phone', 'ar'), bad('heading', 'text_phone')],
   },
   // ---------- money ----------
   {
     id: 'T62',
-    say: 'an amount with a sign before it, after it, and with Arabic digits',
+    say: 'an amount with a sign before it, after it, with Arabic digits, and one that the name of a company completes',
     subject: TRIAL,
     content: trial({
       action: { ar: 'اختاروا خطة بسعر €٤٩ فقط.', en: 'Go on for 49 € every month.' },
       heading: { en: 'Go on for $49 a month' },
+      intro: { en: 'Go on for €{{workspace}} every month.' },
     }),
     faults: [
       bad('action', 'text_money', 'ar'),
       bad('action', 'text_money'),
       bad('heading', 'text_money'),
+      bad('intro', 'text_money'),
     ],
   },
   {
     id: 'T63',
-    say: 'an amount with a currency code, with and without a space',
+    say: 'an amount with a currency code before it, with and without a space, and after it',
     subject: TRIAL,
     content: trial({
-      action: { en: 'Go on for EUR 49 every month.' },
+      action: { en: 'Go on for EUR 49 every month.', sv: 'Fortsätt för 49 SEK i månaden.' },
       heading: { en: 'Go on for USD49 a month' },
     }),
-    faults: [bad('action', 'text_money'), bad('heading', 'text_money')],
+    faults: [
+      bad('action', 'text_money'),
+      bad('action', 'text_money', 'sv'),
+      bad('heading', 'text_money'),
+    ],
   },
   {
     id: 'T64',
-    say: 'amounts as they are written in Sweden, beside a good English text',
+    say: 'amounts as they are written in Sweden and Denmark, beside a good English text',
     subject: TRIAL,
     content: trial({
       action: { en: 'Choose a plan on the billing page.', sv: 'Fortsätt för 49 kr i månaden.' },
-      heading: { en: 'Your trial is nearly over', sv: 'Fortsätt för 49:- i dag' },
+      heading: {
+        da: 'Fortsæt for kr 49 i dag',
+        en: 'Your trial is nearly over',
+        sv: 'Fortsätt för 49:- i dag',
+      },
     }),
-    faults: [bad('action', 'text_money', 'sv'), bad('heading', 'text_money', 'sv')],
+    faults: [
+      bad('action', 'text_money', 'sv'),
+      bad('heading', 'text_money', 'da'),
+      bad('heading', 'text_money', 'sv'),
+    ],
   },
   {
     id: 'T65',
@@ -879,10 +910,10 @@ export const WORD_CASES: readonly {
   },
   {
     id: 'W04',
-    say: 'capital letters in the text and in the list',
-    text: 'It works on your IPHONE too.',
-    list: ['iPhone'],
-    found: ['iPhone'],
+    say: 'capital letters in the text and in the list, and full-width letters',
+    text: 'It works on your IPHONE and ｔａｂｌｅｔ too.',
+    list: ['iPhone', 'Tablet'],
+    found: ['iPhone', 'Tablet'],
   },
   {
     id: 'W05',
@@ -893,8 +924,8 @@ export const WORD_CASES: readonly {
   },
   {
     id: 'W06',
-    say: 'a part of a longer word is no word',
-    text: 'Enjoy the freedom of a carefree start.',
+    say: 'a part of a longer word is no word, nor is one with a digit beside it',
+    text: 'Enjoy the freedom of a carefree start with free24.',
     list: ['free'],
     found: [],
   },
@@ -949,9 +980,9 @@ export const WORD_CASES: readonly {
   },
   {
     id: 'W14',
-    say: 'entries without a letter never occur',
-    text: 'Choose a plan today.',
-    list: ['', '   ', 'plan'],
-    found: ['plan'],
+    say: 'an empty entry and one of spaces never occur; one without a letter does',
+    text: 'Choose a plan today, we answer 24/7.',
+    list: ['', '   ', '24/7', 'plan'],
+    found: ['24/7', 'plan'],
   },
 ];

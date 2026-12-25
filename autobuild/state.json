@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
   "lean": true,
-  "current": {
-    "id": "TAB6S01a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "eb2e56db0ea59625bc9af8c992b552a310e0d1e9",
-    "issued": false,
-    "issued_at": "2026-12-25T00:31:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB6S01a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:50:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB6S03a": {
       "status": "todo",
@@ -104,5 +99,6 @@
     "TAB6S08b"
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
-  "runner_started_at": "2026-12-25T00:31:33Z"
+  "runner_started_at": "2026-12-25T00:31:33Z",
+  "reason": "applying the second look at the next briefs before the next step is issued"
 }
