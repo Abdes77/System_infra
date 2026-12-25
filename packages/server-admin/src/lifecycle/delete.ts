@@ -33,8 +33,10 @@
 //            each call its own transaction, the rows per table counted in the cursor. The two
 //            audit tables go last; just before them the "retain tail" writes every audit row at or
 //            after the bound (rows that arrived since, a late job's commit) to
-//            `<YYYY-MM>-deletion-<operation>-tail.jsonl.gz` per month, so no audit row is purged
-//            without being kept, and none is kept twice (the two reads split on the bound).
+//            `<YYYY-MM>-deletion-<operation>-tail.jsonl.gz` per month; none is kept twice (the two
+//            reads split on the bound). One gap is known: an audit row that commits after the tail
+//            was read and before its table is emptied, or between the look below and the last sweep
+//            of `deleteTenant`, is purged without being kept (docs/DECISIONS.md, repairs 21).
 //            A writer that was let in before the tenant closed can still commit meanwhile. So a
 //            foreign key that refuses a batch, or a row found by the look after the last table
 //            (also a write under way), starts the list again, PURGE_RESTARTS times at most, then the

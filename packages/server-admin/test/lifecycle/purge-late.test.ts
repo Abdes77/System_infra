@@ -28,6 +28,7 @@ import {
 const hooks = vi.hoisted(() => ({
   beforeBatch: undefined as undefined | ((tenantId: string, table: string) => Promise<void>),
   afterRest: undefined as undefined | ((tenantId: string) => Promise<void>),
+  beforeRest: undefined as undefined | (() => Promise<void>),
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
@@ -38,6 +39,7 @@ vi.mock('@erp/db', async (importOriginal) => {
       return real.purgeTenantBatch(...args);
     },
     purgeTenantData: async (...args: Parameters<typeof real.purgeTenantData>) => {
+      await hooks.beforeRest?.();
       await real.purgeTenantData(...args);
       await hooks.afterRest?.(args[0]);
     },
@@ -105,6 +107,7 @@ beforeAll(async () => {
 beforeEach(() => {
   hooks.beforeBatch = undefined;
   hooks.afterRest = undefined;
+  hooks.beforeRest = undefined;
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -224,6 +227,31 @@ describe('a write that commits while the tenant is purged', () => {
     expect(state).toBe('done');
     expect(await left(tenantId)).toEqual([0, 0, 0, 0, 0]);
     expect(times).toBe(3);
+  }, 60_000);
+
+  it('starts the list again when a foreign key refuses the last sweep, and for no other error of it', async () => {
+    const { tenantId } = await newTenant('plh');
+    // What `tenant_fn.purge_tenant` raises when a key keeps tables.
+    const refused = (message: string) => Object.assign(new Error(message), { code: 'P0001' });
+    let times = 0;
+    hooks.beforeRest = async () => {
+      times += 1;
+      if (times < 3) throw refused('purge_tenant: cannot delete from {portal_users,ai_messages}');
+    };
+    await expect(deleteTenant(tenantId, undefined, CLOSED)).rejects.toMatchObject({
+      code: 'rows_left',
+      tables: ['portal_users', 'ai_messages'],
+    });
+    const { state, runs } = await run(tenantId);
+    expect([state, runs, times]).toEqual(['done', 1, 3]);
+
+    const other = await newTenant('pli');
+    hooks.beforeRest = async () => {
+      throw refused('invalid_argument');
+    };
+    await expect(deleteTenant(other.tenantId, undefined, CLOSED)).rejects.toThrow(
+      'invalid_argument',
+    );
   }, 60_000);
 
   it('fails with a name when rows come after every purge, and deletes no platform row', async () => {

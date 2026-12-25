@@ -63,7 +63,7 @@ export async function purgeTenantBatch(
   return Number(row?.n);
 }
 
-/** The most `tenantRowsLeft` waits for the tenant's writes under way. */
+/** The most `tenantRowsLeft` waits for the tenant's writes under way (and for any one table). */
 export const ROWS_LEFT_WAIT_MS = 2_000;
 
 /** Ends the transaction of `tenantRowsLeft`, so that it removes nothing. */
