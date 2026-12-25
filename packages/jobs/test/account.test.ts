@@ -13,7 +13,7 @@ import {
   type TestTenant,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ACCOUNT_WAIT_SECONDS,
   accountDecision,
@@ -22,12 +22,14 @@ import {
   defineJob,
   defineSchedule,
   enqueueJob,
+  JOB_ACCOUNTS,
   type JobAccount,
   jobFeatures,
   nameJobAccounts,
   runJob,
   runSchedules,
   syncSchedules,
+  wakingSchedules,
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
 
@@ -42,13 +44,15 @@ describe('the rule', () => {
     expect(accountOpen({ status: 'closed', stage: 'ok' })).toBe(false);
   });
 
-  it('open: every job runs; not open: only `records` runs, `drops` is passed by, `waits` waits', () => {
-    for (const account of ['waits', 'drops', 'records'] as JobAccount[]) {
+  it('open: every job runs; not open: only `records` and `settles` run, `drops` is passed by, `waits` waits', () => {
+    for (const account of JOB_ACCOUNTS) {
       expect(accountDecision(account, true, false)).toBe('run');
       expect(accountDecision(account, true, true)).toBe('run');
     }
     expect(accountDecision('records', false, false)).toBe('run');
     expect(accountDecision('records', false, true)).toBe('run');
+    expect(accountDecision('settles', false, false)).toBe('run');
+    expect(accountDecision('settles', false, true)).toBe('run');
     expect(accountDecision('drops', false, false)).toBe('skip');
     expect(accountDecision('drops', false, true)).toBe('skip');
     expect(accountDecision('waits', false, false)).toBe('wait');
@@ -445,6 +449,145 @@ describe('runJob and runSchedules for an account that is not open', () => {
       await withConn('dispatch', 'tenant', (c) =>
         c.query('delete from jobs.schedules where name = any($1)', [scheduleNames]),
       );
+    }
+  }, 60_000);
+
+  /** A deletion of the tenant that stands where its cursor says; null takes it away. */
+  const deletion = (t: TestTenant, state: string, cursor: Json | null) =>
+    withConn('migrator', 'platform', async (c) => {
+      await c.query('delete from platform.tenant_operations where tenant_id = $1::uuid', [
+        t.tenantId,
+      ]);
+      if (cursor === null) return;
+      await c.query(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+         values ($1::uuid, $2::uuid, 'delete', $3, $4::text::jsonb)`,
+        [newId(), t.tenantId, state, JSON.stringify(cursor)],
+      );
+    });
+  const setStatus = (t: TestTenant, status: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenants set status = $2 where id = $1::uuid', [t.tenantId, status]),
+    );
+  /** One job of each account, and of none. */
+  const oneOfEach = () => ({
+    none: define(undefined),
+    waits: define('waits'),
+    drops: define('drops'),
+    records: define('records'),
+    settles: define('settles'),
+  });
+
+  it('a closed workspace runs exactly the jobs that settle, until its deletion removes rows', async () => {
+    const t = await createTestTenant({ planKey: plan });
+    try {
+      const jobs = oneOfEach();
+      const refs = new Map<string, string>();
+      for (const job of Object.values(jobs)) {
+        for (const time of ['closed', 'removing']) {
+          refs.set(`${job.name}:${time}`, await eventFor(t, job.name));
+        }
+      }
+      await setStatus(t, 'closed');
+      const outcomes = async (time: string) => {
+        calls = [];
+        const out: Record<string, unknown> = {};
+        for (const [account, job] of Object.entries(jobs)) {
+          const ref = refs.get(`${job.name}:${time}`) as string;
+          out[account] = await runJob(await sendAndFetch(t, job.name, ref), {
+            queue,
+            role: 'client',
+          });
+          expect(await doneJobs(t, ref), account).toEqual(
+            account === 'settles' && time === 'closed' ? [job.name] : [],
+          );
+        }
+        return out;
+      };
+      const none = { none: 'skipped', waits: 'skipped', drops: 'skipped', records: 'skipped' };
+      // Asked for, and looked at, but not past its line.
+      await deletion(t, 'running', { phase: 'objects' });
+      expect(await outcomes('closed')).toEqual({ ...none, settles: 'done' });
+      expect(calls).toEqual([`${jobs.settles.name}:${t.tenantId}`]);
+      await deletion(t, 'failed', { phase: 'purge' });
+      expect(await outcomes('removing')).toEqual({ ...none, settles: 'skipped' });
+      expect(calls).toEqual([]);
+    } finally {
+      await deletion(t, '', null);
+      await purgeTenant(t.tenantId);
+    }
+  }, 60_000);
+
+  it('a run that settles and is overtaken by the deletion ends quietly, any other failure is one', async () => {
+    const t = await createTestTenant({ planKey: plan });
+    const errors: string[] = [];
+    const log = vi.spyOn(console, 'error').mockImplementation((...a) => {
+      errors.push(a.join(' '));
+    });
+    try {
+      let inside = async () => {};
+      const job = defineJob({
+        name: jobName(),
+        queue: 'bulk',
+        feature: 'core',
+        account: 'settles',
+        async handler() {
+          await inside();
+          throw new Error('the database takes no write');
+        },
+      });
+      await setStatus(t, 'closed');
+      const ref = await eventFor(t, job.name);
+      const run = async () =>
+        runJob(await sendAndFetch(t, job.name, ref), { queue, role: 'client' });
+      inside = () => deletion(t, 'running', { phase: 'objects', removalStartedAt: 'now' });
+      expect(await run()).toBe('skipped');
+      expect(errors).toEqual([]);
+      await deletion(t, '', null);
+      inside = async () => {};
+      expect(await run()).toBe('failed');
+      expect(errors).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+      await deletion(t, '', null);
+      await purgeTenant(t.tenantId);
+    }
+  }, 60_000);
+
+  it('a schedule queues a closed workspace for a job that settles only, and wakes its database for it', async () => {
+    calls = [];
+    const [t, removing] = [
+      await createTestTenant({ planKey: plan }),
+      await createTestTenant({ planKey: plan }),
+    ];
+    const jobs = Object.values(oneOfEach());
+    for (const job of jobs) defineSchedule({ name: job.name, job, everySeconds: 3600 });
+    const scheduleNames = jobs.map((j) => j.name);
+    const settles = scheduleNames.at(-1) as string;
+    const tenantIds = [t.tenantId, removing.tenantId];
+    try {
+      for (const one of [t, removing]) await setStatus(one, 'closed');
+      await deletion(removing, 'running', { phase: 'purge' });
+      expect(await wakingSchedules('main', { tenantIds, scheduleNames })).toEqual([settles]);
+      expect(
+        await wakingSchedules('main', { tenantIds: [removing.tenantId], scheduleNames }),
+      ).toEqual([]);
+      expect(await wakingSchedules('other', { tenantIds, scheduleNames })).toEqual([]);
+      await syncSchedules(queue, { scheduleNames });
+      expect(await runSchedules(queue, { tenantIds, scheduleNames })).toMatchObject({
+        claimed: scheduleNames.length,
+        sent: 1,
+      });
+      const fetched = await queue.fetch('bulk', { batchSize: 20, tenantIds });
+      expect(fetched.map((j) => (j.data as QueueJobData).job)).toEqual([settles]);
+      expect(await runJob(fetched[0] as QueueJob, { queue, role: 'client' })).toBe('done');
+      expect(calls).toEqual([`${settles}:${t.tenantId}`]);
+    } finally {
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query('delete from jobs.schedules where name = any($1)', [scheduleNames]),
+      );
+      await deletion(removing, '', null);
+      for (const one of [t, removing]) await purgeTenant(one.tenantId);
     }
   }, 60_000);
 });

@@ -2501,6 +2501,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
+    // Staff code alone writes it; `tenant_settles` and `settling_tenants` (4534) read it for erp_client.
+    'platform.tenant_operations': [
+      'x::text',
+      'platform.tenant_operations x where x.tenant_id = $1::uuid',
+    ],
     'platform.payment_accounts': [
       'x::text',
       'platform.payment_accounts x where x.tenant_id = $1::uuid',

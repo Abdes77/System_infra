@@ -1,6 +1,6 @@
 // Fails when a tenant job does not say what it does for an account that does not pay
 // (`packages/jobs/src/account.ts`; design part 49, 4.6): every `defineJob({ ... })` names
-// `account: 'waits' | 'drops' | 'records'`. The jobs defined before the rule are named in one
+// `account: 'waits' | 'drops' | 'records' | 'settles'`. The jobs defined before the rule are named in one
 // list, `packages/server/src/jobs/accounts.ts`; `job-account-listed.json` says how many such
 // calls each of their files holds, so a new job in an old file must name its own. A staff job
 // (queue `staff`) is not checked: staff work for a tenant in every billing stage. Test files
@@ -132,8 +132,8 @@ for (const rel of files) {
     const where = unnamed.map((line) => `${rel}:${line}`).join(', ');
     errors.push(
       allowed === 0
-        ? `${where}: a job does not name its account ('waits', 'drops' or 'records')`
-        : `${where}: ${unnamed.length} jobs name no account, the list holds ${allowed} of this file: a new job names its account ('waits', 'drops' or 'records')`,
+        ? `${where}: a job does not name its account ('waits', 'drops', 'records' or 'settles')`
+        : `${where}: ${unnamed.length} jobs name no account, the list holds ${allowed} of this file: a new job names its account ('waits', 'drops', 'records' or 'settles')`,
     );
   }
 }

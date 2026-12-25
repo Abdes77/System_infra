@@ -413,6 +413,7 @@ Since track TSEC1 the path ends with `pg_temp` and every type name in a body car
 | `funnel_track(signup_id, tenant_id, event)` | idempotent funnel event |
 | `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
 | `database_tenants(database_id, after, limit)` | ids of the active tenants of one tenant database, ascending, at most 1000; for schedules (track TS6C) |
+| `tenant_settles(tenant_id)`, `settling_tenants(database_id, after, limit)` | whether rows of a tenant may still be written, that is no deletion of it began to remove them; and the closed tenants of one database for which that is so, ascending, at most 1000; for jobs that settle in a closed workspace (step TWS9F1S01) |
 | `database_touch(database_id)` | sets `touched_at` of a database of kind `dedicated`, nothing else (track TS6C) |
 | `dispatch_endpoint(database_id)` | the sealed `dispatch` credential of a database that is no restored copy, else null (track TS6C) |
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
@@ -4966,16 +4967,22 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    running job per key, so a pointer delivered twice queues once. Group = tenant.
 4. **Run.** `runJob(fetched, { queue, role?, subscribersOf?, timeLimitMs? })` checks the data
    (`parseQueueData`), takes the tenant only from it and opens `getTenantDb(tenantId, role)`.
-   It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
+   It ends quietly (`skipped`) for a gone tenant, for a closed one unless the job settles (below),
+   for an outbox row that is missing,
    processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
    recorded done without running (staff jobs are not checked). **An account that does not
    pay** (`packages/jobs/src/account.ts`; design part 49, 4.6; review I): the runner reads
    `billing_state` on every run of a tenant job. A running trial loses the features its offer
    switches off (`jobFeatures`). An account is open when its status is `active` and its stage
    is neither `restricted` nor `shut` (`accountOpen`); for one that is not, the job does what
-   its `account` says: `records` goes on, `drops` is recorded done without running, `waits`
+   its `account` says: `records` and `settles` go on, `drops` is recorded done without running, `waits`
    (the default) is queued again after 3,600 seconds on the other of two keys, neither done nor
-   failed, and `runSchedules` queues only `records` jobs for that tenant. A job that is
+   failed, and `runSchedules` queues only `records` and `settles` jobs for that tenant. **A closed
+   tenant** (step TWS9F1S01): only a job with `account: 'settles'` runs, and a schedule queues it, until
+   the tenant's deletion began to remove rows (`tenant_settles`, `settling_tenants`). Such a run that
+   fails because the deletion shut the tenant meanwhile ends as `skipped`. A staff job cannot settle.
+   The list of these jobs, each with its reason, is held by `packages/server/test/jobs/accounts.test.ts`.
+   A job that is
    dropped can end what waits for its event: its `dropped(ctx)` (at `defineJob`, or by name in
    `nameJobDropped`) runs before the event is recorded done; `inbox.send` ends its queued
    message (`inbox/send/unsent.ts`), so nothing sends it after the payment: `sent` when every
@@ -5201,7 +5208,9 @@ command prints a line per tenant and the totals and exits 1 on an invalid tenant
 runs with `TENANT_TX_LIMIT_MS=0` unless that is set, so a long backlog fits in one change.
 
 Since track TS6C the schedules ask `database_tenants` for the tenants of the queue's database;
-`sweep_tenants`, which the text above names, is only the fallback before migration `3022`.
+`sweep_tenants`, which the text above names, is only the fallback before migration `3022`. When a due
+schedule's job settles, they ask `settling_tenants` for the closed ones too; before migration `4534` they
+find none, with one line `schedules.fallback`.
 ### 20.9 Drain mode and the two cron routes
 
 Until a container host runs `pnpm worker` and `pnpm worker:staff`, the every-minute cron routes
@@ -9975,7 +9984,15 @@ Money wins: after money came in a payment is never `expired` or `waiting`, and `
 
 **Tables and platform functions.** Platform: `platform.payment_accounts` (4530), reached only through `platform_api.payment_account_get`, `_find`, `_put` and `_set`; one account a tenant that is not `closed`, and a closed one stays so that late events find their tenant. Tenant: `tenant.payments` (4531), `tenant.payment_events` (4532), `tenant.payment_refunds` (4533), with guard triggers. The pay route counts in the table of the public sites' door (4578, track TWS18). When a tenant is deleted, `deleteTenant` (`packages/server-admin/src/lifecycle/delete.ts`) removes its accounts, closed ones too, after it has locked the tenant's row; `payment_account_put` takes that row first as well, so one that comes meanwhile waits and then finds no tenant. A restore keeps the three tenant tables and the accounts as they are now (`packages/db/src/tenant-tables.ts`, `packages/server-admin/src/restore/outside.ts`), and an export holds the three tables but not the accounts.
 
-**A closed workspace and its deletion.** The event address ignores an event about a payment of a tenant that is not `active` (answer 200, nobody is asked, nothing is stored); the hooks of the inbox and of Calendly take nothing for such a tenant either. The reason: the deletion of the staff app (`lifecycle/delete.ts`) empties the tenant's tables one after the other and expects nobody to write beside it. Events of the account itself are still stored; they write in the platform database only. The jobs of a closed tenant do not run (`@erp/jobs`), so while it is closed an open payment is not looked at and a refund that is `asked` is not sent. Opened again, `payments.daily` takes up the overdue looks and refunds: an open payment of at most 15 days is looked at, an older one gets the alarm `payment_stuck` instead. An ignored event does not come back: Stripe got its 200 and sends it to nobody again, however short the closing was (a time without the key is different: there Stripe repeats for some days). So a refund or dispute made meanwhile is found by the daily comparison alone, which takes the payments of the last three days, those refunded in the last 30 days and those with a refund under way; on any other payment it stays unknown here until something causes a look at that payment (`docs/RUNBOOK.md`). The status is read from the platform before the write and not under a lock; the tenant's rows are in another database. The deletion asks nothing of payments: it waits for no open payment and no owed refund, removes the three tables with the other rows of the tenant and the accounts in its last transaction, and keeps the audit rows with the rest of the audit log. The account at Stripe is the tenant's own and stays; money still to be given back is given back there.
+**A closed workspace and its deletion.** A closed workspace settles its payments until its deletion began to remove rows (step TWS9F1S01). "Began" is the line of the deletion (`removalBegunSql` in `packages/server-admin/src/lifecycle/operations.ts`): it holds from the mark on, also when that deletion failed there, and not for one that was cancelled, still counts, or still keeps the audit log. The client app asks `platform_api.tenant_settles` (4534), which says yes or no and nothing else.
+
+- *Events* (`takesEvents` in `events.ts`): every event about a payment is worked off as in an open workspace, with the purpose's handler. From the line on the answer is 200, nobody is asked and nothing is stored. Events of the account itself are stored throughout; they write in the platform database only. The hooks of the inbox and of Calendly take nothing for a closed workspace, as before.
+- *Jobs*: the four jobs name `account: 'settles'` (section 20.2). A late payment is found, a refund that was asked for is sent, a returned one or a dispute is told. The tellings are mails of the platform to the admins, also for a workspace with the notification centre: nobody can open the centre of a closed workspace. No other job runs in it, so a job that a purpose's handler queues is skipped there.
+- *What runs while the line is passed.* The gate reads the platform and the rows are in another database, so an event or a job can pass it just before the line. The deletion then takes the tenant's lock in its own database, waits for the changes under way and shuts the tenant for writes (`closeTenantToChanges`, tenancy.md §2.5) before it removes the first row. So a change that began is committed first and its rows go with the others, its audit row being kept; a change that comes later is refused with `TenantMovingError` and leaves nothing. An event refused like this asks the gate again and answers 200, a job ends as `skipped`: no alarm and no repeat. When the gate still says yes, the refusal had another reason (a move, a restore), and the event answers 500 and comes again.
+- *Money.* The limit on refunds is the same one, under the payment's lock and in the guard of `payment_refunds`, so a closing changes nothing about it. A refund that failed here although its money left becomes `done` at the next look or event (4533) and holds its amount again.
+- *Opened again* the workspace carries on as if it had never been closed.
+
+The deletion does not yet ask anything of payments (step 2 of TWS9-F1): it waits for no refund that is `asked`. One that left just before the line leaves once, and its row goes with the tenant. The deletion removes the three tables with the other rows of the tenant and the accounts in its last transaction, and keeps the audit rows with the rest of the audit log. The account at Stripe is the tenant's own and stays.
 
 **Units of another currency.** We ask for the twelve currencies of `amounts.ts` only, whose minor unit is the same in `@erp/money` and at Stripe. Money that came in another currency (`receivedCurrency` is not `currency`; the payment `differs` and can only be given back) is stored, compared, answered by `payments.refund` and given back in Stripe's own smallest unit of that currency, so that a refund is exact. For 13 currencies that is not the minor unit of `@erp/money` (HUF, ISK, UGX and the others of `STRIPE_DIGITS` in `adapters/stripe-decimals.ts`): whoever shows such an amount reads it with Stripe's digits, never with `currencyDigits`.
 

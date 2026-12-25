@@ -81,12 +81,17 @@ describe('the tables a fingerprint leaves out', () => {
     expect(roles).toEqual([]);
   });
 
-  it.each(TABLES)('%s: erp_client has no privilege on it and no view is over it', async (table) => {
-    await onPlatform(async (c) => {
-      expect((await privilegesOn(c, table)).map((r) => r.p)).toEqual([]);
-      expect((await viewsOver(c, table)).map((r) => r.name)).toEqual([]);
-    });
-  });
+  // `platform.tenant_operations` is compared, since two functions read it (migration 4534); the role
+  // itself still reaches no row of it.
+  it.each([...TABLES, 'platform.tenant_operations'])(
+    '%s: erp_client has no privilege on it and no view is over it',
+    async (table) => {
+      await onPlatform(async (c) => {
+        expect((await privilegesOn(c, table)).map((r) => r.p)).toEqual([]);
+        expect((await viewsOver(c, table)).map((r) => r.name)).toEqual([]);
+      });
+    },
+  );
 
   it('no function erp_client reaches names one of them', async () => {
     const all = await onPlatform(functions);

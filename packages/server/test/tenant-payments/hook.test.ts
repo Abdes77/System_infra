@@ -17,6 +17,7 @@ import {
   setPaymentProviderForTests,
 } from '../../src/tenant-payments/provider/index.ts';
 import type { ProviderEvent } from '../../src/tenant-payments/types.ts';
+import { dropDeletions, LINE, plantDeletion, setStatus } from './closing.ts';
 import {
   type AppRig,
   auditOf,
@@ -168,29 +169,29 @@ describe('a payment that was paid', () => {
     },
   );
 
-  it('of a closed workspace is ignored, and worked off once the workspace is open again', async () => {
+  it('of a closed workspace is worked off, and ignored once its deletion removes rows', async () => {
     const t = await payingTenant(rig);
-    const p = await rig.opened(t);
-    const event = await paidEvent(p);
-    const setStatus = (status: 'active' | 'closed') =>
-      withConn('migrator', 'platform', (c) =>
-        c.query('update platform.tenants set status = $2 where id = $1::uuid', [
-          t.tenantId,
-          status,
-        ]),
-      );
-    await setStatus('closed');
+    const [p, late] = [await rig.opened(t), await rig.opened(t)];
+    const [event, second] = [await paidEvent(p), await paidEvent(late)];
+    await setStatus(t.tenantId, 'closed');
     try {
-      // Its rows wait for the deletion, which nobody writes beside: nobody is asked, nothing stored.
-      expect(await sent(event)).toEqual(IGNORED);
-      await untouched(p);
-      expect(await effectsOf(p)).toEqual([]);
+      expect((await sent(event)).status).toBe(200);
+      expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
+      expect(await effectsOf(p)).toEqual(PAID_ONCE);
+      // Its rows go now, and nobody writes beside that: nobody is asked, nothing stored.
+      await plantDeletion(t.tenantId, 'running', LINE);
+      expect(await sent(second)).toEqual(IGNORED);
+      await untouched(late);
+      expect(await effectsOf(late)).toEqual([]);
     } finally {
-      await setStatus('active');
+      await dropDeletions(t.tenantId);
+      await setStatus(t.tenantId, 'active');
     }
-    expect((await sent(event)).status).toBe(200);
-    expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
+    expect(await sent(event)).toEqual(IGNORED);
     expect(await effectsOf(p)).toEqual(PAID_ONCE);
+    expect((await sent(second)).status).toBe(200);
+    expect(await storedPayment(late)).toMatchObject({ state: 'paid' });
+    expect(await effectsOf(late)).toEqual(PAID_ONCE);
   });
 
   it('is worked off on the account it was made on, also when that was replaced', async () => {
@@ -823,12 +824,7 @@ it('one event 20 times at once: one effect', { timeout: 30_000 }, async () => {
 });
 
 describe('a closed workspace', () => {
-  const setStatus = (t: PayingTenant, status: 'active' | 'closed') =>
-    withConn('migrator', 'platform', (c) =>
-      c.query('update platform.tenants set status = $2 where id = $1::uuid', [t.tenantId, status]),
-    );
-
-  it('takes no dispute and notes no other event of a paid payment; its account is still stored', async () => {
+  it('takes a dispute and notes another event of a paid payment, until its deletion removes rows; its account is stored throughout', async () => {
     const t = await payingTenant(rig);
     const p = await rig.opened(t);
     const paid = await paidEvent(p);
@@ -843,9 +839,9 @@ describe('a closed workspace', () => {
       rig.connect.setAccount(t.accountId, { cardPayments: false }),
     )) as Delivered[];
     const before = [await storedPayment(p), await eventsOf(p), await auditOf(p), await toldOf(p)];
-    await setStatus(t, 'closed');
+    await setStatus(t.tenantId, 'closed');
+    await plantDeletion(t.tenantId, 'running', LINE);
     try {
-      // The price of the closing: Stripe got its 200 and does not send these again by itself.
       for (const event of [opened, other] as Delivered[]) {
         expect(await sent(event)).toEqual(IGNORED);
       }
@@ -859,12 +855,21 @@ describe('a closed workspace', () => {
       // What the account may do is a row of the platform, where the deletion locks the tenant.
       expect((await sent(limited as Delivered)).status).toBe(200);
       expect((await platformApi().payment_account_get(t.tenantId))?.state).toBe('limited');
+      // Closed, and no row goes yet: both are worked off, once.
+      await dropDeletions(t.tenantId);
+      expect((await sent(opened as Delivered)).status).toBe(200);
+      expect((await sent(other)).status).toBe(200);
     } finally {
-      await setStatus(t, 'active');
+      await dropDeletions(t.tenantId);
+      await setStatus(t.tenantId, 'active');
     }
-    // Nothing of it was stored, so an event sent again by hand causes its look.
-    expect((await sent(opened as Delivered)).status).toBe(200);
+    for (const event of [opened, other] as Delivered[]) expect(await sent(event)).toEqual(IGNORED);
     expect(await storedPayment(p)).toMatchObject({ state: 'paid', dispute: 'open' });
+    expect(await eventsOf(p)).toEqual({
+      [idOf(paid)]: 'changed',
+      [idOf(opened as Delivered)]: 'changed',
+      [idOf(other)]: 'no_change',
+    });
     expect(await effectsOf(p)).toEqual([...PAID_ONCE, ['disputed', 'paid']]);
   });
 });

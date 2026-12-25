@@ -41,6 +41,8 @@
   "EXECUTE on platform_api.payment_account_find",
   "EXECUTE on platform_api.payment_account_put",
   "EXECUTE on platform_api.payment_account_set",
+  "EXECUTE on platform_api.tenant_settles",
+  "EXECUTE on platform_api.settling_tenants",
   "EXECUTE on platform_api.databases_list",
   "EXECUTE on platform_api.database_endpoint",
   "EXECUTE on platform_api.experiments_open",

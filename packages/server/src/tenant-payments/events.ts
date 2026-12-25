@@ -10,6 +10,14 @@
 // An event of any other type is noted when it is about a payment our own tables can name, and it
 // changes nothing. One about something else leaves no trace: the tenant may sell elsewhere with the
 // same account, and every one of those sales would leave rows that nobody can delete.
+//
+// A closed workspace settles its payments (Q45.914): its events are worked off like those of an open
+// one until its deletion began to remove rows, and from then on they are ignored. The gate is asked
+// before the provider and holds no lock: the tenant's rows are in another database. What keeps an
+// event that passed it just before from writing beside the deletion is that database: after its line
+// the deletion waits for the writes under way, whose rows it then removes with the others, and lets
+// in none any more (`tenant_fn.close_tenant_writes`). Such an event is refused, asks the gate again
+// and is ignored too.
 import {
   type Actor,
   type Change,
@@ -41,6 +49,15 @@ export type PaymentEventResult = 'ignored' | 'done' | 'failed';
 interface Trace {
   tenantId?: string;
   paymentId?: string;
+  /** It is about a payment and passed the gate: `takesEvents` was true. */
+  passed?: boolean;
+}
+
+/** Whether what happens to the payments of a tenant is stored: open, or closed and still settling. */
+async function takesEvents(tenantId: string): Promise<boolean> {
+  const api = platformApi();
+  const status = (await api.tenant_runtime(tenantId))?.status;
+  return status === 'active' || (status === 'closed' && (await api.tenant_settles(tenantId)));
 }
 
 /** The types that cause a look. */
@@ -144,11 +161,10 @@ async function workOff(
   }
   // What else happens to the account is no payment.
   if (type.startsWith('account.')) return 'ignored';
-  // A closed workspace takes no event, as with the hooks of the inbox and of Calendly: its jobs do
-  // not run, and its rows wait for the deletion (`lifecycle/delete.ts` of the staff app), which
-  // empties the tables one after the other and expects nobody to write beside it. The account
-  // events above write in the platform database only, where the deletion locks the tenant first.
-  if ((await platformApi().tenant_runtime(tenantId))?.status !== 'active') return 'ignored';
+  // The account events above write in the platform database only, where the deletion locks the
+  // tenant first.
+  if (!(await takesEvents(tenantId))) return 'ignored';
+  trace.passed = true;
 
   const db = getTenantDb(tenantId);
   const actor: Actor = { userId: null, staffId: null, requestId: options.requestId };
@@ -190,6 +206,16 @@ async function workOff(
   return 'done';
 }
 
+/** Whether the deletion of the tenant began while its event was worked off: a repeat is ignored too. */
+const isOver = async (tenantId: string): Promise<boolean> => {
+  try {
+    return !(await takesEvents(tenantId));
+  } catch {
+    // Nobody knows: the provider sends it again.
+    return false;
+  }
+};
+
 /**
  * Works off a verified event. Never throws: a failure is logged with the type of the event and our
  * ids, and one that is neither the provider's, nor a busy database, nor a tenant whose database is
@@ -206,8 +232,10 @@ export async function receivePaymentEvent(
   try {
     return await workOff(event, provider, options, trace);
   } catch (error) {
+    const { passed, ...known } = trace;
+    if (passed && known.tenantId !== undefined && (await isOver(known.tenantId))) return 'ignored';
     const { requestId, report = reportError } = options;
-    const ids = JSON.stringify({ ...trace, requestId });
+    const ids = JSON.stringify({ ...known, requestId });
     console.error(`payments hook: ${event.type} ${ids}: ${scrubError(error)}`);
     const passes = error instanceof TenantBusyError || hostingRefusal(error) !== null;
     if (!(error instanceof PaymentProviderError || passes)) {

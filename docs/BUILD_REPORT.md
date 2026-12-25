@@ -8270,9 +8270,10 @@ Closing merge of `main` f4948a84c (25 December 2026, `autobuild/reports/TWS9merg
 passed**; K2 24,131 of 24,131 in 101 s against 100 s; KWS20 all five counts 0 in two runs (206.7 and
 199.9 s). The other readings above are of the tree before that merge.
 
-**Known gap: a refund asked for before a workspace is closed is never sent today** (finding TWS9-F1 in
-`autobuild/FINDINGS.md`). The jobs of a closed workspace are skipped, and the row goes with the workspace. The rule and
-the follow-up are in `docs/DECISIONS.md`; until then `docs/HUMAN_TODO.md`, 12.TWS9-1, says what not to do.
+**Known gap: the deletion of a workspace does not wait for a refund that was asked for** (finding TWS9-F1 in
+`autobuild/FINDINGS.md`). Since its step 1 (TWS9F1S01, 25 December 2026) a closed workspace settles its payments:
+such a refund is sent after the closing, and payments, disputes and refunds made meanwhile are stored. Step 2 makes
+the deletion wait; until then `docs/HUMAN_TODO.md`, 12.TWS9-1, says what not to do.
 
 Closing runs on the final code (25 December 2026, four CPUs, `main` f4948a84c merged in):
 
@@ -8291,9 +8292,8 @@ Merge at the head of the lane (25 December 2026, TWS18's pull request 252 with `
 74 jobs in 251 s of 240 s, and K2 24,205 of 24,205 in 108 s of 100 s, both **missed on time, complete run passed**; KWS20
 all five counts 0. The whole `pnpm verify` and the browser suite of that tree are GitHub's run on the pull request.
 
-After a closed workspace is opened again, a first refund made in Stripe's dashboard, or a dispute, on a payment older
-than three days that came while it was closed stays unknown (`autobuild/reports/TWS9closed.review.md`); the follow-up
-of TWS9-F1 can end this too.
+What came for the payments of a workspace while it was closed used to stay unknown for payments older than three
+days (`autobuild/reports/TWS9closed.review.md`); step 1 of TWS9-F1 ended this.
 
 Not built: screens (`autobuild/UI_DEFERRED.md`, "Track TWS9"), a procedure that lists payments, a procedure that
 accepts a sum that differs (TWS10 offers it).

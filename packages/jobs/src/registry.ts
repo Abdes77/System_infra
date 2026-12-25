@@ -236,6 +236,9 @@ function add(def: JobDef, internal: boolean): JobDef {
   if (!staffName && def.queue === 'staff') {
     throw new Error(`job "${name}": queue "staff" takes only names starting with "staff."`);
   }
+  if (staffName && def.account === 'settles') {
+    throw new Error(`job "${name}": a staff job does not settle`);
+  }
   if (jobs.has(name)) throw new Error(`job "${name}" is already defined`);
   const registered: JobDef = {
     name,

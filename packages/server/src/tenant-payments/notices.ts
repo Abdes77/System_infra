@@ -7,8 +7,9 @@
 // The way depends on what the tenant has. With `notifications.inbox` it is a notice of the
 // notification centre, and that decides about its e-mail. Without it, which is how a tenant is
 // made, it is a platform mail to each admin, as the platform's own warnings are
-// (../jobs/billing-notice.ts). When no mail can leave this process, or the tenant has no admin,
-// nobody is told and the operators get one alarm that says so.
+// (../jobs/billing-notice.ts). So it is for a closed workspace, whatever it has: nobody can open its
+// centre, and the job that mails for the centre does not run there. When no mail can leave this
+// process, or the tenant has no admin, nobody is told and the operators get one alarm that says so.
 //
 // Neither names the payer or a sum: ids, the code and the last day, and Stripe shows the rest.
 import { platformApi, type TenantWriteTx } from '@erp/db';
@@ -162,8 +163,9 @@ export async function tellJob(ctx: JobContext): Promise<void> {
     reportPaymentAlarm({ tenantId, paymentId: notice.paymentId, code, requestId });
 
   const admins = await tenantAdmins(tenantId);
-  const features = (await platformApi().tenant_runtime(tenantId))?.features ?? [];
-  if (features.includes(CHANNEL_FEATURES.inbox)) {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  const features = runtime?.features ?? [];
+  if (runtime?.status === 'active' && features.includes(CHANNEL_FEATURES.inbox)) {
     if (admins.length === 0) await alarm('no_admin');
     else await tellInside(ctx, notice, admins, features);
     return;

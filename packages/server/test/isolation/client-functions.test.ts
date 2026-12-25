@@ -34,6 +34,7 @@ type ThreatRow =
   | 'CF-10'
   | 'CF-TS6A-1'
   | 'CF-TS6C-1'
+  | 'CF-TWS9F1-1'
   | 'CF-TS6C-2'
   | 'CF-TS6C-3';
 /**
@@ -62,6 +63,10 @@ const SURFACE: Record<string, Surface> = {
   // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
   // part of what `sweep_tenants` answers.
   database_tenants: at('CF-TS6C-1'),
+  // The closed tenants of one database whose payments are settled still, and one of them (track
+  // TWS9, migration 4534): ids, and yes or no.
+  tenant_settles: at('CF-TWS9F1-1'),
+  settling_tenants: at('CF-TWS9F1-1'),
   // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
   // pg_temp last): sets one time, reads nothing.
   database_touch: at('CF-TS6C-2'),

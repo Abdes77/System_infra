@@ -11,7 +11,14 @@ import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import { scratchQueue, withConn } from '@erp/db/testing';
-import { namedAccountOf, registeredJobs, runJob, runSchedules, syncSchedules } from '@erp/jobs';
+import {
+  namedAccountOf,
+  registeredJobs,
+  registeredSchedules,
+  runJob,
+  runSchedules,
+  syncSchedules,
+} from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -180,6 +187,8 @@ describe('the list of job accounts', () => {
       'notifications.digest',
       'schedule.calendars.sync',
     ]);
+    // The job form's other list: the four jobs below name their account themselves.
+    expect(of('settles')).toEqual([]);
     // A job that deletes by date or minimises personal data runs in every stage.
     for (const name of [
       'experiments.tenant-tick',
@@ -198,6 +207,28 @@ describe('the list of job accounts', () => {
       expect(SERVER_JOB_ACCOUNTS[name], name).toBe('records');
     }
   });
+});
+
+/**
+ * The only jobs that also run in a closed workspace, until its deletion began to remove rows, and
+ * why. A new one needs its reason here: it must end what is owed or what happened outside already,
+ * and start nothing (`account.ts` of `@erp/jobs`).
+ */
+const SETTLES: Record<string, string> = {
+  'payments.refund.send': 'sends a refund that was asked for: money owed to a person (Q45.913)',
+  'payments.look': 'stores what the provider says of a payment made before the closing',
+  'payments.tell': 'tells the admins of a dispute or a refund that did not arrive, by mail',
+  'payments.daily': 'finds the looks and refunds above whose job was lost',
+};
+
+it('exactly these jobs settle in a closed workspace, each with its reason', () => {
+  const settling = registeredJobs().filter((j) => namedAccountOf(j) === 'settles');
+  expect(settling.map((j) => j.name).sort()).toEqual(Object.keys(SETTLES).sort());
+  expect(
+    registeredSchedules()
+      .filter((s) => namedAccountOf(s.job) === 'settles')
+      .map((s) => s.name),
+  ).toEqual(['payments.daily']);
 });
 
 describe('jobs for an account that does not pay', () => {

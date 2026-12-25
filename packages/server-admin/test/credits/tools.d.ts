@@ -1,6 +1,22 @@
 // The Stripe stand-in and the credits command are plain JavaScript; the credit tests use these
-// parts of them.
+// parts of them, and `lifecycle/settles.test.ts` those of the connected accounts.
 declare module '*/stripe-mock/server.mjs' {
+  type Step = (...args: string[]) => Promise<unknown>;
+  export interface ConnectStandIn {
+    secret: string;
+    state: { sessions: Map<string, { object: { payment_intent: string | null } }> };
+    setAccount(id: string, flags: Record<string, boolean>): Promise<unknown>;
+    paySession: Step;
+    idle(): Promise<void>;
+    onRequest(
+      listener: (request: { op: string; phase: string }) => unknown | Promise<unknown>,
+    ): () => void;
+    events(): { type: string; payload: string }[];
+    books(): {
+      charges: { object: { payment_intent: string; amount_refunded: number } }[];
+      refunds: { object: { id: string; amount: number; status: string; payment_intent: string } }[];
+    };
+  }
   export interface StripeMock {
     /** The address the Stripe client is pointed at. */
     url: string;
@@ -20,9 +36,18 @@ declare module '*/stripe-mock/server.mjs' {
       >;
       idempotency: Map<string, { fingerprint: string; answer: unknown }>;
     };
+    connect: ConnectStandIn;
     close(): Promise<void>;
   }
-  export function startStripeMock(options?: { port?: number }): Promise<StripeMock>;
+  export function startStripeMock(options?: {
+    port?: number;
+    publicUrl?: string | undefined;
+    connect?: {
+      deliver: (payload: string, headers: Record<string, string>) => Promise<{ status: number }>;
+      enforceRefundLimit: boolean;
+    };
+  }): Promise<StripeMock>;
+  export function signature(payload: string, secret: string, timestamp?: number): string;
 }
 
 declare module '*/credits/run.mjs' {
