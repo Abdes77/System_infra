@@ -35,6 +35,10 @@ const CALLERS: Record<string, Asked> = {
     by: 'job',
     in: 'packages/server/src/knowledge/extract.ts',
   },
+  'packages/server/src/ai/ads-text/index.ts': {
+    by: 'job',
+    in: 'packages/server/src/ai/ads-text/index.ts',
+  },
   // Asks the quota itself, each question inside its own time limit (`admit`).
   'packages/server/src/intake/ai-map.ts': {
     by: 'job',

@@ -22,9 +22,9 @@ import {
   type ModelTurn,
   ModelUnavailableError,
 } from '../../adapters/model.ts';
-import { countDaily, DEFAULT_DAILY_REQUESTS } from '../../ai-limit.ts';
 import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state.ts';
-import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../../usage.ts';
+import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../../usage.ts';
+import { refuseAiCall, writeAiUsage } from '../allowance.ts';
 import { routeOf } from '../route.ts';
 import { countModelUsage } from '../usage.ts';
 import { boundedInput, businessNameOf } from './input.ts';
@@ -219,9 +219,9 @@ async function writeAndRepair(
 
 /**
  * Writes `input.variants` texts for an ad of the tenant of `db`, within `ADS_TEXT_TOTAL_MS`, on the
- * tenant's route and as one request of its daily allowance. Throws `ModelUnavailableError`
- * ('provider') when no answer came, so that the caller's job is tried again. It writes no tenant
- * row, so `_actor` is not used.
+ * tenant's route and as one request of its AI allowance (`refuseAiCall`: the tokens of the month,
+ * then the requests of the day). Throws `ModelUnavailableError` ('provider') when no answer came, so
+ * that the caller's job is tried again. It writes no tenant row, so `_actor` is not used.
  */
 export async function writeAdTexts(
   db: TenantDb,
@@ -242,15 +242,15 @@ export async function writeAdTexts(
   if (!state?.features.includes('advertising.text')) return refusedAs('ai_off');
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') return refusedAs('ai_off');
-  const limit = state.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
-  if (!(await countDaily(tenantId, limit, at))) return refusedAs('allowance');
-
   const counters = new UsageCounters();
+  const spent = await refuseAiCall({ tenantId, limits: state.limits, at, counters });
+  if (spent) return refusedAs('allowance');
+
   counters.add('ai_requests', 1);
   try {
     const end = at.getTime() + ADS_TEXT_TOTAL_MS;
     return await writeAndRepair(input, name.name, routeOf(state.features), end, counters);
   } finally {
-    await writeUsage(adsTextHooks.usage ?? defaultUsageWriter, tenantId, counters, at);
+    await writeAiUsage(adsTextHooks.usage ?? defaultUsageWriter, tenantId, counters, at);
   }
 }
