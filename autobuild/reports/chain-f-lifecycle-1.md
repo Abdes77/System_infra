@@ -354,3 +354,14 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   with K1. The rest (15b6067e6, c23d57154, 95fb29761, the last review's repairs) goes into bundle 2: **no full verify and no
   K1 of our own for it; name the reviewed head.** A MUST of the last review in S1 or S2 themselves: tell the chain session
   at once, it then holds bundle 1. After that S4, once T15D is in main.
+- 04:55 UTC. **Last review of the whole diff (fable, high, at 95fb29761): one MUST, repaired and accepted by the same reviewer.**
+  M1: `plans.setFeature` accepts the key, so one switch on a plan would have deleted every closed account of it.
+  Repair `f70c17902`: the key counts only as an override of the account itself (`autoDeleteOnSql`); `plans.ts` stays
+  untouched (TUI08 changes it). It cherry-picks cleanly on 70c29a7c1: named to the chain session for **bundle 1**.
+- 31 planted faults: 30 caught; F42 (a takeover without its closing) is caught since c3fc6b948. SHOULD: test, RUNBOOK
+  ("filesRemoved is set", paused day, only the account's own switch) taken; left: the comment of `removalBegun` (TUI08
+  calls it), `FAKE_INBOX_DIR` counts as a mail provider also in production (look at it in S4), index on `staff_audit` (S4).
+- **Head for bundle 2: `c3fc6b948d18a6bcb79eeb2e3c74aefad0377d12`** (the code of part 1 without S4). Typecheck, lint, check 0; lifecycle and
+  export-delete 321 tests passed. No full verify of our own (04:40). The last commit (one test line, two documents)
+  came after the reviewer's look.
+- **Next:** part 2 (second factor) by its plan; S4 when T15D is in main.
