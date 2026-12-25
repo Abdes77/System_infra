@@ -85,6 +85,7 @@ right it needs, and nothing by an API key.
 
 ## Done when
 
+- `status.accounts[].protection` comes from `protectionOf`; one case for each of its answers
 - each member of TADSS25a's forms is filled from real rows on a simulated tenant in five states: nothing yet, running, stopped by staff,
   not paid, one account never read; nothing unknown is 0; the payment address: an admin sees it, twice in a row, a holder of the grant who is no admin, a removed
   admin, another tenant's admin and a support sign-in do not; `accountId` of every listed account works in `accounts.disconnect`

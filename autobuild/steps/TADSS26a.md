@@ -63,6 +63,7 @@ start it, each with its own permission and two audit rows, and never wait for a 
 
 ## Done when
 
+- `tenant.get` shows staff the protection of each managed account, from `protectionOf`
 - a stop, a limit and a mode set by two staff members: each name beside its id for the role `support`, which may not list staff; a blank name, a name that is an address, one that contains one, an unknown id: null, and no address anywhere in the answer; and: `tenant.get` with fees of two platforms, with a month without a reading (null), without the funds port
 - a change of mode of the tenant and of an account: one event each in the same commit; the same mode again: none
 - `support` can read and do nothing else; a staff member with `advertising.manage` alone changes no limit and no ceiling

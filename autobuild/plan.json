@@ -3123,7 +3123,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts packages/server/test/advertising/changes/exposure.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts packages/server/test/advertising/changes/exposure.test.ts packages/server/test/advertising/limits/protection.test.ts",
      "timeout_s": 1200
     },
     {

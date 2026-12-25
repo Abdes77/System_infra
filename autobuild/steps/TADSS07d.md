@@ -42,7 +42,7 @@ TADY, TADR, TADM, TADI, TADP and TADX can write against the money's view, the cl
   the alarm `our_mistake`; one provider that throws takes only its own needs away.
 - **`core/platform-states.ts`**: `registerPlatformStates(provider: (db: TenantDb) => Promise<readonly { platform: AdsPlatform; state: 'preparing' | 'waiting_for_you' | 'not_used'; because: string | null }[]>)`, for platforms without an account alone; a platform that has one is answered from its row.
 - **`report/report.ts`** fills the members TADSS25a added: `known`, `customersKnown`, `total`, `figuresReadAt`.
-
+- **`registerBalance(platform, read)`** (contract section 12, protection): `read(db, accountId): Promise<{ leftMinor: number; at: string } | null>`, null is "cannot say". One filler per platform, a second one throws; none: unknown. TADM fills it for TikTok.
 ## Done when
 
 - `funds-view-port.test.ts`: registered twice, not registered; a fake port that satisfies the type; a type test: `maxTotalMinor` cannot be left out, a tax that is null has its reason

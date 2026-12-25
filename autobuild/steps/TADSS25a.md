@@ -67,7 +67,7 @@ Staff (`api-contract-admin/src/advertising/`):
 - **`changes.get`**, new: `{ tenantId, changeId }` → one row of `changes.list`, permission `advertising.read` like the list.
 - Not ours: section 12's `overview`, `platforms.*`, `exposure.set`, `changes` over all tenants (TADO); `planner.*`, `brief.save` (TADA); `policies.*`, `platforms.setOrder` (TADP);
   `tasks.*`, staff `accounts.*` (TADM); `managers.*` (TADH, in `main`); `fees.*`, `funds.*` (TADY); `leads.*`, `results.*`, `tests.*` (TADI, TADC, TADX); `connections.*` (in `main`).
-
+- Every managed account in `status.accounts` and in the staff's `tenant.get` has `protection: 'limit_and_guard' | 'guard' | 'unknown'` (contract section 12), null for a connected one: a closed set, its words come from the catalog (27).
 ## Done when
 
 - a nullable amount or address that is null without a line in `notKnown`, or named there and not null, fails the schema; a need with a link to another host, `http`, or a user part fails; no staff id in any staff answer without its name beside it (a walk over the schemas)
