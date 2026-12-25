@@ -506,7 +506,7 @@ sums are whole minor units.
 - **Feature key** `intake.core`, off. It needs `records.csv` as well, whose job writes the rows:
   without it `load.start` answers `CONFLICT` `imports_off`.
 - **Limits**: a file of their own, `packages/config/src/intake-limits.ts`, with
-  `intakeLimitsOf(limits)`, read as `fairUseOf` reads (a positive whole number, else the default):
+  `intakeLimitsOf(limits)`, read as every limit is (`limitOr`: a whole number of 0 or more, 0 allows none, else the default):
   `intake.rows` 250,000 staged rows a project; `intake.projects` 20 open projects a workspace;
   `intake.file_bytes` 26,214,400 a file, never above it; `intake.staged_bytes` 524,288,000 bytes of
   staged cells a project (section 3). (One table never passes 250,000 rows, the
@@ -550,8 +550,11 @@ started by their own topic `job.<name>` with `{ runId }`; the tenant comes from 
 
 Rules for all of them (`docs/HOWTO.md`, "Do bulk work in slices"): work at most `SLICE_MS`; go on
 with `again`; progress with `commitChange(ctx.db, …)` guarded by a lock on the run row and its
-cursor; `ctx.commit` only for the last write for an event, because it closes the event. While the
-billing stage is `restricted` or `shut`: `again` after 900 s, nothing written. The person's access
+cursor; `ctx.commit` only for the last write for an event, because it closes the event. A job of a
+run names the account `drops`: while the account is not open (`accountOpen`) its event is recorded
+done, `dropped` notes that on the run (`asked_at`), and the first `intake.sweep` after the opening
+sends it again (5.4). A slice whose account closed after the runner had asked answers `again` after
+900 s and writes nothing. The person's access
 is built anew in every slice with `recipientAccess`; null ends the run `failed` with `no_access`.
 On `ctx.lastAttempt` an error ends the run `failed` with `internal`.
 Every `commitChange` needs an event (`packages/db/src/write-path.ts`): the intake's own are
@@ -727,8 +730,11 @@ If a turn commits without a batch (all rows were skipped), it queues its own top
 same commit. The daily sweep finds a run that stands still: any `queued` or `running` run without
 progress for an hour gets its event again, a load only when its import has ended or is gone. An
 import that T06C's own sweep ends after 7 days (`expired`) tells nobody, so this is the only way
-such a load goes on. After 8 days without progress a run fails with `stalled`. Workspaces in the
-stage `restricted` or `shut` are left out, since their runs wait on purpose.
+such a load goes on. After 8 days without progress a run fails with `stalled`. While the account is
+not open the sweep sends no event and does not count those 8 days, since the runs wait on purpose;
+but a run of a project untouched for 30 days ends all the same (`stalled`, a paused one
+`cancelled`), so that its rows and files go on time. A run whose event was dropped is asked at the
+first sweep after the opening, at most a day later.
 
 **`prepareRow(ctx, object, row, pass)`** gives `{ cells, leftOut, issues, skip? }`:
 

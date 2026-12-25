@@ -1,7 +1,9 @@
 // The limits of the intake module (docs/design/part-40-core.md section 4.4, track TIMPS1). Pure and
 // browser-safe. Values come from `tenant_runtime.limits` (the plan's, then the tenant override) and
-// are read as `fairUseOf` reads: a value that is not a positive whole number takes the default.
+// are read as every limit is (`isLimitValue` of limits.ts): a whole number of 0 or more counts and 0
+// allows none; anything else, and a key that is not there, takes the default.
 // These are limits of one module, not of the workspace's use, so they are not in fair-use.ts.
+import { limitOr } from './limits.ts';
 
 /** The keys of the limits, in the plan and in an override, with their defaults. */
 export const INTAKE_LIMITS = {
@@ -27,8 +29,7 @@ export interface IntakeLimits {
 export function intakeLimitsOf(limits: Readonly<Record<string, number>>): IntakeLimits {
   const read = (member: keyof IntakeLimits): number => {
     const { key, default: fallback } = INTAKE_LIMITS[member];
-    const v = Object.hasOwn(limits, key) ? limits[key] : undefined;
-    return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : fallback;
+    return limitOr(Object.hasOwn(limits, key) ? limits[key] : undefined, fallback);
   };
   return {
     rows: read('rows'),

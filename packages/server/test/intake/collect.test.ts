@@ -600,6 +600,22 @@ describe('the limits', () => {
     expect(readLimitsOf({})).toMatchObject({ maxCells: 1_499_999, maxRows: 249_999 });
   });
 
+  it('a limit of 0 refuses: the run ends at once, with nothing staged', async () => {
+    for (const [key, code] of [
+      ['intake.rows', 'too_many_rows'],
+      ['intake.staged_bytes', 'too_many_bytes'],
+    ] as const) {
+      await setLimits({ [key]: 0 });
+      const projectId = await project([['a.csv', csv(1)]]);
+      expect(await collect(projectId), key).toMatchObject({
+        state: 'failed',
+        error: 'no_source_read',
+      });
+      expect(await endsOf(projectId), key).toEqual([['a.csv', code]]);
+      expect(await rowsByKey(projectId), key).toEqual({});
+    }
+  });
+
   it('rows: all tables of a file with what stays, counted before the first is written', async () => {
     await setLimits({ 'intake.rows': 10 });
     const projectId = await project([['people.csv', csv(6)]]);

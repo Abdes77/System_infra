@@ -728,6 +728,18 @@ describe('stagePage', () => {
     });
   });
 
+  it('a limit of 0 refuses every row and every byte', async () => {
+    const at = await reading();
+    await begin(at, 'one');
+    for (const [key, refused] of [
+      ['intake.rows', 'too_many_rows'],
+      ['intake.staged_bytes', 'too_many_bytes'],
+    ] as const) {
+      expect(await page(at, 'one', [['a']], { limits: { [key]: 0 } }), key).toEqual({ refused });
+    }
+    expect(await cellsOf(at.projectId)).toEqual([]);
+  });
+
   it('holds the project to its bytes, `places` among them', async () => {
     const at = await reading();
     await begin(at, 'one');

@@ -492,23 +492,80 @@ describe('what ended runs wrote', () => {
 });
 
 describe('a workspace in the stage `restricted` or `shut`', () => {
-  it('keeps its runs and their ledger as they are; the other parts go on', async () => {
-    const projectId = await project();
-    await stage(projectId);
-    const id = await run(projectId, 'done', 'load');
-    await hand(projectId, id, 'handed');
-    const paused = await run(await project(), 'paused');
+  /** Runs `work` in each of the two stages, and pays afterwards. */
+  async function unpaid(work: (stage: string) => Promise<void>): Promise<void> {
     try {
-      for (const days of [15, 31]) {
+      for (const [stage, days] of [
+        ['restricted', 15],
+        ['shut', 31],
+      ] as const) {
         await lateBy(days);
-        await sweep(40);
+        await work(stage);
       }
     } finally {
       await lateBy(null);
     }
-    expect(await runOf(paused)).toMatchObject({ state: 'paused' });
-    expect(await ledgerStates(id)).toEqual(['handed']);
-    expect(await rowsOf(projectId)).toEqual({ projects: 1, runs: 1, writes: 1 });
+  }
+  /** A project with a file, staged rows and an active run. */
+  async function staged(state: RunState) {
+    const projectId = await project();
+    const file = await upload(projectId);
+    await stage(projectId);
+    return { projectId, file, runId: await run(projectId, state) };
+  }
+
+  it.each<[RunState, RunState, string | null]>([
+    ['queued', 'failed', 'stalled'],
+    ['running', 'failed', 'stalled'],
+    ['paused', 'cancelled', null],
+  ])(
+    'a %s run waits; 30 days after the last activity it ends, and rows and file go',
+    async (state, end, code) => {
+      await unpaid(async (stage) => {
+        const { projectId, file, runId } = await staged(state);
+        const before = await rowsOf(projectId);
+        for (const days of [5, 29]) await idle(days);
+        expect(await runOf(runId), stage).toMatchObject({ state, ended: false, asked: false });
+        expect(await rowsOf(projectId), stage).toEqual(before);
+        expect(await fileOf(file), stage).toEqual(KEPT);
+
+        await sweep(31);
+        expect(await runOf(runId), stage).toEqual({ state: end, code, ended: true, asked: false });
+        expect(await rowsOf(projectId), stage).toEqual({ projects: 1, runs: 1 });
+        expect(await fileOf(file), stage).toEqual(GONE);
+        expect(await sent(runId), stage).toBe(0);
+      });
+    },
+  );
+
+  it('a run somebody asked to end is `cancelled`; one whose import is at work is left', async () => {
+    await unpaid(async (stage) => {
+      const asked = await run(await project(), 'running');
+      await set('runs', asked, 'cancel_requested = true');
+      const load = await run(await project(), 'running', 'load');
+      const importId = await addImport('running');
+      await set('runs', load, 'batch_import_id = $3::uuid', [importId]);
+      await sweep(31);
+      expect(await runOf(asked), stage).toMatchObject({ state: 'cancelled', code: null });
+      expect(await runOf(load), stage).toMatchObject({ state: 'running' });
+      await sql(ws, `update tenant.imports set status = 'failed' where tenant_id = $1::uuid`);
+      await sweep(31);
+      expect(await runOf(load), stage).toMatchObject({ state: 'failed', code: 'stalled' });
+    });
+  });
+
+  it('what ended runs wrote is settled, and the other parts go on', async () => {
+    await unpaid(async (stage_) => {
+      const projectId = await project();
+      await stage(projectId);
+      const id = await run(projectId, 'done', 'load');
+      await hand(projectId, id, 'handed');
+      await sweep(1);
+      expect(await ledgerStates(id), stage_).toEqual(['refused']);
+      // The ledger and the staging, each 30 days after.
+      await sweep(40);
+      expect(await rowsOf(projectId), stage_).toEqual({ projects: 1, runs: 1 });
+    });
   });
 });
 

@@ -649,6 +649,8 @@ describe('addSource', () => {
     expect(await why(add(projectId, { bytes: new Uint8Array(FILE_BYTES + 1) }))).toBe(
       'size:file_size',
     );
+    const none = { limits: { 'intake.file_bytes': 0 } };
+    expect(await why(add(projectId, none)), 'a limit of 0').toBe('size:file_size');
     expect(await why(add(newId()))).toBe('NotFoundError');
     expect(await why(add(projectId, {}, { userId: newId() }))).toBe('NotFoundError');
     expect(

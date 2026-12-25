@@ -128,26 +128,30 @@ describe('intake.projects.create', () => {
 });
 
 describe('the limit of open projects', () => {
-  it('holds for the workspace, also for calls at once; a closed project makes room', async () => {
-    const [a, b] = [`${unique('ina')}@example.test`, `${unique('inb')}@example.test`];
-    const small = await seedTenant({
-      subdomain: unique('intake'),
-      plan: 'standard',
-      users: [a, b],
-    });
+  /** A workspace of its own that may have `limit` open projects, with `n` members signed in. */
+  async function allowed(limit: number, n: number) {
+    const users = Array.from({ length: n }, () => `${unique('in')}@example.test`);
+    const small = await seedTenant({ subdomain: unique('intake'), plan: 'standard', users });
     await withConn('migrator', 'platform', async (c) => {
       await c.query(
         `insert into platform.features (key) values ('intake.core') on conflict do nothing`,
       );
       await c.query(
         `insert into platform.tenant_overrides (tenant_id, features, limits)
-         values ($1::uuid, '{"intake.core": true}', '{"intake.projects": 2}')`,
-        [small.tenantId],
+         values ($1::uuid, '{"intake.core": true}', jsonb_build_object('intake.projects', $2::int))`,
+        [small.tenantId, limit],
       );
     });
-    const [first, second] = [await signInAs(a, small.host), await signInAs(b, small.host)];
+    const members: TestSession[] = [];
+    for (const user of users) members.push(await signInAs(user, small.host));
     const create = (who: TestSession) =>
       call(small, who, 'intake.projects.create', { name: 'One' });
+    return { small, members, create };
+  }
+
+  it('holds for the workspace, also for calls at once; a closed project makes room', async () => {
+    const { small, members, create } = await allowed(2, 2);
+    const [first, second] = members as [TestSession, TestSession];
     const { projectId } = ok(await create(first));
     const replies = await Promise.all([second, first, second].map(create));
     expect(replies.map(refusalOf).sort()).toEqual([
@@ -158,6 +162,12 @@ describe('the limit of open projects', () => {
     ok(await call(small, first, 'intake.projects.update', { projectId, state: 'closed' }));
     ok(await create(second));
     expect(refusalOf(await create(first))).toBe('VALIDATION projects:too_many_projects');
+  });
+
+  it('of 0 allows none', async () => {
+    const { members, create } = await allowed(0, 1);
+    const replies = await Promise.all(members.map(create));
+    expect(replies.map(refusalOf)).toEqual(['VALIDATION projects:too_many_projects']);
   });
 });
 

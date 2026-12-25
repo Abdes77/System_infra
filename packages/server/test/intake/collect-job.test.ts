@@ -54,6 +54,8 @@ const away = vi.hoisted(() => ({
   statFails: 0,
   scanFails: 0,
   pending: false,
+  /** What the scanner says of a file it has no verdict on. */
+  detail: undefined as string | undefined,
   scans: 0,
   /** Runs while the scanner looks at a file. */
   during: null as (() => Promise<unknown>) | null,
@@ -85,7 +87,8 @@ vi.mock('../../src/adapters/scan.ts', async (importOriginal) => {
       throw new Error('the scanner is away');
     }
     await away.during?.();
-    return away.pending ? { verdict: 'pending' } : real.scanFile(ref, deps);
+    if (!away.pending) return real.scanFile(ref, deps);
+    return { verdict: 'pending', ...(away.detail ? { detail: away.detail } : {}) };
   };
   return { ...real, scanFile };
 });
@@ -120,7 +123,7 @@ beforeEach(async () => {
     c.query('delete from jobs.due where tenant_id = $1::uuid', [ws.tenantId]),
   );
   for (const undo of unregister.splice(0)) undo();
-  Object.assign(away, { statFails: 0, scanFails: 0, pending: false, scans: 0 });
+  Object.assign(away, { statFails: 0, scanFails: 0, pending: false, detail: undefined, scans: 0 });
   Object.assign(options, { sliceMs: 0, clock: undefined });
 });
 afterAll(async () => {
@@ -477,6 +480,26 @@ describe('intake.collect', () => {
     expect(await stateOf(runId)).toMatchObject({ state: 'done' });
   });
 
+  it('a workspace that is closed waits too: the run does not end as `no_access`', async () => {
+    const slices = readPages();
+    const runId = await start(await project());
+    const status = (to: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set status = $2 where id = $1::uuid', [ws.tenantId, to]),
+      );
+    try {
+      await status('closed');
+      expect(await runIntakeCollect(contextOf(runId), options)).toEqual({
+        again: { afterSeconds: COLLECT_PAUSE_SECONDS },
+      });
+    } finally {
+      await status('active');
+    }
+    expect(await stateOf(runId)).toEqual(NEW);
+    expect(slices).toEqual([]);
+    await runAll();
+  });
+
   it('an event that names no waiting run of this kind does nothing', async () => {
     const slices = readPages();
     const projectId = await project();
@@ -789,6 +812,28 @@ describe('scanSource', () => {
     away.pending = false;
     expect(await slice()).toBeUndefined();
     expect(await statesOf(projectId)).toMatchObject([{}, { file: 'clean' }]);
+  });
+
+  it('a file the scanner can never judge fails at once; any other pending answer waits', async () => {
+    const verdicts = askEach();
+    away.pending = true;
+    away.detail = 'UNSUPPORTED';
+    const projectId = await project();
+    const runId = await start(projectId);
+    expect(await runAll()).toEqual(['done']);
+    expect(verdicts).toEqual([{ state: 'failed', code: 'scan_failed' }]);
+    expect(await statesOf(projectId)).toEqual([
+      { source: 'failed', error: 'scan_failed', file: 'failed', asked: false },
+    ]);
+    const [file] = await files(projectId);
+    expect(await bytesOfFile(String(file?.fileId))).toBeNull();
+    expect(await stateOf(runId)).toMatchObject({ state: 'done' });
+
+    away.detail = 'ACCESS_DENIED';
+    const waits = await start(await project());
+    expect(await runIntakeCollect(contextOf(waits), options)).toEqual({
+      again: { afterSeconds: 5 },
+    });
   });
 
   it('a store or a scanner that throws fails nothing: the job tries again', async () => {

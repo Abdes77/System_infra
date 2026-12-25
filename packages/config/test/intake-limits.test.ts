@@ -37,7 +37,11 @@ describe('intakeLimitsOf', () => {
     expect(intakeLimitsOf({ 'intake.file_bytes': 26_214_401 }).fileBytes).toBe(26_214_400);
   });
 
-  it.each([0, -3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '9', null])(
+  it('a stored 0 is the limit: it allows none', () => {
+    expect(intakeLimitsOf(all(0))).toEqual({ rows: 0, projects: 0, fileBytes: 0, stagedBytes: 0 });
+  });
+
+  it.each([-3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '9', null])(
     'a value of %s takes the default',
     (bad) => {
       expect(intakeLimitsOf(all(bad))).toEqual(DEFAULTS);

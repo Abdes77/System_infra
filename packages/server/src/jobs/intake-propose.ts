@@ -44,7 +44,7 @@ import {
 } from '../intake/store.ts';
 import { targetsFor } from '../intake/targets.ts';
 import type { Recipient } from '../notifications/recipient.ts';
-import { endRun, moving, takeUp, workOnRun } from './intake-run.ts';
+import { endRun, moving, noteDropped, takeUp, workOnRun } from './intake-run.ts';
 
 /** How long a slice types tables, in milliseconds; it ends sooner when it did a call's work. */
 export const PROPOSE_SLICE_MS = 10_000;
@@ -205,8 +205,10 @@ export function registerIntakeProposeJob(options: IntakeProposeOptions = {}): vo
   defineJob({
     name: PROPOSE_JOB,
     queue: 'bulk',
-    // Starts nothing for an account that is not open; a slice under way asks the stage itself (`workOnRun`).
-    account: 'waits',
+    // For an account that is not open the event is recorded done and the run stays as it is: the
+    // first `intake.sweep` after the opening sends it again. A slice under way asks for itself.
+    account: 'drops',
+    dropped: noteDropped('propose'),
     feature: 'intake.core',
     handler: (ctx) => runIntakePropose(ctx, options),
   });

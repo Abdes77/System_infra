@@ -872,6 +872,36 @@ export async function moveRun(
   return runOf(row as RunRow);
 }
 
+/**
+ * What `asked_at` of a run holds once its event was dropped because the account was not open: no time
+ * at which the sweep asked, so the run is due at once and is not ended for having been asked.
+ */
+export const EVENT_DROPPED = `'epoch'::timestamptz`;
+
+/**
+ * Notes on a queued or running run that its event was dropped, and answers its state; else
+ * `run_ended`. No use of the project and no progress: neither `touched_at` nor `progress_at` moves.
+ */
+export async function noteEventDropped(
+  tx: TenantWriteTx,
+  run: { projectId: string; runId: string },
+): Promise<RunState> {
+  await tx.query(
+    `select 1 from tenant.intake_projects
+      where tenant_id = $1::uuid and id = $2::uuid for update`,
+    [tx.tenantId, run.projectId],
+  );
+  const [noted] = await tx.query<{ state: RunState }>(
+    `update tenant.intake_runs set asked_at = ${EVENT_DROPPED}
+      where tenant_id = $1::uuid and id = $2::uuid and project_id = $3::uuid
+        and state in ('queued', 'running')
+      returning state`,
+    [tx.tenantId, run.runId, run.projectId],
+  );
+  if (!noted) throw new IntakeConflictError('run_ended');
+  return noted.state;
+}
+
 // ---------- which row of a source a record is ----------
 
 /** The row of a source a record came from, as the last write of the intake left it. */

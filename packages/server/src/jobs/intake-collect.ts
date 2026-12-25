@@ -3,17 +3,16 @@
 // writes what it answers into the run. Queued by `intake.collect.start` and `intake.runs.cancel`
 // with `{ runId }`. What it shares with the other jobs of a run is `intake-run.ts`.
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
-import { tenantMailLimits } from '../email/limits.ts';
 import { type CollectAnswer, collectorOf, commitInSlice } from '../intake/collect.ts';
 import { COLLECT_JOB, type RunAtWork } from '../intake/store.ts';
-import { endRun, moving, RUN_PAUSE_SECONDS, takeUp, workOnRun } from './intake-run.ts';
+import { endRun, moving, noteDropped, RUN_PAUSE_SECONDS, takeUp, workOnRun } from './intake-run.ts';
 
 /**
  * How long a collector works in one run, in milliseconds: longer than `SLICE_MS`, since a file is
  * read again in every slice, and well under the runner's 20 seconds.
  */
 export const COLLECT_SLICE_MS = 12_000;
-/** How long a run waits while its workspace cannot write (billing stage `restricted`, `shut`). */
+/** How long a run waits when its account closed after the runner had asked. */
 export const COLLECT_PAUSE_SECONDS = RUN_PAUSE_SECONDS;
 
 export interface IntakeCollectOptions {
@@ -27,6 +26,7 @@ export interface IntakeCollectOptions {
 async function slice(
   ctx: JobContext,
   { run, project, progress, cursor }: RunAtWork,
+  limits: Readonly<Record<string, number>>,
   { clock = Date.now, sliceMs = COLLECT_SLICE_MS }: IntakeCollectOptions,
 ): Promise<JobResult> {
   const collector = collectorOf(project.sourceKind);
@@ -38,7 +38,7 @@ async function slice(
     project,
     progress,
     cursor,
-    limits: (await tenantMailLimits(ctx.tenantId)) ?? {},
+    limits,
     sliceMs,
     clock,
   });
@@ -63,7 +63,8 @@ async function slice(
 export const runIntakeCollect = (
   ctx: JobContext,
   options: IntakeCollectOptions = {},
-): Promise<JobResult> => workOnRun(ctx, 'collect', (at) => slice(ctx, at, options));
+): Promise<JobResult> =>
+  workOnRun(ctx, 'collect', (at, _owner, limits) => slice(ctx, at, limits, options));
 
 /** Defines `intake.collect`, started by `job.intake.collect`, unless this process knows it. */
 export function registerIntakeCollectJob(options: IntakeCollectOptions = {}): void {
@@ -71,8 +72,10 @@ export function registerIntakeCollectJob(options: IntakeCollectOptions = {}): vo
   defineJob({
     name: COLLECT_JOB,
     queue: 'bulk',
-    // Starts nothing for an account that is not open; a slice under way asks the stage itself (`workOnRun`).
-    account: 'waits',
+    // For an account that is not open the event is recorded done and the run stays as it is: the
+    // first `intake.sweep` after the opening sends it again. A slice under way asks for itself.
+    account: 'drops',
+    dropped: noteDropped('collect'),
     feature: 'intake.core',
     handler: (ctx) => runIntakeCollect(ctx, options),
   });

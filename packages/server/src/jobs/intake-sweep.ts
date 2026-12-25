@@ -3,7 +3,9 @@
 // The parts, in the order they run:
 //
 //   1. runs       a run that stands still gets its event again, and ends when that did not help; a
-//                 pause nobody ends is cancelled; what ended runs wrote is settled (`settleRun`)
+//                 pause nobody ends is cancelled; what ended runs wrote is settled (`settleRun`).
+//                 For an account that is not open nothing is sent, but a run of a project nobody
+//                 touched for 30 days ends, else parts 3 and 6 would never come to the project
 //   2. uploads    uploads never completed, files no source names, bytes of dropped files
 //   3. staging    of projects nobody touched for 30 days, and of removed ones
 //   4. stale      what stands in `stale` tables, and staging of projects that do not exist
@@ -19,13 +21,7 @@
 // - Cleaning is no use of a project: `touched_at`, from which its days count, stays as it is.
 // - A slice ends after its first commit past `sliceMs`; `again` then goes on where the rows say.
 // - Audit entries hold numbers only; events hold ids, codes and numbers.
-import {
-  type JsonObject,
-  type OutboxEvent,
-  platformApi,
-  type SqlRunner,
-  type TenantWriteTx,
-} from '@erp/db';
+import type { JsonObject, OutboxEvent, SqlRunner, TenantWriteTx } from '@erp/db';
 import {
   defineJob,
   defineSchedule,
@@ -41,6 +37,7 @@ import {
   COUNTS_AT_END,
   change,
   deleteRows,
+  EVENT_DROPPED,
   projectChanged,
   RUN_JOBS,
   type RunKind,
@@ -51,6 +48,7 @@ import {
 } from '../intake/store.ts';
 import { dropSourceFile, removeSourceBytes, SOURCE_FILE_KIND } from '../intake/uploads.ts';
 import { SLICE_MS } from '../limits/bulk.ts';
+import { accountNow } from './intake-run.ts';
 
 /** Once a day per workspace. */
 export const INTAKE_SWEEP_EVERY_SECONDS = 86_400;
@@ -62,6 +60,8 @@ export const IMPORT_SETTLES_SECONDS = 300;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** How long what nobody uses is kept: staging and an active run by `touched_at`, a ledger by its run. */
+const KEPT = 30 * DAY;
 /** Projects, runs or files read at a time. */
 const PAGE = 100;
 
@@ -190,8 +190,9 @@ type StuckRun = {
 };
 
 /**
- * Runs that have not moved for an hour, and were not asked within the hour; not those whose import
- * is still at work. `$3` is an hour ago, `$4` 8 days, `$5` 2 days.
+ * Runs that have not moved for an hour, and were not asked within the hour, and at once those whose
+ * event was dropped for the account (`noteDropped`); not those whose import is still at work. `$3` is
+ * an hour ago, `$4` 8 days, `$5` 2 days.
  */
 const STUCK = `select r.id::text as id, r.project_id::text as "projectId", r.kind,
     r.cancel_requested as cancelled, m.moved < $4::timestamptz as spent,
@@ -199,7 +200,8 @@ const STUCK = `select r.id::text as id, r.project_id::text as "projectId", r.kin
   from tenant.intake_runs r
   cross join lateral (select greatest(r.created_at, r.started_at, r.progress_at) as moved) m
   left join tenant.imports i on i.tenant_id = r.tenant_id and i.id = r.batch_import_id
- where r.tenant_id = $1::uuid and r.state in ('queued', 'running') and m.moved < $3::timestamptz
+ where r.tenant_id = $1::uuid and r.state in ('queued', 'running')
+   and (m.moved < $3::timestamptz or r.asked_at = ${EVENT_DROPPED})
    and (r.asked_at is null or r.asked_at < $3::timestamptz) and ${IMPORT_OVER}`;
 
 /** Ends a run as the sweep does: no use of the project, so `touched_at` stays. */
@@ -222,8 +224,8 @@ const endRun = (
  * Runs that stand still. A run whose event was lost, or that was cut off on its last attempt, goes
  * on when its event is sent again. It fails as `stalled` only when it did not move for 8 days and
  * the event of the sweep before brought nothing: a workspace that was `restricted` for weeks has
- * old runs whose next slice is still to come. A kind without a job is not asked, there is nothing
- * to send; it ends after the 8 days all the same.
+ * old runs that are still to be asked, and an event dropped for the account does not count as asked.
+ * A kind without a job is not asked, there is nothing to send; it ends after the 8 days all the same.
  */
 const askOrEndStuck: Part = (s) => {
   const ages = () => [s.ago(HOUR), s.ago(8 * DAY), s.ago(2 * DAY)];
@@ -277,34 +279,49 @@ const askOrEndStuck: Part = (s) => {
   );
 };
 
-/** Paused runs wait for a person; after 30 days without a sign of one they are cancelled. */
-const cancelPaused: Part = (s) => {
-  const due = `from tenant.intake_runs r
+type UnusedRun = { id: string; projectId: string; state: RunState; cancelled: boolean };
+
+/**
+ * Paused runs wait for a person; after 30 days without a sign of one they are cancelled. While the
+ * account is not `open` nothing moves a queued or running run either: after the same 30 days it
+ * fails as `stalled`, the code of a run that stood still too long, which a person starts anew.
+ */
+const endUnused = (s: Sweep, open: boolean): Promise<boolean> => {
+  const waits = open ? '' : ` or r.state in ('queued', 'running') and ${IMPORT_OVER}`;
+  const due = `select r.id::text as id, r.project_id::text as "projectId", r.state,
+        r.cancel_requested as cancelled
+      from tenant.intake_runs r
       join tenant.intake_projects p on p.tenant_id = r.tenant_id and p.id = r.project_id
-     where r.tenant_id = $1::uuid and r.state = 'paused' and p.touched_at < $3::timestamptz`;
+      left join tenant.imports i on i.tenant_id = r.tenant_id and i.id = r.batch_import_id
+     where r.tenant_id = $1::uuid and p.touched_at < $3::timestamptz
+       and (r.state = 'paused'${waits})`;
+  const endOf = (run: UnusedRun): RunState =>
+    run.state === 'paused' || run.cancelled ? 'cancelled' : 'failed';
   return each(
     s,
     (tx, after) =>
-      tx.query<{ id: string; projectId: string }>(
-        `select r.id::text as id, r.project_id::text as "projectId" ${due}
-          and r.id > $2::uuid order by r.id limit ${PAGE}`,
-        [tx.tenantId, after, s.ago(30 * DAY)],
-      ),
-    async ({ id, projectId }) => {
+      tx.query<UnusedRun>(`${due} and r.id > $2::uuid order by r.id limit ${PAGE}`, [
+        tx.tenantId,
+        after,
+        s.ago(KEPT),
+      ]),
+    async (run) => {
+      const end = endOf(run);
       await sweepCommit(
         s,
-        { action: 'run.end', kind: 'run', id },
+        { action: 'run.end', kind: 'run', id: run.id },
         async (tx) => {
-          await lockProject(tx, projectId);
-          const still = await tx.query(`select 1 ${due} and r.id = $2::uuid for update of r`, [
+          await lockProject(tx, run.projectId);
+          const [now] = await tx.query<UnusedRun>(`${due} and r.id = $2::uuid for update of r`, [
             tx.tenantId,
-            id,
-            s.ago(30 * DAY),
+            run.id,
+            s.ago(KEPT),
           ]);
-          if (still.length > 0) await endRun(tx, id, 'cancelled', null, s.ago(0));
-          return { runs: still.length };
+          if (!now || endOf(now) !== end) return { runs: 0 };
+          await endRun(tx, run.id, end, end === 'failed' ? 'stalled' : null, s.ago(0));
+          return { runs: 1 };
         },
-        () => [runChanged(projectId, id, 'cancelled')],
+        () => [runChanged(run.projectId, run.id, end)],
       );
       return true;
     },
@@ -350,12 +367,15 @@ const settleEnded: Part = (s) =>
     },
   );
 
-/** Part 1. In the stages `restricted` and `shut` the runs of a workspace wait on purpose. */
+/**
+ * Part 1. For an account that is not open the runs wait, and no event is sent. What ends or records
+ * goes on in every stage, as `records` allows (`@erp/jobs` `account.ts`): the 30 days hold there too.
+ */
 const sweepRuns: Part = async (s) => {
-  const { stage } = await platformApi().billing_stage(s.ctx.tenantId);
-  if (stage === 'restricted' || stage === 'shut') return true;
+  const { open } = await accountNow(s.ctx.tenantId);
+  if (open && !(await askOrEndStuck(s))) return false;
   // Settling last: the runs that ended just now have rows too.
-  return (await askOrEndStuck(s)) && (await cancelPaused(s)) && (await settleEnded(s));
+  return (await endUnused(s, open)) && (await settleEnded(s));
 };
 
 // ---------- 2. uploads and files ----------
@@ -549,9 +569,9 @@ async function cutProgress(tx: TenantWriteTx, projectId: string): Promise<number
 
 /**
  * Part 3: everything raw of a project nobody touched for 30 days, or that was removed. A project
- * with an active run is not touched. The first commit drops the files and makes every table
- * `stale`, so that somebody who comes back between two commits never imports half a table; part 4
- * then deletes what is left of them.
+ * with an active run is not touched; part 1 ends those that stand still. The first commit drops the
+ * files and makes every table `stale`, so that somebody who comes back between two commits never
+ * imports half a table; part 4 then deletes what is left of them.
  */
 const sweepStaging: Part = (s) => {
   const unused = (n: number) =>
@@ -566,7 +586,7 @@ const sweepStaging: Part = (s) => {
                  or exists (select 1 from tenant.intake_runs r where r.tenant_id = p.tenant_id
                               and r.project_id = p.id and r.progress <> '{}'))
           order by p.id limit ${PAGE}`,
-        [tx.tenantId, after, s.ago(30 * DAY)],
+        [tx.tenantId, after, s.ago(KEPT)],
       ),
     ({ id }) =>
       repeat(s, async () => {
@@ -576,7 +596,7 @@ const sweepStaging: Part = (s) => {
           s,
           { action: 'project.clear_staging', kind: 'project', id },
           async (tx) => {
-            if (!(await lockProject(tx, id, unused(3), [s.ago(30 * DAY)]))) return { sources: 0 };
+            if (!(await lockProject(tx, id, unused(3), [s.ago(KEPT)]))) return { sources: 0 };
             const mine = 'tenant_id = $1::uuid and project_id = $2::uuid';
             const sources = await tx.query<{ file_id: string }>(
               `delete from tenant.intake_sources where ${mine} returning file_id::text as file_id`,
@@ -728,7 +748,7 @@ const sweepLedger: Part = (s) => {
             and exists (select 1 from tenant.intake_writes w
                          where w.tenant_id = r.tenant_id and w.run_id = r.id and w.${settled})
           order by r.id limit ${PAGE}`,
-        [tx.tenantId, after, s.ago(30 * DAY)],
+        [tx.tenantId, after, s.ago(KEPT)],
       ),
     (run) =>
       repeat(s, async () => {
@@ -742,7 +762,7 @@ const sweepLedger: Part = (s) => {
               'intake_writes',
               `t.run_id = $3::uuid and t.${settled} and exists (select 1 from tenant.intake_runs r
                  where r.tenant_id = $1::uuid and r.id = $3::uuid and ${over(4)})`,
-              [run.id, s.ago(30 * DAY)],
+              [run.id, s.ago(KEPT)],
               SWEEP_ROWS,
             );
             return { writes };
@@ -834,7 +854,8 @@ export function registerIntakeSweepJob(options: IntakeSweepOptions = {}): void {
   const job = defineJob({
     name: SWEEP_JOB,
     queue: 'bulk',
-    // Deletes what is no longer needed, in every stage; its part 1 asks the stage and lets runs wait.
+    // Ends and deletes what is no longer needed, in every stage; its part 1 asks the account before it
+    // sends the event of a run.
     account: 'records',
     feature: 'core',
     handler: (ctx) => runIntakeSweep(ctx, options),

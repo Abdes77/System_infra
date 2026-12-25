@@ -26,7 +26,7 @@ import {
 import type { JobContext } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
-import { scanFile } from '../adapters/scan.ts';
+import { cannotBeScanned, scanFile } from '../adapters/scan.ts';
 import { extensionOf } from '../files/detect.ts';
 import { SCAN_GIVE_UP_SECONDS, scanDelaySeconds } from '../jobs/file-jobs.ts';
 import { restore } from '../procedures/csv-import.ts';
@@ -230,8 +230,11 @@ export async function scanSource(ctx: JobContext, source: Source): Promise<Sourc
   }
   if (file.status === 'clean') return { state: 'clean' };
 
-  const { verdict } = await scanFile(ref);
+  const result = await scanFile(ref);
+  const { verdict } = result;
   if (verdict === 'infected') return failSource(ctx, source, 'infected');
+  // Final at once: a source holds its file from the start, as a record does in `files.scan`.
+  if (cannotBeScanned(result)) return failSource(ctx, source, 'scan_failed');
   if (verdict === 'pending') {
     if (file.asked === null) {
       await writeSource(ctx, source, 'file.scan_ask', async (tx) => {
