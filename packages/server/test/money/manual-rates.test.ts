@@ -1,8 +1,9 @@
 // Manual exchange rates (docs/design/part-14.md 4.2 "Manual rates", step T14ES06): every rule with
 // its error code and path, the upsert (insert, then update of rate, note and updated_at, keeping
-// created_by), audit rows and events of set and remove, NOT_FOUND for a key the tenant has no row
-// for (another tenant's key alike), the trimmed rate text, and `listRates`: newest day first, the
-// filters, three pages without a row twice, a tampered cursor refused.
+// created_by; a note that is not sent stays), audit rows and events of set and remove, NOT_FOUND
+// for a key the tenant has no row for (another tenant's key alike), the trimmed rate text, and
+// `listRates`: newest day first, the filters, three pages without a row twice, a tampered cursor
+// refused.
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
@@ -148,6 +149,73 @@ describe('setRate', () => {
       changes: { rate: ['10.5', '11'], note: ['first', 'second'] },
     });
     expect(await eventsOf(t)).toHaveLength(2);
+  });
+
+  it('keeps the stored note when none is sent; the audit row shows no change of it', async () => {
+    const { t, ctx } = await fresh();
+    await setRate(ctx, rate({ note: 'from the bank' }));
+    const other = { ...ctx, actor: { ...actor, userId: newId() } };
+    expect(await setRate(other, rate({ rate: '11' }))).toMatchObject({
+      rate: '11',
+      note: 'from the bank',
+      createdBy: actor.userId,
+    });
+    expect((await listRates(ctx)).rates).toMatchObject([{ rate: '11', note: 'from the bank' }]);
+    expect((await auditOf(t)).at(-1)?.detail).toEqual({
+      changes: { rate: ['10.5', '11'], note: ['from the bank', 'from the bank'] },
+    });
+  });
+
+  it("clears the note that is sent as '' or as blanks", async () => {
+    const { t, ctx } = await fresh();
+    for (const note of ['', '   ']) {
+      await setRate(ctx, rate({ note: 'from the bank' }));
+      expect((await setRate(ctx, rate({ note }))).note).toBe('');
+      expect((await listRates(ctx)).rates).toMatchObject([{ note: '' }]);
+      expect((await auditOf(t)).at(-1)?.detail).toEqual({
+        changes: { rate: ['10.5', '10.5'], note: ['from the bank', ''] },
+      });
+    }
+  });
+
+  it("stores '' for a new row without a note, whatever the rows beside it say", async () => {
+    const { t, ctx } = await fresh();
+    await setRate(ctx, rate({ note: 'of the day before', day: '2026-03-01' }));
+    await setRate(ctx, rate({ note: 'of the budget', rateType: 'budget' }));
+    expect((await setRate(ctx, rate())).note).toBe('');
+    expect((await auditOf(t)).at(-1)?.detail).toEqual({
+      changes: { rate: [null, '10.5'], note: [null, ''] },
+    });
+  });
+
+  it('keeps the note of another person who writes the same row at the same time', async () => {
+    const { ctx } = await fresh();
+    for (let day = 1; day <= 12; day++) {
+      const key = { day: `2026-04-${String(day).padStart(2, '0')}` };
+      // On even days the row is there already, on odd ones both make it.
+      if (day % 2 === 0) await setRate(ctx, rate({ ...key, note: 'old' }));
+      await Promise.all([
+        setRate(ctx, rate({ ...key, rate: '11' })),
+        setRate(ctx, rate({ ...key, rate: '12', note: 'theirs' })),
+      ]);
+    }
+    const { rates } = await listRates(ctx);
+    expect(rates).toHaveLength(12);
+    expect(new Set(rates.map((r) => r.note))).toEqual(new Set(['theirs']));
+  });
+
+  it("neither reads nor changes another tenant's row of the same key", async () => {
+    const a = await fresh();
+    const b = await fresh();
+    await setRate(b.ctx, rate({ rate: '99', note: 'of b' }));
+    const before = await listRates(b.ctx);
+    expect((await setRate(a.ctx, rate())).note).toBe('');
+    expect((await setRate(a.ctx, rate({ rate: '11' }))).note).toBe('');
+    await setRate(a.ctx, rate({ note: 'of a' }));
+    expect((await setRate(a.ctx, rate())).note).toBe('of a');
+    expect(JSON.stringify(await auditOf(a.t))).not.toMatch(/of b|99/);
+    expect(await listRates(b.ctx)).toEqual(before);
+    expect(await auditOf(b.t)).toHaveLength(1);
   });
 
   it('keeps each rate type, pair direction and day apart', async () => {

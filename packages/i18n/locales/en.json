@@ -4018,7 +4018,8 @@
       "oauth_no_refresh_token": "The access of the connection ran out. Connect it again in the settings.",
       "oauth_refresh_failed": "The access of the connection could not be renewed. Connect it again in the settings.",
       "oauth_refresh_busy": "The access of the connection is being renewed. Try again in a moment.",
-      "oauth_bad_answer": "The sign-in service of the connection gave an answer that could not be read."
+      "oauth_bad_answer": "The sign-in service of the connection gave an answer that could not be read.",
+      "invalid_answer": "The outside service answered in a form this connection does not know."
     }
   },
   "imports": {
@@ -4339,6 +4340,17 @@
       "unknown": {
         "text": "The import did not start.",
         "next": "Run it again. If it happens again, contact support."
+      },
+      "invalid_answer": {
+        "next": "Run it again later. If it happens again, contact support."
+      },
+      "unknown_entity": {
+        "text": "A row names a company that does not exist here.",
+        "next": "Correct the company in the outside system, or add it in the settings, under Company."
+      },
+      "archived_entity": {
+        "text": "A row names a company that is archived.",
+        "next": "Restore the company in the settings, under Company, or name another one in the outside system."
       }
     },
     "edit": "Edit",

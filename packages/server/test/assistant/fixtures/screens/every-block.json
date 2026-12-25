@@ -477,7 +477,8 @@
             "en": "Open jobs",
             "nl": "Open klussen"
           },
-          "format": "compact"
+          "format": "compact",
+          "convertMoney": true
         }
       }
     },
@@ -513,7 +514,8 @@
           "kind": "line",
           "label": {
             "en": "Average hours"
-          }
+          },
+          "convertMoney": true
         }
       }
     },
@@ -584,7 +586,8 @@
             }
           ],
           "pageSize": 10,
-          "userFilter": false
+          "userFilter": false,
+          "convertMoney": true
         }
       }
     },
@@ -616,7 +619,8 @@
             }
           },
           "sumFieldId": "01a2a0eb-d988-746a-8a44-69cf9e4387a9",
-          "pageSize": 50
+          "pageSize": 50,
+          "convertMoney": true
         }
       }
     },

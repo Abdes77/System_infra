@@ -497,7 +497,9 @@ event `money.rate.set` `{ rateType, base, quote, day }`); `removeRate(ctx, key)`
 (action `money.rate.remove`, event `money.rate.removed`). Rules: both codes in `CURRENCY_CODES`
 (`unknown_currency`), different (`same_currency`), `isRate` (`invalid_rate`), a real day between
 `1990-01-01` and `2100-12-31` (`invalid_day`; future days are allowed, for budget rates), rate type
-as the column check (`invalid_rate_type`), note at most 200 characters.
+as the column check (`invalid_rate_type`), note at most 200 characters. A `note` that is not sent
+keeps the stored one (read under the row lock of the write), so the audit row shows no change of
+it; `''` sent on purpose clears it; a new row without one stores `''` (TUI06S15c).
 
 **Rate source** `packages/server/src/money/rates.ts`:
 

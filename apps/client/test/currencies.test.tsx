@@ -64,11 +64,15 @@ function fakeApi(): unknown {
         });
       }
       case 'money.rates.set': {
-        const added = stored({ ...data, updatedAt: `written ${fake.calls.length}` });
-        // One rate per pair and day; a note that is not sent is emptied, as the server does it.
-        fake.rates = fake.rates.filter(
-          (r) => !(r.base === data.base && r.quote === data.quote && r.day === data.day),
-        );
+        // One rate per pair and day; a note that is not sent stays, as the server does it.
+        const isIts = (r: Record<string, unknown>) =>
+          r.base === data.base && r.quote === data.quote && r.day === data.day;
+        const added = stored({
+          note: fake.rates.find(isIts)?.note ?? '',
+          ...data,
+          updatedAt: `written ${fake.calls.length}`,
+        });
+        fake.rates = fake.rates.filter((r) => !isIts(r));
         fake.rates.unshift(added);
         // A currency with a rate is missing no more.
         const table = fake.table as { rates: Record<string, unknown>; missing: string[] };

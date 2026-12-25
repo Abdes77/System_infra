@@ -14,7 +14,7 @@ import {
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import { errorCodeOf } from './errors.ts';
-import { ME_KEY } from './keys.ts';
+import { IMPORT_JOBS_KEY, ME_KEY, typeKey } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
@@ -332,6 +332,15 @@ export function markFresh(client: QueryClient, tenantId: string, typeId: string)
   marks.set(freshKey(tenantId, typeId), now + FRESH_MS);
 }
 
+/**
+ * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
+ * for 5 seconds from here (`markFresh`).
+ */
+export function rereadType(client: QueryClient, tenantId: string, typeId: string): void {
+  markFresh(client, tenantId, typeId);
+  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+}
+
 /** True within `FRESH_MS` after an own write settled on the type. */
 export function isFresh(client: QueryClient, tenantId: string, typeId: string): boolean {
   const until = freshUntil.get(client)?.get(freshKey(tenantId, typeId));
@@ -365,3 +374,17 @@ export function clearClient(client: QueryClient, keepMe: boolean): void {
 export function clearRuntimeCache(): void {
   for (const client of live) clearClient(client, false);
 }
+
+/** Calls `changed` with the type of every entry of this tenant and user that changed or went. */
+export const watchImportJobs = (
+  client: QueryClient,
+  tenantId: string,
+  userId: string,
+  changed: (typeId: string) => void,
+): (() => void) =>
+  client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' && event.type !== 'removed') return;
+    const [root, tenant, user, typeId] = event.query.queryKey;
+    if (root !== IMPORT_JOBS_KEY || tenant !== tenantId || user !== userId) return;
+    if (typeof typeId === 'string') changed(typeId);
+  });

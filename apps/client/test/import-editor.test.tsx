@@ -5,9 +5,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { importDefinitionSchema, importScheduleDefinitionSchema } from '@erp/api-contract';
+import { FIELD_TYPE_KEYS, FIELD_TYPES } from '@erp/records/model';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type Field,
+  fillable,
+  matchChoices,
+  type RecordType,
+  rowOf,
+} from '../src/views/settings/imports/schedule-form';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -638,6 +646,25 @@ describe('the match field', () => {
     await type(editor.match, CODE);
     await type(into(1), NAME);
     expect(control(editor.match).value).toBe('');
+  });
+});
+
+describe('the types of fields', () => {
+  const every = FIELD_TYPE_KEYS.map((type) => field(type, type, { type, indexed: true }) as Field);
+
+  it('fills every type but a file, a company among them, as the server does', () => {
+    expect(every.filter((f) => !fillable(f)).map((f) => f.type)).toEqual(['attachment']);
+    expect(every.map((f) => f.type)).toContain('legalEntity');
+  });
+
+  it('matches by every type the server finds a list of values by', () => {
+    const type = { access: access(), fields: every } as unknown as RecordType;
+    const rows = every.map((f) => rowOf(f.id, '', f.id));
+    const found = matchChoices(type, rows).map((f) => f.type);
+    expect(found).toEqual(
+      FIELD_TYPE_KEYS.filter((t) => t !== 'attachment' && FIELD_TYPES[t].ops.includes('in')),
+    );
+    expect(found).toContain('legalEntity');
   });
 });
 

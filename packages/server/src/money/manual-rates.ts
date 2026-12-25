@@ -222,13 +222,15 @@ export async function listRates(
 
 /**
  * `money.rate.set`: inserts the row of the key, or updates its `rate`, `note` and `updated_at`.
- * `created_by` is the caller on insert and kept on update. Answers the stored row.
+ * `created_by` is the caller on insert and kept on update. A `note` that is not sent keeps the
+ * stored one ('' on insert); '' clears it. Answers the stored row.
  */
 export async function setRate(ctx: MoneyCallContext, input: RateInput): Promise<ManualRate> {
   const issues: ValidationIssue[] = [];
   const key = checkedKey(input, issues);
   if (!isRate(input.rate)) issues.push({ path: 'rate', code: 'invalid_rate' });
-  let note = '';
+  /** `null`: not sent. */
+  let note: string | null = null;
   if (input.note !== undefined) {
     if (typeof input.note !== 'string' || unstorable(input.note)) {
       issues.push({ path: 'note', code: 'invalid_value' });
@@ -251,9 +253,10 @@ export async function setRate(ctx: MoneyCallContext, input: RateInput): Promise<
       await tx.query(
         `insert into tenant.exchange_rates
            (tenant_id, rate_type, base, quote, day, rate, note, created_by)
-         values ($1::uuid, $2, $3, $4, $5::date, $6::numeric, $7, $8::uuid)
+         values ($1::uuid, $2, $3, $4, $5::date, $6::numeric, coalesce($7::text, ''), $8::uuid)
          on conflict (tenant_id, rate_type, base, quote, day)
-         do update set rate = excluded.rate, note = excluded.note, updated_at = now()`,
+         do update set rate = excluded.rate, note = coalesce($7::text, exchange_rates.note),
+           updated_at = now()`,
         [
           tx.tenantId,
           key.rateType,

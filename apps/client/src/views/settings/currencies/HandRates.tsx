@@ -319,8 +319,8 @@ class RateNotShown extends Error {}
 
 /**
  * Adds a rate, or replaces the one that its pair and day already have. The form says so before the
- * save and shows the note of that rate, so that it stays unless the person changes it: the server
- * empties a note that is not sent.
+ * save and shows the note of that rate, which is sent again unless the person changed it. A note
+ * that is not sent stays as it is stored; '' clears it.
  */
 export function RateDrawer({
   open,

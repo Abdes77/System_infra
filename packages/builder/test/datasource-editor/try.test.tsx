@@ -516,6 +516,11 @@ describe('the texts', () => {
     const answered = /const ANSWERED[^\n]*\[([^\]]*)\]/.exec(source)?.[1] ?? '';
     for (const m of answered.matchAll(/'([a-z_]+)'/g)) found.add(m[1] as string);
     expect(found.size).toBeGreaterThan(20);
+    // What `callConnector` itself makes of a call, but the statuses `connectorRows` turns into one.
+    const call = readFileSync('packages/server/src/connectors/call.ts', 'utf8');
+    const own = [...call.matchAll(/(?:code: |code = |refused\()'([a-z_]+)'/g)].map((m) => m[1]);
+    expect(own).toEqual(expect.arrayContaining(['self_host', 'invalid_answer']));
+    for (const code of own) found.add(code as string);
     for (const code of found) expect(UPSTREAM_CODES, code).toContain(code);
     for (const code of UPSTREAM_CODES) expect(texts[code], code).toEqual(expect.any(String));
   });

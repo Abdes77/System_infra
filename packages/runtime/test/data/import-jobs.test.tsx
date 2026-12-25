@@ -5,8 +5,9 @@ import { type CsvImportJob, type CsvImportJobs, type CsvTransfer, useCsv } from 
 import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isFresh } from '../../src/data/cache.ts';
+import { loadImportJobs } from '../../src/data/use-import-jobs.ts';
 import {
   bootWithoutCopy,
   clearRuntimeCache,
@@ -202,6 +203,11 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(document, 'visibilityState');
+});
+
+// As a list with its import button leaves it; `use-import-jobs.test.tsx` has the way there.
+beforeAll(async () => {
+  await loadImportJobs();
 });
 
 describe('starting and reading', () => {

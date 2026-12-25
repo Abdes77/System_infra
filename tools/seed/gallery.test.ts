@@ -64,11 +64,13 @@ describe('seed gallery features', () => {
       'connectors.core',
       'connectors.http',
       'datasources.core',
+      'design.packs',
       'imports.scheduled',
       'money.currencies',
       'money.entities',
       'money.packs',
       'records.csv',
+      'settings.module',
     ]);
     expect(GALLERY_FEATURES.filter((key) => !isFeatureKey(key))).toEqual([]);
   });

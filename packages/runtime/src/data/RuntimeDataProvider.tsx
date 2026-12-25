@@ -77,12 +77,12 @@ import {
   followPolling,
   gateFeedPolling,
   isWithheld,
-  markFresh,
   POLL_MS,
   pollEvery,
   queryOf,
   registerRuntimeClient,
   rereadEmptied,
+  rereadType,
   serveOffline,
   setFeedPolling,
 } from './cache.ts';
@@ -97,7 +97,6 @@ import {
 } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
-import { useImportJobs } from './import-jobs.ts';
 import {
   labelsKey,
   listKey,
@@ -141,12 +140,13 @@ import {
   timelineOptions,
   timelineState,
 } from './timeline.ts';
+import { useImportJobs } from './use-import-jobs.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
 type RecordsClient = ContractRouterClient<TenantContract>['records'];
 /**
  * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
- * 2.11): a client that leaves one out offers no `CsvTransfer.jobs` (`import-jobs.ts`).
+ * 2.11): a client that leaves one out offers no `CsvTransfer.jobs` (`use-import-jobs.ts`).
  */
 type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 
@@ -873,15 +873,6 @@ interface MutationContext {
 function applyConflict(client: QueryClient, tenantId: string, error: unknown): void {
   const e = toDataError(error);
   if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
-}
-
-/**
- * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
- * for 5 seconds from here (`markFresh`).
- */
-function rereadType(client: QueryClient, tenantId: string, typeId: string): void {
-  markFresh(client, tenantId, typeId);
-  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
 }
 
 /** A write is repeated at most this often, and only when no HTTP answer came. */

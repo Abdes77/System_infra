@@ -2576,3 +2576,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | S081 | K6 | navigation p95 62 ms; shell 323.88 kB gzip | target met; visited p95 62 ms, hovered p95 38 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | S081 | K6 | navigation p95 58.2 ms; shell 323.89 kB gzip | target met; visited p95 58.2 ms, hovered p95 38.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | S081 | K6 | navigation p95 54.5 ms; shell 323.89 kB gzip | target met; visited p95 54.5 ms, hovered p95 29.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI06S15c | K6 | navigation p95 62.4 ms; shell 320.17 kB gzip | target met; visited p95 62.4 ms, hovered p95 43.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 72.1 ms; shell 320.17 kB gzip | target met; visited p95 69.1 ms, hovered p95 72.1 ms; browser test e2e/perf/navigation.spec.ts |

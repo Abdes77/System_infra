@@ -1,7 +1,8 @@
 // The imports of a file that run on the server (`records.importStart`, `importStatus`,
 // `importCancel`; docs/design/part-06.md 2.11), followed by the runtime and not by the dialog that
-// started them: `CsvTransfer.jobs`. At most one import per record type, only those the user started
-// in this page; after a reload nothing is known of them, while they run on.
+// started them: `CsvTransfer.jobs` (`use-import-jobs.ts`, which loads this module once a list shows
+// its import button). At most one import per record type, only those the user started in this page;
+// after a reload nothing is known of them, while they run on.
 //
 // What is known of an import is an entry of the runtime's query client under `importJobKey`
 // (tenant, user, type), written by hand and never observed. So everything that empties the client
@@ -10,30 +11,15 @@
 import type { CsvImportJob, CsvImportJobs } from '@erp/blocks';
 import { newId } from '@erp/db/id';
 import { type QueryClient, replaceEqualDeep } from '@tanstack/react-query';
-import { useEffect, useMemo } from 'react';
-import { markFresh } from './cache.ts';
+import { rereadType, watchImportJobs } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
-import { IMPORT_JOBS_KEY, importJobKey, importJobsPrefix, typeKey } from './keys.ts';
-import type { RuntimeApi } from './RuntimeDataProvider.tsx';
+import { importJobKey, importJobsPrefix } from './keys.ts';
+import type { ImportApi, ImportJobEntry } from './use-import-jobs.ts';
 
 /** The pace of reading: every 2 seconds, and every 10 from two minutes after the start. */
 export const IMPORT_READ_MS = 2_000;
 export const IMPORT_READ_SLOW_MS = 10_000;
 export const IMPORT_SLOW_AFTER_MS = 120_000;
-
-type ImportApi = Required<
-  Pick<RuntimeApi['records'], 'importStart' | 'importStatus' | 'importCancel'>
->;
-
-/** What the cache holds for one type. */
-interface Entry {
-  /** The import as last read; null while the first one of the type is being started. */
-  job: CsvImportJob | null;
-  /** When the server took the import of `job`, in milliseconds. */
-  startedAt: number;
-  /** The mark of the start under way; its answer is taken only while the mark is still here. */
-  starting: string | null;
-}
 
 /** The reading of one running import. */
 interface Reader {
@@ -58,14 +44,9 @@ function namedWait(error: unknown): number {
   return typeof seconds === 'number' && Number.isFinite(seconds) ? seconds * 1000 : 0;
 }
 
-/** After an import wrote: the type's totals are asked anew and its queries are read again. */
-export function refreshImported(client: QueryClient, tenantId: string, typeId: string): void {
-  markFresh(client, tenantId, typeId);
-  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
-}
-
 export interface ImportJobsAccess {
-  jobs: CsvImportJobs;
+  /** What changes an import; what is known of one is read from the cache. */
+  jobs: Pick<CsvImportJobs, 'start' | 'cancel' | 'dismiss'>;
   /** Reads every running import of this tenant and user until the returned function is called. */
   follow(): () => void;
 }
@@ -83,12 +64,12 @@ export function createImportJobs({
 }): ImportJobsAccess {
   const cache = client.getQueryCache();
   const keyOf = (typeId: string) => importJobKey(tenantId, userId, typeId);
-  const entryOf = (typeId: string) => client.getQueryData<Entry>(keyOf(typeId));
+  const entryOf = (typeId: string) => client.getQueryData<ImportJobEntry>(keyOf(typeId));
 
   /** Stores `entry`; equal parts keep their identity, and an equal entry changes nothing. */
-  function put(typeId: string, entry: Entry): void {
+  function put(typeId: string, entry: ImportJobEntry): void {
     // Unobserved entries are dropped after five minutes unless they say otherwise.
-    const query = cache.build<Entry>(client, {
+    const query = cache.build<ImportJobEntry>(client, {
       queryKey: keyOf(typeId),
       gcTime: Number.POSITIVE_INFINITY,
     });
@@ -96,15 +77,6 @@ export function createImportJobs({
     if (next !== query.state.data) query.setData(next, { manual: true });
   }
   const forget = (typeId: string) => client.removeQueries({ queryKey: keyOf(typeId), exact: true });
-
-  /** Calls `changed` with the type of every entry of this tenant and user that changed or went. */
-  const watch = (changed: (typeId: string) => void) =>
-    cache.subscribe((event) => {
-      if (event.type !== 'updated' && event.type !== 'removed') return;
-      const [root, tenant, user, typeId] = event.query.queryKey;
-      if (root !== IMPORT_JOBS_KEY || tenant !== tenantId || user !== userId) return;
-      if (typeof typeId === 'string') changed(typeId);
-    });
 
   const readers = new Map<string, Reader>();
 
@@ -131,7 +103,7 @@ export function createImportJobs({
     const job: CsvImportJob = { ...known, ...change };
     put(typeId, { ...held, job });
     if (runs(job)) plan(typeId, reader);
-    else refreshImported(client, tenantId, typeId);
+    else rereadType(client, tenantId, typeId);
   }
 
   /** Reads now, or when the pace and a named wait allow it; never in a hidden tab. */
@@ -179,7 +151,7 @@ export function createImportJobs({
 
   return {
     follow() {
-      const unwatch = watch(align);
+      const unwatch = watchImportJobs(client, tenantId, userId, align);
       const onVisibility = () => {
         for (const [typeId, reader] of readers) {
           if (document.visibilityState !== 'hidden') hurry(typeId, reader);
@@ -252,44 +224,6 @@ export function createImportJobs({
         if (held.starting) put(typeId, { ...held, job: null });
         else forget(typeId);
       },
-      current: (typeId) => entryOf(typeId)?.job ?? null,
-      subscribe: (listener) => watch(() => listener()),
     },
   };
-}
-
-/**
- * The imports of the signed-in user, followed while the caller is mounted; undefined without the
- * feature (`offered`), before `me` is known, or with a client that lacks one of the three calls.
- * The memo hangs on `api`: an oRPC client answers each property read with a new proxy.
- */
-export function useImportJobs({
-  api,
-  client,
-  offered,
-  tenantId,
-  userId,
-}: {
-  api: RuntimeApi;
-  client: QueryClient;
-  offered: boolean;
-  tenantId: string | undefined;
-  userId: string | undefined;
-}): CsvImportJobs | undefined {
-  const access = useMemo(() => {
-    const { records } = api;
-    if (!offered || !tenantId || !userId) return undefined;
-    if (!records.importStart || !records.importStatus || !records.importCancel) return undefined;
-    return createImportJobs({ records: records as ImportApi, client, tenantId, userId });
-  }, [api, client, offered, tenantId, userId]);
-  // `clearClient` runs for another tenant or `permissionsVersion`, not for another user alone.
-  useEffect(() => {
-    if (!tenantId || !userId) return;
-    client.removeQueries({
-      queryKey: [IMPORT_JOBS_KEY],
-      predicate: ({ queryKey }) => queryKey[1] !== tenantId || queryKey[2] !== userId,
-    });
-  }, [client, tenantId, userId]);
-  useEffect(() => access?.follow(), [access]);
-  return access?.jobs;
 }

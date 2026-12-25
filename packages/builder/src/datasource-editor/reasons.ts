@@ -34,6 +34,7 @@ export const UPSTREAM_CODES = [
   'too_many_redirects',
   'secrets_unavailable',
   'invalid_input',
+  'invalid_answer',
   'oauth_not_connected',
   'oauth_not_configured',
   'oauth_no_refresh_token',
