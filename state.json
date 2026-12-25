@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T00:54:08.723Z",
+   "beat": "2026-12-25T00:54:45.047Z",
    "slots": 26,
    "read": 561
   },
@@ -599,6 +599,11 @@
    "at": "2026-12-24T23:14:52.566Z",
    "session": "session_016RdqYhQ6b85sDCrLhPSQX7",
    "order": 464
+  },
+  "TADR": {
+   "chain": "e",
+   "at": "2026-12-25T00:54:45.047Z",
+   "branch": "claude/final-build-tadr"
   }
  },
  "holds": {
