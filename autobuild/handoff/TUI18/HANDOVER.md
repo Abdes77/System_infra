@@ -6,7 +6,7 @@ Written 25 December 2026, 05:25 UTC, on `claude/final-build-tui18`, for someone 
 
 ## Where it stands
 
-- 19 of 27 steps are closed: built, reviewed independently, through the gate, pushed. Build commit, then review commit:
+- 20 of 27 steps are closed: built, reviewed independently, through the gate, pushed. Build commit, then review commit:
 
   S01: baca94e26 e9ebdaa61
   S02: 130c38334 0e51d7c97
@@ -28,7 +28,7 @@ Written 25 December 2026, 05:25 UTC, on `claude/final-build-tui18`, for someone 
   S17: 21801b14e a068dd05c
   S18: b98459325 and the commit "TUI18S18: review"
 
-- **In work: the review of S18A, "Room in the chat script"** (built and pushed, full verify exit 0). While no commit "TUI18S18A: review" exists, run it again whole. Then S19.
+- S18A is closed too (e9e9c0710 and its review). **Next: S19**, the served script.
 - Main 1a4435b2d is merged (dc1d476d0). No migration, procedure, feature key or variable so far.
 - Never run on this branch: `pnpm test:e2e` as a whole, `pnpm test:a11y`, the KPIs.
 
