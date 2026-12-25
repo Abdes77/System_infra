@@ -7,7 +7,7 @@ Ruling of the chain session, 24 December 2026: findings TWS11-S06-1 and TWS11-S0
 No migration: `4549` is S08's, and none is needed.
 
 1. **Every picture has its file row.** `storedChange` (`brand-pictures.ts`) writes, in the same change as the row of `tenant.knowledge_images`, a row of `tenant.file_objects` with the same id: `kind` `knowledge_image`, `status` `clean`, `content_type` `image/webp`, its real `size` and `sha256`, `uploaded_by` null, a name without anything from the page (`picture.webp`). So `storage_bytes`, the staff export, the restore's look for missing objects and the tenant's deletion cover it like every file.
-   Then the special case for `knowledge_images` in the staff export (`packages/server-admin/src/procedures/export.ts`, review of S06) goes again, or each file would be in the archive twice: the file is as in `origin/main` before S06; its test case stays, with `file_objects/<id>`. The kind is **not** added to `OBJECT_FILE_KINDS`: `readFile` must not hand out one by its id.
+   Then the special case for `knowledge_images` in the staff export goes again, or each file would be in the archive twice: `packages/server-admin/src/lifecycle/export.ts` is as in `origin/main` (the part `pictures`, `STORED_FILES`), and `storedPictureIds` in `brand-pictures.ts` with its entry in `packages/server/package.json` goes too. The cases in `test/export-delete/export-delete.test.ts` and `test/lifecycle/export.test.ts` stay, with `file_objects/<id>`. An export that was cut off in the part `pictures` cannot exist yet (nothing is deployed). The kind is **not** added to `OBJECT_FILE_KINDS`: `readFile` must not hand out one by its id.
    **Beside the pictures of sites** (TWS1 S06, on its branch only: `putSitePicture`, `addSiteImage`, `dropStoredPicture`; read `git show origin/claude/final-build-tws1:packages/server/src/sites/images.ts`, call and copy nothing of it): the order here is the same (bytes with no transaction open, then the change with both rows, then the bytes away when it failed or the picture was there already). A site keeps files of its own with ids of their own, so a picture used in both is two files, each counted once. The report says so in a line `Storage count:`, and a test proves that a repeated or failed picture adds nothing.
    **The quota**: look at how the uploads ask `storage.bytes` (`checkQuota`). A reading that has no room left stores no further picture and ends quietly with a code on the audit row, like `no_store`; it never refuses the tenant's own uploads something else.
 2. **Four states, from the two rows**:
@@ -37,7 +37,11 @@ No migration: `4549` is S08's, and none is needed.
 
 ## Owns
 
-- `brand-pictures.ts`; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/procedures/export.ts` (back to what it was); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the two rows in `autobuild/FINDINGS.md`
+- `brand-pictures.ts`; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/lifecycle/export.ts` (back to main's); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the two rows in `autobuild/FINDINGS.md`
+
+## Never
+
+- Put a table's name together so that `knowledge-door` or another check does not see it: SQL on a knowledge table stands in a listed file of the knowledge folder.
 
 ## Do not change
 
@@ -46,7 +50,7 @@ No migration: `4549` is S08's, and none is needed.
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
-- `pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/files packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test packages/server-admin/test/export-delete packages/server-admin/test/restore` passes; `pnpm check:contract` passes
+- `pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/files packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore` passes; `pnpm check:contract` passes
 - `storage_bytes` rises by the file's exact size when a picture is stored, stays when it is hidden, falls by it once a removed one's job has run
 - the export holds each picture's file once, hidden ones too, removed ones not, and none of another tenant: with a planted fault in the test (a row whose `object_key` names another tenant's object) nothing of it is in the archive
 - each row of the table of item 2 against: a reading again, the same bytes at another address, removing the website, adding it again, adding another one
