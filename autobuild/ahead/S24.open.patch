@@ -1,3 +1,14 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 068f58c55..692ca45f8 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11472,3 +11472,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TUI05S24: a proposed page whose feature is off says that instead of "your roles do not see this page". Whether a menu item or a button opens a page is judged on the whole proposed draft, for all roles.
+ - TUI05S24: after an apply the first added or changed page is open in the Pages section, the focus is on "Describe it", and the status "Applied to your draft" stays until the draft is published or discarded or the drawer is opened again.
+ - TUI05S24: the open section is drawn anew after an apply, and also when the draft may hold the proposal although no answer said so; what is half typed in it is gone then, for its "Save" would write the old values over the proposal. After "Discard" and after a refusal that wrote nothing it stays.
++- TUI05S24 (review): when the proposal is dropped while its write is on its way (another person signs in), the open section is mounted anew all the same once the draft holds it, or may; nothing is said of it, for it was somebody else's.
++- TUI05S24 (review): the reason of a refused apply is about that proposal alone: a later proposal does not stand under it, and "Discard" after it loads the draft again (reads, writes nothing), which clears it or says what is wrong now. An error of an earlier save stays on the screen.
++- TUI05S24 (review): once the draft may hold the proposal, the banner over the proposed page says that instead of "It is not in your draft yet".
 diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
 index f2f42fcd5..ea68fc16c 100644
 --- a/packages/builder/src/Builder.tsx
@@ -11,6 +22,50 @@ index f2f42fcd5..ea68fc16c 100644
      openPageId: section?.key === 'pages' ? pageId : null,
      texts: assistTexts,
      onApplied(firstPageId) {
+diff --git a/packages/builder/src/assist/ProposalView.tsx b/packages/builder/src/assist/ProposalView.tsx
+index e48c5890c..1bd2dfced 100644
+--- a/packages/builder/src/assist/ProposalView.tsx
++++ b/packages/builder/src/assist/ProposalView.tsx
+@@ -196,7 +196,7 @@ export default function ProposalView(props: ProposalViewProps) {
+         </div>
+       ) : null}
+ 
+-      <ProposedPage open={open} changes={changes} userId={userId} />
++      <ProposedPage open={open} changes={changes} userId={userId} unsure={applying.unsure} />
+     </section>
+   );
+ }
+diff --git a/packages/builder/src/assist/ProposedPage.tsx b/packages/builder/src/assist/ProposedPage.tsx
+index 5de5e2133..aea0a5f68 100644
+--- a/packages/builder/src/assist/ProposedPage.tsx
++++ b/packages/builder/src/assist/ProposedPage.tsx
+@@ -21,6 +21,8 @@ export interface ProposedPageProps {
+   changes: readonly ProposedChange[];
+   /** Who asked, and so reads the page. */
+   userId: string | null;
++  /** The draft may hold the proposal by now: the banner must not say that it does not. */
++  unsure: boolean;
+ }
+ 
+ /** What the answer for a page said. */
+@@ -31,7 +33,7 @@ interface Seen {
+   published: boolean;
+ }
+ 
+-export function ProposedPage({ open, changes, userId }: ProposedPageProps) {
++export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProps) {
+   const { t, i18n } = useTranslation('builder');
+   const { previewApi, registry, features } = useBuilder();
+   const sentence = useSentence();
+@@ -140,7 +142,7 @@ export function ProposedPage({ open, changes, userId }: ProposedPageProps) {
+               pageId={pageId}
+               rev={base.rev}
+               colors={colors}
+-              banner={t('assist.preview.banner')}
++              banner={t(unsure ? 'assist.unsure' : 'assist.preview.banner')}
+             />
+           </div>
+         </>
 diff --git a/packages/builder/src/assist/apply.tsx b/packages/builder/src/assist/apply.tsx
 index 15661bfae..3c22d4cff 100644
 --- a/packages/builder/src/assist/apply.tsx
@@ -117,7 +172,7 @@ index 8ebba308d..5fd9df43c 100644
      drawer: drawer ? (
        <Suspense
 diff --git a/packages/builder/test/assist/apply.test.tsx b/packages/builder/test/assist/apply.test.tsx
-index bfe531ee2..61eee31db 100644
+index bfe531ee2..fd0dbd446 100644
 --- a/packages/builder/test/assist/apply.test.tsx
 +++ b/packages/builder/test/assist/apply.test.tsx
 @@ -100,8 +100,10 @@ const nameField = { typeId: TYPE, type: 'text', name: { en: 'Name' }, order: 1 }
@@ -313,3 +368,13 @@ index bfe531ee2..61eee31db 100644
    it('QU05.91 when the write arrived and its answer did not, nothing says that it was not applied, and nothing is written twice', async () => {
      const o = await open();
      await propose(o, [retitle('Sales')]);
+@@ -1200,6 +1346,9 @@ describe('Apply', () => {
+     const said = slot('assist-stale')?.textContent;
+     expect(said).toContain(o.t('assist.stale'));
+     expect(said).toContain(o.t('assist.unsure'));
++    // Nor does the page: its banner said that the draft does not hold it yet.
++    expect(view().textContent).not.toContain(o.t('assist.preview.banner'));
++    expect(slot('preview-banner')?.textContent).toBe(o.t('assist.unsure'));
+     expect(slot('assist-refused')).toBeNull();
+     expect(applyButton(o).disabled).toBe(true);
+     await press(applyButton(o));

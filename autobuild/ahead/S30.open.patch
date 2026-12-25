@@ -1150,10 +1150,10 @@ index 000000000..8c37d446f
 +});
 diff --git a/packages/blocks/test/form-block-formula.test.tsx b/packages/blocks/test/form-block-formula.test.tsx
 new file mode 100644
-index 000000000..ea2dc1d7e
+index 000000000..2b03d29c4
 --- /dev/null
 +++ b/packages/blocks/test/form-block-formula.test.tsx
-@@ -0,0 +1,936 @@
+@@ -0,0 +1,942 @@
 +// The formulas of a record type on the real form block: live values, defaults, conditions and
 +// rules (docs/design/part-07.md 4.7). The store's own functions work on what the block sends.
 +import type { BlockNode, ResolvedField, ResolvedRecordType } from '@erp/config';
@@ -1309,6 +1309,8 @@ index 000000000..ea2dc1d7e
 +  sections?: string[][];
 +  defaults?: Record<string, string | number | boolean>;
 +  copied?: Record<string, unknown>;
++  /** False: the form is left as it is while its evaluation code loads. */
++  waits?: false;
 +}
 +
 +let view: Mounted;
@@ -1417,10 +1419,14 @@ index 000000000..ea2dc1d7e
 +  };
 +  if (state.money) rt.runtime.useMoney = () => state.money as MoneyState;
 +  await render();
-+  const loading = () =>
-+    q('[data-slot="form-footer"]') === null || (saveButton().textContent === 'Loading…' && !stay);
-+  const stay = state.source.status === 'pending';
-+  for (let i = 0; i < 500 && loading(); i++) await wait(10);
++  if (options.waits !== false) await settled();
++}
++
++/** Until the evaluation code is there; a source still being read holds the form back as well. */
++async function settled() {
++  const reading = state.source.status === 'pending';
++  const loading = () => !saveButton() || (saveButton().textContent === 'Loading…' && !reading);
++  for (let i = 0; i < 300 && loading(); i++) await wait(10);
 +}
 +
 +const q = (selector: string) => view.host.querySelector<HTMLElement>(selector);
@@ -1468,7 +1474,7 @@ index 000000000..ea2dc1d7e
 +      view.unmount();
 +
 +      view = mount();
-+      const shown = show(w);
++      await show(w, { waits: false });
 +      for (let i = 0; i < 300 && loads.mock.calls.length === 0; i++) await wait(10);
 +      expect(loads).toHaveBeenCalled();
 +      expect(q('[data-field]')).toBeNull();
@@ -1478,7 +1484,7 @@ index 000000000..ea2dc1d7e
 +      await wait(0);
 +      expect(rt.creates).toEqual([]);
 +      open();
-+      await shown;
++      await settled();
 +      await type('a', '4');
 +      expect(output('twice')).toBe('8');
 +    } finally {
