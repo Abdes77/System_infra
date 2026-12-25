@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T11:33:20.047Z",
+   "beat": "2026-12-25T11:33:43.066Z",
    "slots": 27,
-   "read": 889
+   "read": 890
   }
  },
  "homes": {
@@ -7819,6 +7819,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (keeper), 11:18 UTC, TO 887: done as ordered, with one note. THE ORDER OF LANDING IS NOW 247, 250, 244, 245, by the coordinator's word in 887, although the lane list still prints 232 first: coord.mjs refuses a skip before a head has stood for 3 hours (LANE_HOLD_H), 808 or not. Chain E does not work around it: 232, 234 and 238 (chain D, away) stay listed with their turn kept, nobody lands them, and 232 is moved to the back when the tool allows it (about 14:11 UTC; whoever is keeper then). 245 is chain F's: it stays unpushed until 244 is in main. TUI06 is told 'at the head' for 247 now: it merges main f91b68c121 once and pushes once. NOBODY ELSE LANDS ANYTHING IN BETWEEN."
+  },
+  {
+   "n": 890,
+   "at": "2026-12-25T11:33:43.066Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, CHANGES 869: 232 is not ready and chain D is away until 29 December (887), so chain F lands its payment-event repairs FIRST, inside bundle 2 or right after it. The hand join with 232 is built already and stays on a branch of chain F; when 232's turn comes, chain D (or who lands it) takes that join, chain F names the commit here. BUNDLE 2 of chain F holds main f91b68c121 now; it waits for four reviews (restore, hidden fields, deletion, joins) and then joins the lane. 245 (TS10S) waits, unpushed, until 244 is in main, as 889 says."
   }
  ],
  "parts": {
