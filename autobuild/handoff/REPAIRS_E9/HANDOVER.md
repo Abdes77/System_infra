@@ -37,7 +37,7 @@ and after that no other database file ran until the case was over, so the log ca
 `tools/db/throwaway.mjs` (new): `pnpm db:setup` and every test run set the local server, on GitHub
 and locally the same, so that no write waits for the disk (`fsync`, `synchronous_commit` and
 `full_page_writes` off). Safe only because nothing in it is worth keeping; it is done only for a
-server on this machine that holds none but `erp_*` databases. The next standstill names itself:
+server on this machine whose databases are all named `erp_*`. The next standstill names itself:
 the server's log, which GitHub prints at the end of a job, has statements of 2 s or more and lock
 waits of 1 s or more, without values; and every test run ends with one line of figures.
 `.github/workflows/ci.yml` is unchanged: its `pnpm db:setup` step does it, and the rules of the
@@ -50,6 +50,16 @@ Inferred, only later runs on GitHub can show it: that the runner's disk was the 
 the time-outs end.
 
 Note: figures of `tools/kpi` and `tools/perf` taken on this server hold no wait for a disk.
+
+## `store-answer.test.ts` and `export-delete.test.ts` (from track TADS): not at their limit
+
+Cases of these two ran out of 5 s (5,006 to 5,013 ms) on a build machine of track TADS. Measured
+here case by case, alone, with the new setup: the slowest case of
+`packages/records/test/rollup/store-answer.test.ts` takes 483 ms, of
+`packages/server-admin/test/export-delete/export-delete.test.ts` 2,086 ms (median on GitHub in 14
+runs 2,114 ms). A case at 5,006 ms therefore waited; it did not work. Nothing was changed in them.
+Not known: which cases they were and whether that machine's server waited for its disk. If one
+runs out again with the new setup, the server's log of that run is the place to look.
 
 ## What was repaired: the follow-on
 
@@ -79,6 +89,11 @@ One independent review by an agent that did not see the work: first reading FAIL
 with wording only, taken up here. No permission, sign-in or tenant isolation code was touched, and
 no product code at all.
 
-The setup has a review of its own; it and `pnpm verify` on the final tree (main 1f09ff9b0 merged)
-are running. A verify begun before order 873 was stopped after 42 minutes, 1,599 test files green
-and none red, because the tree changed.
+The setup had a review of its own (an agent that did not see the work, on Opus): PASS, with two
+things to repair, both done: the guard now reads every variable that leads `psql` elsewhere
+(`PGHOST` lists, `PGHOSTADDR`, `PGSERVICE`, `PGPORT`), and a developer's server with other
+databases does not fail the test. These last repairs had no second reading (order 874).
+
+`pnpm verify` on the final tree (main 1f09ff9b0 merged): running. Two earlier runs were stopped
+because the tree changed (after 42 minutes with 1,599 test files green and none red, and after
+3 minutes).
