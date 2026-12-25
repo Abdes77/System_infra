@@ -1,8 +1,10 @@
 // The reading of CSV for the assistant (TAS9 design D13): rows, separators, files that are cut or
 // not sound.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readContent } from '../../src/assistant/files/readers.ts';
 import { MAX_CUT_QUOTE_CHARS, readTable } from '../../src/assistant/files/table.ts';
+
+afterEach(() => vi.restoreAllMocks());
 
 const read = (text: string, complete = true) => {
   const content = readTable(Buffer.from(text), complete);
@@ -124,5 +126,36 @@ describe('a large table', () => {
       expect(over.lines).toHaveLength(50_000);
       expect(over.notices).toEqual(['text_cut']);
     }
+  });
+});
+
+describe('rows that are not as long as the first', () => {
+  /** Reads a table and gives how many errors the parser made, and the stack lines it took for them. */
+  const errorsOf = (text: string) => {
+    const taken: number[] = [];
+    const capture = Error.captureStackTrace;
+    vi.spyOn(Error, 'captureStackTrace').mockImplementation((...args) => {
+      taken.push(Error.stackTraceLimit);
+      capture(...args);
+    });
+    const content = read(text);
+    vi.restoreAllMocks();
+    return { content, made: taken.length, lines: taken.reduce((sum, n) => sum + n, 0) };
+  };
+
+  it('cost no stack each, and errors after them have theirs again', () => {
+    const limit = Error.stackTraceLimit;
+    expect(limit).toBeGreaterThan(0);
+    const short = errorsOf(`a,b,c,d\n${'1\n'.repeat(1000)}`);
+    expect(short.content.texts).toHaveLength(1001);
+    // The parser makes an error for each, but none may take a stack: at 50,000 rows they were four
+    // fifths of the time.
+    expect(short).toMatchObject({ made: 1000, lines: 0 });
+    expect(Error.stackTraceLimit).toBe(limit);
+    // Also when the parser refuses the table.
+    const damaged = errorsOf('a,b\n1\n2,"open');
+    expect(damaged.content.notices).toEqual(['table_damaged']);
+    expect(damaged.lines).toBe(0);
+    expect(Error.stackTraceLimit).toBe(limit);
   });
 });
