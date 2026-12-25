@@ -12,7 +12,7 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 
 ## Owns
 
-- apps/admin/src/routes/posts/**; one route in apps/admin/src/router.tsx, one menu line in apps/admin/src/views/shell.tsx (and its test); e2e/admin/posts.spec.ts; one page in e2e/a11y/admin.spec.ts; the admin texts it needs
+- apps/admin/src/routes/posts/** (`apps/admin/src/routes/posts/page.tsx` is the page); one route in apps/admin/src/router.tsx, one menu line in apps/admin/src/views/shell.tsx (and its test); e2e/admin/posts.spec.ts; one page in e2e/a11y/admin.spec.ts; the admin texts it needs
 
 ## Do not change
 
@@ -26,15 +26,15 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 - **Networks**: configured, not configured, or "Not known yet: no company has opened the page", with the time (5806). No variable's name or value.
 - **Ceiling** per purpose (X, pictures): ceiling, used, of it not settled, the month. Entered in US dollars with at most six decimals, sent as whole millionths: 12.34 is
   12,340,000, computed on the digits and not with floating point; 0.0000001 is refused in the field. "No ceiling: nothing that costs money is sent" when there is
-  none. Lower than used: a sentence says that everything stops now.
+  none. Lower than used: a sentence says that everything stops now. The month shown goes along with the change; when it is over, the server answers `CONFLICT`: the page loads the new month, says so and keeps what was typed.
 - `CONFLICT`: says that somebody changed it meanwhile, keeps what was typed. States: loading, error, empty; 360 px; keyboard; tokens; catalog; `ar-XB`.
 - **Browser time**: `pnpm test:e2e` took 1,768 s on 24 December 2026 (196 tests) of the 2,400 its suite allows. This step adds **at most 60 s**, measured: the line `Browser seconds:` in the report. One sign-in to the app and one load of the page
   serve several assertions and both widths where that proves the same; states belong into the component test.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S17.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S17.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S17.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -48,7 +48,7 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Open the page as both roles. Is a figure of a single company, a token or a name of a variable anywhere in the page's requests?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S17.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -58,6 +58,7 @@ Staff see on `/posts` what posting may do and may cost, stop it for all, one net
 - the browser flow: switch LinkedIn off with a reason after the question that names the number of companies, on again, set a ceiling, meet a conflict; as `support`: everything read, nothing to press
 - 12.34 is stored as 12,340,000; 0.0000001, a negative one and a text are refused by the form and by the server
 - the scan of the page has 0 serious findings, English and `ar-XB`
+- a change from a page of last month: the sentence, the new month, the typed amount kept (component test)
 - the shell's test knows the line for `posts.read`
 - pictures lie in `.tmp/screens/TPO1S17/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 60)
 

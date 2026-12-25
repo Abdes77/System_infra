@@ -33,7 +33,7 @@ T, which is never swept. `rev` alone does not help, because the put came before 
 `where rev = <seen> and put_at < clock_timestamp() - interval '5 minutes'`; else it leaves it and comes back. A worker's transaction ends after 30 s, so the row is
 committed long before (DECISIONS line, with this reason).
 
-**The part `posts`** of the fleet tick, before `credits` and `health`, since a law sets its hour (DECISIONS line):
+**The part `posts`** of the fleet tick, **directly after `isolation`, before `rules` and `experiments`**, since a law sets its hour and `purge-units` of the experiments can use a whole budget, tick after tick (DECISIONS line). It takes at most half of what is left of the budget, so the rules still run:
 
 - It takes the due entries of `platform.post_expiries`, joins no status and no feature, order `looked_at` (never looked at first), then `due_at`; a lease as
   `experiments/tick.ts` has it, not `claimSlot`: a kill after a claimed slot would lose it, while the list of due entries is its own memory. It runs at every tick; an
@@ -53,14 +53,15 @@ committed long before (DECISIONS line, with this reason).
   `restricted` keeps its rows to their hour. They are read again directly before the emptying (DECISIONS line: an addition to the spec).
 - **`onFeatureOff`** is the quick way: called after the staff transaction has committed, for one company, for a changed plan of one company, and for every company of a plan
   that lost the feature (in slices; the rest is the sweep's). It cannot undo or fail the staff change.
-- **A company that throws, or whose database hangs**: a code is reported, `looked_at` is set, the others of a silent database are passed by in this tick (`answerOf`), it comes again.
+- **A company that throws, or whose database hangs**: a code is reported, `looked_at` is set, the others of a silent database are passed by in this tick, it comes again. `answerOf` gives up after 5 s: it goes **around each slice and each read, never around the visit**, else a company with much to empty counts as silent.
 - **A company that is being deleted** (`deletionRunning`) is left alone: a row of audit written now would come after the end of what is kept. One whose deletion failed is
   swept again. `TenantNotFoundError` removes the entries only `where not exists` the company.
+- **This line goes into your report as it stands**, for docs/OPEN_QUESTIONS.md: `Open points: When a company loses posts.core, should its sign-ins for posting be deleted? Default, built: no. They stay sealed and unused until the feature returns; only rows with a life span are emptied.`
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S12.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S12.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S12.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -74,7 +75,7 @@ committed long before (DECISIONS line, with this reason).
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Take the race above step by step with a gate in the writer, and with random histories of put, write, kill and sweep. Then ask: does the sweep reach every company, and nothing but what is due? Find a fifth way in which a company loses a feature (a trial that ends, staff's tools, a script in `tools/`) and check that the sweep sees it.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S12.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -88,7 +89,7 @@ committed long before (DECISIONS line, with this reason).
 - the scan finds every planted write outside `withExpiry` and none in the tree
 - the feature is taken in each of the four ways (`overrides.setFeature`, `overrides.setPlan`, `plans.setFeature`, `tenant_set_plan` from the client's side) with `onFeatureOff` switched off: rows gone after one round
 - `restricted` with `readonly_features: []`: rows stay to their hour; off and on again between list and visit: rows that are not due stay
-- the company's database is away: the staff change stands and answers as before, rows gone when it is back; three failing entries that are the oldest, a budget for three visits, one good entry: gone after two ticks
+- the company's database is away: the staff change stands and answers as before, rows gone when it is back; three failing entries that are the oldest, a budget for three visits, one good entry: gone after two ticks; a part `experiments` that uses the whole budget: the due rows are gone after one; a company whose emptying takes 8 s in short slices is not silent
 - during the phase `purge` no new row in `tenant.audit_log`; after `deleteTenant` no row with this id in `post_switches`, `post_costs`, `post_expiries`
 
 ## Out of scope

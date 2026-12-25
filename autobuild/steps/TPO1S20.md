@@ -26,7 +26,7 @@ The track's measures are read and written down, and what `autobuild/CHAIN.md` as
 4. The migrations of the track are 5800 to 5807, no other number.
 5. The files of the track that its spec's "Owns" does not name (`git diff --name-only origin/main...HEAD`; TPO9's come with its merge), each with the step that needed it: `Files beyond the spec:`.
 
-**The gate** then runs alone on the machine: the full `pnpm verify` (it holds typecheck, lint, every check and the licences; about 30 minutes here), K1, K2, K4, K6, KPO11, KPO15, the whole browser suite with its count, `check:selftest` and both
+**The gate** then runs alone on the machine: the full `pnpm verify` (it holds typecheck, lint, every check and the licences; 35 to 65 minutes here), K1, K2, K4, K6, KPO11, KPO15, the whole browser suite with its count, `check:selftest` and both
 `--reviewed` checks. Do not run these yourself. **No new acceptance suite is added**: the time for acceptance is used up (order 461).
 
 The report has these lines, each followed by its content: `Before (main):`, `Files beyond the spec:`, `Not verified:` (what only the live check can show), `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`, and

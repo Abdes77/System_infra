@@ -15,11 +15,12 @@ through one narrow function that never answers for another tenant.
 ## Owns
 
 - packages/db/migrations/platform/5800_post_switches.sql, 5805_post_expiries.sql, 5806_post_networks.sql; packages/db/src/{schema/platform,contract,platform-api}.ts; packages/db/test/post-platform.test.ts
+- packages/server/test/isolation/world.ts: an entry in the fingerprint for each new table with a `tenant_id` (`post_switches`, `post_expiries`), **never `NOT_COMPARED`**: without it `whole()` throws and every isolation suite fails
 - one entry each in: packages/db/test/client-role.extras.json, packages/db/test/contract/platform-api.test.ts, docs/contracts/tenancy.md, packages/server/test/isolation-inputs/platform-api.ts, packages/server/test/isolation/client-functions.test.ts, packages/server-admin/src/restore/outside.ts, packages/server-admin/src/lifecycle/delete.ts, docs/THREAT_MODEL.md
 
 ## Do not change
 
-- `packages/server/src/**` (the callers come later); any clause of the frozen contract but the two named below; 5804 (TPO1S04b).
+- `packages/server/src/**` (the callers come later); any clause of the frozen contract but the three named below; 5804 (TPO1S04b).
 
 ## The contract (later steps are written against these names)
 
@@ -31,8 +32,10 @@ through one narrow function that never answers for another tenant.
 
 - **Switch.** One boolean, never which one, why or who. **Null arguments and an unknown network answer true** (`experiment_off` lets a null kind
   skip its switch; do not copy that). The table's check has the closed list of the seven networks, so `network:facebok` is refused: it
-  would switch nothing while staff believe it is off.
-- **Put.** `due_at` becomes the earlier of the two; `rev` always grows and `put_at` is the database's clock at every put. An unknown `what`, a null or
+  would switch nothing while staff believe it is off. A second check, as `experiment_switches_tenant_check` in 4300: `tenant:<id>` in lower case stands beside the same `tenant_id`, every other scope beside null. Staff's role writes the
+  table directly, and a row of A that names B goes with B's deletion: A would post again.
+- **Put.** `due_at` becomes the earlier of the two; `put_at` is `clock_timestamp()` evaluated in the `do update` (not `excluded`, not `now()`: a put that waited for the row's lock would store a time from before the wait).
+  **`rev` never repeats, also after the entry was deleted**: a new row starts at the microseconds of `clock_timestamp()`, a put takes the greater of that and `rev + 1` (below 2^53). Starting at 1 again, a sweep that slept for minutes would delete the entry of a later put (TPO1S12 compares `rev`). An unknown `what`, a null or
   infinite time and an unknown tenant raise (`experiment_index_put`, not the silence of `ads_alarm_note`). `rev`, `put_at` and
   `looked_at` are additions to the design: without them a put that comes while the sweep reads is lost (TPO1S12) (DECISIONS line).
 - **5806 is an addition to the spec**: staff's page says what is configured, and only the client's process knows it; the admin app has
@@ -44,11 +47,12 @@ through one narrow function that never answers for another tenant.
 - **One clause of the frozen test changes besides the list**: its case "each exists once" expects `erp_admin,erp_client` as `grantees` of every name but two
   (`signup_create_staff`, `branding_set`: `erp_admin`). These functions are for `erp_client` alone, so `grantees` gets a third answer, `erp_client`, for exactly their names. That is
   narrower, not looser. Name the clause in the record line and in both reports.
+- **The third clause**: docs/contracts/tenancy.md 1.7 says that `erp_admin` may execute "every `platform_api` function". It becomes: every one except those section 3 gives to `erp_client` alone. Same record line.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S04.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S04.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S04.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -62,15 +66,16 @@ through one narrow function that never answers for another tenant.
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. You examine frozen files: name `packages/db/test/contract/platform-api.test.ts` and `docs/contracts/tenancy.md` by full path in your report. Call each function as `erp_client` with nulls, another tenant's id and an unknown one.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S04.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
 
-- all combinations of the three scopes answer rightly, and null tenant, null network and `facebok` answer off
+- all combinations of the three scopes answer rightly, and null tenant, null network and `facebok` answer off; `tenant:<A>` with B's id, with null, in capitals, and `all` with a tenant are refused (23514)
 - 10:00 then 12:00 stays 10:00, 12:00 then 10:00 becomes 10:00, twenty puts at once keep the earliest, and each raises `rev`
+- put, the entry deleted, put: the second `rev` is greater, and the sweep's `where rev = <first>` with `put_at` moved back 6 minutes finds 0 rows; a put that waited for the row's lock stores a `put_at` from after the wait
 - a put for a tenant that is being deleted leaves no row (the interleaving of `ads-pace.test.ts`, "deleted while it waits")
 - `erp_client` gets 42501 for the four verbs on the tables, `erp_admin` for the three functions
 - the restore test knows the tables, and a deleted tenant leaves no row in them

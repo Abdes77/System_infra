@@ -1,11 +1,9 @@
 # Hand-over of track TPO1 (chain F, session_016RdqYifDTcz8omrf4YQ44H)
 
-- **Done:** plan (34 steps in `replan/`), reviewed in two rounds, then read five more times against the code and the vendors' pages; TPO9's reviewed state 0961720cc merged; findings TPO1-F1 to F6.
-- **In work:** see `node autobuild/ab.mjs start` and the last commits. TPO1S01 is built and its full verify was green (3,339 s); its review on Fable comes next.
-- **Waiting in this folder:** `replan/` holds corrected briefs, `plan.json`, `SPEC.md`, `PLAN_REVIEW.md` and `docs/research/posts-sign-in.md`. They are NOT in force yet, because the plan cannot change while a step is issued. They replace the files in `autobuild/` **after TPO1S01's review has passed and before TPO1S02 is built**:
-  1. before the last gate of TPO1S01: `node autobuild/ab.mjs pause replan`, then the gate (it judges, and issues nothing);
-  2. `cp -r autobuild/handoff/TPO1/replan/{steps,plan.json,SPEC.md,PLAN_REVIEW.md} autobuild/`, `cp autobuild/handoff/TPO1/replan/docs/research/posts-sign-in.md docs/research/`, `git rm -r autobuild/handoff/TPO1/replan`;
-  3. `node autobuild/ab.mjs validate`, `replan`, `resume`, then the loop.
-- Rules for timeouts and for who repairs what: `autobuild/RUN.md`. A full verify red only in a test that compares ids or their times, green alone: known (order 591); record it, run once more.
+- **Done and reviewed:** the plan (34 steps, in force since 25 December 04:20 UTC; `autobuild/PLAN_REVIEW.md`); TPO9's reviewed state 0961720cc merged; TPO1S01 (the sender in `connectors/send/`), its review on Fable.
+- **Open:** all other steps; nothing half built lies in the tree unless `node autobuild/ab.mjs start` says so.
+- **Next command:** `node autobuild/ab.mjs resume` (when it says paused), then `start`; the next step is TPO1S02.
+- **Before TPO1S07e and S07b are built:** one more reading of their briefs against the code of the door; no critic has read their last changes.
+- Rules for timeouts, the test database, changes of the plan and who repairs what: `autobuild/RUN.md`. A full verify red only in a test that compares ids or their times, green alone: known (order 591); record it, run once more.
+- TPO9 closes on claude/final-build-tpo9-e; its later commits (TPO9S09b and after) come with `main`.
 - Check-in: trig_01CsjmBANKM9ytEaGXa2YzMc, hourly at minute 42.
-- **Before TPO1S07e and S07b, and before S09 and S09d, are built:** one more reading against the code of the door; no critic has read their last changes.

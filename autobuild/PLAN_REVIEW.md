@@ -90,3 +90,47 @@ Results: `autobuild/reports/TPO1.proven.md`. What lies outside this track: TPO1-
 | S-P3: a 401 can arrive while a new token is already stored | in the brief, with a test | S09: the refused token is compared under the row lock |
 | S-P6, S-P7: twenty live sign-ins, unfinished connections without bound | in the brief, with tests, for posting only | S06: at most 5 a network, nothing left behind after a refused start; the limit of twenty stays |
 | S-P1, S-P2: a revoke reaches further than one connection | S-P1 only where a posting connection is involved; the rest stays open | S08b says what it does not repair (TPO1-F1, F2); S18 knows the findings |
+
+## The vendors' own pages, read on 24 and 25 December 2026
+
+Facts and keys: `docs/research/posts-sign-in.md`. Not reviewed again by a critic.
+
+| Fact | Where it changed the plan |
+| --- | --- |
+| Meta: 190 with subcode 492 is a lost role on one Page, not a dead sign-in; missing rights and throttling are neither, at no network | S07d decides what a dead sign-in is (`deadSignIn`), whatever a wire says; S09 turns only that channel; S09c |
+| A list can be short for hours (a hint, no official page) | S09: the account itself is asked by its id before it counts as missing; without an answer nothing is turned. This replaces R5's "twice, 10 minutes apart"; the period stays 10 hours |
+| Only Instagram, TikTok and X have `facts` in the pretended wire | S07c adds it for the other three; S09's test asks it of every real wire; TPO10 to TPO12 have to bring it |
+| Nobody can untick one permission in our three sign-ins; whether a system-user token may ask Meta for its rights is not on any page | S05, S06, S07, S08b: only Meta is asked; when it refuses the question, our own sign-in relies on the listing, a reused `meta_ads` does not |
+| `business_management` belongs into Meta's configuration, "required" or "may be required" | S05, S07 (`wanted`), S21: wanted, never a reason to refuse |
+| LinkedIn lists a page once per role; Google's place needs its account | S06: pages merged before judging; S09: the parent refreshed; S05: three API hosts in a fixed order |
+| LinkedIn does not promise a refresh token | S05, S09, S09c: 60 days, warnings count from there |
+| Google's `hasVoiceOfMerchant` is false during a review too | S09: a note, no turn; S16 shows it |
+
+## Two adversarial readings of the briefs, 25 December 2026
+
+One read the sending (S05, S07, S07b, S07c, S10, S11), one the database (S02, S03, S04, S04b). Each gave 14 findings with an order of events. All were checked against the code and the design; each that held has its test in "Done when". Not read again by a critic.
+
+| Finding | Where it changed the plan |
+| --- | --- |
+| The door believed its caller: wire, request, operation, features | S07d (new): the server builds the request from a closed list and reads the account itself, unknown is refused. S07: network, switch and feature from the channel's row |
+| Status, switch and seal were asked once, minutes before the request | S07: again before every renewal and attempt; S10, S11: the switch last, ten seconds to the moment of leaving, two clocks |
+| An upload box fitted another channel of the same company; a file could add a member to a form | S07b |
+| The fake could answer a developer's real sign-in and write its token | S07c: only values it invented itself |
+| LinkedIn's end of 0 seconds marked a good sign-in as failed | S05: counts as not named |
+| Change of the month: a ceiling set to 0 was lost, a settled id was a free pass | S04b, S10, S09b: one lock for each purpose before the month is read; a settled id raises; the change names its month |
+| A price above the reservation | the design reserves the most it can cost and says nothing of more: booked as it is, the excess in a column of its own, S11's alert names it |
+| `rev` started at 1 again after a deletion; a switch of one company could carry another's id | S04 |
+| Pinned lists and counts that break when a table or a key comes | S02, S03, S04, S04b: the files are in "Owns", with the reason |
+| `'removal'` for `look` | the decision said "only the removal operation"; design section 6 also needs the look for a removal. A look can only read, so S07 takes both and refuses every other |
+
+S07 grew too large for one session: S07d (pure rules, no request leaves) comes before it, so that no door without these checks exists in between. The Fable review of S07 takes S07d with it.
+
+A fresh reader then checked the changed briefs: ten findings, each checked against the code, all applied (S02, S03, S07, S07b, S07d, S09, S10, S11, S18). Two went further than proposed: an upload can also be the step that publishes (`lastPartPublishes`), and `readPrepare` needs the same opened addresses as `prepare`, so the door opens them for both and reads the answers itself (S07b); the refused read of a Page's token hands on the status too, since a 401 without a code must not look like a field left out (S07, S07d). The briefs are frozen from here on, except for what a build proves wrong.
+
+What TPO1S01 found while it was built (six lines `Plan changes needed:`) is in the briefs of S02, S07, S07b, S09 and S11 and in every brief's time for the full verify. Every file a check of `plan.json` demands was compared with its brief: `connectors/send/index.ts` (S01) and `routes/posts/page.tsx` (S17) were not named, and TPO1S20 did not ask for the review of TPO1S07d.
+
+A reader of its own read S07b (uploads): three MUST and five SHOULD, all checked against packages/posts and connectors/send and applied. `done` and box became one value (a digest in the box), what the door answers is written out, the upload hosts are a table of ours (Facebook's Reel and YouTube would have been shut out), a 401 without a token is `address_gone` and no dead sign-in, and `bytesOf` is asked for files of the plan only. The box is a step of its own, S07e, before S07b. The change to `checkMetaMembers` planned before was not needed and is out: no wire of Meta sends bytes.
+
+A reader of its own read milestone 3 before its build (TPO1S06 to S09, S12, S13): 14 findings and 7 small ones, all checked against the code and applied. The largest: a refused renewal comes while the access token still lives, so a listing brought the dead channel back without a word; answers were written over what happened since the question. One function (`channels/answer.ts`, S06) now writes every status that follows an answer. S06 and S09 were full, so `connect` became S06c and the notices S08c. Decisions of the coordinator: `customize` for `connections.*` on sign-ins of posting (S13), pausing and removing with `posts.core` alone (S13, against the design's table), no old consent after a removal (S06, S08b), unused sign-ins go after 7 days (S08b, S09; the design names no time).
+
+A last reading of the rewritten briefs: four MUST and five SHOULD, all checked against the code and applied. `check_due_at` (S03) keeps "asked at" apart from "due at"; `add` no longer ends a pause (S06); a take-over raises the connection's version, since the audit row comes too late (S06c); the signatures of S08 carry the actor and whom to tell; the roles are read in one read (S08c); two `add` at once leave no unused sign-in (S08b). S09 was too large: S09 decides what an answer turns, S09d is the job. The briefs are frozen: later changes only from what a build proves.

@@ -29,17 +29,17 @@ database.
 - **Without `--only`** all are then measured, and the database is needed. In `posts.test.ts` the case "measures all without a gate by default" expects `['KPO3', 'KPO15']`: the table grew, the rule "all by default" stays (DECISIONS line).
   TPO1S09c adds its own line and nothing else to the runner.
 - **KPO15**: 1,000 histories from a seed, in a database of its own: two or more processes at once, posts, posts with a link and reads (`found`, `add`, the check, looks), a 401 before a repeat and before a refused
-  renewal, SIGKILL after `begin`, after the request arrived and after the answer, a ceiling staff change, a change of month, a deleted company. The priced network comes from `setPostNetworkForTests` (`x`, `vendor: 'meta'`), with
+  renewal, SIGKILL after `begin`, after the request arrived and after the answer, a ceiling staff change, a change of month **also while a caller waits for the purpose's lock** (in this database `platform.post_month` is replaced by one that answers December until a flag is set: the caller's ledger row says January, both months' `used` are right), a deleted company. The priced network comes from `setPostNetworkForTests` (`x`, `vendor: 'meta'`), with
   `setPaceScopeForTests` of its own for each history: one company gets 4 calls a second at `meta`. The reading is
   the pretended network's own bill over the ceiling: 0.
-- **`plantNames()`**: `no-lock` and `null-ceiling-passes` replace `post_cost_begin` in the measure's own database by a text without the row's lock, or with the plain comparison; `killed-call-books-zero` and
+- **`plantNames()`**: `no-lock` and `null-ceiling-passes` replace `post_cost_begin` in the measure's own database by a text without its two locks (the purpose's and the month's row), or with the plain comparison; `killed-call-books-zero` and
   `read-without-reservation` set the points `costEnd` and `costBegin` of `postSeams`. The product reads no variable for this. When a point is missing, `STATUS: BLOCKED` names it.
 - It should end in about a minute where the result stays reliable; the histories are not made fewer for it: use several processes, and write into the report what was measured on 4 CPUs.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S09b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S09b.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S09b.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -53,7 +53,7 @@ database.
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Does the truth come from the network's side and never from our own ledger? Plant a fault of your own that the measure should find. Is KPO3's reading the same as before the runner changed?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S09b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.

@@ -7,17 +7,18 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 ## Read
 
 - docs/design/part-58.md section 8 (the rows of TPO1), 14.1 (`can`, `blocked`); autobuild/SPEC.md Q58.104
-- packages/api-contract/src/contract/connections.ts and packages/server/src/procedures/connections.ts (form); docs/HOWTO.md: "Set `effect` on a new procedure"
+- packages/api-contract/src/contract/connections.ts and packages/server/src/procedures/connections.ts (form, and the rule below); connectors/uses.ts; docs/HOWTO.md: "Set `effect` on a new procedure"
 - packages/server/src/posts/channels/*.ts; packages/server/test/isolation-inputs/connections.ts, types.ts; packages/permissions/test/matrix/part-07c.test.ts lines 1 to 60
 
 ## Owns
 
 - packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json, then `pnpm i18n:test-language`
+- the question for `customize` in packages/server/src/procedures/connections.ts; packages/server/test/procedures/posts-connections.test.ts
 - packages/server/test/procedures/posts-channels.test.ts; packages/server/test/isolation-inputs/posts.ts; packages/permissions/test/matrix/part-58.test.ts; lists of procedures that tests pin (packages/server/test/billing-stage/matrix.test.ts among them, `docs/HOWTO.md`, "Set `effect` on a new procedure")
 
 ## Do not change
 
-- The functions behind it: a gap is reported under `Plan changes needed:`. No other module's procedures.
+- The functions behind it: a gap is reported under `Plan changes needed:`. No other module's procedures but for that question.
 
 ## What to build
 
@@ -27,8 +28,12 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 | `.found`, `.removePreview`, `.usable` (connections that can be reused; asks the network) | read | `customize` |
 | `.connect`, `.add`, `.pause`, `.remove`, `.test`, `.set` | change | `customize` |
 
-- Feature `posts.core` for all; `connect`, `found`, `add`, `pause`, `remove`, `test` also need the network's own, asked inside once the network is known: `feature_off`. The finish of a
+- Feature `posts.core` for all; `connect`, `found`, `add`, `test` and **going on** after a pause also need the network's own, asked inside once the network is known: `feature_off`. **`pause({ paused: true })`, `remove` and `removePreview` need `posts.core` only** (DECISIONS line: it departs from the table of design
+  section 8, which asks for the network's own): a company must be able to stop and take away a channel after staff switched one network off; they ask no network. With `posts.core` gone, design 7.8 (`onFeatureOff`) holds. `remove` takes `{ channelId, rev }` or `{ connectionId }` (TPO1S08b). The finish of a
   sign-in needs `config.edit.workflows`, which `customize` implies: a test says so. `usable` is an addition to the design's table, for the question "reuse?" (DECISIONS line).
+- **`connections.*` is a side door to the same sign-ins.** `connections.update`, `.remove` and `.oauth.start` on a connection of a **posting** connector, or on any connection a channel names, ask `customize` besides, and so does `connections.create` for a posting connector (it goes round the limit of 5): else who holds
+  only `config.edit.workflows` stops all channels or puts another person's sign-in under them. Asked in the handler before anything is written or revoked; for every other connection nothing changes, and the rows of the existing matrix stay unless K2 shows a difference (DECISIONS line). A sign-in started before a channel took that
+  connection may still finish: the state lives minutes only.
 - Inputs hold ids and choices only: no way back, no name, no parent, no address. Errors are our codes, each with a sentence in the catalog; also every `code` that
   `?oauth=failed` can carry, and one general sentence for an unknown code.
 - An API key, a workflow and a portal visitor cannot call these; a support sign-in and a preview are refused every change.
@@ -40,8 +45,8 @@ This step closes the milestone: run connect, found, add, list, set, pause, test,
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S13.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S13.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S13.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -55,7 +60,7 @@ This step closes the milestone: run connect, found, add, list, set, pause, test,
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Call every procedure as each kind of session with another company's ids. Is there a difference between what `can` says and what the procedure answers?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S13.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -64,6 +69,8 @@ This step closes the milestone: run connect, found, add, list, set, pause, test,
 
 - the ten procedures with B's channel and connection ids, ids in capitals and no ids: `NOT_FOUND`, no request, no row of costs, audit or outbox, in both companies
 - the matrix finds no difference
+- a member with `config.edit.workflows` without `customize`: the four on `google_business`, and three on a `meta_ads` a channel uses: `FORBIDDEN`, no row, no request to the vendor, the channels `active`; on `http` and on a `meta_ads` no channel uses: as today; with `customize`: all pass
+- the network's feature is off: pausing, `remove` and `removePreview` work with 0 requests through the door; `connect`, `test` and going on answer `feature_off`
 - the walk through the API ends as described
 - a member's answer has the five members only; a planted extra one is refused by the schema
 - every code has its sentence, checked by a test over the table of codes

@@ -31,12 +31,12 @@ whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 
    way, in both orders, with success and refusal: the new token stays, no failure is marked, the channel is not turned. A connection is disabled during a renewal: nothing leaves.
 7. Advertising beside posting: a seal of the vendor holds both; `post_switches` off for `facebook` holds posting only; a flood of posts leaves the reserve to a `safety` call.
 8. 18 and 18b, the platform's half, with a kind the test registers: the feature taken away at hour 1, the company closed, the sweep standing still for a day.
-9. Read-only policy with `readonly_features: []`: a caller that passes the features from before the policy sends and renews; one that passes the policy's does not; a feature staff took is missing in both.
+9. Read-only policy with `readonly_features: []`, `featuresForRemoval` registered by the test: `remove`, and its `look`, with `'removal'` send and renew; the same with `'now'` do not; `publish` with `'removal'` is a `TypeError`; a feature staff took is missing in both.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S18.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S18.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S18.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -50,12 +50,12 @@ whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 
 ## For the reviewer
 
 **Fable at high: this is the independent review before the merge** (`autobuild/COORDINATION.md` section 13). **Your subject is not the diff in your prompt but the whole track**:
-`git diff origin/main...HEAD -- . ':!packages/posts' ':!tools/kpi/posts/kpo3*' ':!autobuild'` (packages/posts is TPO9's, reviewed there). Take the questions in this order; `git log --oneline --grep '^TPO1S07:'` and so on gives
+`git diff origin/main...HEAD -- . ':!packages/posts' ':!tools/kpi/posts/kpo3*' ':!autobuild'` (packages/posts is TPO9's, reviewed there). Take the questions in this order; `git log --oneline --grep '^TPO1S07d:'` and so on gives
 the commits. Your report has one line `Q1:` to `Q14:` each, with what you **tried**; the gate looks for them. Start with the lines `grep -nE '^(Open points|For Fable):' autobuild/reports/TPO1S*.md` prints.
 
-- Q1 (S07, S07b; posts/transport.ts, uploads.ts) Can one company send as another through any id, wire, reused connection, upload address or pace key?
+- Q1 (S07d, S07, S07b; posts/requests.ts, accounts.ts, transport.ts, uploads.ts, upload-box.ts) Can one company send as another through any id, wire, reused connection, upload address or pace key?
 - Q2 (S05, S14; connectors/oauth/**, routes/oauth-callback.ts) Can anybody choose where a sign-in comes back to, finish another's, or use one twice? Is a renewal or `storeTokens` of an **existing** connector changed?
-- Q3 (S06, S08b; channels/{store,connect,found,reuse}.ts) Can a channel become active for an account the sign-in does not list now, or without the permissions?
+- Q3 (S06, S06c, S08b; channels/{answer,store,connect,found,reuse}.ts) Can a channel become active for an account the sign-in does not list now, or without the permissions?
 - Q4 (S06b; channels/{list,units,can}.ts) Who sees and who uses a channel: `yoursOf`, the members' answer, an archived unit, a support sign-in, a preview?
 - Q5 (S13; procedures/posts.ts, part-58.test.ts) Does each procedure refuse what `can` and `blocked` say, for every kind of session?
 - Q6 (S10; 5807, roles.ts, server-admin/src/procedures/posts.ts) What do `posts.read` and `posts.manage` open, and to whom?

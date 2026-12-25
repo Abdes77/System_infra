@@ -26,9 +26,13 @@ nothing is sent. Staff set the ceiling of costs.
 
 **The reader**, `isPostingOff(tenantId, network): Promise<boolean>`:
 
-- An answer is used for less than 10 s counted from the **start** of its read: `now >= at && now - at < 10_000`. A clock set back means read again.
+- An answer is used for less than 10 s counted from the **start** of its read, **by a monotonic clock** (`performance.now()`), and only while the wall clock agrees (`now >= at && now - at < 10_000`): a wall clock set back by 9 s would make an answer live 19 s, and a process
+  that was frozen can wake with a monotonic clock that stood still. One of the two says no: read again.
 - An error, no answer within 2 s, or anything but a boolean is **off** and is not kept: the next call reads again. Never the old answer on an error, as
   `experiments/open.ts` does.
+- **One read at a time** for each company and network: who comes meanwhile shares it, each waiting at most 2 s from its own start. An answer that comes later counts for nobody and is not kept. A read still running after 10 s no longer holds up a new one. Else 100 sends
+  on a hanging database open 100 reads.
+- **The bound of ten seconds runs to the moment the request leaves**: the doors ask the switch last, after status and reservation (TPO1S07, TPO1S11). Say so in the comment of the function.
 - It says no reason. Off or not readable makes a call `not_sent` with `switched_off`; it never turns a channel and sends no notice.
 - A removal does not pass a switch either: the design lets it pass a missing feature, not a switch (7.3, 14.4: what is public is then taken off at the
   network) (DECISIONS line).
@@ -39,13 +43,14 @@ nothing is sent. Staff set the ceiling of costs.
   characters; the row and its audit row in one transaction.
 - `posts.status()`, `posts.read`, in `READ_ONLY_PROCEDURES`: the switches in force, and per network whether it is configured and since when that is
   known (5806; no row: not known yet); **how many companies** posting is on for, in all and per network, counted from their features (staff cannot see channels), for the question before a switch
-  (design 14.3, screen 8); per purpose ceiling, used, of it not settled, the month, `rev`; no company's figure. **An addition**: the spec names two writing procedures and a page that shows more (DECISIONS line).
-- `posts.costs.set({ purpose, ceilingMicroUsd: whole number from 0 or null, rev })`, `posts.manage`: changes only the ceiling, never `used`, under `rev` (`CONFLICT`), with its audit row in the same transaction.
+  (design 14.3, screen 8); per purpose ceiling, used, of it not settled, the month, `rev`; no company's figure. **`month` is always the one now**: without its row, `used` is 0 and ceiling and `rev` are those of the newest earlier row; without any row the ceiling is null and `rev` 0, and `posts.costs.set` with `rev` 0 makes the first row. **An addition**: the spec names two writing procedures and a page that shows more (DECISIONS line).
+- `posts.costs.set({ purpose, month, ceilingMicroUsd: whole number from 0 or null, rev })`, `posts.manage`: **`month` is the one the page showed**. It takes the purpose's lock of TPO1S04b (the same key, before anything of the month is read), reads the month from `clock_timestamp()` (UTC, the same expression as in `platform.post_month`, which nobody may call),
+  makes the month's row as `post_cost_begin` makes it when it is missing, and writes only that row. Another `month` than the one now is `CONFLICT`: else a 0 pressed after midnight on a page of 31 December would change December and leave January running. It changes only the ceiling, never `used`, under `rev` (`CONFLICT`), with its audit row in the same transaction.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S10.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S10.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S10.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -59,7 +64,7 @@ nothing is sent. Staff set the ceiling of costs.
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Fable, because this adds staff permissions and sets a limit of money. Look for a way in which an error, a hang or a strange answer counts as "on", and for one in which `used` falls. Check with the matrix that `support` can read and gets `FORBIDDEN` from the two others.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S10.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -67,9 +72,12 @@ nothing is sent. Staff set the ceiling of costs.
 
 ## Done when
 
-- with a fake clock: read at 0 s, the database away: 9.9 s is used, 10.0 s is off; back: read at once; a hanging read is off within 2 s; a clock set back an hour reads anew
+- with fake clocks, both: read at 0 s, the database away: 9.9 s is used, 10.0 s is off; back: read at once; a hanging read is off within 2 s; the wall clock set back by an hour, and by 8.9 s after 9 s, and a monotonic clock that stood still for an hour read anew
+- 100 calls with a read that hangs: one read, 100 times off, its late "on" is used by nobody
 - `network:facebok` is `VALIDATION`, an unknown tenant `NOT_FOUND`, an upper-case id is stored in lower case or refused; no row from a refusal
 - the audit row fails: no switch and no ceiling is stored; two staff members with the same `rev`: one `CONFLICT`; the ceiling set beside 20 begins: `used` never above the one in force at its begin
+- only last month's row, or none at all: `posts.status`, then `posts.costs.set` with what it answered, succeeds
+- the page of last month (only its row is there, `rev` right): `CONFLICT`, no row changed; set to 0 beside the first begin of a month, in both orders: the month's ceiling is 0, and a begin after it gets null
 - the staff matrix covers the three procedures; the counts of companies are right for a feature of a plan, one given and one taken by staff
 
 ## Out of scope
