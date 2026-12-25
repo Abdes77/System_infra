@@ -50,7 +50,7 @@ Written new: `@erp/recurring` (four day functions, the rules, the sums). `rrule`
 - **Q55.18 Settling** `settleBilling` and `makeBill { settle }` (design D6, D17, 5.1): the used part by days or as `used` says; every period of the agreement, unbilled and "to decide" ones too, those a person linked or skipped only listed; adjustments that wait or are "to decide" waived first; plus to the closing invoice, minus to credit notes placed by `placeCredit`, never on the closing invoice; what finds no room is a minus line there, the rest `credit_left`. Other charges of the agreement that wait or are "to decide" go on the closing invoice. A line a person changed keeps its ratio (E6: 378.00); `open_draft` for a draft of the agreement or a draft credit note on its invoices. A period that people credited in full by hand is billed again for its used part (E6: 200.00), unless it was skipped before. The answer of `settleBilling` names earlier credits by hand and the periods taken from "to decide". All touched rows get `settled_by`. An unbilled period is stored as billed by the closing invoice.
   **Called again with the same id** it makes only the papers that are gone (deleted, or a closing invoice credited in full): their rows are waived (`replaced`), the rule runs again for their periods and codes and only in the direction of that paper; the charges come from the caller again. `settlementState` says `gone` until then. Tests: credit note posted and closing invoice deleted (N1), one of two credit notes deleted, a person's credit in between.
   `voidSettlement` waives the settlement's charges (`void`), lets the others wait again, puts the end back, clears `settled_by`; `credit_posted`, `document_open`.
-- **Q55.19 Rights.** Source record readable (and updatable for a change), create on the invoice type; amounts only when `net_total`, `tax_total`, `total` and the line's `net_amount` are visible (design 6). `list` reads at most 200 rows, re-checks the sources with `getMany`, and pages without telling what was left out. A role that sees only its own or its branch's invoices finds the drafts of its agreements.
+- **Q55.19 Rights.** Source record readable (and updatable for a change), create on the invoice type; `periods.skip`, `periods.link` and `charges.waive` also need the action `bill` on the source record's type (a source type without it: `post` on the invoice type), refused `FORBIDDEN` before anything is read; matrix rows for the three with a role that may update the source and create invoices but has no `bill`: refused, the period still due and drafted by the next run; amounts only when `net_total`, `tax_total`, `total` and the line's `net_amount` are visible (design 6). `list` reads at most 200 rows, re-checks the sources with `getMany`, and pages without telling what was left out. A role that sees only its own or its branch's invoices finds the drafts of its agreements.
 - **Q55.20 Events, audit.** The three events of design 5.1; audit rows with ids, days and counts, never amounts in the action's name.
 - **Q55.21 Stop for all**: `moduleStopped('recurring')` of TBUY6 in the job and in every changing procedure.
 - **Q55.22 Settings** module `recurring`: `leadDays` default 0, `costProduct` (TRNT6), `notifyOnDrafts` default true.
@@ -62,6 +62,7 @@ Written new: `@erp/recurring` (four day functions, the rules, the sums). `rrule`
 - **Q55.28 The last paper** (D8a): an agreement with `closes: 'engine'`, no next period and something waiting gets one last draft from the job; below zero, its adjustments become a credit note (`placeCredit`; E2: 420.00) and the rest a draft. While a draft of the agreement is open it waits. Agreements with `closes: 'source'` are left alone.
 
 Q55.29 is free.
+- **An account that does not pay** (the one rule of TBUY6's Q49.99; design 49, 4.6). `recurring.draft` waits: no draft, no period and no notification for an account that is not open; afterwards the periods that fell due are drafted as Q55.9 says, past ones only as `confirmPast` allows. Test: the account goes `restricted`, then `shut`, then open again; two periods fall due meanwhile: 0 rows written until open, then each once.
 
 ## KPIs of this track
 
@@ -109,7 +110,7 @@ T15I, T15Q, TFIN13 and TBUY6 as design sections 5.1 and 11; S01 compares the fie
 
 ## For the planner of the track
 
-- S09 is the heaviest step. If its plan does not fit one session, cut it: first "to decide" and making again, then settling and making a lost paper; the pure half (`difference`, `placeCredit`, histories in memory) is already in S03.
+- S09 was the heaviest step and is cut in three (S09a to S09c). If its plan does not fit one session, cut it: first "to decide" and making again, then settling and making a lost paper; the pure half (`difference`, `placeCredit`, histories in memory) is already in S03.
 - A person's credit line without a link (added by hand) is counted by a fixed order (period's lines, adjustments, charges). The preview names it. If companies often credit that way, let the person say on the preview what it was for.
 - A discount a person gave on a period's line also holds for a later rise of the price in that period. An accountant or the first company may want the rise in full: one line in `difference`.
 
@@ -130,11 +131,15 @@ Models by `autobuild/COORDINATION.md` section 13; reviewers did not see the work
 | TRNT2S02 | Periods | build | `packages/recurring`: days, rules. `pnpm test packages/recurring` | sonnet, medium | opus, high | Q55.1, Q55.2 |
 | TRNT2S03 | Sums, the one rule, the slow reference | build | `billPeriod`, `difference`, `placeCredit`; KRS2; KRS12 in memory | sonnet, medium | opus, high | Q55.2 to Q55.4 |
 | TRNT2S04 | Tables | build | `5500` to `5503`, triggers, Drizzle, factories, restore, tests as the app role. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q55.5, Q55.6, Q55.12 |
-| TRNT2S05 | Port to invoicing, draft source, posting check | build | `ports/invoicing.ts`, `draft-source.ts`, `posting.ts`. `pnpm test packages/server/test/recurring/invoicing.test.ts` | opus, high | opus, high | Q55.7, the check of Q55.25 |
+| TRNT2S05 | Port to invoicing, draft source, posting check | build | `ports/invoicing.ts`, `draft-source.ts`, `posting.ts`. `pnpm test packages/server/test/recurring/invoicing.test.ts`; the pair test with TFIN9's combined invoice (TFIN9's `pending:TRNT2`) is owned by the later of the two tracks, here when TFIN9 is in `main` | opus, high | opus, high | Q55.7, the check of Q55.25 |
 | TRNT2S06 | Agreements, lines, terms | build | server functions and procedures. `…/recurring/agreements.test.ts` | opus, high | opus, high | Q55.12, Q55.13, Q55.19, Q55.22 |
-| TRNT2S07 | One draft and the job | build | `draftNext`, `recurring.draft`. `…/draft.test.ts` | opus, high | opus, high | Q55.8 to Q55.10 |
-| TRNT2S08 | Charges, changes, the last paper | build | `…/charges.test.ts` (with `confirmTax`), `…/change.test.ts` | opus, high | opus, high | Q55.14, Q55.15, Q55.25, Q55.28 |
-| TRNT2S09 | To decide, making again, settling | build | `…/make-bill.test.ts`, `…/settle.test.ts`, the handler | opus, high | opus, high | Q55.16 to Q55.18 |
+| TRNT2S07 | One draft and the job | build | `draftNext`, `recurring.draft`. `…/draft.test.ts`; the account rule | opus, high | opus, high | Q55.8 to Q55.10 |
+| TRNT2S08a | Charges | build | Charges with `confirmTax`, `waive` (with the action `bill`). `…/charges.test.ts` | opus, high | opus, high | Q55.15, Q55.25 |
+| TRNT2S08b | Change in the middle | build | `…/change.test.ts` | opus, high | opus, high | Q55.14 |
+| TRNT2S08c | The last paper | build | `…/last-paper.test.ts` | opus, high | opus, high | Q55.28 |
+| TRNT2S09a | To decide | build | The list "to decide" with its handler, `skip`, `link` (with the action `bill`). `…/decide.test.ts` | opus, high | opus, high | Q55.16 |
+| TRNT2S09b | Making a bill again | build | `makeBill`. `…/make-bill.test.ts` | opus, high | opus, high | Q55.17 |
+| TRNT2S09c | Settling | build | `settleBilling`, called again, `voidSettlement`. `…/settle.test.ts` | opus, high | opus, high | Q55.18 |
 | TRNT2S10 | Once, under fire; histories | test | KRS1; KRS12 on the database | opus, high | opus, high | Q55.4, Q55.11 |
 | TRNT2S11 | Stop, events, hook | build | `useRecurring`; KRS9 | sonnet, medium | opus, high | Q55.20, Q55.21 |
 | TRNT2S12 | Isolation, rights, speed | test | cases, matrix, `tools/kpi/recurring.mjs`; KRS3, KRS4, KRS11 | opus, high | opus, high | Q55.19, Q55.23 |
@@ -143,4 +148,4 @@ Models by `autobuild/COORDINATION.md` section 13; reviewers did not see the work
 | TRNT2S15 | Independent review | review | findings repaired, each with a case. `node tools/checks/findings.mjs --closed TRNT2S15` | opus, high | **fable, high** | all |
 | TRNT2S16 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; KPIs measured | sonnet, medium | sonnet, medium | Q55.24 |
 
-Order: S01; S02, S03 and S04 beside each other; S05 after S01 and S04; S06 after S03, S04; S07 after S05, S06; S08; S09; S10; S11 after S07; S12; S13, S14 after S11; S15; S16.
+Order: S01; S02, S03 and S04 beside each other; S05 after S01 and S04; S06 after S03, S04; S07 after S05, S06; S08; S09; S10; S11 after S07; S12; S13, S14 after S11; S15; S16. A step with letters (S09a, S09b, S09c) is built in that order wherever the step without the letter is named.

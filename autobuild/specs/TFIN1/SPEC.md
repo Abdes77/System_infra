@@ -21,7 +21,7 @@ The condition language, `newId`, `commitChange`, the settings registry, `@erp/mo
 
 - **Q53.1 The package.** `packages/financing` (`@erp/financing`) exports `calculate`, `schedule`, `planToInput`, `sameResult`, `planTermsIssues` and the types of design 4.1. No reading, no clock, no dependency.
 - **Q53.2 Exact numbers.** The payment is an exact `bigint` fraction rounded once, half away from zero, to `roundTo` minor units; monthly interest is rounded to one minor unit; the last payment takes what is left and the balance ends exactly at the residual. For payments at the start of the month the rest after the last payment is `round(residual / (1 + i))` and the last month's interest is the residual less this rest (design D2); 20,000 random leases end at the residual. The six cases and the two deposit steps of design 4.1 are tests to the cent.
-- **Q53.3 Effective yearly rate.** By the European formula (design D3): sums and products only; the interval is halved until both ends round to the same two decimals, with no rounding in between (the first loan of design 4.1 is 6.1149638 % and shows 6.11 %, not 6.12 %); `null` for cash. The step compares the formula with Annex III of Directive (EU) 2023/2225 at the official source and records the result; until then `financing.public` cannot be switched on.
+- **Q53.3 Effective yearly rate.** By the European formula (design D3): sums and products only; the interval is halved until both ends round to the same two decimals, with no rounding in between (the first loan of design 4.1 is 6.1149638 % and shows 6.11 %, not 6.12 %); `null` for cash. The step compares the formula with Annex III of Directive (EU) 2023/2225 at the official source and records the result; until then `financing.public` cannot be switched on: the guard is `consumerCredit.checkedOn` of Q53.8, empty until the comparison is recorded, and a test switches the key on without it and is refused.
 - **Q53.4 Refusals.** `amount_invalid`, `deposit_too_small`, `deposit_too_large`, `months_not_offered`, `residual_too_large`, `rate_invalid`, `usage_unknown`, `payment_too_small`; each names the member.
 - **Q53.5 One change, everywhere.** A changed deposit gives, for the same plan and input, the same new rate, payment and total in the offer function and in the public function (acceptance check of 11.01). A plan's deposit step with the highest `fromPercent` not above the deposit's share gives the rate; a residual row is found by months and yearly usage.
 - **Q53.6 Plans and versions.** Tables 5300 and 5301; procedures `financing.plans.list`, `.get`, `.save`, `.publish`, `.archive`. A published version cannot be changed by anybody, database included; only `valid_to` may be set once.
@@ -40,8 +40,8 @@ The condition language, `newId`, `commitChange`, the settings registry, `@erp/mo
 | --- | --- | --- |
 | KFN1 against a slow reference with exact fractions | 0 differences in 100,000 random cases | `pnpm test packages/financing` |
 | KFN2 offer, website and server, browser and node | 0 differences in 10,000 cases | `pnpm test packages/server/test/financing/same.test.ts` |
-| Time of `calculate` | at most 2 ms at p95 for 180 months | printed by the package's test |
-| Time of `financing.offers` with 200 plans | at most 50 ms at p95 | `pnpm test packages/server/test/financing` |
+| Time of `calculate` | at most 2 ms at p95 for 180 months | `node tools/kpi/finance.mjs --only calculate` in the acceptance suite; the package's test asserts no time |
+| Time of `financing.offers` with 200 plans | at most 50 ms at p95 | `node tools/kpi/finance.mjs --only offers` in the acceptance suite; the test counts statements (one for the plans) |
 | K1 isolation | 0 leaks, every new table, procedure and job covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests | `pnpm kpi:k4 --gate` |

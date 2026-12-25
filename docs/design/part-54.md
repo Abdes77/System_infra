@@ -104,7 +104,7 @@ Tenant tables start their primary key with `tenant_id`, are protected with `sele
 | 5470 | `tenant.rt_work_report` | typed, rows: system | order, version, state (`draft`, `signed`), checklist ids, file and SHA-256, signed by, at, how | restore | TWRK7 |
 | 5490 | `tenant.work_reminders` | own | rule, subject type and id, order, due on, state (`planned`, `told`, `sent`, `settled`, `replaced`, `refused`), next reading, `rule_version` | restore | TWRK10 |
 
-**19 tenant tables, no platform table** (and `tenant.redactions` of `privacy/`, if TWRK1 is the first to make it: number 5409). Numbers per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5454, TWRK11 5455 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489 (none used), TWRK10 5490 to 5499. No other design, spec or branch uses 54xx.
+**19 tenant tables, no platform table** (`tenant.redactions` of `privacy/` is TSAL0's, 5208, which TWRK1 needs; 5409 stays free). Numbers per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5454, TWRK11 5455 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489 (none used), TWRK10 5490 to 5499. No other design, spec or branch uses 54xx.
 
 Ordinary record types without a table of their own (JSON records): `work_job` (ready-made job) and `work_job_line`, `work_rate` (price per hour, with currency and branch), `work_day_off` (date, branch, name), `work_advice` (recommendation), `work_reminder_rule`. They are small and changed by ordinary editing.
 
@@ -158,7 +158,7 @@ So deleting a draft invoice frees the lines and leaves the order (B 13.03).
 
 ### 4.4 What follows from an order: `work_follow`
 
-A **follower** is a small piece of code that makes one thing outside the order match the order: `billing` (6.3), `links` (6.2), `own_costs` and `stage` (6.7), `reminders` (6.8). A module of this part registers it with `defineOrderFollower({ key, feature, catchUpDays, lock?: 'none', run(c, order) })` in `packages/server/src/work/follow.ts` (TWRK1S10a), which holds the registration only: the core (wanting, doing, sweep, trying again) is `packages/server/src/follow/`, made by TSAL0 (part 52, 4.4, A54-52-3). TWRK1 registers its table `work_follow` there. If TWRK1 is in `main` before TSAL0, TSAL0 moves the core to that neutral place and TWRK1's tests stay green.
+A **follower** is a small piece of code that makes one thing outside the order match the order: `billing` (6.3), `links` (6.2), `own_costs` and `stage` (6.7), `reminders` (6.8). A module of this part registers it with `defineOrderFollower({ key, feature, catchUpDays, lock?: 'none', run(c, order) })` in `packages/server/src/work/follow.ts` (TWRK1S10a), which holds the registration only: the core (wanting, doing, sweep, trying again) is `packages/server/src/follow/`, made by TSAL0 (part 52, 4.4, A54-52-3). TWRK1 registers its table `work_follow` there and writes no core of its own: **TWRK1 needs TSAL0** (decided by the chain session of chain F on 25 December 2026), which is small, needs only TUI01 and comes first.
 
 - **Wanting.** Whoever changes something a follower looks at calls `wantFollow(c, orderId, key)` in the same change: `wanted = wanted + 1`, `state = 'waiting'`, `next_at` = now, `wanted_at` = now only when nothing was open, and one event `work.follow.wanted { orderId, follower }`. It takes **no lock on the order**, and `work_follow` has no foreign key to it (a foreign key would take one). So a change that already holds an invoice or a unit may call it. Several at once: sorted by order, then follower.
 - **Doing.** The job `work.follow` first asks for the follower's feature and the stop `work`; off or stopped: it ends and the row keeps waiting. Then, in one change: lock the order; read the row without locking it and keep its `wanted` as `seen`; `done` = `seen`: nothing to do; else run the follower on the order **as it is now**; last, `done = seen`, and `state = 'done'` **or `'stopped'`** only where `wanted` is still `seen`, else it stays `waiting`. A wish that arrives meanwhile is thus never swallowed. Eight copies of the job do the work once, and a killed one leaves the row waiting. **`links` has `lock: 'none'`**: a customer's answer holds the link and then takes the order, so this follower may never hold the order while it ends a link. It reads which versions are over and ends their links; ending twice does nothing. Without that lock two copies can end in the wrong order, so it writes `done = greatest(done, seen)`. Each run leaves one event `work.followed { orderId, follower, state }`, since a change must have one.
@@ -225,7 +225,7 @@ A notice or an e-mail is never made by catching up; only `work.reminders.due` se
 
 Whether a company must keep a signed report in spite of the wish is a question of law that T12I decides before it calls the erasers.
 
-`packages/server/src/privacy/erasers.ts` does not exist yet: whoever is first of TPREP1, TWRK1 and T12I makes it in part 50's form, and with it the list of A12-54-2.
+`packages/server/src/privacy/erasers.ts` does not exist yet: TSAL0, which TWRK1 needs, makes it in part 50's form unless TPREP1 or T12I was there before, and with it the list of A12-54-2.
 
 ### 4.6 What a restore does
 
@@ -702,7 +702,7 @@ Without `invoicing` there is no `work.billing`; without stock no `work.parts`. A
 | Track | Name | Needs | Steps | May start early |
 | --- | --- | --- | --- | --- |
 | TWRK6 | Messages between staff | TUI01 | 13 | S01 to S08 need nothing; held only by order 61 |
-| TWRK1 | Work orders | TIP2, T15D, TIP14, TUI01 | 24 | S06 (pure) at once; S01 to S03, S07 to S11 when T15D is in main |
+| TWRK1 | Work orders | TIP2, T15D, TIP14, TUI01, TSAL0 | 24 | S06 (pure) at once; S01 to S03, S07 to S11 when T15D is in main; S10a, S10b and S14a when TSAL0 is in main (the core of followers, erasers, redactions) |
 | TWRK2 | Ready-made jobs, estimates, billing | TWRK1, T15I, T15Q, TFIN13 | 17 | S01 to S06 without T15I, T15Q and TFIN13 |
 | TWRK3 | Planning, people, absence | TWRK1 | 15 | S01 (pure) at once |
 | TWRK8 | Time and clocking in | TWRK3 | 15 | S05 (pure) at once |

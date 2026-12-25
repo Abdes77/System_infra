@@ -81,7 +81,7 @@
     "TIP3",
     "TIP14"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 15,
    "branch": "claude/final-build-tfin5",
    "priority": 6
   },
@@ -97,7 +97,7 @@
     "TIP8",
     "TIP14"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 14,
    "branch": "claude/final-build-tfin6",
    "priority": 6
   },
@@ -187,7 +187,7 @@
     "T18A",
     "TFIN5"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tfin12",
    "priority": 6
   },

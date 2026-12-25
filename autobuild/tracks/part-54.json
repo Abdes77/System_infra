@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 54, service, work orders and staff time (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. The tracks follow docs/design/part-54.md section 15; the specs are autobuild/specs/TWRK<n>/SPEC.md. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 54, service, work orders and staff time (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. The tracks follow docs/design/part-54.md section 15; the specs are autobuild/specs/TWRK<n>/SPEC.md. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1). Decided by the chain session of chain F on 25 December 2026: TWRK1 needs TSAL0, which makes the core of followers, the erasers and the redactions first; TWRK1 uses them.",
  "tracks": [
   {
    "id": "TWRK6",
@@ -20,7 +20,8 @@
     "TIP2",
     "T15D",
     "TIP14",
-    "TUI01"
+    "TUI01",
+    "TSAL0"
    ],
    "steps_estimate": 24,
    "branch": "claude/final-build-twrk1",

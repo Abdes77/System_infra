@@ -20,7 +20,7 @@ TWS9 for cards, the QR code of `@erp/print`, connections, `advances` for excess 
 ## Requirements
 
 - **Q53.140 Requests and attempts.** `invoicePayments.linkCreate`, `.linkShow`, `.linkSend`, `.cancel`, `.list`; one open link per invoice; the token is random, 32 bytes, stored as a hash. **Each payment at the provider is a row of its own** in `invoice_payment_attempts` with reference, amount, state, what was settled and what was refunded; the state of the link is derived from them. Two people paying one link make two attempts.
-- **Q53.141 The page** `GET /api/invoice-pay/<token>`: the seller's name, the invoice number, the amount still open **now**, the ways to pay; for a code the QR code and a state that refreshes. No other data of the invoice. A paid, credited or cancelled invoice says so and offers nothing. Unknown token, other host, expired: one answer, same time. Behind the route limiter.
+- **Q53.141 The page** `GET /api/invoice-pay/<token>`: it works in every stage of the seller's account, because the customer owes the money all the same, and the settling of what is paid is `records`; the seller's name, the invoice number, the amount still open **now**, the ways to pay; for a code the QR code and a state that refreshes. No other data of the invoice. A paid, credited or cancelled invoice says so and offers nothing. Unknown token, other host, expired: one answer, same time. Behind the route limiter.
 - **Q53.142 The provider interface** `LocalPaymentProvider` of design 4.9 and `definePaymentProvider`; the stand-in `demo` can be slow, silent, answer twice, pay late, pay another amount, lose an answer.
 - **Q53.143 Card** through TWS9 with the purpose `invoice`; its address check is widened to the workspace's own host for this purpose only.
 - **Q53.144 Swish**, sandbox only until a contract exists: instruction ids of our own, client certificate, state read after each call back; at developer.swish.nu the step checks request, refund and payout fields, limits and whether call backs are signed, and records it.
@@ -33,6 +33,7 @@ TWS9 for cards, the QR code of `@erp/print`, connections, `advances` for excess 
 - **Q53.151 Who may.** `pay` on the invoice type; refunds need a fresh sign-in and refuse support sessions; the assistant never gets a link.
 - **Q53.152 Stop for all**: `payments.invoices` stops new links and refunds; `payments.invoices.settle` alone stops the booking of money that has arrived; `supplier.swish` stops one provider.
 - **Q53.153 Screens.** On the invoice, as the panel `payment_links` with `needs: { actions: ['pay'] }`: make, send, cancel a link; its attempts with their states; refund one, with the sum that can still go back. The pay page in the look of the sign-in board: made for the phone, works without a script, in the buyer's language, right to left; paid, credited, expired and failed in words.
+- **An account that does not pay** (the one rule of TBUY6's Q49.99; design 49, 4.6). `invoicePayments.settle` and `.look` are `records`, and so is `.refund` for a refund the provider already has; a new refund and a new link wait. Test: the account goes `restricted`, then `shut`, then open again; a customer pays by link while the account is `shut`: the payment is on the invoice and in the books; a refund asked before and answered meanwhile is booked; no new one is started.
 
 ## KPIs of this track
 
@@ -91,7 +92,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN10S01 | Tables and keys | build | 5365 to 5368, 5374, factories, matrix, restore kinds. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.140 |
 | TFIN10S02 | Interface and stand-in | build | `LocalPaymentProvider`, `demo`. `pnpm test packages/server/test/invoice-payments` | sonnet, medium | opus, high | Q53.142 |
 | TFIN10S03 | Requests, attempts and the page | build | Q53.140, Q53.141. `page.test.ts` | opus, high | opus, high | Q53.140, Q53.141 |
-| TFIN10S04 | Settling | build | The call back's route, the event, the one change per attempt, excess, locked months, notices, KFN6. `settle.test.ts` | opus, high | opus, high | Q53.145, Q53.148, Q53.150 |
+| TFIN10S04 | Settling | build | The call back's route, the event, the one change per attempt, excess, locked months, notices, KFN6. `settle.test.ts`; the account rule | opus, high | opus, high | Q53.145, Q53.148, Q53.150 |
 | TFIN10S05 | Card | build | The purpose `invoice`, the address check. The same suite with `tools/stripe-mock` | opus, high | opus, high | Q53.143 |
 | TFIN10S06 | Client certificates | build | `clientCertificate` in `@erp/egress`: only secret names, only declared connectors, never in a log. `pnpm test packages/egress` | opus, high | opus, high | Q53.144 |
 | TFIN10S07 | Swish | build | Connector and provider against recorded answers. The same suite | sonnet, medium | opus, high | Q53.144 |

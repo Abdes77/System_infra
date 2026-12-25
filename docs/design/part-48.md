@@ -367,6 +367,7 @@ What is exempt: `packages/industry-packs/packs/` and `fixtures/`; `packages/site
 | `units.cost.add`, `.reverse` | by hand, real or expected | `update`, and the tag not hidden or read-only | write | TIP3 |
 | `units.purchase.set` | the purchase cost by hand, while no module owns it (D21) | as `units.cost.add` | write | TIP3 |
 | `units.price.set` | asked price with a reason | `update`, `asked_price` writable | write | TIP3 |
+| `units.salePrice.set` | `{ unitId, price, was, reason, commandId }`: the sale price of a sold unit set right by a person, for an invoice that no module follows (asked by part 53, 4.6): `setSalePrice` with `was`; refused for a period that is not sold or is undone, for zero, another currency, and `price_changed` | `update`, `sale_price` writable | write | TIP3 |
 | `units.equipment.get`, `.set`, `.parse` | list; whole list; pasted text to lines | `read`; `update` | read; write; read | TIP3 |
 | `units.equipmentSets.*` | sets per class and branch | `customize` or `config.edit.data` | always | TIP3 |
 | `units.lookup.ask`, `.get` | asks a supplier for a purpose; the answer, with source and time | `update` | always when it costs, else write | TIP7 |
