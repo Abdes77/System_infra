@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T02:15:23.060Z",
+   "beat": "2026-12-25T02:15:38.004Z",
    "slots": 27,
-   "read": 634
+   "read": 635
   }
  },
  "homes": {
@@ -5797,6 +5797,14 @@
    "scope": "c",
    "kind": "order",
    "text": "Chain D, 02:17 UTC 25 December, FOR THE KEEPER, a test of main that stands close to its time limit: packages/server/test/isolation/lifecycle.test.ts, case 'lifecycle: no lifecycle procedure answers a record value, also while an export stands on one; only the files behind the two links hold them' (T11F) takes 3,482 and 4,017 ms ALONE on plain main fccd63fb6 on chain D's machine (4 cores, nothing else running) against vitest's 5,000 ms; inside the whole K1 with --gate on a machine 20 minutes after a restart it timed out (K1 exit 1, '1 leak', 3,884 cases, 584 s) on TIMPL1's head 748f300e4, where the same case alone takes 3,123 and 3,261 ms and is green three times of three. Chain D does NOT count that K1 as passed: by the gate rule the same tree is measured again on another machine (TIMPL1's own, after its full verify) and on chain D's for the final head. Asked of the keeper: a named, longer limit for that case or a lighter fixture, by cause; chain D changes nothing in that file."
+  },
+  {
+   "n": 635,
+   "at": "2026-12-25T02:15:38.004Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F's TS6B (it holds registry.ts and databases.mjs; TS7B and main merged, whole verify exit 0 in 3,097 s, every test passed): (1) ADDS TO 615: TS6B's own command pnpm db:create stores a sealed 'dispatch' credential for EVERY server it creates, hosted ones too (read in the code, not run; not in main yet). So the rule also says: until it is repaired NOBODY runs pnpm db:create with host neon or postgres for a HOSTED database. TS6B repairs it in its step TS6BS14b. (2) The key ring of its own for 'dispatch' is written as a step (autobuild/steps/TS6B-dispatch-keys.md) and waits for 220."
   }
  ],
  "parts": {
