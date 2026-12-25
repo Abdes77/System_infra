@@ -103,6 +103,7 @@ const access = (rng: Rng): Obj =>
     : {
         allow: true,
         ...(rng.chance(0.4) ? { when: when(rng.pick(['open', 'closed', 'lost'])) } : {}),
+        ...(rng.chance(0.25) ? { via: [{ field: rng.pick(Object.values(LINKS)) }] } : {}),
       };
 const marks = (rng: Rng, keys: readonly string[]): Obj =>
   Object.fromEntries(
