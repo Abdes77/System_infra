@@ -657,6 +657,20 @@ describe('a database that is not reached', () => {
   );
 
   it(
+    'ends the run, as before, when a database of the environment refuses the connection',
+    async () => {
+      const there = await move('far', far);
+      const lines: string[] = [];
+      const vars = env({ MIGRATOR_TENANT_DATABASE_URL_FAR: wrongUrlOf(far) });
+      const run = applyGeneratedMigrations({ env: vars, log: (l) => lines.push(l) });
+      await expect(run).rejects.toMatchObject({ code: '28P01' });
+      expect(lines.join('\n')).not.toContain(NOT_REACHED);
+      expect(await platformRow(there)).toEqual(PENDING);
+    },
+    RUN_MS,
+  );
+
+  it(
     'fails the moves of one whose stored URL is pooled or none, and makes those of main and of the databases after it',
     async () => {
       const pooled = new URL(migratorUrlOf('erp_x'));

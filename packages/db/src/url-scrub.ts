@@ -16,7 +16,17 @@ export const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z0-9+.-]+:\/\/)[^\s/@:
  * Whether `text`, a note an operator typed, holds the `user:password@` of a URL, with or without a
  * scheme before it. A mail address alone passes, also after `contact: ` or a time of day.
  */
-export const holdsCredentials = (text: string): boolean => /:[^\s@]+@/.test(text);
+export const holdsCredentials = (text: string): boolean => /:\S+@/.test(text);
+
+/**
+ * Refuses the words of a command line that can hold a database URL, with or without its scheme,
+ * and repeats none: the commands of tools/db print the message of an error as it is.
+ */
+export function refuseTypedUrls(words: readonly string[], usage: string): void {
+  if (words.some((word) => /[:@]/.test(word))) {
+    throw new Error(`an argument holds ":" or "@", as a database URL does; ${usage}`);
+  }
+}
 
 /** A whole database URL, up to the first blank or quote. */
 const DATABASE_URL = /postgre(?:s|sql):\/\/[^\s'"`]*/gi;

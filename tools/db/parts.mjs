@@ -36,6 +36,7 @@ import {
   registryEnv,
   TARGET_PROBLEMS,
 } from '../../packages/db/src/migrate-targets.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ARCHIVE_RUN = /^([^:\s]+):(tenant_time\.[a-z0-9_]{1,63})$/;
@@ -47,6 +48,11 @@ const USAGE =
  * `{ databaseId, part }` of `--retry-archive`; undefined when not given).
  */
 export function parsePartsArgs(argv) {
+  // `--retry-archive` takes a value with ":"; a password stands before an "@" only.
+  refuseTypedUrls(
+    argv.filter((arg) => /@|:\/\//.test(arg)),
+    USAGE,
+  );
   const { values, positionals } = parseArgs({
     args: argv,
     options: {

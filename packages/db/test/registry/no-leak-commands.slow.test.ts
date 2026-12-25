@@ -712,4 +712,31 @@ describe('the commands over every database', { timeout: CASE_MS }, () => {
       }
     }
   });
+
+  it('the other commands of tools/db and pnpm db:online, with a URL for a word, an option or the target', async () => {
+    const typed = `erp_migrator:${marker}@db.example/x`;
+    const URL_LIKE = /an argument holds ":" or "@"/;
+    const cases: [string, string[], RegExp][] = [
+      ...['storage', 'logs', 'reporting'].flatMap((name): [string, string[], RegExp][] => [
+        [`tools/db/${name}.mjs`, [typed], URL_LIKE],
+        [`tools/db/${name}.mjs`, ['status', typed], URL_LIKE],
+      ]),
+      ['tools/db/storage.mjs', ['revert', '--tenant', typed], URL_LIKE],
+      ['tools/db/logs.mjs', ['status', '--tenant', typed], URL_LIKE],
+      ['tools/db/parts.mjs', [typed], URL_LIKE],
+      ['tools/db/parts.mjs', ['--from', typed], URL_LIKE],
+      ['tools/db/parts.mjs', ['--retry-archive', typed], URL_LIKE],
+      ['tools/db/parts.mjs', [`--${typed}`], URL_LIKE],
+      ['tools/db/feed-reset.mjs', ['--all', typed], URL_LIKE],
+      ['tools/db/feed-reset.mjs', ['--tenant', typed], URL_LIKE],
+      ['tools/db/replica.mjs', [typed], /^unknown command; /],
+      // Only `commandEnv` stands between this one and the target.
+      ['packages/db/src/online.ts', ['--target', typed], /--target is not the name of a target/],
+    ];
+    for (const [file, argv, why] of cases) {
+      const ran = await child(file, argv, {});
+      expect([ran.code, ran.out, ran.err.length], file).toEqual([1, [], 1]);
+      expect(ran.err[0], file).toMatch(why);
+    }
+  });
 });

@@ -15,6 +15,7 @@ import { generatedDatabases } from '../../packages/db/src/generated/apply.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { codeSuffix, registryEnv, TARGET_PROBLEMS } from '../../packages/db/src/migrate-targets.ts';
 import { DatabasesError } from '../../packages/db/src/registry-write.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const USAGE = 'usage: pnpm db:typemoves status [--target <t>]';
 
@@ -28,9 +29,7 @@ const commands = {
  * option or an extra argument, repeating it only when it cannot be a database URL.
  */
 export function parseTypemovesArgs(argv) {
-  if (argv.some((arg) => /[:@]/.test(arg))) {
-    throw new Error(`an argument holds ":" or "@", as a database URL does; ${USAGE}`);
-  }
+  refuseTypedUrls(argv, USAGE);
   const { positionals } = parseArgs({
     args: argv,
     options: { target: { type: 'string' } },

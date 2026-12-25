@@ -291,6 +291,7 @@ describe('the command line', () => {
       `moved from erp_client:${marker}@db.example.test:5432/x today`,
       `erp_client:a"${marker}/b@db.example.test`,
       `:${marker}@db.example.test`,
+      `erp_client:@${marker}@db.example.test/x`,
     ]) {
       expect(refusal(note(text)), text).toBe(
         'a database URL was given as an argument; set-credential reads it from standard input',

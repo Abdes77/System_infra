@@ -20,6 +20,7 @@ import {
   switchLogs,
 } from '../../packages/db/src/logs-switch.ts';
 import { migratorDatabaseIds, registryEnv } from '../../packages/db/src/migrate-targets.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USAGE =
@@ -30,6 +31,7 @@ const USAGE =
  * command or option, or a malformed tenant id.
  */
 export function parseLogsArgs(argv) {
+  refuseTypedUrls(argv, USAGE);
   const { values, positionals } = parseArgs({
     args: argv,
     options: { target: { type: 'string' }, tenant: { type: 'string' } },

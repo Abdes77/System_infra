@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYkCG2fnqMmAm5M3G65",
   "lean": true,
-  "current": {
-    "id": "TS6BS14a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "235ba26a5ab651728f9521fe2a0819df885914ff",
-    "issued": false,
-    "issued_at": "2026-12-25T14:55:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -183,8 +174,12 @@
       "review": "applied"
     },
     "TS6BS14a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:53:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6BS14b": {
       "status": "todo",
@@ -228,5 +223,6 @@
   ],
   "watchdog": "trig_019Ns34vZF1jbAgWZ46YsX8Z",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-24T23:14:53Z"
+  "taken_over_at": "2026-12-24T23:14:53Z",
+  "reason": "join of the merge repairs before TS6BS14b"
 }

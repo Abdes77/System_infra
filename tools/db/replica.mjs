@@ -420,7 +420,8 @@ async function main(argv) {
   const [command, ...rest] = argv;
   if (command === 'test') return testReplica(rest);
   if (rest.length > 0 || !['start', 'stop', 'status'].includes(command)) {
-    console.error(command ? `unknown command "${argv.join(' ')}"; ${USAGE}` : USAGE);
+    // Never repeated: it can be a database URL.
+    console.error(command ? `unknown command; ${USAGE}` : USAGE);
     return 1;
   }
   if (command === 'status') {
