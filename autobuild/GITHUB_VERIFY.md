@@ -15,3 +15,4 @@ closes only with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
 | Step | Commit | Run id | verify | Closed | Base (main) |
 | --- | --- | --- | --- | --- | --- |
 | T12HS01 | 02f3460ce4e59fc76c222ae5e55cf97240021646 | 51714164774 | success | yes | fccd63fb63f93ec871f86f1bf6579edced6a0bf7 |
+| T12HS01b | 176bb5a0b4b6aac1d44952d6e7ce19cc584b016f | 51734291994 | success | yes | 3709b473e919b6a3034ac9cde4d580947a1a17f7 |
