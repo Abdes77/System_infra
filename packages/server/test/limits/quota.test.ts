@@ -329,6 +329,17 @@ describe('readers at once (parallel jobs)', () => {
     expect(calls).toBe(2);
   });
 
+  it('a reading that answered in time leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    try {
+      const cache = quotaUsageCache({ read: async () => [row('ai_tokens', 1, '2026-01-01', 1)] });
+      await cache.usageNow(T1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a reading that failed is not kept: the next one asks again', async () => {
     let calls = 0;
     const cache = quotaUsageCache({

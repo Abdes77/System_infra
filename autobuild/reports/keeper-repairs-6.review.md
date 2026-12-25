@@ -248,7 +248,7 @@ of 86 are red (the fourteenth is the caller list added later), 72 green.
 - Neighbours, 177 files, 4,618 green, 2 skipped: `packages/server/test/{ai,limits,inbox/ai,knowledge,
   workflows,intake,usage-sweep,notifications,adapters}`, `i18n.test.ts`, `packages/i18n`.
 - Second round of neighbours (isolation, isolation-jobs, inbox, jobs, request-path, billing, api-keys,
-  webhooks, `packages/server-admin`, `packages/api-contract`): started, not finished (see "Commands").
+  webhooks, `packages/server-admin`, `packages/api-contract`): 355 files, 7,886 green, 9 skipped (it had ended before the cut-off).
 - `pnpm typecheck`, `pnpm lint`, `pnpm check`: exit 0 each.
 - 57 plants, each alone; the table above.
 - Main's sources under the new tests: 14 red, 72 green.
@@ -274,4 +274,80 @@ of 86 are red (the fourteenth is the caller list added later), 72 green.
 | `git checkout b069e2035 -- packages/server/src packages/i18n` then the six files, then back | 14 failed, 72 passed |
 | `npx vitest run` my four files `-t zzreview --silent=false` | 17 passed |
 | `pnpm typecheck` / `pnpm lint` / `pnpm check` | exit 0 / exit 0 (92 warnings, 45 infos) / `check ok`, 41 checks |
-| second round of neighbours | NOT FINISHED: the reviewer was cut off by a usage limit; no result (line added by the author) |
+| `npx vitest run` isolation, isolation-jobs, inbox, jobs, request-path, billing, api-keys, webhooks, `packages/server-admin`, `packages/api-contract` (at `a63ed5402`) | 355 files passed, 3 skipped; 7,886 tests passed, 9 skipped; exit 0 (it had ended before the cut-off; line corrected by the reviewer at the second look) |
+
+## Second look (commit `7c7b54d45`, `git diff a63ed5402..7c7b54d45`)
+
+### Verdict: PASS
+
+The repair of S1 to S4 holds. One reading may take `QUOTA_READ_LIMIT_MS` (5 s); then it fails for
+all who wait, the next question reads again, and a late answer is thrown away. Each of the five
+plants that stayed green before is now red. No new "must" or "should"; three "low".
+
+### Plants (each alone; only the file named was run)
+
+| Plant | Caught by |
+| --- | --- |
+| a3 step: not asked on the last attempt | ai-step "used up: refused on the last attempt as on any other" |
+| h2 shared reading not per tenant | quota "two tenants who ask at once each get their own figure" |
+| h5 website chats' counter not per tenant | model "the website chats' share is each tenant's own" (and "used up: refused before the model…") |
+| n2 usage added although the write failed | model "room for two turns lets two through: a turn counts once, and not when its write failed" |
+| n3 usage added twice | the same test |
+| z1 the time limit removed (`withinLimit` answers the reading alone) | quota "a reading that never ends fails for who waits, and the next one asks again" |
+| z2 the late answer written over the newer entry | the same test |
+| z4 a reading that passed its limit stays in `readings` | the same test |
+| z3 the timer left running (no `clearTimeout`) | **none** |
+
+### Findings
+
+Low only.
+
+SL1. Nothing notices a timer left running (plant z3, `packages/server/src/limits/quota.ts`,
+`withinLimit`). The harm would be small: one timer of at most 5 s per reading, whose rejection is
+handled by the race; a process that shuts down would wait up to 5 s for it.
+
+SL2. 5 s fits the callers, but two edges are thin (read, not run):
+- a request: the function is stopped at 30 s and `ai.converse` gives its loop 24 s from the start
+  of the handler (`CONVERSE_TIME_MS`, `procedures/ai.ts`); the quota is asked before the handler, so a
+  reading that answers just under 5 s leaves 1 s, not 6, for the last tool call and the write;
+- the step's last attempt: the job stops waiting for the runner after 15 s
+  (`LAST_ATTEMPT_RUNNER_MS`), and the model call gets its own 15 s only after the question, so a
+  slow reading lets the call run up to 5 s after the run was recorded `retries_exhausted` (its
+  usage is still written). The daily counter before the call could do the same before this change.
+The inbox turn's 15 s budget starts before the question and includes it. The extraction waits at
+most 5 s, then 14 s for the call.
+
+SL3. A reading slower than 5 s that would have answered is refused too: while the platform
+database is that slow, no job of the tenant asks a model (closed; each is tried again by its
+queue), and each new question starts a new query while the old one may still run at the server.
+Right for a quota; said here so that nobody reads the limit as free.
+
+S2 of the first look is answered by the limit, not by the job's signal: the question still takes no
+signal, but it now ends within 5 s. S5 stands (KR6-F2), L1 is KR6-F3, L5 is corrected in DECISIONS.
+
+### Proved by running
+
+- The nine plants above, at `7c7b54d45`.
+- My probe of S1 again, with a limit of 100 ms: the first question fails after 102 ms ("quota:
+  reading the usage took too long"), the second is answered by a second reading (2 readings).
+- My probe of S2 again, with a limit of 300 ms and a reading that never ends: the step's runner on
+  the last attempt throws after 302 ms, no model call, no usage.
+- A read that rejects after its limit, and a question nobody waits for: no `unhandledRejection`
+  (0 seen); after a quick reading no timer is left.
+
+### Only read
+
+- That `Promise.race` handles the late rejection (the probe agrees).
+- The time limits of SL2 and the queue's own limits; no run with a real slow database.
+- The new tests' texts, the changed lines of DECISIONS, FINDINGS (KR6-F2, KR6-F3) and of the
+  author's report.
+- The second round of neighbours was not run again (`pnpm verify` runs it). It had in fact ended
+  green at `a63ed5402` before the cut-off; the line in "Commands" above is corrected.
+
+### Commands
+
+| Command (in the copy, at `7c7b54d45`) | Result |
+| --- | --- |
+| `python3 plants.py` a3 h2 h5 n2 n3 z1 z2 z3 z4, one vitest process at a time, one test file each | 8 red, 1 green (z3); 2 min 8 s in all |
+| `npx vitest run` my two probe files `-t zzreview --silent=false` | 3 passed, 14 s |
+| `git worktree remove --force` of both copies | done |

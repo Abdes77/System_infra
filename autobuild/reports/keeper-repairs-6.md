@@ -67,6 +67,10 @@ and 215 until seen again. K2's limit is 100 s: missed on time before and after (
 | L5 | corrected in DECISIONS |
 | L2, L3, L4, L6, L7, L8 | stand |
 
-The reviewer's second round of neighbour tests was cut off by a usage limit; `pnpm verify` covers those files.
+Second look by the same reviewer at `7c7b54d45`: PASS, no must, no should, three low. All five plants
+that stayed green are red now. SL1 (no test saw a timer left running): a test added. SL2 (a reading
+of just under 5 s leaves the AI search little time) and SL3 (a reading slower than 5 s refuses the
+call): stand, SL2 as KR6-F4. The second round of neighbours had ended green after all: 355 files,
+7,886 tests.
 
-Next: second look at this repair, `pnpm verify`, K1 with fresh databases, KINB9 once more with its full log.
+Next: `pnpm verify`, K1 with fresh databases, KINB9 once more with its full log.
