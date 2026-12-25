@@ -31,6 +31,7 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 - Merge main only between two steps, with a merge commit, never rebase; afterwards look for lines removed from main (order 250); `fingerprint` in packages/server/test/isolation/world.ts is main's, whole (255); tools/contract-frozen.json and CONTRACT lines keep both sides.
 - Browser: 60 s of new time for the whole track (order 112): S11 27, S25 8, S31 7, S19 12, S26 6. "Not run whole locally" is allowed (132, 139).
 - `pnpm kpi:k1` only with `--gate`. Red under load, green alone: apps/client/test/page-data-builder.test.tsx, packages/records/test/rollup/store-answer.test.ts ('memory-separate').
+- packages/runtime/src/data/timeline.ts must keep main's `OwnCache` and `maySend` AND TUI09's `readAfterRefusal` at every merge of main. On 25 Dec 04:34 ours held all three and was byte-identical to TUI09's 4c25823ab; so nothing to take, only not to lose.
 - No server code beyond what a screen proves missing, told to chain D first. No money field is saved before `money.context` has answered (order 286; TUI09's guard is in).
 
 ## For the closing (CHAIN.md step 6)
