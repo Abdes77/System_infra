@@ -8,9 +8,7 @@ For a session that was not here. Written by chain C's track session; kept curren
 
 ## How far
 
-26 of 29 steps are closed; the last is TADYS14c. **TADYS15** (hardening) is built and pushed at 91b667e85 with its full verify (exit 0, 1954 s, 80,784 tests); its gate passed. Its review is done too (three more faults repaired, full verify exit 0 in 1709 s, 80,795 tests); only the gate of the review, which runs KAD15 and KAD16 on the repaired code, may be missing: `state.json` says it. The reports `autobuild/reports/TADYS15.md` and `TADYS15.review.md` settle points of the list below: the second collection of a month after a stop and a new start, a stopped tenant with hundreds of invoices, `tax_above_rest`, the rate of a dispute, invoices older than 150 days. Then TADYS16 (acceptance, Sonnet), TADYS17 (documents, Sonnet), then the closing. If a step was issued and nothing of it is pushed, `ab.mjs start` issues it again.
-
-Readings: KAD15 0 of 10,000 tenant months, KAD16 0 minor units over 1,000 tenants, K1 0 leaks, K2 all cases (last gate of TADYS14c), full verify exit 0 with 80,733 tests.
+27 of 29 steps are closed; the last is TADYS15 (hardening), reviewed, its gate passed with KAD15 and KAD16 on the repaired code. No product code is left to write. Next: TADYS16 (acceptance: K1, K2, K4, K6, frozen files, licences; Sonnet), TADYS17 (documents, Sonnet), then the closing. If a step was issued and nothing of it is pushed, `ab.mjs start` issues it again. Points of the list below that the reports `autobuild/reports/TADYS15.md` and `TADYS15.review.md` settle: the second collection of a month after a stop and a new start, a stopped tenant with hundreds of invoices, `tax_above_rest`, the rate of a dispute, invoices older than 150 days.
 
 ## Reviews
 
