@@ -38,6 +38,12 @@ export function instantOf(ms: number): string {
   return new Date(ms).toISOString();
 }
 
+/** The milliseconds from a kept instant to `now`; infinite when none is kept or it lies ahead. */
+export function ageOf(kept: string | undefined, now: string): number {
+  const age = kept === undefined ? -1 : msOf(now) - msOf(kept);
+  return age < 0 ? Number.POSITIVE_INFINITY : age;
+}
+
 /**
  * A time as Meta writes it, as a UTC instant: `2026-12-24T18:31:28+0000`, the same with `Z` or `+01:00`,
  * or whole seconds since 1970 as a number or in digits. Null for anything else.

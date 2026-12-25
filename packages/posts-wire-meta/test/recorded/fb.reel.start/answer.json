@@ -13,7 +13,10 @@
   },
   "value": {
     "kind": "prepared",
-    "values": {},
+    "values": {
+      "files": "[\"one\"]",
+      "begun": "2027-01-04T08:00:00.000Z"
+    },
     "draftId": "8001",
     "addresses": {
       "reel": "https://rupload.facebook.com/video-upload/8001"

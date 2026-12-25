@@ -50,6 +50,9 @@ const picture = (n: number, more: Partial<SendMedia> = {}) =>
 const pictures = (count: number) => Array.from({ length: count }, (_, i) => picture(i + 1));
 const plan = (more: Partial<SendPlan> = {}) => planOf(PAGE, more);
 const idAnswer = (id: unknown) => json(200, { id });
+const errorAnswer = (code: number, error_subcode?: number, headers = {}) =>
+  json(400, { error: { message: 'Text', code, error_subcode } }, headers);
+const filesOf = (t: SendPlan) => JSON.stringify(t.media.map((m) => m.mediaId));
 
 /** The wire as the sender sees it, keeping every request; the looks stand in for TPO10S08. */
 function wireKeeping(seen: WireRequest[]) {
@@ -66,7 +69,7 @@ function wireKeeping(seen: WireRequest[]) {
     prepare: (t: SendPlan, done: Prepared) => keep(preparePost(t, done)),
     readPrepare: readPreparePost,
     publish: (t: SendPlan, done: Prepared) => keep(publishPost(t, done)) as WireRequest,
-    readPublish: (r: WireResponse) => readPublishPost(r),
+    readPublish: readPublishPost,
     look: (t: SendPlan) => get(`/${t.account.externalId}/feed`, { fields: 'id' }),
     readLook: () => failed('unclear', 'unknown'),
   };
@@ -184,6 +187,8 @@ describe('pictures', () => {
       expect(all).toStrictEqual(t.media.map((m) => m.url));
       const [keptFrom] = stop === 0 ? ['2027-01-05T20:00:00.000Z'] : ['2027-01-05T08:00:00.000Z'];
       expect(second.done.keptUntil).toBe(keptFrom);
+      if (stop > 0) expect(first.done.values.files).toBe(filesOf(t));
+      expect(second.done.values.files).toBe(first.done.values.files ?? filesOf(t));
       expect(JSON.parse(publishPost(t, second.done).body as string).attached_media).toHaveLength(
         10,
       );
@@ -224,7 +229,7 @@ describe('pictures', () => {
 
 describe('the answer to the post', () => {
   it('may name another first number than the Page', () => {
-    expect(readPublishPost(idAnswer('5555_9001'))).toStrictEqual({
+    expect(readPublishPost(idAnswer('5555_9001'), plan())).toStrictEqual({
       ok: true,
       value: {
         state: 'published',
@@ -237,20 +242,26 @@ describe('the answer to the post', () => {
   it.each([['9001'], [9001], ['3001_9001_1'], ['x_1'], [''], [null], [undefined]])(
     'with the id %s is unclear',
     (id) => {
-      expect(readPublishPost(idAnswer(id))).toStrictEqual(UNCLEAR);
+      expect(readPublishPost(idAnswer(id), plan())).toStrictEqual(UNCLEAR);
     },
   );
 
   it('a lost role takes down this channel only; a 500 is unclear', () => {
     const body = { error: { code: 190, error_subcode: 492 } };
-    expect(readPublishPost(json(403, body))).toStrictEqual(failed('refused', 'role_missing'));
-    expect(readPublishPost(json(500, { id: '3001_9001' }))).toStrictEqual(UNCLEAR);
+    expect(readPublishPost(json(403, body), plan())).toStrictEqual(
+      failed('refused', 'role_missing'),
+    );
+    expect(readPublishPost(json(500, { id: '3001_9001' }), plan())).toStrictEqual(UNCLEAR);
   });
 });
 
 describe('what no caller may give', () => {
-  const two = (values: Record<string, string>): Prepared => ({ ...NOTHING_PREPARED, values });
   const t = plan({ media: pictures(2) });
+  /** Uploaded from the files of the plan, so that nothing but the case itself is refused. */
+  const two = (values: Record<string, string>, of: SendPlan = t): Prepared => ({
+    ...NOTHING_PREPARED,
+    values: { files: filesOf(of), ...values },
+  });
 
   it.each<[string, Partial<SendPlan>]>([
     ['a picture without an address', { media: [picture(1, { url: null })] }],
@@ -268,7 +279,8 @@ describe('what no caller may give', () => {
     const bad = plan(more);
     expect(() => preparePost(bad, NOTHING_PREPARED)).toThrow(TypeError);
     // With every picture uploaded, so that nothing but the input itself is refused.
-    const all = two(Object.fromEntries(bad.media.map((_, i) => [`photo.${i}`, String(7001 + i)])));
+    const ids = bad.media.map((_, i) => [`photo.${i}`, String(7001 + i)]);
+    const all = two(Object.fromEntries(ids), bad);
     expect(() => publishPost(bad, all)).toThrow(TypeError);
   });
 
@@ -290,6 +302,88 @@ describe('what no caller may give', () => {
     expect(() => publishPost(t, many)).toThrow(TypeError);
     expect(() => preparePost(t, many)).toThrow(TypeError);
     expect(() => publishPost(t, two({ 'photo.0': '7001' }))).toThrow(TypeError);
+  });
+});
+
+describe('whose files', () => {
+  const [a, b, c] = pictures(3) as [SendMedia, SendMedia, SendMedia];
+  const t = plan({ media: [a, b, c] });
+  const both = (other: SendPlan, done: Prepared) => {
+    expect(() => preparePost(other, done)).toThrow('uploaded from other files');
+    expect(() => publishPost(other, done)).toThrow('uploaded from other files');
+  };
+
+  it.each<[string, SendMedia[]]>([
+    ['one replaced', [a, picture(4), c]],
+    ['the first replaced', [picture(4), b, c]],
+    ['two swapped', [b, a, c]],
+    ['one more', [a, b, c, picture(4)]],
+    ['one fewer', [a, b]],
+  ])('%s: a done from before throws', (_name, media) => {
+    const other = plan({ media });
+    for (const stop of [1, 2]) both(other, run(t, NOTHING_PREPARED, stop).done);
+    const whole = run(t, NOTHING_PREPARED, 3).done;
+    if (media.length >= 3) both(other, whole);
+    expect(() => preparePost(other, whole)).toThrow(TypeError);
+    expect(() => publishPost(other, whole)).toThrow(TypeError);
+    both(other, { ...NOTHING_PREPARED, draftId: '7001', values: { files: filesOf(t) } });
+  });
+
+  it('without files, a done with a picture or a draft throws', () => {
+    const { files: _files, ...values } = run(t, NOTHING_PREPARED, 3).done.values;
+    both(t, { ...NOTHING_PREPARED, values });
+    both(t, { ...NOTHING_PREPARED, draftId: '7001' });
+  });
+
+  it('an answer beside a done from other files is unclear', () => {
+    const done = run(plan({ media: [b, a, c] }), NOTHING_PREPARED, 1).done;
+    expect(readPreparePost(idAnswer('7009'), t, done)).toStrictEqual(UNCLEAR);
+  });
+
+  it('new addresses of the same files are no other files', () => {
+    const { done } = run(t, NOTHING_PREPARED, 3);
+    const fresh = plan({ media: [a, b, c].map((m) => ({ ...m, url: `${m.url}2` })) });
+    expect(publishPost(fresh, done)).toStrictEqual(publishPost(t, done));
+  });
+});
+
+describe('nothing found', () => {
+  const t = plan({ media: pictures(2) });
+  const NAMED = { 'retry-after': '120' };
+  const CODES: [string, number, number | undefined, string][] = [
+    ['100/33', 100, 33, 'gone_or_no_right'],
+    ['803', 803, undefined, 'gone'],
+    ['-2/2207020', -2, 2207020, 'draft_gone'],
+  ];
+
+  // `not_found` would make the caller begin anew, for ever: the request names the Page alone.
+  it.each(CODES)(
+    '%s at a picture is refused, at the first and at a later one',
+    (_n, x, y, code) => {
+      for (const stop of [0, 1]) {
+        const { done } = run(t, NOTHING_PREPARED, stop);
+        expect(readPreparePost(errorAnswer(x, y), t, done)).toStrictEqual(failed('refused', code));
+        const waiting = readPreparePost(errorAnswer(x, y, NAMED), t, done);
+        expect(waiting).toStrictEqual(failed('refused', code, 120_000));
+      }
+    },
+  );
+
+  it.each(CODES)('%s at a post of words or a link is refused', (_name, x, y, code) => {
+    const link = { url: 'https://example.com/a', title: null };
+    for (const words of [plan(), plan({ link })]) {
+      expect(readPublishPost(errorAnswer(x, y), words)).toStrictEqual(failed('refused', code));
+    }
+  });
+
+  // It can answer a second publishing whose first one went through.
+  it.each(CODES)('%s at a post with pictures is unclear', (_name, x, y) => {
+    for (const sentAt of [null, t.now, '2027-01-04T07:00:00.000Z']) {
+      const pictured = { ...t, sentAt };
+      expect(readPublishPost(errorAnswer(x, y), pictured)).toStrictEqual(UNCLEAR);
+      const waiting = readPublishPost(errorAnswer(x, y, NAMED), pictured);
+      expect(waiting).toStrictEqual(failed('unclear', 'unknown', 120_000));
+    }
   });
 });
 

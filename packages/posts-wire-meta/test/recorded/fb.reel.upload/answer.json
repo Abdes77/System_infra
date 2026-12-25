@@ -13,6 +13,8 @@
   "value": {
     "kind": "prepared",
     "values": {
+      "files": "[\"one\"]",
+      "begun": "2027-01-04T08:00:00.000Z",
       "sent": "1"
     },
     "draftId": "8001",

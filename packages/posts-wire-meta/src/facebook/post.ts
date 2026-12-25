@@ -1,6 +1,10 @@
 // A post of words, with a link, or with pictures on a Page: `fb.photo` and `fb.post` of
 // docs/research/posting-meta.md. Each picture is uploaded unseen; the one call that makes anything public is
 // `publishPost`. A look comes from the network's list of posts (track step TPO10S08).
+//
+// What stands in `Prepared.values`:
+//   files      the `mediaId`s of the plan's pictures, in order, as JSON
+//   photo.<i>  the uploaded picture i
 import type {
   Prepared,
   PublishAnswer,
@@ -11,7 +15,7 @@ import type {
   WireWait,
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
-import { readAnswer } from '../errors.ts';
+import { notFoundAs, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf } from '../read.ts';
 import { post } from '../request.ts';
 import { instantOf, msOf } from '../time.ts';
@@ -24,6 +28,14 @@ export function pageOfPlan(t: SendPlan): string {
   const page = idOf(t.account.externalId);
   if (page === null) throw new TypeError('the account must be 1 to 20 digits');
   return page;
+}
+
+/** The files of a plan, as they are kept in `Prepared.values.files`. */
+export const namesOfFiles = (t: SendPlan): string => JSON.stringify(t.media.map((m) => m.mediaId));
+
+/** Refuses what was uploaded from other files: the old picture would go out under the new words. */
+export function checkFiles(t: SendPlan, done: Prepared): void {
+  if (done.values.files !== namesOfFiles(t)) throw new TypeError('uploaded from other files');
 }
 
 /** What no caller may give. */
@@ -58,6 +70,7 @@ function photosOf(t: SendPlan, done: Prepared): string[] {
   if (done.draftId !== null && idOf(done.draftId) === null) {
     throw new TypeError('a draft id must be 1 to 20 digits');
   }
+  if (ids.length > 0 || done.draftId !== null) checkFiles(t, done);
   return ids;
 }
 
@@ -74,24 +87,28 @@ export function preparePost(t: SendPlan, done: Prepared): WireRequest | null {
   });
 }
 
-/** The answer to exactly `preparePost(t, done)`. */
+/**
+ * The answer to exactly `preparePost(t, done)`. The request names the Page alone, so `not_found` is a
+ * missing right and would else begin anew for ever.
+ */
 export function readPreparePost(
   r: WireResponse,
   t: SendPlan,
   done: Prepared,
 ): WireAnswer<Prepared | WireWait> {
-  return readAnswer<Prepared>(r, (json) => {
+  const read = readAnswer<Prepared>(r, (json) => {
     const ids = photosOf(t, done);
     const id = idOf(at(json, 'id'));
     if (id === null || id === pageOfPlan(t) || ids.includes(id)) return null;
     if (ids.length >= t.media.length) return null;
     return {
       ...done,
-      values: { ...done.values, [`photo.${ids.length}`]: id },
+      values: { ...done.values, files: namesOfFiles(t), [`photo.${ids.length}`]: id },
       // Counted from the first upload: that picture is the first to go.
       keptUntil: done.keptUntil ?? instantOf(msOf(t.now) + KEPT_MS),
     };
   });
+  return notFoundAs('refused', read);
 }
 
 /**
@@ -117,12 +134,14 @@ export function publishPost(t: SendPlan, done: Prepared): WireRequest {
 
 /**
  * The id of a post is `<number>_<number>`. The first number may differ from the Page's own at a Page of the
- * new kind: the post stands there all the same.
+ * new kind: the post stands there all the same. `not_found` can speak of a picture, also of one that an
+ * earlier publishing used up: `unclear`. A post of words names the Page alone: `refused`.
  */
-export function readPublishPost(r: WireResponse): WireAnswer<PublishAnswer> {
-  return readAnswer<PublishAnswer>(r, (json) => {
+export function readPublishPost(r: WireResponse, t: SendPlan): WireAnswer<PublishAnswer> {
+  const read = readAnswer<PublishAnswer>(r, (json) => {
     const id = objectIdOf(at(json, 'id'));
     if (id === null || !id.includes('_')) return null;
     return { state: 'published', externalId: id, url: `https://www.facebook.com/${id}` };
   });
+  return notFoundAs(t.media.length > 0 ? 'unclear' : 'refused', read);
 }

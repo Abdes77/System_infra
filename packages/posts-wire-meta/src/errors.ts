@@ -203,6 +203,17 @@ export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
   }
 }
 
+/**
+ * `not_found` lets the caller drop what it has and begin anew. In answer to a request that cannot say so it
+ * is `refused` with its own code (nothing of ours was named, so it is a missing right), or `unclear`
+ * (something of ours may still stand there). Everything else stays as it is.
+ */
+export function notFoundAs<T>(kind: 'refused' | 'unclear', read: WireAnswer<T>): WireAnswer<T> {
+  if (read.ok || read.error.class !== 'not_found') return read;
+  const { code, retryAfterMs } = read.error;
+  return failed(kind, kind === 'refused' ? code : 'unknown', retryAfterMs);
+}
+
 /** An answer with a reader: `errorOf` first, then `read`; its null, or what it throws, is `unclear`. */
 export function readAnswer<T>(r: WireResponse, read: (json: unknown) => T | null): WireAnswer<T> {
   const found = errorOf(r);

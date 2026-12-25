@@ -532,8 +532,10 @@ describe('the answer to the publishing', () => {
     ['24/2207008', errorAnswer(24, 2207008), UNCLEAR],
     ['9/2207042', errorAnswer(9, 2207042), QUOTA],
     ['4/2207051', errorAnswer(4, 2207051), failed('refused', 'blocked')],
-    ['-2/2207020', errorAnswer(-2, 2207020), GONE],
-    ['100/33', errorAnswer(100, 33), failed('not_found', 'gone_or_no_right')],
+    // Either can answer a second publishing whose first one went through.
+    ['-2/2207020', errorAnswer(-2, 2207020), UNCLEAR],
+    ['100/33', errorAnswer(100, 33), UNCLEAR],
+    ['803', errorAnswer(803), UNCLEAR],
     ['a 500', json(500, { id: POST }), UNCLEAR],
     ['a config_issue alone', json(200, { config_issue: 'CAPTION_NOT_ATTACHED' }), UNCLEAR],
     ['nothing', json(200, {}), UNCLEAR],
@@ -553,6 +555,70 @@ describe('the answer to the publishing', () => {
     (config_issue) => {
       const read = readPublish(json(200, { id: POST, config_issue }), ONE, ready(ONE));
       expect(read).toStrictEqual({ ok: true, value: PUBLISHED });
+    },
+  );
+});
+
+describe('nothing found', () => {
+  const CODES: [string, number, number | undefined, string][] = [
+    ['100/33', 100, 33, 'gone_or_no_right'],
+    ['803', 803, undefined, 'gone'],
+    ['-2/2207020', -2, 2207020, 'draft_gone'],
+  ];
+  const waiting = (answer: WireResponse) => ({ ...answer, headers: { 'retry-after': '120' } });
+  const whole = go(ROW, NOTHING_PREPARED, 3).done;
+
+  // `not_found` would make the caller begin anew, for ever: the request names the account alone.
+  it.each(CODES)('%s at a new container is refused', (_name, x, y, code) => {
+    const cases: [SendPlan, Prepared][] = [
+      [ROW, NOTHING_PREPARED],
+      [ROW, go(ROW, NOTHING_PREPARED, 2).done],
+      [ONE, NOTHING_PREPARED],
+      [REEL, NOTHING_PREPARED],
+    ];
+    for (const [t, done] of cases) {
+      expect(readPrepare(errorAnswer(x, y), t, done)).toStrictEqual(failed('refused', code));
+      const named = readPrepare(waiting(errorAnswer(x, y)), t, done);
+      expect(named).toStrictEqual(failed('refused', code, 120_000));
+    }
+  });
+
+  it('at the container of a row -2/2207020 names children that expired, the others a right', () => {
+    const said = CODES.map(([, x, y]) => readPrepare(errorAnswer(x, y), ROW, whole));
+    const refused = [failed('refused', 'gone_or_no_right'), failed('refused', 'gone')];
+    expect(said).toStrictEqual([...refused, GONE]);
+  });
+
+  it.each(CODES)('%s at the publishing is unclear, whenever it began', (_name, x, y) => {
+    for (const sentAt of [null, NOW, ago(3600)]) {
+      const t = { ...ONE, sentAt };
+      expect(readPublish(errorAnswer(x, y), t, ready(ONE))).toStrictEqual(UNCLEAR);
+      const named = readPublish(waiting(errorAnswer(x, y)), t, ready(ONE));
+      expect(named).toStrictEqual(failed('unclear', 'unknown', 120_000));
+    }
+  });
+
+  it.each([
+    ['PUBLISHED', failed('unclear', 'already_public'), 0],
+    ['EXPIRED', GONE, 1],
+  ])(
+    'a first publishing without an answer, a second one with 100/33, then the state %s',
+    (state, said, more) => {
+      let containers = 0;
+      let done = go(ONE, NOTHING_PREPARED, 99).done;
+      const t = { ...ONE, sentAt: NOW, now: later(5) };
+      // The first call was lost. The second one follows at once, and Meta knows the container no more.
+      expect(publish(t, done)).toStrictEqual(PUBLISH);
+      expect(readPublish(errorAnswer(100, 33), t, done)).toStrictEqual(UNCLEAR);
+      // Unclear keeps the container, so the next question is about it.
+      const next = { ...t, now: later(120) };
+      expect(prepare(next, done)).toStrictEqual(STATE);
+      const seen = readPrepare(stateAnswer(state), next, done);
+      expect(seen).toStrictEqual(said);
+      // As the caller does: only `not_found` drops what was made.
+      if (!seen.ok && seen.error.class === 'not_found') done = NOTHING_PREPARED;
+      if (prepare(next, done)?.url.includes('/media?')) containers += 1;
+      expect(containers).toBe(more);
     },
   );
 });

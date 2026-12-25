@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The body is put together from the page's form; code and subcode are the page's, which names a missing right. The request names only the account, so nothing of ours can be gone.",
+  "answer": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "error": {
+        "message": "Text",
+        "type": "OAuthException",
+        "code": 100,
+        "error_subcode": 33
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "gone_or_no_right",
+    "retryAfterMs": null
+  }
+}

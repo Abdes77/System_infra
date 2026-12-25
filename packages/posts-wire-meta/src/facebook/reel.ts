@@ -2,6 +2,13 @@
 // docs/research/posting-meta.md. Meta fetches the file itself from our signed address. Nothing is public
 // before the finish, which is sent as `PUBLISHED` only: no page shows a `DRAFT` finished a second time.
 // The video id is what a look asks about afterwards (track step TPO10S08, with `reelState`).
+//
+// What stands in `Prepared.values`:
+//   files  the `mediaId` of the file, as JSON
+//   begun  when the upload could last begin; from a minute on the state is asked before it goes out again
+//   sent   '1' once Meta took the upload
+//   ready  when the upload was last seen complete and nothing public; asked again after a minute
+//   again  '1' once everything was made anew after a failed upload
 import type {
   Prepared,
   PublishAnswer,
@@ -14,14 +21,18 @@ import type {
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
 import { UPLOAD_HOST } from '../constants.ts';
-import { failed, readAnswer } from '../errors.ts';
+import { failed, notFoundAs, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf } from '../read.ts';
 import { get, post } from '../request.ts';
-import { pageOfPlan } from './post.ts';
+import { ageOf } from '../time.ts';
+import { checkFiles, namesOfFiles, pageOfPlan } from './post.ts';
 
 const TOKEN = 'OAuth {{secret:oauthAccessToken}}';
+const MINUTE = 60_000;
 /** Meta names no rhythm for a Reel; Instagram's is taken. */
-const WAIT: WireWait = Object.freeze({ kind: 'wait', ms: 60_000, most: 5 });
+const WAIT: WireWait = Object.freeze({ kind: 'wait', ms: MINUTE, most: 5 });
+/** From this age on the state is asked again, before the finish and before a repeated upload. */
+const ASK_MS = MINUTE;
 /** Visible ASCII only, and no user info: the host stands right before the path. */
 const UPLOAD_PATH = /^\/[\x21-\x7e]*$/;
 
@@ -38,9 +49,11 @@ function videoOf(t: SendPlan): SendMedia & { url: string } {
   return m as SendMedia & { url: string };
 }
 
-function videoId(done: Prepared): string {
+/** The video that was begun for this very file. */
+function videoId(t: SendPlan, done: Prepared): string {
   const id = idOf(done.draftId);
   if (id === null) throw new TypeError('a video id must be 1 to 20 digits');
+  checkFiles(t, done);
   return id;
 }
 
@@ -70,20 +83,42 @@ function upload(address: unknown, file: string): WireRequest {
   };
 }
 
+/** What `prepareReel` asks for next. */
+type Step = { ask: 'begin' } | { ask: 'upload' } | { ask: 'state'; id: string } | null;
+
+function stepOf(t: SendPlan, done: Prepared): Step {
+  if (done.draftId === null) return { ask: 'begin' };
+  const id = videoId(t, done);
+  const { sent, begun, ready } = done.values;
+  // A lost upload may have arrived, and a lost finish may have made the Reel public.
+  const kept = sent === undefined ? begun : ready;
+  if (ageOf(kept, t.now) >= ASK_MS) return { ask: 'state', id };
+  return sent === undefined ? { ask: 'upload' } : null;
+}
+
 /** The next step before the finish; null: the video is ready. */
 export function prepareReel(t: SendPlan, done: Prepared): WireRequest | null {
   const page = pageOfPlan(t);
   const video = videoOf(t);
-  if (done.draftId === null) return post(`/${page}/video_reels`, { upload_phase: 'start' });
-  const id = videoId(done);
-  if (done.values.sent === undefined) return upload(done.addresses.reel, video.url);
-  if (done.values.ready === undefined) return get(`/${id}`, { fields: 'status' }, page);
-  return null;
+  const step = stepOf(t, done);
+  switch (step?.ask) {
+    case 'begin':
+      return post(`/${page}/video_reels`, { upload_phase: 'start' });
+    case 'upload':
+      return upload(done.addresses.reel, video.url);
+    case 'state':
+      return get(`/${step.id}`, { fields: 'status' }, page);
+    default:
+      return null;
+  }
 }
 
 export type ReelState = {
-  /** `unseen`: not public; `working`: Meta is at it; `failed` and `gone`: it will never be public. */
-  state: 'public' | 'working' | 'unseen' | 'failed' | 'gone';
+  /**
+   * `unseen`: not public; `working`: Meta is at it; `failed`, `upload_failed` (nothing but the upload
+   * failed) and `gone`: it will never be public.
+   */
+  state: 'public' | 'working' | 'unseen' | 'failed' | 'upload_failed' | 'gone';
   /** Meta has the whole file. */
   uploaded: boolean;
 } | null;
@@ -134,20 +169,31 @@ export function reelState(json: unknown): ReelState {
   if (!VIDEO_STATUS.has(video)) return null;
   if (!PHASES.every((name) => isNamed(phase(name, 'status'), PHASE_STATUS))) return null;
   if (!isNamed(published, PUBLISH_STATUS)) return null;
-  // `gone` and `failed` let the caller begin anew, so neither is said of a Reel that is on its way to the
-  // Page, or whose publishing is done without a word on how it ended: it may stand there.
+  // `gone` and both failures let the caller begin anew, so none is said of a Reel that is on its way to the
+  // Page, or of which the answer does not say that nothing was published: it may stand there.
   const publishing = phase('publishing_phase', 'status');
   if (publishing === 'in_progress') return is('working');
   if (isComplete(publishing) && published === undefined) return null;
-  if (video === 'expired') return is('gone');
-  const hasFailed = PHASES.some(
-    (name) =>
-      phase(name, 'status') === 'error' ||
-      saysSomething(phase(name, 'error')) ||
-      saysSomething(phase(name, 'errors')),
-  );
-  if (video === 'error' || video === 'upload_failed' || hasFailed || published === 'error') {
-    return is('failed');
+  const isInError = (name: (typeof PHASES)[number]) =>
+    phase(name, 'status') === 'error' ||
+    saysSomething(phase(name, 'error')) ||
+    saysSomething(phase(name, 'errors'));
+  const hasFailed =
+    video === 'error' ||
+    published === 'error' ||
+    isInError('processing_phase') ||
+    isInError('publishing_phase');
+  if (
+    video === 'expired' ||
+    hasFailed ||
+    video === 'upload_failed' ||
+    isInError('uploading_phase')
+  ) {
+    const isUnpublished =
+      publishing === 'not_started' || publishing === 'error' || published === 'error';
+    if (!isUnpublished) return null;
+    if (video === 'expired') return is('gone');
+    return is(hasFailed ? 'failed' : 'upload_failed');
   }
   if (published === 'draft' || published === 'scheduled') return is('unseen');
   if (phase('processing_phase', 'status') === 'in_progress') return is('working');
@@ -155,22 +201,102 @@ export function reelState(json: unknown): ReelState {
   return null;
 }
 
-/** The answer to the question for the state, before the finish. */
-function readStatus(r: WireResponse, done: Prepared): WireAnswer<Prepared | WireWait> {
-  const read = readAnswer<{ found: ReelState; isPublishing: boolean }>(r, (json) => ({
-    found: reelState(json),
-    isPublishing: at(json, 'status', 'publishing_phase', 'status') === 'in_progress',
-  }));
-  if (!read.ok) return read;
-  const { found, isPublishing } = read.value;
-  if (found?.state === 'gone') return failed('not_found', 'draft_gone');
-  if (found?.state === 'failed') return failed('refused', 'media');
-  // Public already, or on the way: "ready" would lead to a second finish.
-  if (found === null || found.state === 'public' || (found.state === 'working' && isPublishing)) {
-    return failed('unclear', 'unknown');
+const withValues = (done: Prepared, more: Record<string, string>): Prepared => ({
+  ...done,
+  values: { ...done.values, ...more },
+});
+
+/** The video that was just begun. The request names the Page alone, so `not_found` is a missing right. */
+function readBegin(r: WireResponse, t: SendPlan, done: Prepared): WireAnswer<Prepared> {
+  const read = readAnswer<Prepared>(r, (json) => {
+    const id = idOf(at(json, 'video_id'));
+    const address = at(json, 'upload_url');
+    if (id === null || id === pageOfPlan(t) || !isUploadAddress(address)) return null;
+    // Of an earlier video nothing holds but that it was the one to be made anew.
+    const { again } = done.values;
+    return {
+      ...done,
+      values: { ...(again === undefined ? {} : { again }), files: namesOfFiles(t), begun: t.now },
+      draftId: id,
+      addresses: { reel: address },
+      // No page names how long it is kept; `video_status` `expired` tells the end.
+      keptUntil: null,
+    };
+  });
+  return notFoundAs('refused', read);
+}
+
+/** An unclear upload may have arrived: after a minute `prepareReel` asks the state before the next one. */
+function readUpload(r: WireResponse, done: Prepared): WireAnswer<Prepared> {
+  const read = notFoundAs(
+    'unclear',
+    readAnswer<Prepared>(r, (json) =>
+      at(json, 'success') === true ? withValues(done, { sent: '1' }) : null,
+    ),
+  );
+  if (read.ok || read.error.class !== 'unclear') return read;
+  return failed('unclear', read.error.code, Math.max(read.error.retryAfterMs ?? 0, ASK_MS));
+}
+
+/**
+ * The answer to the question for the state, before the finish or a repeated upload. An error here never says
+ * that the video is gone: it can be a missing right, and a second Reel would stand beside the first.
+ */
+function readStatus(
+  r: WireResponse,
+  t: SendPlan,
+  done: Prepared,
+  asked: string,
+): WireAnswer<Prepared | WireWait> {
+  interface Found {
+    found: NonNullable<ReelState>;
+    uploading: unknown;
+    publishing: unknown;
   }
-  if (!found.uploaded) return { ok: true, value: WAIT };
-  return { ok: true, value: { ...done, values: { ...done.values, ready: '1' } } };
+  const read = readAnswer<Found>(r, (json) => {
+    const id = at(json, 'id');
+    // The state of another video says nothing of ours.
+    if (id !== undefined && idOf(id) !== asked) return null;
+    const found = reelState(json);
+    return found === null
+      ? null
+      : {
+          found,
+          uploading: at(json, 'status', 'uploading_phase', 'status'),
+          publishing: at(json, 'status', 'publishing_phase', 'status'),
+        };
+  });
+  if (!read.ok) return notFoundAs('unclear', read);
+  const { found, uploading, publishing } = read.value;
+  switch (found.state) {
+    case 'public':
+      // "Ready" would lead to a second finish.
+      return failed('unclear', 'already_public');
+    case 'gone':
+      return failed('not_found', 'draft_gone');
+    case 'failed':
+      return failed('refused', 'media');
+    case 'upload_failed':
+      // Made anew by itself once, and never after a sending has begun.
+      if (t.sentAt === null && done.values.again === undefined) {
+        const anew = { values: { again: '1' }, draftId: null, addresses: {}, keptUntil: null };
+        return { ok: true, value: { kind: 'prepared', ...anew } };
+      }
+      return failed('refused', 'upload');
+    default:
+      // On its way to the Page.
+      if (publishing === 'in_progress') return failed('unclear', 'unknown');
+      if (found.uploaded) return { ok: true, value: withValues(done, { sent: '1', ready: t.now }) };
+      // Meta has nothing of the upload: it goes out once more.
+      if (
+        done.values.sent === undefined &&
+        found.state === 'unseen' &&
+        uploading === 'not_started'
+      ) {
+        return { ok: true, value: withValues(done, { begun: t.now }) };
+      }
+      return { ok: true, value: WAIT };
+  }
 }
 
 /** The answer to exactly `prepareReel(t, done)`. */
@@ -179,42 +305,58 @@ export function readPrepareReel(
   t: SendPlan,
   done: Prepared,
 ): WireAnswer<Prepared | WireWait> {
-  if (done.draftId === null) {
-    return readAnswer<Prepared>(r, (json) => {
-      const id = idOf(at(json, 'video_id'));
-      const address = at(json, 'upload_url');
-      if (id === null || id === pageOfPlan(t) || !isUploadAddress(address)) return null;
-      // No page names how long it is kept; `video_status` `expired` tells the end.
-      return { ...done, draftId: id, addresses: { reel: address }, keptUntil: null };
-    });
+  let step: Step;
+  try {
+    step = stepOf(t, done);
+  } catch {
+    // `prepareReel` refuses such a pair, so nothing was asked with it.
+    return failed('unclear', 'unknown');
   }
-  if (done.values.sent === undefined) {
-    return readAnswer<Prepared>(r, (json) =>
-      at(json, 'success') === true ? { ...done, values: { ...done.values, sent: '1' } } : null,
-    );
+  switch (step?.ask) {
+    case 'begin':
+      return readBegin(r, t, done);
+    case 'upload':
+      return readUpload(r, done);
+    case 'state':
+      return readStatus(r, t, done, step.id);
+    default:
+      // Nothing was asked.
+      return failed('unclear', 'unknown');
   }
-  return readStatus(r, done);
 }
 
 export function publishReel(t: SendPlan, done: Prepared): WireRequest {
   const page = pageOfPlan(t);
   const video = videoOf(t);
+  const id = videoId(t, done);
+  if (done.values.sent === undefined || done.values.ready === undefined) {
+    throw new TypeError('the upload was not seen complete');
+  }
   return post(`/${page}/video_reels`, {
     upload_phase: 'finish',
-    video_id: videoId(done),
+    video_id: id,
     video_state: 'PUBLISHED',
     ...(t.text === '' ? {} : { description: t.text }),
     ...(video.ai ? { is_ai_generated: true } : {}),
   });
 }
 
-/** Meta still works on a Reel it has taken: the look finds out. */
-export function readPublishReel(r: WireResponse, done: Prepared): WireAnswer<PublishAnswer> {
-  return readAnswer<PublishAnswer>(r, (json) => {
+/**
+ * Meta still works on a Reel it has taken: the look finds out. `not_found` is `unclear`: it can answer a
+ * second finish whose first one went through.
+ */
+export function readPublishReel(
+  r: WireResponse,
+  t: SendPlan,
+  done: Prepared,
+): WireAnswer<PublishAnswer> {
+  const read = readAnswer<PublishAnswer>(r, (json) => {
     const id = idOf(done.draftId);
     if (id === null || at(json, 'success') !== true) return null;
     const postId = objectIdOf(at(json, 'post_id'));
-    const others = postId === null || postId === id ? {} : { otherIds: [postId] };
-    return { state: 'accepted', externalId: id, ...others };
+    // Comments of the whole Page would else count as those of this Reel.
+    const isOther = postId !== null && postId !== id && postId !== pageOfPlan(t);
+    return { state: 'accepted', externalId: id, ...(isOther ? { otherIds: [postId] } : {}) };
   });
+  return notFoundAs('unclear', read);
 }

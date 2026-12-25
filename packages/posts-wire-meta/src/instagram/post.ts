@@ -21,7 +21,7 @@ import type {
 } from '@erp/posts';
 import { rulesOf } from '@erp/posts';
 import { facts, readFacts } from '../accounts.ts';
-import { failed, readAnswer } from '../errors.ts';
+import { failed, notFoundAs, readAnswer } from '../errors.ts';
 import { at, idOf, wholeOf } from '../read.ts';
 import { get, post } from '../request.ts';
 import { instantOf, msOf } from '../time.ts';
@@ -168,7 +168,11 @@ export function prepare(t: SendPlan, done: Prepared): WireRequest | null {
   }
 }
 
-/** A container that was just made; an id that is already another thing's is no new container. */
+/**
+ * A container that was just made; an id that is already another thing's is no new container. The request
+ * names the account alone, so `not_found` is a missing right and would else begin anew for ever. Only for a
+ * row does Meta name something of ours: with -2/2207020 its children expired.
+ */
 function readMade(
   r: WireResponse,
   t: SendPlan,
@@ -176,7 +180,7 @@ function readMade(
   children: readonly string[],
   isChild: boolean,
 ): WireAnswer<Prepared> {
-  return readAnswer<Prepared>(r, (json) => {
+  const read = readAnswer<Prepared>(r, (json) => {
     const id = idOf(at(json, 'id'));
     if (id === null || id === accountIdOf(t) || children.includes(id)) return null;
     const values = { ...done.values, files: namesOfFiles(t) };
@@ -188,6 +192,9 @@ function readMade(
       keptUntil: done.keptUntil ?? instantOf(msOf(t.now) + KEPT_MS),
     };
   });
+  const isRow = !isChild && children.length > 0;
+  if (isRow && !read.ok && read.error.code === 'draft_gone') return read;
+  return notFoundAs('refused', read);
 }
 
 /**
@@ -285,7 +292,8 @@ export const publish = (t: SendPlan, done: Prepared): WireRequest =>
 
 /**
  * `config_issue` beside an id names a part that was dropped: "The publish itself succeeded". The answer
- * has no address of the post.
+ * has no address of the post. `not_found` is `unclear`: it can answer a second publishing whose first one
+ * went through, and the state tells a container that expired.
  */
 export function readPublish(
   r: WireResponse,
@@ -298,7 +306,8 @@ export function readPublish(
     if (id === null || known.includes(id)) return null;
     return { state: 'published', externalId: id, url: null };
   });
-  if (read.ok || read.error.code !== 'not_ready') return read;
+  if (read.ok) return read;
+  if (read.error.code !== 'not_ready') return keepingDraft(read);
   // Whatever wait a header names: after a minute `prepare` asks the state before anything is published.
   const wait = Math.max(read.error.retryAfterMs ?? 0, READY_MS);
   return failed(read.error.class, 'not_ready', wait);

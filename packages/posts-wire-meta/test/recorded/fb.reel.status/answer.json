@@ -24,8 +24,10 @@
   "value": {
     "kind": "prepared",
     "values": {
+      "files": "[\"one\"]",
+      "begun": "2027-01-04T08:00:00.000Z",
       "sent": "1",
-      "ready": "1"
+      "ready": "2027-01-04T08:00:00.000Z"
     },
     "draftId": "8001",
     "addresses": {

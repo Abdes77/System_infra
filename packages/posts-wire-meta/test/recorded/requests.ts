@@ -79,16 +79,22 @@ const PICTURE = planOf([fileOf('picture', 'one')]);
 const PICTURES = planOf(['one', 'two', 'three'].map((id) => fileOf('picture', id)));
 const UPLOADED: Prepared = {
   ...NOTHING_PREPARED,
-  values: { 'photo.0': '7001', 'photo.1': '7002', 'photo.2': '7003' },
+  values: {
+    files: '["one","two","three"]',
+    'photo.0': '7001',
+    'photo.1': '7002',
+    'photo.2': '7003',
+  },
 };
 const REEL = planOf([fileOf('video', 'one')]);
 const BEGUN: Prepared = {
   ...NOTHING_PREPARED,
+  values: { files: '["one"]', begun: REEL.now },
   draftId: '8001',
   addresses: { reel: 'https://rupload.facebook.com/video-upload/v27.0/8001' },
 };
-const SENT: Prepared = { ...BEGUN, values: { sent: '1' } };
-const READY: Prepared = { ...BEGUN, values: { sent: '1', ready: '1' } };
+const SENT: Prepared = { ...BEGUN, values: { ...BEGUN.values, sent: '1' } };
+const READY: Prepared = { ...SENT, values: { ...SENT.values, ready: REEL.now } };
 
 const onInstagram = (media: readonly SendMedia[]): SendPlan => ({
   ...planOf(media),
@@ -134,7 +140,7 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   'fb.post': {
     wire: 'facebook',
     build: () => publishPost(PICTURES, UPLOADED),
-    read: (r) => readPublishPost(r),
+    read: (r) => readPublishPost(r, PICTURES),
     needs: ['id'],
   },
   'fb.reel.start': {
@@ -158,7 +164,7 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
   'fb.reel.finish': {
     wire: 'facebook',
     build: () => publishReel(REEL, READY),
-    read: (r) => readPublishReel(r, READY),
+    read: (r) => readPublishReel(r, REEL, READY),
     needs: ['success'],
   },
   'ig.child': {
