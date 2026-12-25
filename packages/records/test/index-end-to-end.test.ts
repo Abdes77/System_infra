@@ -152,6 +152,7 @@ const ZERO: IndexPlanCounts = {
   walkTooFew: 0,
   walkTooSpread: 0,
   walkNotFilled: 0,
+  native: 0,
 };
 
 describe.each(STORAGES)('flag, fill and list on %s storage', (storage) => {

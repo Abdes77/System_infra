@@ -1,7 +1,8 @@
 // `list` (docs/contracts/records.md §6.2 to §6.5): server-side filter, sort and keyset paging.
-// The page is found by the plan of `index-plan.ts`: through the shared record index (lookup or
-// walk) or by the scan; the rows and the cursor are the same either way. A scan on a large type
-// is guarded (§6.13, `guard.ts`): stopped after a time limit, or refused before it runs.
+// The page is found by the plan of `index-plan.ts`: through the shared record index, or the indexes
+// of the type's own table once its records moved there (lookup or walk), or by the scan; the rows
+// and the cursor are the same either way. A scan on a large type is guarded (§6.13, `guard.ts`):
+// stopped after a time limit, or refused before it runs.
 import { type TenantReadTx, ValidationError } from '@erp/db';
 import {
   type Expr,
@@ -66,6 +67,7 @@ import {
   indexPlanLimits,
   type LookupStep,
   lookupStatement,
+  nativeEntriesOf,
   planList,
   probeStatement,
   readyIndexFields,
@@ -338,6 +340,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const parts = listParts(ctx, q, type, await accessIn(ctx, tx, type, access));
     const { params, where, atoms } = parts;
     const table = tableOf(type);
+    const native = nativeEntriesOf(type);
     const columns = [
       rowColumns(access.visible),
       ...parts.keys.flatMap((k, i) => (k.keySql ? [`${k.keySql} as ${keyColumn(i)}`] : [])),
@@ -377,13 +380,14 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       return help.length > 0 ? { raw, notice: { code: 'INDEX_SUGGESTED', fields: help } } : { raw };
     };
     if (fields.length === 0 && scope === null) {
-      return { ...(await scan(new Set(), true)), path: 'scan' };
+      return { ...(await scan(new Set(), true)), path: 'scan', native: native !== null };
     }
 
     // The same rows as the scan's, through a page statement over candidate conditions.
     const base: AttemptBase = {
       tenantId: ctx.db.tenantId,
       params,
+      native,
       // Each candidate is looked up by its id, as above: joined freely, a planner that expects
       // one candidate compares every record with all of them. In the order of the ids alone the
       // candidates go in sorted and only those after the cursor (whose condition names only `r.id`
@@ -403,8 +407,9 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       matches: (extra) =>
         `exists (select 1 from ${table} r where ${[...extra, ...where].join(' and ')} offset 0)`,
     };
-    // One statement reads the state rows of the filter's and sort's fields and, for a scoped
-    // read, of the scope's field. Only the former reach the plan of the filter and the guard.
+    // One statement (none for a moved type) reads the state rows of the filter's and sort's fields
+    // and, for a scoped read, of the scope's field. Only the former reach the plan of the filter
+    // and the guard.
     const asked = scope && !fields.includes(scope.field.id) ? [...fields, scope.field.id] : fields;
     const readyAll = await readyIndexFields(tx, type.id, asked);
     const ready = new Set(fields.filter((id) => readyAll.has(id)));
@@ -417,8 +422,10 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       sortSql: atoms[0]?.sql ?? '',
       scan: () => scan(ready, choice.plan === 'scan'),
     };
-    if (scope && readyAll.has(scope.field.id)) return scopedAttempt(tx, choice, scope, run);
-    return attempt(tx, choice, run);
+    const found = await (scope && readyAll.has(scope.field.id)
+      ? scopedAttempt(tx, choice, scope, run)
+      : attempt(tx, choice, run));
+    return { ...found, native: native !== null };
   };
   const { answer, rows } = await ctx.db.read(async (tx) => {
     const answer = await page(tx);
@@ -426,7 +433,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const shown = answer.raw.slice(0, limit).map((r) => toRow(type, r, access));
     return { answer, rows: await overlayFilling(ctx, tx, type, shown) };
   });
-  countIndexPlan(answer.path, answer.fallback);
+  countIndexPlan(answer.path, answer.fallback, answer.native);
   const raw = answer.raw;
 
   const last = rows.at(-1);
@@ -463,6 +470,8 @@ interface Scanned {
 interface Answer extends Scanned {
   path: IndexPlanPath;
   fallback?: WalkFallback;
+  /** The type's records are in its own table. */
+  native?: boolean;
 }
 /** A row of an attempt: the page's row columns, null in the one row of an empty page. */
 type AttemptRow = Partial<RawPageRow> & {
@@ -563,6 +572,7 @@ async function scopedAttempt(
     run.base.params[0] as string,
     steps,
     limits.lookupMax,
+    run.base.native,
   );
   const [counted] = await tx.query<Record<string, number>>(probe.text, probe.params);
   let best: LookupStep | ScopeStep | null = null;

@@ -92,13 +92,17 @@ export const asMigrator = <T>(db: TenantDb, fn: (c: SqlRunner) => Promise<T>): P
 
 // ---------- the move ----------
 
-/** Gives the type its generated table; `leaveOut` are fields that get no column. The table's name. */
+/**
+ * Gives the type its generated table; `leaveOut` are fields that get no column. The table's name.
+ * `schema` is needed when a formula of the type reads records of another type.
+ */
 export async function planTable(
   db: TenantDb,
   type: RecordTypeDef,
   leaveOut: readonly string[] = [],
+  schema: SchemaView = { types: [type] },
 ): Promise<string> {
-  const columns = columnsOf(type).filter((c) => !leaveOut.includes(c.fieldId));
+  const columns = columnsOf(type, schema).filter((c) => !leaveOut.includes(c.fieldId));
   const table = await seedPlanned(db.tenantId, { v: 1, typeId: type.id, columns });
   tables.push(table);
   const made = await applyGeneratedMigrations({
@@ -141,9 +145,14 @@ export const forceState = (db: TenantDb, type: RecordTypeDef, state: string): Pr
   });
 
 /** The configured type as the type of its table, as the copy needs it before the type is moved. */
-export const targetOf = (type: RecordTypeDef, table: string, leaveOut: readonly string[] = []) => {
+export const targetOf = (
+  type: RecordTypeDef,
+  table: string,
+  leaveOut: readonly string[] = [],
+  schema: SchemaView = { types: [type] },
+) => {
   const planned = new Set(
-    columnsOf(type)
+    columnsOf(type, schema)
       .map((c) => c.fieldId)
       .filter((id) => !leaveOut.includes(id)),
   );
@@ -162,13 +171,18 @@ export const targetOf = (type: RecordTypeDef, table: string, leaveOut: readonly 
 export async function moveType(
   db: TenantDb,
   type: RecordTypeDef,
-  options: { leaveOut?: readonly string[]; empty?: boolean; until?: string } = {},
+  options: {
+    leaveOut?: readonly string[];
+    empty?: boolean;
+    until?: string;
+    schema?: SchemaView;
+  } = {},
 ): Promise<string> {
-  const { leaveOut = [], empty = true, until = 'moved' } = options;
-  const table = await planTable(db, type, leaveOut);
+  const { leaveOut = [], empty = true, until = 'moved', schema } = options;
+  const table = await planTable(db, type, leaveOut, schema);
   for (const state of ['copying', 'ready', 'switching', 'moved']) {
     await setState(db, type, state);
-    if (state === 'copying') await copyAll(db, type, targetOf(type, table, leaveOut));
+    if (state === 'copying') await copyAll(db, type, targetOf(type, table, leaveOut, schema));
     if (state === until) break;
   }
   if (empty && until === 'moved') await emptyShared(db, type);

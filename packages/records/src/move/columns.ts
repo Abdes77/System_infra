@@ -5,7 +5,9 @@ import {
   FIELD_TYPES,
   type FieldTypeKey,
   type RecordTypeDef,
+  type SchemaView,
 } from '../contract.ts';
+import { plansOf } from '../formula/plans.ts';
 import { INDEX_FIELD_TYPES, TEXT_INDEX_TYPES } from '../store/index-entries.ts';
 import { TYPE_MOVE_MAX_COLUMNS } from './constants.ts';
 
@@ -48,14 +50,25 @@ const WHOLE_INDEXED: ReadonlySet<FieldTypeKey> = new Set<FieldTypeKey>([
  */
 const INDEXABLE: ReadonlySet<FieldTypeKey> = new Set<FieldTypeKey>([...INDEX_FIELD_TYPES, 'money']);
 
-/** The columns of the type: the first `TYPE_MOVE_MAX_COLUMNS` fields with a stored value. */
-export function columnsOf(type: RecordTypeDef): MoveColumn[] {
+/** The kinds a computed value never has: `writeComputed` refuses them. */
+const NEVER_COMPUTED: ReadonlySet<ColumnKind> = new Set<ColumnKind>(['jsonb', 'uuid']);
+
+/**
+ * The columns of the type: the first `TYPE_MOVE_MAX_COLUMNS` fields with a stored value. A computed
+ * field has one when it is computed on a save or by the job (`formulaMode`); one computed on read
+ * has none. `schema` is the schema of the type: a formula may read records of its other types.
+ */
+export function columnsOf(type: RecordTypeDef, schema: SchemaView): MoveColumn[] {
   const columns: MoveColumn[] = [];
+  const computed = plansOf(schema).types.get(type.id)?.computed;
   for (const field of type.fields) {
     if (columns.length >= TYPE_MOVE_MAX_COLUMNS) break;
     const kind = Object.hasOwn(FIELD_TYPES, field.type) ? FIELD_TYPES[field.type].kind : null;
     if (kind === null || !KINDS.has(kind)) continue;
-    if (field.computed && !field.computed.stored) continue;
+    if (field.computed) {
+      const mode = computed?.get(field.id)?.mode;
+      if ((mode !== 'save' && mode !== 'job') || NEVER_COMPUTED.has(kind)) continue;
+    }
     columns.push({
       fieldId: field.id,
       kind,

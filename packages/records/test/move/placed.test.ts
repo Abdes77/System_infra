@@ -1097,8 +1097,7 @@ describe('system writes on a moved type', () => {
   it('a formula recalculation writes the moved table', async () => {
     const lineId = newId();
     const type = sampleWith([
-      // A value from other records has a column; one computed on a save stays in `extra`
-      // (`columnsOf` gives a column to a computed field marked `stored` only).
+      // A value from other records and one computed on a save both have a column (`columnsOf`).
       ['total', 'number', { computed: { formula: 'SUM(line.amount)', stored: true } }],
       ['shout', 'text', { computed: { formula: 'text & "!"' } }],
       ['double', 'number', { computed: { formula: 'total * 2' } }],
@@ -1125,7 +1124,7 @@ describe('system writes on a moved type', () => {
       }
     }
     const [a, b] = ids as [string, string];
-    const table = await moveType(db, type);
+    const table = await moveType(db, type, { schema });
     await moveType(db, line);
     await reconcileComputed({ db, schema });
     // While it is recalculated a read shows the value computed from the row.
@@ -1142,7 +1141,9 @@ describe('system writes on a moved type', () => {
         version,
         [col(type, 'text')]: text,
         [col(type, 'total')]: total,
-        extra: vals(type, { shout: `${text}!`, double: total * 2 }),
+        [col(type, 'shout')]: `${text}!`,
+        [col(type, 'double')]: total * 2,
+        extra: {},
       });
     expect(await stored()).toEqual(
       new Map([

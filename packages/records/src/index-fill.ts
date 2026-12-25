@@ -20,11 +20,14 @@
 // - A not-ready state row whose field is no longer in the view, or no longer of a supported type,
 //   cannot be filled: it is deleted (never a ready row). Its entries stay but are never read
 //   without a ready row; a new state row re-fills the whole id range.
+// - A type whose records moved to a table of their own (docs/design/part-33.md 2.9) is left alone by
+//   both passes and never waited for: that table has its own indexes. A state row it had stays.
 import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FieldDef, RecordTypeDef, SchemaView } from './contract.ts';
 import { indexTableOf, tableOf } from './store/get.ts';
 import { INDEX_FIELD_TYPES, indexColumnOf, indexValueSql } from './store/index-entries.ts';
+import { movedPlacement } from './store/placement.ts';
 
 /** Records per fill page. */
 export const FILL_PAGE = 1_000;
@@ -68,8 +71,8 @@ const supported = (field: FieldDef): boolean =>
 
 /**
  * Pass 1: a state row (`ready` false) for every field of the view that is flagged `indexed`, of
- * a supported type and without one. Reads first and writes only when a row is missing, in one
- * `commitChange`. Returns the rows it added.
+ * a supported type and without one, unless its type moved to a table of its own. Reads first and
+ * writes only when a row is missing, in one `commitChange`. Returns the rows it added.
  */
 export async function ensureRecordIndexFields(
   db: TenantDb,
@@ -84,15 +87,17 @@ export async function ensureRecordIndexFields(
     }
   }
   if (wanted.length === 0) return [];
-  const have = await db.read((tx) =>
-    tx.query<{ type_id: string; field_id: string }>(
+  const missing = await db.read(async (tx) => {
+    const have = await tx.query<{ type_id: string; field_id: string }>(
       `select type_id::text, field_id::text from tenant.record_index_fields
         where tenant_id = $1::uuid`,
       [db.tenantId],
-    ),
-  );
-  const known = new Set(have.map((r) => `${r.type_id}:${r.field_id}`));
-  const missing = wanted.filter((w) => !known.has(`${w.typeId}:${w.fieldId}`));
+    );
+    const known = new Set(have.map((r) => `${r.type_id}:${r.field_id}`));
+    return wanted.filter(
+      (w) => !known.has(`${w.typeId}:${w.fieldId}`) && !movedPlacement(w.typeId),
+    );
+  });
   if (missing.length === 0) return [];
   return commitChange(db, {
     actor: ACTOR,
@@ -101,13 +106,15 @@ export async function ensureRecordIndexFields(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
+      // The type may have moved since the read above.
+      const open = missing.filter((m) => !movedPlacement(m.typeId));
       const rows = await tx.query<{ type_id: string; field_id: string }>(
         `insert into tenant.record_index_fields (tenant_id, type_id, field_id)
          select $1::uuid, f.type_id, f.field_id
            from unnest($2::uuid[], $3::uuid[]) as f(type_id, field_id)
          on conflict (tenant_id, type_id, field_id) do nothing
          returning type_id::text, field_id::text`,
-        [db.tenantId, missing.map((m) => m.typeId), missing.map((m) => m.fieldId)],
+        [db.tenantId, open.map((m) => m.typeId), open.map((m) => m.fieldId)],
       );
       return rows.map((r) => ({ typeId: r.type_id, fieldId: r.field_id }));
     },
@@ -127,10 +134,13 @@ type StateRow = {
   due: boolean;
 };
 
-/** The not-ready state rows, oldest first, each with whether the 60-second rule lets it fill. */
+/**
+ * The not-ready state rows, oldest first, each with whether the 60-second rule lets it fill; those
+ * of a type whose records are in its own table are left out.
+ */
 function notReady(db: TenantDb, now: Date | null): Promise<StateRow[]> {
-  return db.read((tx) =>
-    tx.query<StateRow>(
+  return db.read(async (tx) => {
+    const rows = await tx.query<StateRow>(
       `select type_id::text, field_id::text,
               created_at <= coalesce($2::timestamptz, clock_timestamp())
                             - make_interval(secs => $3::int / 1000.0) as due
@@ -138,8 +148,9 @@ function notReady(db: TenantDb, now: Date | null): Promise<StateRow[]> {
         where tenant_id = $1::uuid and not ready
         order by created_at, field_id, type_id`,
       [db.tenantId, now ? now.toISOString() : null, FILL_DELAY_MS],
-    ),
-  );
+    );
+    return rows.filter((r) => !movedPlacement(r.type_id));
+  });
 }
 
 /** Where a field's entries come from: the type and field of the view, or null when it cannot be filled. */
@@ -187,7 +198,7 @@ const COLUMNS = ['v_num', 'v_date', 'v_time', 'v_text', 'v_id'] as const;
 
 /**
  * One page of one field in one transaction; null when the state row is gone or ready by now (a
- * concurrent fill or a deletion came first).
+ * concurrent fill or a deletion came first), or when the type moved to its own table by now.
  */
 async function fillPage(
   db: TenantDb,
@@ -202,6 +213,10 @@ async function fillPage(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
+      if (movedPlacement(type.id)) {
+        skipped = true;
+        return { count: 0, ready: false };
+      }
       const [state] = await tx.query<{ fill_after: string | null }>(
         `select fill_after::text from tenant.record_index_fields
           where tenant_id = $1::uuid and type_id = $2::uuid and field_id = $3::uuid and not ready

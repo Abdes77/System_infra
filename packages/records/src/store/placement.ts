@@ -2,7 +2,7 @@
 // §1.10; docs/design/part-33.md 2.1, 2.9). The configuration of a type never changes when its records
 // move to a table of their own; the placement the transaction read is laid over the configured type
 // here, and nowhere else: every SQL builder of the record store asks `placedType` first.
-import { currentTypePlacement, type TypePlacement } from '@erp/db';
+import { currentTenantStorage, currentTypePlacement, type TypePlacement } from '@erp/db';
 import type { FieldDef, RecordTypeDef } from '../contract.ts';
 
 /** The placement of a type for the running tenant transaction; undefined outside one too. */
@@ -14,6 +14,35 @@ function placementHere(typeId: string): TypePlacement | undefined {
     // text never reaches a database.
     return undefined;
   }
+}
+
+/** The placement of a type whose records are in its own table: `moved` or `reverting`. */
+export type MovedPlacement = TypePlacement & Required<Pick<TypePlacement, 'table' | 'columns'>>;
+
+function movedOf(typeId: string, placement: TypePlacement | undefined): MovedPlacement | undefined {
+  if (placement?.state !== 'moved' && placement?.state !== 'reverting') return undefined;
+  if (placement.table === undefined || placement.columns === undefined) {
+    // Never the shared table instead: it holds the records as they were before the move.
+    throw new Error(`the placement of record type ${typeId} names no table`);
+  }
+  return placement as MovedPlacement;
+}
+
+/**
+ * The placement of the type when its records are in its own table for the running tenant
+ * transaction; undefined otherwise, and outside a transaction.
+ */
+export const movedPlacement = (typeId: string): MovedPlacement | undefined =>
+  movedOf(typeId, placementHere(typeId));
+
+/** Every moved type of the running tenant transaction, by type id; throws outside one. */
+export function movedPlacements(): Map<string, MovedPlacement> {
+  const out = new Map<string, MovedPlacement>();
+  for (const [typeId, placement] of Object.entries(currentTenantStorage().types)) {
+    const moved = movedOf(typeId, placement);
+    if (moved) out.set(typeId, moved);
+  }
+  return out;
 }
 
 /**
@@ -32,13 +61,9 @@ const built = new WeakMap<TypePlacement, WeakMap<RecordTypeDef, RecordTypeDef>>(
  */
 export function placedType(type: RecordTypeDef): RecordTypeDef {
   if (type.storage !== 'json') return type;
-  const placement = placementHere(type.id);
-  if (placement?.state !== 'moved' && placement?.state !== 'reverting') return type;
+  const placement = movedPlacement(type.id);
+  if (!placement) return type;
   const { table, columns } = placement;
-  if (table === undefined || columns === undefined) {
-    // Never the shared table instead: it holds the records as they were before the move.
-    throw new Error(`the placement of record type ${type.id} names no table`);
-  }
   let byType = built.get(placement);
   if (!byType) {
     byType = new WeakMap();

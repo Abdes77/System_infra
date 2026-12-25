@@ -101,6 +101,7 @@ const ZERO: IndexPlanCounts = {
   walkTooFew: 0,
   walkTooSpread: 0,
   walkNotFilled: 0,
+  native: 0,
 };
 const countsSince = (before: IndexPlanCounts): Partial<IndexPlanCounts> => {
   const now = indexPlanCounts();

@@ -9,6 +9,9 @@
 //   set for it alone, inside a savepoint; a cancel becomes `QueryLimitError` `QUERY_TOO_SLOW`;
 // - from `GUARD_REFUSE_FROM` a `list` scan for which an index would help is refused before it runs.
 //
+// On a type whose records moved to a table of their own (docs/design/part-33.md 2.9) a field counts
+// as indexed when its column is live and its index ready (`readyIndexFields` of `index-plan.ts`).
+//
 // The limits are module state with a test hook (`setGuardLimits`), as `setIndexPlanLimits` is for
 // the plans of `index-plan.ts`; they are not part of `RecordStoreDeps`.
 import { type TenantReadTx, TransactionTimeoutError } from '@erp/db';

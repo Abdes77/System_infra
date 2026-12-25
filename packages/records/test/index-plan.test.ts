@@ -117,6 +117,7 @@ describe('the test hooks of index-plan.ts', () => {
       walkTooFew: 0,
       walkTooSpread: 0,
       walkNotFilled: 0,
+      native: 0,
     });
   });
 });
@@ -303,6 +304,7 @@ const ZERO: IndexPlanCounts = {
   walkTooFew: 0,
   walkTooSpread: 0,
   walkNotFilled: 0,
+  native: 0,
 };
 const addCounts = (a: IndexPlanCounts, before: IndexPlanCounts, after: IndexPlanCounts) => {
   const out = { ...a };
@@ -836,7 +838,9 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
       await run('not ready', { filter: { v: 1, root: eq('user', OTHER) }, limit: 50 }, lowered);
 
       for (const k of Object.keys(ZERO) as (keyof IndexPlanCounts)[]) {
-        expect(total[k], `${k} over all cases`).toBeGreaterThan(0);
+        // `native` is no path: it counts the lists of a type in its own table, and this one has not moved.
+        if (k === 'native') expect(total[k]).toBe(0);
+        else expect(total[k], `${k} over all cases`).toBeGreaterThan(0);
       }
     },
     LONG,

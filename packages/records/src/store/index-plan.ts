@@ -26,9 +26,18 @@
 // COMMITTED, so the boundary, the candidates and the rows must share one snapshot. No candidate id
 // leaves the database, and the rows come from the record table only.
 //
+// A type whose records moved to a table of their own (docs/design/part-33.md 2.9) runs the same
+// statements with that table in the place of the shared index (`native`): a live row with a value is
+// the entry, and the conditions are those of the table's own partial indexes. Its usable fields are
+// those whose column is live and whose index is ready in the placement of the transaction; no state
+// row and no entry of the shared index is read. Under forced row security PostgreSQL makes only a
+// leakproof comparison the condition of an index, so a text is compared by its bytes up to
+// `WHOLE_TEXT_LENGTH` characters or by its md5, and a number is compared on every entry of its
+// index, as in the shared index (docs/DECISIONS.md, TS10B plan).
+//
 // The limits and the counters below are test hooks (`packages/records/test/index-plan.test.ts`);
 // they are module state, not part of `RecordStoreDeps`.
-import type { TenantReadTx } from '@erp/db';
+import { type TenantReadTx, WHOLE_TEXT_LENGTH } from '@erp/db';
 import type {
   AccessRule,
   Expr,
@@ -43,7 +52,7 @@ import type {
 import { ExprError, FIELD_TYPES } from '../contract.ts';
 import { fits } from '../expr/check.ts';
 import { parseExpr } from '../expr/schema.ts';
-import { indexTableOf } from './get.ts';
+import { indexTableOf, tableOf } from './get.ts';
 import {
   COLUMN_CAST,
   INDEX_FIELD_TYPES,
@@ -52,6 +61,7 @@ import {
   isTextIndexField,
   TEXT_ENTRY_LENGTH,
 } from './index-entries.ts';
+import { type MovedPlacement, movedPlacement } from './placement.ts';
 
 export type ListPlan = 'lookup' | 'walk' | 'scan';
 
@@ -78,6 +88,7 @@ export const DEFAULT_INDEX_PLAN_LIMITS: Readonly<IndexPlanLimits> = Object.freez
  * second size matched fewer than `limit + 1` rows), `walkTooSpread` (more than `spreadFactor` × N
  * candidates) or `walkNotFilled` (fewer than N entries were left and they did not fill the page).
  * The walk of a scoped read (`streamWalkStatement`) runs at the second size only and counts `walk2`.
+ * `native` counts, beside the path, every call on a type whose records are in its own table.
  */
 export interface IndexPlanCounts {
   lookup: number;
@@ -87,6 +98,7 @@ export interface IndexPlanCounts {
   walkTooFew: number;
   walkTooSpread: number;
   walkNotFilled: number;
+  native: number;
 }
 export type IndexPlanPath = 'lookup' | 'walk1' | 'walk2' | 'scan';
 export type WalkFallback = 'walkTooFew' | 'walkTooSpread' | 'walkNotFilled';
@@ -104,6 +116,7 @@ const zeroCounts = (): IndexPlanCounts => ({
   walkTooFew: 0,
   walkTooSpread: 0,
   walkNotFilled: 0,
+  native: 0,
 });
 
 let limits: IndexPlanLimits = copyLimits(DEFAULT_INDEX_PLAN_LIMITS);
@@ -147,13 +160,17 @@ export function resetIndexPlanCounts(): void {
   counts = zeroCounts();
 }
 
-/** Counts one `list` call: the path that answered it and, for a walk that fell back, the reason. */
-export function countIndexPlan(path: IndexPlanPath, fallback?: WalkFallback): void {
+/**
+ * Counts one `list` call: the path that answered it, for a walk that fell back the reason, and
+ * whether the type's records are in its own table.
+ */
+export function countIndexPlan(path: IndexPlanPath, fallback?: WalkFallback, native = false): void {
   if (fallback !== undefined && path !== 'scan') {
     throw new Error('countIndexPlan: only a scan has a fallback reason');
   }
   counts[path]++;
   if (fallback !== undefined) counts[fallback]++;
+  if (native) counts.native++;
 }
 
 /** True when `RECORD_INDEX=off` forces the scan; read at each call. */
@@ -208,11 +225,14 @@ export interface WalkStep {
 /**
  * The plan of one `list` call: `plan` is the first plan tried (`lookup`, else `walk`, else
  * `scan`); `list` tries the walk when the lookup finds too many entries, and the scan last.
+ * `native` is there, and true, only for a type whose records are in its own table: its steps take
+ * their candidates from the indexes of that table (`AttemptBase.native`).
  */
 export interface IndexPlanChoice {
   plan: ListPlan;
   lookup: LookupStep | null;
   walk: WalkStep | null;
+  native?: true;
 }
 
 const SCAN: IndexPlanChoice = Object.freeze({ plan: 'scan', lookup: null, walk: null });
@@ -381,7 +401,8 @@ export function suggestIndex(view: SchemaView, query: IndexPlanQuery): string[] 
 /**
  * The plan of a `list` query on a view (design §2.3 fork 5). A field is usable only when it is
  * flagged `indexed` in `view`, its type is in `INDEX_FIELD_TYPES` and its id is in `ready` (its
- * state row is ready). `RECORD_INDEX=off` forces the scan.
+ * state row is ready). For a moved type the placement of the running transaction says it instead of
+ * `ready`: its column is live and its index ready. `RECORD_INDEX=off` forces the scan.
  */
 export function planList(
   view: SchemaView,
@@ -390,15 +411,17 @@ export function planList(
   if (recordIndexOff()) return SCAN;
   const type = view.types.find((t) => t.id === query.typeId);
   if (!type) return SCAN;
+  const moved = movedPlacement(type.id);
+  const ready = (id: string): boolean =>
+    moved ? readyColumn(moved, id) !== null : query.ready.has(id);
   // An `eq` or `in` part comes before a range: a query that was a lookup before ranges existed
   // (T02BS12) stays one, and a wide range on an earlier part cannot push it to the scan.
-  const usable = lookupsOf(type, query.filter, 'flagged').filter((l) =>
-    query.ready.has(l.field.id),
-  );
+  const usable = lookupsOf(type, query.filter, 'flagged').filter((l) => ready(l.field.id));
   const lookup = usable.find((l) => l.values !== null) ?? usable[0] ?? null;
   const candidate = walkOf(type, query, 'flagged');
-  const walk = candidate && query.ready.has(candidate.field.id) ? candidate : null;
-  return { plan: lookup ? 'lookup' : walk ? 'walk' : 'scan', lookup, walk };
+  const walk = candidate && ready(candidate.field.id) ? candidate : null;
+  const plan = lookup ? 'lookup' : walk ? 'walk' : 'scan';
+  return { plan, lookup, walk, ...(moved ? { native: true as const } : {}) };
 }
 
 // ---------- candidates from the read condition (step TPERFS02b) ----------
@@ -510,12 +533,23 @@ export function scopeStepOf(type: RecordTypeDef, rule: AccessRule | undefined): 
   return null;
 }
 
-/** The ids among `fieldIds` whose state row is ready: one statement, read once per call. */
+/** The column of a field of a moved type when it is live and its index ready; null otherwise. */
+function readyColumn(placement: MovedPlacement, fieldId: string): string | null {
+  const row = Object.hasOwn(placement.columns, fieldId) ? placement.columns[fieldId] : undefined;
+  return row?.state === 'live' && row.indexReady ? row.column : null;
+}
+
+/**
+ * The ids among `fieldIds` whose index is ready: by their state rows, one statement, read once per
+ * call; for a moved type by its placement, which the transaction already has.
+ */
 export async function readyIndexFields(
   tx: TenantReadTx,
   typeId: string,
   fieldIds: readonly string[],
 ): Promise<Set<string>> {
+  const moved = movedPlacement(typeId);
+  if (moved) return new Set(fieldIds.filter((id) => readyColumn(moved, id) !== null));
   const rows = await tx.query<{ field_id: string }>(
     `select s.field_id::text as field_id from tenant.record_index_fields s
       where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.field_id = any($3::uuid[])
@@ -548,6 +582,8 @@ export interface AttemptBase {
   /** The parameters of the page statement; `$1` is the type id. */
   params: readonly unknown[];
   rows: PageRows;
+  /** The type's own table when its records moved there: the source of the entries. */
+  native?: NativeEntries | null;
   /**
    * The test of one candidate, for the walk of a scoped read (`streamWalkStatement`): a boolean
    * SQL expression, true when the record of the page statement's table whose conditions (type,
@@ -564,17 +600,122 @@ function adder(params: unknown[]) {
   };
 }
 
-/** The entries of one field: tenant, type, field and `<col> is not null`, as in the partial indexes of 0111. */
+/** The generated table of a moved type as the source of the entries of its fields. */
+export interface NativeEntries {
+  /** The table, for SQL text. */
+  table: string;
+  /** The column of a field whose column is live and index ready; null for any other. */
+  column(fieldId: string): string | null;
+}
+
+/** The own table of a type whose records moved, in the running tenant transaction; else null. */
+export function nativeEntriesOf(type: RecordTypeDef): NativeEntries | null {
+  const moved = movedPlacement(type.id);
+  if (!moved) return null;
+  return { table: tableOf(type), column: (fieldId) => readyColumn(moved, fieldId) };
+}
+
+/** The entries of one field, over the alias `i`, and how a value is compared with them. */
+interface EntrySource {
+  /** What follows `from` and comes before the alias. */
+  from: string;
+  /** The conditions every entry meets: those of the partial index that serves them. */
+  where: string;
+  /** The record id of an entry. */
+  id: string;
+  /** The same as a select list that names it `record_id`. */
+  pick: string;
+  /** The value of an entry. */
+  value: string;
+  /** What `value` holds for the text `v` of a value of the query. */
+  element: string;
+  /** The order the entries of a range are taken in; empty where the index table needs none. */
+  rangeOrder: string;
+}
+
+type Step = LookupStep | WalkStep | ScopeStep;
+
+/** Tenant, type, field and `<col> is not null`, as in the partial indexes of 0111; or `nativeSource`. */
 function entriesOf(
-  base: Pick<AttemptBase, 'tenantId'>,
-  field: FieldDef,
-  column: IndexColumn,
+  base: Pick<AttemptBase, 'tenantId' | 'native'>,
+  step: Step,
   add: ReturnType<typeof adder>,
-): string {
-  return (
-    `i.tenant_id = ${add(base.tenantId, 'uuid')} and i.type_id = $1::uuid` +
-    ` and i.field_id = ${add(field.id, 'uuid')} and i.${column} is not null`
-  );
+): EntrySource {
+  if (base.native) return nativeSource(base.tenantId, base.native, step, add);
+  const { field, column } = step;
+  return {
+    from: indexTableOf(),
+    where:
+      `i.tenant_id = ${add(base.tenantId, 'uuid')} and i.type_id = $1::uuid` +
+      ` and i.field_id = ${add(field.id, 'uuid')} and i.${column} is not null`,
+    id: 'i.record_id',
+    pick: 'i.record_id',
+    value: `i.${column}`,
+    element: isTextIndexField(field)
+      ? `left(v::text, ${TEXT_ENTRY_LENGTH})`
+      : `v::${COLUMN_CAST[column]}`,
+    rangeOrder: '',
+  };
+}
+
+/** True when the index on the whole value holds every value: PostgreSQL counts characters. */
+const allWhole = (values: readonly (string | number)[]): boolean =>
+  values.every((v) => [...String(v)].length <= WHOLE_TEXT_LENGTH);
+
+/**
+ * The entries of a field in the type's own table, as its partial indexes hold them
+ * (`packages/db/src/generated/render.ts`): the live rows with a value, by the column; for a text
+ * by its bytes, from the index on values of at most `WHOLE_TEXT_LENGTH` characters, or, when a
+ * value of the query is longer, by its md5. The conditions of the first must be written word for
+ * word as in the index, or PostgreSQL does not use it.
+ */
+function nativeSource(
+  tenantId: string,
+  native: NativeEntries,
+  step: Step,
+  add: ReturnType<typeof adder>,
+): EntrySource {
+  const name = native.column(step.field.id);
+  if (name === null) throw new Error(`field ${step.field.id} has no ready index of its own`);
+  const column = `i."${name}"`;
+  const source: EntrySource = {
+    from: native.table,
+    where:
+      `i.tenant_id = ${add(tenantId, 'uuid')} and i.type_id = $1::uuid` +
+      ` and i.deleted_at is null and ${column} is not null`,
+    id: 'i.id',
+    pick: 'i.id as record_id',
+    value: column,
+    element: `v::${COLUMN_CAST[step.column]}`,
+    // For a wide range the planner weighs the entries against the whole table and takes the table
+    // where the records are short; in the order of the index that would need a sort.
+    rangeOrder: ` order by ${column}`,
+  };
+  if (step.column === 'v_num') {
+    // The comparison is no condition of the index, so every entry is read whatever the values are.
+    // As for a wide range the planner would take the table where the records are short, up to four
+    // times the pages of the index: the entries are asked for in the order of the index, kept apart
+    // by `offset 0`, before anything is compared.
+    const order = 'dir' in step ? step.dir : 'asc';
+    return {
+      ...source,
+      from:
+        `(select i.id, ${column} from ${native.table} i where ${source.where}` +
+        ` order by ${column} ${order} offset 0)`,
+      where: `${column} is not null`,
+      rangeOrder: '',
+    };
+  }
+  if (step.column !== 'v_text') return source;
+  if ('values' in step && step.values && !allWhole(step.values)) {
+    return { ...source, value: `md5(${column})`, element: 'md5(v)' };
+  }
+  return {
+    ...source,
+    where: `${source.where} and ${WHOLE_TEXT_LENGTH} >= length(${column})`,
+    value: `${column} collate "C"`,
+    element: 'v',
+  };
 }
 
 /** The SQL op of a range bound. */
@@ -595,13 +736,12 @@ export function lookupStatement(
 ): AttemptStatement {
   const params = [...base.params];
   const add = adder(params);
-  const entries = entriesOf(base, step.field, step.column, add);
-  const match = lookupMatch(step, add);
+  const entries = entriesOf(base, step, add);
+  const match = lookupMatch(step, entries, add);
   const probeSize = add(lookupMax + 1, 'int');
-  const index = indexTableOf();
   const text =
     `with plan_probe as materialized (` +
-    `select i.record_id from ${index} i where ${entries}` +
+    `select ${entries.pick} from ${entries.from} i where ${entries.where}` +
     ` and ${match}` +
     ` limit ${probeSize}), ` +
     `plan_state as (select count(*)::int as plan_entries from plan_probe) ` +
@@ -614,24 +754,26 @@ export function lookupStatement(
 }
 
 /**
- * The entries a lookup takes, over the alias `i`: those of a `LookupStep` (its values or its
+ * The entries a lookup takes, over the alias `i`, as the end of a `where`: those of a `LookupStep` (its values or its
  * range) or of a `ScopeStep`. A scope's ids are one `uuid[]` parameter, never SQL text and never
  * a second copy of the read condition's parameters (rule 4 of TPERFS02b).
  */
-function lookupMatch(step: LookupStep | ScopeStep, add: ReturnType<typeof adder>): string {
-  const column = `i.${step.column}`;
+function lookupMatch(
+  step: LookupStep | ScopeStep,
+  entries: EntrySource,
+  add: ReturnType<typeof adder>,
+): string {
+  const column = entries.value;
   if ('ids' in step) return `${column} = any(${add(step.ids, 'uuid[]')})`;
   const cast = COLUMN_CAST[step.column];
   if (step.range) {
     return step.range
       .map((b) => `${column} ${RANGE_SQL[b.op]} ${add(b.value, cast)}`)
-      .join(' and ');
+      .join(' and ')
+      .concat(entries.rangeOrder);
   }
   const values = add(JSON.stringify(step.values ?? []), 'jsonb');
-  const element = isTextIndexField(step.field)
-    ? `left(v::text, ${TEXT_ENTRY_LENGTH})`
-    : `v::${cast}`;
-  return `${column} = any(array(select ${element} from jsonb_array_elements_text(${values}) as e(v)))`;
+  return `${column} = any(array(select ${entries.element} from jsonb_array_elements_text(${values}) as e(v)))`;
 }
 
 /**
@@ -644,17 +786,16 @@ export function probeStatement(
   typeId: string,
   steps: readonly (LookupStep | ScopeStep)[],
   lookupMax: number,
+  native: NativeEntries | null = null,
 ): AttemptStatement {
   const params: unknown[] = [typeId];
   const add = adder(params);
-  const base = { tenantId };
-  const index = indexTableOf();
   const counts = steps.map((step, n) => {
-    const entries = entriesOf(base, step.field, step.column, add);
-    const match = lookupMatch(step, add);
+    const entries = entriesOf({ tenantId, native }, step, add);
+    const match = lookupMatch(step, entries, add);
     const probeSize = add(lookupMax + 1, 'int');
     return (
-      `(select count(*)::int from (select 1 from ${index} i where ${entries}` +
+      `(select count(*)::int from (select 1 from ${entries.from} i where ${entries.where}` +
       ` and ${match} limit ${probeSize}) p) as plan_${n}`
     );
   });
@@ -689,34 +830,34 @@ export function walkStatement(
 ): AttemptStatement {
   const params = [...base.params];
   const add = adder(params);
-  const column = `i.${step.column}`;
+  const source = entriesOf(base, step, add);
+  const column = source.value;
   const cast = COLUMN_CAST[step.column];
   const asc = step.dir === 'asc';
   const beyond = asc ? '>' : '<';
   const atOrBeyond = asc ? '>=' : '<=';
   const upTo = asc ? '<=' : '>=';
-  let entries = entriesOf(base, step.field, step.column, add);
+  let entries = source.where;
   const recheck: string[] = [];
   if (opts.cursor) {
     const value = add(opts.cursor.value, cast);
     entries += ` and ${column} ${atOrBeyond} ${value}`;
     if (opts.oneKey) {
-      entries += ` and (${column} ${beyond} ${value} or i.record_id > ${add(opts.cursor.id, 'uuid')})`;
+      entries += ` and (${column} ${beyond} ${value} or ${source.id} > ${add(opts.cursor.id, 'uuid')})`;
     }
     recheck.push(`${opts.sortSql} ${atOrBeyond} ${value}`);
   }
   const size = add(opts.size, 'int');
   const candSize = add(opts.size * opts.spreadFactor + 1, 'int');
   const bound = '(select plan_bound.plan_b from plan_bound)';
-  const index = indexTableOf();
   const text =
     `with plan_head as materialized (` +
-    `select ${column} as v from ${index} i where ${entries}` +
+    `select ${column} as v from ${source.from} i where ${entries}` +
     ` order by ${column} ${step.dir} limit ${size}), ` +
     `plan_bound as (select count(*)::int as plan_left, ${asc ? 'max' : 'min'}(plan_head.v) as plan_b` +
     ` from plan_head), ` +
     `plan_cand as materialized (` +
-    `select i.record_id from ${index} i where ${entries} and ${column} ${upTo} ${bound}` +
+    `select ${source.pick} from ${source.from} i where ${entries} and ${column} ${upTo} ${bound}` +
     ` limit ${candSize}), ` +
     `plan_state as (select plan_bound.plan_left,` +
     ` (select count(*)::int from plan_cand) as plan_cands from plan_bound) ` +
@@ -758,19 +899,20 @@ export function streamWalkStatement(
   if (!base.matches) throw new Error('streamWalkStatement: the base has no candidate test');
   const params = [...base.params];
   const add = adder(params);
-  const column = `i.${step.column}`;
+  const source = entriesOf(base, step, add);
+  const column = source.value;
   const cast = COLUMN_CAST[step.column];
   const asc = step.dir === 'asc';
   const beyond = asc ? '>' : '<';
   const atOrBeyond = asc ? '>=' : '<=';
   const upTo = asc ? '<=' : '>=';
-  let entries = entriesOf(base, step.field, step.column, add);
+  let entries = source.where;
   const recheck: string[] = [];
   if (opts.cursor) {
     const value = add(opts.cursor.value, cast);
     entries += ` and ${column} ${atOrBeyond} ${value}`;
     if (opts.oneKey) {
-      entries += ` and (${column} ${beyond} ${value} or i.record_id > ${add(opts.cursor.id, 'uuid')})`;
+      entries += ` and (${column} ${beyond} ${value} or ${source.id} > ${add(opts.cursor.id, 'uuid')})`;
     }
     recheck.push(`${opts.sortSql} ${atOrBeyond} ${value}`);
   }
@@ -779,21 +921,20 @@ export function streamWalkStatement(
   const pageSize = add(opts.limit + 1, 'int');
   const bound = '(select plan_bound.plan_b from plan_bound)';
   const cands = '(select plan_count.plan_cands from plan_count)';
-  const index = indexTableOf();
   // `offset 0` keeps the test a subplan run per candidate in index order, so the walk stops at
   // the page; without it the planner may join every candidate with the record table.
-  const test = base.matches(['r.id = i.record_id', `${opts.sortSql} = ${column}`]);
+  const test = base.matches([`r.id = ${source.id}`, `${opts.sortSql} = ${column}`]);
   const text =
     `with plan_head as materialized (` +
-    `select ${column} as v from ${index} i where ${entries}` +
+    `select ${column} as v from ${source.from} i where ${entries}` +
     ` order by ${column} ${step.dir} limit ${size}), ` +
     `plan_bound as (select count(*)::int as plan_left, ${asc ? 'max' : 'min'}(plan_head.v) as plan_b` +
     ` from plan_head), ` +
     `plan_count as (select count(*)::int as plan_cands from (` +
-    `select 1 from ${index} i where ${entries} and ${column} ${upTo} ${bound}` +
+    `select 1 from ${source.from} i where ${entries} and ${column} ${upTo} ${bound}` +
     ` limit ${candSize}) c), ` +
     `plan_stream as materialized (` +
-    `select i.record_id from ${index} i where ${entries} and ${column} ${upTo} ${bound}` +
+    `select ${source.pick} from ${source.from} i where ${entries} and ${column} ${upTo} ${bound}` +
     ` and ${cands} < ${candSize} and ${test}` +
     ` order by ${column} ${step.dir} fetch first (${pageSize}) rows with ties), ` +
     `plan_state as (select plan_bound.plan_left, ${cands} as plan_cands from plan_bound) ` +
