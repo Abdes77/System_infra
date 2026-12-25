@@ -1,6 +1,6 @@
 # T15K (tax setup from the country pack): hand-over
 
-Branch `claude/final-build-t15k`, pull request 208, chain C. The track is finished; only the lane is left. Head on GitHub when this was written: 7305d53f0, holding main fccd63fb6 (25 December 2026, 02:30 UTC). Each merge has an independent review: `autobuild/archive/T15K/reports/T15Kmerge5.review.md` to `T15Kmerge7.review.md`.
+Branch `claude/final-build-t15k`, pull request 208, chain C. The track is finished; only the lane is left. Head on GitHub when this was written: 7305d53f0, holding main fccd63fb6 (25 December 2026, 02:30 UTC); main f4948a84c is merged since. Each merge has an independent review: `autobuild/archive/T15K/reports/T15Kmerge5.review.md` to `T15Kmerge7.review.md`.
 
 ## Merging main at its turn
 
