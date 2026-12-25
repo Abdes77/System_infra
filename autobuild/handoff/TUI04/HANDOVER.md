@@ -1,4 +1,4 @@
-# Hand-over of track TUI04, renewed 25 December 2026, 14:00 UTC (chain E)
+# Hand-over of track TUI04, renewed 25 December 2026, 15:06 UTC (chain E); PARKED
 
 **The chain session of chain E is `session_01LiNex3EWvEKm6pVDSwp3dq`** (board line 888); reports go there.
 
@@ -16,7 +16,11 @@ Whoever takes over needs only this branch and this file. The board's order 808 g
 - **S01e's review** (did not see the work): no fault in the product; it added tests for three behaviours nothing tested. Full verify exit 0 in 2,861 s.
 - **S01f** (finding TUI04S01e-R1, permissions, low, given to this track by the chain session): the notice of S01e also covers API keys and outgoing webhooks. Its review ran on Opus at high (orders 871 and 872; 27 planted faults, all red, no fault in the code); **the reading on the stronger model is owed, `autobuild/FABLE_OWED.md`, after the reset.** Two points of the review (permissions, low): TUI04S01f-R1 accepted for a notice, not built; TUI04S01f-R2 goes to the keeper. The chain session has the steps.
 - **S05** (the step tree): its review repaired seven problems; full verify after them exit 0 in 3,827 s. Left for S10: a refused tree change shows its alert twice, above the page and in the tree.
-- **Under way: S06** (step forms: condition, create, change, wait), begun 14:00 UTC on 25 December. How far: `ab.mjs status`, `git log`.
+- **Under way: S06** (step forms: condition, create, change, wait): **built, its gate passed (`4c84d5507`, full verify exit 0 in 3,081 s), NOT reviewed, not closed.** The run is paused, nothing is half done in the tree, no agent was started on the review.
+  **To go on:** `ab.mjs resume` (another session: `takeover --lean` first), then `next`: it prints the review (Opus, high, by an agent that did not see the work; it is no rights change). It has forms: section 6 of the spec, "A step with a form", holds.
+  The proof of the full verify lies in `S06-verify/` beside this file; in a new container unpack it before the gate: `mkdir -p .tmp; for f in autobuild/handoff/TUI04/S06-verify/*.gz; do gunzip -c $f > .tmp/$(basename $f .gz); done`. It holds as long as the review changes no product file. Delete the folder when S06 is closed.
+- **Owed on the stronger model after the reset:** S01f's review (permissions; row in `autobuild/FABLE_OWED.md`), while the account's usage of it is under 70 %.
+- **Check-in:** `trig_016hsgu8Tocrxtq9c1aud37G` is switched off; the session switches it on again when it goes on. One single wake is set for 31 December, 21:35 UTC.
 - **After it:** S07, S08 (step forms), S09a. No pull request exists.
 - **Main `0f415bde3` is merged** (25 December, 09:12 UTC, `fea51e838`): conflicts only in shared lists and documents, both sides kept; typecheck, lint and check exit 0 on it. Order 705 asked nothing here: this track has no list sorted by a time.
 
