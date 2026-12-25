@@ -1052,6 +1052,7 @@ async function buildTenant(
     },
   });
   const subscriptionId = newId();
+  const intakeOfferId = newId();
   const memberRowId = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
@@ -1186,6 +1187,22 @@ async function buildTenant(
       `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} reason`, newId()],
+    );
+    // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
+    // its unfamiliar header are the sentinel.
+    await c.query(
+      `insert into platform.intake_profile_offers
+         (id, tenant_id, offered_by, state, signatures, body, unfamiliar)
+       values ($1::uuid, $2::uuid, $3::uuid, 'offered', array[$4::text], $5::text::jsonb,
+               array[$6::text])`,
+      [
+        intakeOfferId,
+        seeded.tenantId,
+        user(ownerEmail),
+        createHash('sha256').update(`k1-offer-${seeded.tenantId}`).digest('hex'),
+        JSON.stringify({ version: 1, from: [`${sentinel} header`] }),
+        `${sentinel} header`,
+      ],
     );
     return String(row?.id);
   });
@@ -1703,6 +1720,7 @@ async function buildTenant(
     ssoConnectionId: ssoConnection.id,
     scimTokenId: scimToken.id,
     directoryGroupId: directoryGroup.id,
+    intakeOfferId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1797,6 +1815,7 @@ async function buildTenant(
       ids.ssoConnectionId,
       ids.scimTokenId,
       ids.directoryGroupId,
+      ids.intakeOfferId,
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.portalRoleId,
@@ -2438,6 +2457,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.experiment_switches': [
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
+    ],
+    'platform.intake_profile_offers': [
+      'x::text',
+      'platform.intake_profile_offers x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, the ids in its text.

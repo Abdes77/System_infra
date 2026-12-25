@@ -283,6 +283,8 @@ export interface TenantIds {
   webhookDeliveryId: string;
   /** A second endpoint of the tenant, `paused`, with one `held` delivery about `recordId`. */
   webhookPausedEndpointId: string;
+  /** An open offer of the tenant to the shelf of learned import profiles; its text is the sentinel. */
+  intakeOfferId: string;
 }
 export type IdKind = keyof TenantIds;
 
