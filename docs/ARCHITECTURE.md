@@ -3929,7 +3929,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...` and `exports/<tenant>/<operation>.tar.gz` exist. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
-**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. `pnpm rehearse:archive` rehearses it under load.
+**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. An owner run whose lease ran out answers `waits for another run`, and one that gives up leaves the mark `dropping` of another, so a month that is gone is always noted `done` by the next run. `pnpm rehearse:archive` rehearses it under load.
 
 **Automatic deletion.** It is off for every tenant until staff give the tenant the key `lifecycle.auto_delete` by an override. Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time.
 
@@ -4049,9 +4049,14 @@ The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`
   more file after the folder's own (the upgrade rehearsal's
   `tools/rehearse/migrations/9999_rehearsal.sql`). `pnpm check:migrations` runs squawk and
   rejects table rewrites and blocking index builds.
+  The lock belongs to one connection, and the driver replaces a cut one without an error: every
+  file is applied only on the connection that took the lock; after a cut the run takes it again,
+  waits for a run that has it by now, and reads anew what is applied.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
-  runs them and tracks them in `meta.online_steps` of the platform database. The folder holds
+  runs them and tracks them in `meta.online_steps` of the platform database. A run whose
+  connection was cut has lost its advisory lock: it stops before its next write of the state or
+  of the tenant cursor, and the next run continues the step. The folder holds
   real steps only; the example to copy is the test fixture
   `packages/db/test/fixtures/online/0001_example.ts`. A step recorded in `meta.online_steps`
   whose file is gone (`0001_example` on databases where the former example ran) is left as it
@@ -4312,12 +4317,20 @@ empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks a
 Since track T01A (T01AS14, design part 1 section 2.11) the workflow has the job `deploy`
 (pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
 `release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
-deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
+deployment, and `queue: max`, so no waiting job is cancelled by a later one), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
 commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `pull`, `build`,
-`deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+`deploy --prebuilt`). It skips itself while the secrets `RELEASE_VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
 `main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
 `ci-workflow` (with the tests of its copies) and `deploy-config` hold both rules. The job runs no online step.
+Both jobs first ask `tools/deploy/release.mjs` whether their commit may go live: an older commit never
+replaces a newer one. What is live is the newest GitHub deployment of the environment
+`hosted-release`, which `deploy` adds right before its first deploy command; GitHub's comparison of
+the two commits decides. An overtaken commit is skipped without an error, with a notice on the run's page, or a
+warning when the newest deployment did not end with `success`; an unclear answer is an error. A
+rollback on purpose names its commit in the repository variable `RELEASE_ROLLBACK_TO`
+(`docs/RUNBOOK.md`, "Roll a release back"), and its deployment remembers the newest commit there was,
+so the one taken back does not return by a late run.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -4582,7 +4595,7 @@ answer 503 `tenant-domain-invalid`); `HOSTING_CNAME_TARGET` (client; the DNS tar
 tenants for custom domains, §5; required in production once `HOSTING_API_TOKEN` is set, or the
 client API answers 503 `hosting-cname-missing`); `AUTH_CENSUS_FILE` (tests only; the file the
 sign-in adapter's census appends to, §11; empty writes nothing). The CI job `deploy` reads the
-secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
+secrets `RELEASE_VERCEL_TOKEN` (as `VERCEL_TOKEN`), `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
 (§16).
 
 Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a

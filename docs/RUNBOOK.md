@@ -89,7 +89,8 @@ pnpm db:online
 
 `pnpm db:migrate` is safe to run again: it applies only the files not yet applied. `pnpm
 db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
-can be stopped and run again, it continues where it stopped. Do the migration before you release
+can be stopped and run again, it continues where it stopped. `online: the connection that held the
+lock of this run was lost` means the same: run it again. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
 With a standby (`STANDBY_URLS` set) run `pnpm standby:migrate` instead: `pnpm db:migrate` refuses then ("Set up the standby"). `pnpm db:parts` on the primary is safe while a standby copies (the next sync makes the parts there), and the standby needs nothing more for them.
 A new column with `default now()`, `gen_random_uuid()` or an identity on a table with rows gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it, and `pnpm standby:init --rebuild` makes a pair equal again. The migration adds the column without a default and then sets the default; the existing rows of a platform table are filled by an `update` between the two, those of a tenant table by an online step on the primary, because an `update` in a migration reaches no row there and gives no error (`docs/HOWTO.md`, "Add a migration").
@@ -208,7 +209,12 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    is false in both `vercel.json` files). The order is verify, then e2e, then migrate, then
    deploy: `deploy` needs all three, shares a concurrency group with `migrate` (two pushes never
    interleave a migration and a deployment), refuses to run when the migration did not run, and
-   deploys the tested commit to both Vercel projects with the Vercel command line. It is skipped
+   deploys the tested commit to both Vercel projects with the Vercel command line. An older commit
+   never replaces a newer one that is live, however late its run comes or how often it is repeated:
+   the job is then green, and the run's page shows the notice `a newer commit was noted as released
+   before it` ("Roll a release back" is the way to do it on purpose). As a **warning** it adds that the
+   release of the newer commit did not end well: then that one may not be live either, so run its job
+   `deploy` again. It is skipped
    while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
    Claude Code runs `pnpm db:online`.
 
@@ -237,6 +243,41 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    and it is switched on for none yet ("Automatic deletion of closed tenants, and how to hold it").
    An automatic deletion that waits at the release is paused; one that is `running` and has removed
    nothing yet stops too (`switched_off`), but its Stripe subscriptions may already be cancelled.
+
+## Roll a release back
+
+What is live is noted on GitHub: job `deploy` adds a deployment of the environment `hosted-release` right
+before its first deploy command, and the newest one names the live commit, also when that job
+stopped half-way. A deployment made by hand on Vercel is not noted there: use the ways below.
+
+**To an earlier commit, in minutes.** Migrations are not undone; they are additive, so the earlier code
+runs on the newer database.
+
+1. On GitHub, under Settings, Secrets and variables, Actions, Variables: set the repository variable
+   `RELEASE_ROLLBACK_TO` to the full id (40 characters) of the commit to go back to.
+2. Under Actions, open the run `ci` of that commit on `main` and run its job `deploy` again. If it says
+   that the migration did not run, or `a newer commit was noted as released before this one (see job
+   migrate)`, run its job
+   `migrate` again; `deploy` follows by itself. The step "Ask whether a newer commit is live" says
+   `rollback on purpose`. If it says that a newer commit was noted instead, the run did not get the
+   variable: use the second way.
+3. While the variable is set every other commit is held: its jobs are red with `held:
+   RELEASE_ROLLBACK_TO names ...`. Merge the repair, remove the variable, and run the failed jobs of
+   the newest run again. A late run of the commit that was taken back stays out by itself.
+
+GitHub runs a job again for 30 days after its first run, with the workflow file of its own commit. The
+files from before this rule neither ask nor note anything. They read the hosting token from the
+secret `VERCEL_TOKEN`; the rule's file reads `RELEASE_VERCEL_TOKEN`. So never add a secret called
+`VERCEL_TOKEN`: without it the job `deploy` of an old commit skips itself.
+
+**By a new commit, always possible.** Revert the bad commit (`git revert`) in a pull request and merge it: it
+is the newest commit and goes out as every release does, after all tests.
+
+`release: GitHub answered ...` means that the list could not be read or written: run the job again. From "Note the
+release" nothing was deployed. From "Note how the release ended" both apps were, if their steps are green, and only
+the note is missing.
+`... are on different histories` means that the history of `main` was rewritten: when the commit is right, set
+`RELEASE_ROLLBACK_TO` to it as above and run the job again.
 
 ## Extend a tenant's grace period
 
@@ -2956,7 +2997,7 @@ Use this when the primary's region is lost. Changes made after the standby's dat
    - `SWITCH_CLIENT_<VARIABLE>` and `SWITCH_ADMIN_<VARIABLE>`: the new values of `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every `TENANT_DATABASE_URL_<ID>` of each project, the pooled addresses at the standby's host of `erp_client` (client) and `erp_admin` (admin);
    - `STANDBY_HOSTING_REGION` (the hosting region next to the standby, for example `lhr1`), `APP_DOMAIN`;
    - `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`.
-2. Pause the deployment of `main` until you are switched back: the committed `vercel.json` files (client, admin, portal) still say `fra1`, and a deployment would move the functions away from the database. Merge nothing; to be sure, remove the GitHub secret `VERCEL_TOKEN` (the job `deploy` skips itself without it).
+2. Pause the deployment of `main` until you are switched back: the committed `vercel.json` files (client, admin, portal) still say `fra1`, and a deployment would move the functions away from the database. Merge nothing; to be sure, remove the GitHub secret `RELEASE_VERCEL_TOKEN` (the job `deploy` skips itself without it).
 3. Delete a state file (`standby-switch.json`) left by an earlier, finished switch, or give another `--state <file>` each time: it refuses a new switch, the plan too. `pnpm standby:status` shows what each standby holds. `pnpm standby:switch --disaster` prints the plan and changes nothing; `--dry-run` also runs the read-only preflight.
 4. `pnpm standby:switch --disaster --confirm main` (every pair of the run, comma separated, for example `--confirm platform,main`; `--names a,b` for some). `--log` adds the time to `docs/KPI_LOG.md`. It fences the old primary if it can, opens the standby, sets the hosting variables, redeploys in the region, runs `jobs:rebuild` and `feed:reset -- --all`, and checks `/api/health`. A `STANDBY_AFTER_SWITCH` of your own must name those two commands.
 5. Each finished stage is written to `standby-switch.json` in the working folder (`--state <file>` for another). When a run stops, mend the cause and run the same command with `--resume`. With `--driver manual` (a host without an API) the run stops after naming the variables: set them, redeploy, then `--resume`.
