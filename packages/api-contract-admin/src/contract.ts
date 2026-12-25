@@ -413,6 +413,8 @@ export const mergeUnitSchema = z.object({
   status: z.enum(['tenant', 'both', 'gone']),
   /** Whose value it takes: the tenant's (the default), the template's, or none (`drop`). */
   take: z.enum(['tenant', 'template', 'drop']),
+  /** Staff chose otherwise, and the choice was set back to the tenant's (`/rules/<id>` answers it). */
+  setBack: z.literal(true).optional(),
   /** Its value in the current template version, the target and the tenant's body, where it has one. */
   base: z.unknown().optional(),
   template: z.unknown().optional(),

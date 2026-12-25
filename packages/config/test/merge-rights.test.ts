@@ -11,7 +11,7 @@ import {
   namedRule,
   type RoleDef,
 } from '@erp/permissions';
-import type { SchemaView } from '@erp/records';
+import type { AccessRule, SchemaView } from '@erp/records';
 import { describe, expect, it } from 'vitest';
 import { applyPatch, diffBody, isObjectPatch, rebasePatch } from '../src/index.ts';
 import { Rng } from './gen.ts';
@@ -29,7 +29,8 @@ const SCHEMA = {
   types: [{ id: TYPE, fields: FIELDS.map((f, i) => ({ id: f, tags: FIELD_TAGS[i] })) }],
 } as unknown as SchemaView;
 /** The records of the model: the values of the one field the conditions compare. */
-const STATES = ['open', 'closed', 'lost'];
+const STATES = ['open', 'closed', 'lost', 'open via a', 'closed via a', 'closed via b'];
+const LINKS: Record<string, string> = { a: id(21), b: id(22) };
 const ACTIONS = ['read', 'create', 'update', 'delete'] as const;
 const NAMED = ['export', 'approve'];
 
@@ -45,11 +46,12 @@ const bodyOf = (rule?: Obj): Obj => ({
 });
 
 /** The states of `STATES` a condition of the policy holds for; a shape not known here fails. */
-function holds(node: unknown, state: string): boolean {
+function holds(node: unknown, record: string): boolean {
+  const [state = ''] = record.split(' ');
   const n = node as { op: string; args?: unknown[]; right?: { value?: unknown } };
   if (n.op === 'eq') return n.right?.value === state;
-  if (n.op === 'and') return (n.args ?? []).every((a) => holds(a, state));
-  if (n.op === 'or') return (n.args ?? []).some((a) => holds(a, state));
+  if (n.op === 'and') return (n.args ?? []).every((a) => holds(a, record));
+  if (n.op === 'or') return (n.args ?? []).some((a) => holds(a, record));
   throw new Error(`the model does not know the operator ${n.op}`);
 }
 
@@ -60,8 +62,15 @@ function allowed(body: Obj): Set<string> {
   const out = new Set<string>();
   const type = policy.types[TYPE];
   if (!type) return out;
-  const reaches = (rule: { allow: boolean; when?: unknown }, state: string): boolean =>
-    rule.allow && (!rule.when || holds((rule.when as { root: unknown }).root, state));
+  const meets = (when: unknown, record: string): boolean =>
+    !when || holds((when as { root: unknown }).root, record);
+  // By the condition, or by a link the record has together with the condition of that branch.
+  const reaches = (rule: AccessRule, record: string): boolean =>
+    rule.allow &&
+    (meets(rule.when, record) ||
+      (rule.via ?? []).some(
+        (b) => LINKS[record.split(' ')[2] ?? ''] === b.field && meets(b.when, record),
+      ));
   for (const state of STATES) {
     for (const action of ACTIONS) if (reaches(type[action], state)) out.add(`${action}:${state}`);
     // A named action needs `read` as well.
@@ -91,9 +100,11 @@ function allowed(body: Obj): Set<string> {
 const access = (rng: Rng): Obj =>
   rng.chance(0.3)
     ? { allow: false }
-    : rng.chance(0.4)
-      ? { allow: true, when: when(rng.pick(STATES)) }
-      : { allow: true };
+    : {
+        allow: true,
+        ...(rng.chance(0.4) ? { when: when(rng.pick(['open', 'closed', 'lost'])) } : {}),
+        ...(rng.chance(0.25) ? { via: [{ field: rng.pick(Object.values(LINKS)) }] } : {}),
+      };
 const marks = (rng: Rng, keys: readonly string[]): Obj =>
   Object.fromEntries(
     keys.filter(() => rng.chance(0.6)).map((k) => [k, rng.pick(['hidden', 'readonly'])]),
@@ -183,6 +194,8 @@ describe('an upgrade never gives a role more than it had (F-A3)', () => {
     const rng = new Rng(0xfa_13);
     let conflicts = 0;
     let merged = 0;
+    let setBack = 0;
+    let answered = 0;
     for (let i = 0; i < BOTH; i++) {
       const from = roleOf(rng, ruleOf(rng));
       const mine = bothEdited(rng, from);
@@ -195,13 +208,35 @@ describe('an upgrade never gives a role more than it had (F-A3)', () => {
         if (rng.chance(0.4)) choices[u.unit] = u.status === 'gone' ? 'drop' : 'template';
       }
       for (const picked of [undefined, choices]) {
-        const { patch: next } = rebasePatch('role', from as never, to as never, patch, picked);
+        const { patch: next, units } = rebasePatch(
+          'role',
+          from as never,
+          to as never,
+          patch,
+          picked,
+        );
         const result = applyPatch('role', to as never, next).body as unknown as Obj;
         const wider = [...allowed(result)].filter((x) => !sides.has(x));
         if (wider.length > 0) {
           expect(wider, `case ${i}: ${JSON.stringify({ from, mine, to, picked, result })}`).toEqual(
             [],
           );
+        }
+        // Every unit the answer shows can be answered, and what was set back is said.
+        for (const u of units) {
+          const asked = picked?.[u.unit];
+          if (asked !== undefined && u.take !== asked && !u.setBack) {
+            expect.fail(`case ${i}: ${u.unit} was set back without a word`);
+          }
+          if (u.setBack) setBack += 1;
+          if (picked && u.unit === `/rules/${TYPE}` && u.take === 'tenant') {
+            const all = { ...picked, [`/rules/${TYPE}`]: 'template', '/tagRules': 'template' };
+            if (!mine.tagRules && !to.tagRules) delete (all as Obj)['/tagRules'];
+            const given = rebasePatch('role', from as never, to as never, patch, all as never);
+            const body = applyPatch('role', to as never, given.patch).body as unknown as Obj;
+            expect((body.rules as Obj)[TYPE], `case ${i}`).toEqual((to.rules as Obj)[TYPE]);
+            answered += 1;
+          }
         }
         if (next !== null && !isObjectPatch('role', next)) expect.fail(`case ${i}: patch shape`);
       }
@@ -211,6 +246,8 @@ describe('an upgrade never gives a role more than it had (F-A3)', () => {
     }
     // Most upgrades still merge unit by unit; the others are shown as one unit.
     expect(conflicts).toBeGreaterThan(100);
+    expect(setBack).toBeGreaterThan(100);
+    expect(answered).toBeGreaterThan(500);
     expect(merged).toBeGreaterThan(BOTH / 3);
   }, 240_000);
 });
@@ -241,6 +278,29 @@ describe('units that lean on each other are shown as one (F-A3)', () => {
     const given = run(from, mine, to, { [RULE]: 'template' });
     expect(given.rule).toEqual(to);
     expect(given.units.map((u) => u.take)).toContain('template');
+  });
+
+  it('a choice that brings the conflict is set back, said so, and the rule can be answered', () => {
+    const from = { read: open, actions: { export: { allow: false } } };
+    const mine = { read: { allow: true }, actions: { export: { allow: false }, ...approve } };
+    const to = { read: open, actions: { approve: { allow: false } } };
+    // Without choices nothing is in conflict, so the whole rule is no unit yet.
+    expect(run(from, mine, to).units.map((u) => u.unit)).toEqual([
+      `${RULE}/actions`,
+      `${RULE}/read`,
+    ]);
+    // The template's actions leave the export to `read`, which would be the tenant's wider one.
+    const picked = { [`${RULE}/actions`]: 'template' } as const;
+    const { units, rule } = run(from, mine, to, picked);
+    expect(rule).toEqual(mine);
+    expect(units.map((u) => [u.unit, u.take, u.setBack])).toEqual([
+      [RULE, 'tenant', undefined],
+      [`${RULE}/actions`, 'tenant', true],
+      [`${RULE}/read`, 'tenant', undefined],
+    ]);
+    const given = run(from, mine, to, { ...picked, [RULE]: 'template' });
+    expect(given.rule).toEqual({ read: open, actions: to.actions });
+    expect(given.units.every((u) => u.take === 'template' && !u.setBack)).toBe(true);
   });
 
   it('a field one side hides by its entry and the other by its tag stays hidden', () => {
