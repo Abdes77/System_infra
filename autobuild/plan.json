@@ -548,6 +548,71 @@
       ]
     },
     {
+      "id": "TPO10S08b",
+      "title": "The account guard: headers, values, names",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Above the table of section 13 on purpose: this guard keeps one tenant's request from reaching another's account, and a rule too wide or too narrow shows in no other test. The review is on fable at high for the same reason (section 13, list item 1: tenant isolation).",
+      "depends_on": [
+        "TPO10S08"
+      ],
+      "covers": [
+        "Q58.1002",
+        "Q58.1009"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo10-checks.mjs step TPO10S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: (exit 0|red only on .*(passes alone|fails alone too, not ours))' autobuild/reports/TPO10S08b.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo10-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/posts-wire-meta/test/recorded.test.ts",
+        "packages/posts-wire-meta/test/recorded/run.ts",
+        "packages/posts-wire-meta/test/recorded/run.test.ts",
+        "packages/posts-wire-meta/test/recorded/keys.ts"
+      ]
+    },
+    {
       "id": "TPO10S09",
       "title": "Notices about comments",
       "milestone": "M5",
@@ -556,7 +621,7 @@
       "effort": "medium",
       "why": "A port of our own lead-hook.ts with every field and verb written out; opus forges bodies and looks for an own comment told as a stranger's.",
       "depends_on": [
-        "TPO10S04"
+        "TPO10S08b"
       ],
       "covers": [
         "Q58.1007"

@@ -110,3 +110,36 @@ Not taken as proposed:
 - `granted_me` stays: its halves stand on two pages, the whole on none.
 
 Third reading, 25 December 2026: subcode 492 (a lost role on one Page, by Meta's error-handling guide) is `refused`, `role_missing` and no dead sign-in: S05 repairs `errors.ts`; three more questions for the live check. `facts` for Facebook placed in S11. S14 follows TPO9S09c (stage `accounts`, pages of lists, `mediaId`, three cases with the ids `p` and `c`), and S08 reads a look by a made-up id without throwing.
+
+## Instagram read against Meta's pages, 25 December 2026 (chain F)
+
+Meta's pages for S07 and S08 were opened again and eight ways to lose a post were walked by hand. Each finding was checked against `wire.ts`, the moves of TPO9S04 and the shared cases. No step, model, check or protected file changed; `plan.json` is as it was.
+
+| Finding | Where, and what was done |
+| --- | --- |
+| `ready` never aged: a second `media_publish` without asking the state | S07: `ready` is a time, asked again after 60 s, before the limit; tests |
+| A public container in `prepare` was only `unknown`; 100/33 there made a second container | S07: code `already_public`, 100/33 and 803 `unclear`, a line for TPO2 |
+| Old containers under new pictures | S07: `values.files`, `TypeError`, tests |
+| Untested answers of `media_publish`; a container that failed in passing; a lost caption | S07: tests; made anew once, only before the first sending; a line for TPO2 |
+| Post public but not in the list yet; a look without a draft | S08: asked again at the later looks; the list instead of a `TypeError` |
+| A page that shows `PUBLISHED` for an unfinished upload, and five open questions | Research page; S13 (51 of 68) and S15 (17 by hand) |
+| The Facebook Reel of S05 had the same two gaps | S08: a named repair of `src/facebook/reel.ts` with its tests; the file is protected nowhere there |
+| Nothing limits what is repeated while preparing | S12: a line `For TPO2:`, a cap of its own |
+| A late `edited` put an old text over a new one; `hidden, shown, hidden` ended as shown | S09: `comment` null for `edited`; the place of the last one; tests |
+| A comment on an ad was booked on the ad's medium | S09: `original_media_id` first; S10: the notice's post counts |
+| Instagram: an answer to an answer was looked for in the wrong place and sent twice | S10, S12, S14: `under` = the parent |
+| Instagram: `one` without `user` and `from` counted as a stranger's | S10: `unclear`; in a list "not known"; S14: the small Graph names `from` |
+| A post whose first number is not the Page's could be answered as a comment | S10: `TypeError` for `to.post`; for `hide` a line for TPO6 |
+| `fields.read` cannot know the Page's id; the guide's sample gave `[]` | S11: `unclear` when an entry has no list of names; S12: a line `For TPO9:` |
+| Two writes of the field list at once; no notice of changes at Instagram | S12: five lines `For TPO6:` |
+| Dropped: `order` only on the post. `comment/comments` documents it too | Research page; the request stays |
+| Whose id `from` holds, where an answer to an answer stands, `@[…]` in an answer | Four questions; S13 (55 of 72); 17 by hand stay |
+| Second security reading: headers, values and odd names pass `accountOf` (each proved again) | New step S08b, opus at high, review on fable: a closed table; S10 and S11 add their lists to it |
+| A list of plain names would let `fields=feed` through | S08b: exact lists, not a pattern |
+| One permission declined and granted; `is_transient` beside a dead sign-in | S08b: both `unclear` |
+| `account` is repeated for a foreign object | Meant so; S12: plain lines for TPO1, TPO2, TPO6 |
+| Names of accounts with control signs, of any length | S12: a line `For TPO1:` |
+| A look could say `draft_gone` or `refused` for a Reel being published | S08: neither while publishing is `in_progress`, or complete without an end; tests |
+| All 379 shared cases pass with a look that says `draft_gone` for a post on its way, and with a second post on another account; `pretended.test.ts` reached its least number by them alone | S14: the caller in a file of its own, `caller.test.ts`, at least 60; `standing` over all accounts; two more planted faults |
+| "Seen twice" at minutes 1 and 5: a sending that acts after 5.5 minutes stands twice | S14: 5 minutes between the two looks, as design section 6 has it |
+| S15 gathered no `For TPO…` line of a review and cut long ones; no command read its table of requirements | S15 and `docs` of the checks |

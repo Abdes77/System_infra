@@ -78,6 +78,7 @@ The steps of `autobuild/plan.json` (the first outline had twelve; why it changed
 | TPO10S05 | Facebook: text, link, pictures, Reel | build | Sonnet, medium | Opus, high | Q58.1003 |
 | TPO10S07 | Instagram: container, row, Reel, publishing | build | Opus, high | Opus, high | Q58.1004 |
 | TPO10S08 | Look, change, delete; the two wires exist | build | Opus, high | Opus, high | Q58.1005, Q58.1006 |
+| TPO10S08b | The account guard: headers, values, names | build | Opus, high | Fable, high | Q58.1002, Q58.1009 |
 | TPO10S09 | Notices about comments | build | Sonnet, medium | Opus, high | Q58.1007 |
 | TPO10S10 | Comments: list, one, answer, hide | build | Sonnet, medium | Opus, high | Q58.1007 |
 | TPO10S11 | Figures, and the webhook fields of a Page | build | Sonnet, medium | Opus, high | Q58.1007, Q58.1008 |

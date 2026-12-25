@@ -33,6 +33,7 @@ All read on 2026-12-24. Link targets are stripped from the fetched text.
 | F7 post insights | https://developers.facebook.com/docs/graph-api/reference/page-post/insights | 2026-12-24 | - (no sample answer) |
 | F7 video insights | https://developers.facebook.com/docs/graph-api/reference/video/video_insights | 2026-12-24 | - (no sample answer) |
 | I1 publishing | https://developers.facebook.com/documentation/instagram-platform/content-publishing.md | 2026-12-24 | - |
+| IU resumable uploads | https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads.md | 2026-12-25 | - (a sample answer of a container with `status`) |
 | I2 ig-user/media | https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md | 2026-12-24 | - |
 | I3 ig media | https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md | 2026-12-24 | - |
 | I4 moderation | https://developers.facebook.com/documentation/instagram-platform/comment-moderation.md | 2026-12-24 | - |
@@ -77,6 +78,7 @@ All read on 2026-12-24. Link targets are stripped from the fetched text.
 | AC access verification (S01b) | https://developers.facebook.com/documentation/development/release/access-verification | 2026-12-24 | - (the full text of "Unsupported get request", as code 100 without a subcode) |
 | OR orders (S01b) | https://developers.facebook.com/documentation/ads-commerce/commerce-platform/best-practices/orders | 2026-12-24 | - (the only page read with 803) |
 | SR secure requests (S01b) | https://developers.facebook.com/docs/graph-api/guides/secure-requests | 2026-12-24 | - (`appsecret_proof`; no error code for a missing one) |
+| comment comments | https://developers.facebook.com/docs/graph-api/reference/comment/comments | 2026-12-25 | - (no sample answer) |
 | page post comments (S01b) | https://developers.facebook.com/docs/graph-api/reference/page-post/comments | 2026-12-24 | - (no sample answer) |
 | video comments (S01b) | https://developers.facebook.com/docs/graph-api/reference/video/comments | 2026-12-24 | - (no sample answer) |
 | webhooks start (second reading) | https://developers.facebook.com/docs/graph-api/webhooks/getting-started | 2026-12-24 | - (the signature of every notice) |
@@ -301,15 +303,15 @@ The read of the day's limit at Instagram; `ig.limit` is the same request. Page, 
 
 ### ig.status
 
-- Method and path: `GET /<IG_CONTAINER_ID>?fields=status_code`
+- Method and path: `GET /<IG_CONTAINER_ID>?fields=status_code,status`
 - Fields:
   - `status_code`: `EXPIRED` "The container was not published within 24 hours and has expired."; `ERROR` "The container failed to complete the publishing process."; `FINISHED` "The container and its media object are ready to be published."; `IN_PROGRESS` "The container is still in the publishing process."; `PUBLISHED` "The container's media object has been published."
-  - `status`: "If status_code is ERROR, this value will be an error subcode."
+  - `status`: "If status_code is ERROR, this value will be an error subcode." IU asks `fields=id,status,status_code,video_status` and shows a sentence for another state (`"status": "Published: Media has been successfully published."`); no page shows an answer with `ERROR` (on the live list, `ig_status_error`). Only a value of digits is read, and only beside `ERROR`.
   - How often: "We recommend querying a container's status once per minute, for no more than 5 minutes."
 - Answer: `{"status_code":"FINISHED","id":"17889455560000002"}`
 - Must be there: `status_code`
-- Page: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container.md , https://developers.facebook.com/documentation/instagram-platform/content-publishing.md
-- Read: 2026-12-24
+- Page: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container.md , https://developers.facebook.com/documentation/instagram-platform/content-publishing.md , https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads.md
+- Read: 2026-12-25
 - Confirmed: yes
 
 ### ig.limit
@@ -374,13 +376,13 @@ The request of `fb.reel.status`.
 
 The request of `ig.status`.
 
-- Method and path: `GET /<IG_CONTAINER_ID>?fields=status_code`
+- Method and path: `GET /<IG_CONTAINER_ID>?fields=status_code,status`
 - Fields:
   - as under `ig.status`.
-- Answer: `{"status_code":"PUBLISHED","id":"17889455560000002"}` (the page's sample shape with another listed value)
+- Answer: `{"status_code":"PUBLISHED","id":"17889455560000002"}` (the page's sample shape with another listed value; IU shows `status` beside it)
 - Must be there: `status_code`
-- Page: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container.md
-- Read: 2026-12-24
+- Page: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container.md , https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads.md
+- Read: 2026-12-25
 - Confirmed: yes
 
 ### ig.look.media
@@ -397,7 +399,7 @@ The request of `ig.status`.
 - Page: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md , https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: `fields`, `limit` and `after` on this edge; the order of the list; the shape with fields.
+- Not confirmed: `fields`, `limit` and `after` on this edge; the order of the list; the shape with fields; whether `timestamp` ("creation date") is the moment of publishing or the one its container was made.
 
 ### fb.edit
 
@@ -463,6 +465,7 @@ The request of `ig.status`.
   - Two forms. Business Login for Instagram: `entry[].id`, `entry[].time`, and `field` with `value` beside them (no `changes`): `value.id`, `value.from.{id,username}`, `value.text`, `value.media.{id,media_product_type}`. Facebook Login for Business: `entry[].changes[]` with `value.from.{id,username}`, `value.comment_id`, `value.parent_id` ("included if the comment was made on a comment"), `value.text` ("included if comment included text"), `value.media.{id,ad_id,ad_title,original_media_id,media_product_type}`.
   - `media.media_product_type` in the second form: "Product ID, included if the comment was on a specific product in an ad"; in the first form it is where the media was located, and on I3 one of `AD`, `FEED`, `STORY`, `REELS`. `ad_id`, `ad_title`, `original_media_id` "included if the comment was on an ad post".
   - `from.id` "Instagram-scoped ID of the Instagram user who made the comment".
+  - Neither form has a word for a change, a removal or hiding; `media.id` is "Media's ID that was commented on", so for an ad made from a post the post is `original_media_id`.
   - Neither form has a time of the comment (`entry.time` is "Time Meta sent the notification") nor a word on whether the account that is notified wrote it.
   - `live_comments` is another field. "Advanced Access is required for comments and live_comments notifications." "The account that owns the media must be public."
   - Switched on with `POST /<FACEBOOK_PAGE_ID>/subscribed_apps?subscribed_fields=…` with a Page token (Facebook Login); the Page reference says: "You cannot use the subscribed_fields parameter to configure or subscribe to Webhooks for Instagram . You must use your app dashboard".
@@ -479,14 +482,14 @@ The request of `ig.status`.
 - Fields:
   - `fields=id,message,created_time,from{id,name},parent{id}`, `limit=50`, `after`. The comments-mentions guide asks `?fields=from,message`.
   - `filter` `enum { toplevel, stream }`: "toplevel - This is the default. It returns all top-level comments in chronological order, as ordered on Facebook." "stream - All-level comments in chronological order."
-  - `order` `enum{chronological, reverse_chronological}` is a parameter on the pages of `page-post/comments` and `video/comments` (corrected by TPO10S01b, 2026-12-24): "Preferred ordering of the comments. Accepts chronological (oldest first) and reverse chronological (newest first). If the comments can be ranked, then the order will always be ranked regardless of this modifier." So the newest first is **not** certain, and a reader must not stop at the first old comment. `object/comments` lists `order` only as a field of the **summary** answer ("Order in which comments were returned.") and says: "set the filter parameter to stream or use the order field."
-  - `since` datetime "Lower bound of the time range to consider" (same two pages; not used).
+  - `order` `enum{chronological, reverse_chronological}` is a parameter on the pages of `page-post/comments`, `video/comments` and `comment/comments`: "Preferred ordering of the comments. Accepts chronological (oldest first) and reverse chronological (newest first). If the comments can be ranked, then the order will always be ranked regardless of this modifier." So the newest first is **not** certain, and a reader must not stop at the first old comment. `object/comments` lists `order` only as a field of the **summary** answer ("Order in which comments were returned.") and says: "set the filter parameter to stream or use the order field."
+  - `since` datetime "Lower bound of the time range to consider" (same three pages; not used).
   - The comment reference lists the fields `id`, `can_comment`, `can_reply_privately`, `comment_count`, `is_private`, `like_count`, `live_broadcast_timestamp`, `parent`, `private_reply_conversation`, `user_likes`. It does **not** list `message`, `from`, `created_time` or `is_hidden`, and **none of its fields names the post**. `message`, `from`, `created_time` show in the guide's sample answer. SDK only: `message`, `from`, `created_time`, `is_hidden` and `object` are fields of the Comment.
   - "For the following nodes, the /comments endpoint returns empty data if you read it with a User access token : Album Photo Post Video". "To access the comment IDs for a Page post you must be able to perform the MODERATE task". Largest `limit`: none named.
   - Needs (guide): a Page token; `pages_manage_engagement`, `pages_read_engagement`, `pages_read_user_engagement`; the tasks `MODERATE` and `CREATE_CONTENT`.
 - Answer: `{"data":[{"created_time":"2026-12-24T09:05:00+0000","from":{"name":"Example Person","id":"6001"},"message":"Are you open on Sunday?","id":"9001_9101"}],"paging":{"cursors":{"before":"QQ","after":"Qg"}}}`
 - Must be there: `data`, `data.0.id`, `data.0.created_time`
-- Page: https://developers.facebook.com/docs/graph-api/reference/object/comments , https://developers.facebook.com/docs/graph-api/reference/page-post/comments , https://developers.facebook.com/docs/graph-api/reference/video/comments , https://developers.facebook.com/documentation/pages-api/comments-mentions.md , https://developers.facebook.com/docs/graph-api/reference/comment
+- Page: https://developers.facebook.com/docs/graph-api/reference/object/comments , https://developers.facebook.com/docs/graph-api/reference/page-post/comments , https://developers.facebook.com/docs/graph-api/reference/video/comments , https://developers.facebook.com/docs/graph-api/reference/comment/comments , https://developers.facebook.com/documentation/pages-api/comments-mentions.md , https://developers.facebook.com/docs/graph-api/reference/comment
 - Read: 2026-12-24
 - Confirmed: no
 - Not confirmed: whether the newest really comes first; `parent{id}`; the full field list; `limit` and `after` on this edge; `from` for another person's comment.
@@ -800,6 +803,7 @@ What each page says, and what is built. Where one is stricter, the stricter is b
 | `attached_media` at `feed` | F3 shows it for a new post | F2's table does not name it | Sent as F3 shows it |
 | Planned time | F1: up to 30 days | F2: up to 75 days | Never sent: we plan ourselves |
 | Pictures in a row at Instagram | I1, I2: up to 20 | IE, 100/2207028: "Carousels need at least 2 photos/videos and no more than 10 photos/videos." | 10 |
+| **A container that says `PUBLISHED`** | `ig-container`, I1: "The container's media object has been published." | IU shows `PUBLISHED` also for "An interrupted ig container creation" whose upload is `in_progress` | The definition. IU's sample is of an upload in parts, which is never made; before our publishing `PUBLISHED` is `unclear`, never ready. On the live list |
 | `children` of a row | I1: "A comma separated list" | I2: "An array" | Joined by commas, as I1's sample |
 | Largest picture at Instagram | I2: "8 MB maximum" | IE: "It should be less than 8 MiB." | 8,000,000 bytes, the stricter |
 | 36001 and 24/2207008 at Instagram | the message: format not supported; container gone | the advice: "Possible permission error"; "Temporary error publishing a container." | See their rows: `refused`, and `unclear` |
@@ -810,7 +814,7 @@ What each page says, and what is built. Where one is stricter, the stricter is b
 | Deleting at Instagram | I3, "Request Syntax": `POST` | I3, heading and example: `DELETE` | `DELETE` |
 | The sample of `content_publishing_limit` | it asks `rate_limit_settings` | the table and the answer: `config` | `config` |
 | Answering a comment on Facebook | comments-mentions, "Reply to a Comment": `POST /<comment_id>` | comment: that call **updates** the comment; `object/comments`: `POST /{object-id}/comments` | `POST /<comment-id>/comments`; the other would overwrite |
-| `order` of comments | `page-post/comments`, `video/comments`: a parameter, but "If the comments can be ranked, then the order will always be ranked regardless of this modifier." | `object/comments` lists `order` only in the summary of the answer | Sent as a parameter; nobody may stop reading at the first old comment. On the live list |
+| `order` of comments | `page-post/comments`, `video/comments`, `comment/comments`: a parameter, but "If the comments can be ranked, then the order will always be ranked regardless of this modifier." | `object/comments` lists `order` only in the summary of the answer | Sent as a parameter; nobody may stop reading at the first old comment. On the live list |
 | Fields of a comment | the guide asks `from,message` and shows `created_time` | comment: its table has none of the three, and no field that names the post | Asked for; the post is taken from the notice, else from the id of the comment |
 | `success` of `subscribed_apps` | webhooks guide: `"true"`, a text | reference: `bool` | Both are read |
 | **People reached by a Reel (`post_impressions_unique`)** | `video_insights` lists it without a mark of an end | v25 announcement: ended in June 2026 for all versions; v27 changelog: video Reach has ended | **Not asked for**: one refused metric can fail the whole request. `fb_reels_total_plays` is asked alone, and "reached" of a Reel is "not given" until the live check |
@@ -818,7 +822,7 @@ What each page says, and what is built. Where one is stricter, the stricter is b
 | The window of a Page's limit | RL, "Pages": "a rolling 24 hour window" | RL, header `call_count`: "over a rolling one hour period" | No window is built: only the wait Meta names |
 | The signature of a notice | "webhooks start", for all objects: "We sign all Event Notification payloads … X-Hub-Signature-256"; `P/webhooks/setup` the same | the pages of the Page's webhooks (F5) do not speak of it | The same check for both: silence is no other rule, and the general page covers every object |
 | **Tasks for a post on a Page** | F2 (`feed`, Publishing), F3 (`photos`), F4 (Reels) and "pages start": `CREATE_CONTENT` | F1: "must be able to perform the `CREATE_CONTENT`, `MANAGE`, and `MODERATE` tasks", with `pages_manage_engagement` and `pages_read_user_engagement` besides; "manage pages" writes "and/or" | `CREATE_CONTENT`, here not the stricter: each request's own page asks for it alone, F1 covers changing and deleting too, and all three would shut out an editor who may post. If F1 is right, we expect Meta to refuse the post (code 10 or 200 to 299, `no_right`), so nothing would be public |
-| **Id of an entry of `subscribed_apps`** | "messenger webhooks": `"id": "<APP_ID>"`, beside `subscribed_fields` | F5 guide: `"id": "{page-id}"`, without `subscribed_fields` | The app's id: the reference calls each entry an Application node, and the fuller sample names it. An entry with the Page's own id is `unclear`, never "our app is not there". On the live list (`fb_fields_own`) |
+| **Id of an entry of `subscribed_apps`** | "messenger webhooks": `"id": "<APP_ID>"`, beside `subscribed_fields` | F5 guide: `"id": "{page-id}"`, without `subscribed_fields` | The app's id: the reference calls each entry an Application node, and the fuller sample names it. When our app is in no entry and one has no `subscribed_fields`, the answer is `unclear`, never "our app is not there". On the live list (`fb_fields_own`) |
 
 ## For the live check
 
@@ -856,9 +860,14 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - fb_upload_proof: Is an upload to `rupload.facebook.com` taken without a proof when the app demands a proof of the secret ("Require App Secret")? (by hand)
 - ig_page_token: Do all requests for Instagram work with the token of the Page? (live tool)
 - ig_limit_fifty: Does `content_publishing_limit` name a `quota_total` of 50? (live tool)
+- ig_ready_not_published: Does a container that is finished and was never published answer `FINISHED`, not `PUBLISHED`? (live tool)
+- ig_status_error: Does a container with the state `ERROR` give digits alone, one of the subcodes of the error page, in `status`? (live tool)
+- ig_publish_running: Does a container answer `IN_PROGRESS`, not `FINISHED`, while its `media_publish` still runs? (live tool)
 - ig_publish_twice: Is a second `media_publish` of the same container refused, with only one post on the account? (live tool)
+- ig_published_kept: Does the container of a published post still answer `PUBLISHED` after 25 hours, not `EXPIRED`? (by hand)
 - ig_media_fields: Does `/<ig>/media` take `fields`, `limit` and `after` and answer `caption`, `permalink` and `timestamp`? (live tool)
 - ig_media_newest_first: Does `/<ig>/media` give the newest post first? (live tool)
+- ig_media_time: Is `timestamp` in `/<ig>/media` the moment of `media_publish`, not the moment its container was made? (live tool)
 - ig_remove_twice: Is a second delete of the same Instagram post answered with 100/33? (live tool)
 - fb_comments_fields: Does `/<post>/comments` answer `message`, `created_time`, `from` and, below a comment, `parent`, with `limit` and `after`? (live tool)
 - fb_comments_order: Does `/<post>/comments` take `order=reverse_chronological` and give the newest first? (live tool)
@@ -867,10 +876,14 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - fb_comment_hidden: Does `GET /<comment>` with `fields=is_hidden` say whether a comment is hidden? (live tool)
 - fb_comment_object: Does `GET /<comment>` with `fields=object` name the post the comment belongs to? (live tool)
 - fb_comment_answer: Does an answer made with `POST /<comment>/comments` stand under that comment? (live tool)
+- fb_comment_own: Does `GET /<comment>` name the Page's own id in `from` for an answer the Page wrote? (live tool)
+- fb_answer_second: Does an answer made with `POST /<answer>/comments` stand under that answer, not under the first comment? (live tool)
+- fb_answer_mention: Does an answer with `@[<page id>]` in its text give these signs back unchanged in `message`? (live tool)
 - fb_comment_stranger: Does Meta name `from` for a comment of a person who has nothing to do with the app? (by hand)
 - ig_comments_fields: Does `/<media>/comments` take our `fields`, `limit` and `after` and answer them? (live tool)
 - ig_replies_fields: Does `/<comment>/replies` take our `fields`, `limit` and `after` and answer them? (live tool)
 - ig_replies_newest_first: Does `/<comment>/replies` give the newest answer first? (live tool)
+- ig_comment_own: Does `GET /<comment>` tell the account's own answer by `user`, or by the account's own id in `from`? (live tool)
 - fb_notice_comment: Does the notice of a new comment on a Page post hold `comment_id`, `post_id`, `from`, `message` and `created_time`? (by hand)
 - fb_notice_parent: Is `parent_id` in the notice of a comment directly on a post the id of the post? (by hand)
 - fb_notice_verbs: Do changing, removing, hiding and showing a comment each send a notice with one of the verbs `edited`, `remove`, `hide` and `unhide`? (by hand)
@@ -884,7 +897,7 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - fb_role_lost: Does a call with the Page's token answer the subcode 492, beside code 190 or 102, once its person has lost the role on that Page? (by hand)
 - fb_role_others: Does the same sign-in still work for the person's other Pages then? (by hand)
 - granted_me: Does `/me/permissions` with a person's token answer `permission` and `status` for each permission asked for? (by hand)
-- fb_figures_value: Does `/<post>/insights` answer each metric at `data[].values[0].value`? (live tool)
+- fb_figures_value: Does `/<post>/insights` answer each metric at `data[].values[0].value`, with a `data[].id` that begins with the id of the post? (live tool)
 - fb_figures_empty: Does a post without figures yet answer an empty `data`, neither 0 nor an error? (live tool)
 - fb_reel_plays: Does `/<video>/video_insights` still serve `fb_reels_total_plays`, at `data[].values[0].value`? (live tool)
 - fb_reel_plays_first: Does `/<video>/video_insights` still serve `blue_reels_play_count`? (live tool)
