@@ -101,7 +101,10 @@ const KEYS = [
   'advertising.managed',
   'advertising.text',
   'finance.tax',
+  'assistant.core',
+  'assistant.autosave',
   'lifecycle.auto_delete',
+  'finance.periods',
   'assistant.voice',
   'intake.monday',
 ] as const;
