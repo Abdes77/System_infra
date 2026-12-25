@@ -7,7 +7,8 @@
 // travels in the form body of the request (`revokeRequest`), which the gate never records; only
 // the client's proof is a placeholder secret. The refresh token is revoked when there is one (the
 // vendor then also ends the access tokens it issued), else the access token. A connection removed twice at once may be revoked twice: the
-// vendor answers 200 for an unknown token (RFC 7009 2.2).
+// vendor answers 200 for an unknown token (RFC 7009 2.2). Token and host come from one read of the
+// row: a row that no longer gives its host opens no token (`openTokens`) and asks no vendor.
 import type { TenantDb } from '@erp/db';
 import { EgressError } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
@@ -40,6 +41,7 @@ export async function revokeTokens(db: TenantDb, connectionId: string): Promise<
       client,
       token,
       refreshToken !== undefined ? 'refresh_token' : 'access_token',
+      row.settings,
     );
     const res = await egress().request({ ...request, secrets }, policy);
     return res.status >= 200 && res.status < 300 ? 'ok' : `http_${res.status}`;

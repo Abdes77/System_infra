@@ -30,6 +30,7 @@ import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
 import { notify } from '../../notifications/notify.ts';
 import { tenantAdmins } from '../../tenant-admins.ts';
 import {
+  accountHosts,
   type ConnectorDef,
   ConnectorInputError,
   getConnector,
@@ -65,6 +66,18 @@ export class OAuthLeaseLostError extends Error {
   constructor() {
     super('the refresh lease of the connection was lost');
     this.name = 'OAuthLeaseLostError';
+  }
+}
+
+/**
+ * The connection is no longer the one the request was built for: another connector stands under its
+ * id, or its account host is another one or none. Nothing was written. A class of its own, for the
+ * finish and the refresh answer it with different codes.
+ */
+export class OAuthHostChangedError extends Error {
+  constructor() {
+    super('the connection is not the one the sign-in was for');
+    this.name = 'OAuthHostChangedError';
   }
 }
 
@@ -173,6 +186,14 @@ export interface StoreTokensInput {
   kind: 'connect' | 'refresh';
   /** The refresh lease the caller holds; the row must still hold it. */
   leaseId?: string;
+  /** The connector the request was built with; the row must still have it. */
+  connector?: string;
+  /**
+   * The `api` host (`hostOf`) of the row the request was built from, not the sign-in host the token
+   * came from; the row must still have it, in its column and by its settings. Needed for a connector
+   * with account hosts.
+   */
+  apiHost?: string;
 }
 
 /**
@@ -180,15 +201,15 @@ export interface StoreTokensInput {
  * scopes, in one `commitChange`. A refresh answer without a refresh token keeps the old one; a
  * connect without one drops the old one (it belonged to an earlier sign-in). Clears the lease and
  * the last failure. Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`),
- * `OAuthLeaseLostError` (nothing written) or `SecretsUnavailableError` (the box does not open or
- * cannot be sealed; nothing written).
+ * `OAuthLeaseLostError` or `OAuthHostChangedError` (nothing written) or `SecretsUnavailableError`
+ * (the box does not open or cannot be sealed; nothing written).
  */
 export async function storeTokens(
   db: TenantDb,
   actor: Actor,
   input: StoreTokensInput,
 ): Promise<{ expiresAt: Date | null }> {
-  const { connectionId, flow, tokens, kind, leaseId } = input;
+  const { connectionId, flow, tokens, kind, leaseId, connector, apiHost } = input;
   if (kind !== 'connect' && kind !== 'refresh') throw new TypeError('storeTokens: unknown kind');
   if (flow !== 'code' && flow !== 'client_credentials') {
     throw new TypeError('storeTokens: unknown flow');
@@ -209,6 +230,8 @@ export async function storeTokens(
       // 1. The connection row, then the OAuth row: one lock order everywhere.
       const row = await lockConnection(tx, id, 'update');
       if (row === null) throw new ConnectionNotFoundError();
+      // Before the flow: a connection made again under this id may have a connector of another one.
+      if (connector !== undefined && connector !== row.connector) throw new OAuthHostChangedError();
       if (flowOf(row) !== flow) throw new TypeError('storeTokens: not the flow of the connector');
       const [oauth] = await tx.query<{ refresh_lease_id: string | null }>(
         `select refresh_lease_id::text from tenant.integration_oauth
@@ -222,7 +245,9 @@ export async function storeTokens(
       if (leaseId !== undefined && oauth?.refresh_lease_id !== leaseId.toLowerCase()) {
         throw new OAuthLeaseLostError();
       }
-      // 3. The box as it is under the lock, opened and sealed again for the row's own owner.
+      // 3. The host the request was built for: a token of one account is never sealed for another.
+      checkApiHost(row, apiHost);
+      // 4. The box as it is under the lock, opened and sealed again for the row's own owner.
       const owner = boxOwner(row);
       const values: Record<string, string> =
         row.secretBox === null ? {} : openSecrets(row.tenantId, owner, row.secretBox);
@@ -294,6 +319,33 @@ function storedHostFits(row: ConnectionRow, def: ConnectorDef): boolean {
     if (error instanceof ConnectorInputError) return false;
     throw error;
   }
+}
+
+/** Refuses a locked row whose host is not the one the caller's request was built from. */
+function checkApiHost(row: ConnectionRow, apiHost: string | undefined): void {
+  const def = getConnector(row.connector);
+  if (def === undefined) throw new OAuthHostChangedError();
+  if (apiHost === undefined) {
+    if (hostsForm(def).form !== 'account') return;
+    throw new TypeError(`storeTokens: ${def.key} needs the API host the request was built from`);
+  }
+  if (apiHost !== row.host || !storedHostFits(row, def)) throw new OAuthHostChangedError();
+}
+
+/**
+ * What a sign-in or a refresh of this row is for: its connector, and for account hosts its two
+ * hosts. The start seals it into the state, the finish compares it, and `storeTokens` takes it from
+ * the finish and the refresh. Throws `OAuthHostChangedError` when the row's `host` column is not the
+ * host its settings give, or they give none.
+ */
+export function signInTarget(
+  row: ConnectionRow,
+  def: ConnectorDef,
+): { connector: string } | { connector: string; apiHost: string; oauthHost: string } {
+  if (hostsForm(def).form !== 'account') return { connector: def.key };
+  if (!storedHostFits(row, def)) throw new OAuthHostChangedError();
+  const { api, oauth } = accountHosts(def, row.settings);
+  return { connector: def.key, apiHost: api, oauthHost: oauth };
 }
 
 /**

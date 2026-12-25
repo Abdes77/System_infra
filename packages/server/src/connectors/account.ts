@@ -101,6 +101,11 @@ export function accountHostsOf(form: AccountHosts, settings: JsonObject): Accoun
   return isExactHost(hosts.api) && isExactHost(hosts.oauth) ? hosts : null;
 }
 
+/** Whether the form names a sign-in host anywhere; without one `api` and `oauth` are one host. */
+export function namesOauthHost(form: AccountHosts): boolean {
+  return [form.label, ...Object.values(form.choices ?? {})].some((h) => h?.oauth !== undefined);
+}
+
 /**
  * The hosts of a form as text for a list on a screen: the closed list, or `*` and the ending, then
  * the sign-in hosts, each once. Never for a policy: `*` there would be a wildcard.

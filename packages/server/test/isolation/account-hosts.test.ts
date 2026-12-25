@@ -4,20 +4,33 @@
 // Two tenants, each with connections to its own account at one fake vendor behind the real gate.
 // A row whose settings no longer give its host answers `secrets_unavailable`, also when it holds no
 // secret at all, and nothing is sent.
+//
+// The same for a connection that is signed in (O07: the call, the refresh, the start, the finish,
+// the revoke and the removal), and two tenants that sign in at one vendor account (O08).
 import type { JsonObject } from '@erp/config';
+import { platformApi } from '@erp/db';
+import { withConn } from '@erp/db/testing';
 import type { EgressRequest } from '@erp/egress';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   type AccountHosts,
   boxOwner,
+  ConnectionNotFoundError,
   type ConnectorDef,
+  type ConnectorOAuth,
   callConnector,
+  claimRefreshLease,
   connectorTypes,
   defineConnector,
   readConnection,
+  readOAuthStatus,
+  refreshConnection,
+  revokeTokens,
   SecretsUnavailableError,
   sealSecrets,
+  stateHash,
+  storeTokens,
 } from '../../src/connectors/index.ts';
 import { openTokens } from '../../src/connectors/oauth/store.ts';
 import {
@@ -33,9 +46,15 @@ const SUFFIX = `.my.${SITE}`;
 const A_HOST = `customer-a${SUFFIX}`;
 const B_HOST = `customer-b${SUFFIX}`;
 const REGIONS = { eu: { api: `api-eu.${SITE}` }, us: { api: `api-us.${SITE}` } };
+/** Where the connections of O07 and O08 sign in: one host for all names, one for each region. */
+const SIGN_IN = `login.${SITE}`;
+const SIGNED_REGIONS = {
+  eu: { api: REGIONS.eu.api, oauth: `accounts-eu.${SITE}` },
+  us: { api: REGIONS.us.api, oauth: `accounts-us.${SITE}` },
+};
 const labelKey = 'connectors:x.y';
 
-function define(key: string, account: AccountHosts): ConnectorDef {
+function define(key: string, account: AccountHosts, oauth?: ConnectorOAuth): ConnectorDef {
   const operation = (name: string, headers: Record<string, string>) => ({
     key: name,
     labelKey,
@@ -69,8 +88,10 @@ function define(key: string, account: AccountHosts): ConnectorDef {
     operations: [
       operation('items', { authorization: 'Bearer {{secret:token}}' }),
       operation('open', {}),
+      operation('own', { authorization: 'Bearer {{secret:oauthAccessToken}}' }),
     ],
     test: { operation: 'open', input: {} },
+    ...(oauth === undefined ? {} : { oauth }),
   });
 }
 
@@ -85,6 +106,25 @@ const twinDef = define('timpvhs02_k1_twin', {
   label: { pattern: PATTERN, suffix: SUFFIX },
 });
 const regionDef = define('timpvhs02_k1_region', { setting: 'region', choices: REGIONS });
+const signIn: ConnectorOAuth = {
+  flow: 'code',
+  authorizeUrl: 'https://{oauth}/authorize',
+  tokenUrl: 'https://{oauth}/token',
+  revokeUrl: 'https://{oauth}/revoke',
+  scopes: ['read'],
+  clientIdEnv: 'OAUTH_TIMPVHS03_K1_CLIENT_ID',
+  clientSecretEnv: 'OAUTH_TIMPVHS03_K1_CLIENT_SECRET',
+};
+const signedNameDef = define(
+  'timpvhs03_k1_name',
+  { setting: 'account', label: { pattern: PATTERN, suffix: SUFFIX, oauth: SIGN_IN } },
+  signIn,
+);
+const signedRegionDef = define(
+  'timpvhs03_k1_region',
+  { setting: 'region', choices: SIGNED_REGIONS },
+  signIn,
+);
 
 const A_TOKEN = 'planted-k1-customer-a-31f7';
 const B_TOKEN = 'planted-k1-customer-b-8c02';
@@ -105,10 +145,11 @@ const call = (ws: AccountWorkspace, id: string, operation: string) =>
 beforeAll(async () => {
   vendor = await startAccountVendor({
     api: [A_HOST, B_HOST, REGIONS.eu.api, REGIONS.us.api],
-    oauth: [`unused.${SITE}`],
+    oauth: [`unused.${SITE}`, SIGN_IN, SIGNED_REGIONS.eu.oauth, SIGNED_REGIONS.us.oauth],
     other: () => ({ status: 200, headers: { 'content-type': 'application/json' }, body: '{}' }),
   });
   setEgressForTests(vendor.gate);
+  vendor.stubClient(signIn.clientIdEnv, signIn.clientSecretEnv);
   [a, b] = await Promise.all([accountWorkspace(), accountWorkspace()]);
 }, 120_000);
 
@@ -120,6 +161,7 @@ beforeEach(() => {
 
 afterAll(async () => {
   setEgressForTests(null);
+  vi.unstubAllEnvs();
   await vendor?.close();
 });
 
@@ -325,5 +367,248 @@ describe('a connection changed in its row only', () => {
     });
     const row = await readConnection(a.db, id);
     expect(() => openTokens(row as NonNullable<typeof row>, http)).toThrow(SecretsUnavailableError);
+  });
+});
+
+/** A connection of the workspace, signed in at the vendor; its token runs out in 30 seconds. */
+async function signedIn(
+  ws: AccountWorkspace,
+  def: ConnectorDef,
+  settings: JsonObject,
+  given?: string,
+): Promise<string> {
+  const id = await ws.create({
+    connector: def.key,
+    settings,
+    ...(given === undefined ? {} : { id: given }),
+  });
+  const { url, state } = await ws.startSignIn(id);
+  expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
+  await ws.asMigrator(
+    `update tenant.integration_oauth
+        set expires_at = now() + interval '30 seconds', connected_at = now() - interval '10 minutes'
+      where tenant_id = $1::uuid and connection_id = $2::uuid`,
+    [ws.tenantId, id],
+  );
+  return id;
+}
+const refresh = (ws: AccountWorkspace, id: string) =>
+  refreshConnection(ws.db, ws.actor, id, { within: 60, features: ws.features });
+async function rowOf(ws: AccountWorkspace, id: string) {
+  const row = await readConnection(ws.db, id);
+  if (row === null) throw new Error('no such connection');
+  return row;
+}
+
+describe('a signed-in connection changed in its row only', () => {
+  const NAMED = {
+    def: signedNameDef,
+    own: { account: 'customer-a' },
+    other: { settings: { account: 'customer-b' }, host: B_HOST },
+  };
+  const LISTED = {
+    def: signedRegionDef,
+    own: { region: 'eu' },
+    other: { settings: { region: 'us' }, host: REGIONS.us.api },
+  };
+
+  for (const { def, own, other } of [NAMED, LISTED]) {
+    const form = def === signedNameDef ? 'a typed name' : 'a closed list';
+    /** The row fits a host again only when both columns were changed to one account. */
+    const changes: [string, { host?: string; settings?: JsonObject }, boolean][] = [
+      ['the settings alone', { settings: other.settings }, false],
+      ['the host column alone', { host: other.host }, false],
+      ['a host outside the constants', { host: 'evil.example' }, false],
+      ['a name that is none', { settings: { account: 'x@evil', region: 'constructor' } }, false],
+      ['the setting gone', { settings: {} }, false],
+      ["both, to the other customer's account", other, true],
+    ];
+
+    it(`O07: ${form}: the call, the refresh, the start, the finish and the revoke are refused, and nothing is sent`, async () => {
+      for (const [what, change, fits] of changes) {
+        const id = await signedIn(a, def, own);
+        const opened = await a.startSignIn(id);
+        const code = vendor.codeFor(opened.url);
+        const { secretBox } = await rowOf(a, id);
+        await a.changeRow(id, change);
+        vendor.asked.length = 0;
+
+        const unavailable = { ok: false, code: 'secrets_unavailable' };
+        expect(await call(a, id, 'own'), what).toMatchObject(unavailable);
+        const test = await a.call('connections.test', { id });
+        expect(test, what).toMatchObject({ status: 200, data: unavailable });
+        expect(await refresh(a, id), what).toEqual({ ...unavailable, transient: false });
+        expect(await a.finishSignIn(opened.state, code), what).toBe('oauth_state_invalid');
+        expect(await revokeTokens(a.db, id), what).toBe('secrets_unavailable');
+        const start = await a.call<{ url?: string; data?: { issues?: unknown } }>(
+          'connections.oauth.start',
+          { connectionId: id },
+        );
+        if (fits) {
+          // The row names an account like one the tenant could name itself: the person is sent to
+          // the sign-in host of the constants, with nothing of the connection in the address.
+          expect(start.status, what).toBe(200);
+          const host = def === signedNameDef ? SIGN_IN : SIGNED_REGIONS.us.oauth;
+          expect(new URL(start.data.url ?? '').host).toBe(host);
+        } else {
+          expect({ status: start.status, issues: start.data.data?.issues }, what).toEqual({
+            status: 422,
+            issues: [{ path: 'connectionId', code: 'secrets_unavailable' }],
+          });
+        }
+        expect(vendor.asked, what).toEqual([]);
+
+        // The box is as it was, no lease is left and no failure is marked.
+        expect((await rowOf(a, id)).secretBox, what).toEqual(secretBox);
+        expect(await a.oauthRow(id), what).toMatchObject({
+          refresh_lease_id: null,
+          refreshed_at: null,
+          refresh_failed_at: null,
+        });
+        // The removal goes on without the vendor.
+        expect((await a.call('connections.remove', { id })).status, what).toBe(200);
+        expect(await readConnection(a.db, id), what).toBeNull();
+        expect(vendor.asked, what).toEqual([]);
+      }
+    }, 60_000);
+
+    it(`O07: ${form}: the row as it was works again, at its own host`, async () => {
+      const id = await signedIn(a, def, own);
+      const { host } = await rowOf(a, id);
+      await a.changeRow(id, other);
+      expect(await call(a, id, 'own')).toMatchObject({ ok: false, code: 'secrets_unavailable' });
+      await a.changeRow(id, { host, settings: own });
+      vendor.asked.length = 0;
+      expect(await call(a, id, 'own')).toMatchObject({ ok: true });
+      const oauth = def === signedNameDef ? SIGN_IN : SIGNED_REGIONS.eu.oauth;
+      expect(vendor.asked.map((r) => [r.host, r.hosts])).toEqual([
+        [oauth, [oauth]],
+        [host, [host]],
+      ]);
+    });
+  }
+
+  it("O07: a sign-in anew on a row moved to the other customer's account keeps no token", async () => {
+    const id = await signedIn(a, signedNameDef, NAMED.own);
+    const { secretBox } = await rowOf(a, id);
+    await a.changeRow(id, NAMED.other);
+    const { url, state } = await a.startSignIn(id);
+    // The box the row still holds was sealed for the first account, so no token goes beside it.
+    expect(await a.finishSignIn(state, vendor.codeFor(url))).toBe('secrets_unavailable');
+    expect((await rowOf(a, id)).secretBox).toEqual(secretBox);
+  });
+});
+
+describe('two tenants with one account at the vendor', () => {
+  const settings = { account: 'customer-a' };
+
+  it("O08: neither reads, refreshes, revokes, leases or writes the other's connection", async () => {
+    const id = await signedIn(a, signedNameDef, settings);
+    await signedIn(b, signedNameDef, settings);
+    const before = { row: await rowOf(a, id), oauth: await a.oauthRow(id) };
+    vendor.asked.length = 0;
+    expect(await readOAuthStatus(b.db, id)).toBeNull();
+    expect(await refresh(b, id)).toMatchObject({ ok: false, code: 'connection_missing' });
+    expect(await call(b, id, 'own')).toMatchObject({ ok: false, code: 'connection_missing' });
+    expect(await revokeTokens(b.db, id)).toBe('none');
+    expect(await claimRefreshLease(b.db, b.actor, id, signedNameDef)).toBeNull();
+    expect((await b.call('connections.oauth.start', { connectionId: id })).status).toBe(404);
+    await expect(
+      storeTokens(b.db, b.actor, {
+        connectionId: id,
+        flow: 'code',
+        tokens: { accessToken: 'at-of-b', expiresAt: null, scopes: [] },
+        kind: 'connect',
+        connector: signedNameDef.key,
+        apiHost: A_HOST,
+      }),
+    ).rejects.toThrow(ConnectionNotFoundError);
+    expect({ row: await rowOf(a, id), oauth: await a.oauthRow(id) }).toEqual(before);
+    expect(vendor.asked).toEqual([]);
+  });
+
+  it("O08: a state of the one finishes nothing in the other's workspace, and stays good in its own", async () => {
+    const id = await a.create({ connector: signedNameDef.key, settings });
+    // Even under one id: the state belongs to its tenant.
+    await b.create({ connector: signedNameDef.key, settings, id });
+    const { url, state } = await a.startSignIn(id);
+    const code = vendor.codeFor(url);
+    expect(await b.finishSignIn(state, code)).toBe('http_400');
+    expect(vendor.asked).toEqual([]);
+    expect(await b.oauthRow(id)).toBeNull();
+    expect(await a.finishSignIn(state, code)).toBe('ok');
+    expect(await b.oauthRow(id)).toBeNull();
+    expect((await rowOf(b, id)).secretBox).toBeNull();
+  });
+
+  it("O08: the hosts sealed in the one tenant's state open in no state of the other", async () => {
+    const id = await a.create({ connector: signedNameDef.key, settings });
+    await b.create({ connector: signedNameDef.key, settings, id });
+    const ofA = await a.startSignIn(id);
+    const ofB = await b.startSignIn(id);
+    const box = (await platformApi().oauth_state_peek(stateHash(ofA.state)))?.codeVerifierBox;
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.oauth_states
+            set code_verifier_box = jsonb_set(code_verifier_box, '{connection}', $2::text::jsonb)
+          where state_hash = $1`,
+        [stateHash(ofB.state), JSON.stringify(box?.connection)],
+      ),
+    );
+    expect(await b.finishSignIn(ofB.state, vendor.codeFor(ofB.url))).toBe('oauth_state_invalid');
+    expect(vendor.asked).toEqual([]);
+    expect(await a.finishSignIn(ofA.state, vendor.codeFor(ofA.url))).toBe('ok');
+  });
+
+  it('O08: a refresh of the one holds no lease of the other, and each sends its own token', async () => {
+    const id = await signedIn(a, signedNameDef, settings);
+    await signedIn(b, signedNameDef, settings, id);
+    const tokens = async (ws: AccountWorkspace) => openTokens(await rowOf(ws, id), signedNameDef);
+    vendor.watch('refreshOfA', (await tokens(a)).refreshToken ?? '');
+    vendor.watch('refreshOfB', (await tokens(b)).refreshToken ?? '');
+    const from = vendor.seen.length;
+    const hold = vendor.hold();
+    const ofA = refresh(a, id);
+    try {
+      await hold.reached;
+      expect((await a.oauthRow(id))?.refresh_lease_id).not.toBeNull();
+      expect((await b.oauthRow(id))?.refresh_lease_id).toBeNull();
+      expect(await refresh(b, id)).toEqual({ ok: true, refreshed: true });
+    } finally {
+      hold.release();
+    }
+    expect(await ofA).toEqual({ ok: true, refreshed: true });
+    const own = (name: string) => ['clientSecret', name, 'refreshToken'].sort();
+    expect(vendor.seen.slice(from)).toMatchObject([
+      { host: SIGN_IN, secrets: own('refreshOfA') },
+      { host: SIGN_IN, secrets: own('refreshOfB') },
+    ]);
+
+    vendor.watch('accessOfA', (await tokens(a)).accessToken ?? '');
+    vendor.watch('accessOfB', (await tokens(b)).accessToken ?? '');
+    expect(await call(a, id, 'own')).toMatchObject({ ok: true });
+    expect(await call(b, id, 'own')).toMatchObject({ ok: true });
+    expect(vendor.seen.slice(from + 2)).toMatchObject([
+      { host: A_HOST, secrets: ['accessOfA', 'accessToken'] },
+      { host: A_HOST, secrets: ['accessOfB', 'accessToken'] },
+    ]);
+  });
+
+  it("O08: the box of the one opens nowhere in the other's row, though id, connector, host and settings are the same", async () => {
+    const id = await signedIn(a, signedNameDef, settings);
+    await signedIn(b, signedNameDef, settings, id);
+    const { secretBox } = await rowOf(a, id);
+    await b.asMigrator(
+      `update tenant.integration_connections set secret_box = $3::text::jsonb
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [b.tenantId, id, JSON.stringify(secretBox)],
+    );
+    expect((await rowOf(b, id)).secretBox).toEqual(secretBox);
+    vendor.asked.length = 0;
+    expect(await call(b, id, 'own')).toMatchObject({ ok: false, code: 'secrets_unavailable' });
+    expect(await refresh(b, id)).toMatchObject({ ok: false, code: 'secrets_unavailable' });
+    expect(await revokeTokens(b.db, id)).toBe('secrets_unavailable');
+    expect(vendor.asked).toEqual([]);
+    expect(await call(a, id, 'own')).toMatchObject({ ok: true });
   });
 });

@@ -1,7 +1,10 @@
 // The pure OAuth 2 flow code (Q37.60, design part 37 M2): it builds the requests a connection
 // sends to its vendor and reads the vendor's answers; it calls nothing. Callers send each request
 // through the gate, `egress().request({ ...request, secrets }, policy)`, so a token, refresh or
-// revoke call goes only to the URL's own host, a fixed host of the connector, on port 443.
+// revoke call goes only to the URL's own host, a fixed host of the connector, on port 443. With
+// account hosts the connector writes `{oauth}` for the host and `addressOf` fills it from the
+// connection's settings; the policy then names `accountHosts(def, settings).oauth`, never the host
+// read back from the filled URL, and a filled URL on another host makes no request.
 //
 // Secrets: the client's proof travels as `authorization: Basic {{secret:oauthClientBasic}}`, the
 // one value handed to the gate as a secret (the gate fills it and cleans it from the answer).
@@ -16,8 +19,9 @@
 // secret. Its token has no end and no refresh token, so no other grant is ever built for it.
 // The authorize URL's parameter order follows `authorizationUrl` of the owner's customer-support
 // repository (THIRD_PARTY.md).
+import type { JsonObject } from '@erp/config';
 import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
-import type { ConnectorDef, ConnectorOAuth } from '../registry.ts';
+import { accountHosts, type ConnectorDef, type ConnectorOAuth, hostsForm } from '../registry.ts';
 import { type OAuthDialect, oauthDialect } from './dialects.ts';
 import { isVerifierShape } from './pkce.ts';
 import { isStateShape } from './state.ts';
@@ -86,6 +90,41 @@ function oauthOf(def: ConnectorDef, fn: string): ConnectorOAuth {
   return def.oauth;
 }
 
+/** An OAuth URL of the connector as it is called, and the one host its call may reach. */
+interface Address {
+  url: string;
+  host: string;
+}
+
+/**
+ * The one place an OAuth URL is filled in. A connector with fixed hosts has its URL as written. For
+ * account hosts the settings are needed (a `TypeError` without them); settings that name no
+ * account throw `ConnectorInputError`. The host is `accountHosts(…).oauth` whatever the URL says,
+ * and a filled URL that is not on exactly that host is a `TypeError`: nothing is sent.
+ */
+function addressOf(
+  def: ConnectorDef,
+  written: string,
+  settings: JsonObject | undefined,
+  fn: string,
+): Address {
+  if (hostsForm(def).form !== 'account') {
+    return { url: written, host: new URL(written).hostname.toLowerCase().replace(/\.$/, '') };
+  }
+  if (settings === undefined) throw new TypeError(`${fn}: ${def.key} needs the settings`);
+  const hosts = accountHosts(def, settings);
+  const url = written.replace(
+    /^https:\/\/\{(api|oauth)\}/,
+    (_whole, name: 'api' | 'oauth') => `https://${hosts[name]}`,
+  );
+  // `host` holds a port too, so one is another host.
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  if (parsed?.protocol !== 'https:' || parsed.host !== hosts.oauth) {
+    throw new TypeError(`${fn}: a URL of ${def.key} is not on its sign-in host`);
+  }
+  return { url, host: hosts.oauth };
+}
+
 /**
  * The authorize URL's members a dialect reads from the environment, in its order; null when a
  * variable is missing or blank.
@@ -116,11 +155,13 @@ export function oauthClient(def: ConnectorDef): OAuthClient | null {
 
 /**
  * The URL the browser opens: code flow, PKCE S256 (unless the dialect has none), scopes joined by
- * one space, then the extras, then the dialect's members from the environment.
+ * one space, then the extras, then the dialect's members from the environment. `settings` are the
+ * connection's, needed for account hosts.
  */
 export function authorizeUrl(
   def: ConnectorDef,
   input: { clientId: string; redirectUri: string; state: string; challenge: string },
+  settings?: JsonObject,
 ): string {
   const o = oauthOf(def, 'authorizeUrl');
   if (o.flow !== 'code' || o.authorizeUrl === undefined) {
@@ -136,7 +177,7 @@ export function authorizeUrl(
   const dialect = oauthDialect(def.key);
   const fromEnv = envParams(dialect);
   if (fromEnv === null) throw new TypeError(`authorizeUrl: ${def.key} is not configured`);
-  const url = new URL(o.authorizeUrl);
+  const url = new URL(addressOf(def, o.authorizeUrl, settings, 'authorizeUrl').url);
   const params = url.searchParams;
   params.set('response_type', 'code');
   params.set(dialect?.clientIdParam ?? 'client_id', input.clientId);
@@ -158,9 +199,9 @@ function formEncode(value: string): string {
 }
 
 /** The policy of a call to one OAuth URL: its host only, port 443, no redirect, 10 s, 64 KiB. */
-function policyOf(url: string): EgressPolicy {
+function policyOf({ host }: Address): EgressPolicy {
   return {
-    hosts: [new URL(url).hostname.toLowerCase().replace(/\.$/, '')],
+    hosts: [host],
     ports: [443],
     maxRedirects: 0,
     timeoutMs: OAUTH_TIMEOUT_MS,
@@ -168,10 +209,10 @@ function policyOf(url: string): EgressPolicy {
   };
 }
 
-/** A form POST to `url` with the client's proof (Basic placeholder, or the pair in the form). */
+/** A form POST to the address with the client's proof (Basic placeholder, or the pair in the form). */
 function formPost(
   o: ConnectorOAuth,
-  url: string,
+  address: Address,
   client: OAuthClient,
   form: URLSearchParams,
 ): OAuthRequest {
@@ -187,9 +228,9 @@ function formPost(
     form.set('client_secret', client.secret);
   }
   return {
-    request: { method: 'POST', url, headers, body: form.toString() },
+    request: { method: 'POST', url: address.url, headers, body: form.toString() },
     secrets,
-    policy: policyOf(url),
+    policy: policyOf(address),
   };
 }
 
@@ -226,6 +267,7 @@ function checkCodeGrant(def: ConnectorDef, o: ConnectorOAuth, grant: CodeGrant):
 function tiktokTokenRequest(
   def: ConnectorDef,
   o: ConnectorOAuth,
+  address: Address,
   client: OAuthClient,
   grant: TokenGrant,
 ): OAuthRequest {
@@ -236,25 +278,30 @@ function tiktokTokenRequest(
   return {
     request: {
       method: 'POST',
-      url: o.tokenUrl,
+      url: address.url,
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ app_id: client.id, secret: client.secret, auth_code: grant.code }),
     },
     secrets: {},
-    policy: policyOf(o.tokenUrl),
+    policy: policyOf(address),
   };
 }
 
-/** The token request of a grant, for the gate. */
+/**
+ * The token request of a grant, for the gate. `settings` are those of the row the grant belongs to,
+ * needed for account hosts.
+ */
 export function tokenRequest(
   def: ConnectorDef,
   client: OAuthClient,
   grant: TokenGrant,
+  settings?: JsonObject,
 ): OAuthRequest {
   const o = oauthOf(def, 'tokenRequest');
   checkClient(client, 'tokenRequest');
+  const address = addressOf(def, o.tokenUrl, settings, 'tokenRequest');
   const dialect = oauthDialect(def.key);
-  if (dialect?.token === 'tiktok') return tiktokTokenRequest(def, o, client, grant);
+  if (dialect?.token === 'tiktok') return tiktokTokenRequest(def, o, address, client, grant);
   const form = new URLSearchParams();
   switch (grant.type) {
     case 'authorization_code':
@@ -279,15 +326,16 @@ export function tokenRequest(
     default:
       throw new TypeError('tokenRequest: unknown grant');
   }
-  return formPost(o, o.tokenUrl, client, form);
+  return formPost(o, address, client, form);
 }
 
-/** The revocation request of RFC 7009 for a token, for the gate. */
+/** The revocation request of RFC 7009 for a token, for the gate; `settings` as `tokenRequest`. */
 export function revokeRequest(
   def: ConnectorDef,
   client: OAuthClient,
   token: string,
   hint: 'access_token' | 'refresh_token',
+  settings?: JsonObject,
 ): OAuthRequest {
   const o = oauthOf(def, 'revokeRequest');
   if (o.revokeUrl === undefined) throw new TypeError(`revokeRequest: ${def.key} has no revokeUrl`);
@@ -296,10 +344,11 @@ export function revokeRequest(
   if (hint !== 'access_token' && hint !== 'refresh_token') {
     throw new TypeError('revokeRequest: unknown hint');
   }
+  const address = addressOf(def, o.revokeUrl, settings, 'revokeRequest');
   const form = new URLSearchParams();
   form.set('token', token);
   form.set('token_type_hint', hint);
-  return formPost(o, o.revokeUrl, client, form);
+  return formPost(o, address, client, form);
 }
 
 /** A vendor's `error` as a code: `oauth_<error>` when it is a plain code, else `oauth_vendor_error`. */

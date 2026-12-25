@@ -11,6 +11,7 @@ import {
   accountFormIssue,
   accountHostsOf,
   accountHostsShown,
+  namesOauthHost,
 } from './account.ts';
 
 export interface ConnectorField {
@@ -88,9 +89,11 @@ export interface ConnectorOperation {
 
 /**
  * An OAuth 2 connector (Q37.60, design part 37 M2): how the platform signs a connection in at the
- * vendor. Every URL is `https` on one of the connector's fixed hosts; the client id and secret
- * are the platform's, read from the environment variables named here; the tokens go to the
- * connection's secret box under the names of `OAUTH_SECRET_NAMES`.
+ * vendor. Every URL is `https` on one of the connector's fixed hosts; with account hosts it is
+ * written `https://{oauth}/path`, which `oauth/flow.ts` fills with the sign-in host of the
+ * connection's settings (`{api}` only where the form names no sign-in host: the two are one). The
+ * client id and secret are the platform's, read from the environment variables named here; the
+ * tokens go to the connection's secret box under the names of `OAUTH_SECRET_NAMES`.
  */
 export interface ConnectorOAuth {
   /** 'code': authorization code with PKCE (S256); 'client_credentials': no user, no browser. */
@@ -245,11 +248,15 @@ const RESERVED_PARAMS: readonly string[] = [
   'code_challenge_method',
 ];
 
+/** The host of an OAuth URL that the settings fill in; the whole host or nothing. */
+const HOST_PLACEHOLDER = /\{(?:api|oauth)\}/;
+
 /**
- * Why an OAuth URL is refused, or null: not `https`, user info, a fragment, a port (even 443)
- * or a host that is not one of the connector's fixed hosts.
+ * Why an OAuth URL is refused, or null: not `https`, user info, a fragment, a port (even 443), a
+ * host that is not one of the connector's fixed hosts, or a placeholder. With account hosts the
+ * placeholder is the whole host, stands nowhere else, and no other host may be written.
  */
-function oauthUrlIssue(value: unknown, fixed: readonly string[]): string | null {
+function oauthUrlIssue(value: unknown, hosts: OAuthHostsForm): string | null {
   if (typeof value !== 'string') return 'is not a URL';
   // The authority as written: a port or user info the URL parser would drop or hide.
   const authority = /^https:\/\/([^/?#]*)/i.exec(value)?.[1];
@@ -257,6 +264,8 @@ function oauthUrlIssue(value: unknown, fixed: readonly string[]): string | null 
   if (authority.includes('@')) return 'holds user info';
   if (authority.includes(':')) return 'names a port';
   if (value.includes('#')) return 'holds a fragment';
+  if (hosts.form === 'account') return accountUrlIssue(value, authority, hosts.account);
+  if (HOST_PLACEHOLDER.test(value)) return 'holds a placeholder, which fixed hosts do not fill';
   let url: URL;
   try {
     url = new URL(value);
@@ -268,18 +277,44 @@ function oauthUrlIssue(value: unknown, fixed: readonly string[]): string | null 
   }
   if (url.port !== '' || url.hash !== '') return 'names a port';
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
-  if (!fixed.map((h) => h.toLowerCase()).includes(host)) return 'is not on a fixed host';
+  if (!hosts.fixed.map((h) => h.toLowerCase()).includes(host)) return 'is not on a fixed host';
   return null;
+}
+
+/** The rest of `oauthUrlIssue` for account hosts: exactly `https://{oauth}/path`, or `{api}`. */
+function accountUrlIssue(value: string, authority: string, form: AccountHosts): string | null {
+  if (authority !== '{oauth}' && authority !== '{api}') return 'is not on the host {oauth}';
+  if (authority === '{api}' && namesOauthHost(form)) {
+    return 'is on {api}, but the account hosts name an oauth host';
+  }
+  const before = `https://${authority}`;
+  if (!value.startsWith(`${before}/`)) return 'has no path after its host';
+  return /[{}]/.test(value.slice(before.length)) ? 'holds a placeholder in its path' : null;
+}
+
+/**
+ * Why the platform's client may not sign in at account hosts, or null. Its secret goes only to a
+ * host written in the connector, never to one whose name a tenant typed. And a token it gets with
+ * no person signing in would be that of whatever account the setting names, another customer's too.
+ */
+function platformClientIssue(form: AccountHosts, o: ConnectorOAuth): string | null {
+  if (form.label !== undefined && form.label.oauth === undefined) {
+    return "sends the platform's client to a host the tenant names: label needs an oauth host";
+  }
+  return o.flow === 'client_credentials'
+    ? "client_credentials flow uses the platform's client on account hosts"
+    : null;
 }
 
 /** The checks of `ConnectorDef.oauth`; a TypeError names the connector and the rule. */
 function checkOAuth(def: ConnectorDef): void {
   const o = def.oauth as ConnectorOAuth;
-  const refuse = (why: string): never => {
+  // Typed by name, so that the compiler knows nothing follows a refusal.
+  const refuse: (why: string) => never = (why) => {
     throw new TypeError(`defineConnector: ${def.key} oauth ${why}`);
   };
-  if (!('fixed' in def.hosts)) refuse('needs fixed hosts');
-  const fixed = 'fixed' in def.hosts ? def.hosts.fixed : [];
+  const hosts = hostsForm(def);
+  if (hosts.form === 'fromSetting') refuse('needs fixed hosts');
   if (o.flow !== 'code' && o.flow !== 'client_credentials') refuse('has an unknown flow');
   if (o.clientAuth !== undefined && o.clientAuth !== 'basic' && o.clientAuth !== 'body') {
     refuse('has an unknown clientAuth');
@@ -293,8 +328,12 @@ function checkOAuth(def: ConnectorDef): void {
   }
   if (o.revokeUrl !== undefined) urls.push(['revokeUrl', o.revokeUrl]);
   for (const [name, value] of urls) {
-    const issue = oauthUrlIssue(value, fixed);
+    const issue = oauthUrlIssue(value, hosts);
     if (issue !== null) refuse(`${name} ${issue}`);
+  }
+  if (hosts.form === 'account') {
+    const issue = platformClientIssue(hosts.account, o);
+    if (issue !== null) refuse(issue);
   }
   for (const [name, value] of [
     ['clientIdEnv', o.clientIdEnv],
@@ -360,6 +399,8 @@ type HostsForm =
   | { form: 'fixed'; fixed: readonly string[] }
   | { form: 'fromSetting'; setting: 'baseUrl' }
   | { form: 'account'; account: AccountHosts };
+/** The forms an OAuth connector may have. */
+type OAuthHostsForm = Exclude<HostsForm, { form: 'fromSetting' }>;
 
 /** The one place that tells the forms apart: a form added to `ConnectorDef` does not compile here. */
 export function hostsForm(def: ConnectorDef): HostsForm {

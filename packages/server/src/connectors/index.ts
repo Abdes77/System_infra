@@ -54,6 +54,7 @@ export {
   claimRefreshLease,
   ensureRefreshLease,
   markRefreshFailed,
+  OAuthHostChangedError,
   OAuthLeaseLostError,
   type OAuthStatus,
   REFRESH_LEASE_SECONDS,

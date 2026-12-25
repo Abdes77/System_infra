@@ -15,6 +15,11 @@
 // until a new sign-in (`storeTokens` of kind `connect`), a client-credentials one at most every 15
 // minutes. A still-valid token is used whatever the failure state.
 //
+// The request is built from the row read under the lease. With account hosts its host must be the
+// one its settings give, there and again under the row lock of `storeTokens`: otherwise the row was
+// changed by something other than `updateConnection` (which ends the lease), and the answer is
+// `secrets_unavailable` with nothing stored or marked and the lease given back.
+//
 // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
 // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
 import type { Actor, TenantDb } from '@erp/db';
@@ -34,12 +39,14 @@ import {
   claimRefreshLease,
   ensureRefreshLease,
   markRefreshFailed,
+  OAuthHostChangedError,
   OAuthLeaseLostError,
   type OAuthStatus,
   openTokens,
   readOAuthStatus,
   refreshLeaseRunning,
   releaseRefreshLease,
+  signInTarget,
   storeTokens,
 } from './store.ts';
 
@@ -193,6 +200,9 @@ export async function refreshConnection(
     if (fresh(now, within)) return REFRESHED;
     if (failedNow(flow, now)) return refusal('oauth_refresh_failed');
 
+    // Before a failure can be marked: a row that names another host says nothing of the vendor.
+    const target = signInTarget(row, def);
+
     /** The vendor refused: its code only in the row. */
     const refused = async (code: string): Promise<RefreshResult> => {
       await markRefreshFailed(db, actor, id, code, leaseId);
@@ -213,7 +223,7 @@ export async function refreshConnection(
 
     // 8. The vendor, through the gate, no transaction open; first the lease is made to outlive
     //    the call and the store of its answer (`OAuthLeaseLostError` when it was lost: no call).
-    const { request, secrets, policy } = tokenRequest(def, client, grant);
+    const { request, secrets, policy } = tokenRequest(def, client, grant, row.settings);
     await ensureRefreshLease(db, actor, id, leaseId, REFRESH_CALL_LEASE_SECONDS);
     let res: EgressResponse;
     try {
@@ -237,6 +247,7 @@ export async function refreshConnection(
       tokens: answer.tokens,
       kind: first ? 'connect' : 'refresh',
       leaseId,
+      ...target,
     });
     settled = true;
     return REFRESHED;
@@ -250,7 +261,7 @@ export async function refreshConnection(
       // The lease was taken over: nothing was written, and it is not this caller's to give back.
       settled = true;
       result = BUSY;
-    } else if (error instanceof SecretsUnavailableError) {
+    } else if (error instanceof SecretsUnavailableError || error instanceof OAuthHostChangedError) {
       result = refusal('secrets_unavailable');
     } else if (error instanceof ConnectionNotFoundError) {
       result = refusal('connection_missing');

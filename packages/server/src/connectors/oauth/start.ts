@@ -6,12 +6,23 @@
 // 10.12). The box is sealed for the tenant and the owner `oauth_state:<state hash>`, so a box
 // copied to another row opens nowhere.
 //
+// Beside it a second box, sealed for `oauth_state:<state hash>:connection`, names what the sign-in
+// is for: the connector, and for account hosts the hosts the authorize URL was built from
+// (`apiHost`, `oauthHost`). The finish compares them with the row as it is then, so a code goes to
+// no other vendor or account than the one the person signed in at. The `host` of the first box is
+// another thing: the workspace's own host.
+//
 // The answer is the vendor's authorize URL and nothing else; the verifier and the state hash
 // appear in no answer, audit row, event or error. The redirect URI comes from the environment
 // (`oauthRedirectUri`), never from the request.
 import { type Actor, commitChange, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
 import { getConnector, oauthFlowUsable } from '../registry.ts';
-import { SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
+import {
+  openSecrets,
+  type SecretBox,
+  SecretsUnavailableError,
+  sealSecrets,
+} from '../secret-box.ts';
 import {
   ConnectionInputError,
   ConnectionNotFoundError,
@@ -22,6 +33,7 @@ import { authorizeUrl, oauthClient } from './flow.ts';
 import { challengeOf, newVerifier } from './pkce.ts';
 import { oauthRedirectUri } from './redirect.ts';
 import { newState, stateHash } from './state.ts';
+import { OAuthHostChangedError, signInTarget } from './store.ts';
 
 export interface StartOAuthFlowInput {
   /** The person who starts the flow; the finish must come from their session. */
@@ -36,6 +48,29 @@ export interface StartOAuthFlowInput {
 /** The owner a state's box is sealed for: the state's own hash. */
 export function oauthStateOwner(hash: string): string {
   return `oauth_state:${hash}`;
+}
+
+/** The owner the state's second box is sealed for (`signInTarget` of the connection). */
+const targetOwner = (hash: string): string => `${oauthStateOwner(hash)}:connection`;
+
+/**
+ * What a state says it was opened for: `null` for one opened before the second box existed,
+ * `invalid` when that box is there and does not open.
+ */
+export function openStateTarget(
+  tenantId: string,
+  hash: string,
+  stored: unknown,
+): Record<string, string> | null | 'invalid' {
+  if (typeof stored !== 'object' || stored === null || !Object.hasOwn(stored, 'connection')) {
+    return null;
+  }
+  try {
+    const { connection } = stored as { connection: SecretBox };
+    return openSecrets(tenantId, targetOwner(hash), connection);
+  } catch {
+    return 'invalid';
+  }
 }
 
 const refuse = (code: string): never => {
@@ -77,13 +112,26 @@ export async function startOAuthFlow(
   const redirectUri = oauthRedirectUri();
   if (client === null || redirectUri === null) return refuse('oauth_not_configured');
 
+  // From the one read above: the hosts sealed are the hosts of the URL. A connection changed after
+  // it is found by the finish.
+  let target: Record<string, string>;
+  try {
+    target = signInTarget(connection, def);
+  } catch (error) {
+    if (error instanceof OAuthHostChangedError) return refuse('secrets_unavailable');
+    throw error;
+  }
+
   const state = newState();
   const verifier = newVerifier();
   const hash = stateHash(state);
   const sealed: Record<string, string> = { verifier, userId, ...(host ? { host } : {}) };
-  let box: ReturnType<typeof sealSecrets>;
+  let box: SecretBox & { connection: SecretBox };
   try {
-    box = sealSecrets(db.tenantId, oauthStateOwner(hash), sealed);
+    box = {
+      ...sealSecrets(db.tenantId, oauthStateOwner(hash), sealed),
+      connection: sealSecrets(db.tenantId, targetOwner(hash), target),
+    };
   } catch (error) {
     if (error instanceof SecretsUnavailableError) return refuse('secrets_unavailable');
     throw error;
@@ -116,11 +164,10 @@ export async function startOAuthFlow(
   });
 
   return {
-    url: authorizeUrl(def, {
-      clientId: client.id,
-      redirectUri,
-      state,
-      challenge: challengeOf(verifier),
-    }),
+    url: authorizeUrl(
+      def,
+      { clientId: client.id, redirectUri, state, challenge: challengeOf(verifier) },
+      connection.settings,
+    ),
   };
 }
