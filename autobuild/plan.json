@@ -906,6 +906,118 @@
       ]
     },
     {
+      "id": "TS9CS05e",
+      "title": "Repairs of the Fable review of TS9CS05c",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes which refusal ends an export and what two builds side by side share (concurrency), so Opus at high with an independent Opus review.",
+      "depends_on": [
+        "TS9CS05c"
+      ],
+      "covers": [
+        "Q32.53"
+      ],
+      "checks": [
+        "bash -c 'f=autobuild/reports/TS9CS05e.md; for l in \"Reused:\" \"Deviations:\" \"Red first:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"copy-cap-other:\" \"copy-refused-late:\" \"one-now:\" \"own-tenant:\" \"copy-late-refusal:\" \"copy-slow:\" \"copy-little-slow:\" \"copy-given-up:\" \"copy-cap:\" \"copy-own-error:\" \"no-copy-time:\" \"copy-equal:\" \"copy-none:\" \"copy-unusable:\" \"copy-rerun:\" \"copy-preparing:\" \"copy-export:\" \"stored-export:\" \"stored-copy-rerun:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"(^|[^.])\\.(skip|only|todo|skipIf|runIf)[(.]\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        {
+          "cmd": "pnpm test packages/server/test/reports packages/server/test/csv packages/server/test/print packages/server/test/isolation/reports.test.ts packages/server/test/isolation/reports-copy.test.ts",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/SPEC.md",
+        "docs/plan",
+        "docs/design",
+        "docs/research",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/UI_DEFERRED.md",
+        ".claude",
+        ".github",
+        "contracts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/test",
+        "tools/contract",
+        "tools/accept",
+        "tools/checks",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "turbo.json",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/ui",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/runtime",
+        "packages/db/migrations",
+        "packages/db/online",
+        "tools/perf",
+        "tools/seed",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "tools/kpi",
+        "packages/db/src",
+        "packages/permissions/test/matrix/part-10b.test.ts",
+        "packages/permissions/test/matrix/part-10b-oracle.ts",
+        "packages/server/src/notifications",
+        "packages/server/src/context.ts",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/db",
+        "packages/records",
+        "packages/jobs",
+        "packages/print",
+        "packages/server/src/jobs",
+        "packages/server/src/print",
+        "packages/server/src/procedures",
+        "packages/server/test/isolation",
+        "packages/server/test/csv"
+      ]
+    },
+    {
       "id": "TS9CS06",
       "title": "Staff see the reporting copy (reporting.status)",
       "milestone": "M4",
