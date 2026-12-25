@@ -1,7 +1,7 @@
 # The cap rule: where the proof stands (25 December 2026, 11:25 UTC)
 
 NOT PROVEN. `mine5.mjs` and `critic5.mjs` were run on the final text of contract section 12 (round six); outputs in `run-2026-12-25/`.
-The runs of the planted faults (8 and 9 of `missing.sh`) were still going when this was written.
+The runs of the planted faults (8 and 9 of `missing.sh`) were stopped: they test a rule that had failed already.
 
 | What | Result | Target |
 | --- | --- | --- |
