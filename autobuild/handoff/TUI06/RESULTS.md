@@ -23,3 +23,6 @@
       accept: raised test:a11y: 30 -> 31
       accept: floor ok
       accept: floor ok
+- reviewed: exit 0, 2 s, on 9af9c4a2b, ended 09:49 UTC
+      frozen ok: 54 frozen files match the manifest and are reviewed
+      e2e-gate ok: 0 recorded exceptions are reviewed
