@@ -114,8 +114,10 @@ function read(
   version: VersionRow | null,
 ): Content | null {
   if (version === null || version.format !== def.format || isOut(state, version)) return null;
-  if (isJudged(def, version.content)) return version.content;
-  const checked = checkContent(def, version.content);
+  // Read once: what is asked about is what is given out, also when a getter answers.
+  const { content } = version;
+  if (isJudged(def, content)) return content;
+  const checked = checkContent(def, content);
   return checked.ok ? checked.content : null;
 }
 

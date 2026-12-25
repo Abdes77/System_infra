@@ -474,3 +474,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | Track | Step | What Fable is to do | Commits |
 | --- | --- | --- | --- |
 | TSI1 | TSI1S11 review | Isolation of part 44's versions, units, totals, switches and results job: the attacks and the repair they led to (`with-version.ts`, `memory.ts`: the code of a `VersionFailure`). Reviewed on Opus at high on 25 December 2026, because the account's Fable meter stood at 72 % | `git log --oneline --grep '^TSI1S11'`: b7f312150 and its review commit |
+| TSI1 | TSI1S12a review | A guard of part 44, the check before a version acts: `checkContent` is asked once per content and process (`packages/automations/src/content.ts`, `choose.ts`, `packages/server/src/automations/memory.ts`). Reviewed on Opus at high on 25 December 2026, because the account's Fable meter stood at 79 % (orders 871 and 872) | `git log --oneline --grep '^TSI1S12a'`: 57bda15b2 and its review commit |

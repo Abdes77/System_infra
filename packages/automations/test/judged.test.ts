@@ -243,6 +243,18 @@ describe('a content that only looks judged', () => {
     }
   });
 
+  it('is not given out when its row answers with a judged one first', () => {
+    const answers: unknown[] = [judged(def), BAD];
+    const inUse = {
+      ...row(2, null),
+      get content() {
+        return (answers.length > 1 ? answers.shift() : answers[0]) as Content;
+      },
+    };
+    expect(choose(def, stateOf(inUse), INPUT)).toMatchObject({ number: 2, content: GOOD });
+    expect(choose(def, stateOf(inUse), INPUT)).toEqual(refused(def));
+  });
+
   it('is refused in the second and the hundredth run as in the first', () => {
     expect(checkContent(def, BAD).ok).toBe(false);
     looked.texts = 0;
@@ -292,5 +304,36 @@ describe('the definition a content was judged by', () => {
     const content = judged(shallow as AutomationDef);
     (loose.find((part) => part.key === 'prompt') as { maxChars: number }).maxChars = 3;
     expect(run(shallow as AutomationDef, content)).toEqual(refused(shallow as AutomationDef));
+  });
+
+  it('is not trusted when its frozen list of parts has an iterator of its own', () => {
+    const strict = def.parts.map((p) => (p.key === 'tone' ? { ...p, of: ['friendly'] } : p));
+    let now: readonly unknown[] = def.parts;
+    const parts = [...def.parts];
+    Object.defineProperty(parts, Symbol.iterator, { value: () => now[Symbol.iterator]() });
+    const by = Object.freeze({ ...def, parts: Object.freeze(parts) });
+    const content = judged(by);
+    now = strict;
+    expect(run(by, content)).toEqual(refused(by));
+  });
+
+  it('is not trusted when it was changed and frozen while it judged', () => {
+    const parts = [...def.parts];
+    const by = { ...def, parts };
+    const examples = new Proxy(['Thank you.'], {
+      get(target, key) {
+        // `prompt` was judged before; from here on it is too long.
+        if (key === '0' && !Object.isFrozen(by)) {
+          const at = parts.findIndex((part) => part.key === 'prompt');
+          parts[at] = Object.freeze({ ...parts[at], maxChars: 3 } as PartDef);
+          Object.freeze(parts);
+          Object.freeze(by);
+        }
+        return Reflect.get(target, key);
+      },
+    });
+    const content = judged(by, { ...GOOD, examples });
+    expect(Object.isFrozen(by)).toBe(true);
+    expect(run(by, content)).toEqual(refused(by));
   });
 });

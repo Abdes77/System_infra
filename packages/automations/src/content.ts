@@ -115,7 +115,7 @@ const judgedBy = new WeakMap<object, AutomationDef>();
 /** Definitions seen to be fixed; what is frozen stays so. */
 const fixedDefs = new WeakSet<AutomationDef>();
 
-/** Frozen all the way down: plain values only, nothing inherited, no getter. */
+/** Frozen all the way down: plain values only, nothing inherited, no getter, no iterator of its own. */
 function isFixed(value: unknown): boolean {
   if (typeof value === 'function') return false;
   if (typeof value !== 'object' || value === null) return true;
@@ -123,6 +123,7 @@ function isFixed(value: unknown): boolean {
   return (
     Object.isFrozen(value) &&
     (kind === Object.prototype || kind === Array.prototype) &&
+    Object.getOwnPropertySymbols(value).length === 0 &&
     Object.values(Object.getOwnPropertyDescriptors(value)).every(
       (member) => 'value' in member && isFixed(member.value),
     )
@@ -162,6 +163,8 @@ export function checkContent(
   content: unknown,
 ): { ok: true; content: Content } | { ok: false; problems: ContentProblem[] } {
   const refused = (problems: ContentProblem[]) => ({ ok: false as const, problems });
+  // Asked before the content is read: a getter in it could change the rules and freeze them then.
+  const fixedRules = hasFixedRules(def);
   // Every own member, read once. No prototype, so `__proto__` is a member like any other.
   const members: Record<string, unknown> = Object.create(null);
   const names = new Set<string>();
@@ -215,7 +218,7 @@ export function checkContent(
   if (problems.length > 0) return refused(problems);
   const accepted: Content = Object.freeze(out);
   // A definition that can still change may refuse tomorrow what it accepts today.
-  if (hasFixedRules(def)) judgedBy.set(accepted, def);
+  if (fixedRules) judgedBy.set(accepted, def);
   return { ok: true, content: accepted };
 }
 
