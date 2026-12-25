@@ -71,3 +71,25 @@ Round 1, 24 and 25 December 2026: three critics, 33 findings and one decision ab
 ## Checked
 
 `node autobuild/ab.mjs validate`: valid, 23 steps, 0 errors. Warnings: `protect` names files that earlier steps create; the last step is documents, not `accept`; milestone A has no `integrate` step (it needs only `main`). Not run: a full `pnpm verify`, because no product code changed.
+
+## Round 2, 25 December 2026
+
+Second and last round: 13 numbered findings. Corrected on a copy, while TAB4S01 was being built; TAB4S01.md and plan.json are unchanged.
+
+| n | Checked | What was done |
+| --- | --- | --- |
+| 1 M | right | `test_rev`, `waits_since` with their checks (S02a); 30 days from `at` for `written`, from `waits_since` for `waits` (S02b `expired`, S04a, a case of day 31); `testRev`, `waitsSince` in the list (S07a). |
+| 2 M | right | `nextDue`, `dropDue`, `chosenOn`, `testsOf`, `expired`, `lastAsked` in `ProposalHome`; S05a, S05d, S05b, S04a, S04b, S05c may add a member and name it. |
+| 3 M | right | `move(id, rev, change, now, tx?)`, with and without `state`; `tenantHome(db, actor = SYSTEM)` refuses a `tx`. Added: `decidedBy`, only with `state`; without it nobody could write who declined. |
+| 4 M | right | `costOf` (S02b) and `routeOf` (S05b) are exported by packages/server/src/experiments/index.ts. |
+| 5 M | right | `holdAiSettings` in propose/ai-settings-lock.ts, for every file that writes the settings, the use or a platform proposal, or runs a pass: the five a day and the oldest `due` row are shared too. |
+| 6 | right | No case in S03a; the folder, its schema and `caseFolder` come in S03b. |
+| 7 M | right | `mayAsk(facts, now, claimed?)`. |
+| 8 M | right | `unavailable` is out of the 7 days, also in `lastAsked`. |
+| 9 M | right | `experiment_off` with the home's tenant; `cursorPrefix` through `runProposalTick` to `chooseToday` and `nextTenant`. |
+| 10 M | right | The platform is asked for only with a key and room; the tenants always follow; both cases tested. |
+| 11 | right | Order of a tenant's `finish`, what a kill between `settle` and the row leaves, and tenant-store.test.ts as its proof. On the platform a 23505 undoes the whole transaction, so there `finish` runs again and still settles once. |
+| 12 | one part wrong | Exports and `READ_ONLY_PROCEDURES` lines named; a decline has its own transaction and target. **Not** `recordTenantMove` for a tenant's decline: it asks for a test id, which a `written` or `too_few` proposal may not have. The decline writes the same kind of row with `{ proposalId }`; the start (S07b) uses the function. `mustHaveFeature` and `movePlatform` are exported by S07b. |
+| 13 | right | Attack 14 leaves `modelHooks.languageModel` unset and stubs environment and `fetch`, also in S05c. |
+
+Found while re-reading: noting new amounts on a waiting proposal raises its `rev`, so staff's next yes would have been refused every time. The detail of `decide` now has `proposalRev` (S07b), and the page sends it (S07c).

@@ -13,7 +13,7 @@
 ## Owns
 
 - packages/server/test/ai-eval/cases/experiments-propose/*.json, packages/server/test/ai-eval/{experiments-propose-run.ts,experiments-propose.test.ts}
-- the lines of the task in packages/server/test/ai-eval/{case,cli}.ts, and in cli.test.ts one case of its run
+- the lines of the task in packages/server/test/ai-eval/{case,cli}.ts (in case.ts its schema and `caseFolder`: `experiments.propose` has the folder `experiments-propose`, today it throws), and in cli.test.ts one case of its run
 
 ## Interfaces
 

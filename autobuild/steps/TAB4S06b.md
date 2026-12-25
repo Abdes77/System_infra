@@ -11,7 +11,7 @@ Staff read the results of the last 90 days, newest first, in plain words, with t
 
 ## Owns
 
-- `experiments.results` in packages/api-contract-admin/src/contract.ts and its handler in packages/server-admin/src/procedures/experiment-proposals.ts; packages/server-admin/src/experiments/results.ts; packages/server-admin/test/experiments/results.test.ts; its entry in the exact lists
+- `experiments.results` in packages/api-contract-admin/src/contract.ts and its handler in packages/server-admin/src/procedures/experiment-proposals.ts; packages/server-admin/src/experiments/results.ts; packages/server-admin/test/experiments/results.test.ts; its entry in the exact lists and in `READ_ONLY_PROCEDURES` (packages/server-admin/src/audit.ts)
 - one added export in each of packages/server/src/experiments/{stored-figures,tenant-report}.ts and packages/server-admin/src/experiments/report.ts; nothing there is changed
 
 ## Interfaces

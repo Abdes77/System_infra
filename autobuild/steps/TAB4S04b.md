@@ -13,7 +13,7 @@ A written version becomes a test when every limit holds and the test can teach s
 ## Owns
 
 - packages/server-admin/src/experiments/propose/enter.ts, `afterWritten` in runner.ts, the limits shown to the model
-- packages/server-admin/test/experiments/propose/{platform-home.ts,platform-stories.test.ts,enter.test.ts}
+- packages/server-admin/test/experiments/propose/{platform-home.ts,platform-stories.test.ts,enter.test.ts}; a member that `ProposalHome` lacks, in home.ts and store.ts
 
 ## Interfaces
 
@@ -23,10 +23,10 @@ A written version becomes a test when every limit holds and the test can teach s
   3. `useRefusal(kind, { ref: 'proposal:<id>', content }, limits, missing, read)` with `limits` through `withEngineValues`, `missing` as `startGate` works it out: a code is `refused`. A kind's `facts` must answer from `content` alone; the gate asks again with the true ref. Write that rule into the comment of `Proposer.prepare`.
   4. The share: `min(5000, test_share_most)`, which is 2,000 without a value; `worthStarting` with it: `too_few`.
   5. `prepare(read, content, id)`; it answers a `ref` only, which is saved. The content is the one that was checked.
-  6. One transaction: `lockSubject`; `on` of the AI's settings again (`ai_off`); `mayEnter(facts, id, now)`, which leaves this proposal itself out (TAB4S05a); `createPlatformTest(tx, input, { origin: 'ai' })` with `key` = id, version `a` = what `current` says now (another than the proposal's: `refused`, `changed_since`); the proposal gets `test_id`. The name is made by code from the kind's key and the subject.
+  6. One transaction: `lockSubject`; `on` of the AI's settings again (`ai_off`); `mayEnter(facts, id, now)`, which leaves this proposal itself out (TAB4S05a); `createPlatformTest(tx, input, { origin: 'ai' })` with `key` = id, version `a` = what `current` says now (another than the proposal's: `refused`, `changed_since`); the proposal gets `test_id` (`home.move` without a state, in this transaction). The name is made by code from the kind's key and the subject.
   7. `forecastAhead(testId, confirm, now)`, then one transaction with `startPlatformTest(…, by ai, { codes: [], rev }, now, forecast)`. A null forecast is handed on as it is: the start answers `no_forecast` after its own checks (TAB4S04a), so an outdated draft still answers `changed_since`.
-- What stays `written` and what does not. Stays, with its codes and `enter_after` a day later, until the 30 days are over: `ai_off`, `switched_off`, `open_test`, `rests`, `unanswered`, `subject_busy`, `tests_at_once_most`, `no_forecast` of the start. `limits_missing` → `waits` with `codes`, `amounts` and the test's rev of its detail. Done → `started`, in the start's own transaction. Every other code → `refused` with it.
-- Steps 2, 3, 5 and 6 can be called by TAB4S07b for a `too_few` proposal: one function with who asks. For staff the AI's `on` is not asked.
+- What stays `written` and what does not. Stays, with its codes and `enter_after` a day later, until the 30 days are over: `ai_off`, `switched_off`, `open_test`, `rests`, `unanswered`, `subject_busy`, `tests_at_once_most`, `no_forecast` of the start. `limits_missing` → `waits` with `codes`, `amounts` and, as `test_rev`, the `rev` of its detail. Done → `started`, in the start's own transaction. Every other code → `refused` with it.
+- Steps 2, 3, 5 and 6 can be called by TAB4S07b for a `too_few` proposal: one function with who asks and, for staff, what else is written in the transaction of step 6 (the audit row). For staff the AI's `on` is not asked.
 
 ## Done when
 

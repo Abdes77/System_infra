@@ -13,16 +13,16 @@ A loop of the staff worker tidies up, goes on with what was answered, chooses on
 ## Owns
 
 - packages/server-admin/src/experiments/propose/runner.ts, its exports in packages/server-admin/src/experiments/index.ts and packages/server-admin/src/index.ts; one line in apps/admin/server/worker.ts, before `startPlaybookRunner()`, and its comment
-- packages/server-admin/test/experiments/propose/runner.test.ts
+- packages/server-admin/test/experiments/propose/runner.test.ts; a member that `ProposalHome` lacks, in home.ts and store.ts
 
 ## Interfaces
 
-- `runProposalTick(options): Promise<ProposalTickResult>` and `startProposalRunner()`: a pass every 30 s, never two at once in a process. Without a registered kind that has `propose`: idle, no query. **The order of a pass never changes:**
-  1. **Tidy** (`tidy(home, now)`), which needs no model: `closeLost`; the decline after 30 days (TAB4S04a fills it: one named function, today it does nothing).
+- `runProposalTick(options): Promise<ProposalTickResult>` (`options`: `cursorPrefix`, `'fleet'` by default, handed on to `chooseToday` and to the tenants; `tenantIds`, only for tests; times; `signal`) and `startProposalRunner()`: a pass every 30 s, never two at once in a process. Without a registered kind that has `propose`: idle, no query. **The order of a pass never changes:**
+  1. **Tidy** (`tidy(home, now)`), which needs no model: `closeLost`; the decline after 30 days, of `home.expired(now, 20)` (TAB4S04a fills it: one named function, today it does nothing).
   2. **Enter** what is `written` and due (`home.toEnter(now, 5)`), each through `afterWritten(home, id, now)`, the one place where a proposal goes on. TAB4S04b fills it; today it does nothing. So a proposal whose process died after the answer, or that could not start yesterday, is picked up here, also without a model and also when nothing new may be asked.
-  3. **Ask**: `stepsModelReady('default')`, else the pass ends here and no `due` row is written. `chooseToday`; the oldest `due` row; `mayAsk` again: when it says no now, the row is deleted (it was never asked, so nothing is lost and the subject is chosen again another day); `begin`; read `current` and `facts`; ask (time limit 480 s, the lease 600 s); `versionsTried(kind, subject, inUse)`; `finish`; then `afterWritten`.
-  4. When nothing of the platform was asked: the tenants (TAB4S05b), through one named function that does nothing today.
-- **Tried before**: when the hash of the answer is in `versionsTried`, it is saved as `refused`, code `tried_before`, `sha256` null. So a repeat never reaches the unique index inside `finish`, where it would undo the settling too. A 23505 there all the same is saved the same way in a second `finish`.
+  3. **Ask for the platform**, only when `stepsModelReady('default')` **and** `roomFor('platform', now)` is `ok`. Else no slot is claimed, no `due` row is written, nothing is asked, and the pass goes on with 4: a tenant on the EU route has a key of its own. Then `chooseToday`; `nextDue()`; `mayAsk(facts, now, its id)` again: when it says no now, `dropDue` (it was never asked, so nothing is lost and the subject is chosen again another day); `begin`; read `current` and `facts`; ask (time limit 480 s, the lease 600 s); `versionsTried(kind, subject, inUse)`; `finish`; then `afterWritten`.
+  4. When nothing of the platform was asked, for whatever reason: the tenants (TAB4S05b), through one named function that does nothing today.
+- **Tried before**: when the hash of the answer is in `versionsTried`, it is saved as `refused`, code `tried_before`, `sha256` null. So a repeat never reaches the unique index inside `finish`, where it would undo the settling too. Two processes with the same answer at once: `finish` itself saves the later one so (TAB4S02b).
 - `failed` with `unavailable` or `timed_out` ends the row as `refused` with that code. `begin` answers `amount_used` or `off`: nothing was asked, the row stays `due` until it is a day old.
 - `now` comes from `proposalClock()`: once at the start of a pass, again before `begin` and before `finish`.
 - `earlier`, `limits` and `forecast` of the question are empty until TAB4S03c and TAB4S04b fill them, each through one function named in `For later steps:`.
@@ -30,7 +30,7 @@ A loop of the staff worker tidies up, goes on with what was answered, chooses on
 
 ## Done when
 
-- runner.test.ts, always through `runProposalTick`: a good answer is `written` with cost, model and tokens; malformed twice `refused`; a repeat of a tried version is `tried_before`, its cost counted, and the next pass goes on; no key: no row is written or changed, but a lost row is closed and a `written` one is handed to `afterWritten`; the AI switched off: the same; a `due` row whose subject got an open test goes away
+- runner.test.ts, always through `runProposalTick`: a good answer is `written` with cost, model and tokens; malformed twice `refused`; a repeat of a tried version is `tried_before`, its cost counted, and the next pass goes on; no key for the default route, and in a second case the platform's amount used up: no slot, no row written or changed, the function of the tenants is still called, and a lost row is closed and a `written` one is handed to `afterWritten`; the AI switched off: no question either; a `due` row whose subject got an open test goes away
 - `SIGKILL` of a real child between `begin` and `finish`: the row is closed as `lost`, a dollar is counted, no second request; two loops at once: one request
 - `TAB4 attack 13: …` an aborted call and an answer of the wrong shape: the month's cost has grown
 - `TAB4 attack 18: …` a planted mark in the facts and in a malformed answer, the provider answers 400: no mark in `console`, the reporter, `platform.staff_audit`, `platform.experiment_events`, `platform.alerts`

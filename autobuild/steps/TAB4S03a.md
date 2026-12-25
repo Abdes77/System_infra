@@ -14,7 +14,7 @@ Given a kind, a subject, a route and the figures, one function asks the model fo
 
 - packages/server/src/experiments/propose/{ask.ts,prompt.ts}, their exports in packages/server/src/experiments/index.ts
 - `Proposer` in packages/server/src/experiments/kinds.ts; the task `experiments.propose` in packages/server/src/ai/tasks.ts (`default`, `high`, 4096) and its line in packages/server/test/ai/tasks.test.ts
-- packages/server/test/experiments/propose/{ask.test.ts,prompt.test.ts}; packages/server/test/ai-eval/cases/experiments-propose/ with the first case, as the check of tasks asks
+- packages/server/test/experiments/propose/{ask.test.ts,prompt.test.ts}
 
 ## Interfaces
 
@@ -40,7 +40,7 @@ Given a kind, a subject, a route and the figures, one function asks the model fo
 
 ## Out of scope
 
-- Rows, money, choosing, the runner; the 20 cases of the evaluation (TAB4S03b); where earlier results come from (TAB4S03c).
+- Rows, money, choosing, the runner; the evaluation with all its cases, its folder and its lines in case.ts and cli.ts (TAB4S03b; without them `caseFolder` refuses the task's name, and no check asks for a case); where earlier results come from (TAB4S03c).
 
 ## The gate
 
