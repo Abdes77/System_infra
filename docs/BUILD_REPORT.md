@@ -52,6 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | keeper repairs 2, 24 December 2026, `pnpm accept:run --only kpi:k3` alone on the machine: list p95 60.7 ms, grouped total 691.7 ms (2,000,000 records, split layout) | pass | `pnpm kpi:k3` |
 | K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | track T11F, 23 December 2026: list p95 63.9 ms, grouped total 1264.6 ms (2,000,000 records, split layout); the same machine reads a median grouped total of 1244.5 ms for the base `6befe96fa` against 906.5 ms for the branch (3 rounds, not worse), so the miss is this machine's, not the track's (`docs/acceptance/k3-vs-base.json`) | missed | `pnpm kpi:k3` |
 | K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3 closing, merged main (7159fa5e, with T02B split layout and T07C): list p95 39.7 ms (met); grouped total 612.8 ms (met); 5 official runs in a row on a ready index (3003 of 3003 fields), totals 612.8, 598.5, 600.2, 603.9, 599.5 ms, median 600.2 ms; on main a10c716 before T07C: 596.9, 593.1, 590.4, 594.7, 591.7 ms; 2,000,000 records in the split layout, page 50, with the read condition; main without TK3's additions 668.3 to 698.8 ms (`autobuild/archive/TK3/reports/closing-k3.md`). Before the merge, TK3S03: 653.2, 641.5, 662.4, 681.7, 645.3 ms; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
@@ -107,6 +108,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
+| kpi:k3 | `pnpm kpi:k3` | pass | 130.1 | K3, keeper repairs 2, 24 December 2026, alone on the machine with its data set in place: both targets met (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | missed | 35.1 | K3, track T11F, 23 December 2026: grouped total over its target on this machine, as for the base `6befe96fa` (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
 | kpi:k4 | `pnpm kpi:k4` | pass | 92.9 | K4 (upgrade rehearsal, R51): 0 failed of 5104 requests, 1531 job events, 0 lost, 0 run twice (track TK4) |
@@ -183,6 +185,12 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | lifecycle:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts` | pass | 24.4 | the slow tests of the data lifecycle (track T11F) |
 | kpi:lifecycle:kl3 | `pnpm kpi:lifecycle --only KL3 --gate` | pass | 29.5 | T11F-KL3: list speed and deletion transactions while a tenant is deleted (track T11F) |
 | kpi:lifecycle:kl4 | `pnpm kpi:lifecycle --only KL4 --gate` | pass | 150 | T11F-KL4: export slices, counts and memory (track T11F) |
+| staff-roles | `pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test` | pass | 26.1 | keeper repairs 2, 24 December 2026, `pnpm accept:run --only staff-roles` alone on the machine: 492 of 492 tests, limit 30 s. Direct runs earlier that day, on a machine with other work, were all over the limit (37.4 to 106.0 s); every test passed in all but one, where 1 test went over its 5 s (`tools/staff/test/owner.test.ts`) |
+| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 21.6 | 43 of 43 tests, limit 35 s; over it in two earlier runs on the loaded machine (79.0 s beside another suite, 44.6 s alone); keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 19.1 | 21 of 21 tests, limit 20 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 20.8 | 5 of 5 tests, limit 30 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 18 | 16 of 16 tests, limit 30 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
+| ai:actions | `pnpm test packages/server/test/ai/actions.test.ts` | pass | 34.3 | 74 of 74 tests, limit 46 s; keeper repairs 2, 24 December 2026, `pnpm test` directly on this tree (not `accept:run`), 4 CPUs shared with other work |
 
 ## Requirements
 
@@ -4698,7 +4706,7 @@ Track T14K put country packs into a workspace: the table `tenant.country_pack_en
 - T14KS07: acceptance run, replaced by T14KS07a because one of its gate checks matched its own shell.
 - T14KS08: these documents.
 
-The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` now holds those of the closing run). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
+The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` held those of the closing run at commit 491485be2). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
 
 | KPI | Start | End (T14KS07a) | Verdict |
 | --- | --- | --- | --- |
@@ -7284,6 +7292,291 @@ Not verified:
   (`packages/server/test/isolation/access-scopes.test.ts`, set-up), TADK-F2
   (`packages/server-admin/test/plans/billing-policies.test.ts`), TADK-F3 (`tools/db/prune-test-tenants.test.ts`,
   120 s time-out on a grown test database).
+
+## Final build, track T15K
+
+Track T15K built the tax setup from the country pack: three tables (migrations `1500` to `1502`), the server code in `packages/server/src/finance/`, the pack applier `packs/tax.ts`, VAT number checks against VIES, nine procedures `finance.tax.*` and `finance.vat.*`, and the feature key `finance.tax` (off). No screen. Described in `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)", runbook section "Tax setup and VAT checks (track T15K)" and how-to "Add a country pack".
+
+**Steps.**
+
+- T15KS01: the old starter set of `@erp/tax` removed; the country packs are the one source of rates.
+- T15KS02: the three tables, their lists and `docs/contracts/tenancy.md` §1.4.
+- T15KS03 (replaced by T15KS03a): codes from the pack, settings and the tax applier.
+- T15KS04: tax registrations.
+- T15KS05: VAT number checks, stored evidence and the daily cap.
+- T15KS06: the feature key, the nine procedures and their isolation cases.
+- T15KS07: the permission matrix and one walk through the API; no product code changed.
+- T15KS08: hardening and the threat-model rows TV-1 to TV-10; no behaviour changed.
+- T15KS09, T15KS09a, T15KS09b: the acceptance run. The first ended blocked on tests outside the track, the second on the time of `kpi:k1` alone; T15KS09b closed it.
+- T15KS10a (in place of T15KS10): these documents.
+
+The full `pnpm verify` of T15KS09b exited 0 in 2602 s (84,208 tests passed, 62 skipped). `test:a11y` passed (29), `test:e2e` passed (191 passed, 0 failed), and `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k2`, `kpi:k4` and `kpi:k6` passed.
+
+| KPI | Start | End (T15KS09b) | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 failed of 3376 cases; tables 123/123, procedures 293/293, jobs 65/65 (main f1fd90d20) | 0 failed of 3435 cases; tables 126/126, procedures 302/302, jobs 65/65 | 0 leaks; the suite `kpi:k1` is not met, on time only |
+| K2 permissions | 19573 of 19573 | 19618 of 19618 (91.2 s of 100) | pass |
+| K4 upgrade | 0 failed of 5170 (main f1fd90d20) | 0 failed of 5114; jobs 0 lost, 0 twice; 1500 to 1502 applied under load | pass |
+| K6 feel | T15KS02: 62.7 ms, 319.72 kB; T15KMAIN (24 December): 65.8 ms, 318.81 kB | 75.5 ms, 318.83 kB | pass |
+| KA browser suite | 190 passed, 0 failed | 191 passed, 0 failed, 0 flaky, 0 skipped | pass |
+
+**`kpi:k1` is not met, on time only.** This track's gate, before main b069e2035 was merged (its `docs/acceptance/suites.json` and `autobuild/kpi.json` have since been replaced by main's), recorded it as `fail`: stopped at 240.1 s of 240. Run to its end afterwards it had 0 leaks in 3,435 cases. Earlier full runs of this track, on 2,849 cases, took 267, 263 and 279 s. This track's cases are 5 to 6 s of it. With main b069e2035 merged it takes 368 s (0 leaks in 3,882 cases) and `kpi:k2` 129 s of 100 (23,854 of 23,854); main alone takes 357 s and 128 s on the same machine. No limit was raised.
+
+**Every `kpi:k4` reading of the acceptance runs.** T15KS09a: 2 failed of 5,113; 2 failed of 5,115 (both missed); then 0 failed of 5,238. T15KS09b: 0 failed of 5,112, then 0 failed of 5,114. The two misses come from a defect of the graceful stop on `main` (`autobuild/FINDINGS.md`, T15K-F4), repaired by pull request 178, which this branch holds since the merge of main f1fd90d20.
+
+**K2 has little room:** on the last merge of main 91 to 101 s in T15KS09b against a limit of 100 s, and stopped at the limit in its gates more than once (`autobuild/FINDINGS.md`, T15K-F6).
+
+**Frozen clause changed:** `docs/contracts/tenancy.md` §1.4 (`tenant.tax_vat_checks`: `SELECT, INSERT` only; record lines in `docs/DECISIONS.md`; review `autobuild/archive/T15K/reports/T15KS02.review.md`, the merged text now in the file in `autobuild/archive/T15K/reports/T15Kmerge5.review.md`).
+
+**Independent reviews.** The rows T15K of `autobuild/FABLE_OWED.md` name nine, all done on Opus: T15KS02 (tables and the frozen clause), T15KS03a (settings and the applier), T15KS04 and T15KS05 (registrations and VAT checks, each reviewed twice), T15KS06 (procedures and isolation), the merge of main b069e2035 with the frozen clause, and the merges of main 3ba862cac, fccd63fb6 and f4948a84c. The reports of all steps are `autobuild/archive/T15K/reports/T15KS0*.review.md` (T15KS01, 02, 03a, 04 to 08), with second reviews of T15KS04 and T15KS05. The second review of T15KS05 found one defect, repaired: an asker with its own VAT number passed over a newer `invalid` check of another. The merges of main and the gate checks have reviews `T15Kmerge1` to `T15Kmerge8`, `T15Kguard` and `T15KS09b.checks`.
+
+**Closing run** (24 December 2026, after the archive; the code is that of T15KS09b's gate): `pnpm verify` exit 0 in 2445 s (84,208 tests passed, 62 skipped); `pnpm kpi:k1 --gate` exit 0 in 253 s, over its 240 s (0 leaks in 3,435 cases); `pnpm kpi:k2 --gate` exit 0 in 90 s (19,618 of 19,618); both `--reviewed` checks and `--floor` pass.
+
+**Not verified:** a live VIES call (`docs/HUMAN_TODO.md` 9.T15V-1); `kpi:k1` within 240 s; `kpi:k3`, `kpi:k5` and `kpi:k7`, not run by this track; `node tools/accept/run.mjs --check`; the hosted deployment. This documents step ran no full `pnpm verify`; the closing run of the track is its proof.
+
+**Deploy:** a merge to `main` applies tenant migrations `1500`, `1501` and `1502` (additive) to the hosted database (the `migrate` job of `.github/workflows/ci.yml`) before the `deploy` job. No variable is needed: with `VIES_SOURCE` unset a hosted environment asks VIES. No online step and no start-up check.
+
+## Final build, track TIMPL1
+
+Track TIMPL1 (branch `claude/final-build-timpl1`, Q40.660 to Q40.670) built the shelf of learned import
+profiles: the closed format of a profile, two platform tables, four functions a workspace's server may call,
+the staff permission `intake.profiles` and the eight staff procedures `staff.intakeProfiles.*`. A workspace
+offers how the columns of a file map to fields, staff publish the offer as a profile that names no workspace,
+and any workspace may then read it. Nothing changes for people using the app: nothing calls the functions
+until track TIMPL, and there is no screen. Described in `docs/ARCHITECTURE.md`, "The shelf of learned import
+profiles (track TIMPL1)", and in the runbook, "Review an offered profile (track TIMPL1)".
+
+Deploy: five additive platform migrations (4030, 4031, 4032, 4033, 4034), no variable, no step by hand
+
+`4032` and `4034` each build an index outside a transaction (`create index concurrently if not exists`). If such a build
+breaks off, the migrator itself drops the invalid index and builds it again when it runs the next time.
+
+| Step | Title | Built on | Status |
+| --- | --- | --- | --- |
+| TIMPL1S01 | The format | Sonnet, medium | done |
+| TIMPL1S02 | Attack cases first | Opus, high | done at attempt 2: `main` was merged after the step had been issued, which the guard read as changed protected files; the tests are those of attempt 1 |
+| TIMPL1S03 | Tables and functions | Opus, high | done |
+| TIMPL1S04 | Staff permission and procedures | Opus, high | done |
+| TIMPL1S05 | Leaving and restoring | Sonnet, medium | done |
+| TIMPL1S06 | Harden: independent review | Opus, high | done |
+| TIMPL1S07 | Acceptance and documents | Opus, high (planned: Sonnet, medium) | attempt 1 failed by the orchestrator's own change to a check file after the step had been issued, and no builder ran; attempt 2, this section, on Opus at high by the owner's rule for a second attempt |
+
+Every step from S01 to S06 was reviewed by another agent on Opus at high. No Fable ran; the second look at S06 is in
+`autobuild/FABLE_OWED.md`.
+
+| Command (TIMPL1S07, 23 December 2026, on the merge of main 21abb65dc) | Result |
+| --- | --- |
+| `pnpm test packages/server/test/intake/learned/format.test.ts packages/server-admin/test/intake-profiles/publish-check.test.ts` | exit 0, 2 files and 70 tests passed |
+| `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | exit 0 each |
+| `K4_STEP=TIMPL1S07 pnpm kpi:k4 --gate` | first run exit 1 (one request failed), second run exit 0; run again by the step's gate and by its review on 24 December, exit 0 both times |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed; the track changed none |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` | no deleted file |
+| `pnpm accept:run --only verify,check:selftest --strict` | exit 1 twice: `verify` ran out of its 1,000 s (1001.3 s, then 1001.1 s on a rebuilt test database); `check:selftest` passed both times (43.2 s and 41.6 s, 191 fixtures of 37 checks) |
+| `pnpm verify`, run to its end because of that (`autobuild/CHAIN_C.md`, difference 5) | exit 0 in 1,886.1 s: 1,885 test files (1,858 passed, 27 skipped, 0 failed), 76,353 tests (76,303 passed, 50 skipped, 0 failed) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP54, no value fits the format, the shape | every text of the schema is a header, a key, a signature, a table id or of a fixed list; 5,000 seeded wrong bodies all refused by the schema and by `publish` | 5,000 of 5,000 refused by `readLearnedBody` and 5,000 of 5,000 by `checkPublish`, the function `publish` calls (seed 40, 42 kinds); of one body of each kind, 40 refused by the procedure `publish` itself and 2 by the table, which cannot hold them | met |
+| K1 tenant isolation | 0 leaks | 0 leaks, 3,063 cases; tenant tables 106 of 106, procedures 250 of 250, jobs 54 of 54 | met |
+| K2 permissions | 100 % | 19,052 of 19,052 matrix cases | met |
+| K4 upgrade under load | 0 failed requests of at least 5,000, no job lost or run twice | first run 1 failed of 5,104 (missed), second run 0 failed of 5,106; 1,531 job events in each, 0 lost, 0 twice; `4030_intake_profiles.sql`, `4031_intake_profiles_fix.sql` and `4032_intake_profile_offers_profile_idx.sql` were held back and applied under load in both; two later runs on 24 December 0 failed of 5,109 and of 5,116 | met on the second run; the failed request was a read of `me` that the rehearsal's proxy answered with 502 (`ECONNRESET` from build B) about 31 s after the migrations, as seen in T06C and TINB2S13; cause not traced |
+
+**What the reviews found.** The independent review (TIMPL1S06) found no way for one workspace to read, change or
+delete another's offers and none to publish without the permission. It repaired eight low findings with
+tests: headers with letters nobody sees or digits of other scripts, entries of an offer's own list in
+another spelling, names of profiles with invisible signs or a phone number, the unused name of a joining
+offer, no limit on the number of offers (`4031`), and a withdrawal that read the whole table while it
+held the lock (`4032`). Its own review repaired one more: a phone number beside a year in the name of a profile.
+
+**What failed or was run again.**
+
+- TIMPL1S04: work on the step was broken off by a pause and went on in a new container. Its first full `pnpm verify` failed in one
+  of 64,557 tests, `packages/server/test/isolation/cross-cutting.test.ts` (workspace B's branding came without its logo). The
+  file alone and every full run since passed. TIMPL1S06 read the test and names a likely cause, a workspace kept for two
+  seconds by its hostname while the test sets the logo; it was not reproduced and nothing was changed.
+- The review of TIMPL1S04: `pnpm test packages/server-admin packages/api-contract-admin` failed once in two tests of
+  `packages/server-admin/test/fleet/alert-rules.test.ts` and passed when run again, with no change in between. It is a race known from
+  other tracks and is not repaired.
+- TIMPL1S07: the first run of K4 missed (table above). The acceptance run of `verify` was stopped at its limit twice. Only the last lines of
+  the second stopped run are kept, so it is not known whether a test had failed in either before the limit; the full run after them had
+  no failed test.
+
+**What stays open** (`docs/THREAT_MODEL.md`, row `CF-8 (TIMPL1S06)`, seven points). A header of ordinary words, a
+person's name for example, passes the format, and only the staff member who confirms it stops it. A signature is 64
+characters staff cannot check, so a workspace's server that is made to lie could hide a text there. A workspace that
+offers the very text of a published profile keeps it published after the first one withdraws. SQL as `erp_client` can take the
+shelf's lock by its number and hold up withdrawals, for as long as its transaction is open. A page of 50 offers of 64 KB each, sent on purpose, keeps the
+staff server busy for some seconds (calculated, not measured). A workspace that offered a profile itself can tell that some
+other workspace offered the same system. A phone number in digits of another script passes in a name.
+
+Licences: nothing was copied and no package was added; `@erp/server` now depends on `@erp/intake` of this repository.
+
+Not verified: no offer was ever made from a real import plan (track TIMPL makes them), and all offers of the tests
+are made up. No staff member has reviewed one, and there is no screen. No migration was run on a hosted database.
+Whether a deleted text is also gone from backups and from dead rows in PostgreSQL's files was not examined.
+`pnpm test:e2e` was not run in this step (the closing below ran it). GitHub's checks run on the pull request. The Fable review of S06 is
+owed.
+
+**Closing, 24 December 2026, on the merge of main 0f71ee659.** `pnpm verify`: the first run stopped after 6.9 s at `pnpm lint`, because the
+tests removed `node_modules/.vitest-cache` while lint was reading it (a race in the tooling, not repaired here); the second run
+exit 0 in 2,106.3 s (77,839 tests passed, 51 skipped, 0 failed). `pnpm test:e2e`: 190 passed (35.7 min), 0 failed. K1: 0 leaks, 3,070 cases. K2: 19,063 of
+19,063. The two `--reviewed` checks passed. No file deleted but the track's spec folder, which is in the archive. K4 was not measured again on this merge.
+
+**Repairs after a second independent reading (TIMPL1R1, 24 December 2026).** The reading found no way for one workspace to
+read, change or withdraw another's offers. Repaired, each with a test:
+
+- Deleting a workspace now withdraws each offer it had published, by the function a workspace's own withdrawal uses, before it deletes them. Before,
+  the profile stayed published with the text of a customer who was gone, and nobody could remove it.
+- `4032` has the words the migrator looks for, so a half-built index needs no step by hand.
+- A withdrawal and a deletion wait at most 5 seconds for the row of the workspace while everybody else waits for the shelf; then
+  `SHELF_BUSY` (`tenants.delete`: `CONFLICT` `shelf_busy`), and the same call may be made again (`4033`). A withdrawal has then changed
+  nothing. A deletion asks before it cancels or removes anything; when the row is held only at its end, the records are gone already, so it tries
+  its last part three times before it is refused, and running it again finishes it.
+  Changed by the merges of main b069e2035 and 3ba862cac (`docs/DECISIONS.md`): a deletion and a withdrawal lock the row of the workspace first and the
+  shelf after it, so nobody asks for the row of a workspace while holding the shelf. A deletion no longer asks first and no longer repeats its last part itself. It
+  waits 1 second for the shelf, `tenants.delete` answers `deleted: false`, and the lifecycle tick tries the last part again, five times in all.
+  Checked: on 748f300e4 (main fccd63fb6) `pnpm verify` exit 0 in 3,064 s, 110,788 passed, 63 skipped; K1 `--gate` 0 leaks in 3,884 cases. On a
+  plain merge of 3ba862cac the lock cases are red (8 of 18, "deadlock detected"). 13 planted faults, 9 of the track and 4 of the independent
+  reviewer, are red; the reviewer ran the lock cases 20 times, all green.
+- A search by signature finds nothing when it is asked with more than 20 signatures or with one that is none (`4033`).
+- The staff list of offers reads a page by an index (`4034`). Its order named the text of the id, which no index held; it now names the
+  column, and the order is the same.
+
+Full `pnpm verify` after the last change of code: exit 0 in 2,027.5 s, 1,905 test files passed and 28 skipped, 77,858 tests passed, 51
+skipped, 0 failed. K1: 0 leaks, 3,070 cases. The two `--reviewed` checks passed. `pnpm accept:run --only verify` ran out of its 1,000 s again (1001.1 s), and
+`docs/acceptance/suites.json` says so; the limit was not raised. These runs used a private PostgreSQL 16 of this step, not the machine's own (the
+decisions of TIMPL1R1 say why). `main` was not merged in this step, and K2, K4 and `pnpm test:e2e` were not run again.
+
+Its independent review added the repeated last part of a deletion and two test cases, and ran on the machine's own PostgreSQL after its last
+change of code: `pnpm verify` exit 0 in 2,153.1 s, 1,905 test files passed and 28 skipped, 77,860 tests passed, 51 skipped, 0 failed. K1: 0 leaks,
+3,071 cases. The two `--reviewed` checks passed. After it, on the reviewed code: K2 19,063 of 19,063; K4 0 failed of 5,111 requests, 0 jobs lost or run twice, with
+`4030` to `4034` applied under load; the browser specs that delete a workspace (`e2e/admin/export-delete.spec.ts`, `e2e/admin/tenants-list.spec.ts`), 5 passed.
+`accept:run` and the whole of `pnpm test:e2e` were not run again.
+
+Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).
+
+## Final build, track TIMPU1
+
+The package `@erp/intake-docs` was built: it reads a PDF, a Word file, an e-mail, pasted HTML or text and a photo
+or scan, exactly where code can, and draws pages for a model that later tracks bring (`docs/ARCHITECTURE.md`,
+"Reading documents (track TIMPU1)"). No screen, procedure, migration, variable or feature key.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPU1S01 | Package and packages chosen | done |
+| TIMPU1S01B | The reading process: entry, parent's side, a runner for tests | done |
+| TIMPU1S02 | The made-up documents | blocked; taken over by S02a and S02B |
+| TIMPU1S02a | The made-up documents, taken over | done |
+| TIMPU1S02B | The documents of the group `text` | done |
+| TIMPU1S03 | Scans, photos, handwriting; the counting | done |
+| TIMPU1S04 | The contract of a reader, the kind of a document, pasted text | done |
+| TIMPU1S04B | HTML, and what of it a person can see | done |
+| TIMPU1S05 | E-mail | done |
+| TIMPU1S06 | Word | done |
+| TIMPU1S07 | PDF: opening, and what a person can see | done |
+| TIMPU1S07B | PDF lines and columns | done |
+| TIMPU1S08 | PDF tables | done |
+| TIMPU1S09 | Pictures: drawing, bands, crops, turning | done |
+| TIMPU1S10 | Every place leads back to its value | done |
+| TIMPU1S11 | Limits and hostile files | done |
+| TIMPU1S11B | 1,000 damaged files | blocked; taken over by S11Ba |
+| TIMPU1S11Ba | 1,000 damaged files | done |
+| TIMPU1S12 | Harden: independent review | done, review passed |
+| TIMPU1S14 | The runner for production and the one allowed file | done, review passed |
+| TIMPU1S15 | The process ends by itself; memory; what a taken-over one reaches | done, review passed |
+| TIMPU1S16 | Text hidden by combined selectors, three notices | done, review passed |
+| TIMPU1S17 | Attack on the closed doors, the clock and the pictures | done, review passed |
+| TIMPU1S18 | Two claims shown again | done, review passed |
+| TIMPU1S19 | What the owner is told about the reading process | done, review passed |
+| TIMPU1S13 | Acceptance and documents | this section |
+
+**TIMPU1S14 and the owner's decision.** On 22 December 2026 the owner answered "Allow the one file": one named file
+(`packages/intake-docs/src/process/host.ts`) in the two process-spawning checks, with an independent review. The
+description he answered was too strong, so D12 is asked anew since 24 December 2026 (12.TIMP-11). The decision
+switched nothing on, and `intake.documents` stays off until the reader outside the server has passed its trial
+(`docs/design/part-40.md`, section 15).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TIMPU1S13, its own log) | exit 0 in 2696.9 s: 2,357 test files and 96,034 tests passed, 34 files and 63 tests skipped |
+| `node autobuild/steps/timpu1-checks.mjs tests TIMPU1S13` | exit 0: test time slow 29.1 s of 50 s, other 53.3 s of 75 s for 29 files, 1,555 tests; 57.8 s with default workers |
+| `timpu1-checks.mjs guard`, `final`, `report`; `tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each (the report of TIMPU1S13) |
+
+| KPI | Target | Reading |
+| --- | --- | --- |
+| KIMP31 exact reading | 0 wrong cells in found tables; at least 90 % of clean tables whole; 100 % of places lead to the value | 0 wrong cells in 12 found tables; 11 of 11 clean tables whole (100 %); 1912 of 1912 places |
+| KIMP32 attacks | each ends as expected; 0 exceptions; none over 5 s a page or 512 MB; host never held over 1 s | 41 of 41; 0 exceptions; slowest page 2597 ms; peak 400 MB; host held at most 14 ms |
+| KIMP32 damaged | the same, among 1,000 damaged files | 1000 of 1000; 0 exceptions; slowest page 610 ms; peak 253 MB; host held at most 28 ms |
+| Speed | reported | start 91 ms; lines 0.90 ms a page; drawing 121 ms a page |
+
+The documents are made up by the track itself, so the readings say what the code does with them.
+
+Not verified: real scans and photos; handwriting is a font; PDF producers other than Chromium and LibreOffice; the
+runner on the hosted functions, whether they let a process start and `/proc` be read included; the hosted build;
+whether the reading process can be taken over through the canvas or Node at all.
+
+What changes for people using the app: nothing yet.
+
+## Final build, track TUI17
+
+Track TUI17 built the screens a person uses for the unified inbox and for meetings. `docs/ARCHITECTURE.md`,
+"Inbox, conversation and meetings screens (track TUI17)", describes them.
+
+Built:
+
+- The blocks `inboxLeads`, `inboxConversation` and `meetings`, and the page `/settings/scheduling`.
+- In the CRM template the pages Inbox, Conversation, Meetings and Meeting, with the menu entries "Inbox" and
+  "Meetings"; an upgrade keeps a workspace's own changes.
+- One new procedure, `inbox.conversations.replyOptions`. No migration.
+- A change outside the screens: every message item carries `senderProven`, told null to a caller from whom the
+  text is hidden. Its files: `packages/api-contract/src/contract/inbox.ts`, `packages/server/src/inbox/leads.ts`,
+  `packages/server/test/procedures/inbox-sender.test.ts`.
+  It is null too for everything but an incoming e-mail whose sender was judged.
+- Reading ahead on a hovered menu entry (`BlockDefinition.ahead`).
+
+Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `autobuild/archive/TUI17/reports/TUI17S20a.md`):
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| K1, leaks | 0 leaks (3,620 cases; 130 of 130 tables, 307 of 307 procedures, 69 of 69 jobs) | no leak |
+| K1, time (limit 240 s in the runner) | stopped at 240, 240.1 and 240.1 s; without the cut 324, 243, 264 and 277 s; main alone 252 s | **not met on time** |
+| K2 (limit 100 s) | 100 % (22,543 of 22,543); stopped twice at 100.1 s, then passed in 83.1 s; without the cut 117 and 88 s; main alone 98 s | met, close to its limit |
+| K6 | navigation p95 85 ms; shell 321.99 kB gzip (at most 323.62) | met |
+| K6, a hovered page | p95 417.4 ms before TUI17S19b (main alone 54.6 ms); 51.1 to 83.8 ms after it (`autobuild/archive/TUI17/reports/TUI17S19b.md`) | repaired |
+| K6, a hovered page in TUI17S20a | p95 59.3 ms | met |
+| KU17.1 (reads a minute, without and with the feed) | list 2 and 1, one lead 2 and 1, meetings 2 and 1, 0 in a hidden tab | met |
+| KU17.2 (doubled messages) | 0 in 200 sends with a lost answer, 0 in 200 answered 500 after the effect | met |
+| KU17.3 (typing with 500 messages loaded) | no message is drawn again | met |
+| KU17.4 (`replyOptions`) | p95 58.4 ms with 200 templates and 1,000 other tenants | met |
+| KE2E (3 new browser tests, limit 40 s) | 44.3 s once on a dev server that had just started; then 37.0, 36.1 and 36.9 s | met on repeat |
+| Browser and accessibility suites | 199 and 30 passed, 0 failed | pass |
+| Full `pnpm verify` | first run exit 1 (one test of main over its 5 s limit); second exit 0 in 2,933 s, 92,522 passed, 63 skipped | pass; over 1,000 s |
+
+What is open (details and places in `autobuild/FINDINGS.md`):
+
+- K1 is over its time limit on the measuring machine, for main too; `docs/acceptance/suites.json` records
+  `kpi:k1` as `fail`, and the K1 row of this file's KPI table was not rewritten.
+- Sales cannot change inbox records it does not own (`docs/OPEN_QUESTIONS.md`, C59-1). A workspace's own roles
+  do not see the new pages until an administrator adds them.
+- Without the change feed a colleague's assignment or takeover is seen with the next message.
+- Scheduling has one meeting length for the business; there is no form for several meeting types or for a
+  member's own settings. "Disconnect" of Calendly names no connection.
+- `replyOptions` can say the AI is on when it will not answer (lead closed, channel inactive, opted out).
+- Templates that need a value outside their body are not offered.
+- An approved AI draft is not checked against the messaging window and can fail later.
+- `inbox.messages.send` answers `NOT_FOUND` after queueing to a member who may create but not read messages
+  (read in the code, not tried).
+- The block `calendar` tells a member without the read right on bookings that its settings could not be upgraded
+  (reported by a review, not reproduced); on a phone the page Meetings can be a little wider than the screen.
+- The page `/settings/scheduling` does not say that a shown value stands in for a stored one that cannot be
+  read, and an unchanged "Save" writes a version and an audit row.
+- The worker of the local stack queued jobs for record events about twice, cause unknown.
+- Not built: sending files (not in the API), a lead's assessment panel with "Assess now" and the mark for
+  unconfirmed facts, an unread total in the menu, a menu entry for Meeting hours.
+- A person cannot set their own name in either app.
+- Not checked in any report: a real screen reader, Safari, a real phone, and real WhatsApp, e-mail and
+  Calendly accounts.
 
 ## Final build, track TWS5
 

@@ -370,6 +370,22 @@ export function clearClient(client: QueryClient, keepMe: boolean): void {
   void client.resetQueries({ type: 'active', predicate });
 }
 
+/** One entry per call of `onRuntimeCacheCleared`: a function given twice is held twice. */
+const cleared = new Set<{ listener: () => void }>();
+
+/**
+ * Calls `listener` each time `clearRuntimeCache()` has run, for what is kept beside the query
+ * clients (typed text) and must go with them; returns the way to take it back. Not called by
+ * `clearClient`, which also runs on a new `permissionsVersion`: what was typed survives that.
+ */
+export function onRuntimeCacheCleared(listener: () => void): () => void {
+  const entry = { listener };
+  cleared.add(entry);
+  return () => {
+    cleared.delete(entry);
+  };
+}
+
 // ---------- whose cache it is ----------
 
 /** What `me.get` says of who is signed in. */
@@ -461,8 +477,26 @@ export function followOwner(
   });
 }
 
+const leftListeners = new Set<(client: QueryClient) => void>();
+
+/**
+ * Calls `listener` when a client is emptied for another user, before anything is drawn for them: for
+ * what is kept beside its cache (typed text). For the life of the page.
+ */
+export function onClientLeft(listener: (client: QueryClient) => void): void {
+  leftListeners.add(listener);
+}
+
 function empty(client: QueryClient, forget: (client: QueryClient) => void): void {
   forget(client);
+  for (const listener of leftListeners) {
+    try {
+      listener(client);
+    } catch (error) {
+      // One that fails must not keep the page from going to the next user.
+      console.warn('a listener of a client left for another user failed', error);
+    }
+  }
   client.getMutationCache().clear();
   freshUntil.delete(client);
   emptied.delete(client);
@@ -527,4 +561,14 @@ export function ownCache(client: QueryClient): OwnCache {
 /** Empties every runtime cache: call it on sign-out. */
 export function clearRuntimeCache(): void {
   for (const client of live) clearClient(client, false);
+  // Over a copy: a listener that takes itself back and registers anew is not called again now.
+  for (const entry of [...cleared]) {
+    if (!cleared.has(entry)) continue;
+    try {
+      entry.listener();
+    } catch (error) {
+      // One that fails must not keep the others from emptying what they hold.
+      console.warn('a listener of the emptied runtime cache failed', error);
+    }
+  }
 }

@@ -110,6 +110,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   exchange_rates: { restore: 'restore' },
   // T14K: the country pack applied to each entity goes back with the entities it describes.
   country_pack_entities: { restore: 'restore' },
+  // T15K: the tax setup and the tax registrations go back with the entities they describe.
+  tax_entity_settings: { restore: 'restore' },
+  tax_registrations: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -211,6 +214,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   webhook_deliveries: { restore: 'keep' },
   // TS9B: the definitions of stored totals and their state; a decision of staff is not rewound.
   totals_rollups: { restore: 'keep' },
+  // T15K: the VAT checks, a record of what was asked outside.
+  tax_vat_checks: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
