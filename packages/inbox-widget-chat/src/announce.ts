@@ -16,7 +16,8 @@ export function createAnnouncer(add: Add, parent: Node, texts: ChatTexts) {
 
   /** Listed already, so never told (again). */
   const seen = new Set<string>();
-  let failed = new Set<string>();
+  /** The messages that were not sent. */
+  let failed: string[] = [];
   /** The next messages listed are those of an earlier page view. */
   let history = false;
   let said = '';
@@ -30,9 +31,7 @@ export function createAnnouncer(add: Add, parent: Node, texts: ChatTexts) {
     take(messages: readonly WidgetMessage[], open: boolean): boolean {
       const listed = messages.filter(({ id, state }) => state === 'sent' && !seen.has(id));
       for (const { id } of listed) seen.add(id);
-      const before = failed;
-      failed = new Set(messages.filter((m) => m.state === 'failed').map((m) => m.id));
-      if (open && [...failed].some((id) => !before.has(id))) status.textContent = texts.failed;
+      failed = messages.filter(({ state }) => state === 'failed').map(({ id }) => id);
       if (history) {
         // Nothing yet, or a full page: more of it may come.
         history = listed.length % PAGE === 0;
@@ -46,13 +45,16 @@ export function createAnnouncer(add: Add, parent: Node, texts: ChatTexts) {
       }
       return theirs.length > 0;
     },
-    /** Says the state when it becomes another one: a countdown (`wait`) only at its start. */
+    /**
+     * Says the state when it becomes another one: a countdown (`wait`) only at its start, and before
+     * it that a message was not sent, for as long as one stands there.
+     */
     state(text: string, wait: boolean): void {
-      const now = wait ? 'wait' : text;
+      const now = `${wait ? 0 : text} ${failed}`;
       if (now === said) return;
+      const rest = wait && said[0] === '0' ? '' : text;
       said = now;
-      // A refusal for too many marks the message and starts the wait at once: both are said.
-      status.textContent = wait && failed.size ? `${texts.failed} ${text}` : text;
+      status.textContent = failed[0] ? `${texts.failed} ${rest}`.trim() : rest;
     },
     /** The panel was closed: nothing is left to be said again. */
     clear(): void {

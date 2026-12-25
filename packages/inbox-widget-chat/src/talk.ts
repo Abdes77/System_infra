@@ -102,7 +102,7 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
     greet(text: string): void {
       greeting.dir = 'auto';
       greeting.textContent = text;
-      greeting.hidden = text === '';
+      greeting.hidden = !text;
     },
     /** `came`: something new of the team or the assistant; the place stays while older ones are read. */
     show(messages: readonly WidgetMessage[], came: boolean): void {

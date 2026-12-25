@@ -56,7 +56,6 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   sheet.replaceSync(css + themeRules(colors, config.color));
   // Keeps the page behind a full screen panel still, without touching an attribute of the page.
   const still = new window.CSSStyleSheet();
-  still.replaceSync('html,body{overflow:hidden!important}');
   const small = window.matchMedia(PHONE);
 
   let open = false;
@@ -126,9 +125,12 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   /** The first field there is to write in. */
   const home = (): HTMLElement => (begun ? talk.field : form.element.hidden ? panel : form.first);
 
-  /** What held the focus may be gone after a change: then it goes to the field. */
+  /**
+   * What held the focus may be gone after a change: then it goes to the field. In the panel itself it
+   * waits for one while an earlier visit is looked at; at another time a click put it there.
+   */
   const keep = (held: Element | null): void => {
-    if (open && held && (held === panel || gone(held))) home().focus();
+    if (open && held && ((looking && held === panel) || gone(held))) home().focus();
   };
 
   chat.addEventListener('keydown', (event) => {
@@ -152,15 +154,23 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     const value = open && small.matches;
     // A wide page is left alone, and so is its style.
     if (!value && !full) return;
+    // Only the element whose overflow is the window's own. With both, a body that is as high as the
+    // window cuts the page off, which then stands at its top, and margins move.
+    if (!full) {
+      const { overflow } = window.getComputedStyle(document.documentElement);
+      still.replaceSync(`${overflow === 'visible' ? 'body' : 'html'}{overflow:hidden!important}`);
+    }
     full = value;
-    const free = full && view && view.scale < 1.01 ? view : null;
-    panel.style.insetBlockStart = free ? `${free.offsetTop}px` : '';
-    panel.style.height = free ? `${free.height}px` : '';
+    panel.style.cssText =
+      full && view && view.scale < 1.01
+        ? `inset-block-start:${view.offsetTop}px;height:${view.height}px`
+        : '';
     chat.classList.toggle('full', full);
     if (full) panel.setAttribute('aria-modal', `${full}`);
     else panel.removeAttribute('aria-modal');
-    const others = [...(document.adoptedStyleSheets ?? [])].filter((each) => each !== still);
-    document.adoptedStyleSheets = full ? [...others, still] : others;
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets]
+      .filter((each) => each !== still)
+      .concat(full ? still : []);
   };
   small.addEventListener('change', fill);
   view?.addEventListener('resize', fill);
@@ -171,7 +181,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     const down = begun ? !connected && !starting : failed;
     let text = '';
     if (left > 0) {
-      const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      const time = `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, '0')}`;
       text = texts.wait.replace('{time}', time);
     } else if (looking || starting) text = texts.connecting;
     else if (down) text = texts.down;
@@ -180,11 +190,11 @@ export function mount({ document, window, client, css, colors, texts, config }: 
 
     panel.hidden = !open;
     mark.hidden = !unread;
-    bubble.setAttribute('aria-expanded', String(open));
+    bubble.setAttribute('aria-expanded', `${open}`);
     bubble.setAttribute('aria-label', unread ? texts.unread : texts.bubble);
     notice.hidden = !text;
     words.textContent = text;
-    again.hidden = !(begun && down) || left > 0;
+    again.hidden = !begun || !down || left > 0;
     form.element.hidden = begun || looking;
     form.draw(!starting && left === 0);
     talk.element.hidden = !begun;
@@ -201,7 +211,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     left = seconds;
     window.clearTimeout(timer as number);
     draw();
-    if (left === 0) return;
+    if (!left) return;
     const since = window.Date.now();
     timer = window.setTimeout(() => {
       const passed = Math.round((window.Date.now() - since) / 1000);
@@ -245,6 +255,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     else if (seen.alive) await start();
     looking = false;
     draw();
+    if (root.activeElement === panel) home().focus();
   };
 
   /** Is there something new for the closed chat? */
@@ -286,7 +297,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     talk.show(messages, announce.take(messages, open));
     draw(held);
     // During a conversation the client answers this from what it holds, without a call.
-    if (!open && (now === 'live' || now === 'reconnecting')) void glance();
+    if (!open && now === 'live') void glance();
   });
   document.addEventListener('visibilitychange', see);
   window.addEventListener('online', see);

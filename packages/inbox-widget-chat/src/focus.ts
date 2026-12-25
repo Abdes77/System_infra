@@ -12,7 +12,7 @@ export const composing = (event: KeyboardEvent): boolean =>
 
 /** It cannot keep the focus: taken out, hidden or switched off. */
 export const gone = (element: Element): boolean =>
-  !element.isConnected || element.closest('[hidden],:disabled') !== null;
+  !element.isConnected || !!element.closest('[hidden],:disabled');
 
 /** Tab and Shift and Tab stay in the panel; between two of its stops the browser goes by itself. */
 export function trap(event: KeyboardEvent, panel: Element, active: Element | null): void {

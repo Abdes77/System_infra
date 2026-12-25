@@ -43,7 +43,7 @@ describe('on a phone', () => {
     chat.bubble().click();
     expect(full(chat)).toBe(true);
     expect(page(chat).html).toBe(before.html);
-    expect(page(chat).sheets.join()).toMatch(/^html, ?body \{ overflow: hidden !important; \}$/);
+    expect(page(chat).sheets).toHaveLength(1);
     expect(panel(chat).getAttribute('aria-modal')).toBe('true');
 
     close(chat);
@@ -51,6 +51,26 @@ describe('on a phone', () => {
     expect(page(chat)).toEqual(before);
     expect(panel(chat).getAttribute('aria-modal')).toBeNull();
     expect(place(chat)).toEqual(['', '']);
+  });
+
+  // With both held, Chromium cut a page with `html, body { height: 100% }` off at the window's height
+  // and it stood at its top after closing; with `html` alone so did one whose `body` hides its sides.
+  it.each([
+    ['is the window’s own', 'html { overflow: visible; } body { overflow: hidden auto; }', 'body'],
+    ['is hidden at its root', 'html { overflow: hidden; } body { overflow: auto; }', 'html'],
+  ])('holds one element, so that no box is made: a page whose overflow %s', (_what, css, held) => {
+    const chat = openChat(world, { phone: true });
+    const style = chat.document.createElement('style');
+    style.textContent = css;
+    chat.document.head.appendChild(style);
+    for (let i = 0; i < 2; i++) {
+      chat.bubble().click();
+      // Drawn again while it is held, it stays the same.
+      chat.viewport.dispatchEvent(new chat.window.Event('resize'));
+      expect(page(chat).sheets).toEqual([`${held} { overflow: hidden !important; }`]);
+      chat.bubble().click();
+      expect(page(chat).sheets).toEqual([]);
+    }
   });
 
   it('keeps the page’s own style sheets', () => {
@@ -154,6 +174,31 @@ describe('the styles', () => {
     for (const line of ['font-size: 16px;', 'min-inline-size: 44px;', 'min-block-size: 44px;']) {
       expect(declared).toContain(line);
     }
+  });
+
+  it('the focus ring and the edge take the colour worked out for them', () => {
+    expect(rule('button:focus-visible, .input:focus-visible, .scroll:focus-visible')).toContain(
+      'outline: 3px solid var(--ring);',
+    );
+    expect(rule('.bubble, .main')).toContain('border: 2px solid var(--ring);');
+    // The page behind the bubble is unknown: the card's colour, which the ring is seen on, is around.
+    expect(rule('.bubble')).toContain('0 0 0 2px var(--card)');
+    expect(rule('.bubble:focus-visible')).toContain('0 0 0 7px var(--card)');
+    // No rule takes an outline away.
+    expect(css).not.toMatch(/outline(-width|-style)?:\s*(0|none)/);
+  });
+
+  it('a placeholder is as readable as a hint', () => {
+    expect(rule('.hint, ::placeholder')).toContain('color: var(--muted-foreground);');
+  });
+
+  it('what only a screen reader meets is out of sight and not hidden from it', () => {
+    expect(rule('.sr')).toContain('clip-path: inset(50%);');
+    expect(rule('.sr')).not.toMatch(/display|visibility/);
+  });
+
+  it('scrolling the messages to their end does not go on with the page', () => {
+    expect(rule('.form, .scroll')).toContain('overscroll-behavior: contain;');
   });
 
   it('nothing moves, with or without a wish for less motion', () => {

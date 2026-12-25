@@ -10,6 +10,7 @@ import {
   NAME,
   openChat,
   SECOND,
+  storeAll,
   texts,
   type World,
 } from './world.ts';
@@ -89,6 +90,26 @@ describe('new messages', () => {
     await world.settle();
     await chat.toggle();
     expect(chat.lines()).toEqual(['Hello', 'Good morning', 'Since then']);
+    expect(chat.log()).toEqual([]);
+    await answer(world, 'Now');
+    await later();
+    expect(chat.log()).toEqual(['Team: Now']);
+  });
+
+  it('of a history of more than one page none is told; one that comes after it is', async () => {
+    const first = openChat(world);
+    await first.begin();
+    await first.write('Hello');
+    const id = await storeAll(world);
+    for (let i = 0; i < LIST_LIMIT + 20; i++) {
+      await world.server.reply(id, `reply ${i}`, 'member', 'sent');
+    }
+    first.client.stop();
+    const chat = openChat(world, { storage: first.storage });
+    await world.settle();
+    await chat.toggle();
+    await later();
+    expect(chat.rows()).toHaveLength(LIST_LIMIT + 21);
     expect(chat.log()).toEqual([]);
     await answer(world, 'Now');
     await later();
@@ -187,6 +208,56 @@ describe('the states', () => {
         : go();
     await chat.write('Hello');
     expect(chat.said()).toBe(`${texts.failed} ${texts.wait.replace('{time}', '1:00')}`);
+  });
+
+  it('a message that was sent after all, or given up, is no longer said to be not sent', async () => {
+    const chat = openChat(world);
+    await chat.begin();
+    let lost = true;
+    chat.wire.via = async (kind, go) => {
+      if (kind === 'post' && lost) throw new TypeError('lost');
+      return go();
+    };
+    await chat.write('Hello');
+    expect(chat.said()).toBe(texts.failed);
+    lost = false;
+    await chat.press(texts.again);
+    expect(chat.lines()).toEqual(['Hello']);
+    expect(chat.said()).toBe('');
+    lost = true;
+    await chat.write('Thanks');
+    expect(chat.said()).toBe(texts.failed);
+    await chat.press(texts.discard);
+    expect(chat.said()).toBe('');
+  });
+
+  it('a lost connection does not take the place of a message that was not sent', async () => {
+    const chat = openChat(world);
+    await chat.begin();
+    world.server.setOffline(true);
+    await chat.write('Hello');
+    await world.advance(30 * SECOND);
+    expect(chat.notice()).toBe(texts.reconnecting);
+    expect(chat.said()).toBe(`${texts.failed} ${texts.reconnecting}`);
+  });
+
+  it('a message given up during a wait does not tell the countdown again', async () => {
+    const chat = openChat(world);
+    await chat.begin();
+    chat.wire.via = async (kind, go) =>
+      kind === 'post'
+        ? new Response('{"error":"rate_limited"}', {
+            status: 429,
+            headers: { 'retry-after': '60' },
+          })
+        : go();
+    await chat.write('Hello');
+    const all = heard(chat);
+    await world.advance(5 * SECOND);
+    await chat.press(texts.discard);
+    await world.advance(5 * SECOND);
+    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:50'));
+    expect(all).toEqual(['']);
   });
 
   it('no connection is told once, however often it is drawn', async () => {

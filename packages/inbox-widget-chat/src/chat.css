@@ -24,7 +24,7 @@
   align-items: flex-end;
   gap: 12px;
   color: var(--foreground);
-  font: 400 14px / 1.5 system-ui;
+  font: 14px / 1.5 system-ui;
 }
 
 .bubble,
@@ -129,7 +129,6 @@ svg {
   flex: 1;
   min-inline-size: 0;
   font-size: 15px;
-  font-weight: 700;
 }
 
 .notice {
@@ -155,7 +154,8 @@ svg {
 
 .label,
 .main,
-.who {
+.who,
+.badge {
   font-weight: 600;
 }
 
@@ -245,7 +245,6 @@ textarea.input {
   border-radius: 999px;
   background: var(--signal);
   color: var(--signal-foreground);
-  font-weight: 600;
 }
 
 .time,
@@ -266,7 +265,6 @@ textarea.input {
 }
 
 .link {
-  color: inherit;
   text-decoration: underline;
 }
 
@@ -307,8 +305,8 @@ button:focus-visible,
 .full .panel {
   position: fixed;
   inset-block-start: 0;
-  inset-inline: 0;
-  inline-size: auto;
+  inset-inline-start: 0;
+  inline-size: 100%;
   max-inline-size: none;
   block-size: 100dvh;
   max-block-size: none;

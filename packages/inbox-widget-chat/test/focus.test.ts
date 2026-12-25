@@ -59,6 +59,30 @@ describe('opening moves the focus in', () => {
     expect(focused(chat)).toBe(message(chat));
   });
 
+  it('after a look that failed it goes from the panel to the form', async () => {
+    const first = openChat(world);
+    await first.begin();
+    first.client.stop();
+    world.server.revoke(first.token());
+    const chat = openChat(world, { storage: first.storage });
+    await world.settle();
+    chat.bubble().click();
+    expect(focused(chat)).toBe(chat.get('.panel'));
+    await world.settle();
+    expect(focused(chat)).toBe(name(chat));
+  });
+
+  it('a click on the panel itself is left there when something new comes', async () => {
+    const chat = openChat(world);
+    await chat.begin();
+    await chat.write('Hello');
+    chat.get('.panel').focus();
+    await answer(world, 'Good morning');
+    await world.advance(3 * SECOND);
+    expect(chat.lines()).toEqual(['Hello', 'Good morning']);
+    expect(focused(chat)).toBe(chat.get('.panel'));
+  });
+
   it('a button that is switched off does not lose the focus', async () => {
     const chat = openChat(world);
     await chat.toggle();
@@ -157,6 +181,10 @@ describe('Tab', () => {
     expect(chat.pressKey('Tab')).toBe(false);
     expect(chat.pressKey('Tab', { shiftKey: true })).toBe(false);
     expect(focused(chat)).toBe(message(chat));
+    // The list of messages is a stop too.
+    chat.get('.scroll').focus();
+    expect(chat.pressKey('Tab')).toBe(false);
+    expect(focused(chat)).toBe(chat.get('.scroll'));
   });
 
   it('what is hidden or switched off is no stop', async () => {
@@ -355,6 +383,27 @@ describe('older messages', () => {
     expect(newer()).toBe(1);
     scrollTo(590);
     expect(newer()).toBe(0);
+  });
+
+  it('no way down for one’s own message that arrives while older ones are read', async () => {
+    const { chat, scroller, scrollTo, newer } = await reading();
+    let go = () => {};
+    chat.wire.via = async (kind, call) => {
+      if (kind === 'post') {
+        await new Promise<void>((resolve) => {
+          go = resolve;
+        });
+      }
+      return call();
+    };
+    await chat.write('mine');
+    expect(chat.lines()).toEqual([`mine (${texts.sending})`]);
+    scrollTo(100);
+    go();
+    await world.settle();
+    expect(chat.lines()).toEqual(['mine']);
+    expect(newer()).toBe(0);
+    expect(scroller.scrollTop).toBe(100);
   });
 
   it('can be reached and read by keyboard', async () => {

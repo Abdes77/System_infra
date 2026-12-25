@@ -65,6 +65,7 @@ export function openChat(
       asked.push(query);
       return screen;
     },
+    getComputedStyle: window.getComputedStyle.bind(window),
     visualViewport: options.viewport === false ? null : viewport,
   };
   mount({
