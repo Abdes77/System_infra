@@ -2725,6 +2725,97 @@ export const experimentEvents = tenantSchema.table(
   ],
 );
 
+/** What the AI proposed to test, one row per question (4331); as in schema `platform`. */
+export const experimentProposals = tenantSchema.table(
+  'experiment_proposals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    state: text('state').notNull(),
+    sha256: text('sha256'),
+    versions: jsonb('versions'),
+    reason: text('reason'),
+    codes: text('codes').array().notNull().default(sql`'{}'::text[]`),
+    forecast: jsonb('forecast'),
+    amounts: jsonb('amounts'),
+    testId: uuid('test_id'),
+    testRev: integer('test_rev'),
+    waitsSince: at('waits_since'),
+    model: text('model'),
+    requests: integer('requests').notNull().default(0),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costMicroUsd: bigint('cost_micro_usd', { mode: 'number' }).notNull().default(0),
+    holder: uuid('holder'),
+    leaseUntil: at('lease_until'),
+    askedAt: at('asked_at'),
+    decidedBy: uuid('decided_by'),
+    enterAfter: at('enter_after'),
+    rev: integer('rev').notNull().default(1),
+    at: at('at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('experiment_proposals_sha256_key').on(t.tenantId, t.kind, t.subject, t.sha256),
+    uniqueIndex('experiment_proposals_unanswered_idx')
+      .on(t.tenantId, t.kind, t.subject)
+      .where(sql`${t.state} in ('due', 'asking', 'written', 'waits')`),
+    uniqueIndex('experiment_proposals_test_idx')
+      .on(t.tenantId, t.testId)
+      .where(sql`${t.testId} is not null`),
+    check('experiment_proposals_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`),
+    check('experiment_proposals_kind_len', sql`char_length(${t.kind}) <= 80`),
+    check('experiment_proposals_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check(
+      'experiment_proposals_state_check',
+      sql`${t.state} in ('due', 'asking', 'written', 'refused', 'too_few', 'waits', 'started', 'declined')`,
+    ),
+    check('experiment_proposals_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'experiment_proposals_versions_check',
+      sql`case jsonb_typeof(${t.versions}) when 'array' then jsonb_array_length(${t.versions}) = 2 and not jsonb_path_exists(${t.versions}, 'strict $[*] ? (@.type() != "object")') else ${t.versions} is null end`,
+    ),
+    check('experiment_proposals_reason_len', sql`char_length(${t.reason}) <= 1000`),
+    check(
+      'experiment_proposals_codes_check',
+      sql`${t.codes}::text ~ '^\\{([a-z][A-Za-z0-9_.:]{0,79}(,[a-z][A-Za-z0-9_.:]{0,79})*)?\\}$'`,
+    ),
+    check('experiment_proposals_codes_len', sql`cardinality(${t.codes}) <= 40`),
+    check(
+      'experiment_proposals_use_check',
+      sql`${t.requests} >= 0 and ${t.inputTokens} >= 0 and ${t.outputTokens} >= 0 and ${t.costMicroUsd} >= 0`,
+    ),
+    check('experiment_proposals_asked_check', sql`(${t.state} = 'due') = (${t.askedAt} is null)`),
+    check(
+      'experiment_proposals_holder_check',
+      sql`(${t.state} = 'asking') = (${t.holder} is not null)`,
+    ),
+    check(
+      'experiment_proposals_lease_check',
+      sql`(${t.state} = 'asking') = (${t.leaseUntil} is not null)`,
+    ),
+    check(
+      'experiment_proposals_test_check',
+      sql`${t.state} not in ('waits', 'started') or ${t.testId} is not null`,
+    ),
+    check(
+      'experiment_proposals_test_rev_check',
+      sql`${t.state} <> 'waits' or ${t.testRev} is not null`,
+    ),
+    check(
+      'experiment_proposals_waits_since_check',
+      sql`(${t.state} = 'waits') = (${t.waitsSince} is not null)`,
+    ),
+    check(
+      'experiment_proposals_enter_after_check',
+      sql`${t.enterAfter} is null or ${t.state} = 'written'`,
+    ),
+  ],
+);
+
 /** What the server read from a file given to the assistant, kept for one day (TAS9). */
 export const assistantFiles = tenantSchema.table(
   'assistant_files',

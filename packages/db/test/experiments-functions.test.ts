@@ -24,8 +24,11 @@ const NAMES = [
  * column. A new table gets one line; none of them has a right without a reason in its migration.
  */
 const EXPERIMENT_TABLE_RIGHTS: Readonly<Record<string, readonly string[]>> = {
+  experiment_ai_settings: [],
+  experiment_ai_use: [],
   experiment_events: [],
   experiment_index: [],
+  experiment_proposals: [],
   experiment_switches: [],
   experiment_units: [],
   experiments: [],

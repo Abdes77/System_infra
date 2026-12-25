@@ -194,6 +194,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   experiments: { restore: 'keep' },
   experiment_units: { restore: 'keep' },
   experiment_events: { restore: 'keep' },
+  // TAB4: what the AI was asked, what it cost and what became of it; rewound, it would ask again.
+  experiment_proposals: { restore: 'keep' },
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },

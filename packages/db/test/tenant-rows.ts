@@ -812,6 +812,23 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   experiment_events: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
   }),
+  // What the AI proposes to test (TAB4, migration 4331): a written version that nobody entered yet.
+  experiment_proposals: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'test.kind',
+      subject: newId(),
+      state: 'written',
+      sha256: 'a'.repeat(64),
+      versions: [
+        { key: 'a', ref: 'now', content: { text: 'A' }, droppedAt: null, dropCode: null },
+        { key: 'b', ref: null, content: { text: 'B' }, droppedAt: null, dropCode: null },
+      ],
+      reason: 'Shorter',
+      asked_at: '2026-01-01T10:00:00Z',
+    },
+  }),
   schedule_calendars: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
   }),

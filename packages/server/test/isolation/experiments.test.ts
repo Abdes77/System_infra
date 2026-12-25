@@ -1140,10 +1140,19 @@ describe('attack 8, the tables', () => {
     }
   });
 
-  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the three tables', async () => {
+  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the four tables', async () => {
     const b = w.b.ids.tenantId;
     const tables = await tablesOf('tenant');
-    expect(tables).toHaveLength(3);
+    // `experiment_proposals` came with TAB4 (migration 4331). Nothing proposes here, so each tenant gets one.
+    expect(tables).toHaveLength(4);
+    for (const { ids } of [w.a, w.b]) {
+      await asTableOwner(
+        ids.tenantId,
+        `insert into tenant.experiment_proposals (tenant_id, id, kind, subject, state)
+         values ($1::uuid, $2::uuid, $3, 'subject', 'due')`,
+        [ids.tenantId, newId(), KIND],
+      );
+    }
     for (const role of ['client', 'admin'] as const) {
       for (const { table } of tables) {
         const read = `select 1 from ${table} where tenant_id = $1::uuid`;
@@ -1160,6 +1169,9 @@ describe('attack 8, the tables', () => {
       ]) {
         expect(await attempt(role, 'tenant', text, [open.b]), `${role}: ${text}`).toBe(0);
       }
+      const decide = `update tenant.experiment_proposals set reason = 'forged' where tenant_id = $1::uuid returning 1`;
+      expect(await attempt(role, 'tenant', decide, [b]), `${role}: ${decide}`).toBe(0);
+      expect(await attempt(role, 'tenant', decide, [w.a.ids.tenantId]), role).toBe(1);
       const move = `update tenant.experiments set tenant_id = $1::uuid where id = $2::uuid`;
       expect(await attempt(role, 'tenant', move, [b, open.a]), role).toBe(DENIED);
     }

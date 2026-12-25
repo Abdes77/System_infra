@@ -56,6 +56,32 @@ describe('RESTORE_OUTSIDE matches the catalog', () => {
     expect(outsideIssues(found, RESTORE_OUTSIDE)).toEqual([]);
   });
 
+  // TAB4S02a: a restore of a tenant looks at none of the three, because none names a tenant.
+  it('the platform tables of the proposals of the AI name no tenant and have no entry', async () => {
+    const tables = ['experiment_ai_settings', 'experiment_ai_use', 'experiment_proposals'];
+    const names = tables.map((t) => `platform.${t}`);
+    // A database that is the platform's and a tenant's is read twice.
+    const found = (await catalog()).filter((t) => names.includes(t.name));
+    expect([...new Set(found.map((t) => t.name))]).toEqual(names);
+    expect(found.filter((t) => t.namesTenant)).toEqual([]);
+    expect(names.filter((name) => name in RESTORE_OUTSIDE)).toEqual([]);
+    // Under no other name either: every column that holds an id is one of these.
+    const ids = await withConn('migrator', 'platform', (c) =>
+      c.query<{ name: string }>(
+        `select c.relname::text || '.' || a.attname::text as name
+           from pg_attribute a join pg_class c on c.oid = a.attrelid
+          where c.relnamespace = 'platform'::regnamespace and c.relname = any ($1::text[])
+            and a.attnum > 0 and not a.attisdropped
+            and (a.atttypid = 'uuid'::regtype or a.attname ~ 'tenant|organi|company|_id$')
+          order by c.relname, a.attnum`,
+        [tables],
+      ),
+    );
+    expect(ids.map((r) => r.name)).toEqual(
+      ['id', 'test_id', 'holder', 'decided_by'].map((c) => `experiment_proposals.${c}`),
+    );
+  });
+
   it('every entry has a treatment and a reason', () => {
     for (const [name, info] of Object.entries(RESTORE_OUTSIDE)) {
       expect(['keep', 'auth_restore', 'sessions_end', 'pointers'], name).toContain(info.treatment);

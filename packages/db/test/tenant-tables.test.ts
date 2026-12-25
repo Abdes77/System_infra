@@ -117,7 +117,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T09ES01 adds the two webhook tables as `keep`: sealed signing secrets, and evidence of calls
   // made outside the database.
   // TAB1S03 adds the three tables of tests with real visitors or cases as `keep`: a test and who saw
-  // which version are a record of what happened outside.
+  // which version are a record of what happened outside. TAB4S02a adds the proposals of the AI, `keep` too.
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
@@ -125,15 +125,15 @@ describe('the kinds of design part 38, 2.4', () => {
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 64 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B)', () => {
+  it('keeps the change log and the feed epoch, 65 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, TAB4)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(64);
+    expect(of('keep')).toHaveLength(65);
   });
 
-  it('has 56 restore, 62 keep, two counters, five transient and three guard', () => {
+  it('has 56 restore, 63 keep, two counters, five transient and three guard', () => {
     expect(of('restore')).toHaveLength(56);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(62);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(63);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -214,11 +214,12 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['restore', 'restore', 'keep']);
-    // A test, who saw which version of it and its events are what happened outside.
+    // A test, who saw which version of it and its events are what happened outside; so is what the
+    // AI was asked and what it cost.
     expect(
-      ['experiments', 'experiment_units', 'experiment_events'].map(
+      ['experiments', 'experiment_units', 'experiment_events', 'experiment_proposals'].map(
         (t) => TENANT_TABLES[t]?.restore,
       ),
-    ).toEqual(['keep', 'keep', 'keep']);
+    ).toEqual(['keep', 'keep', 'keep', 'keep']);
   });
 });

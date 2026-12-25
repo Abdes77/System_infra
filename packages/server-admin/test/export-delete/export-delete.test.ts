@@ -1214,4 +1214,56 @@ describe('tenant export and deletion', () => {
     await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
     expect(await rowsOf(next)).toBe(0);
   });
+
+  it('exports and deletes the proposals of the AI for the tenant (TAB4S02a) and keeps those of B', async () => {
+    const subdomain = unique('xq');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('q')}@example.test`],
+    });
+    const asOwner = <T>(owner: string, text: string, params: unknown[]) =>
+      withConn('migrator', TARGET, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [owner]);
+        const rows = await c.query<{ r: T }>(text, params);
+        await c.query('commit');
+        return rows.map((row) => row.r);
+      });
+    const rowsOf = (owner: string) =>
+      asOwner<string>(
+        owner,
+        'select x::text as r from tenant.experiment_proposals x where x.tenant_id = $1::uuid order by x.id',
+        [owner],
+      );
+    // One that is an end, one that waits for its question and one that waits for staff.
+    const planted: Record<string, unknown>[] = [
+      { state: 'declined' },
+      { state: 'due', asked_at: null, sha256: null, versions: null, reason: null },
+      { state: 'waits', test_id: newId(), test_rev: 1, waits_since: '2026-01-02T10:00:00Z' },
+    ];
+    for (const over of planted) {
+      const row = { ...tenantRows.experiment_proposals?.(tenantId).row, ...over };
+      const columns = Object.keys(row).map(quote).join(', ');
+      await asOwner(
+        tenantId,
+        `insert into tenant.experiment_proposals (${columns})
+         select ${columns} from jsonb_populate_record(null::tenant.experiment_proposals, $1::text::jsonb)`,
+        [JSON.stringify(row)],
+      );
+    }
+    expect(await rowsOf(tenantId)).toHaveLength(3);
+    const before = await rowsOf(b.tenantId);
+    expect(before.length).toBeGreaterThan(0);
+
+    const { entries } = await downloaded(tenantId, subdomain);
+    const exported = tableLines(entries, 'experiment_proposals');
+    expect(exported.map((r) => r.state).sort()).toEqual(['declined', 'due', 'waits']);
+    expect(exported.map((r) => r.tenant_id)).toEqual([tenantId, tenantId, tenantId]);
+
+    await deleteTenant(tenantId);
+    expect(await rowsOf(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await rowsOf(b.tenantId)).toEqual(before);
+  });
 });
