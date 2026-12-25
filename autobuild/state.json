@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
   "lean": true,
-  "current": {
-    "id": "TS6DS09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "926a3dc238bb60002ee657a40119db041576fb15",
-    "issued": false,
-    "issued_at": "2026-12-25T04:26:34Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -115,8 +106,12 @@
       "review": "applied"
     },
     "TS6DS09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:22:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TS6DS08b": {
       "status": "todo",
@@ -274,5 +269,6 @@
   ],
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z"
+  "taken_over_at": "2026-12-24T21:52:54Z",
+  "reason": "later briefs: order 764 and notes of TS6DS09"
 }
