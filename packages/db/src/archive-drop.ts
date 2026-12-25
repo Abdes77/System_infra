@@ -26,6 +26,7 @@ import {
   ownerTargets,
   TARGET_PROBLEMS,
 } from './migrate-targets.ts';
+import { pausedDeletionSql } from './paused-deletion.ts';
 
 export interface FinishArchiveRunsOptions {
   /**
@@ -53,15 +54,19 @@ export type ArchiveRunOutcome = { databaseId: string; part: string } & (
 /** How long a claim holds a run: longer than the count of the largest month. */
 const LEASE = '15 minutes';
 
-/** The deletions among the tenants: whether one is open, and which are over. */
+/**
+ * The deletions among the tenants: whether one is open, and which are over. A paused one removes
+ * nothing, perhaps for years, and is waited for no more than none.
+ */
 async function deletionsOf(
   platform: postgres.Sql,
   tenantIds: string[],
 ): Promise<{ open: boolean; gone: Set<string> }> {
   const [open] = await platform.unsafe(
-    `select exists (select 1 from platform.tenant_operations
-                     where kind = 'delete' and state in ('queued', 'running')
-                       and tenant_id = any($1::uuid[])) as open`,
+    `select exists (select 1 from platform.tenant_operations o
+                     where o.kind = 'delete' and o.state in ('queued', 'running')
+                       and not ${pausedDeletionSql('o')}
+                       and o.tenant_id = any($1::uuid[])) as open`,
     [tenantIds],
   );
   const gone = await platform.unsafe(
@@ -180,7 +185,8 @@ async function finishRun(
  * (`ownerTargets`: the environment's and those of the registry in use; runs of other databases are
  * left alone), the oldest month first, and answers what became of each. The run of a database
  * without a URL is an `error` and stays as it is; it holds up no other. A run waits
- * (stays `copied`) while a tenant of its `expected` has an open deletion or a lock is refused; it
+ * (stays `copied`) while a tenant of its `expected` has an open deletion (not a paused one)
+ * or a lock is refused; it
  * ends `failed` with the refusal's code when the drop refuses, the part staying attached.
  */
 export async function finishArchiveRuns(

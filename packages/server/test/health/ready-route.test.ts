@@ -24,6 +24,7 @@ const good: ReadinessFacts = {
   queueLagSeconds: 0,
   deadJobs: 0,
   missingConfiguration: [],
+  signInWithoutAddress: false,
 };
 
 function appWith(facts: ReadinessFacts, now: () => number = () => 0) {
@@ -65,6 +66,7 @@ describe('GET /api/health/ready with a stub gather', () => {
     [{ queueLagSeconds: 601 }, 'queue-lag'],
     [{ deadJobs: 51 }, 'jobs-dead'],
     [{ missingConfiguration: ['AUTH_SECRET'] }, 'configuration-missing'],
+    [{ signInWithoutAddress: true }, 'client-address-missing'],
   ];
   it.each(failing)(
     '%j alone answers 503 with exactly %s for the token holder',
@@ -304,6 +306,31 @@ describe('gatherReadinessFacts with seams', () => {
     const logged = error.mock.calls.filter((c) => c[0] === 'health: queue_unreadable');
     expect(logged).toHaveLength(1);
     expect(String(logged[0]?.[1])).not.toContain('hunter2-password');
+  });
+
+  it('says whether sign-in requests without an address are counted; unread is null and logged', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unread = 'health: sign_in_count_unreadable';
+    const said = () => error.mock.calls.filter((c) => c[0] === unread).length;
+    const openQueue = () => Promise.reject(new Error('no queue here'));
+    const read = (signInWithoutAddress: () => Promise<boolean | null>) =>
+      gatherReadinessFacts({
+        checkRole: ok,
+        ping: ok,
+        openQueue,
+        signInWithoutAddress,
+        deadlineMs: 50,
+      });
+    expect((await read(async () => true)).signInWithoutAddress).toBe(true);
+    expect((await read(async () => false)).signInWithoutAddress).toBe(false);
+    expect(said()).toBe(0);
+    expect((await read(() => Promise.reject(new Error('down')))).signInWithoutAddress).toBeNull();
+    expect((await read(() => new Promise(() => {}))).signInWithoutAddress).toBeNull();
+    expect(said()).toBe(2);
+    // The suite is a local run: nothing is counted there, so there is nothing to say.
+    const facts = await gatherReadinessFacts({ checkRole: ok, ping: ok, openQueue });
+    expect(facts.signInWithoutAddress).toBeNull();
+    expect(said()).toBe(2);
   });
 
   it('without a configured queue both queue facts are null and nothing is opened', async () => {
