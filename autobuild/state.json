@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:50:12Z",
   "runner": "016RdqYhFBKGiX7RGvJWHoBL",
   "lean": true,
-  "current": {
-    "id": "TIMPVDS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "5c3053073380e90caa54be4db0030c05004fe774",
-    "issued": false,
-    "issued_at": "2026-12-25T03:14:14Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVDS01a": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TIMPVDS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:31:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVDS03a": {
       "status": "todo",
@@ -78,12 +73,5 @@
   ],
   "watchdog": "trig_01JcC1wA4X3VL8hvNGxs1o2y",
   "runner_started_at": "2026-12-24T23:50:16Z",
-  "last_failure": {
-    "id": "TIMPVDS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TIMPVDS02.md; autobuild/steps/TIMPVDS03a.md; autobuild/steps/TIMPVDS03b.md; autobuild/steps/TIMPVDS03c.md; autobuild/steps/TIMPVDS03d.md; autobuild/steps/TIMPVDS04.md. They were restored. What they held is saved in commit 56f44cd277e0c1b64f77539254a7a63076c6c372 (git show 56f44cd277e0c1b64f77539254a7a63076c6c372:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-25T03:14:14Z"
-  }
+  "reason": "briefs corrected between two steps"
 }
