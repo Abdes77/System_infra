@@ -21,6 +21,10 @@ const LONE_JOINER =
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 
+/** An object that is no list: what a JSON object is. */
+export const isJsonObject = (x: unknown): x is Record<string, unknown> =>
+  isObject(x) && !Array.isArray(x);
+
 /** What stands at a path of members and places in lists (`'accounts', 0, 'name'`); undefined when it is not there. */
 export function at(x: unknown, ...path: (string | number)[]): unknown {
   let value = x;

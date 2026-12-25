@@ -230,3 +230,60 @@ it('a request with a reader of its own is judged by the answer alone', () => {
   for (const method of ['GET', 'POST'] as const)
     expect(said({ ...get, method }, post())).toBeNull();
 });
+
+describe('what a second reading found', () => {
+  it.each([
+    ['null', null],
+    ['a text', 'DELETE'],
+    ['a number', 5],
+    ['a list', []],
+  ])('is unclear, and never throws, when sent is %s', (_name, sent) => {
+    expect(errorOf(json(200, {}), sent as unknown as WireRequest)).toEqual(UNREADABLE);
+  });
+
+  it.each([
+    'https://example.com/v4/accounts/72/locations/71/localPosts/73',
+    'https://mybusiness.googleapis.com/v4/accounts/72/locations/71/localPosts',
+    'https://mybusiness.googleapis.com/v4/accounts/72/locations/71',
+    undefined,
+  ])('never counts a removal at %s as done', (url) => {
+    const sent = { method: 'DELETE', url, headers: {}, secrets: [] } as unknown as WireRequest;
+    expect(said(sent, {})).toEqual(UNREADABLE);
+  });
+
+  it.each(['PUT', 'delete', 'HEAD', undefined])(
+    'never counts a request with the method %s as done',
+    (method) => {
+      const sent = { ...removed, method } as unknown as WireRequest;
+      expect(said(sent, {})).toEqual(UNREADABLE);
+      expect(said(sent, post())).toEqual(UNREADABLE);
+    },
+  );
+
+  it('is unclear for a change at an address that is not ours', () => {
+    const url = changed.url.replace('mybusiness.googleapis.com', 'example.com');
+    expect(said({ ...changed, url }, post())).toEqual(UNREADABLE);
+  });
+
+  it('sends a text with blanks at both ends and one of 1,501 signs as they are', () => {
+    for (const text of ['  New words \n ', 'a'.repeat(1_501)]) {
+      expect(JSON.parse(edit(PLACE, NAME, text).body as string)).toEqual({ summary: text });
+    }
+  });
+
+  it('is unclear when the answer holds only the beginning of what was sent', () => {
+    const sent = edit(PLACE, NAME, 'New words and more');
+    expect(said(sent, post({ summary: 'New words' }))).toEqual(UNREADABLE);
+  });
+
+  it('keeps the wait of an error', () => {
+    const body = { error: { code: 429, status: 'RESOURCE_EXHAUSTED' } };
+    for (const sent of [changed, removed]) {
+      expect(errorOf(json(429, body, { 'retry-after': '30' }), sent)).toEqual({
+        class: 'later',
+        code: 'rate',
+        retryAfterMs: 30_000,
+      });
+    }
+  });
+});

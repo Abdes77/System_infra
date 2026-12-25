@@ -15,7 +15,7 @@ import type {
 import { POSTS_HOST } from './constants.ts';
 import { readAnswer } from './errors.ts';
 import { placePath, postOf, standing } from './post.ts';
-import { at, pageToken, textOf, webAddress } from './read.ts';
+import { at, pageToken, placeName, textOf, webAddress } from './read.ts';
 import { get } from './request.ts';
 import { googleInstant } from './time.ts';
 
@@ -60,13 +60,24 @@ function askedFor(json: unknown, t: SendPlan): LookAnswer | null {
   }
 }
 
-/** The address with our code; else the first one there is. An offer has its own in another member. */
+/** Whether `link` holds `code` as a whole: no letter or digit stands directly before or behind it. */
+function holdsWhole(link: string, code: string): boolean {
+  const literal = code.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'u').test(link);
+}
+
+/**
+ * The address that holds our code as a whole; else one that holds it at all; else the first one there is.
+ * An offer has its own in another member.
+ */
 function linkOf(entry: unknown, code: string | null): string | null {
   const links = [
     webAddress(at(entry, 'callToAction', 'url')),
     webAddress(at(entry, 'offer', 'redeemOnlineUrl')),
   ].filter((link) => link !== null);
-  return links.find((link) => code !== null && link.includes(code)) ?? links[0] ?? null;
+  if (code === null) return links[0] ?? null;
+  const whole = links.find((link) => holdsWhole(link, code));
+  return whole ?? links.find((link) => link.includes(code)) ?? links[0] ?? null;
 }
 
 /** An entry of the list; null: it cannot be read, and may be the post that is looked for. */
@@ -112,7 +123,9 @@ export function readLook(
   _done: Prepared,
   step: string | null,
 ): WireAnswer<LookAnswer> {
-  return readAnswer(r, (json) =>
-    t.externalId === null ? candidatesOf(json, t, step) : askedFor(json, t),
-  );
+  return readAnswer(r, (json) => {
+    // Without the place no answer can be held against it: an empty list would read as "not found".
+    if (placeName(at(t, 'account', 'externalId')) === null) return null;
+    return t.externalId === null ? candidatesOf(json, t, step) : askedFor(json, t);
+  });
 }

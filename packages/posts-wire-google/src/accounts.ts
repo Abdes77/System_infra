@@ -16,7 +16,7 @@ import type {
 import { NO_ACCOUNT_FACTS } from '@erp/posts';
 import { ACCOUNTS_HOST, PLACES_HOST } from './constants.ts';
 import { readAnswer } from './errors.ts';
-import { accountName, at, pageToken, placeName, textOf } from './read.ts';
+import { accountName, at, isJsonObject, pageToken, placeName, textOf } from './read.ts';
 import { get } from './request.ts';
 
 /** `pageSize` of the list of accounts, which is also the most a step holds. */
@@ -46,10 +46,10 @@ function stepOf(text: string): Step | null {
     // Without the cause: its message repeats the first signs of the input.
     return null;
   }
-  if (typeof step !== 'object' || step === null || Array.isArray(step)) return null;
+  if (!isJsonObject(step)) return null;
   const names = Object.keys(step).sort().join();
   if (names !== 'accounts,open,places') return null;
-  const { open, places, accounts: next } = step as Record<string, unknown>;
+  const { open, places, accounts: next } = step;
   if (!Array.isArray(open) || open.length > MOST_ACCOUNTS) return null;
   if (!open.every((one) => accountName(one) !== null)) return null;
   if (!isToken(places) || !isToken(next)) return null;
@@ -169,6 +169,6 @@ export function facts(account: WireAccount): WireRequest {
 export function readFacts(r: WireResponse, account: WireAccount): WireAnswer<AccountFacts> {
   return readAnswer(r, (json) => {
     const name = placeName(at(json, 'name'));
-    return name !== null && name === account.externalId ? NO_ACCOUNT_FACTS : null;
+    return name !== null && name === at(account, 'externalId') ? NO_ACCOUNT_FACTS : null;
   });
 }

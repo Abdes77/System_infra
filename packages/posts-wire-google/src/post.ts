@@ -172,7 +172,8 @@ export function postOf(
 ): { id: string; post: string; state: string | null; url: string | null } | null {
   const id = at(x, 'name');
   const parts = postName(id);
-  if (parts === null || parts.place !== account.externalId) return null;
+  // With `at`: a reader never throws, also for a plan that lost its account.
+  if (parts === null || parts.place !== at(account, 'externalId')) return null;
   return {
     id: id as string,
     post: parts.post,

@@ -402,3 +402,124 @@ describe('the pages of the list', () => {
     },
   );
 });
+
+describe('what a second reading found', () => {
+  const list = (entries: unknown[], token?: string) => ({
+    localPosts: entries,
+    ...(token !== undefined && { nextPageToken: token }),
+  });
+
+  it('tells a page wholly older than the sending, and still hands on next', () => {
+    const t = plan({ sentAt: '2027-01-04T08:00:00.000Z' });
+    const old = { createTime: '2020-01-01T00:00:00Z' };
+    const said = found(read(list([entry(old, 1), entry(old, 2)], 'n2'), t));
+    expect(said.posts.map((post) => post.at)).toEqual([
+      '2020-01-01T00:00:00.000Z',
+      '2020-01-01T00:00:00.000Z',
+    ]);
+    expect(said.next).toBe('n2');
+  });
+
+  it('goes on after a page of two entries with a token', () => {
+    expect(found(read(list([entry({}, 1), entry({}, 2)], 'n2'))).next).toBe('n2');
+  });
+
+  it.each([
+    ['PROCESSING', 'working'],
+    ['REJECTED', 'refused'],
+  ])('tells an entry with our link that is %s, with its link', (state, told) => {
+    const post = one({ state, callToAction: { url: LINK } });
+    expect(post).toMatchObject({ state: told, link: LINK, externalId: NAME });
+  });
+
+  it.each([5, 'http://shop.example.com/r', `ftp://shop.example.com/r?${CODE}`])(
+    'has no link for an offer whose address is %j',
+    (redeemOnlineUrl) => {
+      expect(one({ offer: { redeemOnlineUrl } }).link).toBeNull();
+    },
+  );
+
+  it('takes at from createTime, also beside another updateTime', () => {
+    const post = one({ createTime: '2027-01-04T08:00:00Z', updateTime: '2027-01-06T09:00:00Z' });
+    expect(post.at).toBe('2027-01-04T08:00:00.000Z');
+    expect(one({ createTime: undefined, updateTime: '2027-01-06T09:00:00Z' }).at).toBeNull();
+  });
+
+  it('keeps the wait of an error', () => {
+    const r = json(429, google(429, 'RESOURCE_EXHAUSTED'), { 'retry-after': '30' });
+    expect(readLook(r, plan(), NOTHING_PREPARED, null)).toEqual({
+      ok: false,
+      error: { class: 'later', code: 'rate', retryAfterMs: 30_000 },
+    });
+  });
+
+  it('knows the code in the middle of an address', () => {
+    const middle = `https://shop.example.com/${CODE}/page?x=1`;
+    const more = { callToAction: { url: OTHER_LINK }, offer: { redeemOnlineUrl: middle } };
+    expect(one(more).link).toBe(middle);
+  });
+
+  it.each([
+    ['a digit behind', `${LINK}7`],
+    ['a letter behind', `${LINK}x`],
+    ['a digit before', `https://shop.example.com/a?u=1${CODE}`],
+    ['a letter before', `https://shop.example.com/a?u=x${CODE}`],
+    ['a letter of another alphabet behind', `${LINK}\u00e9`],
+  ])('prefers the address with the code as a whole over one with %s', (_name, longer) => {
+    for (const [button, redeem] of [
+      [longer, LINK],
+      [LINK, longer],
+    ]) {
+      const more = { callToAction: { url: button }, offer: { redeemOnlineUrl: redeem } };
+      expect(one(more).link).toBe(LINK);
+    }
+  });
+
+  it('takes an address that holds the code inside a word where no other holds it whole', () => {
+    const more = {
+      callToAction: { url: OTHER_LINK },
+      offer: { redeemOnlineUrl: `${LINK}7` },
+    };
+    expect(one(more).link).toBe(`${LINK}7`);
+  });
+
+  it('reads a code with signs of a pattern as text', () => {
+    const code = 'a.b(c';
+    const link = 'https://shop.example.com/a?u=a.b(c';
+    const t = plan({ linkCode: code });
+    const more = {
+      callToAction: { url: 'https://shop.example.com/a?u=aXb' },
+      offer: { redeemOnlineUrl: link },
+    };
+    expect(one(more, t).link).toBe(link);
+  });
+
+  it('tells all of 101 entries on a page', () => {
+    const entries = Array.from({ length: 101 }, (_, i) => entry({}, i + 1));
+    expect(found(read(list(entries))).posts).toHaveLength(101);
+  });
+
+  it('is unclear when a list answers a look by id, also one that holds the post', () => {
+    expect(read(list([entry()]), known())).toEqual(UNCLEAR);
+  });
+
+  it('does not take the title of an event for the text of a post', () => {
+    const post = one({ summary: undefined, event: { title: 'Sale' }, topicType: 'EVENT' });
+    expect(post.text).toBe('');
+  });
+
+  it.each([
+    ['null', null],
+    ['missing', undefined],
+  ])('is unclear for a plan whose account is %s, never "not found"', (_name, account) => {
+    const t = plan({ account: account as unknown as WireAccount });
+    expect(read(list([]), t)).toEqual(UNCLEAR);
+    expect(read(list([entry()]), t)).toEqual(UNCLEAR);
+    expect(read(entry(), { ...t, externalId: NAME })).toEqual(UNCLEAR);
+  });
+
+  it('is unclear for a plan whose place is none of ours, also beside an empty list', () => {
+    const t = plan({ account: { ...PLACE, externalId: 'accounts/1' } });
+    expect(read(list([]), t)).toEqual(UNCLEAR);
+  });
+});

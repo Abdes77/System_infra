@@ -6,9 +6,12 @@ import type { WireAnswer, WireError, WireErrorClass, WireRequest, WireResponse }
 import { normalText } from '@erp/posts';
 import { POSTS_HOST } from './constants.ts';
 import { readJson } from './json.ts';
-import { at, postName } from './read.ts';
+import { at, isJsonObject, postName } from './read.ts';
 
-/** Every code of this package. The last three are given by later steps, never by `errorOf`. */
+/**
+ * Every code of this package. The last three are never `errorOf`'s: `publish` gives `place_gone`, a look
+ * `rejected` and the list of places `not_verified`.
+ */
 export const CODES = [
   'unknown',
   'unreadable',
@@ -23,7 +26,7 @@ export const CODES = [
   'not_verified',
 ] as const;
 
-export type Code = (typeof CODES)[number];
+type Code = (typeof CODES)[number];
 
 /** Seconds; a longer wait is broken and would stop an account. */
 const MAX_WAIT_S = 24 * 3600;
@@ -64,9 +67,6 @@ function waitOf(headers: unknown): number | null {
   // 0 is no wait: a sender that took it at its word would ask again at once for as long as it is said.
   return seconds > 0 && seconds <= MAX_WAIT_S ? seconds * 1000 : null;
 }
-
-const isJsonObject = (x: unknown): x is Record<string, unknown> =>
-  typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /** What the answer says by itself; null: a 200 with a JSON object that names no error. */
 function errorIn(r: WireResponse): WireError | null {
@@ -133,17 +133,32 @@ function isChanged(json: unknown, sent: WireRequest): boolean {
  * `not_found` says anything about the sending before it: the post may have been made all the same.
  *
  * `sent`: the request that is answered. A change is done only when the answer names the post and the new
- * words, a removal only when the answer is exactly the empty object: nothing else proves it.
+ * words, a removal only when the answer is exactly the empty object and the request names a post of ours:
+ * nothing else proves it. A `sent` that is no request of the wire is `unclear` too.
  */
 export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
   const error = errorIn(r);
   if (error !== null || sent === undefined) return error;
+  return isDone(r, sent) ? null : errorFor('unclear', 'unreadable');
+}
+
+/** Whether a good answer proves that `sent` was done. `errorIn` has found a JSON object in `r`. */
+function isDone(r: WireResponse, sent: unknown): boolean {
+  if (!isJsonObject(sent)) return false;
+  const request = sent as unknown as WireRequest;
   const json = readJson(r.body);
-  const isDone =
-    sent.method === 'PATCH'
-      ? isChanged(json, sent)
-      : sent.method !== 'DELETE' || Object.keys(json as object).length === 0;
-  return isDone ? null : errorFor('unclear', 'unreadable');
+  switch (request.method) {
+    case 'PATCH':
+      return isChanged(json, request);
+    case 'DELETE':
+      return postAt(request.url) !== null && Object.keys(json as object).length === 0;
+    case 'GET':
+    case 'POST':
+      // Read and create have readers of their own.
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** The answer of a reader: `errorOf` first, then what `read` makes of the JSON; null is `unreadable`. */

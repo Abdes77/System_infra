@@ -43,7 +43,7 @@ const MAX_DEPTH = 20;
 const NOT_PLAIN = `a body must be plain JSON of finite numbers, at most ${MAX_DEPTH} deep`;
 
 /** null and undefined leave the member out. */
-export type Query = Readonly<Record<string, string | number | null | undefined>>;
+type Query = Readonly<Record<string, string | number | null | undefined>>;
 
 function queryPart(name: string, value: string | number): string {
   if (!NAMES.has(name)) throw new TypeError('the query holds a member that no request may have');

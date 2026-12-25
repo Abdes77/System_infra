@@ -94,3 +94,34 @@ it('changes the post and takes it back, each for this place', () => {
   const again = json(404, { error: { code: 404, status: 'NOT_FOUND' } });
   expect(google.errorOf(again, taken)?.class).toBe('not_found');
 });
+
+const TOKEN = 'tok-zq9';
+
+it('hands the step of a look to the request and to the reading', () => {
+  const request = google.look(plan, { kind: 'prepared' } as never, TOKEN);
+  expect(request.url).toContain(`pageToken=${TOKEN}`);
+  const same = json(200, { localPosts: [], nextPageToken: TOKEN });
+  const said = google.readLook(same, plan, { kind: 'prepared' } as never, TOKEN);
+  expect(said.ok).toBe(false);
+  const next = json(200, { localPosts: [], nextPageToken: 'other' });
+  expect(google.readLook(next, plan, { kind: 'prepared' } as never, TOKEN).ok).toBe(true);
+});
+
+it('hands the page of the list of accounts to the request and to the reading', () => {
+  const page = JSON.stringify({ open: [], places: null, accounts: TOKEN });
+  expect(google.accounts(page).url).toContain(`pageToken=${TOKEN}`);
+  const same = json(200, { accounts: [], nextPageToken: TOKEN });
+  expect(google.readAccounts(same, page).ok).toBe(false);
+  expect(google.readAccounts(same, null).ok).toBe(true);
+});
+
+it('is unclear, and never throws, when a plan has lost its account after a sending', () => {
+  const lost = { ...plan, account: null as never };
+  const answered = google.readPublish(post('LIVE'), lost, { kind: 'prepared' } as never);
+  expect(answered).toEqual({
+    ok: false,
+    error: { class: 'unclear', code: 'unreadable', retryAfterMs: null },
+  });
+  const facts = google.readFacts?.(post('LIVE'), null as never);
+  expect(facts?.ok).toBe(false);
+});
