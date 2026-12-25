@@ -12,7 +12,9 @@
 -- the plan or the overage ended; `owed` stays as last noted), ended (`allowance` set, the previous
 -- month). The amount due is `target`: while `allowance` is set the use beyond it, less `exempt`,
 -- else `owed`. A change of the limits never makes use owed that was not when it was made (free, or
--- inside the allowance of its time): `meter_open` puts it into `exempt`.
+-- inside the allowance of its time): `meter_open` puts it into `exempt`. Of that, `free` is the use
+-- made while nothing was billable, which stays exempt for good; the rest is use made inside an
+-- allowance that is lower now, and counts again as soon as the allowance is raised.
 -- Every function: security definer, `pg_temp` last in its search_path, every table and type
 -- named with its schema, executable by `erp_client` and `erp_admin` by name only. The table has no
 -- grant to `erp_client` and no foreign key (as `platform.billing_notices`). Additive.
@@ -31,6 +33,10 @@ create table platform.meter_reports (
   owed bigint not null default 0,
   -- The use of the month that is never billed, although it is beyond the allowance noted now.
   exempt bigint not null default 0,
+  -- The part of `exempt` used while nothing was billable (a trial, a stopped row, before the first
+  -- row): it takes nothing of any allowance. The rest of `exempt` was used inside an allowance
+  -- that was lowered since, and is exempt only while the allowance stays below it.
+  free bigint not null default 0,
   -- The use less `exempt`, as last noted while the row was open.
   counted bigint not null default 0,
   -- `<subscription id>:<plan key>` whose metered item is known to be there; null: not known.
@@ -47,6 +53,7 @@ create table platform.meter_reports (
   constraint meter_reports_reported_check check (reported >= 0),
   constraint meter_reports_owed_check check (owed >= 0),
   constraint meter_reports_exempt_check check (exempt >= 0),
+  constraint meter_reports_free_check check (free >= 0 and free <= exempt),
   constraint meter_reports_pending_check check (pending > reported),
   constraint meter_reports_pending_set_check
     check ((pending is null) = (pending_since is null)
@@ -93,11 +100,15 @@ revoke all on function platform.meter_allowance(pg_catalog.jsonb) from public;
 --     not count as going on when the tenant is billable again.
 -- One rule gives the exempt amount: what is owed for the use so far is judged by the row as it was
 -- noted last, never by the limits found now. Of an open row that is the use beyond its allowance;
--- of a stopped row its `owed`, and the use since it was open takes nothing of the allowance
--- either. A month without a row goes on from the previous month's row when that is open (its
--- allowance, no use yet); else it is as a stopped row that owes nothing: the use so far is free.
--- So a lowered allowance and overage switched on bill only what is used from now on. A raised
--- allowance exempts nothing, it only lowers what is owed.
+-- of a stopped row its `owed`, and the use since it was open is `free`: it takes nothing of any
+-- allowance, for good. A month without a row goes on from the previous month's row when that is
+-- open (its allowance, no use yet); else it is as a stopped row that owes nothing: the use so far
+-- is free. The use that is neither free nor owed was made inside the allowance of its time
+-- (`inside`). The allowance found now takes what is owed into it while it has room; where it is
+-- below `inside`, the difference is exempt as well. So a lowered allowance and overage switched on
+-- bill only what is used from now on, and a raised allowance lowers what is owed. Raised again
+-- after it was lowered, it gives nothing away: the use that was inside the old one fills the new
+-- one first (else each lowering and raising would add free use, without end).
 -- Writes only what differs; never `reported`, `pending` or a row of another month. Calls run one
 -- after another (a transaction lock taken before the limits are read), so a call that read older
 -- limits never writes over a newer one's; a `meter_claim` that holds a row is waited for, and
@@ -137,8 +148,8 @@ begin
     select l.id, l.plan_key, case when not l.trial then l.allowance end as allowance,
            m.tenant_id is not null as has_row, b.item_for,
            case when m.tenant_id is null then b.allowance else m.allowance end as was_allowed,
-           coalesce(m.exempt, 0) as exempt, coalesce(m.counted, 0) as counted,
-           coalesce(m.owed, 0) as owed,
+           coalesce(m.exempt, 0) as exempt, coalesce(m.free, 0) as free,
+           coalesce(m.counted, 0) as counted, coalesce(m.owed, 0) as owed,
            (select coalesce(sum(u.value), 0)::pg_catalog.int8
               from platform.usage_daily u
              where u.tenant_id = l.id and u.metric = 'ai_tokens'
@@ -149,30 +160,47 @@ begin
       left join platform.meter_reports b
         on b.tenant_id = l.id and b.metric = 'ai_tokens' and b.month = v_previous
   ),
-  freed as (
+  judged as (
+    -- As the row was noted last: `free_now`, the use that takes nothing of an allowance (of a
+    -- stopped row also the use since it was open: `counted + exempt` was its use then), and
+    -- `owed_before`, what was owed of the rest.
     select k.*,
-           greatest(k.exempt,
-                    k.used - k.allowance
-                      - case when k.was_allowed is null then k.owed
-                             else greatest(k.used - k.exempt - k.was_allowed, 0) end,
-                    case when k.was_allowed is null then k.used - k.counted end) as free
+           case when k.was_allowed is null
+                then greatest(k.free, k.used - k.counted - k.exempt + k.free)
+                else k.free end as free_now,
+           case when k.was_allowed is null then k.owed
+                else greatest(k.used - k.exempt - k.was_allowed, 0) end as owed_before
       from known k
      where k.allowance is not null or k.was_allowed is not null
+  ),
+  placed as (
+    -- `inside`: the use made inside the allowance of its time; the allowance found now takes of
+    -- what was owed while it has room.
+    select j.*,
+           greatest(greatest(j.used - j.free_now, 0) - j.owed_before,
+                    least(greatest(j.used - j.free_now, 0), j.allowance),
+                    0) as inside
+      from judged j
+  ),
+  freed as (
+    select p.*, p.free_now + greatest(p.inside - p.allowance, 0) as exempt_now
+      from placed p
   ),
   noted as materialized (
     select f.id, f.has_row, f.allowance, f.item_for,
            case when f.allowance is not null then f.plan_key end as plan_key,
-           case when f.allowance is null then 0 else f.free end as free,
-           case when f.allowance is null then 0 else f.used - f.free end as counted,
+           case when f.allowance is null then 0 else f.exempt_now end as exempt,
+           case when f.allowance is null then 0 else f.free_now end as free,
+           case when f.allowance is null then 0 else f.used - f.exempt_now end as counted,
            case when f.allowance is null then 0
-                else greatest(f.used - f.free - f.allowance, 0) end as owed
+                else greatest(f.used - f.exempt_now - f.allowance, 0) end as owed
       from freed f
   ),
   opened as (
     insert into platform.meter_reports as r
-      (tenant_id, metric, month, allowance, plan_key, owed, exempt, counted, item_for)
-    select n.id, 'ai_tokens', v_month, n.allowance, n.plan_key, n.owed, n.free, n.counted,
-           n.item_for
+      (tenant_id, metric, month, allowance, plan_key, owed, exempt, free, counted, item_for)
+    select n.id, 'ai_tokens', v_month, n.allowance, n.plan_key, n.owed, n.exempt, n.free,
+           n.counted, n.item_for
       from noted n
      where not n.has_row
     on conflict on constraint meter_reports_pkey do nothing
@@ -185,13 +213,13 @@ begin
        and n.has_row and n.allowance is null and r.allowance is not null
   )
   update platform.meter_reports r
-     set allowance = n.allowance, plan_key = n.plan_key, owed = n.owed, exempt = n.free,
-         counted = n.counted, updated_at = now()
+     set allowance = n.allowance, plan_key = n.plan_key, owed = n.owed, exempt = n.exempt,
+         free = n.free, counted = n.counted, updated_at = now()
     from noted n
    where r.tenant_id = n.id and r.metric = 'ai_tokens' and r.month = v_month
      and n.has_row and n.allowance is not null
-     and (r.allowance, r.plan_key, r.owed, r.exempt, r.counted)
-         is distinct from (n.allowance, n.plan_key, n.owed, n.free, n.counted);
+     and (r.allowance, r.plan_key, r.owed, r.exempt, r.free, r.counted)
+         is distinct from (n.allowance, n.plan_key, n.owed, n.exempt, n.free, n.counted);
 end;
 $$;
 
@@ -344,14 +372,15 @@ grant execute on function platform_api.meter_item_noted(
 -- Fixes the total an event reports up to, before the event is sent. Under a lock on the row, so two
 -- claims at once answer the same: with nothing pending and `p_total` above `reported`, stores
 -- `p_total` for `p_customer`; otherwise changes nothing. In the running month the limits in force
--- now decide, not those noted last: a total above what they allow is lowered to it (a raised
--- allowance counts at once), and when the tenant is not billable now, or the row is stopped, to
--- the `owed` noted last. Answers `reported`, what is pending now (null: nothing to send), for which
--- customer, `stale`: pending for 23 hours or more, and `other_customer`: a part of `reported`
--- went to another customer, or to one that is not known, so the sum of the pending total's customer
--- does not tell whether it arrived. No row, or a month before the previous one (UTC; its row was
--- listed just before the month ended): no answer, and none is created. `INVALID_METER`: an unknown
--- metric, a month to come or no first day of a month, no or a negative total, no customer.
+-- now decide as well as those noted last: a total above what either allows is lowered to it (a
+-- raised allowance counts at once; a lowered one is not noted yet and bills nothing), and when the
+-- tenant is not billable now, or the row is stopped, to the `owed` noted last. Answers `reported`,
+-- what is pending now (null: nothing to send), for which customer, `stale`: pending for 23 hours
+-- or more, and `other_customer`: a part of `reported` went to another customer, or to one that is
+-- not known, so the sum of the pending total's customer does not tell whether it arrived. No row,
+-- or a month before the previous one (UTC; its row was listed just before the month ended): no
+-- answer, and none is created. `INVALID_METER`: an unknown metric, a month to come or no first day
+-- of a month, no or a negative total, no customer.
 create or replace function platform_api.meter_claim(
   p_tenant_id pg_catalog.uuid,
   p_metric pg_catalog.text,
@@ -413,8 +442,12 @@ begin
         from platform.usage_daily u
        where u.tenant_id = p_tenant_id and u.metric = p_metric
          and u.day >= v_month and u.day < v_next;
-      v_total := least(v_total, case when v_row.allowance is null then v_row.counted
-                                     else v_used - v_row.exempt end - v_allowance);
+      -- A stopped row: what counted when it was open, as `meter_open` will reckon it.
+      v_total := least(v_total,
+                       case when v_row.allowance is null
+                            then v_row.counted + v_row.exempt - v_row.free - v_allowance
+                            else v_used - v_row.exempt
+                                 - greatest(v_allowance, v_row.allowance) end);
     end if;
   end if;
   if v_row.pending is null and v_total > v_row.reported then

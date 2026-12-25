@@ -49,6 +49,7 @@ interface Tenant {
   current?: number;
   owed?: number;
   from?: number;
+  free?: number;
   changes?: string[];
   seen?: Record<string, number[]>;
 }
@@ -61,7 +62,7 @@ interface Event {
 
 /** A run that passes: each tenant's use beyond the allowance in two events a month. */
 function passingRun() {
-  const wanted = (of: 'raised' | 'lowered' | 'again') =>
+  const wanted = (of: 'raised' | 'lowered' | 'again' | 'back') =>
     Object.values(CHANGES).reduce((n, c) => n + c[of], 0);
   const tenants: Tenant[] = Object.entries(KINDS).flatMap(([kind, n]) =>
     Array.from(
@@ -76,7 +77,7 @@ function passingRun() {
     ),
   );
   // The last of "over": 30 were owed when some got a raised allowance and some a lower one; some of
-  // the raised a lower one again.
+  // the raised a lower one again, and some of the lowered their first one back.
   const over = tenants.filter((t) => t.kind === 'over').reverse();
   for (const [i, t] of over.slice(0, wanted('raised') + wanted('lowered')).entries()) {
     t.seen = { [MONTH]: [30] };
@@ -86,6 +87,10 @@ function passingRun() {
     if (i < wanted('again')) {
       t.changes.push('lowered');
       setAllowance(t, 140, 60);
+    }
+    if (!raised && i < wanted('raised') + wanted('back')) {
+      t.changes.push('raised');
+      setAllowance(t, 140, 100);
     }
     seenBy([t], MONTH);
   }
@@ -201,7 +206,21 @@ describe('the judge', () => {
     expect([700, 900].map((use) => owedAt(t, use))).toEqual([0, 200]);
     setAllowance(t, 900, 40);
     expect([900, 950].map((use) => owedAt(t, use))).toEqual([200, 250]);
-    expect(() => setAllowance(t, 950, 50)).toThrow(/not raised/);
+    // Raised back: the 700 used inside the first allowance fill it first. What is owed goes into
+    // the room that is left, and nothing more: 50 are left of the 1,000, not 950.
+    setAllowance(t, 950, 1000);
+    expect([950, 1000, 1100].map((use) => owedAt(t, use))).toEqual([0, 0, 100]);
+    const back = { allowance: 1000 } as Tenant;
+    setAllowance(back, 1000, 100);
+    setAllowance(back, 1300, 1000);
+    expect([1300, 1400].map((use) => owedAt(back, use))).toEqual([300, 400]);
+    // Newly billed, lowered and raised back: the free use stays free.
+    const fresh = { allowance: 100 } as Tenant;
+    beginsAt(fresh, 900);
+    setAllowance(fresh, 980, 20);
+    expect([980, 1000].map((use) => owedAt(fresh, use))).toEqual([0, 20]);
+    setAllowance(fresh, 1000, 100);
+    expect([1000, 1040].map((use) => owedAt(fresh, use))).toEqual([0, 40]);
     // A rest is left of the old allowance, and of the new one; use beyond the old one stays owed.
     const rest = { allowance: 1000 } as Tenant;
     setAllowance(rest, 60, 100);
@@ -399,10 +418,11 @@ describe('a run that is too small is refused', () => {
       ['raised', 25],
       ['lowered', 20],
       ['raised,lowered', 5],
+      ['lowered,raised', 5],
     ] as const) {
       refused((run) => {
         const t = run.tenants.find((x) => x.changes?.join() === changes) as Tenant;
-        t.changes = changes === 'raised,lowered' ? ['raised'] : undefined;
+        t.changes = changes.includes(',') ? [changes.split(',')[0] as string] : undefined;
       }).toThrow(`${count - 1} tenants with a ${changes} allowance, fewer than ${count}`);
     }
     refused((run) => {
@@ -521,7 +541,9 @@ describe('the pieces of the run', () => {
   it('changes the allowance of tenants above the given one: raised holds all use, lowered is smaller, again both', () => {
     const { tenants } = passingRun();
     for (const t of tenants) {
-      for (const key of ['changes', 'current', 'seen', 'from', 'owed'] as const) delete t[key];
+      for (const key of ['changes', 'current', 'seen', 'from', 'owed', 'free'] as const) {
+        delete t[key];
+      }
     }
     const change = (again: number) => {
       const counts = { raised: 3, lowered: 2, again };
@@ -546,6 +568,11 @@ describe('the pieces of the run', () => {
       } else expect(allowance).toBeLessThan(t.allowance);
       expect(allowance).toBeGreaterThan(0);
     }
+    // Raised back: only those lowered before, to the allowance they began with.
+    changeAllowances(tenants, MONTH, { raised: 0, lowered: 0, again: 0, back: 2 }, randomOf(2), '');
+    const back = tenants.filter((t) => t.changes?.join() === 'lowered,raised');
+    expect(back.map((t) => t.current)).toEqual([100, 100]);
+    expect(tenants.filter((t) => t.changes?.join() === 'lowered')).toHaveLength(2);
   });
 
   it('one seed gives the same numbers, within their bounds', () => {

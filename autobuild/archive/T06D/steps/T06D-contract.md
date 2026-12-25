@@ -57,12 +57,13 @@ null`, `reported bigint not null default 0`, `updated_at timestamptz not null de
 | `plan_key text` | The plan as last noted while the row was open |
 | `owed bigint not null default 0` | The use beyond the allowance as last noted; what a stopped row is settled up to |
 | `exempt bigint not null default 0` | The use of the month that is never billed, although it is beyond the allowance noted now |
+| `free bigint not null default 0` | The part of `exempt` used while nothing was billable (a trial, a stopped row, before the first row): it takes nothing of any allowance, for good. The rest of `exempt` is use made inside an allowance that is lower now (T06DR01 review) |
 | `counted bigint not null default 0` | The use less `exempt`, as last noted while the row was open |
 | `reported_customer text` | The customer all of `reported` went to; null: nothing reported, or more than one or an unknown one got a part |
 | `item_for text` | `<subscription id>:<plan key>` whose metered item is known to be there; null = not known |
 | `pending bigint`, `pending_since timestamptz`, `pending_customer text` | The total an event under way reports up to, since when, for whom; null together or set together |
 
-Checks: `reported >= 0`, `owed >= 0`, `exempt >= 0`, `month` is the first of a month, `pending > reported`. No grant to
+Checks: `reported >= 0`, `owed >= 0`, `exempt >= 0`, `free` from 0 to `exempt`, `month` is the first of a month, `pending > reported`. No grant to
 `erp_client`; no foreign key (as `platform.billing_notices`). Metric: `ai_tokens` only. Months are UTC.
 
 **The states of a row and all its transitions.** `use` is the month's sum of `ai_tokens`; `target` is what should
@@ -85,11 +86,19 @@ was made. At each `meter_open` the use so far is judged by the row as it was not
 - no row yet: as the previous month's row with no use, when that is open (the month goes on, its first hour is
   billed too); else as a stopped row that owes nothing, so all use so far is free.
 
-`exempt` becomes the least amount, never less than it was, with which `greatest(use - exempt - allowance now, 0)` is not
-above that. So a trial, overage switched off and on, overage switched on during the month, a lowered allowance and a
-plan change that lowers it bill only what is used after they are noted. Example: allowance 1,000, use 700, lowered
-to 100: owed 0; use 900: owed 200. A raised allowance exempts nothing; it lowers what is owed and not yet reported.
-What was reported before a raise is not credited, but counts towards what is owed later.
+So every unit used so far is one of three, and stays what it was: `free` (used while nothing was billable; it takes
+nothing of any allowance), *inside* (used within the allowance of its time), or owed. The allowance found now takes
+of what is owed while it has room (inside becomes the greater of what it was and `least(use - free, allowance now)`).
+`exempt` is `free` plus what of *inside* lies above the allowance now, so that `greatest(use - exempt - allowance
+now, 0)` is what is still owed. So a trial, overage switched off and on, overage switched on during the month, a
+lowered allowance and a plan change that lowers it bill only what is used after they are noted. Example: allowance
+1,000, use 700, lowered to 100: owed 0; use 900: owed 200. A raised allowance lowers what is owed and not yet
+reported. What was reported before a raise is not credited, but counts towards what is owed later.
+
+Lowered and raised again gives nothing away (T06DR01 review; before, `exempt` never went down): the use made inside
+the old allowance fills the new one first. Example: allowance 1,000, use 1,000, lowered to 100 and raised back to
+1,000: use 1,100 owes 100. With an `exempt` that only grew, each such round added the difference of the two
+allowances as free use, without end, and a customer can make the round itself by changing its plan.
 
 In every state, the amount moves the same way: *idle* → `meter_claim` (target > reported) → *pending* →
 `meter_reported` → *idle*. Nothing else changes `reported` or `pending`.
@@ -104,7 +113,7 @@ number 1; `ai.tokens_month` when it is a positive whole number (as `quotaLimit` 
 | `meter_due(p_limit int4, p_after uuid default null)` returns rows `tenant_id, metric, month, used, allowance, owed, reported, pending, plan_key, live, item_known, customer_id, subscription_id` (`owed` = target, `live` = open) | At most `p_limit` **tenants** with an id above `p_after`, by tenant, then month; up to two rows a tenant. Reads **only rows of `meter_reports`** of the running and the previous month. Listed when the state (`billing_state`) is `active` or `past_due`, there is a current subscription (`active`, `trialing`, `past_due`; the newest, as in `billing_state`) with a customer, and one of: a pending total; target > `reported`; open and `item_for` is not this subscription and plan (`item_known` false). `stable`, and candidates and `billing_state` in **one statement**, so that a tenant deleted meanwhile cannot fail it (what 0645 repaired). `INVALID_LIMIT` (null, negative); 0 gives no row |
 | `meter_subscribed(p_tenant_id) returns bool` | Whether `meter_due` could list the tenant for its subscription: the newest current one, picked as there, has a customer and a subscription id. The state is not looked at. For section 6 (T06DR02) |
 | `meter_item_noted(p_tenant_id, p_metric, p_month, p_item_for text) returns void` | Sets `item_for`. No row: nothing |
-| `meter_claim(p_tenant_id, p_metric, p_month, p_total int8, p_customer text)` returns at most one row `reported, pending, customer_id, stale, other_customer` | Locks the row (`for update`). No row, or a month before the previous one (listed just before the month ended): answers none, creates none. In the running month `p_total` is first lowered to what the limits in force now allow (read under the lock): `use - exempt - allowance now`; not billable now, or a stopped row: at most `owed`. Nothing pending and `p_total > reported`: stores `pending = p_total`, `pending_since = now()`, `pending_customer`. Otherwise changes nothing. Answers what is pending now (null: nothing to send), for whom, `stale` = for 23 hours or more, and `other_customer` = `reported` is above 0 and `reported_customer` is not `pending_customer`. New error `INVALID_METER`: unknown metric, not the first of a month, a month to come, negative total, empty customer |
+| `meter_claim(p_tenant_id, p_metric, p_month, p_total int8, p_customer text)` returns at most one row `reported, pending, customer_id, stale, other_customer` | Locks the row (`for update`). No row, or a month before the previous one (listed just before the month ended): answers none, creates none. In the running month `p_total` is first lowered to what the limits in force now (read under the lock) and the allowance noted last both allow: `use - exempt -` the higher of the two allowances (a lowering that no pass noted yet bills nothing); not billable now, or a stopped row: at most `owed`. Nothing pending and `p_total > reported`: stores `pending = p_total`, `pending_since = now()`, `pending_customer`. Otherwise changes nothing. Answers what is pending now (null: nothing to send), for whom, `stale` = for 23 hours or more, and `other_customer` = `reported` is above 0 and `reported_customer` is not `pending_customer`. New error `INVALID_METER`: unknown metric, not the first of a month, a month to come, negative total, empty customer |
 | `meter_reported(p_tenant_id, p_metric, p_month, p_reported int8) returns void` | `reported = greatest(reported, p_reported)`; a pending total at or below it is cleared (all three columns). `reported_customer` becomes the pending total's customer when nothing was reported or all of it was that one's, null when it was another's, and stays without a pending total. No row: nothing |
 
 `PlatformApi`: the same names; `meter_due(limit, after?)`; numbers as `number`, `month` as `YYYY-MM-DD`.
@@ -168,7 +177,7 @@ queue's drain may have taken 12 s. So the job takes a small slice, once per cron
 
 | Constant | Value | Rule |
 | --- | --- | --- |
-| `METER_LOOK_EVERY_MS` | 50,000 | A process looks at the cursors at most this often. Before it nothing is read. Beside the time of the look its memory holds only the ids of the meter and the prices the open pass found |
+| `METER_LOOK_EVERY_MS` | 50,000 | A process looks at the cursors at most this often. Before it nothing is read. Beside the time of the look its memory holds only the ids of the meter and the prices the open pass found, for an hour at most (T06DR01 review) |
 | `METER_MIN_BUDGET_MS` | 6,000 | Less left: the slice does not start, and the look is not used up |
 | `METER_SLICE_MS` | 5,000 | The most one slice takes |
 | `METER_CALL_MS` | 4,000 | Checked before **each** Stripe call: with less budget left, or the slice used up, no call starts and the slice ends. Also the longest one call is waited for: then the tenant is passed over (`meter.failed`, `call_timeout`), and what still arrives is as an event whose answer got lost (T06DR02) |
@@ -186,7 +195,8 @@ never on a short one.
 
 **Work.** `meter_due(pageSize, after)` page by page. No due row in the pass: no Stripe call. First row that needs
 Stripe: `findMeter('ai_tokens')`; none: `meter.no_meter` once, the pass ends, nothing claimed. The ids of
-the meter and of the prices found are kept for the pass; what is missing is asked for again in the next slice. A
+the meter and of the prices found are kept for the pass, and for an hour at most (a pass that a slow Stripe keeps
+open for longer asks again); what is missing is asked for again in the next slice. A
 slice that ends without finishing a tenant logs `meter.slow` with the tenant it stands at. Each row, the
 previous month's first:
 
@@ -237,7 +247,8 @@ it in, with the `billing` state the request already holds (`TenantState`).
 5. Allowance changed during the month: the running month follows the allowance noted at each look that works on a
    pass, and no total is claimed above what the limits in force at the claim allow. Lowered: only use made
    after it is noted is billed; what was owed stays owed. Raised: counts at once; what was reported stays, nothing is
-   credited. (T06DR01)
+   credited. Raised again after it was lowered: the use made inside the old allowance fills the new one first, so the
+   round gives no use away. (T06DR01, and its review)
 6. Overage ends during the month (plan change, limit removed): the use up to the last hourly pass is
    still billed, later use is not, also not when overage comes back in the same month: what was used in
    between is exempt and takes nothing of the allowance. The same holds for the use of the month before overage is
@@ -270,7 +281,8 @@ it in, with the `billing` state the request already holds (`TenantState`).
   the trial and the next pass (up to an hour). (T06DR01)
 - (h) When overage ends, up to an hour of use before it is not billed. An allowance raised, or overage ended, after
   the last look of a month (at most a cron interval and 50 s before midnight UTC) does not count for that month.
-  (T06DR01)
+  When cron stood still at the end of a month the last look is as old as that: the month is then billed by the
+  allowance noted before, also for use inside one raised since. (T06DR01, and its review)
 - (i) After a restore of the platform database `reported` and `pending` are older than what Stripe holds: before cron runs
   again, `reported` must be set from Stripe's sum (RUNBOOK), or use is lost or billed twice.
 - (j) Seats of a subscription with a metered item are changed in the app: Stripe's portal does not offer it.

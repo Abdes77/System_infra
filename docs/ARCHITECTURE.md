@@ -7863,7 +7863,8 @@ allowance".
 `reported` (what Stripe has), `allowance`, `plan_key` and `owed` (as last noted), `item_for`
 (`<subscription id>:<plan key>` whose metered item is known to be there), and `pending`,
 `pending_since`, `pending_customer` (the total an event under way reports up to), `exempt` (use of the
-month that is never billed), `counted` (use less `exempt`, as last noted while open) and
+month that is never billed), `free` (the part of `exempt` used while nothing was billable, which takes
+nothing of any allowance), `counted` (use less `exempt`, as last noted while open) and
 `reported_customer` (whom all of `reported` went to; null when that is not one known customer).
 `erp_client` has no grant on it. The amount due (the target) is `max(use - exempt - allowance, 0)` of
 an open or ended row and `owed` of a stopped one, where use is the month's sum of `ai_tokens` in
@@ -7880,9 +7881,12 @@ not `trialing`.
 **The exempt amount.** A change of the limits never makes use owed that was not owed when it was made.
 Each `meter_open` judges the use so far by the row as noted last (an open row: beyond its allowance; a
 stopped one: its `owed`, and the use since is free; no row: the previous month's row when that is open,
-else all use so far is free) and raises `exempt` so far that no more is owed by the limits it finds. So a
-trial, overage switched on, and a lowered allowance bill only what is used afterwards; a raised one
-exempts nothing and lowers what is owed.
+else all use so far is free) and sets `exempt` so that no more is owed by the limits it finds: `free`
+(use made while nothing was billable, exempt for good) plus what of the use made inside an allowance
+lies above the allowance found now. So a trial, overage switched on, and a lowered allowance bill only
+what is used afterwards; a raised one lowers what is owed. Raised again after it was lowered it gives
+nothing away: the use made inside the old allowance fills the new one first (allowance 1,000, use 1,000,
+lowered to 100 and back to 1,000: use 1,100 owes 100).
 
 In every state the amount moves the same way: idle, `meter_claim` (target above `reported`), pending,
 `meter_reported`, idle. Nothing else changes `reported` or `pending`.

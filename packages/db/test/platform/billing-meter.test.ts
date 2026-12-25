@@ -489,12 +489,13 @@ describe('the amount: reported, a changed allowance (0670)', () => {
       expect(await stored(c, id)).toMatchObject([{ allowance: 80, owed: 50, reported: 50 }]);
       await use(c, id, 160);
       expect(await due(c, [id])).toMatchObject([{ allowance: 80, owed: 60, reported: 50 }]);
-      // 40 more than before: 20 of them were exempt, so 60 less 40 is owed.
+      // Raised above where it began: the 100 used inside the first allowance take their place in
+      // it (the 20 that were exempt while it was lower give nothing away), so 160 less 120 is owed.
       await override(c, id, { 'ai.tokens_month': 120 });
       await open(c);
       expect(await due(c, [id])).toEqual([]);
-      expect(await stored(c, id)).toMatchObject([{ allowance: 120, owed: 20, reported: 50 }]);
-      await use(c, id, 191);
+      expect(await stored(c, id)).toMatchObject([{ allowance: 120, owed: 40, reported: 50 }]);
+      await use(c, id, 171);
       expect(await due(c, [id])).toMatchObject([{ owed: 51, reported: 50 }]);
     });
   });
@@ -754,6 +755,9 @@ describe('the states of a row (0670, contract section 3)', () => {
       await insert(columns, `${first}, 5, 5${set}`),
       await insert(columns, `${first}, 5, 6, null, 'cus'`),
       await insert(columns, `${first}, 5, null${set}`),
+      await insert(', exempt, free', `${first}, 5, 5`),
+      await insert(', exempt, free', `${first}, 5, 6`),
+      await insert(', exempt, free', `${first}, 5, -1`),
     ]).toEqual([
       'accepted',
       'meter_reports_month_check',
@@ -764,6 +768,9 @@ describe('the states of a row (0670, contract section 3)', () => {
       'meter_reports_pending_check',
       'meter_reports_pending_set_check',
       'meter_reports_pending_set_check',
+      'accepted',
+      'meter_reports_free_check',
+      'meter_reports_free_check',
     ]);
   });
 });
@@ -979,6 +986,127 @@ describe('use that was not billable when it was made (0670, contract section 3)'
     });
   });
 
+  it('lowered and raised again gives nothing away: the use made inside the old allowance takes its place in the new one', async () => {
+    // [the allowances one after another, each noted at a use; owed then], ...
+    const cases: [string, [allowance: number, use: number, owed: number][]][] = [
+      [
+        'back to what it was: the allowance is used up, as it was',
+        [
+          [1000, 1000, 0],
+          [100, 1000, 0],
+          [1000, 1000, 0],
+          [1000, 1100, 100],
+        ],
+      ],
+      [
+        'again and again: what was owed under the low one stays owed, and no round adds free use',
+        [
+          [1000, 1000, 0],
+          [100, 1000, 0],
+          [1000, 1900, 900],
+          [100, 1900, 900],
+          [1000, 2800, 1800],
+          [100, 2800, 1800],
+          [1000, 2830, 1830],
+        ],
+      ],
+      [
+        'raised to between the two: only the difference is taken off what is owed',
+        [
+          [1000, 700, 0],
+          [100, 700, 0],
+          [100, 900, 200],
+          [800, 900, 100],
+          [800, 1000, 200],
+        ],
+      ],
+      [
+        'raised above all the use: nothing owed, and the rest of the new allowance is left, no more',
+        [
+          [1000, 700, 0],
+          [100, 700, 0],
+          [100, 900, 200],
+          [1200, 900, 0],
+          [1200, 1200, 0],
+          [1200, 1250, 50],
+        ],
+      ],
+    ];
+    await rolledBack(async (c) => {
+      const got: typeof cases = [];
+      for (const [name, steps] of cases) {
+        const id = await tenant(c, {
+          plan: await plan(c, { ...ON, 'ai.tokens_month': steps[0]?.[0] }),
+        });
+        const owed: (typeof cases)[number][1] = [];
+        for (const [n, [allowance, used]] of steps.entries()) {
+          await use(c, id, used);
+          const limits = { ...ON, 'ai.tokens_month': allowance };
+          if (n % 2 === 1) await override(c, id, limits);
+          else {
+            await override(c, id, {});
+            await setPlan(c, id, await plan(c, limits));
+          }
+          await open(c);
+          await open(c);
+          owed.push([allowance, used, Number((await stored(c, id))[0]?.owed)]);
+        }
+        got.push([name, owed]);
+      }
+      expect(got).toEqual(cases);
+    });
+  });
+
+  it('use that was free (a stopped row, a trial) stays free through a lowered and a raised allowance; use inside a lowered one does not', async () => {
+    const parts = async (c: SqlRunner, id: string) => {
+      const [row] = await c.query(
+        `select exempt::float8 as exempt, free::float8 as free, counted::float8 as counted,
+                owed::float8 as owed
+           from platform.meter_reports
+          where tenant_id = $1::uuid and updated_at <> 'epoch' order by month desc limit 1`,
+        [id],
+      );
+      return row;
+    };
+    await rolledBack(async (c) => {
+      const id = await tenant(c, { plan: await plan(c, ON), use: 150 });
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 0, free: 0, counted: 150, owed: 50 });
+      // 250 tokens while overage is off: free for good.
+      await override(c, id, { 'ai.overage': 0 });
+      await open(c);
+      await use(c, id, 400);
+      await override(c, id, {});
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 250, free: 250, counted: 150, owed: 50 });
+      // Lowered: the 80 that were inside the old allowance are exempt while it is lower.
+      await override(c, id, { 'ai.tokens_month': 20 });
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 330, free: 250, counted: 70, owed: 50 });
+      // Stopped and open again in that state: the 60 meanwhile are free too.
+      await override(c, id, { 'ai.tokens_month': 20, 'ai.overage': 0 });
+      await open(c);
+      await use(c, id, 460);
+      await override(c, id, { 'ai.tokens_month': 20 });
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 390, free: 310, counted: 70, owed: 50 });
+      // Raised back: the free use stays free, the 100 inside take the whole allowance again.
+      await override(c, id, {});
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 310, free: 310, counted: 150, owed: 50 });
+      await use(c, id, 490);
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 310, free: 310, counted: 180, owed: 80 });
+      // Raised above the use that counts: nothing is owed, and 820 of the 1,000 are left.
+      await override(c, id, { 'ai.tokens_month': 1000 });
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 310, free: 310, counted: 180, owed: 0 });
+      await use(c, id, 1320);
+      await open(c);
+      expect(await parts(c, id)).toEqual({ exempt: 310, free: 310, counted: 1010, owed: 10 });
+    });
+  });
+
   it('the first row of a tenant: the use so far is free, but not when the previous month was billable to its end', async () => {
     await rolledBack(async (c) => {
       const key = await plan(c, ON);
@@ -1100,6 +1228,43 @@ describe('meter_claim: the limits in force at the claim decide (0670)', () => {
       await monthEnds(c, ended);
       await override(c, ended, { 'ai.tokens_month': 1000 });
       expect(await claim(c, ended, await monthOf(c, 1), 600)).toMatchObject({ pending: 600 });
+    });
+  });
+
+  it('never above what the allowance noted last allows either: a lowering that no pass noted yet bills nothing', async () => {
+    await rolledBack(async (c) => {
+      const month = await monthOf(c);
+      const id = await tenant(c, { plan: await plan(c, { ...ON, 'ai.tokens_month': 1000 }) });
+      await use(c, id, 700);
+      await open(c);
+      // A total reckoned by another allowance than the row's, as a listing overtaken by a pass has it.
+      await override(c, id, { 'ai.tokens_month': 100 });
+      expect(await claim(c, id, month, 600)).toMatchObject({ pending: null });
+      expect(await stored(c, id)).toMatchObject([{ allowance: 1000, owed: 0, pending: null }]);
+      await open(c);
+      await use(c, id, 760);
+      expect(await claim(c, id, month, 600)).toMatchObject({ pending: 60 });
+    });
+  });
+
+  it('a row stopped while its allowance was lowered: the claim is what the next pass notes', async () => {
+    await rolledBack(async (c) => {
+      const month = await monthOf(c);
+      const id = await tenant(c, { plan: await plan(c, { ...ON, 'ai.tokens_month': 1000 }) });
+      await use(c, id, 700);
+      await open(c);
+      await override(c, id, { 'ai.tokens_month': 100 });
+      await open(c);
+      await use(c, id, 900);
+      await open(c);
+      await override(c, id, { 'ai.tokens_month': 100, 'ai.overage': 0 });
+      await open(c);
+      await use(c, id, 2000);
+      // Back, with 250: the 700 inside the first allowance are above it, the 200 owed stay owed.
+      await override(c, id, { 'ai.tokens_month': 250 });
+      expect(await claim(c, id, month, 1900)).toMatchObject({ pending: 200 });
+      await open(c);
+      expect(await stored(c, id)).toMatchObject([{ allowance: 250, owed: 200, pending: 200 }]);
     });
   });
 

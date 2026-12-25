@@ -556,10 +556,31 @@ describe('the allowance and the overage change during the month', () => {
     await w.use(t, 190);
     await w.pass();
     expect(w.sum(t)).toBe(80);
+    // 120 are beyond the 200: the 20 that were exempt while it was 80 do not come on top of it.
     await w.use(t, 320);
     await w.pass();
-    expect(w.sum(t)).toBe(100);
+    expect(w.sum(t)).toBe(120);
     expect(w.steps(t)).toEqual([0, 50, 60, 80]);
+  });
+
+  it('lowered and raised back, again and again: the allowance is used up once, every unit beyond it is billed', async () => {
+    const [large, small] = [await w.plan({ ...ON, 'ai.tokens_month': 1000 }), await w.plan()];
+    const t = await w.tenant(large, 1000);
+    await w.pass();
+    let use = 1000;
+    for (let round = 0; round < 3; round += 1) {
+      // To the small plan for a pass, and back: no unit was used meanwhile.
+      await w.changePlan(t, small);
+      await w.pass();
+      await w.changePlan(t, large);
+      await w.pass();
+      expect(w.sum(t)).toBe(use - 1000);
+      use += 400;
+      await w.use(t, use);
+      await w.pass();
+      expect(w.sum(t)).toBe(use - 1000);
+    }
+    expect(w.sum(t)).toBe(1200);
   });
 
   it('lowered below the use, all of it inside the old allowance: nothing at first, then what is used beyond', async () => {
@@ -1126,6 +1147,71 @@ describe('the slice', () => {
       expect(w.requests.filter((r) => r === 'GET /v1/prices')).toHaveLength(passes);
     }
     expect(w.sum(t)).toBe(90);
+  });
+
+  /** The plan's metered price is replaced by a new one with its lookup key. */
+  async function newPrice(plan: string): Promise<void> {
+    for (const price of w.mock.state.prices.values()) {
+      if (price.lookup_key === `${plan}.ai`) price.active = false;
+    }
+    await w.control('/mock/prices', {
+      lookup_key: `${plan}.ai`,
+      unit_amount: 9,
+      usage_type: 'metered',
+    });
+  }
+  const asked = (request: string) => w.requests.filter((r) => r === request).length;
+
+  it('a pass that another process ended: its ids are not kept for the next pass', async () => {
+    const plan = await w.plan();
+    const t = await w.tenant(plan, 150);
+    const memory = meterReportMemory();
+    // This process found the meter and the price, and stands still; another one ends the pass (it
+    // only settles what is pending, which needs no price).
+    await w.dies('after meter_claim', { memory });
+    w.time.t += MINUTE;
+    expect(await w.run()).toMatchObject({ began: false, ended: true });
+    expect([asked('GET /v1/billing/meters'), asked('GET /v1/prices')]).toEqual([2, 1]);
+    await newPrice(plan);
+    const price = [...w.mock.state.prices.values()].find(
+      (p) => p.lookup_key === `${plan}.ai` && p.active,
+    );
+    await w.use(t, 190);
+    await w.pass({ memory });
+    expect([asked('GET /v1/billing/meters'), asked('GET /v1/prices')]).toEqual([3, 2]);
+    expect(w.sum(t)).toBe(90);
+    // The item has the price that is there now, not the one this process once found.
+    const sub = await w.plain.subscriptions.retrieve(t.subscription);
+    expect(sub.items.data.filter((i) => i.price.id === price?.id)).toHaveLength(1);
+  });
+
+  it('a pass open for more than an hour asks for the meter and the prices again', async () => {
+    const plan = await w.plan();
+    for (let i = 0; i < 3; i += 1) await w.tenant(plan, 150);
+    const ids = w.tenants().map((t) => t.id);
+    const memory = meterReportMemory();
+    // A slice has time for one tenant only.
+    let left = 20_000;
+    const platform: MeterWorld['platform'] = {
+      ...w.platform,
+      job_cursor_set: async (name, cursor) => {
+        await w.platform.job_cursor_set(name, cursor);
+        if (ids.includes(cursor)) left = 3_000;
+      },
+    };
+    const budget: Budget = { remainingMs: () => left, expired: () => false };
+    w.time.t += HOUR + 1_000;
+    expect(await w.run({ platform, memory }, budget)).toMatchObject({ ended: false, tenants: 1 });
+    // Within the hour the ids are kept.
+    w.time.t += 59 * MINUTE;
+    left = 20_000;
+    expect(await w.run({ platform, memory }, budget)).toMatchObject({ ended: false, tenants: 1 });
+    expect([asked('GET /v1/billing/meters'), asked('GET /v1/prices')]).toEqual([1, 1]);
+    await newPrice(plan);
+    w.time.t += 2 * MINUTE;
+    expect(await w.run({ memory })).toMatchObject({ began: false, ended: true, tenants: 1 });
+    expect([asked('GET /v1/billing/meters'), asked('GET /v1/prices')]).toEqual([2, 2]);
+    expect(w.tenants().map((t) => w.sum(t))).toEqual([50, 50, 50]);
   });
 
   it('a slice whose time is gone before any request says so', async () => {

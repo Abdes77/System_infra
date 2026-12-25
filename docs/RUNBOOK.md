@@ -2316,7 +2316,9 @@ that staff ask in a support session count as the tenant's use.
 is billed beyond the new allowance; use that was inside the old one is not, and what was already owed
 stays owed (allowance 1,000, use 700, lowered to 100: nothing; at a use of 900: 200).
 Raised: it counts at once, also for a pass that is under way; what was reported stays reported,
-nothing is credited. A past month is never worked out anew: it is billed by the allowance noted last,
+nothing is credited. Lowered and raised again (a plan changed and changed back): the use made inside
+the old allowance fills the new one first, so nothing is given away and nothing billed that was inside
+(allowance 1,000, use 1,000, to 100 and back to 1,000: a use of 1,100 owes 100). A past month is never worked out anew: it is billed by the allowance noted last,
 and in the last hour of a UTC month the allowances are noted every minute.
 
 **Restricted tenants.** While a tenant's state is `restricted` (or anything but `active` or
@@ -2411,7 +2413,11 @@ With one customer:
   between the end of the trial and the next pass (up to an hour).
 - (h) When overage ends, up to an hour of use before it is not billed. An allowance raised, or overage
   ended, in the last minute or two of a month (UTC), after the job's last look, does not count for
-  that month.
+  that month. When cron stood still over the end of a month, that last look is as old as the stop, and
+  the month is billed by the allowances noted then (`select tenant_id, allowance, plan_key from
+  platform.meter_reports where month = '<YYYY-MM-01>';`). Compare them with the limits that were changed
+  between the stop and midnight UTC (staff changes of limits, plan changes), and credit in Stripe what a
+  tenant was billed inside an allowance raised in that time.
 - (i) After a restore of the platform database `reported` and `pending` are older than what Stripe
   holds: before cron runs again, `reported` must be set from Stripe's sum (below), or use is lost or
   billed twice.

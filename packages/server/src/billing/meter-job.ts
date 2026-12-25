@@ -12,7 +12,8 @@
 // a cron call:
 //   * it looks at the cursors at most every 50 s, and only with 6 s of budget left; before that
 //     nothing is read. Beside the time of that look its memory holds the ids of the meter and the
-//     prices the open pass has found, so that a slow Stripe does not use up every slice on them;
+//     prices the open pass has found, so that a slow Stripe does not use up every slice on them,
+//     for an hour at most: a pass that stays open for longer asks again, as a new pass would;
 //   * the cursor `billing.meter.after` is empty when no pass is open, else the last tenant a pass
 //     is done with (the zero uuid at its start). A look that finds it set goes on from there,
 //     whichever process began the pass; one that finds it empty begins a pass when the last began
@@ -68,6 +69,8 @@ const FIRST = '00000000-0000-0000-0000-000000000000';
 interface PassIds {
   /** The pass: its start, as `billing.meter` has it. */
   readonly pass: string;
+  /** When this process began to keep them, ms. */
+  readonly since: number;
   meter: string | null;
   /** The metered prices, by plan. */
   readonly prices: Map<string, Pick<Stripe.Price, 'id' | 'recurring'>>;
@@ -426,7 +429,11 @@ export async function runMeterReport(
   // before this call.
   await platform.meter_open();
 
-  if (memory.ids?.pass !== pass) memory.ids = { pass, meter: null, prices: new Map() };
+  // Kept for this pass, and for an hour at most: a pass that a slow Stripe keeps open for longer
+  // must not go on with a meter or a price that was replaced meanwhile.
+  if (memory.ids?.pass !== pass || !recent(memory.ids.since, start, METER_EVERY_MS)) {
+    memory.ids = { pass, since: start, meter: null, prices: new Map() };
+  }
   const slice = new Slice(
     platform,
     opts.stripe ?? stripeClient(),

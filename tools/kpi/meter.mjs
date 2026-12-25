@@ -17,10 +17,11 @@
 //     which is checked from outside (its signal, the database, the stand-in's events). After two of
 //     them the pending totals are made 25 hours old and the stand-in forgets the identifiers. 3
 //     runs are two processes at once (`DOUBLES`), two of them directly after a crash. Before the runs
-//     of `CHANGES` some tenants get a raised and some a lowered allowance, and some raised ones a lower
-//     one again. One of these runs goes on with the pass of a killed one 10 minutes later: the changed
-//     tenants are those that pass had not reached, so use inside a raised allowance would be billed by
-//     a job that reckons by the old one.
+//     of `CHANGES` some tenants get a raised and some a lowered allowance, some raised ones a lower
+//     one again, and some lowered ones the allowance back they began with: a job that kept use exempt
+//     after that would give it away. One of these runs goes on with the pass of a killed one 10 minutes
+//     later: the changed tenants are those that pass had not reached, so use inside a raised allowance
+//     would be billed by a job that reckons by the old one.
 //  4. The reading `{ off, twice, stray }` from the stand-in's events:
 //       off    tenants over their allowance with another sum, or another `reported`, than their use
 //              beyond the allowance, in either month; also a control whose `reported` is not what
@@ -75,14 +76,16 @@ export const CRASHES = {
 export const DOUBLES = [5, 8, 16];
 export const AGED = 2;
 /**
- * The runs before which `raised` and `lowered` tenants get another allowance, and `again`
- * of those raised before a lower one. With `midPass` the run
+ * The runs before which `raised` and `lowered` tenants get another allowance, `again`
+ * of those raised before a lower one, and `back` of those lowered before the one they began with.
+ * With `midPass` the run
  * before was killed, this one goes on with its pass within the hour, and the tenants are taken from
  * those that pass had not reached.
  */
 export const CHANGES = {
-  3: { raised: 15, lowered: 10, again: 0, midPass: false },
-  14: { raised: 10, lowered: 10, again: 5, midPass: true },
+  3: { raised: 15, lowered: 10, again: 0, back: 0, midPass: false },
+  9: { raised: 0, lowered: 0, again: 0, back: 5, midPass: false },
+  14: { raised: 10, lowered: 10, again: 5, back: 0, midPass: true },
 };
 /** How long after a killed run its pass is gone on with, at a change in the middle of it. */
 const MID_PASS_MS = 600_000;
@@ -112,23 +115,23 @@ export function owedAt(t, use) {
 
 /** The overage of a tenant is noted first at `use`: that use is free, the allowance begins with it. */
 export function beginsAt(t, use) {
+  t.free = use;
   t.from = use + t.allowance;
 }
 
 /**
- * The tenant gets the allowance `next` at `use`. A higher one covers as much more use. A lower one
- * takes from what is left of the old one, and never makes use owed that was inside it.
+ * The tenant gets the allowance `next` at `use`. Every unit used so far stays what it was when it was
+ * used: free (before the overage was first noted), inside the allowance of its time, or owed. A lower
+ * allowance never makes use owed that was inside the old one; a higher one takes of what is owed
+ * while it has room, and the use inside the old one fills it first, so lowering and raising again
+ * gives nothing away.
  */
 export function setAllowance(t, use, next) {
-  const now = t.current ?? t.allowance;
-  const from = t.from ?? t.allowance;
-  if (next < now) {
-    t.owed = owedAt(t, use);
-    t.from = use + Math.max(0, Math.max(0, from - use) - (now - next));
-  } else {
-    if (t.owed) throw new Error('a lowered allowance is not raised again here');
-    t.from = from + next - now;
-  }
+  const owed = owedAt(t, use);
+  const inside = use - (t.free ?? 0) - owed;
+  const taken = Math.max(0, Math.min(owed, next - inside));
+  t.owed = owed - taken;
+  t.from = use + Math.max(0, next - inside - taken);
   t.current = next;
 }
 
@@ -175,10 +178,17 @@ export function dueIds(tenants, month) {
 
 /**
  * Gives `raised` of the tenants over their allowance one that holds all their use, `lowered` ones a
- * smaller one, and `again` of those raised before one that is smaller than the first; only tenants
- * above `after`. `t.changes` lists what a tenant got.
+ * smaller one, `again` of those raised before one that is smaller than the first, and `back` of those
+ * lowered before the one they began with; only tenants above `after`. `t.changes` lists what a tenant
+ * got.
  */
-export function changeAllowances(tenants, month, { raised, lowered, again }, random, after = '') {
+export function changeAllowances(
+  tenants,
+  month,
+  { raised, lowered, again, back = 0 },
+  random,
+  after = '',
+) {
   const take = (n, change, fits, allowanceOf) => {
     let left = tenants.filter((t) => isOver(t) && t.tenantId > after && fits(t));
     for (let i = 0; i < n; i++) {
@@ -192,6 +202,13 @@ export function changeAllowances(tenants, month, { raised, lowered, again }, ran
   const smaller = (t) => random(1, t.allowance - 1);
   // First those raised in an earlier run.
   take(again, 'lowered', (t) => t.changes?.join() === 'raised' && t.allowance > 1, smaller);
+  // Before this run's lowered ones: a lowering no run has noted is not what is measured.
+  take(
+    back,
+    'raised',
+    (t) => t.changes?.join() === 'lowered',
+    (t) => t.allowance,
+  );
   take(
     raised,
     'raised',
@@ -324,12 +341,13 @@ export function refusal({ tenants, runs, kills }) {
     ['raised', (c) => c.raised],
     ['lowered', (c) => c.lowered],
     ['raised,lowered', (c) => c.again],
+    ['lowered,raised', (c) => c.back],
   ]) {
-    // A tenant raised and then lowered counts as raised too.
+    // A tenant raised and then lowered counts as raised too, and one lowered and raised back as lowered.
     const least = Object.values(CHANGES).reduce((n, c) => n + of(c), 0);
     const got = tenants.map((t) => t.changes?.join() ?? '');
     const changed = got.filter(
-      (c) => c === change || (change === 'raised' && c.startsWith('raised')),
+      (c) => c === change || (!change.includes(',') && c.startsWith(change)),
     );
     if (changed.length < least) {
       return `${changed.length} tenants with a ${change} allowance, fewer than ${least}`;
@@ -391,7 +409,8 @@ export function meterReading({ tenants, runs, kills, events, reported, repeats =
   const detail =
     `${over} tenants over their allowance (${KINDS.previous} also with use of the previous month, ${KINDS.first} newly billed) and ` +
     `${tenants.length - over} controls, ${tenants.filter((t) => t.changes?.[0] === 'raised').length} allowances raised and ` +
-    `${tenants.filter((t) => t.changes?.at(-1) === 'lowered').length} lowered between runs, ${runs.length} runs, use grown before ${runs.filter((r) => r.grew > 0).length}; ` +
+    `${tenants.filter((t) => t.changes?.includes('lowered')).length} lowered between runs ` +
+    `(${tenants.filter((t) => t.changes?.join() === 'lowered,raised').length} of these raised back), ${runs.length} runs, use grown before ${runs.filter((r) => r.grew > 0).length}; ` +
     `${kills.length} kills with SIGKILL (${kills.map((k) => `${k.point}${k.aged ? ', then a day later' : ''}`).join('; ')}); ` +
     `${runs.filter((r) => r.processes === 2).length} runs of two processes; ${events.length} events kept, ${repeats} ` +
     `repeats dropped, ${errors} not countable; ${units} units at Stripe, ` +
@@ -723,7 +742,8 @@ async function measure({ fault, seed }, mock) {
       changeAllowances(tenants, month, change, random, change.midPass ? killed?.tenantId : '');
       if (fault !== 'late-limits') writeAllowances(tenants);
       log(
-        `run ${n}: ${change.raised} allowances raised, ${change.lowered + change.again} lowered` +
+        `run ${n}: ${change.raised} allowances raised, ${change.lowered + change.again} lowered, ` +
+          `${change.back} raised back` +
           `${change.midPass ? ', in the middle of the pass that was killed' : ''}`,
       );
     }
@@ -749,7 +769,7 @@ async function measure({ fault, seed }, mock) {
     const results = done.map((c) => c.said('MK_RUN'));
     const run = {
       grew,
-      changed: change ? change.raised + change.lowered + change.again : 0,
+      changed: change ? change.raised + change.lowered + change.again + change.back : 0,
       midPass: change?.midPass ?? false,
       processes,
       killed: false,
