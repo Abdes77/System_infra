@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "1686c9e66693124c07631c1914b1f525362d775e",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T07:22:26Z"
   },
   "steps": {
@@ -175,7 +175,7 @@
     "TUI02S18",
     "TUI02S19"
   ],
-  "watchdog": "trig_01Lmwt8mwE59hSqVmuNFKPs1",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:21:52Z",
   "last_failure": {
     "id": "TUI02S04a",
@@ -185,5 +185,5 @@
     "log": null,
     "at": "2026-12-24T06:20:55Z"
   },
-  "taken_over_at": "2026-12-25T02:34:39Z"
+  "taken_over_at": "2026-12-25T09:55:33Z"
 }
