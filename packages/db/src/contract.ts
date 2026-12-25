@@ -400,18 +400,23 @@ export interface PlatformApi {
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
   /**
-   * Takes a payment event to work on it (migration 0647). `first`: the id is new; `again`: it was
-   * taken before, its work was not finished and no run holds it (released after a failure, or
-   * the lease of `leaseSeconds` is over); in both the caller does the work and then calls
-   * `billing_event_done`, or `billing_event_release` when it failed. `busy`: another run holds
-   * it within the lease, the caller does nothing and the sender must come again. `done`: its
-   * work was finished.
+   * Takes a payment event for the run `token` (an id of `newId()` made for this run; migration
+   * 0647). `run`: the caller holds the event, does the work and then calls
+   * `billing_event_finish`, or `billing_event_release` when the work failed. `busy`: another run
+   * took it less than 300 seconds ago and has not answered; the caller does nothing and the
+   * sender must come again. `done`: its work was finished.
    */
-  billing_event_begin(eventId: string, leaseSeconds: number): Promise<BillingEventClaim>;
-  /** The work of the event is finished: every later `billing_event_begin` answers `done`. */
-  billing_event_done(eventId: string): Promise<void>;
-  /** The run failed: no run holds the event, so the next delivery does its work at once. */
-  billing_event_release(eventId: string): Promise<void>;
+  billing_event_begin(eventId: string, token: string): Promise<BillingEventClaim>;
+  /**
+   * The work of the event is finished: it is recorded and every later `billing_event_begin`
+   * answers `done`. False, and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_finish(eventId: string, token: string): Promise<boolean>;
+  /**
+   * The run failed: no run holds the event, so the next delivery does its work at once. False,
+   * and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_release(eventId: string, token: string): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
@@ -1485,7 +1490,7 @@ export class TenantNotFoundError extends Error {
   }
 }
 /** What `billing_event_begin` answers. */
-export type BillingEventClaim = 'first' | 'again' | 'busy' | 'done';
+export type BillingEventClaim = 'run' | 'busy' | 'done';
 
 export class PlatformApiError extends Error {
   constructor(readonly code: PlatformErrorCode) {

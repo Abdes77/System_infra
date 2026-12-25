@@ -1,9 +1,10 @@
 // Billing (step S064): Checkout against the Stripe stand-in, each webhook fixture, signatures,
 // once-only processing and the seat limit from the subscription quantity.
 import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BILLING_EVENT_LEASE_SECONDS, onBillingEvent } from '../../src/billing/events.ts';
+import { onBillingEvent } from '../../src/billing/events.ts';
 import { billingChanges, createCheckout } from '../../src/billing/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import {
@@ -207,6 +208,14 @@ describe('each webhook fixture', () => {
     const res = await rig.post(event);
     expect(res.status).toBe(200);
     expect(await pastDueOf(tenantId)).toEqual(new Date(event.created * 1000));
+    // `unpaid` (Stripe's name once it gave up collecting) is not paid either.
+    const other = await paidSignup();
+    const later = fixture('invoice.payment_failed');
+    later.id = `evt_${crypto.randomUUID()}`;
+    later.data.object.parent.subscription_details.subscription = other.sub;
+    stripeStatus(other.sub, 'unpaid');
+    expect((await rig.post(later)).status).toBe(200);
+    expect(await pastDueOf(other.tenantId)).toEqual(new Date(later.created * 1000));
   });
 
   it('invoice.paid clears the clock', async () => {
@@ -472,8 +481,8 @@ describe('an event whose work failed or is still running', () => {
     // The same event again while the first run is still at work: never "done", never 200.
     await expect(onBillingEvent(event, provisioning())).rejects.toMatchObject({ status: 409 });
     const res = await rig.post(event);
-    expect(res.status).not.toBe(200);
-    expect(res.status).toBeGreaterThanOrEqual(400);
+    // 409 exactly: not a 500 (which reads as a fault of ours) and never a 2xx.
+    expect(res.status).toBe(409);
     expect(rig.paid).not.toContain(signup.id);
     // The first run fails: the next repeat does all of the work.
     finish(new Error('the first run died'));
@@ -485,25 +494,79 @@ describe('an event whose work failed or is still running', () => {
     ]);
   });
 
-  it('a run killed half-way is taken over once its lease is over, not before', async () => {
-    const { signup, event } = await heldCheckout(2);
-    // A process that claimed the event and died: no answer, no release.
-    expect(await platformApi().billing_event_begin(event.id, BILLING_EVENT_LEASE_SECONDS)).toBe(
-      'first',
-    );
-    await expect(onBillingEvent(event, provisioning())).rejects.toMatchObject({ status: 409 });
-    await withConn('migrator', 'platform', (c) =>
+  /** The claim of an event, as the database holds it. */
+  const claimOf = async (eventId: string) =>
+    (
+      await withConn('migrator', 'platform', (c) =>
+        c.query<{ token: string | null; held: boolean; tries: number }>(
+          `select token::text as token, claimed_at is not null as held, tries
+             from platform.billing_event_claims where event_id = $1`,
+          [eventId],
+        ),
+      )
+    )[0] ?? null;
+  /** Makes the claim of an event `seconds` old. */
+  const ageClaim = (eventId: string, seconds: number) =>
+    withConn('migrator', 'platform', (c) =>
       c.query(
-        `update platform.billing_events
-            set claimed_at = now() - make_interval(secs => $2::int + 1) where event_id = $1`,
-        [event.id, BILLING_EVENT_LEASE_SECONDS],
+        `update platform.billing_event_claims
+            set claimed_at = clock_timestamp() - make_interval(secs => $2::int)
+          where event_id = $1`,
+        [eventId, seconds],
       ),
     );
+
+  it('a run killed half-way is taken over once its lease of 300 seconds is over, not before', async () => {
+    const { signup, event } = await heldCheckout(2);
+    // A process that claimed the event and died: no answer, no release.
+    const dead = newId();
+    expect(await platformApi().billing_event_begin(event.id, dead)).toBe('run');
+    await expect(onBillingEvent(event, provisioning())).rejects.toMatchObject({ status: 409 });
+    // Not after four minutes either: a slow first run is not doubled.
+    await ageClaim(event.id, 240);
+    await expect(onBillingEvent(event, provisioning())).rejects.toMatchObject({ status: 409 });
+    expect(await claimOf(event.id)).toMatchObject({ token: dead, tries: 1 });
+    await ageClaim(event.id, 301);
     expect(await onBillingEvent(event, provisioning())).toBe(true);
     const after = await platformApi().signup_get(signup.id);
     expect(after?.status).toBe('provisioned');
     expect(await subscriptionsOf(after?.tenantId as string)).toHaveLength(1);
     expect(await onBillingEvent(event, provisioning())).toBe(false);
+    // Done: recorded, and its claim is gone.
+    expect(await recorded(event.id)).toBe(true);
+    expect(await claimOf(event.id)).toBeNull();
+  });
+
+  // Review R14, S1: a run owns its claim.
+  it('a run that was taken over can neither free nor finish the event under the run that holds it now', async () => {
+    const api = platformApi();
+    const id = `evt_${crypto.randomUUID()}`;
+    const [slow, second] = [newId(), newId()];
+    expect(await api.billing_event_begin(id, slow)).toBe('run');
+    await ageClaim(id, 301);
+    // The take-over renews the claim: it is the second run's, from now.
+    expect(await api.billing_event_begin(id, second)).toBe('run');
+    expect(await claimOf(id)).toMatchObject({ token: second, held: true, tries: 2 });
+    expect(await api.billing_event_begin(id, newId())).toBe('busy');
+    // The slow first run fails at last and releases: not its claim any more.
+    expect(await api.billing_event_release(id, slow)).toBe(false);
+    expect(await api.billing_event_begin(id, newId())).toBe('busy');
+    // Or it ends at last and finishes: the second run can still fail, so the event is not done.
+    expect(await api.billing_event_finish(id, slow)).toBe(false);
+    expect(await recorded(id)).toBe(false);
+    expect(await api.billing_event_begin(id, newId())).toBe('busy');
+    // The run that holds it releases: free at once, and the row keeps its count.
+    expect(await api.billing_event_release(id, second)).toBe(true);
+    expect(await claimOf(id)).toMatchObject({ token: null, held: false, tries: 2 });
+    const third = newId();
+    expect(await api.billing_event_begin(id, third)).toBe('run');
+    expect(await api.billing_event_finish(id, third)).toBe(true);
+    expect(await recorded(id)).toBe(true);
+    // A finished event stays finished: no release reopens it, no later run takes it.
+    expect(await api.billing_event_release(id, third)).toBe(false);
+    expect(await api.billing_event_begin(id, newId())).toBe('done');
+    expect(await recorded(id)).toBe(true);
+    expect(await claimOf(id)).toBeNull();
   });
 
   it('two deliveries at once, and the two event kinds of one session, make one workspace and one subscription row', async () => {
@@ -561,18 +624,15 @@ describe('an event whose work failed or is still running', () => {
     expect([first.status, await first.json()]).toEqual([200, { received: true, processed: true }]);
     const again = await rig.post(event);
     expect([again.status, await again.json()]).toEqual([200, { received: true, processed: false }]);
-    expect(await platformApi().billing_event_begin(event.id, BILLING_EVENT_LEASE_SECONDS)).toBe(
-      'done',
-    );
+    expect(await platformApi().billing_event_begin(event.id, newId())).toBe('done');
   });
 
   it('a repeat of an old event that failed does not undo what a newer event did', async () => {
     const { tenantId, sub } = await paidSignup(2);
     const failedRun = async (id: string) => {
-      expect(await platformApi().billing_event_begin(id, BILLING_EVENT_LEASE_SECONDS)).toBe(
-        'first',
-      );
-      await platformApi().billing_event_release(id);
+      const token = newId();
+      expect(await platformApi().billing_event_begin(id, token)).toBe('run');
+      expect(await platformApi().billing_event_release(id, token)).toBe(true);
     };
     // A change to 6 seats whose run failed; then a change to 4 that was applied.
     const earlier = buildEvent('customer.subscription.updated', {
@@ -688,20 +748,32 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(tenantId)).toEqual(new Date(unpaid.created * 1000));
   });
 
-  it('billing_event_once, which a worker of the old build still calls, records a finished event', async () => {
+  // Review R14, S3: what a build that still calls `billing_event_once` does beside this one.
+  it('billing_event_once of the old build: its event is done for this build, and it does not see a claim', async () => {
+    const api = platformApi();
     const id = `evt_${crypto.randomUUID()}`;
-    expect(await platformApi().billing_event_once(id)).toBe(true);
-    expect(await platformApi().billing_event_once(id)).toBe(false);
-    // The new build reads it as done: it does not run the event a second time.
-    expect(await platformApi().billing_event_begin(id, BILLING_EVENT_LEASE_SECONDS)).toBe('done');
-    // And an event the new build is working on is not the old build's to start.
-    const running = `evt_${crypto.randomUUID()}`;
-    expect(await platformApi().billing_event_begin(running, 300)).toBe('first');
-    expect(await platformApi().billing_event_once(running)).toBe(false);
-    await platformApi().billing_event_release(running);
-    expect(await platformApi().billing_event_begin(running, 300)).toBe('again');
-    await platformApi().billing_event_done(running);
-    expect(await platformApi().billing_event_begin(running, 300)).toBe('done');
+    expect(await api.billing_event_once(id)).toBe(true);
+    expect(await api.billing_event_once(id)).toBe(false);
+    // This build reads it as done: it does not run the event a second time.
+    expect(await api.billing_event_begin(id, newId())).toBe('done');
+    // An event this build holds, or released after a failure, is new to the old build: it
+    // takes it and works (recording first, as it always did), it does not answer "seen".
+    const held = `evt_${crypto.randomUUID()}`;
+    const run = newId();
+    expect(await api.billing_event_begin(held, run)).toBe('run');
+    expect(await api.billing_event_once(held)).toBe(true);
+    // From then on the event is the old build's: done for every later run of this build, and
+    // the claim that was left goes with the next look.
+    expect(await api.billing_event_finish(held, run)).toBe(true);
+    expect(await api.billing_event_begin(held, newId())).toBe('done');
+    const released = `evt_${crypto.randomUUID()}`;
+    const failed = newId();
+    expect(await api.billing_event_begin(released, failed)).toBe('run');
+    expect(await api.billing_event_release(released, failed)).toBe(true);
+    expect(await api.billing_event_once(released)).toBe(true);
+    expect(await claimOf(released)).not.toBeNull();
+    expect(await api.billing_event_begin(released, newId())).toBe('done');
+    expect(await claimOf(released)).toBeNull();
   });
 });
 

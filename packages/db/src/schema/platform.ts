@@ -280,14 +280,26 @@ export const jobCursors = platformSchema.table('job_cursors', {
 });
 
 /**
- * The payment events, processed once each (`platform_api.billing_event_begin`, migration 0647):
- * `claimedAt` while a run works on the event, `doneAt` once its work is finished.
+ * The payment events whose work is done: a row is written after the work
+ * (`platform_api.billing_event_finish`, migration 0647), or before it by a build that still
+ * calls `platform_api.billing_event_once`.
  */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
+});
+
+/**
+ * The payment events a run took and that are not done yet (migration 0647): `token` and
+ * `claimedAt` name the run that holds one and since when, both null when none does; `firstAt`
+ * and `tries` say since when and how often it was taken.
+ */
+export const billingEventClaims = platformSchema.table('billing_event_claims', {
+  eventId: text('event_id').primaryKey(),
+  token: uuid('token'),
   claimedAt: at('claimed_at'),
-  doneAt: at('done_at'),
+  firstAt: at('first_at').notNull().defaultNow(),
+  tries: integer('tries').notNull().default(1),
 });
 
 /**

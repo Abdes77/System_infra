@@ -18,6 +18,7 @@
 // The plan lives only in `platform.tenants.plan_key`: the `plan` of `auth.subscription` is written
 // once, when the row is made, and never followed.
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type Stripe from 'stripe';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
@@ -344,12 +345,6 @@ async function subscriptionChanged(
 }
 
 /**
- * How long a run holds an event it began without finishing or releasing it (its process died):
- * after this the next delivery takes the event over. Longer than a webhook request may take.
- */
-export const BILLING_EVENT_LEASE_SECONDS = 300;
-
-/**
  * Another run is working on the same event. The sender must come again: the event is not done,
  * and answering it as received would end Stripe's repeats while its work can still fail.
  */
@@ -365,11 +360,13 @@ export class BillingEventBusy extends Error {
  * Applies one verified Stripe event. Returns false when nothing was done: an event of another
  * kind, or an id whose work was finished before.
  *
- * An event counts as processed only when its work is done (finding TS7E-F5): the id is taken
- * with a lease (`billing_event_begin`), marked done after the work and released when the work
- * throws, so Stripe's repeat does what is left; a repeat beside a running first run throws
- * `BillingEventBusy`; a run whose process died is taken over after the lease. Every handler
- * below is therefore safe to run twice and beside itself.
+ * An event counts as processed only when its work is done (finding TS7E-F5): this run takes the
+ * event under a token of its own (`billing_event_begin`), records it after the work
+ * (`billing_event_finish`) and releases it when the work throws, so Stripe's repeat does what
+ * is left. A repeat beside a running first run throws `BillingEventBusy`. A run whose process
+ * died is taken over after 300 seconds (the lease is the database's, migration 0647); a run
+ * that was taken over can neither finish nor free the event under the run that holds it now.
+ * Every handler below is safe to run twice and beside itself.
  */
 export async function onBillingEvent(
   event: Stripe.Event,
@@ -377,7 +374,8 @@ export async function onBillingEvent(
 ): Promise<boolean> {
   if (!HANDLED_EVENTS.has(event.type)) return false;
   const api = deps.platform ?? platformApi();
-  const claim = await api.billing_event_begin(event.id, BILLING_EVENT_LEASE_SECONDS);
+  const token = newId();
+  const claim = await api.billing_event_begin(event.id, token);
   if (claim === 'done') return false;
   if (claim === 'busy') throw new BillingEventBusy();
   try {
@@ -385,11 +383,11 @@ export async function onBillingEvent(
   } catch (error) {
     // Its own failure changes nothing: the lease ends the claim then.
     await Promise.resolve()
-      .then(() => api.billing_event_release(event.id))
+      .then(() => api.billing_event_release(event.id, token))
       .catch(() => {});
     throw error;
   }
-  await api.billing_event_done(event.id);
+  await api.billing_event_finish(event.id, token);
   return true;
 }
 

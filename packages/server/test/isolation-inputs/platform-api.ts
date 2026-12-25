@@ -272,20 +272,27 @@ export const functions: PlatformInputs = {
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
   },
-  // The same ids, taken with a lease, finished and released (migration 0647): global too.
+  // The same ids, taken for a run, finished and released (migration 0647): global too. The
+  // token is the run's own, of no tenant.
   billing_event_begin: {
     args: [
       { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
-      { type: 'int', value: () => 300 },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
     ],
     trusted: FOREIGN,
   },
-  billing_event_done: {
-    args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
+  billing_event_finish: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
     trusted: FOREIGN,
   },
   billing_event_release: {
-    args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
     trusted: FOREIGN,
   },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes

@@ -5,56 +5,50 @@
 -- done. A paid Checkout whose workspace was made later had no subscription row and no seat
 -- limit, and a paid signup whose `signup_mark_paid` failed never got a workspace.
 --
--- Additive: two nullable columns and three functions; nothing is dropped or renamed.
---   claimed_at  when a run last took the event to work on it; null when none holds it.
---   done_at     when its work was finished; null while it is not.
--- A run that began an event and neither finished nor released it (its process died) holds the
--- event only for the lease the next caller names: after it the next delivery takes the event over.
+-- Additive: one table and three functions. `platform.billing_events` and `billing_event_once`
+-- are not touched: a row there means, as ever, that the event is done. What is new stands in
+-- front of it:
+--   platform.billing_event_claims   one row per event that a run took and that is not done yet.
+--     token, claimed_at   the run that holds it and since when; both null when no run holds it
+--                         (the run failed and released it);
+--     first_at, tries     when it was first taken and how often: an event whose work fails every
+--                         time stays here and is found (docs/RUNBOOK.md, "A payment event that
+--                         is never done").
+-- A run holds an event for 300 seconds at most. One that neither finished nor released it (its
+-- process died) is taken over by the next delivery after that time. `finish` and `release` act
+-- only for the run whose token holds the claim, so a run that was taken over can neither free
+-- nor finish the event under the run that works on it now.
 --
--- Safe while the old build still runs. `billing_event_once` keeps its name, arguments and
--- answer, and now writes `done_at` with the row: an event the old build took is finished for
--- the new build (the old build has no later moment to say so), exactly what it was before. An
--- event the new build is working on reads as "recorded before" to the old build.
+-- Safe while the old build still runs: nothing it calls is changed. The old build does not see
+-- claims; what it then does with an event is written in docs/DECISIONS.md.
 --
 -- Every function: security definer, `pg_temp` last in its search_path, every table, function and
--- type named with its schema, executable by `erp_client` and `erp_admin` by name only.
+-- type named with its schema, executable by `erp_client` by name (only the app's webhook route
+-- calls them). `erp_admin` holds its rights on the table and the functions through the default
+-- privileges of 0001, as on every object of these schemas: it reads the table for the alert
+-- `billing_event_open` and calls none of the functions. `erp_client` has no right on the table.
 
-alter table platform.billing_events
-  add column claimed_at pg_catalog.timestamptz,
-  add column done_at pg_catalog.timestamptz;
+create table platform.billing_event_claims (
+  event_id text primary key,
+  token uuid,
+  claimed_at timestamptz,
+  first_at timestamptz not null default now(),
+  tries int4 not null default 1,
+  constraint billing_event_claims_held_check check ((token is null) = (claimed_at is null))
+);
 
--- Every event recorded so far was answered as processed and is never sent again: done. Which of
--- them were recorded without their work is found from the signups and subscriptions, not from
--- this table (docs/RUNBOOK.md, "Paid, but no subscription row").
-update platform.billing_events set done_at = received_at where done_at is null;
-
--- From 0005: inserts the event id; false when it was there already. The row is finished at once.
-create or replace function platform_api.billing_event_once(p_event_id pg_catalog.text)
-returns pg_catalog.bool
-language plpgsql
-security definer
-set search_path = pg_catalog, platform, pg_temp
-as $fn$
-begin
-  insert into platform.billing_events as b (event_id, received_at, done_at)
-  values (p_event_id, pg_catalog.now(), pg_catalog.now())
-  on conflict (event_id) do nothing;
-  return found;
-end
-$fn$;
-
--- Takes the event to work on it. Answers
---   'first'  the id is new: the caller does the work, then calls `billing_event_done`;
---   'again'  the id was taken before, its work was not finished and no run holds it (released
---            after a failure, or the lease of `p_lease_seconds` is over): the caller does the work;
---   'busy'   another run took it within the lease and has not answered: the caller does nothing
---            and tells the sender to come again;
---   'done'   its work was finished: nothing to do.
+-- Takes the event for the run `p_token` (an id the caller made for this run). Answers
+--   'run'   the caller holds the event: it does the work, then calls `billing_event_finish`, or
+--           `billing_event_release` when the work failed;
+--   'busy'  another run took it less than 300 seconds ago and has not answered: the caller does
+--           nothing and tells the sender to come again;
+--   'done'  its work was finished (a row in `billing_events`): nothing to do.
 -- Two callers at the same moment: the insert, or the row lock, lets one through; the other reads
--- what the first wrote and is answered 'busy'.
+-- what the first wrote. A claim that vanished while the caller waited for it was finished or
+-- removed: the caller looks again.
 create function platform_api.billing_event_begin(
   p_event_id pg_catalog.text,
-  p_lease_seconds pg_catalog.int4
+  p_token pg_catalog.uuid
 )
 returns pg_catalog.text
 language plpgsql
@@ -62,65 +56,97 @@ security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
 declare
-  v_done pg_catalog.timestamptz;
   v_claimed pg_catalog.timestamptz;
 begin
-  -- No id: nothing to hold and nothing to do. A lease is at least one second.
+  if p_token is null then
+    raise exception 'BILLING_EVENT_TOKEN_REQUIRED';
+  end if;
+  -- No id: nothing to hold and nothing to do.
   if p_event_id is null then
     return 'done';
   end if;
-  p_lease_seconds := greatest(coalesce(p_lease_seconds, 300), 1);
-  insert into platform.billing_events as b (event_id, received_at, claimed_at)
-  values (p_event_id, pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp())
-  on conflict (event_id) do nothing;
-  if found then
-    return 'first';
-  end if;
-  select b.done_at, b.claimed_at into v_done, v_claimed
-    from platform.billing_events b where b.event_id = p_event_id for update;
-  if v_done is not null then
-    return 'done';
-  end if;
-  if v_claimed is not null
-     and v_claimed > pg_catalog.clock_timestamp() - pg_catalog.make_interval(secs => p_lease_seconds) then
-    return 'busy';
-  end if;
-  update platform.billing_events b
-     set claimed_at = pg_catalog.clock_timestamp() where b.event_id = p_event_id;
-  return 'again';
+  loop
+    if exists (select 1 from platform.billing_events e where e.event_id = p_event_id) then
+      delete from platform.billing_event_claims c where c.event_id = p_event_id;
+      return 'done';
+    end if;
+    insert into platform.billing_event_claims as c (event_id, token, claimed_at, first_at)
+    values (p_event_id, p_token, pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp())
+    on conflict (event_id) do nothing;
+    if not found then
+      select c.claimed_at into v_claimed
+        from platform.billing_event_claims c where c.event_id = p_event_id for update;
+      if not found then
+        continue;
+      end if;
+      if v_claimed is not null
+         and v_claimed > pg_catalog.clock_timestamp() - interval '300 seconds' then
+        return 'busy';
+      end if;
+      update platform.billing_event_claims c
+         set token = p_token, claimed_at = pg_catalog.clock_timestamp(), tries = c.tries + 1
+       where c.event_id = p_event_id;
+    end if;
+    -- The run before finished between the look above and the claim: nothing is left to do.
+    if exists (select 1 from platform.billing_events e where e.event_id = p_event_id) then
+      delete from platform.billing_event_claims c where c.event_id = p_event_id;
+      return 'done';
+    end if;
+    return 'run';
+  end loop;
 end
 $fn$;
 
--- The work of the event is finished. An unknown id changes nothing.
-create function platform_api.billing_event_done(p_event_id pg_catalog.text)
-returns pg_catalog.void
-language sql
+-- The work of the event is finished: it is recorded in `billing_events` and its claim ends, as
+-- one step. Only for the run that holds the claim; false, and nothing written, for any other
+-- (a run that was taken over: the run that holds the event now finishes it itself).
+create function platform_api.billing_event_finish(
+  p_event_id pg_catalog.text,
+  p_token pg_catalog.uuid
+)
+returns pg_catalog.bool
+language plpgsql
 security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
-  update platform.billing_events b
-     set done_at = coalesce(b.done_at, pg_catalog.clock_timestamp()), claimed_at = null
-   where b.event_id = p_event_id;
+begin
+  delete from platform.billing_event_claims c
+   where c.event_id = p_event_id and c.token = p_token;
+  if not found then
+    return false;
+  end if;
+  insert into platform.billing_events as e (event_id, received_at)
+  values (p_event_id, pg_catalog.now())
+  on conflict (event_id) do nothing;
+  return true;
+end
 $fn$;
 
 -- The run failed: no run holds the event any more, so the next delivery does its work at once.
--- A finished event stays finished; an unknown id changes nothing.
-create function platform_api.billing_event_release(p_event_id pg_catalog.text)
-returns pg_catalog.void
-language sql
+-- Only for the run that holds the claim; false, and nothing written, for any other. The row
+-- stays, with its first time and its count, until the event is done.
+create function platform_api.billing_event_release(
+  p_event_id pg_catalog.text,
+  p_token pg_catalog.uuid
+)
+returns pg_catalog.bool
+language plpgsql
 security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
-  update platform.billing_events b
-     set claimed_at = null
-   where b.event_id = p_event_id and b.done_at is null;
+begin
+  update platform.billing_event_claims c
+     set token = null, claimed_at = null
+   where c.event_id = p_event_id and c.token = p_token;
+  return found;
+end
 $fn$;
 
-revoke all on function platform_api.billing_event_begin(pg_catalog.text, pg_catalog.int4) from public;
-revoke all on function platform_api.billing_event_done(pg_catalog.text) from public;
-revoke all on function platform_api.billing_event_release(pg_catalog.text) from public;
+revoke all on function platform_api.billing_event_begin(pg_catalog.text, pg_catalog.uuid) from public;
+revoke all on function platform_api.billing_event_finish(pg_catalog.text, pg_catalog.uuid) from public;
+revoke all on function platform_api.billing_event_release(pg_catalog.text, pg_catalog.uuid) from public;
 grant execute on function
-  platform_api.billing_event_begin(pg_catalog.text, pg_catalog.int4),
-  platform_api.billing_event_done(pg_catalog.text),
-  platform_api.billing_event_release(pg_catalog.text)
-to erp_client, erp_admin;
+  platform_api.billing_event_begin(pg_catalog.text, pg_catalog.uuid),
+  platform_api.billing_event_finish(pg_catalog.text, pg_catalog.uuid),
+  platform_api.billing_event_release(pg_catalog.text, pg_catalog.uuid)
+to erp_client;
