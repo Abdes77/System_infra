@@ -1,0 +1,78 @@
+{
+  "id": "text-23",
+  "group": "text",
+  "language": "ar",
+  "format": "html",
+  "features": [
+    "right to left",
+    "pasted menu with section headings that are the category",
+    "description on the line below"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "12pt",
+    "pasted": true
+  },
+  "tables": [
+    {
+      "name": "قائمة الطعام",
+      "columns": {
+        "cat": "القسم",
+        "dish": "الطبق",
+        "about": "الوصف",
+        "price": "السعر"
+      },
+      "rule": "The heading is the category (القسم). The line below a dish is its description without the full stop. The price is written with its currency. The names of the columns stand in the first paragraph."
+    }
+  ],
+  "content": [
+    {
+      "title": "قائمة الطعام"
+    },
+    {
+      "text": "مطعم ليالي الواحة. في كل قسم نكتب اسم الطبق ثم السعر، وتحته الوصف. القسم الأول يصلح للمشاركة."
+    },
+    {
+      "heading": "{cat>|المقبلات}"
+    },
+    {
+      "text": ["{+dish|حمص} - {price|2 دينار}", "{about|حمص مطحون مع الطحينة وزيت الزيتون}"]
+    },
+    {
+      "text": [
+        "{+dish|متبل باذنجان} - {price|2.5 دينار}",
+        "{about|باذنجان مشوي على الفحم مع الثوم}"
+      ]
+    },
+    {
+      "text": "{+dish|سلطة الواحة} - {price|3 دنانير}"
+    },
+    {
+      "heading": "{cat>|الأطباق الرئيسية}"
+    },
+    {
+      "text": [
+        "{+dish|مقلوبة بالدجاج} - {price|6 دنانير}",
+        "{about|أرز مع الدجاج والباذنجان والقرنبيط، تكفي لشخص جائع جدا}"
+      ]
+    },
+    {
+      "text": ["{+dish|سمك مشوي} - {price|8 دنانير}", "{about|يقدم مع الأرز والليمون}"]
+    },
+    {
+      "text": ["{+dish|كباب لحم} - {price|7 دنانير}", "{about|ثلاثة أسياخ مع الخبز الساخن}"]
+    },
+    {
+      "heading": "{cat>|الحلويات والمشروبات}"
+    },
+    {
+      "text": "{+dish|كنافة بالجبن} - {price|3 دنانير}"
+    },
+    {
+      "text": ["{+dish|شاي بالنعناع} - {price|دينار واحد}", "{about|إبريق صغير يكفي لكوبين}"]
+    },
+    {
+      "text": "للحجز اتصل على 020 7946 0395 قبل الساعة السادسة مساء."
+    }
+  ]
+}

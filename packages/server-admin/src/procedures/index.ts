@@ -60,6 +60,16 @@ import {
   isolationChecks,
   isolationRun,
 } from './fleet.ts';
+import {
+  intakeProfilesGet,
+  intakeProfilesList,
+  intakeProfilesOffer,
+  intakeProfilesOffers,
+  intakeProfilesPublish,
+  intakeProfilesReject,
+  intakeProfilesRename,
+  intakeProfilesRetire,
+} from './intake-profiles.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
   lifecycleArchiveLink,
@@ -164,6 +174,16 @@ export const implemented: Tree = {
       generate: playbooksGenerate,
       publish: playbooksPublish,
       edit: playbooksEdit,
+    },
+    intakeProfiles: {
+      offers: intakeProfilesOffers,
+      offer: intakeProfilesOffer,
+      publish: intakeProfilesPublish,
+      reject: intakeProfilesReject,
+      list: intakeProfilesList,
+      get: intakeProfilesGet,
+      rename: intakeProfilesRename,
+      retire: intakeProfilesRetire,
     },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
