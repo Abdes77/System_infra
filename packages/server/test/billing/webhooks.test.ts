@@ -870,15 +870,20 @@ describe('an event whose work failed or is still running', () => {
       event.data.object.parent.subscription_details.metadata = other.metadata;
       return event;
     };
+    const unpaid: string[] = [];
     for (const other of others) {
-      const res = await rig.post(about('invoice.payment_failed', other));
+      const failed = about('invoice.payment_failed', other);
+      unpaid.push(failed.data.object.id);
+      const res = await rig.post(failed);
       expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
       expect(await pastDueOf(tenantId)).toBeNull();
     }
     await rig.mock.renew(sub, 'failed');
     const since = await pastDueOf(tenantId);
     expect(since).not.toBeNull();
-    for (const other of others) {
+    for (const [i, other] of others.entries()) {
+      // The other subscription's invoice is paid: nothing of that one is open any more.
+      Object.assign(rig.mock.state.invoices.get(unpaid[i] as string) ?? {}, { status: 'paid' });
       const res = await rig.post(about('invoice.paid', other));
       expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
       expect(await pastDueOf(tenantId)).toEqual(since);
