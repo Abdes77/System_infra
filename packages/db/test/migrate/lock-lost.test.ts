@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStep } from '../../src/contract.ts';
 import { LockLostError, migrate } from '../../src/migrate.ts';
 import { runOnline } from '../../src/online.ts';
-import { cutHolder, scratch } from './support.ts';
+import { cutHolder, dbEnv, ownDatabase, scratch } from './support.ts';
+
+ownDatabase();
 
 const cut = vi.hoisted(() => ({
   /** Cuts after a statement that holds `text`, `times` times. */
@@ -65,7 +67,7 @@ function make(lock: 'migrate' | 'online', text: string, times = 1) {
   cut.end = () => cutHolder(s, `erp:${lock}:${s.meta}`);
   const lines: string[] = [];
   const options = {
-    target: 'test',
+    env: dbEnv(),
     schema: s.meta,
     log: (line: string) => lines.push(line),
   };
