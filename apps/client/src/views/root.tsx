@@ -15,6 +15,7 @@ import {
   queryClient,
 } from '../api';
 import { isAppHost } from '../host';
+import { SECOND_FACTOR_PATH } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
@@ -80,7 +81,9 @@ export function Root() {
     () =>
       onAppEvent('unauthenticated', () => {
         forgetSession();
-        if (router.state.location.pathname !== '/login') void router.navigate({ to: '/login' });
+        const { pathname } = router.state.location;
+        if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
+        void router.navigate({ to: '/login' });
       }),
     [router],
   );
