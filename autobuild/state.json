@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
@@ -207,6 +207,5 @@
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-25T01:58:38Z",
-  "reason": "put S06b into the plan (ruling of 24 December, 18:58 UTC)"
+  "taken_over_at": "2026-12-25T01:58:38Z"
 }
