@@ -306,7 +306,10 @@ let A: Subject;
 let B: Subject;
 let kept: Subject;
 let ticked: Subject;
+/** One tenant for each case on the lifecycle procedures: each runs alone and does one long job. */
+let halted: Subject;
 let asked: Subject;
+let removed: Subject;
 let mainTables: TenantTable[] = [];
 /** What an export of A must not hold: B's id, name, addresses, marker and the ids of its rows. */
 let ofB: string[] = [];
@@ -523,12 +526,14 @@ beforeAll(async () => {
       marker: `zq${randomUUID().replaceAll('-', '').slice(0, 16)}`,
     };
   };
-  [A, B, kept, ticked, asked] = await Promise.all([
+  [A, B, kept, ticked, halted, asked, removed] = await Promise.all([
     subject('k1la', 'active'),
     subject('k1lb', 'active'),
     subject('k1lk', 'closed'),
     subject('k1lt', 'closed'),
+    subject('k1lh', 'active'),
     subject('k1lq', 'active'),
+    subject('k1ld', 'active'),
   ]);
   const both = newId();
   await platform(`insert into auth."user" (id, name, email) values ($1::uuid, 'Both', $2)`, [
@@ -539,7 +544,7 @@ beforeAll(async () => {
     await plantEveryTable('tenant', t.id);
     await plantPlatform(t, both);
   }
-  for (const t of [A, B, kept, ticked, asked]) await plantRecords(t);
+  for (const t of [A, B, kept, ticked, halted, asked, removed]) await plantRecords(t);
   const idsIn = async (t: Subject) => new Set((await rowsOf(t)).join('\n').match(UUIDS) ?? []);
   const [inA, inB] = [await idsIn(A), await idsIn(B)];
   ofB = [B.subdomain, B.marker, ...[...inB].filter((id) => !inA.has(id))];
@@ -548,7 +553,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  const ids = [A, B, kept, ticked, asked].filter(Boolean).map((t) => t.id);
+  const ids = [A, B, kept, ticked, halted, asked, removed].filter(Boolean).map((t) => t.id);
   for (const id of ids) await deleteTenant(id, undefined, { cancelSubscriptions: false });
   for (const table of ['tenant_operations', 'retained_archives', 'deletion_certificates']) {
     await platform(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [ids]);
@@ -1056,25 +1061,61 @@ describe('K1, the lifecycle tick (T11F)', () => {
 });
 
 describe('K1, the lifecycle procedures (T11F)', () => {
-  it('lifecycle: no lifecycle procedure answers a record value, also while an export stands on one; only the files behind the two links hold them', async () => {
-    const t = asked;
+  /** What each case below asks; each case proves that it asked its own list, no more and no less. */
+  const ASKED = {
+    halted: ['lifecycle.cancel', 'lifecycle.operations'],
+    exported: [
+      'lifecycle.archiveRuns',
+      'lifecycle.exportLink',
+      'lifecycle.operations',
+      'lifecycle.retention',
+      'lifecycle.setRetention',
+    ],
+    removed: [
+      'lifecycle.archiveLink',
+      'lifecycle.archives',
+      'lifecycle.certificate',
+      'lifecycle.operations',
+    ],
+  };
+
+  /** Calls procedures about `t`: every answer is 200 and holds no value of `t`. */
+  const askingAbout = (t: Subject) => {
+    const answered = new Set<string>();
+    const before = written.length;
+    return {
+      call: async (name: string, input: unknown): Promise<unknown> => {
+        const res = await staff.call(name, input);
+        const text = JSON.stringify(res.data);
+        expect(res.status, `${name}: ${text}`).toBe(200);
+        expect(text, name).not.toContain(t.marker);
+        answered.add(name);
+        return res.data;
+      },
+      /** The procedures of the list all answered, and their staff audit rows hold no value either. */
+      done: (names: string[]) => {
+        expect([...answered].sort()).toEqual([...names].sort());
+        const rows = written.slice(before);
+        expect(rows.length).toBeGreaterThan(0);
+        expect(JSON.stringify(rows)).not.toContain(t.marker);
+      },
+    };
+  };
+  const fileBehind = async (link: unknown): Promise<string> => {
+    const res = await staff.get((link as { url: string }).url);
+    expect(res.status).toBe(200);
+    return gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
+  };
+
+  it('lifecycle: the three cases below ask every lifecycle procedure of the contract', () => {
     const names = procedurePaths(adminContract).filter((p) => p.startsWith('lifecycle.'));
     expect(names.length).toBeGreaterThan(5);
-    const answered = new Set<string>();
-    const call = async (name: string, input: unknown): Promise<unknown> => {
-      const res = await staff.call(name, input);
-      const text = JSON.stringify(res.data);
-      expect(res.status, `${name}: ${text}`).toBe(200);
-      expect(text, name).not.toContain(t.marker);
-      answered.add(name);
-      return res.data;
-    };
-    const fileBehind = async (link: unknown): Promise<string> => {
-      const res = await staff.get((link as { url: string }).url);
-      expect(res.status).toBe(200);
-      return gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
-    };
+    expect([...new Set(Object.values(ASKED).flat())].sort()).toEqual([...names].sort());
+  });
 
+  it('lifecycle: no lifecycle procedure answers a record value while an export stands on one, nor after its cancel', async () => {
+    const t = halted;
+    const { call, done } = askingAbout(t);
     // An export that stopped inside a table whose key is an address of the tenant.
     const stopped = await createOperation(t.id, 'export');
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1099,7 +1140,13 @@ describe('K1, the lifecycle procedures (T11F)', () => {
     await call('lifecycle.operations', { tenantId: t.id });
     await call('lifecycle.cancel', { operationId: stopped.id, reason: 'k1' });
     await tick(new Date(Date.now() + HOUR), { tenantIds: [t.id], perTick: [], hourly: {} });
+    await call('lifecycle.operations', { tenantId: t.id });
+    done(ASKED.halted);
+  });
 
+  it('lifecycle: no lifecycle procedure answers a record value of an exported tenant; only the file behind the link holds them', async () => {
+    const t = asked;
+    const { call, done } = askingAbout(t);
     const { operationId } = (await staff.call('tenants.export', { tenantId: t.id })).data as {
       operationId: string;
     };
@@ -1109,7 +1156,13 @@ describe('K1, the lifecycle procedures (T11F)', () => {
     await call('lifecycle.setRetention', { tenantId: t.id, auditKeepYears: 8, reason: 'k1' });
     await call('lifecycle.retention', { tenantId: t.id });
     await call('lifecycle.archiveRuns', {});
+    await call('lifecycle.operations', { tenantId: t.id });
+    done(ASKED.exported);
+  });
 
+  it('lifecycle: no lifecycle procedure answers a record value of a deleted tenant; only the files behind the links hold them', async () => {
+    const t = removed;
+    const { call, done } = askingAbout(t);
     await setStatus(t.id, 'closed');
     const deleted = await staff.call('tenants.delete', {
       tenantId: t.id,
@@ -1127,10 +1180,6 @@ describe('K1, the lifecycle procedures (T11F)', () => {
       files.push(await fileBehind(await call('lifecycle.archiveLink', { archiveId: id })));
     }
     expect(files.join('\n')).toContain(t.marker);
-
-    // Every procedure of the contract answered, and their staff audit rows hold no value either.
-    expect([...answered].sort()).toEqual([...names].sort());
-    expect(written.length).toBeGreaterThan(0);
-    expect(JSON.stringify(written)).not.toContain(t.marker);
+    done(ASKED.removed);
   });
 });
