@@ -5,13 +5,14 @@
   "runner": "016RdqYmowABGuZbCPDcfPRR",
   "lean": true,
   "current": {
-    "id": "TIMPS1S12",
-    "phase": "build",
-    "attempt": 2,
-    "base": "556afb7fa136ce5226f912cbc64c4522594d879e",
-    "issued": true,
-    "issued_at": "2026-12-25T16:55:19Z",
-    "idle": 0
+    "id": "TIMPS1S12a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "27e80fea0aa2025a1e65d0aa9caa1ab25860fa99",
+    "issued": false,
+    "issued_at": "2026-12-25T16:56:44Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPS1S01": {
@@ -185,6 +186,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TIMPS1S12a": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [

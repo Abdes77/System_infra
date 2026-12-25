@@ -2783,3 +2783,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 65.7 ms; shell 326.92 kB gzip | target met; visited p95 65.7 ms, hovered p95 41.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 69.4 ms; shell 326.92 kB gzip | target met; visited p95 69.4 ms, hovered p95 49.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPS1S12 | KIMP17 | 0 runs for 1000 imported records; 1000 with `setsOff` `workflows`; 1000 for 1000 made without the ledger in between | target met; `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/mark.slow.test.ts` |
+| 2026-12-25 | TIMPS1S12a | K3 | list p95 34.3 ms; total 746.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 59 ms, p95 3164 ms; queue empty after 37 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | S066 | K5 | signup 7.1 s; provisioning 1.12 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 63.9 ms; shell 326.92 kB gzip | target met; visited p95 63.9 ms, hovered p95 47.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPS1S12a | K3 | list p95 25.8 ms; total 525.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 36 ms, p95 2311 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | S066 | K5 | signup 6 s; provisioning 1.18 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 71 ms; shell 326.92 kB gzip | target met; visited p95 71 ms, hovered p95 60.7 ms; browser test e2e/perf/navigation.spec.ts |

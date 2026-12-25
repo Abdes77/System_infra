@@ -12,3 +12,11 @@ Read only; nothing was run. **Verdict: safe to merge; no MUST.** It covers `auto
 
 Read in full: migrations 4000 to 4006; `store`, `uploads`, `collect`, `settle`, `mark`, `targets`, `settings`, `jobs` of the intake; its four jobs and all its procedures; `written.ts`; the restore hook; the shared files the track changed.
 In part: `stage.ts`, the first half of `plan.ts`, restore `versions.ts` and `swap.ts`, three isolation cases. Not read: `propose.ts`, the second half of `plan.ts`, the contract schemas, the other isolation cases, the rest of main's merge.
+
+## Second reading: the repairs of SHOULD 1 and 2 (the same agent, on Fable, 27e80fea0; read only)
+
+**Both close their findings; no MUST.** A second restore, the undo of a restore and a removed project are covered; no other table, setting or module is loosened; the lock order of the swap is kept.
+
+- SHOULD: `inheritedSends` (`packages/server-admin/src/restore/intake.ts`) makes three calls to the platform inside the swap, while the tenant's writes wait, when one side has no own value and the two differ; a failing platform then fails the restore. Recorded, FINDINGS TIMPS1-F6.
+- SHOULD: a database that ran the old migration 4000 must be made anew. Looked up by the orchestrator: 4000 is not in `main`, and no other branch on GitHub but the old `claude/final-build-timps1` names `plan_version` in its code.
+- To record: the undo of a restore does not bring back a looser `ai.sends`; the stricter value stays until an administrator sets it again.
