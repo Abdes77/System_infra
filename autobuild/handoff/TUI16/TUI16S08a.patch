@@ -1,0 +1,586 @@
+diff --git a/autobuild/reports/TUI16S08a.md b/autobuild/reports/TUI16S08a.md
+new file mode 100644
+index 0000000000..a3b5fc461d
+--- /dev/null
++++ b/autobuild/reports/TUI16S08a.md
+@@ -0,0 +1,73 @@
++STATUS: BLOCKED
++
++The step's own work is built and its tests pass. The one "Done when" item that does not hold is `pnpm verify` exit 0: two tests
++outside the step (track TUI02's) failed in both full runs, because the first one exceeds vitest's 5000 ms under the load of the
++whole suite.
++
++## The blocker
++
++File: `packages/server/test/procedures/builder-portal-roles.test.ts` (commit 96a2daa6c, "TUI02-F1"). Not owned by this step;
++the fix needs that test file or `packages/server/src`, or a time limit, none of which this step may change.
++
++- Full run 1: `Test Files 1 failed | 2698 passed | 34 skipped (2733)`, `Tests 2 failed | 115808 passed | 63 skipped`.
++- Full run 2: the same figures and the same two tests.
++  - "TUI02-F1: the role variables and links of a member role stay with its id, ..." : `TestTimeoutError: Test timed out in 5000ms.`
++    (5219 ms in run 1, 5146 ms in run 2).
++  - "TUI02-F1: without the feature portal, ..." : `CONFLICT ... "reason":"draft_rev": expected 409 to be 200` at line 334.
++    Most likely a result of the first: the timed-out test keeps running and changes the shared draft.
++- Alone: `pnpm test packages/server/test/procedures/builder-portal-roles.test.ts` : `Tests 13 passed (13)`; the two take
++  3401 ms and 2231 ms, so the first has little room under 5000 ms.
++
++Every other phase of both runs was green (`typecheck`, `lint`, `check` ok).
++
++## Done when
++
++1. `pnpm verify` exits 0: NO. Run 1 `rc=1`, 3868 s; run 2 `rc=1`, 3922 s (see above). No "Verify: exit 0" line.
++   An earlier attempt with the brief's 3600000 ms limit was stopped by the tool during `pnpm test` (3599.6 s); it had shown one
++   red test, `tools/bundle/test/blocks-side-effects.test.ts` "no module does anything":
++   `src/blocks/chat/AnswerParts.tsx: const PartChart = lazy(() =>` (main's new guard against S07's code). Run alone it failed the
++   same way. Repaired here (inside `blocks/chat/**`, the guard unchanged); it passed in both full runs that followed.
++
++2. `chart-units.test.tsx` titles "two decimals", "no decimals", "three decimals", "a converted total", "a count stays as it
++   is": YES, in `packages/blocks/test/money/chart-units.test.tsx`.
++   Red before the repair: `Tests 3 failed | 2 passed (5)`:
++   - "two decimals": `expected 16000 to be less than 301` (axis in minor units against a table of 150.5)
++   - "three decimals": `expected 160000 to be less than 301`
++   - "a converted total": `expected 140000 to be less than 2469`
++   - "no decimals" and "a count stays as it is" passed, as expected.
++   The red run stopped at the axis. After the repair the axis and the shown tooltip both match the table (bar, line and pie for
++   the three currencies; bar for the converted total and the count). The tooltip does show in the test's DOM: the test turns off
++   `ResizeObserver`, gives the Recharts wrapper a size and hovers it.
++
++3. `pnpm test packages/blocks/test/chat packages/blocks/test/figures packages/blocks/test/money` : `Test Files 10 passed (10)`,
++   `Tests 249 passed (249)`. `figures.test.tsx` and `converted.test.tsx` are unchanged.
++
++4. "nothing of the chat is left for the next person": YES, in `packages/runtime/test/data/chat-owner.test.tsx`
++   (`Tests 1 passed (1)`), with the real `RuntimeDataProvider` and the chat block. It covers question, answer, conversation
++   title, list entry, a half-typed question, a late answer of the first, and that the list is read once more for the second.
++   It was green at once. To show it can fail, `key={tenure}` of `MeGate` in `RuntimeDataProvider.tsx` was locally set to
++   `key="same"`: the test failed at `not.toContain('of the first')`. The file was put back (it is not in `git status`).
++
++5. `node autobuild/steps/tui16-checks.mjs shell 334 chat-block conversation-list answer-chart` : `first load 327.69 kB of 334,
++   nothing of the chat in it; found in chunks: chat-block, conversation-list, answer-chart`.
++
++## What changed
++
++- `packages/blocks/src/blocks/chart/query.ts`: exported pure `drawnRows` (moved from `chat/parts/chart-figures.ts`, no second copy).
++- `packages/blocks/src/blocks/chart/Component.tsx`: only the drawing gets `drawnRows(...)`; table, notes and left-over amounts
++  keep the minor units.
++- `packages/blocks/src/blocks/chat/parts/chart-figures.ts`: uses the shared helper.
++- `packages/blocks/src/blocks/chat/AnswerParts.tsx`: the lazy chart component is made with the first chart, not at import.
++- New tests named above; lines in `docs/DECISIONS.md`.
++
++Existing code (rule 14/15): platform code, so no package search; the helper and the `Boundary.tsx` pattern of a cached lazy
++component were reused.
++
++Deviations:
++- `AnswerParts.tsx` changed, which the brief did not foresee (main's guard, item 1).
++- The full verify ran with the tool limit of 7200000 ms, not 3600000 ms: it takes about 65 minutes on this machine now.
++
++Skipped: none (no live check in this step).
++
++For the orchestrator: the owner of TUI02 needs to give that first test more room (for example by splitting it or making its
++setup cheaper). After that, one full `pnpm verify` is all this step still lacks. No server of this step is left running.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index d729586604..ac1a1ff13f 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -13294,3 +13294,8 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI06S17a: the documents say what the code holds after the track; where an earlier step report and the code differ, the code is described. The KPI numbers are those of `autobuild/kpi.json` and of the final gate's log, and lines for files a builder may not write stand in the step's report.
+ - TUI06 last merge of main (f91b68c121, 25 December 2026): main's rule that a refused read leaves the browser's memory meets the track's table of outside rows, which keeps its rows when a refresh fails. Both hold: `isOutsideFailure` (`packages/runtime/src/data/errors.ts`) exempts a `VALIDATION` whose every issue is at `dataSource`, because the server judges the user's right before it asks outside. A connection that was switched off or removed is not exempt: the server withholds its own kept rows then. Any other refusal still takes the rows away.
+ - TUI06 last merge of main: a test of the track (`import-jobs.test.tsx`, a direct import that ends after somebody else signed in) now expects `UNAUTHENTICATED`, main's stricter rule, in place of the answer.
++- TUI16S08a: `drawnRows` takes a `ChartData` and lives in `chart/query.ts`; the chart block calls it only in the props of `ChartDrawing` (the table, notes and left-over amounts keep the minor units)
++- TUI16S08a: `chart-units.test.tsx` gives Recharts a size in the test's DOM (no `ResizeObserver`, sizes for its wrapper only) and hovers it, so the tooltip is read as shown (the DOM has no layout)
++- TUI16S08a: the next-person test is `packages/runtime/test/data/chat-owner.test.tsx`; it was green at once, so no change in `blocks/chat` beyond the shared helper (the provider already draws everything anew)
++- TUI16S08a: the chat's lazy chart component is made with the first chart, cached in a `Map` as `Boundary.tsx` does (main's guard `tools/bundle/test/blocks-side-effects.test.ts` allows no call at import; the guard stays as it is)
++- TUI16S08a: the full `pnpm verify` runs with the tool's background limit of 7200000 ms (the brief's 3600000 ms stopped it during `pnpm test` after 3599.6 s)
+diff --git a/packages/blocks/src/blocks/chart/Component.tsx b/packages/blocks/src/blocks/chart/Component.tsx
+index c26eee2c4f..b6a82140e3 100644
+--- a/packages/blocks/src/blocks/chart/Component.tsx
++++ b/packages/blocks/src/blocks/chart/Component.tsx
+@@ -12,7 +12,7 @@ import { formatMoney, formatNumber } from '../../fields/format.ts';
+ import { useConvertedTotals } from '../../fields/useConvertedTotals.ts';
+ import { usePageScope } from '../../hooks.ts';
+ import { ChartDrawing } from './Drawing.tsx';
+-import { chartData, chartQuery, type Series } from './query.ts';
++import { chartData, chartQuery, drawnRows, type Series } from './query.ts';
+ import type { ChartSettings } from './settings.ts';
+ 
+ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) {
+@@ -111,7 +111,12 @@ function ChartBody({
+         </p>
+       ) : (
+         <>
+-          <ChartDrawing kind={settings.kind} series={series} rows={rows} seriesName={seriesName} />
++          <ChartDrawing
++            kind={settings.kind}
++            series={series}
++            rows={drawnRows({ series, rows })}
++            seriesName={seriesName}
++          />
+           <table data-slot="chart-table" className="sr-only">
+             <caption>{caption}</caption>
+             <thead>
+diff --git a/packages/blocks/src/blocks/chart/query.ts b/packages/blocks/src/blocks/chart/query.ts
+index 3a75048904..11e55850f2 100644
+--- a/packages/blocks/src/blocks/chart/query.ts
++++ b/packages/blocks/src/blocks/chart/query.ts
+@@ -1,6 +1,7 @@
+ // Pure helpers of the chart block: the totals query and the rows of the chart and its table.
+ import type { Scope } from '@erp/records/expr';
+ import type { DataNeed, TotalsQuery } from '../../contract.ts';
++import { minorDigits } from '../../fields/format.ts';
+ import type { TotalsGroupState } from '../../hooks.ts';
+ import { toMeasure } from '../figure/query.ts';
+ import { bindScope } from '../list/query.ts';
+@@ -68,3 +69,18 @@ export function chartData(
+   });
+   return { series, rows };
+ }
++
++/**
++ * The rows as they are drawn: the axis and the tooltip have no currency format, so money is in
++ * whole units there. For the drawing only: a table formats the minor units itself.
++ */
++export function drawnRows({ series, rows }: ChartData): ChartRow[] {
++  return rows.map((row) => {
++    const out = { ...row };
++    for (const { key, currency } of series) {
++      const amount = row[key];
++      if (currency && typeof amount === 'number') out[key] = amount / 10 ** minorDigits(currency);
++    }
++    return out;
++  });
++}
+diff --git a/packages/blocks/src/blocks/chat/AnswerParts.tsx b/packages/blocks/src/blocks/chat/AnswerParts.tsx
+index 3f61895dff..3749b173c3 100644
+--- a/packages/blocks/src/blocks/chat/AnswerParts.tsx
++++ b/packages/blocks/src/blocks/chat/AnswerParts.tsx
+@@ -3,18 +3,33 @@
+ // one switch over the kinds of a part and is the only place that knows them.
+ import { useTranslation } from '@erp/i18n';
+ import { Skeleton } from '@erp/ui';
+-import { Component, lazy, type ReactNode, Suspense } from 'react';
++import {
++  Component,
++  type ComponentType,
++  type LazyExoticComponent,
++  lazy,
++  type ReactNode,
++  Suspense,
++} from 'react';
+ import type { AskPart } from '../../hooks.ts';
+ import { AnswerText } from './AnswerText.tsx';
+ import type { Decisions } from './decisions.ts';
++import type { PartChartProps } from './parts/PartChart.tsx';
+ import { PartTable } from './parts/PartTable.tsx';
+ import { RecordChip } from './parts/RecordChip.tsx';
+ import { answerNotice, type ShownMessage, textOf } from './shown.ts';
+ 
+-// The chart library comes with the first chart of a conversation, not with the chat.
+-const PartChart = lazy(() =>
+-  import('./parts/PartChart.tsx').then((m) => ({ default: m.PartChart })),
+-);
++// The chart library comes with the first chart of a conversation, not with the chat. The lazy
++// component is made with that chart too: no module of the blocks does anything when it is imported.
++const charts = new Map<'chart', LazyExoticComponent<ComponentType<PartChartProps>>>();
++function chartComponent() {
++  let found = charts.get('chart');
++  if (!found) {
++    found = lazy(() => import('./parts/PartChart.tsx').then((m) => ({ default: m.PartChart })));
++    charts.set('chart', found);
++  }
++  return found;
++}
+ 
+ export interface AnswerPartsProps {
+   message: ShownMessage;
+@@ -70,6 +85,7 @@ function Part({ part }: { part: AskPart }) {
+     }
+     case 'chart': {
+       const { typeId, query, chart }: Extract<AskPart, { kind: 'chart' }> = part;
++      const PartChart = chartComponent();
+       return (
+         <Suspense fallback={<Skeleton className="h-70 w-full" />}>
+           <PartChart typeId={typeId} query={query} chart={chart} />
+diff --git a/packages/blocks/src/blocks/chat/parts/chart-figures.ts b/packages/blocks/src/blocks/chat/parts/chart-figures.ts
+index 33e5994fb0..6a0ab8e338 100644
+--- a/packages/blocks/src/blocks/chat/parts/chart-figures.ts
++++ b/packages/blocks/src/blocks/chat/parts/chart-figures.ts
+@@ -5,9 +5,9 @@ import type { ResolvedRecordType } from '@erp/config';
+ import { text as pickText } from '@erp/i18n';
+ import type { Expr, ExprNode, Operand } from '@erp/records/expr';
+ import { FIELD_TYPES } from '@erp/records/model';
+-import { formatDate, formatMoney, formatNumber, minorDigits } from '../../../fields/format.ts';
++import { formatDate, formatMoney, formatNumber } from '../../../fields/format.ts';
+ import type { AskPart, TotalsGroupState } from '../../../hooks.ts';
+-import { chartData, type Series } from '../../chart/query.ts';
++import { chartData, drawnRows, type Series } from '../../chart/query.ts';
+ import { bindScope, fieldOf, type ListField } from '../../list/query.ts';
+ 
+ export type ChartPart = Extract<AskPart, { kind: 'chart' }>;
+@@ -172,18 +172,6 @@ const cut = (name: string) => {
+   return points.length > DRAWN_NAME ? `${points.slice(0, DRAWN_NAME - 1).join('')}…` : name;
+ };
+ 
+-/** The rows as they are drawn: the axis has no currency format, so money is in whole units there. */
+-function drawnRows({ series, rows }: ReturnType<typeof chartData>): Drawn['rows'] {
+-  return rows.map((row) => {
+-    const out = { ...row };
+-    for (const { key, currency } of series) {
+-      const amount = row[key];
+-      if (currency && typeof amount === 'number') out[key] = amount / 10 ** minorDigits(currency);
+-    }
+-    return out;
+-  });
+-}
+-
+ export function chartFigures(input: FiguresInput): Figures {
+   const { query, fields, groups, words, lang, texts } = input;
+   const names = groups.map((g, i) =>
+diff --git a/packages/blocks/test/money/chart-units.test.tsx b/packages/blocks/test/money/chart-units.test.tsx
+new file mode 100644
+index 0000000000..ae3c5affd8
+--- /dev/null
++++ b/packages/blocks/test/money/chart-units.test.tsx
+@@ -0,0 +1,202 @@
++// The chart block draws money in whole units: what its axis and tooltip say is what its hidden
++// table says (step TUI16S08a). The table is the reference; the drawing is Recharts' own SVG.
++import type { BlockNode } from '@erp/config';
++import { act } from 'react';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  BlockBoundary,
++  BlockRuntimeContext,
++  createRegistry,
++  registerStandardBlocks,
++  type TotalsState,
++} from '../../src';
++import { chartBlock } from '../../src/blocks/chart/definition.ts';
++import { type Mounted, mount } from '../contract/helpers.tsx';
++import { listRuntime, PRICE, STATUS, TYPE, wait } from '../list/helpers.tsx';
++
++const ID = '0190a2c4-0000-7000-8000-0000000000b1';
++
++let view: Mounted;
++beforeAll(async () => {
++  await chartBlock.component();
++});
++/** What Recharts measures of its own box; a legend or a text takes no room. */
++const size = (element: Element) =>
++  element.classList.contains('recharts-wrapper') ? { w: 480, h: 280 } : { w: 0, h: 0 };
++
++beforeEach(() => {
++  // The test's DOM has no layout. Without a ResizeObserver Recharts keeps the size the drawing
++  // starts with, and it reads the pointer against the box of its wrapper.
++  vi.stubGlobal('ResizeObserver', undefined);
++  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
++    return new DOMRect(0, 0, size(this).w, size(this).h);
++  });
++  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
++    this: HTMLElement,
++  ) {
++    return size(this).w;
++  });
++  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
++    this: HTMLElement,
++  ) {
++    return size(this).h;
++  });
++  view = mount();
++});
++afterEach(() => {
++  view.unmount();
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++});
++
++type Kind = 'bar' | 'line' | 'pie';
++
++async function show(
++  kind: Kind,
++  groups: TotalsState['groups'],
++  more: { measure?: object; convertMoney?: boolean; state?: Partial<TotalsState> } = {},
++) {
++  const rt = listRuntime();
++  const totals: TotalsState = {
++    status: 'success',
++    truncated: false,
++    error: null,
++    groups,
++    ...more.state,
++  };
++  const runtime = {
++    ...rt.runtime,
++    hasMoneyRates: true,
++    useMoney: () => ({
++      status: 'ready' as const,
++      rates: null,
++      context: { entities: [], defaultEntityId: 'e1', baseCurrency: 'SEK', currencies: ['SEK'] },
++    }),
++    useTotals: () => totals,
++  };
++  const settings = {
++    typeId: TYPE,
++    groupBy: { field: STATUS },
++    measure: more.measure ?? { fn: 'sum', field: PRICE },
++    kind,
++    ...(more.convertMoney ? { convertMoney: true } : {}),
++  };
++  const registry = createRegistry();
++  registerStandardBlocks(registry);
++  await view.render(
++    <BlockRuntimeContext.Provider value={runtime}>
++      <BlockBoundary
++        registry={registry}
++        node={{ id: ID, type: 'chart', v: 1, settings } as BlockNode}
++        emit={() => {}}
++      />
++    </BlockRuntimeContext.Provider>,
++  );
++  await wait(50);
++}
++
++const number = (text: string) => Number(text.replace(/[^0-9.-]/g, ''));
++
++/** The hidden table: one row of amounts per group. */
++const table = () =>
++  [...view.host.querySelectorAll('[data-slot="chart-table"] tbody tr')].map((r) =>
++    [...r.querySelectorAll('td')].flatMap((c) =>
++      c.textContent === '—' ? [] : [number(c.textContent ?? '')],
++    ),
++  );
++
++const axis = () =>
++  [
++    ...view.host.querySelectorAll(
++      '.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value',
++    ),
++  ].map((t) => number(t.textContent ?? ''));
++
++async function hover(target: Element, clientX: number) {
++  await act(async () => {
++    for (const type of ['mouseover', 'mouseenter', 'mousemove']) {
++      target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY: 100 }));
++    }
++    await new Promise((r) => setTimeout(r, 50));
++  });
++}
++
++/** The numbers of the tooltip as it is shown for group `at` of two. */
++async function tooltip(kind: Kind, at: number): Promise<number[]> {
++  if (kind === 'pie') {
++    const sector = view.host.querySelectorAll('.recharts-pie-sector')[at];
++    await hover(sector as Element, 200);
++  } else {
++    await hover(view.host.querySelector('.recharts-wrapper') as Element, at === 0 ? 120 : 420);
++  }
++  return [...view.host.querySelectorAll('.recharts-tooltip-item-value')].map((v) =>
++    number(v.textContent ?? ''),
++  );
++}
++
++/** The axis reaches the largest amount of the table and no further than a round step above it. */
++function expectAxisOfTable() {
++  const largest = Math.max(...table().flat());
++  expect(Math.max(...axis())).toBeGreaterThanOrEqual(largest);
++  expect(Math.max(...axis())).toBeLessThan(largest * 2);
++}
++
++const amounts = (currency: string, first: number, second: number): TotalsState['groups'] => [
++  { key: 'open', values: [[{ currency, amount: first }]] },
++  { key: 'closed', values: [[{ currency, amount: second }]] },
++];
++
++async function sameAsTable(kind: Kind) {
++  const rows = table();
++  expect(rows).toHaveLength(2);
++  if (kind !== 'pie') expectAxisOfTable();
++  for (const at of [0, 1]) expect(await tooltip(kind, at)).toEqual(rows[at]);
++}
++
++describe('the drawing of the chart block says the amounts of its table', () => {
++  it.each<[string, string, number, number, number[][]]>([
++    ['two decimals', 'EUR', 15_050, 900, [[150.5], [9]]],
++    ['no decimals', 'JPY', 15_050, 900, [[15_050], [900]]],
++    ['three decimals', 'KWD', 150_500, 9_000, [[150.5], [9]]],
++  ])('%s', async (_, currency, first, second, expected) => {
++    for (const kind of ['bar', 'line', 'pie'] as const) {
++      await show(kind, amounts(currency, first, second));
++      expect(table()).toEqual(expected);
++      await sameAsTable(kind);
++      view.unmount();
++      view = mount();
++    }
++  });
++
++  it('a converted total', async () => {
++    const rate = { rate: '11.25', day: '2026-12-23', source: 'ecb' as const, stale: false };
++    await show('bar', amounts('SEK', 123_450, 5_000), {
++      convertMoney: true,
++      state: {
++        conversion: {
++          currency: 'SEK',
++          day: '2026-12-24',
++          rateType: 'spot',
++          rates: { EUR: rate },
++          missing: [],
++        },
++      },
++    });
++    expect(view.host.querySelector('[data-slot="converted-note"]')).not.toBeNull();
++    expect(table()).toEqual([[1234.5], [50]]);
++    await sameAsTable('bar');
++  });
++
++  it('a count stays as it is', async () => {
++    await show(
++      'bar',
++      [
++        { key: 'open', values: [12] },
++        { key: 'closed', values: [345] },
++      ],
++      { measure: { fn: 'count' } },
++    );
++    expect(table()).toEqual([[12], [345]]);
++    await sameAsTable('bar');
++  });
++});
+diff --git a/packages/runtime/test/data/chat-owner.test.tsx b/packages/runtime/test/data/chat-owner.test.tsx
+new file mode 100644
+index 0000000000..326ea79a47
+--- /dev/null
++++ b/packages/runtime/test/data/chat-owner.test.tsx
+@@ -0,0 +1,136 @@
++// The chat block under the real provider when somebody else signs in (step TUI16S08a): the open
++// conversation and the list are held in the block's own state, so the provider drawing everything
++// anew is what keeps them from the next person.
++
++import { readFileSync } from 'node:fs';
++import { BlockBoundary, createRegistry, registerStandardBlocks } from '@erp/blocks';
++import type { BlockNode } from '@erp/config';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import type { QueryClient } from '@tanstack/react-query';
++import { act } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
++import { chatBlock } from '../../../blocks/src/blocks/chat/definition.ts';
++import { createRuntimeQueryClient, RuntimeDataProvider } from '../../src/index.ts';
++import { deferred, fakeApi, meOf } from './helpers.tsx';
++
++const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++const AT = '2026-12-25T10:00:00.000000Z';
++
++let host: HTMLElement;
++let root: Root;
++let client: QueryClient;
++
++beforeAll(async () => {
++  await chatBlock.component();
++});
++beforeEach(() => {
++  host = document.createElement('div');
++  document.body.append(host);
++  root = createRoot(host);
++  client = createRuntimeQueryClient();
++});
++afterEach(async () => {
++  await act(async () => root.unmount());
++  host.remove();
++});
++
++async function settle(): Promise<void> {
++  for (let i = 0; i < 10; i += 1) {
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 0));
++    });
++  }
++}
++
++const text = (words: string) => ({ kind: 'text' as const, text: words });
++const answered = (title: string, seq: number, words: string) => ({
++  conversationId: 'c1',
++  title,
++  message: { seq, createdAt: AT, stopped: 'done' as const, parts: [text(words)] },
++});
++const listOf = (title: string) => ({
++  items: [{ id: `id of ${title}`, title, updatedAt: AT, closed: false }],
++  nextCursor: null,
++});
++
++const input = () => host.querySelector('input') as HTMLInputElement;
++async function type(words: string): Promise<void> {
++  await act(async () => {
++    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input(), words);
++    input().dispatchEvent(new Event('input', { bubbles: true }));
++  });
++}
++async function ask(words: string): Promise<void> {
++  await type(words);
++  await act(async () => input().form?.requestSubmit());
++  await settle();
++}
++
++it('nothing of the chat is left for the next person', async () => {
++  const fake = fakeApi([]);
++  const me = (user: string) => ({
++    ...meOf({ user }),
++    features: ['core', 'ai.chat', 'ai.history'],
++  });
++  fake.me.mockImplementation(async () => me('u1'));
++  const late = deferred<ReturnType<typeof answered>>();
++  const ai = {
++    ask: vi.fn(),
++    converse: vi
++      .fn()
++      .mockImplementationOnce(async () => answered('Title of the first', 2, 'Answer of the first'))
++      .mockImplementationOnce(() => late.promise),
++    conversationList: vi.fn(async () => listOf('Entry of the first')),
++    conversationGet: vi.fn(),
++    conversationRemove: vi.fn(),
++  };
++  Object.assign(fake.api, { ai });
++  const registry = createRegistry();
++  registerStandardBlocks(registry);
++  const node = { id: 'b1', type: 'chat', v: 1, settings: {} } as BlockNode;
++  await act(async () => {
++    root.render(
++      <I18nextProvider i18n={i18n}>
++        <RuntimeDataProvider api={fake.api} queryClient={client}>
++          <BlockBoundary registry={registry} node={node} emit={() => {}} />
++        </RuntimeDataProvider>
++      </I18nextProvider>,
++    );
++  });
++  await settle();
++
++  await ask('First question of the first');
++  await ask('Second question of the first');
++  await type('Half a question of the first');
++  const page = () => document.body.innerHTML + (input()?.value ?? '');
++  for (const words of [
++    'Entry of the first',
++    'First question of the first',
++    'Answer of the first',
++    'Second question of the first',
++    'Half a question of the first',
++  ]) {
++    expect(page()).toContain(words);
++  }
++
++  fake.me.mockImplementation(async () => me('u2'));
++  ai.conversationList.mockImplementation(async () => listOf('Entry of the second'));
++  const readBefore = ai.conversationList.mock.calls.length;
++  await act(async () => {
++    client.setQueryData(['me'], me('u2'));
++  });
++  await settle();
++  expect(page()).not.toContain('of the first');
++  expect(ai.conversationList.mock.calls.length).toBe(readBefore + 1);
++  expect(page()).toContain('Entry of the second');
++
++  await act(async () =>
++    late.resolve(answered('Late title of the first', 4, 'Late answer of the first')),
++  );
++  await settle();
++  expect(page()).not.toContain('of the first');
++  expect(page()).toContain('Entry of the second');
++  expect(input().value).toBe('');
++});

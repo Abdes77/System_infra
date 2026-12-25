@@ -49,3 +49,32 @@ chart in an answer was repaired in S07's review. It needs a step of its own. No 
 - **The merge of main**: unshallow first (`git fetch --unshallow origin main`), or the merge base is wrong and dozens of false conflicts
   appear. Then 20 conflicts: 12 files this track never touched since `0116af245` (main's side whole), the rest both sides, and
   `chart/Component.tsx` (main's converted totals with our `Drawing.tsx`).
+
+## Parked on 25 December 2026, 16:00 UTC (weekly limit; the chain session wakes the track after 31 December 21:10 UTC)
+
+**State:** 8 of 17 steps closed (S01a, S02 to S08). S08a is built and NOT closed: its work is `TUI16S08a.patch` beside this file (applies to
+the parking commit, checked), with its report inside (`autobuild/reports/TUI16S08a.md`, `STATUS: BLOCKED`). The tree holds nothing of it.
+
+**What S08a's agent reports:** the shared `drawnRows`, red first; its tests, those of `blocks/chat`, `figures` and `money`, and the test "nothing of
+the chat is left for the next person" (`packages/runtime/test/data/chat-owner.test.tsx`) pass; first load 327.69 kB. It also repaired
+`AnswerParts.tsx`: main's guard `tools/bundle/test/blocks-side-effects.test.ts` refused S07's `lazy` at import, so this branch without the
+patch is red there.
+**Owed for S08a:** a green full `pnpm verify`, the gate, the independent review. Two full runs (3,868 s and 3,922 s) ended red, both on the same two
+tests outside this track, in `packages/server/test/procedures/builder-portal-roles.test.ts` ("TUI02-F1"): the first runs over 5 s under load (5,219 and 5,146 ms),
+the second then gets a 409, most likely as a result. Alone all 13 pass. Do not change that test or a limit here: main's repair is
+needed (order 936: fewer test workers are being tried for exactly such cases of 4 to 5 s), or a run on a quieter machine.
+
+**To go on:**
+1. `node autobuild/ab.mjs resume` (this session) or `takeover`; turn the check-in on again: `trig_0157sAhsAnf1Rk7GPwy6fvmJ` (disabled at parking).
+2. `pg_ctlcluster 16 main start`; ask the chain session whether the test above is repaired in main; if so, merge main (between two steps).
+3. `git apply autobuild/handoff/TUI16/TUI16S08a.patch`; when `ab.mjs next` prints S08a's agent, give it the state above, so that it does not build again: it runs
+   the checks and one full verify (about 65 minutes now: give the command 7,200,000 ms), and brings the report up to date. Then gate and review.
+   Delete the patch when S08a is closed.
+4. S09 to S16 in the plan's order; S08b when TUI01 is in main.
+
+**Order 935 (owner, 25 December): blocks first, for every screen step not built yet (S09 to S11 and what repairs add).** Before a screen or a part of one is
+coded: (a) an existing block with its settings on a configured page; (b) else one more setting on the existing block; (c) else a new GENERAL
+block, named for what it does, with settings for what differs, offered in the builder; (d) a hand-coded page only for what cannot be a block
+today, with one line in the step's report: `NOT FROM BLOCKS: the screen: the reason`. A module's settings are declared in
+`@erp/settings-registry` (`docs/HOWTO.md`). Nothing already built is built again. The briefs of S09 to S11 were written before this order: they
+extend the existing chat block, and each builder and reviewer must be told points (a) to (d); add them to the briefs before S09 starts.
