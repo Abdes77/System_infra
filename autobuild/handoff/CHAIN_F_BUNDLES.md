@@ -85,3 +85,10 @@ Deploy lines so far:
 - Next places: T15U (when T15N parks), then TUI04, TUI02, TUI09, TUI10, TUI19, TUI16 (order 942).
 - Usage 75 %, Fable 52 % at 18:09.
 - 18:15: TIMPVJ (Jobber, pull request 266, head 8ee855ba0a) is ready and archived; it goes into BUNDLE 4 with TIMPVA (264) when that is ready, after bundle 2: join by an agent (six files of documents and contract.test.ts). Grant intake.jobber to nobody before TIMPVJ-P1 (connectors/oauth/refresh.ts, high), P5, P15 are repaired. TUI04 runs in its place on claude/final-build-tui04-d-e-f, minute 45. T15D is done at 63b57790f, waits for bundle 2's merge; it still owes a complete kpi:k1:selftest.
+
+## 25 December, 18:55 UTC
+
+- **Bundle 2 (265) is in main: 67c333883b** (content of 9081026d3d), 262, 229, 230 contained. Announced in order 955 with the deploy lines and the rules for tracks. Told: T15D, TAS8, TUI01 B, T15I, TUP5, TAB3, TUI04.
+- Lane: T15D or TAS8 (260), whichever is green first; then repairs 23 + 25 (/home/user/repair23, 2f78692aa3 and more, the join of events.ts is with the reviewer of repairs 25); repairs 26 (/home/user/repair26, be3e38494b, under review R27); bundle 4 (266 TIMPVJ, 264 TIMPVA when ready).
+- TWS9-F1 step 1 is built in /home/user/tws9f1 (branch chain-f-tws9f1); step 2 after T15D is in main (both change lifecycle/delete.ts); then one money review.
+- Review reports R1 to R27 are not committed: first read them for faults still open in main.
