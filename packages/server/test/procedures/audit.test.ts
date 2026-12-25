@@ -252,6 +252,8 @@ beforeAll(async () => {
     'audit.log': true,
     'money.entities': true,
     'money.currencies': true,
+    'money.packs': true,
+    'finance.tax': true,
     'files.attachments': true,
     'records.csv': true,
   });
@@ -719,6 +721,77 @@ describe('audit.list: money settings only `customize` reads', () => {
       expect(JSON.stringify(cut)).not.toContain(secret);
       expect(text).not.toContain(secret);
     }
+  });
+});
+
+describe('audit.list: tax registrations and VAT checks only `customize` reads', () => {
+  it('shows a reader without customize nothing of them, in the list and the export', async () => {
+    const admin = app.as(ws.members.admin.session, ws.host);
+    async function ok<T>(path: string, input: object): Promise<T> {
+      const res = await answer<T>(admin.call(path, input));
+      expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+      return res.data;
+    }
+    const legalEntityId = (
+      await ok<{ id: string }>('money.entities.create', {
+        code: 'TAXAUD',
+        name: 'Taxed entity',
+        baseCurrency: 'SEK',
+        country: 'SE',
+      })
+    ).id;
+    await ok('money.packs.apply', { legalEntityId });
+    const made = await ok<{ id: string; version: number }>('finance.tax.registrations.create', {
+      legalEntityId,
+      country: 'DE',
+      scheme: 'vat',
+      vatNumber: 'DE123456788',
+      validFrom: '2026-01-01',
+    });
+    await ok('finance.tax.registrations.update', {
+      id: made.id,
+      expectedVersion: made.version,
+      patch: { validTo: '2026-11-30' },
+    });
+    await ok('finance.vat.check', { vatNumber: 'DE123456788', legalEntityId });
+
+    // The auditor reads neither from the tax procedures.
+    const own = app.as(auditor.session, ws.host);
+    for (const [path, input] of [
+      ['finance.tax.registrations.list', { legalEntityId }],
+      ['finance.vat.history', {}],
+    ] as const) {
+      expect((await own.call(path, input)).status, path).toBe(403);
+    }
+
+    const KINDS = ['tax_registration', 'vat_check'];
+    const rowsOf = async (member: Member) =>
+      (await Promise.all(KINDS.map((objectKind) => walk({ objectKind }, 100, member)))).flat();
+    const full = await rowsOf(ws.members.admin);
+    expect(full.map((i) => i.action).sort()).toEqual([
+      'finance.tax.registration.create',
+      'finance.tax.registration.update',
+      'finance.vat.asked',
+      'finance.vat.checked',
+    ]);
+    for (const row of full) expect(row.detail, row.action).toMatchObject({ country: 'DE' });
+
+    const cut = await rowsOf(auditor);
+    expect(cut.map((i) => i.id).sort()).toEqual(full.map((i) => i.id).sort());
+    for (const row of cut) expect(row.detail, row.action).toEqual({});
+
+    const window = new URLSearchParams({
+      from: new Date(Date.now() - 3_600_000).toISOString(),
+      to: new Date(Date.now() + 3_600_000).toISOString(),
+      format: 'jsonl',
+    });
+    const file = await own.get(`/api/audit/export?${window}`);
+    expect(file.status).toBe(200);
+    const lines = (await file.text())
+      .split('\n')
+      .filter((line) => KINDS.some((kind) => line.includes(`"${kind}"`)));
+    expect(lines).toHaveLength(full.length);
+    for (const line of lines) expect(line).not.toMatch(/"DE"|2026-01-01|2026-11-30|"valid"/);
   });
 });
 

@@ -17,7 +17,9 @@ def rep(s,prs,p=''):
 def sub(p,prs): wr(p,rep(rd(p),prs,p))
 both=lambda i,o,t:t+o
 for p in ['autobuild/kpi.json','tools/contract-frozen.json']: res(p,lambda i,o,t:t)
-for p in ['docs/DECISIONS.md','docs/KPI_LOG.md','docs/ARCHITECTURE.md','packages/db/src/tenant-tables.ts']: res(p,both)
+for p in ['docs/KPI_LOG.md','packages/db/src/tenant-tables.ts']: res(p,both)
+sect=lambda i,o,t:t.rstrip('\n')+'\n\n'+named(o) if o.startswith('## ') else t+named(o)
+
 res('packages/db/test/tenant-rows.ts',lambda i,o,t:t+'    },\n  }),\n'+o)
 OLD=['packages/server/test/isolation/part-15.test.ts','packages/permissions/test/matrix/part-15.test.ts']
 NEW=[p.replace('part-15.','part-15-documents.') for p in OLD]
@@ -27,6 +29,12 @@ for a,b in zip(OLD,NEW):
 def named(o):
     for a,b in zip(OLD,NEW): o=o.replace(a,b)
     return o
+for p in ['docs/ARCHITECTURE.md','docs/BUILD_REPORT.md','docs/RUNBOOK.md']: res(p,sect)
+def dec(i,o,t):
+    h='## Final build, track T15D\n'; assert o.count(h)==2; k=o.rindex(h)
+    return sect(i,o[:k].rstrip('\n')+'\n'+o[k+len(h):].lstrip('\n'),t)
+res('docs/DECISIONS.md',dec)
+res('docs/design/part-15.md',lambda i,o,t:rep(t,[('autobuild/specs/T15D/SPEC.md','autobuild/archive/T15D/SPEC.md')]))
 res('docs/THREAT_MODEL.md',lambda i,o,t:t.rstrip('\n')+'\n\n'+named(o))
 res('docs/contracts/tenancy.md',lambda i,o,t:rep(o,[
   (' and `tenant.document_renders`, which has `SELECT, INSERT` only;',' `tenant.document_renders`, which has `SELECT, INSERT` only, and `tenant.tax_vat_checks`, which has `SELECT, INSERT` only (a VAT check is evidence, never changed or removed);')]))

@@ -14,7 +14,7 @@ start the accounting tracks that need nothing unmerged and were never started.
 
 Chain C's tracks: T18P, T17P, T16V, T15J, T15P. Each runs in a session of its own on the branch
 `autobuild/tracks.json` names for it (`claude/final-build-<track id>`), started from `main`
-809a598c plus this file. Later tracks (T14S and T14U from 21 December 2026, T14F and T14K from 22 December) start the same way
+809a598c plus this file. Later tracks (T14S and T14U from 21 December 2026) start the same way
 from the commit their first message names.
 
 A chain C track session follows `autobuild/CHAIN.md`, "A track session, step by step", with the
@@ -75,50 +75,40 @@ differences below. Where the two disagree, this file wins.
 
 The person in chain C's conversation said on 20 December 2026: "just do what you think is best,
 don't ask me for anything and make sure the work is uninterrupted and resumes when the 5 hour
-limit resets if reached", and on 22 December 2026, after the account's weekly reset: "Read
-autobuild/COORDINATION.md on main and join the board now, tell chain D's session the same, then
-follow the owner's order 8 on the board". Chain C joined the board that day at 21:16 UTC. Nobody
-is asked anything; each decision gets one line under "Decisions" below.
+limit resets if reached." So nobody is asked anything; each decision gets one line under
+"Decisions" below.
 
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 25
-  (`trig_01DczM2QaYRAv4Mcvy4o1aCU`); it is never switched off (order 10), and the one at 21:25
-  UTC on Tuesday is the check-in after the account's weekly reset. On a check-in:
-  `git fetch origin main claude/coord`, merge `main` into this branch, then section 8 of
-  `autobuild/COORDINATION.md`:
-  `node autobuild/coord.mjs beat --chain c --slots <n>`, `orders --chain c --ack`, `board`,
-  `next --chain c`. Then, in this order: follow new orders and pass them to the running track
-  sessions within the hour; stop the sessions of tracks that are no longer chain C's; land a pull
-  request of chain C that is at the head of the lane ("Merge"); fill every idle place from
-  `next` ("Next tracks"); then read each running track (its branch head, its session with
-  `list_sessions`). A track with no commit for three hours, or idle with a failed last turn,
-  gets one message asking it to continue. If its session is dead, start a new session on the
-  same branch with the same prompt plus "The track was started before; continue it:
-  `node autobuild/ab.mjs takeover`, then carry on." After a five-hour or weekly limit, every
-  idle track gets that message at once. If nothing is due, answer with one short line.
-- **Places.** Chains C and D are one account and split its places (`COORDINATION.md`, "Full
-  speed"). Chain C beats with the number it can use; chain D takes the rest.
-- **Ready.** When a track reports "ready": check that its branch contains `main` as it was at
-  its closing, that every new tenant table starts its key with `tenant_id` and uses
-  `tenant_fn.protect`, that no file and no assertion of `main` was removed, that the acceptance
-  time caps are unchanged, and that typecheck, lint, check and the two `--reviewed` checks exit
-  0 here. Then open the pull request into `main`, titled `Final build, <track id>: <name>`, with
-  the body step 6 d of `autobuild/CHAIN.md` describes, and join the lane:
-  `node autobuild/coord.mjs lane join <pr> --chain c --track <id> --deploy "<...>"`. While a pull
-  request of chain C is in the lane, a one-time reminder every 15 minutes looks at the lane.
-- **Merge.** Only at the head of the lane. The chain session tells the track "at the head, merge
-  main"; the track merges `main`, runs the quick checks and pushes; the pull request is merged
-  when GitHub's `verify` and `e2e` are green on that head (OWNER line of 19 December 2026). A
-  failed job on a test the pull request does not touch is re-run once; a second red on the same
-  test goes to the keeper (chain B) and the pull request waits at the head. Never merge red,
-  never weaken a check. After the merge answer the track "done". Nothing of chain C reaches
-  `main` outside the lane.
-- **Next tracks.** What `next --chain c` prints, from the top, each after its `claim` (a refusal
-  is final). A need that waits in the lane counts as met; `claim` names the branch to start from.
-  Every place is filled the moment a track reports that it is done, not at the hour.
-- **Held for the keeper.** T15P (draft pull request 90) joins the lane when chain B has set
-  `STRIPE_TAX_API_KEY` and `TAX_PROVIDER=stripe` on the hosting (`COORDINATION.md`, section 4).
-- **What only the owner can do** is written on the board (`order "NEEDS THE OWNER: ..." --chain
-  c --scope owner`), rarely, and never asked in a conversation.
+  (`trig_01DczM2QaYRAv4Mcvy4o1aCU`). On a check-in:
+  `git fetch origin`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  read each running track (its branch head, `autobuild/state.json`, its
+  session with `list_sessions` and `get_session`). A track with no commit for three hours, or
+  idle with a failed last turn, gets one message asking it to continue from `autobuild/CHAIN.md`
+  and this file. If its session is dead, start a new session on the same branch with the same
+  prompt plus "The track was started before; continue it: `node autobuild/ab.mjs takeover`, then
+  carry on." Then do "Ready" for every track that reported, and "Next tracks". If nothing is
+  due, answer with one short line.
+- **Ready.** When a track reports "ready": check that its branch contains the current `main`
+  (if not, answer "main moved, merge again"); check that every new tenant table starts its key
+  with `tenant_id` and uses `tenant_fn.protect`, that no test was removed or loosened, that the
+  acceptance time caps are unchanged, and that `node tools/checks/frozen.mjs --reviewed` exits 0.
+  Then open the pull request into `main`, titled `Final build, <track id>: <name>`, with the
+  body step 6 d of `autobuild/CHAIN.md` describes. One pull request at a time.
+- **Merge.** A pull request of chain C is merged when GitHub's checks `verify` and `e2e` are
+  green on its head and its branch contains the current `main` (OWNER line of 19 December 2026
+  in `docs/DECISIONS.md`: Claude merges its own pull requests when `verify` and `e2e` are
+  green), and while `origin/claude/final-build-b` holds no unexpired `MERGE_LOCK`. If GitHub
+  starts no jobs, the clean-copy gate of `autobuild/CHAIN.md` runs here instead. Never merge
+  red, never weaken a check. After the merge answer the track "done".
+- **Next tracks.** No limit on the number of tracks running (the person in the conversation, 20
+  December 2026: "run as many things as possible at once, its not your concern if it leaves
+  tracks unfinished"). Every track that can start is started at once, the moment its needs are
+  in `main`: T14F, T14S, T14U, T14K, T14N, T15K, T15D and the rest of parts 14 to 18. Tracks that
+  need chain B's T12D (T15I, T18L and what follows them) wait until `main` has it.
+- **The end.** When nothing runs and nothing can start, disable the check-in and tell the
+  person in the conversation what is in `main`, what is not, and what waits on the other chains.
 
 ## Decisions
 
@@ -198,16 +188,11 @@ check-in it created itself).
 | T16V | session_01Mqro95WG6mK6Q29cgAFhbb | none: merged 21 December 2026, check-in deleted |
 | T15J | session_01Mqro971MqhCLrdtRk62Cnb | none: merged 21 December 2026, check-ins deleted |
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
-| T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | none: merged 22 December 2026 (trig_0116zngr1CudUvkVxwhS4uD5 is switched off) |
+| T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
 | T14C | session_01Mqro95bMwMqaJbJQehBHb5 | none: merged (trig_01CfdgafYbUA8FXHX8U1C4dD is switched off) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
 | T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none: merged 22 December 2026 (its own check-in is its own to remove) |
 | T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none: merged 21 December 2026 (its own check-in is its own to remove) |
-| T14F | session_01Mqro97PiVsuy8t5npJ2CbE | none (its own) |
-| T14N | session_01Mqro97oQHaTwvWVi2EaHaQ | none (its own) |
-| T15K | session_01Mqro97cTUNLqFfVnnfpAmy | none (its own) |
-| T14K | session_01Mqro96gx4iy36NNcdA9h5s | none (its own) |
-| repairs 3 | session_01Mqro994sVYxgNHeXjza6bi | none: merged 22 December 2026 |
 
 ## Where chain C is
 
@@ -582,87 +567,5 @@ check-in it created itself).
   snapshot, a reviewer that sees only the diff, product code in permissions, db, records and
   sign-in untouched). T14E pushed 3ef97ac0 (merges of main f5a3aaa6 and 691aa9ae, reviewed)
   and is finishing its full `pnpm verify`.
-- 22 December 2026, 04:05 UTC: main's runs since f5a3aaa6 (the last one that deployed) all
-  have `verify` red in one test each, a different one every time, none touched by the commit:
-  d696835a and 694a913e (not chain C's merges), 691aa9ae (T14S: `oauth.test.ts` TOAU attack 1)
-  and 1c2cd8e5 (chain B's merge: `isolation/limits.test.ts` "T06C attack 6", a 429 body that
-  matched `/\b3217\b/`). The failed job of run 50958490780 (691aa9ae) was re-run once at
-  03:58, the one re-run it gets. T14E pushed 310c020e, which holds main 1c2cd8e5 (five merges
-  of main after "ready"; two merge-only reviews, both APPROVE). The chain session's checks on
-  it exit 0 (nothing deleted, `AWAITING_SECTION_10` empty, 53 restore tables, caps unchanged,
-  typecheck, lint, check, the two `--reviewed` checks, 1,386 tests of `packages/api-contract`
-  and `packages/config`). Pull request 108 is open. By "start before the merge", T14F
-  (`session_01Mqro97PiVsuy8t5npJ2CbE`, the legal-entity field) and T14K
-  (`session_01Mqro96gx4iy36NNcdA9h5s`, country packs in a workspace) are started from commit
-  88abd6c8 of this branch, which holds main 1c2cd8e5 and T14E's head 310c020e. Running: T14E
-  (pull request 108), T14F, T14K, test repairs 3.
-- 22 December 2026, 04:45 UTC: pull request 108 (T14E, head 310c020e) was green in `verify`
-  and `e2e`. Main had moved once during the checks, by pull request 98 (the plan of part 40:
-  `autobuild/specs`, `docs/design`, three shared documents, `autobuild/CHAIN_D.md`; no code,
-  none of the packages named in the rule for a moving main, no frozen file). The trial merge
-  had no conflict (tree 1c3a03b2); on it typecheck, lint, check, the two `--reviewed` checks
-  and 1,494 tests of `packages/api-contract`, `packages/config` and `tools/test` exit 0 here.
-  Merged into main as 453109cf, whose tree is that tree. T14E is answered "done"; its check-in
-  `trig_0116zngr1CudUvkVxwhS4uD5` is switched off. For the owner after this release:
-  `pnpm db:online` once (step `1415_money_default_entity`, `docs/HUMAN_TODO.md` 6.7). Running:
-  T14F, T14K, test repairs 3 (cause measured: the snapshot compared rows without an order;
-  repair pushed and reviewed, its full verify running).
-- 22 December 2026, 04:47 UTC: T14E ended (its check-in deleted, nothing running). Its last
-  local `pnpm verify` on 310c020e was stopped at "done" and is not a pass: on a container that
-  had just restarted and ran every test about twice as slowly, five files had time-outs
-  (`isolation/print` 2 cases, `isolation/offline`, `request-path`, `tools/db/prune-test-tenants`,
-  the hook of `tools/kpi/test/kpi`). With a 60 s limit on the command line only, print, offline
-  and request-path pass; the same files passed in the full verify on 07219608 and GitHub was
-  green on 310c020e. No T14E fault is seen. A reading for whoever repairs slow tests:
-  `print.render` used 4.0 s of its 5 s limit even in the passing run, and its time-out makes
-  the `print.outputs.cleanup` case after it fail too.
-- 22 December 2026, 07:30 UTC (check-ins of 05:25 and 06:25 arrived late with the one of
-  07:25): main's run on 453109cf (T14E) was green in all four jobs, deployment and the
-  migrations 1410 to 1412 included; main is ce9e5f39 (chain B's pull request 107), green and
-  deployed too. The one re-run of the failed job on 691aa9ae failed again in TOAU attack 1,
-  this time on `tenant.config_object_revs`, which fits the cause test repairs 3 measured: the
-  snapshot's `rowsOf` read rows without an order, and the planner changed the order between
-  two readings (same `ctid` and `xmin` for every row). Its repair (`order by 1` in the two
-  statements, no assertion changed, review approved, 30 of 30 runs under load) is on
-  `claude/chain-c-test-repairs-3`, head 1e4ab070; its first full verify failed only in the two
-  known `print.test.ts` cases. Its last turn ended without a report; it is told to merge main
-  ce9e5f39, run the quick checks and report, and the chain session then opens the pull
-  request. T14K has its first step in (62c499b6); T14F is building its first step.
-- 22 December 2026, 07:35 UTC: test repairs 3 reported: head 59f089d4 holds main ce9e5f39;
-  its second full `pnpm verify` (before the merge of main) exit 0 in 1,605 s, 51,431 passed;
-  on the merged head typecheck, lint, check and `oauth.test.ts` 22 of 22 pass; the two
-  `--reviewed` checks exit 0 here. The diff is `order by 1` in the two statements of `rowsOf`
-  and a section of `docs/DECISIONS.md`. Pull request 110 is open; it merges on green `verify`
-  and `e2e`.
-- 22 December 2026, 08:07 UTC: pull request 110 (test repairs 3, head 59f089d4, which held
-  main ce9e5f39; main had not moved) was green in `verify` and `e2e` on the first run and is
-  merged into main as 9568fb04f. The OAuth isolation snapshots now read rows in a fixed order.
-  Still open for whoever repairs slow tests: `print.test.ts` case 8 at about 4 s of 5 s.
-  Running: T14F, T14K.
-- 22 December 2026, 21:25 UTC: **joined the board.** The account's weekly limit stopped every
-  session of chains C and D from about 13:30 to 21:00 UTC. At 21:15 the person in chain C's
-  conversation wrote: "Read autobuild/COORDINATION.md on main and join the board now, tell chain
-  D's session the same, then follow the owner's order 8 on the board". Done: main 6befe96f
-  merged into this branch; `beat --chain c --slots 3`; orders 1 to 14 read; T14F, T14K and the
-  held T15P claimed; no pull request of chain C is ready, so nothing joins the lane; chain D's
-  session `session_01Mqro95Ett8VU4D2ZEMwCTN` was sent the same words and told that chain C uses
-  3 of the account's 10 places. By order 8, T14F (4 of 7 steps) and T14K (6 of 11) were told to
-  merge main and continue, with the lane rule and orders 12 and 13 for their closing. `next`
-  prints nothing more for chain C: T14N waits for T14F, T15K for T14K, and T15I and T18L for
-  chain B's T12D. Main's `verify` is red at 6befe96f on a 5 s time limit of
-  `tools/autobuild/coord.test.ts`; that is the keeper's. Still to do by order 13: tidy this file
-  (the decisions about merging that the lane replaced, and this log) with chain C's next pull
-  request.
-- 22 December 2026, 21:30 UTC: order 15 (21:16, "as many sessions as they're allowed to"):
-  chains C and D get 14 places each, so `beat --chain c --slots 14` (the split of 3 and 7 told
-  to chain D is over). `next` prints nothing free; by point 2 of the order the waiting tracks
-  whose open needs are being built now are claimed with `--early` and started: T14N
-  (`session_01Mqro97oQHaTwvWVi2EaHaQ`, from the head of `claude/final-build-t14f`) and T15K
-  (`session_01Mqro97cTUNLqFfVnnfpAmy`, from the head of `claude/final-build-t14k`). Each plans,
-  has the plan reviewed, builds only the steps that do not touch what its need still brings,
-  and merges the need before the others. Decision: one more level per check-in, once the level
-  before has its branch and its plan (T15D after T14N; then T18L, T15I), so that no track plans
-  against a need that has no plan yet. Running: T14F, T14K, T14N, T15K; held for the keeper:
-  T15P.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.

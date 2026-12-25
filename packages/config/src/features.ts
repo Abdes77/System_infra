@@ -460,6 +460,10 @@ export const FEATURES = [
       "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
   },
   {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
     key: 'finance.periods',
     description:
       'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
