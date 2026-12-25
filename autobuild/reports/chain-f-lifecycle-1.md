@@ -206,3 +206,8 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   held back from then on, marked by the next hourly part and replaced: new notice, 7 full days. It can only
   hold back. A switching off through a plan leaves no such row; there the hourly part stays the net. This
   replaces the sentence "Off and on again before anybody looked" in the plan above.
+- Part 2's plan, second reading (opus, high): "change first", 3 MUST and 3 SHOULD, all taken into the third
+  version: the ten codes can no longer be lost in `scan`; the callers and the page reach main in one merge;
+  CI gets a job of its own that the joining job `e2e` needs. That job needs `ci-workflow.test.ts` to demand
+  two jobs in place of one (stricter, nothing taken away), so not "unchanged" as the chain session hoped;
+  the reviewer chose it all the same, because the shell condition slips past a rule's wording.
