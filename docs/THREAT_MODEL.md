@@ -1579,8 +1579,12 @@ paths yet: TAS1 brings the turns, and `ai.actionConfirm` (T13B, above) is a way 
 
 What is left:
 
-- The switch stops only what asks it, which today is `runAction` (`docs/RUNBOOK.md`).
+- The staff switch stops only what asks it, which is `runAction`; nothing in the product calls that
+  before TAS1, so today the switch stops nothing a user sees (`docs/RUNBOOK.md`).
+- `runAction` trusts its caller for the word `approval`: `confirmed` means that this user confirmed
+  exactly this stored input, `permit` that `decide` said `run`. Code of TAS1 has to keep both true; a
+  caller that says `confirmed` by itself passes the wall of `always`.
 - A user can press Confirm on a card without reading it.
-- A sentence of the closed forms can still be meant otherwise than it reads. With the switch off the
-  change stays inside the workspace and can be changed back; the live evaluation (KAS16, TAS1)
-  measures it, and `assistant.autosave` stays off until then.
+- A sentence of the closed forms can still be meant otherwise than it reads. For a user who
+  switched asking off, the change stays inside the workspace and can be changed back; the live
+  evaluation (KAS16, TAS1) measures it, and `assistant.autosave` stays off until then.

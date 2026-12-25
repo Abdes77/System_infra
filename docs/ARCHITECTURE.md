@@ -12160,7 +12160,9 @@ reaction (`docs/HOWTO.md`). `write` is a closed list (`WRITE_ROWS`); only `recor
 - `findActions(ctx, { query, limit })` (`find.ts`): at most 10 rows the user passes at the gate now,
   no `never` row. No model and no database; the quota is not asked here.
 - `runAction(ctx, path, input, approval)` (`run.ts`) never throws. It answers
-  `{ ok: true, output, grounds }` or `{ ok: false, code, issues? }`.
+  `{ ok: true, output, grounds }` or `{ ok: false, code, issues? }`. The codes are those of the
+  request path (`TENANT_BUSY` comes from the same `busyRefusal`) and two of its own, `NOT_APPROVED`
+  and `ASSISTANT_OFF`; a `CONFLICT` leaves out the stored record (`current`).
 - `forModel(output)`: JSON text for a model, neutralised, texts cut at 500 characters and the whole
   at 8,000.
 
@@ -12183,7 +12185,8 @@ moment, and is never stored; an input naming something the caller cannot read gi
   Every other message gives no permit, and the change is asked.
 - `typedParts(text, ranges)` marks where text the user did not type goes on. `namesIn` lists the
   names to look up, `resolveNames`, `resolveName` and `resolvePerson` (`resolve.ts`) look them up
-  with the caller's rights, and `readPermit` makes the `Permit`.
+  with the caller's rights, and `readPermit` makes the `Permit`, only when the model's answer
+  (`PermitAnswer`) says exactly what the code read.
 - `decide` (`decide.ts`) is pure and answers `run`, `ask` or `refuse`. `run` for a `write` needs:
   mode `on`, the feature `assistant.autosave`, the user's own switch off, a covering permit entry,
   nothing reacting, fewer than 20 unasked saves in the turn and the day's count (200) not used up.
@@ -12202,7 +12205,7 @@ moment, and is never stored; an input naming something the caller cannot read gi
 | `schedule` | `schedule/sweep.ts` | for the types scheduling is bound to |
 | `schedule.calendars` | `schedule/calendars/sync.ts` | a booking goes into a calendar outside |
 | `totals.check`, `totals.sync` | `jobs/totals-check.ts`, `jobs/totals-sync.ts` | never (sums reach nobody) |
-| `webhooks` | `webhooks/reaction.ts` (also from `payload.ts`, `events.ts`, `jobs/webhooks-fanout.ts`) | an endpoint wants the event |
+| `webhooks` | `webhooks/reaction.ts` (also from `payload.ts`, `events.ts`, `jobs/webhooks-fanout.ts`) | an endpoint, active or paused, wants the event; for an update also one that wants new records, or a delivery of the type that still waits |
 | `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
 
 **The switch and the stop for all.**

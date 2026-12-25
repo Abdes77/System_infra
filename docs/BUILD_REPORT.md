@@ -7749,4 +7749,7 @@ Readings of TAS8S12r (25 December 2026, `main` at 6dac108cf merged in):
 
 K3, K5 and K7 were not measured by this track. `pnpm verify` exit 0 in 4229 s; `pnpm test:e2e`
 passed 212 tests in 2354 s (limit 2400 s). The suites `kpi:k1`, `kpi:k2` and `kpi:k1:selftest` stay
-recorded as failed over their time limits in `docs/acceptance/suites.json`.
+recorded as failed over their time limits in `docs/acceptance/suites.json`. K4 has no target for
+speed; its latency was p50 21.6 s and p95 23.9 s, the highest of `docs/KPI_LOG.md`, close to a reading
+of `main` on 22 December (21.5 s and 22.7 s). The readings vary from under 0.1 s to this; the cause was
+not looked for in this step.

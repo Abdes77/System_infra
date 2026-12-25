@@ -3526,7 +3526,12 @@ confirmed headers.
 
 ## Stop the assistant for everybody (track TAS8)
 
-One mode for all tenants, in `platform.assistant_switch`:
+One mode for all tenants, in `platform.assistant_switch`.
+
+**Until TAS1 is in the product this switch stops nothing a user sees:** only `runAction` asks it, and
+nothing calls `runAction` yet. To stop the AI chat that exists today, take `ai.chat` away from the
+tenants concerned (`overrides.setFeature`, permission `plans.write`, within 30 seconds): `ai.ask`,
+`ai.converse` and `ai.actionConfirm` all refuse without it.
 
 | Mode | Effect on `runAction` | Use it |
 | --- | --- | --- |
@@ -3563,8 +3568,8 @@ assistant do not, and each has its own key:
 
 So a proposal that is open when you stop the assistant can still be confirmed, for up to 60 minutes.
 To stop that, take `ai.actions` away from the tenants concerned (within 30 seconds); their users then
-make the change by hand on the record's page. The other AI features of the product (builder help,
-inbox replies) do not ask the switch either.
+make the change by hand on the record's page. No other AI feature of the product (builder help, inbox
+replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks the switch either.
 
 **`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
 and KAS16 at their targets.
