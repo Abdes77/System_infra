@@ -2,8 +2,6 @@
 // database. Fixed cases per kind and per column kind, refusals, the final SQL check, and a
 // property test of hostile plans and base columns.
 import { describe, expect, it } from 'vitest';
-import { TEXT_ENTRY_LENGTH } from '../../../records/src/store/index-entries.ts';
-import { TEXT_INDEX_LENGTH } from '../../src/generated/render.ts';
 import {
   type BaseColumn,
   COLUMN_KINDS,
@@ -17,6 +15,7 @@ import {
   renderIndex,
   renderParity,
   type TypeTablePlan,
+  WHOLE_TEXT_LENGTH,
 } from '../../src/index.ts';
 
 const TENANT = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
@@ -59,7 +58,7 @@ function refused(fn: () => unknown): GeneratedPlanError {
 }
 
 const IDENT_OK = /^(rt_m_[0-9a-f]{40}(_[a-z0-9]+)?|f_[0-9a-f]{32}(_currency)?)$/;
-const BASE_NAMES = new Set([...BASE.map((c) => c.name), 'extra', 'tenant', 'C', 'und-x-icu']);
+const BASE_NAMES = new Set([...BASE.map((c) => c.name), 'extra', 'tenant', 'C']);
 /** Every double-quoted identifier of rendered SQL is a generated name, a base name or a fixed word. */
 function identifiersOk(sql: string, base: Set<string> = BASE_NAMES): void {
   for (const [, name] of sql.matchAll(/"([^"]*)"/g)) {
@@ -116,8 +115,8 @@ describe('renderCreate', () => {
         `create index "${TABLE}_type" on ${t} ("tenant_id", "type_id", "id") where "deleted_at" is null;`,
         `create index "${TABLE}_owner" on ${t} ("tenant_id", "type_id", "owner_id", "id") where "deleted_at" is null;`,
         `create index "${TABLE}_created" on ${t} ("tenant_id", "type_id", "created_at", "id") where "deleted_at" is null;`,
-        `create index "${TABLE}_i1" on ${t} ("tenant_id", "type_id", left("${col(1)}", 200), "id") where "deleted_at" is null;`,
-        `create index "${TABLE}_i1u" on ${t} ("tenant_id", "type_id", "${col(1)}" collate "und-x-icu", "id") where "deleted_at" is null;`,
+        `create index "${TABLE}_i1" on ${t} ("tenant_id", "type_id", md5("${col(1)}"), "id") where "deleted_at" is null;`,
+        `create index "${TABLE}_i1u" on ${t} ("tenant_id", "type_id", "${col(1)}" collate "C", "id") where "deleted_at" is null and 500 >= length("${col(1)}");`,
         `create index "${TABLE}_i2" on ${t} ("tenant_id", "type_id", "${col(2)}", "id") where "deleted_at" is null;`,
         `create index "${TABLE}_i3" on ${t} ("tenant_id", "type_id", "${col(3)}_currency" collate "C", "${col(3)}", "id") where "deleted_at" is null;`,
         `create index "${TABLE}_i4" on ${t} ("tenant_id", "type_id", "${col(4)}", "id") where "deleted_at" is null;`,
@@ -182,11 +181,11 @@ describe('renderColumns, renderIndex, renderParity', () => {
     const a = renderIndex({ tenantId: TENANT, plan: p, fieldId: field(1), n: 4 });
     expect(a).toMatchObject({ kind: 'index', noTransaction: true, name: `g_${TABLE}_index_4` });
     expect(a.sql).toBe(
-      `-- erp:no-transaction\ncreate index concurrently if not exists "${TABLE}_i1" on ${t} ("tenant_id", "type_id", left("${col(1)}", 200), "id") where "deleted_at" is null;\n`,
+      `-- erp:no-transaction\ncreate index concurrently if not exists "${TABLE}_i1" on ${t} ("tenant_id", "type_id", md5("${col(1)}"), "id") where "deleted_at" is null;\n`,
     );
-    const b = renderIndex({ tenantId: TENANT, plan: p, fieldId: field(1), n: 5, variant: 'sort' });
-    expect(b.sql).toContain(
-      `"${TABLE}_i1u" on ${t} ("tenant_id", "type_id", "${col(1)}" collate "und-x-icu", "id")`,
+    const b = renderIndex({ tenantId: TENANT, plan: p, fieldId: field(1), n: 5, variant: 'whole' });
+    expect(b.sql).toBe(
+      `-- erp:no-transaction\ncreate index concurrently if not exists "${TABLE}_i1u" on ${t} ("tenant_id", "type_id", "${col(1)}" collate "C", "id") where "deleted_at" is null and 500 >= length("${col(1)}");\n`,
     );
     const c = renderIndex({ tenantId: TENANT, plan: p, fieldId: field(2), n: 6 });
     expect(c.sql).toContain(
@@ -198,36 +197,42 @@ describe('renderColumns, renderIndex, renderParity', () => {
     for (const m of [a, b, c]) identifiersOk(m.sql);
   });
 
-  it('a text column is indexed by its first 200 characters: with and without the sorting index, in a create and alone, and no other kind is', () => {
-    const start = `("tenant_id", "type_id", left("${col(1)}", 200), "id")`;
+  it('a text column is indexed by the md5 of its value, and by the whole value up to 500 characters: in a create and alone, and no other kind is', () => {
+    expect(WHOLE_TEXT_LENGTH).toBe(500);
+    const on = `on "tenant"."${TABLE}" ("tenant_id", "type_id",`;
+    const live = 'where "deleted_at" is null';
+    const digest = `"${TABLE}_i1" ${on} md5("${col(1)}"), "id") ${live};\n`;
+    const whole = `"${TABLE}_i1u" ${on} "${col(1)}" collate "C", "id") ${live} and 500 >= length("${col(1)}");\n`;
     for (const text of [true, false]) {
       const of = plan([column(1, 'text', { text, indexed: true })]);
       const create = renderCreate({ tenantId: TENANT, plan: of, base: BASE, n: 1 }).sql;
-      expect(create).toContain(`"${TABLE}_i1" on "tenant"."${TABLE}" ${start} where`);
-      expect(create.match(/left\(/g)).toHaveLength(1);
+      expect(create).toContain(`create index ${digest}`);
+      expect(create.match(/md5\(/g)).toHaveLength(1);
+      expect(create.includes(`create index ${whole}`)).toBe(text);
       expect(create.includes(`"${TABLE}_i1u"`)).toBe(text);
-      const alone = renderIndex({ tenantId: TENANT, plan: of, fieldId: field(1), n: 2 });
-      expect(alone.sql).toContain(`"${TABLE}_i1" on "tenant"."${TABLE}" ${start} where`);
+      expect(create).not.toMatch(/left\(|und-x-icu/);
+      const alone = { tenantId: TENANT, plan: of, fieldId: field(1), n: 2 };
+      const head = '-- erp:no-transaction\ncreate index concurrently if not exists ';
+      expect(renderIndex(alone).sql).toBe(`${head}${digest}`);
+      if (text) expect(renderIndex({ ...alone, variant: 'whole' }).sql).toBe(`${head}${whole}`);
+      else refused(() => renderIndex({ ...alone, variant: 'whole' }));
     }
     const others = COLUMN_KINDS.filter((kind) => kind !== 'text');
     const of = plan(others.map((kind, i) => column(i + 1, kind, { indexed: true })));
     const create = renderCreate({ tenantId: TENANT, plan: of, base: BASE, n: 1 }).sql;
-    expect(create).not.toContain('left');
+    expect(create).not.toMatch(/md5\(|length\(|_i[0-9]+u"/);
   });
 
-  it('the length equals the one of the shared index', () => {
-    expect(TEXT_INDEX_LENGTH).toBe(TEXT_ENTRY_LENGTH);
-  });
-
-  it('index: refuses a field not indexed, of a kind without index, or a sort index of a non-text field', () => {
+  it('index: refuses a field not indexed, of a kind without index, or an index on the whole value of a non-text field', () => {
     refused(() => renderIndex({ tenantId: TENANT, plan: p, fieldId: field(4), n: 1 }));
     refused(() => renderIndex({ tenantId: TENANT, plan: p, fieldId: field(3), n: 1 }));
     refused(() =>
-      renderIndex({ tenantId: TENANT, plan: p, fieldId: field(2), n: 1, variant: 'sort' }),
+      renderIndex({ tenantId: TENANT, plan: p, fieldId: field(2), n: 1, variant: 'whole' }),
     );
-    refused(() =>
-      renderIndex({ tenantId: TENANT, plan: p, fieldId: field(1), n: 1, variant: 'x' as 'sort' }),
-    );
+    // `sort` was the name of the second variant until TS10BS13a.
+    for (const variant of ['x', 'sort', ''] as 'whole'[]) {
+      refused(() => renderIndex({ tenantId: TENANT, plan: p, fieldId: field(1), n: 1, variant }));
+    }
   });
 
   it('parity: add column per missing column with its type and default', () => {
@@ -660,124 +665,221 @@ describe('checkRenderedSql', () => {
     expect(() => checkRenderedSql(sql)).toThrow(GeneratedPlanError);
   });
 
-  it('the check refuses any other function, column count or number in a text index', () => {
-    const start = `left("${col(1)}", 200)`;
-    const sort = renderIndex({
+  it('the check refuses any other function, column count or number in either index of a text', () => {
+    const value = `"${col(1)}"`;
+    const digest = `md5(${value})`;
+    const whole = `${value} collate "C"`;
+    const live = 'where "deleted_at" is null';
+    const short = `${live} and 500 >= length(${value})`;
+    const wholeIndex = renderIndex({
       tenantId: TENANT,
       plan: p,
       fieldId: field(1),
       n: 3,
-      variant: 'sort',
+      variant: 'whole',
     }).sql;
-    /** What takes the place of `left("f_…", 200)`. */
-    const calls = [
-      ...['right', 'lower', 'md5', 'pg_sleep', 'left_', 'substr'].map(
-        (fn) => `${fn}("${col(1)}", 200)`,
-      ),
-      `"left"("${col(1)}", 200)`,
-      `LEFT("${col(1)}", 200)`,
-      `pg_catalog.left("${col(1)}", 200)`,
-      `tenant_fn.left("${col(1)}", 200)`,
+    const refusedAt = (sql: string, from: string, to: string) => {
+      expect(sql.split(from), from).toHaveLength(2);
+      const changed = sql.replace(from, () => to);
+      expect(changed).not.toBe(sql);
+      expect(() => checkRenderedSql(changed), to).toThrow(GeneratedPlanError);
+    };
+    /** Calls and values neither index may hold. */
+    const strange = [
+      // The form of TS10BS13, and every other function.
+      ...['0', '1', '199', '200', '201', '2000', "'200'"].map((n) => `left(${value}, ${n})`),
       ...[
-        '0',
-        '1',
-        '199',
-        '201',
-        '2000',
-        '0200',
-        '-200',
-        '200.0',
-        "'200'",
-        '"200"',
-        '200::int',
-      ].map((n) => `left("${col(1)}", ${n})`),
-      `left("${col(1)}")`,
-      `left("${col(1)}", 200, 200)`,
-      'left()',
-      `left(left("${col(1)}", 200), 200)`,
-      `left(${col(1)}, 200)`,
-      `left('${col(1)}', 200)`,
-      `left("${col(1)}" collate "C", 200)`,
-      // The renderer writes no collation here, so none is let through.
-      `${start} collate "C"`,
-      `${start} collate "und-x-icu"`,
-      `${start} desc`,
-      `(${start})`,
-      `${start}::text`,
+        'sha256',
+        'sha512',
+        'lower',
+        'upper',
+        'length',
+        'pg_sleep',
+        'md5_',
+        'md4',
+        'hashtext',
+      ].map((fn) => `${fn}(${value})`),
+      `"md5"(${value})`,
+      `MD5(${value})`,
+      `Md5(${value})`,
+      `pg_catalog.md5(${value})`,
+      `"pg_catalog".md5(${value})`,
+      `tenant_fn.md5(${value})`,
+      `md5(${value}, 200)`,
+      `md5(${value}, ${value})`,
+      `md5(${digest})`,
+      `md5(left(${value}, 200))`,
+      'md5()',
+      'md5',
+      `md5(${col(1)})`,
+      `md5('${col(1)}')`,
+      `md5(${value} collate "C")`,
+      `md5(${value}::text)`,
+      `md5(500)`,
+      `${digest} collate "C"`,
+      `${digest} collate "und-x-icu"`,
+      `${digest} desc`,
+      `${digest} text_pattern_ops`,
+      `(${digest})`,
+      `${digest}::text`,
+      `${digest} = ${digest}`,
       // Only a field's own column.
-      'left("tenant_id", 200)',
-      'left("extra", 200)',
-      `left("${col(2)}_currency", 200)`,
-      `left("${TABLE}", 200)`,
+      'md5("tenant_id")',
+      'md5("extra")',
+      `md5("${col(2)}_currency")`,
+      `md5("${TABLE}")`,
       // The column count: a second part, before or after, of any sort.
-      `${start}, ${start}`,
-      `${start}, "${col(1)}"`,
-      `"${col(1)}", ${start}`,
-      `"owner_id", ${start}`,
-      `${start}, "owner_id"`,
-      `${start}, "id"`,
+      `${digest}, ${digest}`,
+      `${digest}, ${value}`,
+      `${value}, ${digest}`,
+      `"owner_id", ${digest}`,
+      `${digest}, "owner_id"`,
+      `${digest}, "id"`,
+      // The whole value in another order, or without its limit under this name.
+      `${value} collate "und-x-icu"`,
+      `${value} collate "c"`,
+      `${value} collate "POSIX"`,
+      `${value} collate C`,
+      `${value} collate 'C'`,
+      `${value} collate "pg_catalog"."C"`,
+      `${value} collate "C" collate "C"`,
+      `${value} collate "C" desc`,
+      `(${value} collate "C")`,
+      `${whole}, ${value}`,
+      `${whole}, "owner_id"`,
+      `"owner_id", ${whole}`,
+      `${whole}, "id"`,
+      `"owner_id" collate "C"`,
+      `"extra" collate "C"`,
     ];
+    /** The column index holds the md5 and no limit; the other the whole value and its limit. */
     for (const sql of [index, create]) {
-      expect(sql.split(start)).toHaveLength(2);
-      for (const call of calls) {
-        expect(() => checkRenderedSql(sql.replace(start, () => call)), call).toThrow(
-          GeneratedPlanError,
-        );
-      }
-      // Without the tenant, the type or the id round it.
-      for (const [from, to] of [
-        [`"tenant_id", "type_id", ${start}`, start],
-        [`"tenant_id", "type_id", ${start}`, `"type_id", ${start}`],
-        [`"tenant_id", "type_id", ${start}`, `"tenant_id", ${start}`],
-        [`"type_id", ${start}`, `${start}, "type_id"`],
-        [`${start}, "id"`, start],
-        [`${start}, "id"`, `"id", ${start}`],
-      ] as const) {
-        expect(sql).toContain(from);
-        expect(() => checkRenderedSql(sql.replace(from, () => to)), to).toThrow(GeneratedPlanError);
-      }
-      // Under the name of the sorting index, of a base index or of a constraint.
-      for (const suffix of ['i9u', 'type', 'owner', 'created', 'pkey', 'c1']) {
-        const other = sql.replace(`"${TABLE}_i1"`, `"${TABLE}_${suffix}"`);
-        expect(other).not.toBe(sql);
-        expect(() => checkRenderedSql(other), suffix).toThrow(GeneratedPlanError);
+      for (const one of [...strange, whole]) refusedAt(sql, digest, one);
+      // Under the name of the other index, of a base index or of a constraint.
+      for (const suffix of ['i1u', 'i9u', 'type', 'owner', 'created', 'pkey', 'c1']) {
+        refusedAt(sql, `"${TABLE}_i1"`, `"${TABLE}_${suffix}"`);
       }
     }
+    for (const sql of [wholeIndex, create]) {
+      const third = `${whole}, "id") `;
+      for (const one of [...strange, value, digest, `"${col(2)}_currency" collate "C"`]) {
+        refusedAt(sql, third, `${one}, "id") `);
+      }
+      for (const suffix of ['i1', 'i9', 'i01u', 'i1uu', 'type', 'owner', 'created', 'cv', 'c1']) {
+        refusedAt(sql, `"${TABLE}_i1u"`, `"${TABLE}_${suffix}"`);
+      }
+      // The limit: this number, this comparison, this column, once, and never left out.
+      for (const limit of [
+        '',
+        ...['499', '501', '0', '5000', '0500', '-500', '500.0', "'500'", '"500"', '500::int'].map(
+          (n) => ` and ${n} >= length(${value})`,
+        ),
+        ...['<', '>', '<=', '=', '<>', '> =', '!='].map(
+          (comparison) => ` and 500 ${comparison} length(${value})`,
+        ),
+        ` and length(${value}) <= 500`,
+        ` and length(${value}) >= 500`,
+        ` or 500 >= length(${value})`,
+        ` and not 500 >= length(${value})`,
+        ` and (500 >= length(${value}))`,
+        ` and 500 >= length("${col(2)}")`,
+        ` and 500 >= length("${col(2)}_currency")`,
+        ' and 500 >= length("type_id")',
+        ' and 500 >= length("extra")',
+        ` and 500 >= length(${digest})`,
+        ` and 500 >= length(${value}, 1)`,
+        ` and 500 >= length(${whole})`,
+        ' and 500 >= length()',
+        ` and 500 >= "length"(${value})`,
+        ` and 500 >= LENGTH(${value})`,
+        ` and 500 >= pg_catalog.length(${value})`,
+        ...['octet_length', 'char_length', 'pg_sleep', 'md5'].map(
+          (fn) => ` and 500 >= ${fn}(${value})`,
+        ),
+        ` and 500 >= ${value}`,
+        ` and 500 >= length(${value}) and 500 >= length(${value})`,
+        ` and 500 >= length(${value}) or true`,
+        ` and 500 >= length(${value}) is true`,
+        ' and "deleted_at" is null',
+      ]) {
+        refusedAt(sql, short, `${live}${limit}`);
+      }
+      refusedAt(sql, short, `where 500 >= length(${value})`);
+      refusedAt(sql, short, `where 500 >= length(${value}) and "deleted_at" is null`);
+      refusedAt(sql, short, short.replace('is null', 'is not null'));
+    }
+    // Without the tenant, the type or the id round it, for both forms.
+    for (const [sql, part] of [
+      [index, digest],
+      [create, digest],
+      [wholeIndex, whole],
+      [create, whole],
+    ] as const) {
+      const all = `("tenant_id", "type_id", ${part}, "id")`;
+      for (const list of [
+        `(${part}, "id")`,
+        `("type_id", ${part}, "id")`,
+        `("tenant_id", ${part}, "id")`,
+        `("tenant_id", ${part}, "type_id", "id")`,
+        `("type_id", "tenant_id", ${part}, "id")`,
+        `("tenant_id", "type_id", ${part})`,
+        `("tenant_id", "type_id", "id", ${part})`,
+        '("tenant_id", "type_id", "id")',
+      ]) {
+        // An index of the key alone is of the form of the base indexes: refused under `_i1u` only.
+        if (part === digest && list === '("tenant_id", "type_id", "id")') continue;
+        refusedAt(sql, all, list);
+      }
+    }
+    // A limit on no other index: the column index of the same text, the base ones, one of money.
+    const limited = ` and 500 >= length(${value})`;
+    refusedAt(index, live, `${live}${limited}`);
+    refusedAt(create, `${digest}, "id") ${live}`, `${digest}, "id") ${live}${limited}`);
+    refusedAt(create, `"owner_id", "id") ${live}`, `"owner_id", "id") ${live}${limited}`);
+    const money = renderIndex({
+      tenantId: TENANT,
+      plan: plan([column(2, 'money', { indexed: true })]),
+      fieldId: field(2),
+      n: 3,
+    }).sql;
+    refusedAt(money, live, `${live} and 500 >= length("${col(2)}_currency")`);
+    refusedAt(money, 'collate "C"', 'collate "und-x-icu"');
+    refusedAt(money, `"${col(2)}", "id"`, `"${col(2)}" collate "C", "id"`);
     // In no other place: another index, a default, a check, a statement of its own.
     const alter = `alter table ${t} add column "probe" text`;
-    for (const sql of [
-      sort.replace(`"${col(1)}" collate "und-x-icu"`, start),
-      create.replace('"type_id", "owner_id"', `"type_id", left("${col(1)}", 200)`),
-      create.replace('"type_id", "id")', `"type_id", left("${col(1)}", 200), "id")`),
-      create.replace('("version" >= 1)', `(${start} >= 1)`),
-      create.replace('where "deleted_at" is null', `where ${start} is null`),
-      `${alter} default ${start};\n`,
-      `select ${start};\n`,
-    ]) {
-      expect([sort, create]).not.toContain(sql);
-      expect(() => checkRenderedSql(sql), sql).toThrow(GeneratedPlanError);
+    for (const call of [digest, `length(${value})`]) {
+      refusedAt(create, '"type_id", "owner_id"', `"type_id", ${call}`);
+      refusedAt(create, '"type_id", "id")', `"type_id", ${call}, "id")`);
+      refusedAt(create, '("version" >= 1)', `(${call} >= 1)`);
+      refusedAt(create, '("version" >= 1)', `(500 >= ${call})`);
+      for (const sql of [`${alter} default ${call};\n`, `select ${call};\n`]) {
+        expect(() => checkRenderedSql(sql), sql).toThrow(GeneratedPlanError);
+      }
     }
   });
 
   it('an index of a hostile plan is still refused', () => {
     const good = column(1, 'text', { indexed: true });
     const hostile: Record<string, unknown>[] = [
-      { ...good, fieldId: `${field(1)}", 200), left("x` },
+      { ...good, fieldId: `${field(1)}"), md5("x` },
+      { ...good, fieldId: `${field(1)}" collate "C` },
+      { ...good, fieldId: `${field(1)}") or 500 >= length("x` },
       { ...good, fieldId: `${field(1)}"), "id"); drop table x; --` },
       { ...good, fieldId: field(1).toUpperCase() },
       { ...good, fieldId: `${field(1)}\n` },
       { ...good, kind: 'text", 200), pg_sleep(9' },
-      { ...good, kind: 'left' },
+      { ...good, kind: 'md5' },
       { ...good, kind: 'numeric', text: true },
       { ...good, length: 2000 },
       { ...good, indexed: 200 },
-      { ...good, text: 'left' },
+      { ...good, text: 'whole' },
     ];
     for (const one of hostile) {
       const of = plan([one]);
       const fieldId = one.fieldId as string;
       refused(() => renderCreate({ tenantId: TENANT, plan: of, base: BASE, n: 1 }));
       refused(() => renderIndex({ tenantId: TENANT, plan: of, fieldId, n: 1 }));
+      refused(() => renderIndex({ tenantId: TENANT, plan: of, fieldId, n: 1, variant: 'whole' }));
       refused(() => renderIndex({ tenantId: TENANT, plan: plan([good]), fieldId, n: 0 }));
     }
     refused(() =>

@@ -6,13 +6,13 @@ import {
   type FieldTypeKey,
   type RecordTypeDef,
 } from '../contract.ts';
-import { INDEX_FIELD_TYPES } from '../store/index-entries.ts';
+import { INDEX_FIELD_TYPES, TEXT_INDEX_TYPES } from '../store/index-entries.ts';
 import { TYPE_MOVE_MAX_COLUMNS } from './constants.ts';
 
 export interface MoveColumn {
   fieldId: string;
   kind: ColumnKind;
-  /** The column also gets the index that serves sorting by the whole text. */
+  /** When indexed, the column also gets the index on its whole value up to 500 characters. */
   text: boolean;
   /** The column gets the index of its kind. */
   indexed: boolean;
@@ -31,15 +31,19 @@ const KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>([
 ]);
 
 /**
- * The text types with a second index, for sorting by the whole text. `url` and `longText` are not
- * among them: an index row of PostgreSQL takes at most 2,704 bytes, a value of those types may be
- * larger, and a save would then fail.
+ * The types with a second index, on the whole value: every text the shared index keeps, and a
+ * choice. A lookup of a value that many records share is then answered from the index alone. The
+ * index leaves out a value of more than 500 characters, so a `url` or a computed text of any length
+ * is saved (docs/DECISIONS.md, TS10BS13a). `longText` is never indexed.
  */
-const SORT_INDEXED: ReadonlySet<FieldTypeKey> = new Set<FieldTypeKey>(['text', 'email', 'phone']);
+const WHOLE_INDEXED: ReadonlySet<FieldTypeKey> = new Set<FieldTypeKey>([
+  ...TEXT_INDEX_TYPES,
+  'choice',
+]);
 
 /**
  * The types whose `indexed` flag gives an index: those the shared index serves today, and money. The
- * index of a text column holds its first 200 characters (TS10BS13), so a `url` is safe here.
+ * index of a text column holds the md5 of the value, whose length never depends on the text's.
  * `longText` never gets one.
  */
 const INDEXABLE: ReadonlySet<FieldTypeKey> = new Set<FieldTypeKey>([...INDEX_FIELD_TYPES, 'money']);
@@ -55,7 +59,7 @@ export function columnsOf(type: RecordTypeDef): MoveColumn[] {
     columns.push({
       fieldId: field.id,
       kind,
-      text: SORT_INDEXED.has(field.type),
+      text: WHOLE_INDEXED.has(field.type),
       indexed: field.indexed === true && INDEXABLE.has(field.type),
     });
   }

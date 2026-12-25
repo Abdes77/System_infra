@@ -72,7 +72,7 @@ import {
   renderCreate,
   renderIndex,
   renderParity,
-  TEXT_INDEX_LENGTH,
+  WHOLE_TEXT_LENGTH,
 } from './render.ts';
 
 export interface ApplyGeneratedOptions {
@@ -397,28 +397,35 @@ async function generatedTables(q: postgres.Sql | Tx): Promise<string[]> {
 // "Matches": what the rendered SQL makes, as the catalog shows it
 
 const CREATE_INDEX =
-  /^create index (?:concurrently if not exists )?"([a-z0-9_]+)" on "tenant"\."(rt_m_[0-9a-f]{40})" \((.+)\) where "deleted_at" is null$/;
-const INDEX_COLUMN = /^"([a-z0-9_]+)"(?: collate "(C|und-x-icu)")?$/;
-/** The first characters of a text column (`TEXT_INDEX_LENGTH`), the one call an index holds. */
-const TEXT_START = new RegExp(`^left\\("(f_[0-9a-f]{32})", ${TEXT_INDEX_LENGTH}\\)$`);
-/** Between two parts of an index: each begins with a quoted name or with that call. */
-const NEXT_PART = /, (?=(?:left\()?")/;
+  /^create index (?:concurrently if not exists )?"([a-z0-9_]+)" on "tenant"\."(rt_m_[0-9a-f]{40})" \((.+)\) where "deleted_at" is null(?: and (.+))?$/;
+const INDEX_COLUMN = /^"([a-z0-9_]+)"(?: collate "(C)")?$/;
+/** The md5 of a text column, the one call an index holds. */
+const TEXT_DIGEST = /^md5\("(f_[0-9a-f]{32})"\)$/;
+/** What the index on the whole value of a text leaves out (`WHOLE_TEXT_LENGTH`). */
+const WHOLE_TEXT = new RegExp(`^${WHOLE_TEXT_LENGTH} >= length\\("(f_[0-9a-f]{32})"\\)$`);
 
 /** The `pg_get_indexdef` text of a rendered `create index` statement; null for another statement. */
 export function expectedIndexDef(statement: string): { name: string; def: string } | null {
   const m = CREATE_INDEX.exec(statement.trim());
   if (!m) return null;
-  const [, name, table, list] = m as unknown as [string, string, string, string];
-  const columns = list.split(NEXT_PART).map((part) => {
-    const text = TEXT_START.exec(part);
-    if (text) return `"left"(${text[1]}, ${TEXT_INDEX_LENGTH})`;
+  const [, name, table, list, limit] = m as unknown as [string, string, string, string, string?];
+  const columns = list.split(', ').map((part) => {
+    const text = TEXT_DIGEST.exec(part);
+    if (text) return `md5(${text[1]})`;
     const c = INDEX_COLUMN.exec(part);
     if (!c) throw new GeneratedApplyError('table_mismatch', 'an index column outside the pattern');
     return c[2] ? `${c[1]} COLLATE "${c[2]}"` : String(c[1]);
   });
+  let where = '(deleted_at IS NULL)';
+  if (limit !== undefined) {
+    const whole = WHOLE_TEXT.exec(limit);
+    if (!whole)
+      throw new GeneratedApplyError('table_mismatch', 'an index limit outside the pattern');
+    where = `(${where} AND (${WHOLE_TEXT_LENGTH} >= length(${whole[1]})))`;
+  }
   return {
     name,
-    def: `CREATE INDEX ${name} ON tenant.${table} USING btree (${columns.join(', ')}) WHERE (deleted_at IS NULL)`,
+    def: `CREATE INDEX ${name} ON tenant.${table} USING btree (${columns.join(', ')}) WHERE ${where}`,
   };
 }
 
@@ -764,7 +771,7 @@ function indexVariants(tenantId: string, plan: TypeTablePlan, fieldId: string) {
   const c = plan.columns.find((x) => x.fieldId === fieldId);
   const input = { tenantId, plan, fieldId, n: 1 };
   const variants = [renderIndex(input)];
-  if (c?.kind === 'text' && c.text) variants.push(renderIndex({ ...input, variant: 'sort' }));
+  if (c?.kind === 'text' && c.text) variants.push(renderIndex({ ...input, variant: 'whole' }));
   return variants;
 }
 
@@ -1162,7 +1169,7 @@ async function applyIndexes(
                 plan,
                 fieldId: item.fieldId,
                 n,
-                ...(k === 1 ? { variant: 'sort' as const } : {}),
+                ...(k === 1 ? { variant: 'whole' as const } : {}),
               });
               if (m.sql !== variant.sql) {
                 throw new GeneratedApplyError('index_mismatch', 'the plan changed meanwhile');

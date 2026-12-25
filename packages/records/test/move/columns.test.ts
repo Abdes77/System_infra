@@ -24,7 +24,7 @@ const typeOf = (fields: FieldDef[]): RecordTypeDef => ({
 
 describe('columnsOf', () => {
   it('every field type gets the kind of its values', () => {
-    // [type, kind, sorting index, index when flagged]
+    // [type, kind, index on the whole value, index when flagged]
     const expected: [FieldTypeKey, string, boolean, boolean][] = [
       ['text', 'text', true, true],
       ['longText', 'text', false, false],
@@ -33,13 +33,13 @@ describe('columnsOf', () => {
       ['date', 'date', false, true],
       ['dateTime', 'timestamptz', false, true],
       ['boolean', 'boolean', false, false],
-      ['choice', 'text', false, true],
+      ['choice', 'text', true, true],
       ['multiChoice', 'jsonb', false, false],
       ['reference', 'uuid', false, true],
       ['user', 'uuid', false, true],
       ['email', 'text', true, true],
       ['phone', 'text', true, true],
-      ['url', 'text', false, true],
+      ['url', 'text', true, true],
       ['multiReference', 'jsonb', false, false],
       ['attachment', 'jsonb', false, false],
       ['orgUnit', 'uuid', false, true],
@@ -58,12 +58,19 @@ describe('columnsOf', () => {
     expect(columnsOf(typeOf([field('number')]))[0]?.indexed).toBe(false);
   });
 
-  it('a url gets the short index and no sorting index, a long text none', () => {
-    const url = field('url', { indexed: true });
-    const long = field('longText', { indexed: true });
-    expect(columnsOf(typeOf([url, long]))).toEqual([
-      { fieldId: url.id, kind: 'text', text: false, indexed: true },
-      { fieldId: long.id, kind: 'text', text: false, indexed: false },
+  it('every flagged text gets both indexes, a long text none', () => {
+    const computed = { computed: { formula: '"a"', stored: true } };
+    const texts = (['text', 'email', 'phone', 'url', 'choice'] as const).flatMap((type) => [
+      field(type, { indexed: true }),
+      field(type, { indexed: true, ...computed }),
+    ]);
+    const long = [
+      field('longText', { indexed: true }),
+      field('longText', { indexed: true, ...computed }),
+    ];
+    expect(columnsOf(typeOf([...texts, ...long]))).toEqual([
+      ...texts.map((f) => ({ fieldId: f.id, kind: 'text', text: true, indexed: true })),
+      ...long.map((f) => ({ fieldId: f.id, kind: 'text', text: false, indexed: false })),
     ]);
   });
 

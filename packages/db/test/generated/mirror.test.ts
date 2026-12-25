@@ -3,7 +3,6 @@
 // migrator read and write under one lock, and an error of the phase stays until it is solved. On
 // `moved` alone, with tenants of this file: `getTenantDb` and `platformApi` read the process
 // environment, so it is pointed at that target here. Tables, rows and tenants go in `afterAll`.
-import { randomBytes } from 'node:crypto';
 import { connect as connectTcp, createServer, type Socket } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole, DbTarget, SqlRunner } from '../../src/contract.ts';
@@ -28,6 +27,7 @@ import {
   movedEnv,
   movedPlatformRow,
   movedTenant,
+  randomDigits,
   seedPlanned,
 } from './support.ts';
 
@@ -641,17 +641,17 @@ describe('last_error', () => {
   });
 
   it('index_failed stays for an index that was given up while other columns are made, and goes when it is built', async () => {
-    // With a sorting index, which holds the whole text; the column index has its first characters.
-    const field = { ...col('text'), text: true };
+    // A number: no text of any length makes a build fail (TS10BS13a), a number of many digits does.
+    const field = col('numeric');
     const type = await created(await newTenant(), planOf([field]));
     const column = `f_${field.fieldId.replaceAll('-', '')}`;
     type.plan = { ...type.plan, columns: [{ ...field, indexed: true }] };
     await asMovedTenant(type.tenantId, async (c) => {
-      // No btree entry holds this value: the build of the sorting index ends invalid.
+      // No btree entry holds this value: the build of the index ends invalid.
       await c.query(
         `insert into tenant."${type.table}" (tenant_id, id, type_id, "${column}")
          values ($1, $2, $3, $4)`,
-        [type.tenantId, newId(), type.typeId, randomBytes(9600).toString('base64')],
+        [type.tenantId, newId(), type.typeId, randomDigits(8000)],
       );
       await c.query(
         'update tenant.record_type_placements set plan = $2::jsonb where type_id = $1',
@@ -675,7 +675,7 @@ describe('last_error', () => {
     expect(await mirror(type)).toMatchObject({ ddl_pending: false, last_error: error });
     // The value repaired, the index asked for again.
     await asMovedTenant(type.tenantId, async (c) => {
-      await c.query(`update tenant."${type.table}" set "${column}" = 'short'`);
+      await c.query(`update tenant."${type.table}" set "${column}" = 7`);
       await c.query(
         `update tenant.record_type_columns set index_state = 'requested'
           where type_id = $1 and field_id = $2`,

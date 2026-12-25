@@ -72,6 +72,7 @@ export {
   renderCreate,
   renderIndex,
   renderParity,
+  WHOLE_TEXT_LENGTH,
 } from './generated/render.ts';
 export {
   GeneratedReplayError,

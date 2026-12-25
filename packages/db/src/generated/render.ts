@@ -43,8 +43,9 @@ const FIELD_COLUMN = /^f_[0-9a-f]{32}(_currency)?$/;
 const OBJECT_SUFFIX = /^(pkey|cv|cx|c[1-9][0-9]{0,2}|type|owner|created|i[1-9][0-9]{0,2}u?)$/;
 const MONEY_SUFFIX = /^c[1-9][0-9]{0,2}$/;
 const INDEX_SUFFIX = /^(type|owner|created|i[1-9][0-9]{0,2}u?)$/;
-/** The column index of a field; with `u` it is the sorting index of a text. */
+/** The column index of a field; with `u` it is the index on the whole value of a text. */
 const COLUMN_INDEX_SUFFIX = /^i[1-9][0-9]{0,2}$/;
+const WHOLE_INDEX_SUFFIX = /^i[1-9][0-9]{0,2}u$/;
 const MAX_NAME = 63;
 
 /** The base column types the renderer accepts (catalog `format_type` spelling). */
@@ -78,15 +79,14 @@ const KIND_TYPES: Readonly<Record<ColumnKind, string>> = {
   uuid: 'uuid',
 };
 /**
- * The characters of a text its column index holds. An index row takes at most 2,704 bytes, so an
- * index on the whole text would make the save of a longer value fail; 200 characters are at most
- * 800 bytes. A lookup compares the same expression and checks the whole value on the row, as with the
- * shared index of the record store, whose `TEXT_ENTRY_LENGTH` this equals (a test holds them equal:
- * `@erp/db` does not import records). PostgreSQL does not call `left` leakproof, so under row
- * security it takes the comparison as a filter and never as the condition of the index
- * (docs/DECISIONS.md, TS10BS13).
+ * The most characters a text may have to be in the index on its whole value (`_i<p>u`). An index
+ * row takes at most 2,704 bytes and 500 characters are at most 2,000, so no text makes a save fail:
+ * a longer one is only in the column index, by its md5 (`_i<p>`, 32 characters for any value). Under
+ * row security a comparison is the condition of an index only when its functions are leakproof, as
+ * `md5(text)` and `texteq` are and `left` is not (docs/DECISIONS.md, TS10BS13a). A lookup must
+ * repeat the condition `500 >= length(f)` and the collation "C" to be answered by the whole value.
  */
-export const TEXT_INDEX_LENGTH = 200;
+export const WHOLE_TEXT_LENGTH = 500;
 /** Kinds without a field index (2.5: unselective, or an extension the migrator may not create). */
 const UNINDEXED: ReadonlySet<ColumnKind> = new Set(['boolean', 'jsonb']);
 
@@ -214,19 +214,33 @@ function moneyCheckSql(table: string, c: PlannedColumn): string {
 const ref = (table: string) => `${q('tenant')}.${q(table)}`;
 const LIVE = `where ${q('deleted_at')} is null`;
 
-/** The base and field indexes of a table, each `(tenant_id, type_id, …, id) where deleted_at is null`. */
-function indexSql(table: string, suffix: string, middle: string[], concurrently: boolean): string {
+/** What an index holds between the type and the id, and which texts it leaves out, if any. */
+interface IndexParts {
+  suffix: string;
+  middle: string[];
+  /** The text column whose values above `WHOLE_TEXT_LENGTH` characters are not in the index. */
+  upTo?: string;
+}
+
+/**
+ * The base and field indexes of a table, each `(tenant_id, type_id, …, id) where deleted_at is null`,
+ * and for the whole value of a text `and 500 >= length(f)`.
+ */
+function indexSql(table: string, index: IndexParts, concurrently: boolean): string {
   const head = concurrently ? 'create index concurrently if not exists' : 'create index';
-  const columns = [q('tenant_id'), q('type_id'), ...middle, q('id')].join(', ');
-  return `${head} ${q(`${table}_${suffix}`)} on ${ref(table)} (${columns}) ${LIVE}`;
+  const columns = [q('tenant_id'), q('type_id'), ...index.middle, q('id')].join(', ');
+  const short = index.upTo ? ` and ${WHOLE_TEXT_LENGTH} >= length(${q(index.upTo)})` : '';
+  return `${head} ${q(`${table}_${index.suffix}`)} on ${ref(table)} (${columns}) ${LIVE}${short}`;
 }
 
 /**
  * The field indexes of one column of 2.5's table: zero, one, or two (text with `text: true`). The
- * column index of a text holds its first characters, in the column's own collation: it is for `eq`
- * and `in`, which ask no byte order. The second one, for sorting, holds the whole text.
+ * column index of a text holds the md5 of the value, for a lookup of any length that then compares
+ * the value on the row. The second one holds the whole value up to `WHOLE_TEXT_LENGTH` characters,
+ * so a lookup is answered from the index alone. Its order is that of the bytes, which no new
+ * version of a collation changes; no index serves sorting by a text.
  */
-function fieldIndexes(c: PlannedColumn): { suffix: string; middle: string[] }[] {
+function fieldIndexes(c: PlannedColumn): IndexParts[] {
   if (UNINDEXED.has(c.kind)) return [];
   if (c.kind === 'money') {
     return [
@@ -236,10 +250,14 @@ function fieldIndexes(c: PlannedColumn): { suffix: string; middle: string[] }[] 
       },
     ];
   }
-  const column = c.kind === 'text' ? `left(${q(c.column)}, ${TEXT_INDEX_LENGTH})` : q(c.column);
-  const out = [{ suffix: `i${c.position}`, middle: [column] }];
+  const column = c.kind === 'text' ? `md5(${q(c.column)})` : q(c.column);
+  const out: IndexParts[] = [{ suffix: `i${c.position}`, middle: [column] }];
   if (c.kind === 'text' && c.text) {
-    out.push({ suffix: `i${c.position}u`, middle: [`${q(c.column)} collate "und-x-icu"`] });
+    out.push({
+      suffix: `i${c.position}u`,
+      middle: [`${q(c.column)} collate "C"`],
+      upTo: c.column,
+    });
   }
   return out;
 }
@@ -305,12 +323,12 @@ export function renderCreate(i: {
     `create table ${ref(table)} (\n  ${definitions.join(',\n  ')}\n)`,
     `select tenant_fn.protect('tenant.${table}')`,
     `comment on table ${ref(table)} is '${comment}'`,
-    indexSql(table, 'type', [], false),
-    indexSql(table, 'owner', [q('owner_id')], false),
-    indexSql(table, 'created', [q('created_at')], false),
+    indexSql(table, { suffix: 'type', middle: [] }, false),
+    indexSql(table, { suffix: 'owner', middle: [q('owner_id')] }, false),
+    indexSql(table, { suffix: 'created', middle: [q('created_at')] }, false),
     ...columns
       .filter((c) => c.indexed)
-      .flatMap((c) => fieldIndexes(c).map((x) => indexSql(table, x.suffix, x.middle, false))),
+      .flatMap((c) => fieldIndexes(c).map((x) => indexSql(table, x, false))),
   ];
   return finish(table, 'create', n, statements);
 }
@@ -352,28 +370,28 @@ export function renderColumns(i: {
 /**
  * `index`: one `create index concurrently if not exists`, outside a transaction. The field must
  * be `indexed` in the plan and of an indexed kind. A text field with `text: true` has two indexes
- * (2.5); `variant: 'sort'` renders the second (ICU) one, the default the column index.
+ * (2.5); `variant: 'whole'` renders the second, on the whole value, the default the column index.
  */
 export function renderIndex(i: {
   tenantId: string;
   plan: TypeTablePlan;
   fieldId: string;
   n: number;
-  variant?: 'column' | 'sort';
+  variant?: 'column' | 'whole';
 }): RenderedMigration {
   const input = checkKeys(i, ['tenantId', 'plan', 'fieldId', 'n', 'variant'], 'input');
   const tenantId = checkId(input.tenantId, 'tenant id');
   const plan = planOf(input.plan);
   const n = checkN(input.n);
   const variant = input.variant ?? 'column';
-  if (variant !== 'column' && variant !== 'sort') refuse('variant outside the enum');
+  if (variant !== 'column' && variant !== 'whole') refuse('variant outside the enum');
   const table = generatedTableName(tenantId, plan.typeId);
   const column = columnOf(planned(plan), plan, input.fieldId, 'fieldId');
   if (!column.indexed) refuse('fieldId is not indexed in the plan');
   const indexes = fieldIndexes(column);
-  const chosen = variant === 'sort' ? indexes[1] : indexes[0];
+  const chosen = variant === 'whole' ? indexes[1] : indexes[0];
   if (!chosen) refuse('the field has no index of that variant');
-  return finish(table, 'index', n, [indexSql(table, chosen.suffix, chosen.middle, true)], true);
+  return finish(table, 'index', n, [indexSql(table, chosen, true)], true);
 }
 
 /** `parity`: `add column` per system column the records table has and the generated table lacks. */
@@ -723,20 +741,31 @@ class Statement {
     this.takeWord('not', 'valid');
     return { kind: 'add_check', columns };
   }
-  /** `left("f_<32 hex>", 200)`: the one call an index may hold. Answers the column's name. */
-  private textStart(): string {
-    this.word('left');
-    this.punct('(');
+  /** `"f_<32 hex>"`: the value of a field, never a currency or a base column. */
+  private textColumn(): string {
     const name = this.column();
     if (!FIELD_COLUMN.test(name) || name.endsWith('_currency')) sqlRefused('text index column');
-    this.punct(',');
-    const length = this.peek();
-    if (length?.t !== 'number' || length.v !== String(TEXT_INDEX_LENGTH)) {
-      sqlRefused('text index length');
-    }
-    this.k++;
+    return name;
+  }
+  /** `md5("f_<32 hex>")`: the one call an index may hold. Answers the column's name. */
+  private textDigest(): string {
+    this.word('md5');
+    this.punct('(');
+    const name = this.textColumn();
     this.punct(')');
     return name;
+  }
+  /** `and 500 >= length("f_<32 hex>")`, of the column the index holds. */
+  private wholeOnly(column: string): void {
+    this.word('and');
+    const most = this.peek();
+    if (most?.t !== 'number' || most.v !== String(WHOLE_TEXT_LENGTH)) sqlRefused('text length');
+    this.k++;
+    this.punct('>=');
+    this.word('length');
+    this.punct('(');
+    this.column(column);
+    this.punct(')');
   }
   private createIndex(alone: boolean): RenderedStatement {
     this.word('create', 'index');
@@ -755,19 +784,30 @@ class Statement {
     this.punct(',');
     columns.push(this.column('type_id'));
     this.punct(',');
-    if (this.isWord('left')) {
+    // The column of an index on a whole text; its name is taken by that form alone.
+    let whole: string | null = null;
+    if (WHOLE_INDEX_SUFFIX.test(suffix)) {
+      whole = this.textColumn();
+      columns.push(whole);
+      this.word('collate');
+      if (this.ident() !== 'C') sqlRefused('collation');
+      this.punct(',');
+      columns.push(this.column('id'));
+    } else if (this.isWord('md5')) {
       // Only the column index of a text, and nothing beside it but the id.
       if (!COLUMN_INDEX_SUFFIX.test(suffix)) sqlRefused('text index under another name');
-      columns.push(this.textStart());
+      columns.push(this.textDigest());
       this.punct(',');
       columns.push(this.column('id'));
     } else {
       for (;;) {
         const name = this.column();
         columns.push(name);
+        // The currency of a money index is the one other column with a collation: a whole text
+        // without the limit on its length would make the save of a long one fail.
         if (this.takeWord('collate')) {
-          const collation = this.ident();
-          if (collation !== 'C' && collation !== 'und-x-icu') sqlRefused('collation');
+          const currency = FIELD_COLUMN.test(name) && name.endsWith('_currency');
+          if (!currency || this.ident() !== 'C') sqlRefused('collation');
         }
         if (name === 'id' && this.isPunct(')')) break;
         this.punct(',');
@@ -777,6 +817,7 @@ class Statement {
     this.word('where');
     this.column('deleted_at');
     this.word('is', 'null');
+    if (whole !== null) this.wholeOnly(whole);
     return { kind: concurrently ? 'index_concurrently' : 'index', columns };
   }
   private protect(): RenderedStatement {
@@ -821,11 +862,12 @@ class Statement {
  * table: a `create` (`create table` with its key and fixed checks, then once each its
  * `tenant_fn.protect` and its comment, then its indexes, the three base ones among them), or
  * `alter table … add column` and the money checks of added columns, or, behind the no-transaction
- * first line and only there, one concurrent index. The column index of a text is the only index
- * with a call in it, `left("f_<hex>", 200)`. Identifiers are double-quoted and match the table,
- * object, field or base patterns (at most 63 characters); that line is the only comment. Answers
- * the statements, so a caller can hold them against the kind the SQL is said to be (`isOfKind`) and
- * follow the columns.
+ * first line and only there, one concurrent index. Two indexes of a text have a form of their own:
+ * `_i<p>` may hold the call `md5("f_<hex>")`, and `_i<p>u` is `"f_<hex>" collate "C"` with
+ * `and 500 >= length("f_<hex>")` of the same column behind the `where`, nothing else. Identifiers
+ * are double-quoted and match the table, object, field or base patterns (at most 63 characters);
+ * that line is the only comment. Answers the statements, so a caller can hold them against the kind
+ * the SQL is said to be (`isOfKind`) and follow the columns.
  */
 export function checkRenderedSql(sql: string): RenderedStatement[] {
   if (typeof sql !== 'string') sqlRefused('not a string');

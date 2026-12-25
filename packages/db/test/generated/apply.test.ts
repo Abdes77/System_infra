@@ -3,7 +3,7 @@
 // names its tenants; every table it makes is dropped in `afterAll` (test cleanup only), with the
 // rows, the ledger rows and the tenants. The last case runs `migrate` on `test`, where no
 // generated table may ever appear.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole, DbTarget, SqlRunner } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
@@ -26,6 +26,7 @@ import {
   generatedTablesIn,
   movedEnv,
   movedTenant,
+  randomDigits,
   requestPlanChange,
   type ScratchTenantDatabase,
   scratchTenantDatabase,
@@ -425,35 +426,19 @@ describe('the generated-migrations phase', () => {
 
   it('drops an index that ends invalid, counts the attempt, and leaves the request failed after three', async () => {
     const tenantId = await newTenant();
-    // The sorting index of a text holds the whole of it; the column index, its first characters.
-    const field = col('text', false, true);
+    // A number: no text of any length makes a build fail (TS10BS13a), a number of many digits does.
+    const field = col('numeric', false);
     let plan = planOf(newId(), [field]);
     const table = await created(tenantId, plan);
     plan = await requestIndex(tenantId, plan, field.fieldId);
     const column = `f_${field.fieldId.replaceAll('-', '')}`;
-    const indexName = `${table}_i1u`;
-    // The column index is built and recorded, as a run stopped between the two leaves it.
-    const first = renderIndex({ tenantId, plan, fieldId: field.fieldId, n: 2 });
-    await runSql(first.sql);
-    await asTenant(tenantId, (c) =>
-      c.query(
-        `insert into meta.generated_migrations (name, tenant_id, type_id, kind, sql, checksum)
-         values ($1, $2, $3, 'index', $4, $5)`,
-        [
-          first.name,
-          tenantId,
-          plan.typeId,
-          first.sql,
-          createHash('sha256').update(first.sql).digest('hex'),
-        ],
-      ),
-    );
+    const indexName = `${table}_i1`;
     // A value no btree entry can hold (it does not compress below a third of a page): the phase's
     // own build fails half way and leaves its index behind, invalid.
     await asTenant(tenantId, (c) =>
       c.query(
         `insert into tenant."${table}" (tenant_id, id, type_id, "${column}") values ($1, $2, $3, $4)`,
-        [tenantId, newId(), plan.typeId, randomBytes(9600).toString('base64')],
+        [tenantId, newId(), plan.typeId, randomDigits(8000)],
       ),
     );
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -467,7 +452,7 @@ describe('the generated-migrations phase', () => {
       });
       expect(result).toEqual({
         applied: [],
-        failed: [{ name: `g_${table}_index_3`, error: 'index_failed' }],
+        failed: [{ name: `g_${table}_index_2`, error: 'index_failed' }],
       });
       expect(log.join('\n')).toContain(
         `the build ended invalid (attempt ${attempt} of 3${attempt < 3 ? '' : ', left failed'})`,
@@ -487,7 +472,7 @@ describe('the generated-migrations phase', () => {
         expect((await placement(tenantId, plan.typeId))?.last_error).toEqual(error);
       }
     }
-    expect((await ledger(tenantId)).map((r) => r.kind)).toEqual(['create', 'index']);
+    expect((await ledger(tenantId)).map((r) => r.kind)).toEqual(['create']);
   });
 
   it('an invalid index a killed run left behind is dropped first and built: it costs no attempt', async () => {

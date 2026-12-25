@@ -9,7 +9,7 @@
 // TS10AS01). The global setup migrates `moved` beside `test`, so `ensureMoved` finds it ready.
 
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { DbTarget, SqlRunner } from '../../src/contract.ts';
 import { type Env, localDbEnv } from '../../src/env.ts';
 import { generatedTableName, type TypeTablePlan } from '../../src/generated/plan.ts';
@@ -251,6 +251,16 @@ export async function deleteMovedTenants(tenantIds: readonly string[]): Promise<
   );
 }
 
+/**
+ * A whole number of `length` random digits, for a `numeric` column: at 8,000 digits (4,000 bytes that
+ * do not compress) no btree entry holds it, so the build of its index ends invalid.
+ */
+export function randomDigits(length: number): string {
+  let digits = '1';
+  while (digits.length < length) digits += String(randomInt(1e9)).padStart(9, '0');
+  return digits.slice(0, length);
+}
+
 /** What every scratch tenant database of these tests is named with. */
 export const SCRATCH_TENANT_PREFIX = 'erp_t10a_apply_';
 
@@ -307,7 +317,7 @@ export interface ScratchTenantDatabase {
   /** The database id in `platform.databases` of `moved` and in the URLs of `env`. */
   id: string;
   name: string;
-  /** `moved`'s variables plus the migrator's URL of this database under `id`. */
+  /** `moved`'s variables plus the migrator's and the client's URL of this database under `id`. */
   env: Env;
   /** The target of `withConn` for this database (with `env`). */
   target: DbTarget;
@@ -384,12 +394,13 @@ export async function scratchTenantDatabase(
   const name = `${prefix}${tag}`;
   const id = `t10a${tag}`;
   const base = movedEnv();
-  const url = new URL(base.MIGRATOR_TENANT_DATABASE_URL ?? '');
-  url.pathname = `/${name}`;
-  const env: Env = {
-    ...base,
-    [`MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`]: url.toString(),
-  };
+  const env: Env = { ...base };
+  // The migrator's URL, and the app role's for a test that asks as `erp_client`.
+  for (const role of ['MIGRATOR', 'CLIENT']) {
+    const url = new URL(base[`${role}_TENANT_DATABASE_URL`] ?? '');
+    url.pathname = `/${name}`;
+    env[`${role}_TENANT_DATABASE_URL_${id.toUpperCase()}`] = url.toString();
+  }
   await createScratchDatabase(name, base);
   await withConn(
     'migrator',
