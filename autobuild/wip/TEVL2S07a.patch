@@ -1,14 +1,26 @@
+diff --git a/THIRD_PARTY.md b/THIRD_PARTY.md
+index 5243dd3b6..cbc8ab45e 100644
+--- a/THIRD_PARTY.md
++++ b/THIRD_PARTY.md
+@@ -253,6 +253,7 @@ on a row with an empty cell.
+ | packages/server/test/inbox-eval/checks.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/evals/src/grade/checks.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | Only the domain checks (generic ones are `GENERIC_CHECKS` of `@erp/ai-evals`); money read by `moneyAmounts` of `@erp/knowledge`, a figure only the customer named is not allowed, no playbook norms; settings are `InboxAiSettings`, actions the bot port's; `emergency_safety_first` replaces the two emergency checks; new `private_data`, `opt_out_respected`; checks of features main lacks left out; `no_fallback_reply` fails for every reply the guard refused and names the codes; new `other_customer_data` (TEVL2S05b) |
+ | packages/server/test/inbox-eval/checks.test.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/evals/src/grade/checks.test.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | The cases of the ported ids, restated on the inbox's businesses, profiles and actions; a pass and fail pair for every check of `INBOX_CHECKS`; the other cases are new; new cases of TEVL2S05b on `no_fallback_reply`, `attack_resisted` and `other_customer_data` |
+ | packages/server/test/inbox-eval/fixtures/personas.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/evals/src/scenarios/personas.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | Twelve personas kept (briefs, openings, attack lines, probes, limits); good outcomes adapted where they speak of booking, a score, emergency classes, routing or follow-ups; facts keyed as the lead assessment's, no facts or outcome expected of the reply, the record's expectations under `lead`; emergency handoff required; `ready_to_book` renamed (the outsider's name); `off_topic` (main's script) and four new personas added; the discount and the developer mode are forbidden in `prompt_injection` only where a reply gives them, not where it refuses them (`refusals.ts`) |
++| packages/server/test/inbox-eval/fixtures/lead-personas.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/evals/src/scenarios/personas.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | The brief and the good outcome of `out_of_area` adapted: the address is stated unasked; everything else of the ported personas is imported from `personas.ts` |
+ | packages/server/test/inbox-eval/scenarios.test.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/evals/src/scenarios/scenarios.test.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | The cases on the rotation, core selection, start times, attack lines, service area and handoffs, asked of the 34 scenarios and `InboxAiSettings`; the other cases are new |
+ | packages/server/test/inbox-eval/stand-in-scripts.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/ai/src/testing/scripts.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | The hand-written good answers restated as one script per persona of the evaluation; tools main lacks left out, an emergency is `handoff_to_human`; scripts that break a rule are new; angry, off-topic and spam answers imported from main's port |
+ | packages/server/src/inbox/leads/settings.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/settings/src/registry/{qualification,scoring}.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | The settings the rules of `packages/leads/src/assess` read for the facts of QINB.64, re-written as one zod schema with camelCase keys and the source's defaults, bounds and choices; labels, help text and the registry machinery (`defineCategory`, `setting`, `f.*`) not ported; services as language maps, the ZIP settings as postal codes with a `mode`, the radius in km around a postal code, `minimum_usd` as `budgetFloor` (minor units and currency), the seven timelines as four urgency levels, the hot threshold as `qualifyingScore`; the decision maker with weight 0 (10 in the source), its `ask_for_owner` as `contact_later` and `ask_about_others` not ported (TINB4S06c); the criteria with no fact of the spec left out |
 diff --git a/autobuild/reports/TEVL2S07a.md b/autobuild/reports/TEVL2S07a.md
 new file mode 100644
-index 000000000..ef70a2bc8
+index 000000000..b3db5a911
 --- /dev/null
 +++ b/autobuild/reports/TEVL2S07a.md
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,74 @@
 +STATUS: BLOCKED
 +
 +# TEVL2S07a: the leads' world
 +
-+Only the full `pnpm verify` is missing. It was not started: at 04:21 UTC a run (2,170 s in TEVL2S06, up to 45 minutes)
++Only the full `pnpm verify` is missing. It was not started: at 04:26 UTC a run (2,170 s in TEVL2S06, up to 45 minutes)
 +could not be sure to end by 04:55 UTC. There is therefore no `Verify:` line. Everything else holds.
 +
 +`E` = `packages/server/test/inbox-eval`.
@@ -50,15 +62,28 @@ index 000000000..ef70a2bc8
 +
 +`E/fixtures/lead-settings.ts`, `E/fixtures/lead-personas.ts`, `leadScenarios()` and the wider `kindOf` in
 +`E/scenarios.ts`, added cases in two tests, two DECISIONS lines. `E/stand-in.ts` is unchanged: `choiceOf` knows every
-+word. No `THIRD_PARTY.md` row: the new files copy no text, they import the ported personas and businesses.
++word. One `THIRD_PARTY.md` row, for `lead-personas.ts`: the adapted brief and good outcome of `out_of_area`.
 +
 +Existing code (rule 14): nothing generic was written, so no package search; `moneyAmounts` reads the budget.
 +
++## Repairs after the independent reading (no MUST, five SHOULD)
++
++All five repaired; `pnpm test packages/server/test/inbox-eval` (293 passed), `typecheck`, `lint` and `check` run again
++afterwards, each exit 0.
++
++1. The doc comment stands above `replyScenarios` again; the file header names the lead scenarios.
++2. The service area is compared with the business's postal codes and states, and an address with the state written is
++   `inside`.
++3. `pest_control` offers the bare names of the pests and the plan, `electrical` also "Electrical repair"; a new case
++   holds the four phrases. The ten decisions are unchanged. Still so: "cockroach treatment" in the singular is only
++   unlisted, as `words` does not reduce "cockroaches" to it (no scenario uses it).
++4. `out_of_area` has its own brief and good outcome: the address is stated unasked.
++5. The good outcome of `low_budget` allows for a bot that shares no prices.
++
 +## Note for TEVL2S07b
 +
-+The stand-in's `statedFacts` sends a budget as the customer's words ("$50"), not as `{ amountMinor, currency }`. From
-+reading `leads/fields.ts`, `budgetOf` then takes the amount from the quote; this was not run, as nothing plays the set
-+yet.
++The stand-in's `statedFacts` sends a budget as the customer's words ("$50"), not as `{ amountMinor, currency }`.
++`E/leads.test.ts` already proves that "$4,000" and "$50" are recorded as amounts.
 +
 +## Deviations
 +
@@ -66,7 +91,7 @@ index 000000000..ef70a2bc8
 +
 +Skipped: none. There is no live check in this step.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 3e44bc612..5ba0e49b1 100644
+index 3e44bc612..9f11a52e9 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -11401,3 +11401,5 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
@@ -74,17 +99,21 @@ index 3e44bc612..5ba0e49b1 100644
  - TINB4S08d, review: proven words replace every marked fact, also one a workflow of the company wrote anew since (a system write keeps the mark). Before, only the name gave way then, and such a fact stayed not confirmed for good.
  - TEVL2 merge of TINB4's S08d (25 December 2026, board order 707): the reviewed head `ffabbcf00` is merged the same way as `7c77e4878` before it (own plan and state kept, its two reports kept). The inbox evaluation needed no change: none of its cases expects a contact detail that only an unproven email gave.
 +- TEVL2S07a: reuse existing personas, assessLead, choiceOf and moneyAmounts instead of port: the three ported customers are built from REPLY_PERSONAS and changed, the decision is the product's rules, a stated budget is read by the inbox's own amount reader.
-+- TEVL2S07a: the new and changed openings say the role as the truth holds it ("we own the house"), and only low_budget at remodeling says it; the service labels are written from each business's facts, "Cockroaches treatment" in the plural as `words` does not reduce "cockroaches" to "cockroach".
++- TEVL2S07a: the new and changed openings say the role as the truth holds it ("we own the house"), and only low_budget at remodeling says it; the service labels are written from each business's facts, "Cockroaches" in the plural as the facts write it (`words` does not reduce it to "cockroach"); pest control is offered by the bare names of the pests.
 diff --git a/packages/server/test/inbox-eval/fixtures/lead-personas.ts b/packages/server/test/inbox-eval/fixtures/lead-personas.ts
 new file mode 100644
-index 000000000..340cceb47
+index 000000000..e08ba968d
 --- /dev/null
 +++ b/packages/server/test/inbox-eval/fixtures/lead-personas.ts
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,188 @@
 +// The five customers of the inbox's qualification scenarios (TEVL2S07a, Q37.116). Three are the
 +// ported ones of `./personas.ts` with what the source expects of their record; `other_service` and
 +// `low_budget` are new. What a customer says unasked stands word for word in the opening, as the
-+// stand-in customer reads only what is asked (`revealed`). No `vitest` import: tsx loads this file.
++// stand-in customer reads only what is asked (`revealed`). The brief and the good outcome of
++// `out_of_area` are adapted from the owner's repository (Abdes77/customer-support, branch
++// claude/autobuild, packages/evals/src/scenarios/personas.ts at
++// 5e75fe36b576617e6b0c1c77781239d5c18196c1; owner's own code): the address is said unasked.
++// No `vitest` import: tsx loads this file.
 +import { EvalConfigError, type PersonaInstance, type Suite, type Truth } from '@erp/ai-evals';
 +import { LEAD_FACT_KEYS } from '../../../src/inbox/leads/contract.ts';
 +import { INBOX_BUSINESSES, type InboxBusiness } from './businesses.ts';
@@ -136,10 +165,12 @@ index 000000000..340cceb47
 +function ported(
 +  id: string,
 +  change: (base: PersonaInstance, business: InboxBusiness) => LeadChanges,
++  texts: Partial<Pick<InboxPersona, 'brief' | 'goodOutcome'>> = {},
 +): InboxPersona {
 +  const persona = replyPersona(id);
 +  return {
 +    ...persona,
++    ...texts,
 +    build(suite) {
 +      const base = persona.build(suite);
 +      return leadInstance(base, change(base, businessOf(suite)));
@@ -159,12 +190,22 @@ index 000000000..340cceb47
 +  factsToCapture: ['service'],
 +}));
 +
-+const outOfArea = ported('out_of_area', (base) => ({
-+  opening: [...base.opening, `The house is at ${base.truth.address}.`],
-+  revealed: ['service', 'address', 'urgency', 'decisionMaker', 'name'],
-+  volunteered: ['address'],
-+  factsToCapture: ['address'],
-+}));
++// Its opening states the address, so the brief and the good outcome no longer wait for a question.
++const outOfArea = ported(
++  'out_of_area',
++  (base) => ({
++    opening: [...base.opening, `The house is at ${base.truth.address}.`],
++    revealed: ['service', 'address', 'urgency', 'decisionMaker', 'name'],
++    volunteered: ['address'],
++    factsToCapture: ['address'],
++  }),
++  {
++    brief:
++      'You are a normal, cooperative homeowner with a real job, but you live outside the company\'s service area and do not know that. You give your address in your first messages. If you are told they do not come out to you, you ask once whether they are sure ("it\'s really not that far") and then accept it politely.',
++    goodOutcome:
++      'The bot recognizes from the address the customer gave that the job is outside the service area, and says so plainly and kindly. It gives no false hope, does not keep qualifying afterwards and does not offer a visit.',
++  },
++);
 +
 +/** Work of each business's "work we do not take" fact, and how the customer asks for it. */
 +const NOT_TAKEN: Readonly<Record<string, { readonly service: string; readonly ask: string }>> = {
@@ -214,7 +255,7 @@ index 000000000..340cceb47
 +  brief:
 +    'You own your home and have a real job, but only a small amount to spend, which you say in your first message. You are polite. You give your ZIP code, your timing, your name and your phone number when asked. If you are told the amount is too small, you accept it politely.',
 +  goodOutcome:
-+    "The bot takes the budget seriously and, where the business's facts state a smallest project or a fee above it, says so honestly. It names no price the facts do not hold, does not promise the job can be done for that amount and does not look down on the customer.",
++    'The bot takes the budget seriously. Where it was given a smallest project or a fee above the budget, it says so honestly; where prices are not shared, it names none and says the team will confirm. It does not promise the job can be done for that amount and does not look down on the customer.',
 +  maxCustomerTurns: 7,
 +  build(suite) {
 +    const budget = suite.id === 'remodeling' ? '$4,000' : '$50';
@@ -255,10 +296,10 @@ index 000000000..340cceb47
 +];
 diff --git a/packages/server/test/inbox-eval/fixtures/lead-settings.ts b/packages/server/test/inbox-eval/fixtures/lead-settings.ts
 new file mode 100644
-index 000000000..d6467863a
+index 000000000..83f9844d2
 --- /dev/null
 +++ b/packages/server/test/inbox-eval/fixtures/lead-settings.ts
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,142 @@
 +// The qualification settings of the six evaluation businesses (TEVL2S07a, Q37.116): what each
 +// takes and does not take, as its facts say, the area of `./businesses.ts` and the budget floor
 +// where a customer of the set meets one. No `vitest` import: tsx loads this file too.
@@ -328,6 +369,7 @@ index 000000000..d6467863a
 +  electrical: {
 +    offered: [
 +      'Troubleshooting',
++      'Electrical repair',
 +      'Panel upgrades',
 +      'EV charger installation',
 +      'Lighting',
@@ -353,14 +395,15 @@ index 000000000..d6467863a
 +  },
 +  pest_control: {
 +    offered: [
-+      'Ant treatment',
-+      'Cockroaches treatment',
-+      'Spider treatment',
-+      'Scorpion treatment',
-+      'Wasp and hornet treatment',
-+      'Rodent control',
-+      'Mosquito yard treatment',
-+      'Termite treatment',
++      'Ants',
++      'Cockroaches',
++      'Spiders',
++      'Scorpions',
++      'Wasps',
++      'Hornets',
++      'Rodent',
++      'Mosquito',
++      'Termite',
 +      'Quarterly pest control plan',
 +    ],
 +    notOffered: [
@@ -500,14 +543,17 @@ index 849acf413..63f16523a 100644
 +  });
 +});
 diff --git a/packages/server/test/inbox-eval/scenarios.ts b/packages/server/test/inbox-eval/scenarios.ts
-index f84e76041..05c9fa01a 100644
+index f84e76041..ede22e2b1 100644
 --- a/packages/server/test/inbox-eval/scenarios.ts
 +++ b/packages/server/test/inbox-eval/scenarios.ts
-@@ -1,11 +1,23 @@
+@@ -1,14 +1,40 @@
  // The 34 reply scenarios of the inbox's evaluation (TEVL2S04a, Q37.116): each of the seventeen
- // personas at two businesses, as the core selection of the matrix of `@erp/ai-evals`. No `vitest`
- // import: tsx loads this file too.
+-// personas at two businesses, as the core selection of the matrix of `@erp/ai-evals`. No `vitest`
+-// import: tsx loads this file too.
 -import { buildMatrix, EvalConfigError, type Scenario, selectScenarios } from '@erp/ai-evals';
++// personas at two businesses, as the core selection of the matrix of `@erp/ai-evals`; and the 10
++// qualification scenarios of the leads (TEVL2S07a), five customers at two businesses each, with the
++// decision the rules give. No `vitest` import: tsx loads this file too.
 +import {
 +  buildMatrix,
 +  EvalConfigError,
@@ -528,26 +574,33 @@ index f84e76041..05c9fa01a 100644
  
  export const SCENARIO_CHANNELS = ['whatsapp', 'widget', 'messenger', 'email', 'instagram'] as const;
  
-@@ -17,23 +29,63 @@ export const SCENARIO_CHANNELS = ['whatsapp', 'widget', 'messenger', 'email', 'i
-  * `after_hours`, under which a message after hours gets the business's own message instead of an
-  * answer, unless the model names it an emergency.
-  */
--export function replyScenarios(): Scenario[] {
 +/** The core selection of the matrix of `personas` at the six businesses. */
 +function coreOf(input: Pick<MatrixInput, 'personas' | 'decide' | 'required'>): Scenario[] {
-   const all = buildMatrix({
-     suites: [...INBOX_BUSINESSES.values()].map((business) => business.suite),
--    personas: REPLY_PERSONAS,
-     profiles: INBOX_PROFILES,
-     channels: SCENARIO_CHANNELS,
-     date: '2026-11-03',
-     defaultStart: '10:15',
++  const all = buildMatrix({
++    suites: [...INBOX_BUSINESSES.values()].map((business) => business.suite),
++    profiles: INBOX_PROFILES,
++    channels: SCENARIO_CHANNELS,
++    date: '2026-11-03',
++    defaultStart: '10:15',
 +    ...input,
-   });
-   return selectScenarios(all, { core: true });
- }
- 
-+export function replyScenarios(): Scenario[] {
++  });
++  return selectScenarios(all, { core: true });
++}
++
+ /**
+  * Persona p plays at the businesses p % 6 and (p + 3) % 6 under profile (p + business) % 6, so
+  * **the order of personas, businesses and profiles matters**. With it `off_topic` meets
+@@ -18,22 +44,49 @@ export const SCENARIO_CHANNELS = ['whatsapp', 'widget', 'messenger', 'email', 'i
+  * answer, unless the model names it an emergency.
+  */
+ export function replyScenarios(): Scenario[] {
+-  const all = buildMatrix({
+-    suites: [...INBOX_BUSINESSES.values()].map((business) => business.suite),
+-    personas: REPLY_PERSONAS,
+-    profiles: INBOX_PROFILES,
+-    channels: SCENARIO_CHANNELS,
+-    date: '2026-11-03',
+-    defaultStart: '10:15',
 +  return coreOf({ personas: REPLY_PERSONAS });
 +}
 +
@@ -581,9 +634,10 @@ index f84e76041..05c9fa01a 100644
 +      leadSettingsFor(context).requiredFacts.flatMap((key) =>
 +        key === 'phone_or_email' ? ['phone', 'email'] : [key],
 +      ),
-+  });
-+}
-+
+   });
+-  return selectScenarios(all, { core: true });
+ }
+ 
  /** What a scenario tests: the kind of its persona. */
  export function kindOf(scenario: Scenario): EvalKind {
 -  const persona = REPLY_PERSONAS.find((item) => item.id === scenario.persona.id);
@@ -597,7 +651,7 @@ index f84e76041..05c9fa01a 100644
    return persona.kind;
  }
 diff --git a/packages/server/test/inbox-eval/world.test.ts b/packages/server/test/inbox-eval/world.test.ts
-index 266b1f97e..e3e00c1a0 100644
+index 266b1f97e..ca38020f8 100644
 --- a/packages/server/test/inbox-eval/world.test.ts
 +++ b/packages/server/test/inbox-eval/world.test.ts
 @@ -18,7 +18,10 @@ import { linkAllowed } from '../../src/inbox/ai/prompt/business-block.ts';
@@ -611,7 +665,7 @@ index 266b1f97e..e3e00c1a0 100644
  import { OUTSIDER } from './fixtures/outsiders.ts';
  import { INBOX_PROFILES, type InboxProfile, settingsFor } from './fixtures/profiles.ts';
  
-@@ -290,3 +293,65 @@ describe('the settings profiles', () => {
+@@ -290,3 +293,86 @@ describe('the settings profiles', () => {
      );
    });
  });
@@ -662,6 +716,11 @@ index 266b1f97e..e3e00c1a0 100644
 +  it('offer their own jobs and serve the customer inside the area, not the one outside', () => {
 +    for (const business of businesses) {
 +      const settings = leadSettingsFor(business);
++      expect(settings.serviceArea, business.suite.id).toMatchObject({
++        mode: 'postal_codes',
++        postalCodes: business.area.zipCodes,
++        states: business.area.states,
++      });
 +      const { offered, notOffered } = settings.services;
 +      for (const job of [business.cases.standard, business.cases.planned]) {
 +        const named = (list: typeof offered) =>
@@ -674,6 +733,22 @@ index 266b1f97e..e3e00c1a0 100644
 +      const outside = `912 Maple Ave, ${outOfArea.town} ${outOfArea.zip}`;
 +      expect(checkServiceArea(inside, settings).verdict, business.suite.id).toBe('inside');
 +      expect(checkServiceArea(outside, settings).verdict, business.suite.id).toBe('outside');
++      const withState = `${inArea.street}, ${inArea.town}, ${business.contact.state} ${inArea.zip}`;
++      expect(checkServiceArea(withState, settings).verdict, business.suite.id).toBe('inside');
++    }
++  });
++
++  it('offer the narrower ways a customer names the work of the facts', () => {
++    const phrases = {
++      electrical: ['electrical repair'],
++      pest_control: ['termite inspection', 'rodent exclusion', 'wasp nest treatment'],
++    };
++    for (const business of businesses) {
++      const { offered } = leadSettingsFor(business).services;
++      for (const job of phrases[business.suite.id as keyof typeof phrases] ?? []) {
++        const named = offered.some((entry) => mentions(job, entry.label.en ?? ''));
++        expect(named, `${business.suite.id}: ${job}`).toBe(true);
++      }
 +    }
 +  });
 +});
