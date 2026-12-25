@@ -86,7 +86,7 @@ kernel.
   of the same shape fit it as they are.
 - **`ApplyFacts.effect: SpendEffect | null`** of `@erp/ads` (contract section 13); **`ApplyFacts.foundPlaces`** (section 15). `FactPlace.label` is the platform's stored answer too. `loadFacts` fills `campaign` with `targeting.places` as the plan has them, `account`, `effect`, `places` and
   `foundPlaces` **before the first `nextStep`** (TADSS09b, 16): the comment of each member says so.
-- **The cap** (contract sections 12 and 15): `AdsBinding.capCounter?(ctx, facts): ApplyStep`, a read whose `keep` gives `{ counterMinor: number; limitMinor: number | null }`; `ApplyFacts.cap?: { counterMinor: number; counterAt: string } | null` (of the reading the change was worked out from); `ApplyStep.limitMinor?: number`, which every changing
+- **The cap** (contract sections 12 and 15): `AdsBinding.capCounter?(ctx, facts): ApplyStep`, a read whose `keep` gives `{ counterMinor: number; limitMinor: number | null; counterId: string }`; `ApplyFacts.cap?: { counterMinor: number; counterAt: string; counterId: string } | null` (of the reading the change was worked out from); `ApplyStep.limitMinor?: number`, which every changing
   step of `set_account_cap` must give. Start-up throws for `capAvailable` without `capCounter`. `AdsBinding.billedUnitMinor?(currency: string): number`.
 - `readBack` of a step holds for `after: 'repeat'` too: a pause is confirmed with it when it is given (LinkedIn's `readState`).
 - **Registering and the seam for tests**: contract section 15, `markWrapped`, `bareOf`, `registerAdsBinding` that throws `bare_binding`, `setAdsBindingForTests`. The entry `{ binding, live, raising, isUsPlace, start?, hardLimit? }` is TADR's type, in TADR's file.

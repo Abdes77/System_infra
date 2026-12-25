@@ -31,7 +31,7 @@ There is a place for what a platform's fee cost us per day and country, and for 
   or a rate. `tenant_fn.protect`. `erp_client` may delete (a day is written anew as a whole, and cleaning); `erp_admin` may not.
 - `tenant.ads_assets.country text` with `^[A-Z]{2}$`: the platform's own word for a place, null when it says none. `ads_reads.kind` also takes `country`.
   Additive: a new column, a wider check (add `not valid`, validate, drop the old).
-- **For the cap and the money** (contract sections 12 and 14), new columns without a default: `ads_accounts.cap_counter_minor bigint` (from 0) and `cap_counter_at timestamptz`, both or neither; `ads_settings.port_owed jsonb`, an object of at most 2 KiB with `what` `lower` or `stop`.
+- **For the cap and the money** (contract sections 12 and 14), new columns without a default: `ads_accounts.cap_counter_minor bigint` (from 0) and `cap_counter_at timestamptz` and `cap_counter_id text` (at most 200 characters), all three or none; `ads_settings.port_owed jsonb`, an object of at most 2 KiB with `what` `lower` or `stop`.
 - `clearOld` clears fee days after 25 months like figures; the order of locks gets the table after `ads_figures`, under the account's lock.
 - `noteAsset` keeps its signature with one optional member `country?: string | null`. **For the kind `place` the label is the platform's own answer, word for word** (contract section 15): today `shortLabel` cuts every label to 500 characters and drops what cannot be stored; for a place
   that is refused instead (`place_unclear`), because a binding reads the country out of it. For the other kinds it stays.

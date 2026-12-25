@@ -60,6 +60,7 @@ the figures of the guard. One pure rule says which cap an account gets, and when
 
 ## Done when
 
+- **a counter that starts anew**: 100.00 received, limit 80.00, counter 60.00 under order A; the next reading says 0.00 under order B: money left and room are unchanged by it, no cap is worked out from the two together, and none leaves before a complete reading with B. Planted fault: the id left out of the comparison turns it red
 - **`cap.test.ts`, sequences of one day**: 200,000 generated days (seeded, about a minute) of pay, late figure between writing and claiming, spending nobody has read, refund, stop, go on, a cap that meets a stop at its claim, stop before sending, changed split, a cap in doubt and a counter that moves between its reading and the figures, with one to three accounts at
   different rates; truth, counter and figures are three numbers; after every event the five sentences "What must always hold" of contract section 12. **Each planted fault is found**: a cancelled row counts as proposed; the live counter plus `moreMinor`; the limit before a lowering forgotten; of two caps the new one counts, not the higher; a raise that does not see the
   others' caps; the fee left out of them; no lowering for another account; a shut account waits for a payment; a lowering only from 5 %; a cap proposed under a stop, and `refused` by it; `cap_full` that waits for an applied cap; no pause while a cap is in doubt
