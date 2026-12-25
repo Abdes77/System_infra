@@ -93,8 +93,9 @@ export interface BootDeviceOptions {
   deadlineMs?: number;
   /**
    * The start without a connection (`bootOffline`; docs/design/part-21.md 2.15): used when the
-   * browser says offline (`open` is not called then) and when `open` gave no answer within its
-   * limit. Without it such a start is today's.
+   * browser says offline (`open` is not called when it gives a boot; when it gives null, `open` is
+   * asked all the same) and when `open` gave no answer within its limit. Without it such a start is
+   * today's.
    */
   offline?: () => Promise<OfflineBoot | null>;
 }
@@ -353,7 +354,15 @@ async function startFromCopy(
     await wipeOnFormat(row.profile);
     return null;
   }
-  if (offline && browserOffline()) return offline();
+  // The browser may say offline although the server answers (a virtual machine, some VPNs): only a
+  // start that the offline grant opens takes the place of `device.open`. Without one it is asked as
+  // ever, and a request that really cannot be made fails at once.
+  let mayStartOffline = offline;
+  if (offline && browserOffline()) {
+    const boot = await offline();
+    if (boot) return boot;
+    mayStartOffline = undefined;
+  }
 
   let answer: unknown;
   try {
@@ -366,7 +375,7 @@ async function startFromCopy(
       // next start asks again.
       if (refusesUser(error)) await wipeOnRefusal(row.profile);
       await store.wipe();
-    } else if (offline && gaveNoAnswer(error)) return offline();
+    } else if (mayStartOffline && gaveNoAnswer(error)) return mayStartOffline();
     return null;
   }
   if (!isAnswer(answer)) return null;
