@@ -126,6 +126,8 @@ No other pair: every later step uses the database, or needs the one before. At m
 
 ## 4. Rules of the track
 
+- **Screens** have tracks of their own now, TADU1 and TADU2: no row goes into `autobuild/UI_DEFERRED.md`. What a screen must show of ours (readiness, a
+  live check that is owed, a need, an alarm) stands in the step's report under `For the screens:`.
 - **No call to an advertising platform's API, no real credential, nothing that spends or moves money, no deploy, no hosted migration, no screen, no
   browser test, no new permission, feature key or package.** TikTok's documentation may be read:
   `https://business-api.tiktok.com/gateway/api/doc/client/node/get/?doc_id=<number>` gives a page as JSON (tried on 23 December 2026). A page that

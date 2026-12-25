@@ -23,7 +23,6 @@ TikTok, what protects the money, what is not confirmed and what staff do when Ti
 ## Owns
 
 - `docs/{ARCHITECTURE,HOWTO,RUNBOOK,THREAT_MODEL,BUILD_REPORT,HUMAN_TODO,KPI_LOG}.md`, `docs/DECISIONS.md`, `docs/acceptance/suites.json`
-- `autobuild/UI_DEFERRED.md`
 - `packages/server/src/advertising/capacity/defaults.ts` and `packages/server/test/advertising/capacity/`: **only when TADT2S21r was taken out** (its
   brief is gone)
 
@@ -31,7 +30,7 @@ TikTok, what protects the money, what is not confirmed and what staff do when Ti
 
 - Every other file of code. A proof that fails is reported with its output, and mended by a step of its own, not here
 - What other tracks wrote; the lines TADT-1 to TADT-5, TADT2-5, TADT2-7 and TADT2-8 of `docs/HUMAN_TODO.md` (they stand)
-- `autobuild/` but for your report, `FINDINGS.md` and `UI_DEFERRED.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
+- `autobuild/` but for your report and `FINDINGS.md`; `docs/design/`, `docs/plan/`; what "Owns" does not name, unless it had to
   change and the report says so (`Also changed:`).
 
 ## Interfaces and what is settled
@@ -50,7 +49,8 @@ TikTok, what protects the money, what is not confirmed and what staff do when Ti
   number of lead forms from which the notification is needed; the needs `budget_unknown` and `unseen_spending`; `budget_raises_itself`; the version
   ends; a transfer whose file is open. `docs/HUMAN_TODO.md`: TADT2-1 to TADT2-4 and TADT2-6, word for word from the spec, under the TikTok lines.
   `docs/BUILD_REPORT.md`, `docs/KPI_LOG.md`: the readings with seed and date. `docs/HOWTO.md` only what TADR's section lacks for TikTok.
-  `autobuild/UI_DEFERRED.md`: the row of "Screens for later".
+  The report's `For the screens:` gathers what the reports of this track say there and the row of "Screens for later" in the spec: something spends in
+  the TikTok account that is in no list; the budget of a campaign cannot be read; readiness; the live checks that are owed.
 - **Last the full `pnpm verify`** by `save`, on the finished documents (it stands for `--only verify`, which stops at 1,000 s).
 - The report holds the message for the chain session: `Deploy:` "migration `tenant/4198` runs; no variable; nothing new is active, because `live.json`
   says `everPassed: false`, no transfer is possible, and the feature key is off"; `Deleted files:` the output of `git diff --name-status

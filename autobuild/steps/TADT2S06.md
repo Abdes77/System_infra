@@ -38,8 +38,9 @@ Center stays shut out.
 ## Interfaces and what is settled
 
 - **Look first, build only what is missing.** For what the merged door holds, only the attack test is written. The report says entry by entry `held by
-  <track>` or `built here`. By `TADT2S06.door.md`: entries 1 and 2 are held; of entry 3 the refusal of our Business Center is held. **Left to build:**
-  `/identity/get/` closed for managed rows with every `identity_type` (unless TADMS07b did it), the case without a row of our manager, and entry 4.
+  <track>` or `built here`. By `TADT2S06.door.md`: entries 1 and 2 are held; of entry 3 the refusal of our Business Center is held. **TADM builds**
+  (its step TADMS07b, confirmed on 25 December 2026): `/identity/get/` closed for managed rows with every `identity_type`, and the row of `sendManager`.
+  **Left to build:** the case without a row of our manager, and entry 4.
 - Entry 1 (held): `identity_authorized_bc_id` has the role **`manager`** and must equal the row's `parentExternalId` (`other_manager`), in connected and
   managed accounts. TikTok's `tiktok()` in `reach.ts` refuses every id of that role for a managed row, with **one** opening: method `POST`, path
   exactly `/open_api/v1.3/smart_plus/ad/create/`, `vouched` true, and in the **parsed body every** id of role `manager` stands at
@@ -57,8 +58,10 @@ Center stays shut out.
   for it, and when it can be, close it so that nothing is sent.
   For a **managed** row: `/bc/`, `/oauth2/`, `/user/` and the whole path **`/identity/get/`**, whatever `objects` and `owned`
   say and whatever kind is asked (contract section 4, isolation 1). At `60cd040ec` `TT_USER` and `CUSTOMIZED_USER` pass (attack-24, 25, 159, 160).
-  TADMS07b builds it; if it is not there, build it. Connected rows and `sendDiscovery` list their own identities as before.
-- **Before you close the path:** TADM's row of `sendManager` for `/identity/get/` must be in `MANAGER_CALLS`, else no door answers the yes or no about a
+  TADMS07b closes it. **This step never writes that line of `reach.ts`.** It tests that the path is refused at the tenant's door for every
+  `identity_type`; when it still passes: `STATUS: BLOCKED` with the need for TADM. Connected rows and `sendDiscovery` list their own identities as before.
+- **The other half:** TADM's row of `sendManager` for `/identity/get/` (one named account, our Business Center, `BC_AUTH_TT` only) must be in
+  `MANAGER_CALLS`, else no door answers the yes or no about a
   managed account's identity. If it is not there: `STATUS: BLOCKED`. It passes with its sample and is refused in each swapped form. If its test needs
   another expectation, stop: `STATUS: BLOCKED`.
 - Entry 4, **the button at a managed account**. `TIKTOK_CALLS` in `reach.ts` gets two paths, each named: `GET creative/cta/recommend/` and `POST
