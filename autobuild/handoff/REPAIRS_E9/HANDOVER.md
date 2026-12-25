@@ -44,8 +44,8 @@ six test files that run cases wait after each test until no run is left, outside
 time, those included that a given-up test starts directly after another.
 
 Held by new cases in `builder.test.ts` (4), `intake-map.test.ts` (1) and `ads-text-run.test.ts`
-(1); each was seen red with its part of the repair taken out, the first with GitHub's very
-message. The wait after each test is proven in `builder.test.ts` only. A deliberate run with the
+(1); five of the six were seen red with their part of the repair taken out, the first with GitHub's very
+message; the sixth only starts the runs its partner waits for. The wait after each test is proven in `builder.test.ts` only. A deliberate run with the
 draft's row held for 5.4 s during the rename case, against Vitest's own limit (on 0dd0b81f, before
 the review's repairs): before, three cases red (the rename, and two after it with CONFLICT);
 after, only the rename case.
@@ -55,4 +55,9 @@ run inside the following test; the two then go one after the other.
 
 ## State
 
-Review and `pnpm verify`: see below.
+One independent review by an agent that did not see the work: first reading FAIL on completeness
+(the two other runners, a given-up test that starts more runs), all taken up; second reading PASS,
+with wording only, taken up here. No permission, sign-in or tenant isolation code was touched, and
+no product code at all.
+
+`pnpm verify` on the final tree: running; its result goes to the chain session and in here.
