@@ -31,6 +31,8 @@ export interface BuilderProps {
   previewApiFor?: PreviewApiFor;
   /** The tabs; by default `defaultSections`. */
   sections?: readonly BuilderSection[];
+  /** One line shown with the saved views; the caller words it. */
+  viewsNote?: string;
 }
 
 export function Builder({
@@ -40,6 +42,7 @@ export function Builder({
   previewApi: givenPreviewApi,
   previewApiFor,
   sections = defaultSections,
+  viewsNote,
 }: BuilderProps) {
   const { t } = useTranslation('builder');
   const own = useMemo(() => source ?? tenantSource(api), [source, api]);
@@ -113,6 +116,7 @@ export function Builder({
         newBlockType,
         setNewBlockType,
         keyPrefix: own.keyPrefix,
+        viewsNote,
       }}
     >
       <FormulaToolsProvider>

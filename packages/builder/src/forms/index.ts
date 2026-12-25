@@ -7,6 +7,7 @@ export {
   type PickerField,
   type PickerPage,
   type PickerRecordType,
+  type PickerView,
   TypeScopeProvider,
 } from './context.tsx';
 export { ExprEditor, type ExprEditorProps } from './ExprEditor.tsx';
@@ -28,6 +29,8 @@ export {
   type FieldPickerProps,
   PagePicker,
   RecordTypePicker,
+  ViewPicker,
+  type ViewPickerProps,
 } from './pickers.tsx';
 export {
   matchRoles,

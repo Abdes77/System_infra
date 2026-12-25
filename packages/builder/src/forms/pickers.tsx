@@ -92,6 +92,56 @@ export function PagePicker({ value, onChange, optional, id, label, errors = [] }
   );
 }
 
+export type ViewPickerProps = Omit<PickerProps, 'disabled'>;
+
+/**
+ * A saved view of the record type chosen above, by name. A value that is not among them stays:
+ * as "not found" when the view is gone, as "not available" where saved views are not on.
+ */
+export function ViewPicker({ value, onChange, optional, id, label, errors = [] }: ViewPickerProps) {
+  const { t, i18n } = useTranslation('builder');
+  const { t: tr } = useTranslation('records');
+  const { views, viewsNote } = useLookups();
+  const typeId = useTypeScope();
+  const errorId = useId();
+  const offered = (views ?? []).filter((v) => v.typeId === typeId);
+  const set = value !== undefined && value !== '';
+  return (
+    <>
+      <select
+        id={id}
+        aria-label={label}
+        aria-invalid={errors.length > 0 || undefined}
+        aria-describedby={errors.length > 0 ? errorId : undefined}
+        className={selectClass}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
+      >
+        {!set || optional ? <option value="">{t('forms.choose')}</option> : null}
+        {views === undefined && set ? (
+          <option value={value}>{tr('view.unavailable')}</option>
+        ) : (
+          <Unknown value={value} known={offered.some((v) => v.id === value)} />
+        )}
+        {offered.map((v) => (
+          <option key={v.id} value={v.id}>
+            {text(v.name, i18n.language) || v.id}
+          </option>
+        ))}
+      </select>
+      {views !== undefined && typeId !== undefined && offered.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('forms.view.none')}</p>
+      ) : null}
+      {viewsNote ? (
+        <p data-slot="views-note" className="text-sm text-muted-foreground">
+          {viewsNote}
+        </p>
+      ) : null}
+      <ErrorList id={errorId} errors={errors} />
+    </>
+  );
+}
+
 export interface FieldPickerProps extends PickerProps {
   /** The record type whose fields are offered; the nearest `typeId` above when absent. */
   typeId?: string | undefined;

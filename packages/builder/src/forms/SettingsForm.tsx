@@ -15,6 +15,7 @@ import {
   FieldTypesProvider,
   type FormLookups,
   FormLookupsProvider,
+  type PickerView,
   TypeScopeProvider,
   useErrors,
   useFieldTypes,
@@ -25,7 +26,13 @@ import { ListEditor } from './ListEditor.tsx';
 import { LocalizedTextEditor } from './LocalizedTextEditor.tsx';
 import { type LiteralKind, OperandEditor, type OperandKindOption } from './OperandEditor.tsx';
 import { Group, Row, selectClass, useLabelOf } from './parts.tsx';
-import { FieldListPicker, FieldPicker, PagePicker, RecordTypePicker } from './pickers.tsx';
+import {
+  FieldListPicker,
+  FieldPicker,
+  PagePicker,
+  RecordTypePicker,
+  ViewPicker,
+} from './pickers.tsx';
 import {
   defaultValueOf,
   itemsOf,
@@ -268,6 +275,18 @@ function Node(props: NodeProps) {
         />
       );
       break;
+    case 'view':
+      control = (
+        <ViewPicker
+          id={id}
+          label={label}
+          errors={errors}
+          optional={!required}
+          value={typeof value === 'string' ? value : undefined}
+          onChange={onChange}
+        />
+      );
+      break;
     case 'field':
       control = (
         <FieldPicker
@@ -401,12 +420,35 @@ function Node(props: NodeProps) {
 
   if (composite || props.bare) return <>{control}</>;
   // The pickers show their own errors; the other editors get theirs from the row.
-  const own = widget === 'recordType' || widget === 'page' || widget === 'field';
+  const own = ['recordType', 'page', 'view', 'field'].includes(widget);
   return (
     <Row label={label} htmlFor={id} errors={own ? [] : errors} errorId={errorId}>
       {control}
     </Row>
   );
+}
+
+/**
+ * A setting the chosen view supplies: its name, and no editor. A value the block still holds for it
+ * can be refused and hold the page back, so its errors are shown.
+ */
+function FromView({ schema, name }: { schema: Schema; name: string }) {
+  const { t } = useTranslation('builder');
+  const labelOf = useLabelOf();
+  const errors = useErrors([name], true);
+  return (
+    <Row label={labelOf(schema, name)} errors={errors}>
+      <p data-slot="from-view" className="text-sm text-muted-foreground">
+        {t('forms.view.fromView')}
+      </p>
+    </Row>
+  );
+}
+
+/** Whether the view holds the member a setting names with `x-from-view`. */
+function supplies(view: PickerView | undefined, schema: Schema): boolean {
+  const member = schema['x-from-view'];
+  return typeof member === 'string' && view?.body[member as keyof PickerView['body']] !== undefined;
 }
 
 /** A union of single-property objects: each branch with its own label, one at a time. */
@@ -459,24 +501,47 @@ export function SettingsForm({
   const schema = useMemo(() => settingsJsonSchema(def) as Schema, [def]);
   const errors = useMemo(() => errorMap(def.settings.safeParse(value).error), [def, value]);
   const types = useMemo(() => ({ ...STANDARD_FIELD_TYPES, ...fieldTypes }), [fieldTypes]);
+  const properties = propertiesOf(schema);
+  const viewOf = (id: unknown) => lookups.views?.find((v) => v.id === id);
+  const chosen = viewOf(value.viewId);
+  // A view of another record type supplies nothing: the block shows no data with it.
+  const view = chosen?.typeId === value.typeId ? chosen : undefined;
+  const change = (name: string, v: unknown) => {
+    const next = { ...value };
+    if (v === undefined) delete next[name];
+    else next[name] = v;
+    if (name === 'viewId' || name === 'typeId') {
+      const held = viewOf(next.viewId);
+      if (held && held.typeId !== next.typeId) {
+        // Of another record type. A view that is not known stays, for a person to see and replace.
+        delete next.viewId;
+      } else {
+        // Chosen now, or of the record type chosen now: from here on it supplies these.
+        for (const p of properties) if (supplies(held, p.schema)) delete next[p.name];
+      }
+    }
+    onChange(next, { valid: def.settings.safeParse(next).success });
+  };
+  // Without saved views there is a row only for a view the block already holds.
+  const hidden = (p: { name: string; schema: Schema }) =>
+    widgetOf(p.schema) === 'view' && lookups.views === undefined && value[p.name] === undefined;
   const fields = (
     <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : undefined}>
-      {propertiesOf(schema).map((p) => (
-        <Node
-          key={p.name}
-          schema={p.schema}
-          name={p.name}
-          path={[p.name]}
-          value={value[p.name]}
-          required={p.required}
-          onChange={(v) => {
-            const next = { ...value };
-            if (v === undefined) delete next[p.name];
-            else next[p.name] = v;
-            onChange(next, { valid: def.settings.safeParse(next).success });
-          }}
-        />
-      ))}
+      {properties.map((p) =>
+        hidden(p) ? null : supplies(view, p.schema) ? (
+          <FromView key={p.name} schema={p.schema} name={p.name} />
+        ) : (
+          <Node
+            key={p.name}
+            schema={p.schema}
+            name={p.name}
+            path={[p.name]}
+            value={value[p.name]}
+            required={p.required}
+            onChange={(v) => change(p.name, v)}
+          />
+        ),
+      )}
     </TypeScopeProvider>
   );
   return (

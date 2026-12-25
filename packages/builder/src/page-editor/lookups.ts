@@ -8,9 +8,11 @@ import type { DraftState } from '../source.ts';
 export interface LookupOptions {
   /** By field id, how each computed field is calculated (`draftModes`). */
   modes?: ReadonlyMap<string, 'save' | 'read' | 'job'>;
-  /** The feature keys that are on; nothing reads them yet. */
+  /** The feature keys that are on: with `views.core` the saved views are offered. */
   features?: readonly string[];
 }
+
+const VIEWS_FEATURE = 'views.core';
 
 /** The modes of the computed fields of the draft; a document that cannot be read has none. */
 export function draftModes(state: DraftState | null): ReadonlyMap<string, 'save' | 'read' | 'job'> {
@@ -39,7 +41,7 @@ export function useSame(next: FormLookups): FormLookups {
 
 export function lookupsOf(
   objects: readonly LiveObject[],
-  { modes }: LookupOptions = {},
+  { modes, features }: LookupOptions = {},
 ): FormLookups {
   const fields = objects.flatMap((o) => (o.kind === 'field' ? [o] : []));
   return {
@@ -58,11 +60,21 @@ export function lookupsOf(
                   name: f.body.name,
                   options: f.body.options,
                   mode: modes?.get(f.id),
+                  indexed: f.body.indexed === true,
                 })),
             },
           ]
         : [],
     ),
     pages: objects.flatMap((o) => (o.kind === 'page' ? [{ id: o.id, title: o.body.title }] : [])),
+    ...(features?.includes(VIEWS_FEATURE)
+      ? {
+          views: objects.flatMap((o) =>
+            o.kind === 'view'
+              ? [{ id: o.id, key: o.key, name: o.body.name, typeId: o.body.typeId, body: o.body }]
+              : [],
+          ),
+        }
+      : {}),
   };
 }

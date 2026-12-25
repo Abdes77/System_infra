@@ -26,6 +26,8 @@ export interface BuilderContextValue {
   setNewBlockType(type: string): void;
   /** The start of the key of an object the editor adds (`DraftSource.keyPrefix`). */
   keyPrefix?: string | undefined;
+  /** A line under the view pickers, when the source has one to say (`BuilderProps.viewsNote`). */
+  viewsNote?: string | undefined;
 }
 
 const Context = createContext<BuilderContextValue | null>(null);

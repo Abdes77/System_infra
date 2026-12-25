@@ -12,6 +12,7 @@ import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SettingsForm } from '../../src';
+import { widgetOf } from '../../src/forms/schema.ts';
 import {
   button,
   byLabel,
@@ -237,6 +238,20 @@ describe('the settings form of every standard block', () => {
     expect(seen).toEqual([]);
     await setValue(byLabel(view.host, 'Rows per page'), '50');
     expect(seen.at(-1)?.value).toStrictEqual({ ...stored, pageSize: 50 });
+  });
+
+  it('QU05.47: the saved view of a block is picked, never typed', () => {
+    const withView = registry.list().flatMap((def) => {
+      const json = settingsJsonSchema(def) as { properties: Record<string, Settings> };
+      const view = json.properties.viewId;
+      return view ? [[def.type, widgetOf(view)]] : [];
+    });
+    expect(withView).toEqual([
+      ['board', 'view'],
+      ['chart', 'view'],
+      ['figure', 'view'],
+      ['list', 'view'],
+    ]);
   });
 
   it('covers every block of registerStandardBlocks', () => {

@@ -41,7 +41,7 @@ export function PuckEditor() {
 
 function Canvas({ pageId }: { pageId: string }) {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features } = useBuilder();
+  const { store, registry, features, viewsNote } = useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const body = page?.body;
@@ -56,9 +56,24 @@ function Canvas({ pageId }: { pageId: string }) {
   // `store.objects` is made from `store.state`, so both change together.
   const lookups = useSame(
     useMemo(
-      () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
-      [store.objects, store.state],
+      () => ({
+        ...lookupsOf(store.objects, { modes: draftModes(store.state), features }),
+        viewsNote,
+      }),
+      [store.objects, store.state, features, viewsNote],
     ),
+  );
+  // The canvas finds the draft's views, so a block with one says nothing of a missing view.
+  const views = useMemo(
+    () =>
+      lookups.views?.map(({ body: { roles: _, ...body }, id, key, name, typeId }) => ({
+        ...body,
+        id,
+        key,
+        name,
+        typeId,
+      })),
+    [lookups],
   );
   const config = useMemo(() => {
     const current = bodyRef.current;
@@ -130,7 +145,7 @@ function Canvas({ pageId }: { pageId: string }) {
         </p>
       ) : null}
       <VisualEnvProvider value={{ lookups, registry }}>
-        <DesignRuntime features={features} pageId={pageId}>
+        <DesignRuntime features={features} pageId={pageId} {...(views ? { views } : {})}>
           <Puck
             key={`${generation}:${signature}`}
             config={config}

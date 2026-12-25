@@ -44,7 +44,7 @@ export const VISUAL_FEATURE = 'editor.visual';
 
 export function PageEditor() {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features, pageId, setPageId, newBlockType, setNewBlockType } =
+  const { store, registry, features, pageId, setPageId, newBlockType, setNewBlockType, viewsNote } =
     useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
@@ -63,8 +63,11 @@ export function PageEditor() {
   // `store.objects` is made from `store.state`, so both change together.
   const lookups = useSame(
     useMemo(
-      () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
-      [store.objects, store.state],
+      () => ({
+        ...lookupsOf(store.objects, { modes: draftModes(store.state), features }),
+        viewsNote,
+      }),
+      [store.objects, store.state, features, viewsNote],
     ),
   );
   const roles = useMemo(

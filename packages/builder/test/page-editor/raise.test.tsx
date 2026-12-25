@@ -40,10 +40,14 @@ const settle = (ms = 400) =>
     await new Promise((r) => setTimeout(r, ms));
   });
 
-async function open(body: PageBody = page) {
-  const source = memorySource(body);
+async function open(
+  body: PageBody = page,
+  more: { features?: string[]; objects?: Parameters<typeof memorySource>[1] } = {},
+) {
+  const source = memorySource(body, more.objects);
+  const features = ['core', 'builder', 'editor.visual', ...(more.features ?? [])];
   const api = {
-    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual'] })) },
+    me: { get: vi.fn(async () => ({ features })) },
     builder: {},
   } as unknown as BuilderApi;
   view = mount();
@@ -115,16 +119,28 @@ describe('the tree editor', () => {
     expect(source.stored().root.v).toBe(1);
   });
 
-  it('QU05.49: a block given a view waits for the whole id and is stored in version 2', async () => {
-    const { host, source } = await open();
+  it('QU05.49: a block given a view waits for valid settings and is stored in version 2', async () => {
+    const { host, source } = await open(page, {
+      features: ['views.core'],
+      objects: [
+        {
+          id: VIEW,
+          kind: 'view',
+          key: 'x_open',
+          rev: 1,
+          body: { name: { en: 'Open' }, typeId: id(900) },
+        },
+      ],
+    });
     await select(host, 2);
-    await setValue(byLabel(host, 'Saved view'), VIEW.slice(0, 8));
-    await settle();
-    expect(source.calls).toHaveLength(0);
+    await setValue(byLabel(host, 'Rows per page'), '500');
     await setValue(byLabel(host, 'Saved view'), VIEW);
     await settle();
+    expect(source.calls).toHaveLength(0);
+    await setValue(byLabel(host, 'Rows per page'), '10');
+    await settle();
     expect(source.calls).toHaveLength(1);
-    expect(nodes(source)[0]).toMatchObject({ v: 2, settings: { viewId: VIEW } });
+    expect(nodes(source)[0]).toMatchObject({ v: 2, settings: { viewId: VIEW, pageSize: 10 } });
   });
 
   it('QU05.49: a block type without a newer version keeps its version', async () => {

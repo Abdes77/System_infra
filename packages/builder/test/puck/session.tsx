@@ -29,13 +29,13 @@ export const registry = createRegistry();
 registerStandardBlocks(registry);
 const standard = registry;
 
-export function memorySource(page: PageBody) {
+export function memorySource(page: PageBody, more: ConfigDoc['objects'] = []) {
   const layer: ConfigLayer = {
     templateId: TEMPLATE,
     version: 1,
     doc: {
       schemaVersion: 1,
-      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }],
+      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }, ...more],
     } satisfies ConfigDoc,
   };
   let state: DraftState = {

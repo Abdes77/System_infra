@@ -14,6 +14,7 @@ export type WidgetKind =
   | 'field'
   | 'fieldList'
   | 'page'
+  | 'view'
   | 'expression'
   | 'operand'
   | 'action'
@@ -66,6 +67,7 @@ export function widgetOf(schema: Schema): WidgetKind {
   const items = itemsOf(schema);
   if (hint === 'recordType' && type === 'string') return 'recordType';
   if (hint === 'page' && type === 'string') return 'page';
+  if (hint === 'view' && type === 'string') return 'view';
   if (hint === 'field' && type === 'string') return 'field';
   if (hint === 'field' && type === 'array' && items && typeOf(items) === 'string')
     return 'fieldList';
