@@ -74,8 +74,11 @@
 //                                   name: new names are due now; a changed
 //                                   job or interval is updated and `next_run_at` kept; other names
 //                                   are left alone.
+//   dueSchedules(names, { now? })   the names among `names` that are due; changes nothing.
 //   claimSchedules(names, { now? }) one `update ... returning`: claims the due schedules among
-//                                   `names` and sets `next_run_at` to now + every_seconds. Resolves
+//                                   `names` and sets `next_run_at` to the first time after now
+//                                   that is a whole number of intervals after the time it was due,
+//                                   so a late claim does not move the times that follow. Resolves
 //                                   to `{ name, job, dueAt }[]` (`dueAt`: the time it was due).
 //   failures.add(row)               one failure, one row (`on conflict do nothing`); true when it
 //                                   inserted. `message` is stored as given: scrub it first.
@@ -609,6 +612,7 @@ export interface Queue {
   liveWorker(kind: WorkerKind, withinSeconds: number, options?: LiveOptions): Promise<boolean>;
   liveBuilds(withinSeconds: number, options?: LiveOptions): Promise<string[]>;
   syncSchedules(defs: readonly QueueSchedule[]): Promise<void>;
+  dueSchedules(names: readonly string[], options?: ClaimSchedulesOptions): Promise<string[]>;
   claimSchedules(
     names: readonly string[],
     options?: ClaimSchedulesOptions,
@@ -1387,17 +1391,36 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       );
     },
 
+    async dueSchedules(names, dueOptions = {}) {
+      if (!names.every((n) => typeof n === 'string')) {
+        throw new TypeError('dueSchedules: names are strings');
+      }
+      assertDateOrUndefined(dueOptions.now, 'dueSchedules: now');
+      if (names.length === 0) return [];
+      const { rows } = await db.executeSql(
+        `select s.name from jobs.schedules s
+          where s.name = any($1::text[]) and s.next_run_at <= coalesce($2::timestamptz, now())
+          order by s.name`,
+        [[...names], dueOptions.now ?? null],
+      );
+      return (rows as { name: string }[]).map((r) => r.name);
+    },
+
     async claimSchedules(names, claimOptions = {}) {
       if (!names.every((n) => typeof n === 'string')) {
         throw new TypeError('claimSchedules: names are strings');
       }
       assertDateOrUndefined(claimOptions.now, 'claimSchedules: now');
       if (names.length === 0) return [];
+      // The next time stays on the schedule's own grid (review G, G6): the time it was due plus
+      // as many whole intervals as it takes to pass now. `now + interval` would move every later
+      // run by the lateness of each claim, a daily job by minutes a month.
       const { rows } = await db.executeSql(
         `with t as (select coalesce($2::timestamptz, now()) as at)
          update jobs.schedules s
             set last_run_at = s.next_run_at,
-                next_run_at = t.at + make_interval(secs => s.every_seconds),
+                next_run_at = s.next_run_at + make_interval(secs => s.every_seconds::double precision
+                  * (floor(extract(epoch from (t.at - s.next_run_at)) / s.every_seconds) + 1)),
                 updated_at = now()
            from t
           where s.name = any($1::text[]) and s.next_run_at <= t.at

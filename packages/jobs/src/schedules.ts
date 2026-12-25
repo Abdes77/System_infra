@@ -142,13 +142,18 @@ export async function runSchedules(
   const scope = inScope(options);
   if (scope.length === 0) return counts;
   const byName = new Map(scope.map((s) => [s.name, s]));
-  const claimed = await queue.claimSchedules([...byName.keys()]);
-  if (claimed.length === 0) return counts;
-  counts.claimed = claimed.length;
+  // Whether anything is due is asked first and changes nothing; the tenants are read next and
+  // the claim comes last (review G, G5). A claim before the read lost the run when the platform
+  // was away at that moment: the schedule had moved on a whole interval, a daily job a day.
+  const due = await queue.dueSchedules([...byName.keys()]);
+  if (due.length === 0) return counts;
   const tenants = await tenantsOf(
     queue.databaseId,
     options.tenantIds ? new Set(options.tenantIds) : null,
   );
+  const claimed = await queue.claimSchedules(due);
+  if (claimed.length === 0) return counts;
+  counts.claimed = claimed.length;
   for (const row of claimed) {
     const schedule = byName.get(row.name);
     if (!schedule) continue;
