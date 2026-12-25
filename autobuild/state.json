@@ -108,5 +108,5 @@
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
   "runner_started_at": "2026-12-25T00:31:33Z",
-  "reason": "S11 and S05b take up the reading of S03a before S02 is issued"
+  "reason": "the account's week is at 93 %: TAB6S02 (a step with a full verify) starts after the reset; then resume and next"
 }
