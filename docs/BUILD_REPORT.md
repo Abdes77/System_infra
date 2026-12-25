@@ -8650,3 +8650,30 @@ recorded as failed over their time limits in `docs/acceptance/suites.json`. K4 h
 speed; its latency was p50 21.6 s and p95 23.9 s, the highest of `docs/KPI_LOG.md`, close to a reading
 of `main` on 22 December (21.5 s and 22.7 s). The readings vary from under 0.1 s to this; the cause was
 not looked for in this step.
+
+## Final build, track TPO10
+
+The wire for posts on Facebook and Instagram: `packages/posts-wire-meta` (`@erp/posts-wire-meta`, two `PostWire`s,
+`facebook` and `instagram`): accounts and permissions; posts of words, links, pictures and Reels; look, change and
+removal; comments and their notices; figures; the webhook fields of a Page. The facts it rests on are in
+`docs/research/posting-meta.md`; the live check is `tools/posts/live-meta.mjs`. `docs/ARCHITECTURE.md` has the section
+of the same track. Nothing changes for people using the app: no app or package uses the wires yet.
+
+Steps: TPO10S01a, S01b (facts), S02 to S05, S07, S07b, S08, S08b, S08c, S09 to S11 (the package), S12 (the whole
+wire), S13 (the live tool), S14, S14b (pretended networks and the caller), S15 (documents). There is no S06 and no S16.
+
+Commands: `pnpm test packages/posts-wire-meta`; `pnpm exec vitest run tools/posts/test/live-meta.test.ts`;
+`pnpm verify`.
+
+| Reading of 25 December 2026 | Target | Result |
+| --- | --- | --- |
+| TPO10-K1, recorded answers (`pnpm test packages/posts-wire-meta/test/recorded.test.ts`, which prints the count) | 100 % | 38 of 38 |
+
+Not verified:
+- **Meta was never called.** The answers are written from Meta's pages. The open questions are listed under "For the
+  live check" of `docs/research/posting-meta.md`; the check waits for Meta's approval (`docs/HUMAN_TODO.md`, 12.TPO-1
+  and 12.TPO-8).
+- **The wires are not entered in `posts/wires.ts`** (track TPO1 has not made it): TPO1 enters `facebook` and
+  `instagram`, and builds the gate that sends.
+
+Deploy: nothing.

@@ -631,5 +631,11 @@
     "target": "100 % of all procedures give the same answer through both doors",
     "pass": true,
     "detail": "9120 of 9120 answers the same: 318 procedures in 16 cells"
+  },
+  "TPO10-K1": {
+    "value": 100,
+    "target": "100 %",
+    "pass": true,
+    "detail": "38 of 38 requests and notices of packages/posts-wire-meta against recorded answers; Meta was not called"
   }
 }

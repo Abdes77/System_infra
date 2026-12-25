@@ -2236,6 +2236,30 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
 
+## Move the posting wire of Meta to a new API version
+
+The package is `packages/posts-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "Posts on channels: the wire for
+Facebook and Instagram"). It is on `v27.0`. The ad wire of Meta moves apart from it ("Move the Meta wire to a new API
+version"). In this order:
+
+1. **Changelog.** Read Meta's Graph API changelog for every version from ours to the new one
+   (`https://developers.facebook.com/documentation/development/graph-api/changelog/version<n>.0`) and note what touches
+   a request, a notice, a metric or an error code.
+2. **Research page.** `docs/research/posting-meta.md`: each changed fact with page, day and `Confirmed`.
+3. **Constant.** `API_VERSION` in `src/constants.ts`. Tests and the small Graph that name `v27.0` themselves change
+   with it.
+4. **Recorded files first.** For every shape that changed, write the file of `test/recorded/<key>/` from the new page,
+   with the new `page`, `read` and `confirmed`; see it fail. A recorded request names what stands behind the version,
+   so an unchanged one stays.
+5. **Code.** Change it until `pnpm test packages/posts-wire-meta` passes; then
+   `pnpm exec vitest run tools/posts/test/live-meta.test.ts` and `pnpm verify`.
+6. **Live check.** `node tools/posts/live-meta.mjs --yes` against a Page of our own (`docs/HUMAN_TODO.md`, 12.TPO-8)
+   before the new version serves customers. Add a line to `docs/DECISIONS.md`.
+
+**Correct one fact after the live check:** first the research page (the question under "For the live check" and the
+section of the request), then the recorded file (see the test fail), then the code, and where the fact is also a rule
+the rule file `packages/posts/src/rules/facebook.json` or `instagram.json`, as under "Change a number of a network".
+
 ## Follow a new TikTok API version
 
 The package is `packages/ads-wire-tiktok` (`docs/ARCHITECTURE.md`, "The TikTok wire"). It is on `v1.3`, for which

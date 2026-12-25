@@ -47,6 +47,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
+| `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -77,6 +78,7 @@ experiments   -> (none)
 ads-wire-microsoft -> (none)
 ads-wire-google -> (none)
 posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
+posts-wire-meta -> posts           (track TPO10; no app or package imports it yet)
 ledger        -> (none)
 purchasing    -> (none)
 posts         -> (none)
@@ -14195,3 +14197,115 @@ calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, no
 
 **Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
 `detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).
+
+## Posts on channels: the wire for Facebook and Instagram (track TPO10)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6 and 7.2. What Meta's pages say, each fact with page, day and
+`confirmed`, is in `docs/research/posting-meta.md`. Meta was never called.
+
+**What it is.** `packages/posts-wire-meta` (`@erp/posts-wire-meta`) exports exactly two objects, `facebook` and
+`instagram`, each a `PostWire` of `@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into
+requests to Meta's Graph API (`v27.0`, `src/constants.ts`) and read the answers. It opens no connection and holds no
+token. It imports types from `@erp/posts`, its values `rulesOf` and `NO_ACCOUNT_FACTS`, and `@noble/hashes` in
+`src/notice.ts`; no Node module, clock or chance (`test/pure.test.ts`). A request carries the token as
+`{{secret:oauthAccessToken}}` in the header `authorization` and the proof as `{{secret:appSecretProof}}`, the last
+member of the query; the gate that sends fills them in the address and the headers, never in a body. No app and no
+other package imports the wires yet.
+
+| Files in `src` | Hold |
+| --- | --- |
+| `index.ts`, `constants.ts` | the two wires; version and the two hosts (`graph.facebook.com`, `rupload.facebook.com` for the file of a Reel) |
+| `request.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address; forms of ids; JSON with long numbers kept; instants |
+| `errors.ts` | `errorOf`, `readAnswer`, the table of codes |
+| `accounts.ts`, `account-of.ts` | accounts, permissions, the limit of the day; `accountOfFacebook`, `accountOfInstagram` |
+| `notice.ts` | the two notices about comments and their signature |
+| `facebook/{wire,post,reel,look,change,comments,fields,figures}.ts` | the object `facebook` and its parts |
+| `instagram/{wire,post,look,change,comments,figures}.ts` | the object `instagram` and its parts |
+
+**What each form of a post asks of Meta**, call by call:
+
+- **Facebook, words with or without a link:** `POST /<page>/feed` with `message` and `link`. One call; no unseen step.
+- **Facebook, one to ten pictures** (JPEG, no link beside them): for each, `POST /<page>/photos` with `url`,
+  `published: false` and `alt_text_custom`; then `POST /<page>/feed` with `message` and `attached_media`. No mark for
+  AI is sent with a picture. The unpublished pictures are counted as kept for 24 hours.
+- **Facebook, a Reel:** `POST /<page>/video_reels` `upload_phase: start` (Meta names a video and an upload address);
+  `POST` to that address with `authorization` and `file_url`, so that Meta fetches the file itself;
+  `GET /<video>?fields=status` until the upload is seen complete; `POST /<page>/video_reels` `upload_phase: finish`
+  with `video_state: PUBLISHED`, `description` and, for a file made with AI, `is_ai_generated`. The answer to the
+  finish is `accepted`: a look says when it is public.
+- **Instagram:** `POST /<ig>/media` makes a container: one JPEG (`image_url`, `caption`, `alt_text`); a row of two to
+  ten, first one child for each (`is_carousel_item`, `alt_text`), then `media_type: CAROUSEL` with `children`; or a
+  Reel (`media_type: REELS`, `video_url`). `is_ai_generated` stands on the container, never on a child. Then
+  `GET /<container>?fields=status_code,status` and `GET /<ig>/content_publishing_limit` (50 a day is the ceiling
+  also when Meta says more), then `POST /<ig>/media_publish` with `creation_id`. A state older than a minute and a
+  limit older than 10 minutes are asked again. A `config_issue` beside an id is a published post.
+
+**The unseen first step and how a look asks for it.**
+
+| Form | What nobody sees | What a look asks |
+| --- | --- | --- |
+| Facebook words, link | nothing | the Page's feed (`fields`: time, text, `from`, `application`, addresses), 50 a page |
+| Facebook pictures | uploaded pictures | the Page's feed, as above; the pictures cannot be asked |
+| Facebook Reel | the upload that is not finished | the status of the video: `published`, `not_yet`, `not_public`, `refused` or `draft_gone` |
+| Instagram | the container | its `status_code`; after `PUBLISHED`, and without a container, `GET /<ig>/media` |
+
+The other calls: `edit` (Facebook only: `POST /<post>` with `message`, or `description` for a Reel) and `remove`
+(`DELETE` of the post); comments (lists of 50, one comment, answer, hide and show) and their notices (`feed` of a Page,
+`comments` of Instagram, signature `x-hub-signature-256`); figures, one post for each request (Facebook post:
+`post_media_view`, `post_total_media_view_unique`, `post_clicks`; Reel: `fb_reels_total_plays` alone; Instagram:
+`views`, `viewers`, `total_interactions`; what is not given is null); the webhook fields of a Page
+(`/<page>/subscribed_apps`, Facebook wire only); `GET /me/accounts`, `GET /me/permissions`, and `facts`.
+
+**The classes of an error.** `errorOf` is asked first by every reader, and no word of Meta goes into an error.
+
+| Class | When |
+| --- | --- |
+| `later` | a 429 with a readable body; codes 4, 17, 32, 613, 80001, 80002 (`rate`); 9/2207042 (`quota`, also when the limit read says the day is full); 9007/2207027 (`not_ready`) |
+| `sign_in` | 102, 190, 459, 463, 464, 467, 483 (but 492 is `refused`, `role_missing`, and 190/2069032 `wrong_token`) |
+| `not_found` | 803 and 100/33 (`gone_or_no_right`), -2/2207020 and a container or video that says it is gone (`draft_gone`). On a `DELETE` the three codes are `refused` |
+| `refused` | the other rows of the table in `errors.ts` (on a `DELETE` a missing right or role is `by_hand`); a 4xx of the upload host with `retriable: false` |
+| `unclear` | everything else: every 5xx, 408, 3xx, an unreadable body, a code in no row, `is_transient` (except with `later`) |
+
+`later` and `not_found` are so few because both let the caller send or make something again, or book a post as removed:
+a wrong one is a second post, or a post that stands there and nobody looks for.
+
+**Whose account** (`accountOf`): read back from the address and the body, else from `account`; a `TypeError` when the
+two name different accounts; null, and nothing is sent, for a request this package does not write (the upload and the
+two lists of the person are sent all the same). Where an id names no account (a Reel's video, a container, a medium, a
+comment, a post that does not begin with the Page's id, the ids in `attached_media`, `video_id`, `children` and
+`creation_id`), **the token alone is the guard**: `accountOf` repeats the `account` handed in, also for a foreign
+object. The list by name is `TOKEN_ALONE` in `test/whole.test.ts`.
+
+**What the caller must do himself.**
+
+- Do the second step again only after `not_public` at two looks 5 minutes apart, and run `prepare` until it is null
+  before it.
+- Begin anew only after `draft_gone`, or after `not_found` while preparing, and only so many times. After a sending
+  whose end is not known, at Instagram only when the list was read once more without a fit; one fitting post then is a
+  suggestion to a person. A Reel at Facebook that was never sent is begun anew also after its fifth wait.
+- Look after `already_public`.
+- Take a wait of a Reel once a sending has begun as "not yet", and after the fifth look for it instead of beginning
+  anew.
+- Use an id only when it is stored for this channel.
+- Ask `accountOf` before a placeholder is filled.
+- Sign and seal the addresses of files, and serve the files so that Meta may fetch them (`facebookexternalhit/1.1`
+  is not kept out by `robots.txt`, no sign-in).
+- Hand `sent` to `errorOf` for `edit`, `remove`, `hide` and `fields.write`.
+- Ask `comments.one` for a notice that carries no comment.
+- Use the Facebook wire, with the Page behind it, for the webhook fields of an Instagram account.
+- Look again after `refused`, `duplicate`.
+- Take an error in answer to a look for no word about the post.
+- Read on past the first old comment at Facebook: the order is not certain.
+- Stop after 100 pages of a list: cursors can go round.
+- At Facebook take only a candidate with `ours: true` for found.
+- Look once more before a person's *send it again*.
+
+**Recorded answers.** For each of the 38 keys of `test/recorded/keys.ts` a folder of `test/recorded/` holds the
+request, the good answers and the errors (a notice: the good answers alone), each with `page`, `read` and `confirmed`;
+`test/recorded.test.ts` runs them. They are written from the pages, not recorded from Meta. Beside them
+`test/pretended.test.ts` runs the shared cases of `@erp/posts` against a small Graph (`test/graph/`), and
+`test/caller.test.ts` a caller that keeps the rules above, with faults at every call. How a fact or the version is
+changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
+
+**Live check.** `tools/posts/live-meta.mjs` asks the open questions against a Page of our own
+(`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Meta.
