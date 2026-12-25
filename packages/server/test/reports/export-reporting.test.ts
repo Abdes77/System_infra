@@ -988,18 +988,16 @@ describe.each(FORMATS)('a report export from stored totals: %s', (format) => {
       await setUserRoles(ws.db, seedActor, userId, [role]);
       resetLoaderCaches();
       try {
-        const every = [[], [], [OWNER, STAGE], [STAGE]];
-        const readBy = () =>
-          seam.totals.map((t) => t.by).sort((a, b) => (`${a}` < `${b}` ? -1 : 1));
+        const every = ['', '', `${OWNER},${STAGE}`, STAGE].sort();
+        const readBy = () => seam.totals.map((t) => t.by.join()).sort();
         await exported(userId, asked);
-        expect(readBy()).toEqual(expect.arrayContaining(every));
+        expect(readBy()).toEqual(every);
         expect(seam.totals.filter((t) => t.computedAt !== undefined)).toEqual([]);
 
         await storedTotals(true);
         await exported(userId, asked);
         expectAllOnCopy();
-        expect(readBy()).toHaveLength(every.length);
-        expect(readBy()).toEqual(expect.arrayContaining(every));
+        expect(readBy()).toEqual(every);
         expect(seam.totals.filter((t) => t.computedAt === undefined)).toEqual([]);
       } finally {
         await setUserRoles(ws.db, seedActor, userId, [ROLE_IDS[name]]);

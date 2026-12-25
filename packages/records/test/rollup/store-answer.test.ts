@@ -851,6 +851,41 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     expect(await timeAhead(db, 3400)).toBeDefined();
   });
 
+  it('computed-at-copy-clock: a reporting handle that reads the database itself goes by the clock of the database, with the statements of any other handle', async () => {
+    const { db, id } = await world(type, owned());
+    await create(db, { choice: 'todo' });
+    await set(db, id, `synced_at = now() - interval '100 seconds'`);
+    const pass = (await rollupOf(db, id)).syncedAt as Date;
+    // Without a usable copy `asOf` is when the transaction began, by the clock of the app.
+    const sent: { text: string; params: unknown }[] = [];
+    const itself = (extra: Partial<TenantReadTx>): TenantDb => ({
+      tenantId: db.tenantId,
+      read: (fn) =>
+        db.read((tx) =>
+          fn({
+            ...tx,
+            ...extra,
+            query: ((text: string, params?: unknown[]) => {
+              sent.push({ text, params });
+              return tx.query(text, params);
+            }) as TenantReadTx['query'],
+          } as TenantReadTx),
+        ),
+    });
+    const askedOn = async (extra: Partial<TenantReadTx>) => {
+      sent.length = 0;
+      const { computedAt } = await storeOf(itself(extra), type, { rollups: true }).totals({
+        typeId: type.id,
+        ...BY_CHOICE,
+      });
+      return { computedAt, sent: [...sent] };
+    };
+    const plain = await askedOn({});
+    expect(plain.computedAt).toBe(pass.toISOString());
+    // An app whose clock is over an hour ahead.
+    expect(await askedOn({ source: 'main', asOf: secondsAgo(-4000) })).toEqual(plain);
+  });
+
   it('no-option: without `rollups` exactly the statements of today are sent, also with `explainTotals`', async () => {
     const { db } = await world(sampleType(storage), RECORDS());
     const { schema, policy, actor, now } = contextOf(db);

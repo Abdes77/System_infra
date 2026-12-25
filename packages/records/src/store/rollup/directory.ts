@@ -28,11 +28,20 @@ export interface KnownRollup {
 }
 
 /**
- * The time ages are measured from: `now` of the database, or the time a copy says it holds
+ * The time a reporting copy says it holds everything up to. Undefined on the database itself, also
+ * for a reporting handle without a usable copy: its `asOf` is the clock of the app, not of the data.
+ */
+const copyTimeOf = (tx: TenantReadTx): Date | undefined =>
+  tx.source === 'reporting' ? tx.asOf : undefined;
+
+/**
+ * The time ages are measured from: `now` of the database, or on a reporting copy the time it holds
  * everything up to, whichever is later. A copy whose clock is slow makes no total look younger.
  */
-export const laterOf = (now: Date, asOf: Date | undefined): Date =>
-  asOf !== undefined && asOf.getTime() > now.getTime() ? asOf : now;
+export function laterOf(now: Date, tx: TenantReadTx): Date {
+  const asOf = copyTimeOf(tx);
+  return asOf !== undefined && asOf.getTime() > now.getTime() ? asOf : now;
+}
 
 /**
  * The `building` and `live` rollups of a type, by id, in one statement, so that a rollup, its
@@ -43,7 +52,8 @@ export async function rollupsOf(
   typeId: string,
 ): Promise<{ now: Date; rollups: KnownRollup[] }> {
   // As `laterOf`; on the database itself the statement has no other time than its own.
-  const from = tx.asOf ? 'greatest(now(), $4::timestamptz)' : 'now()';
+  const asOf = copyTimeOf(tx);
+  const from = asOf ? 'greatest(now(), $4::timestamptz)' : 'now()';
   // One row with the time alone when the type has none.
   const rows = await tx.query<
     { now: Date } & (
@@ -65,7 +75,7 @@ export async function rollupsOf(
             and t.state in ('building', 'live')
        ) r on true
       order by r.id`,
-    [tx.tenantId, typeId, TOTALS_TRUST_SECONDS, ...(tx.asOf ? [tx.asOf] : [])],
+    [tx.tenantId, typeId, TOTALS_TRUST_SECONDS, ...(asOf ? [asOf] : [])],
   );
   const [first] = rows;
   if (!first) throw new Error('stored totals: the database gave no time');

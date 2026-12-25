@@ -112,7 +112,7 @@ export async function totalsWithRollups(
     await readSettings(tx, { hashGroups: true });
     const known = await rollupsOf(tx, type.id);
     // permissions.md §5.2: read on a copy, the age counts from the copy's `asOf`.
-    const ageAt = laterOf(known.now, tx.asOf);
+    const ageAt = laterOf(known.now, tx);
     const match = matchRollup({
       type,
       read,
