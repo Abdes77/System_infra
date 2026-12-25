@@ -1,8 +1,8 @@
-// The locks of the shelf of learned import profiles (track TIMPL1, TIMPL1R1; the order of a
-// deletion is written in `src/lifecycle/delete.ts`, that of a withdrawal in migration 4033): a
-// deletion meets a withdrawal, a publish and another deletion in both orders and none waits for
-// the other in a ring, and a withdrawal or a deletion that finds the workspace's row held gives up
-// whole, with a code that says "try again"; the deletion tick then does.
+// The locks of the shelf of learned import profiles (track TIMPL1; the order, the row of the
+// workspace first and the shelf after it, is written in `src/tenant-lock.ts`): a deletion, a
+// withdrawal, a publish and a staff change of the workspace meet in both orders and none waits for
+// the other in a ring. A withdrawal that finds the workspace's row held, and a deletion that finds
+// the shelf held, give up whole, with a code that says "try again"; the deletion tick then does.
 //
 // This file has databases of its own, copies of the run's: the shelf has one lock for everybody,
 // and the cases that wait out the limit would hold up the other test files. So the sessions that
@@ -128,32 +128,130 @@ const watching = (which: string, call: Promise<unknown>, pid: number) =>
 const SHELF = 'select platform.intake_profiles_lock()';
 const TENANT = 'select 1 from platform.tenants where id = $1::uuid for no key update';
 
-describe('no ring: a deletion takes the shelf before the row of its workspace', {
+describe('no ring: whoever takes both takes the row of the workspace before the shelf', {
   timeout: WAIT_CASE_MS,
 }, () => {
-  it('a withdrawal of the workspace runs while its deletion waits for the shelf', async () => {
+  /** A staff change of the workspace that is no change of the shelf. */
+  const setGrace = (tenantId: string) => call('overrides.setGrace', { tenantId, graceDays: 21 });
+  /**
+   * The test holds `lock`; `first` waits for it, holding what it took before, and `second` for
+   * `first`. Then the lock is let go, and both answer. Whoever takes the shelf before the row would
+   * hold it here while waiting for the row, and the other the row while waiting for the shelf.
+   */
+  const behind = async <A, B>(
+    lock: string,
+    params: unknown[],
+    first: () => Promise<A>,
+    second: () => Promise<B>,
+  ): Promise<[A, B]> => {
+    const both = await holding(lock, params, async (held) => {
+      const one = first();
+      const pid = await watching('first', one, held.pid);
+      const two = second();
+      await watching('second', two, pid);
+      return { answers: Promise.all([one, two]) };
+    });
+    return both.answers;
+  };
+
+  it('a deletion waits for the shelf, and a withdrawal of the workspace for the deletion', async () => {
     const offer = await offered();
     await publishedFrom(offer);
-    // The test holds the shelf, the deletion waits for it. Did the deletion hold the row of the
-    // workspace by then, the withdrawal, which wants that row, and the deletion would wait for
-    // each other.
-    const deletion = await withConn('migrator', 'platform', async (c) => {
-      await c.query('begin');
-      const [me] = await c.query<{ pid: number }>('select pg_catalog.pg_backend_pid() as pid');
-      await c.query(SHELF);
-      const running = removeWorkspace(offer.tenantId);
-      await waiterOf(c, 'deletion', running, [Number(me?.pid)]);
-      await c.query('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
-        offer.tenantId,
-        offer.id,
-      ]);
-      await c.query('commit');
-      return running;
-    });
-    expect(deletion).toEqual(DELETED);
+    expect(
+      await behind(
+        SHELF,
+        [],
+        () => removeWorkspace(offer.tenantId),
+        () => withdraw(offer.tenantId, offer.id),
+      ),
+    ).toEqual([DELETED, DONE]);
     expect(await profilesWith([offer.signature])).toMatchObject([{ state: 'withdrawn' }]);
     await expectGone(offer);
   });
+
+  it('a withdrawal waits for the shelf, and the deletion of the workspace for the withdrawal', async () => {
+    const offer = await offered();
+    await publishedFrom(offer);
+    expect(
+      await behind(
+        SHELF,
+        [],
+        () => withdraw(offer.tenantId, offer.id),
+        () => removeWorkspace(offer.tenantId),
+      ),
+    ).toEqual([DONE, DELETED]);
+    expect(await profilesWith([offer.signature])).toMatchObject([{ state: 'withdrawn' }]);
+    await expectGone(offer);
+  });
+
+  it('a deletion or a withdrawal that waits for the row holds up nobody at the shelf', async () => {
+    const [offer, other, third] = [await offered(), await offered(), await offered()];
+    await publishedFrom(offer);
+    const deletion = await holding(TENANT, [offer.tenantId], async ({ pid }) => {
+      const waiting = removeWorkspace(offer.tenantId);
+      await watching('deletion', waiting, pid);
+      expect(await withdraw(other.tenantId, other.id)).toEqual(DONE);
+      return { waiting };
+    });
+    expect(await deletion.waiting).toEqual(DELETED);
+    await expectGone(offer);
+    const withdrawal = await holding(TENANT, [third.tenantId], async ({ pid }) => {
+      const waiting = withdraw(third.tenantId, third.id);
+      await watching('withdrawal', waiting, pid);
+      expect(await removeWorkspace(other.tenantId)).toEqual(DELETED);
+      return { waiting };
+    });
+    expect(await withdrawal.waiting).toEqual(DONE);
+  });
+
+  it('a deletion with an offer, then a staff change of the workspace: it finds none', async () => {
+    const offer = await offered();
+    await publishedFrom(offer);
+    const [deleted, changed] = await behind(
+      SHELF,
+      [],
+      () => removeWorkspace(offer.tenantId),
+      () => setGrace(offer.tenantId),
+    );
+    expect(deleted).toEqual(DELETED);
+    expect(changed.status, JSON.stringify(changed.data)).toBe(404);
+    await expectGone(offer);
+  });
+
+  it('a withdrawal, then a staff change of the workspace: both are done', async () => {
+    const offer = await offered();
+    await publishedFrom(offer);
+    const [withdrawn, changed] = await behind(
+      SHELF,
+      [],
+      () => withdraw(offer.tenantId, offer.id),
+      () => setGrace(offer.tenantId),
+    );
+    expect(withdrawn).toEqual(DONE);
+    expect(changed.status, JSON.stringify(changed.data)).toBe(200);
+  });
+
+  it.each(['a withdrawal', 'a deletion'] as const)(
+    'a staff change of the workspace, then %s: both are done',
+    async (then) => {
+      const offer = await offered();
+      await publishedFrom(offer);
+      expect((await setGrace(offer.tenantId)).status).toBe(200);
+      // Stopped in the middle: the change holds the row of the workspace and waits for this one.
+      const [changed, second] = await behind(
+        'select 1 from platform.tenant_overrides where tenant_id = $1::uuid for update',
+        [offer.tenantId],
+        () => setGrace(offer.tenantId),
+        (): Promise<unknown> =>
+          then === 'a deletion'
+            ? removeWorkspace(offer.tenantId)
+            : withdraw(offer.tenantId, offer.id),
+      );
+      expect(changed.status, JSON.stringify(changed.data)).toBe(200);
+      expect(second).toEqual(then === 'a deletion' ? DELETED : DONE);
+      expect(await rowsHolding(offer.word)).toEqual([]);
+    },
+  );
 
   it('a withdrawal, then the deletion of the same workspace', async () => {
     const offer = await offered();
@@ -294,13 +392,12 @@ describe('a withdrawal that finds the row of its workspace held gives up whole',
         await holding(TENANT, [offer.tenantId], async ({ pid }) => {
           const refused = refusalOf(go());
           await watching('withdrawal', refused, pid);
-          // It holds the shelf by now: the withdrawal of somebody else waits, and gets it.
-          const next = withdraw(other.tenantId, other.id);
+          // It does not hold the shelf: the withdrawal of somebody else is done at once.
+          expect(await withdraw(other.tenantId, other.id)).toEqual(DONE);
           const said = await refused;
           expect(said).toMatchObject({ code: 'P0001', message: 'SHELF_BUSY' });
           expect(said?.text).not.toContain(offer.tenantId);
           await c.query('rollback to savepoint before');
-          expect(await next).toEqual(DONE);
         });
         expect(await limit()).toBe('17s');
         expect(await rowText(OFFERS, offer.id)).toBe(before);
@@ -356,28 +453,22 @@ const codeOf = async (deletion: Promise<unknown>) => {
   return error instanceof PlatformApiError ? error.code : error;
 };
 
-describe('a deletion that finds a lock of the shelf held gives up whole', () => {
-  const HOLDS = [
-    ['the row of the workspace', TENANT, (offer: Offered) => [offer.tenantId]],
-    ['the shelf', SHELF, () => []],
-  ] as const;
-
-  it.each(HOLDS)(
-    'when %s is held: with SHELF_BUSY before its last step, every platform row stands, and running it again finishes',
-    async (_what, lock, params) => {
+describe('a deletion that finds the shelf held gives up whole', () => {
+  it(
+    'with SHELF_BUSY before its last step: every platform row stands, and running it again finishes',
+    async () => {
       const [offer, other] = [await offered(), await offered()];
       await publishedFrom(offer);
       await publishedFrom(other);
       const [before, ofOther] = [await standing(offer), await standing(other)];
       expect(before).toHaveLength(4);
-      const limits = `select current_setting('lock_timeout') as lock,
-                             current_setting('statement_timeout') as statement`;
-      const had = await authDb('admin').query(limits);
-      // The limits are for the wait alone: what follows it runs with those of the connection.
+      const limit = `select current_setting('lock_timeout') as limit`;
+      const had = await authDb('admin').query(limit);
+      // The limit is for the wait alone: what follows it runs with that of the connection.
       const last = vi.fn(async (tx: SqlRunner) => {
-        expect(await tx.query(limits)).toEqual(had);
+        expect(await tx.query(limit)).toEqual(had);
       });
-      await holding(lock, params(offer), async () => {
+      await holding(SHELF, [], async () => {
         expect(await codeOf(deleteTenant(offer.tenantId, last))).toBe('SHELF_BUSY');
         expect(await standing(offer)).toEqual(before);
       });
@@ -393,80 +484,28 @@ describe('a deletion that finds a lock of the shelf held gives up whole', () => 
     WAIT_CASE_MS,
   );
 
-  it('waits less than 2 seconds in all: three locks at most, one after the other', () => {
-    expect(3 * SHELF_WAIT_MS).toBeLessThan(2_000);
+  it('waits less than 2 seconds: one lock, asked for once', () => {
+    expect(SHELF_WAIT_MS).toBeLessThan(2_000);
   });
 
   it(
-    'when many share the row and let go one by one: it gives up all the same, not one wait after another',
-    async () => {
-      const offer = await offered();
-      await publishedFrom(offer);
-      const before = await standing(offer);
-      // As rows that name the workspace lock it while they are written. PostgreSQL waits for each
-      // holder on its own, and `lock_timeout` starts again with each.
-      const SHARED = 'select 1 from platform.tenants where id = $1::uuid for key share';
-      const letGo: (() => void)[] = [];
-      const pids: number[] = [];
-      const held: Promise<void>[] = [];
-      try {
-        // One after the other: they are waited for in the order in which they came.
-        for (let n = 1; n <= 12; n++) {
-          held.push(
-            holding(SHARED, [offer.tenantId], ({ pid }) => {
-              pids.push(pid);
-              return new Promise<void>((resolve) => letGo.push(resolve));
-            }),
-          );
-          await vi.waitFor(() => expect(pids).toHaveLength(n), 20_000);
-        }
-        const deletion = deleteTenant(offer.tenantId);
-        const code = codeOf(deletion);
-        let ended = false;
-        void code.then(() => {
-          ended = true;
-        });
-        await withConn('migrator', 'platform', (c) => waiterOf(c, 'deletion', deletion, pids));
-        // Each lets go well within the limit of one wait, all of them long after the limit in all.
-        for (const go of letGo) {
-          if (ended) break;
-          await new Promise((resolve) => setTimeout(resolve, SHELF_WAIT_MS / 2));
-          go();
-        }
-        expect(await code).toBe('SHELF_BUSY');
-        expect(await standing(offer)).toEqual(before);
-      } finally {
-        for (const go of letGo) go();
-        await Promise.all(held);
-      }
-      expect(await deleteTenant(offer.tenantId)).toEqual(DELETED);
-      await expectGone(offer);
-    },
-    WAIT_CASE_MS,
-  );
-
-  it(
-    'a withdrawal remembered after the look for an offer: it fails by the foreign key, undone whole, and the next run finishes',
+    'a withdrawal remembered while the deletion waits for the row goes with the workspace',
     async () => {
       const { tenantId } = await createTestTenant({ status: 'closed' });
       const late = newId();
-      const failed = await withConn('migrator', 'platform', async (c) => {
+      const deletion = await withConn('migrator', 'platform', async (c) => {
         const [me] = await c.query<{ pid: number }>('select pg_catalog.pg_backend_pid() as pid');
         await c.query('begin');
         await c.query('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
           tenantId,
           late,
         ]);
-        // Nobody sees the row yet: the deletion finds no offer and waits for the workspace's row.
-        const deletion = refusalOf(deleteTenant(tenantId));
-        await waiterOf(c, 'deletion', deletion, [Number(me?.pid)]);
+        const waiting = removeWorkspace(tenantId);
+        await waiterOf(c, 'deletion', waiting, [Number(me?.pid)]);
         await c.query('commit');
-        return deletion;
+        return { waiting };
       });
-      expect(failed).toMatchObject({ code: '23503' });
-      expect(await tenantGone(tenantId)).toBe(false);
-      expect(await offerRow(late)).toMatchObject({ state: 'withdrawn', body: null });
-      expect(await deleteTenant(tenantId)).toEqual(DELETED);
+      expect(await deletion.waiting).toEqual(DELETED);
       expect(await tenantGone(tenantId)).toBe(true);
       expect(await offerRow(late)).toBeUndefined();
     },
@@ -547,16 +586,16 @@ describe('the staff procedure and the deletion tick', () => {
   };
 
   it(
-    'a held row: the answer is not deleted, the operation goes on, and the tick finishes it',
+    'a held shelf: the answer is not deleted, the operation goes on, and the tick finishes it',
     async () => {
       const offer = await offered();
       await publishedFrom(offer);
       const before = await standing(offer);
       const operationId = await quietly(() =>
-        holding(TENANT, [offer.tenantId], async () => {
+        holding(SHELF, [], async () => {
           const asked = await ask(offer);
           expect(asked.deleted).toBe(false);
-          // A slow request leaves earlier phases to the tick: run on until the row was asked for.
+          // A slow request leaves earlier phases to the tick: run on until the shelf was asked for.
           for (let n = 0; n < 20; n++) {
             if ((await operationRow(asked.operationId))?.error_code === 'SHELF_BUSY') break;
             await runToEnd(asked.operationId, { runner, maxRuns: 1 });
@@ -586,7 +625,7 @@ describe('the staff procedure and the deletion tick', () => {
       await publishedFrom(offer);
       const before = await standing(offer);
       await quietly(() =>
-        holding(TENANT, [offer.tenantId], async () => {
+        holding(SHELF, [], async () => {
           const { operationId } = await ask(offer);
           expect((await runToEnd(operationId, { runner })).state).toBe('failed');
           expect(await operationRow(operationId)).toMatchObject({ error_code: 'SHELF_BUSY' });

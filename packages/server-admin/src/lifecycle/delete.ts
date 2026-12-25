@@ -104,7 +104,7 @@ export interface DeleteTenantOptions {
    * subscriptions are not cancelled. Default true. `tenants.delete` never passes it.
    */
   cancelSubscriptions?: boolean;
-  /** Test seam: milliseconds `leaveShelf` waits for one lock; default SHELF_WAIT_MS. */
+  /** Test seam: milliseconds `leaveShelf` waits for the shelf; default SHELF_WAIT_MS. */
   shelfWaitMs?: number;
 }
 
@@ -155,69 +155,46 @@ export async function cancelTenantSubscriptions(tenantId: string): Promise<void>
 }
 
 /**
- * The most `leaveShelf` waits for one lock: once for the shelf, and twice as long in all for the
- * tenant's row, which PostgreSQL may lock in two steps. So it adds less than 2 seconds to the
- * platform transaction; the waiting beyond that is the tick's. The row has the limit in all because
- * several transactions may share its lock: PostgreSQL waits for each of them on its own.
+ * The most `leaveShelf` waits for the lock of the shelf. Whoever holds it waits for nothing but
+ * rows of the shelf, so it is held for moments; a longer wait is the tick's.
  */
-export const SHELF_WAIT_MS = 600;
+export const SHELF_WAIT_MS = 1_000;
 
 /**
  * Takes the tenant's offers of import profiles off the shelf (track TIMPL1; the offers reference
  * platform.tenants without a cascade). The text the tenant gave leaves with it: each published
  * offer is withdrawn by the rule a workspace's own withdrawal follows
  * (`platform_api.intake_profile_withdraw`), so its profile goes with its text unless a published
- * offer of another tenant holds the very same text. Then the offers are deleted. A tenant without
- * an offer takes no lock here.
+ * offer of another tenant holds the very same text. Then the offers are deleted.
  *
- * The order of the locks of a deletion, so that it and the changes of the shelf never wait for each
- * other in a ring:
- * 1. the tenant's own rows in the other platform and sign-in tables (no function of the shelf
- *    locks one of them);
- * 2. the lock of the whole shelf;
- * 3. the tenant's row;
- * 4. offers, then the profile, also offers of other tenants, whose tenant rows it never locks;
- * 5. the tenant's row again as it is deleted, and what names it without a foreign key.
- * A withdrawal takes 2, 3, 4 and staff who publish, reject, rename or retire take 2, 4, so all of
- * them and a second deletion pass one after the other at 2. An offer takes 3 alone and never asks
- * for 2. So nobody who holds the tenant's row waits for the shelf, and this must not either: the
- * row may never be locked before the shelf in the same transaction.
+ * The caller holds the tenant's row (`lockTenant`), as `tenant-lock.ts` asks: so no offer comes
+ * after the look below, and a deletion and a withdrawal, the only two that take both the row and
+ * the shelf, take them in one order. The rest is the shelf's own: its offers, then the profile, also
+ * offers of other tenants, whose rows in platform.tenants it never locks. A tenant without an
+ * offer does not ask for the shelf.
  *
- * A lock at 2 or 3 that is not free within `waitMs` (3: within twice that in all) throws
- * `PlatformApiError` `SHELF_BUSY`, which undoes the caller's transaction: "try again".
+ * A shelf that is not free within `waitMs` throws `PlatformApiError` `SHELF_BUSY`, which undoes the
+ * caller's transaction: "try again".
  */
 async function leaveShelf(tx: SqlRunner, tenantId: string, waitMs: number): Promise<void> {
   const [offer] = await tx.query(
     'select 1 as one from platform.intake_profile_offers where tenant_id = $1::uuid limit 1',
     [tenantId],
   );
-  // An offer or withdrawal that is written after this look fails the delete of the tenant's row by
-  // its foreign key: undone whole and run again, like a lock that is held.
   if (!offer) return;
-  const [before] = await tx.query<{ lock: string; statement: string }>(
-    `select current_setting('lock_timeout') as lock,
-            current_setting('statement_timeout') as statement`,
-  );
-  const limit = (lock: string, statement: string) =>
-    tx.query(
-      `select set_config('lock_timeout', $1::text, true),
-              set_config('statement_timeout', $2::text, true)`,
-      [lock, statement],
-    );
-  // `lock_timeout` starts again with every holder of a shared row lock; the statement's does not.
-  await limit(`${waitMs}ms`, `${2 * waitMs}ms`);
+  const [before] = await tx.query<{ had: string }>(`select current_setting('lock_timeout') as had`);
+  const limit = (value: string) =>
+    tx.query(`select set_config('lock_timeout', $1::text, true)`, [value]);
+  await limit(`${waitMs}ms`);
   try {
     await tx.query('select platform.intake_profiles_lock()');
-    // As the delete itself locks it, so that nobody adds a row that names the tenant meanwhile.
-    await tx.query('select 1 from platform.tenants where id = $1::uuid for update', [tenantId]);
   } catch (error) {
-    // 55P03: lock_not_available; 57014: query_canceled, by the limit of the statement.
-    const { code } = error as { code?: unknown };
-    if (code === '55P03' || code === '57014') throw new PlatformApiError('SHELF_BUSY');
+    // 55P03: lock_not_available.
+    if ((error as { code?: unknown }).code === '55P03') throw new PlatformApiError('SHELF_BUSY');
     throw error;
   }
-  await limit(before?.lock ?? '0', before?.statement ?? '0');
-  // A later statement than the locks, so that it sees what staff published just before.
+  await limit(before?.had ?? '0');
+  // A later statement than the lock, so that it sees what staff published just before.
   await tx.query(
     `select platform_api.intake_profile_withdraw(o.tenant_id, o.id)
        from platform.intake_profile_offers o
@@ -294,7 +271,7 @@ export async function deleteTenant(
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
       tenantId,
     ]);
-    // After the tenant's other rows and right before its own: the order of the locks.
+    // At the end, so that the shelf, one lock for everybody, is held for a moment only.
     await leaveShelf(tx, tenantId, options.shelfWaitMs ?? SHELF_WAIT_MS);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. The

@@ -3349,7 +3349,7 @@ text. The other offers behind a withdrawn profile come back to the open list: ju
 a workspace does the same for each offer it had published, and then removes all its offers. A restore of a workspace does not
 bring an offer or a withdrawn text back, also not when a deleted workspace is put back from a backup.
 
-**When the deletion of a workspace says `SHELF_BUSY`.** Another change of the same workspace or of the shelf held a lock. While the
+**When the deletion of a workspace says `SHELF_BUSY`.** Another change of the shelf held its lock. While the
 operation is `running` (`lifecycle.operations { tenantId }`, `errorCode` `SHELF_BUSY`, `progress.phase` `platform`) there is nothing to do: the
 tick tries again after a minute, five times in all. When it is `failed` with `SHELF_BUSY` (also the alert `lifecycle_failed`), the subscriptions are cancelled and the
 workspace's files and records are gone, and only its platform and sign-in rows are left, so it still stands in the list as closed. Do not

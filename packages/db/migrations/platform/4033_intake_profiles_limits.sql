@@ -3,23 +3,21 @@
 -- why each check comes where it does.
 --
 --  1. `intake_profile_withdraw` held the lock of the whole shelf while it waited for the row of its
---     tenant, without a limit. The wait now has one (`intake_profiles_lock_tenant` below).
+--     tenant, without a limit. It now takes the row first and the shelf after it, as every
+--     transaction on a tenant does (packages/server-admin/src/tenant-lock.ts), so nobody waits for
+--     a row while holding the shelf, and its wait for the row has a limit.
 --  2. `intake_profiles_by_signature` took an array of any size. Beyond the limits of an offer (20
 --     signatures, each 64 lower-case hexadecimal characters) it now finds nothing.
 
--- The row of one tenant, locked by whoever holds the lock of the shelf (`intake_profiles_lock`):
--- that lock first, then this row, never the other way round, so that no two wait in a ring. True,
--- or false when there is no such tenant. Everybody who changes the shelf waits behind the caller,
--- so the wait for the row has a limit: after 5 seconds `SHELF_BUSY`, which means that nothing was
--- changed and the same call may be made again. The limit is for this wait alone: the setting the
--- caller had is put back, here after the lock and by the undone statement after a refusal (a `set`
--- clause of the function would do the same, but a function of this schema has none besides
--- `search_path`, which `client-functions.test.ts` checks). `p_to_delete`: the tenant is about to be
--- deleted, so the row is locked as the delete itself locks it, and nobody adds a row that names the
--- tenant in the meantime.
+-- The row of one tenant, locked before the shelf (`intake_profiles_lock`), never after it, so that no
+-- two wait in a ring. True, or false when there is no such tenant. A caller does not wait for ever:
+-- when a transaction holds the row for more than 5 seconds the answer is `SHELF_BUSY`, which means
+-- that nothing was changed and the same call may be made again. The limit is for this wait alone:
+-- the setting the caller had is put back, here after the lock and by the undone statement after a
+-- refusal (a `set` clause of the function would do the same, but a function of this schema has none
+-- besides `search_path`, which `client-functions.test.ts` checks).
 create function platform.intake_profiles_lock_tenant(
-  p_tenant_id pg_catalog.uuid,
-  p_to_delete pg_catalog.bool
+  p_tenant_id pg_catalog.uuid
 )
 returns pg_catalog.bool
 language plpgsql
@@ -33,11 +31,7 @@ declare
 begin
   begin
     perform set_config('lock_timeout', '5s', true);
-    if p_to_delete then
-      perform 1 from platform.tenants t where t.id = p_tenant_id for update;
-    else
-      perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
-    end if;
+    perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
     v_found := found;
   exception
     when lock_not_available then
@@ -47,12 +41,10 @@ begin
   return v_found;
 end
 $fn$;
-revoke all on function platform.intake_profiles_lock_tenant(pg_catalog.uuid, pg_catalog.bool)
-  from public;
-grant execute on function platform.intake_profiles_lock_tenant(pg_catalog.uuid, pg_catalog.bool)
-  to erp_admin;
+revoke all on function platform.intake_profiles_lock_tenant(pg_catalog.uuid) from public;
+grant execute on function platform.intake_profiles_lock_tenant(pg_catalog.uuid) to erp_admin;
 
--- As in 4030, but for the lock of the tenant's row.
+-- As in 4030, but for the lock of the tenant's row, which comes before that of the shelf.
 create or replace function platform_api.intake_profile_withdraw(
   p_tenant_id pg_catalog.uuid,
   p_offer_id pg_catalog.uuid
@@ -71,10 +63,10 @@ begin
   if p_tenant_id is null or p_offer_id is null then
     return;
   end if;
-  perform platform.intake_profiles_lock();
-  if not platform.intake_profiles_lock_tenant(p_tenant_id, false) then
+  if not platform.intake_profiles_lock_tenant(p_tenant_id) then
     return;
   end if;
+  perform platform.intake_profiles_lock();
 
   select o.state, o.profile_id into v_state, v_profile
     from platform.intake_profile_offers o

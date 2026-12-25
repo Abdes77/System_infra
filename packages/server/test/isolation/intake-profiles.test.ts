@@ -410,8 +410,8 @@ describe('what the role of the workspaces may do', () => {
     ['the lock of the shelf', 'platform.intake_profiles_lock()', 'platform.intake_profiles_lock()'],
     [
       'the row of a workspace by the helper of the shelf',
-      'platform.intake_profiles_lock_tenant(uuid, boolean)',
-      `platform.intake_profiles_lock_tenant('${newId()}', true)`,
+      'platform.intake_profiles_lock_tenant(uuid)',
+      `platform.intake_profiles_lock_tenant('${newId()}')`,
     ],
   ])('case 26: it may not take %s', async (_what, helper, call) => {
     await expectThere('to_regprocedure', helper);
