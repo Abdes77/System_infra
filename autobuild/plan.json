@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T15I",
-  "branch": "claude/final-build-t15i",
+  "branch": "claude/final-build-t15i-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98Md2TF28HbUgSMA4t",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhXR8TouPNe3pRWQwa",
   "requirements": {
     "Q15.60": "Template types invoice, invoice_line, invoice_tax with every column mapped, product, the company's invoicing fields, the role rules with post and pay only for admin and finance",
     "Q15.61": "Feature key invoicing.core, in no plan",

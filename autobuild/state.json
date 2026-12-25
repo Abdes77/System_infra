@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
-  "runner": "01Mqro98Md2TF28HbUgSMA4t",
-  "lean": true,
+  "runner": "016RdqYhXR8TouPNe3pRWQwa",
+  "lean": false,
   "current": null,
   "steps": {
     "T15IS05a": {
@@ -212,7 +212,8 @@
     "T15IS19",
     "T15IS20"
   ],
-  "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "reason": "T15I: merge 4 (T15D e62ebe79c, with main) before T15IS06"
+  "reason": "T15I: merge 4 (T15D e62ebe79c, with main) before T15IS06",
+  "taken_over_at": "2026-12-25T14:47:02Z"
 }
