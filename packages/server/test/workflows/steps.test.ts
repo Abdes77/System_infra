@@ -88,6 +88,9 @@ const S = Object.fromEntries(
     'single',
     'removed',
     'removedThen',
+    'write',
+    'told',
+    'toldAgain',
   ].map((k) => [k, newId()]),
 ) as Record<string, string>;
 const W = {
@@ -98,6 +101,7 @@ const W = {
   stale: newId(),
   single: newId(),
   removed: newId(),
+  tell: newId(),
 };
 /** A field of the tenant's own on deals, removed by a later version in one test. */
 const FLAG = newId();
@@ -149,6 +153,17 @@ const BODIES: Record<keyof typeof W, Body> = {
     condition(S.removed as string, 'x_flag = "y"', S.removedThen as string),
     notify(S.removedThen as string),
   ]),
+  tell: bodyOf('Write, then tell', S.write as string, [
+    {
+      id: S.write,
+      type: 'updateRecord',
+      target: { kind: 'trigger' },
+      values: { [NAME]: { formula: '"Big deal"' } },
+      next: S.told,
+    },
+    notify(S.told as string, S.toldAgain),
+    notify(S.toldAgain as string),
+  ]),
 };
 const workflowObjects = (Object.keys(W) as (keyof typeof W)[]).map(
   (k) =>
@@ -178,7 +193,7 @@ beforeAll(async () => {
   await overrideFeatures(ws.tenantId, FEATURES_ON);
   resetJobs();
   registerServerJobs();
-  for (const type of ['notify', 'condition', 'wait', 'approval']) {
+  for (const type of ['notify', 'condition', 'wait', 'approval', 'updateRecord']) {
     setTestStepRunner(type, testRunner);
   }
   const admin = await principalOf(
@@ -701,6 +716,65 @@ describe('workflows.step', () => {
     expect(after.steps.map((s) => [s.status, s.error_code])).toEqual([
       ['failed', 'account_waited'],
     ]);
+  }, 30_000);
+
+  it('a run paused more than 24 hours at a step that only writes goes on, and stops before the sending step after it; a retry by a person sends', async () => {
+    const runId = await start(W.tell);
+    setStepRuntime(readOnly());
+    expect(stepJobs(await runJobs())).toEqual(['again']);
+    const paused = await state(runId);
+    expect(paused.run.status).toBe('paused');
+    await asOwner((tx) =>
+      tx.query(
+        `update tenant.workflow_runs set updated_at = now() - interval '25 hours' where id = $1`,
+        [runId],
+      ),
+    );
+    setStepRuntime(runtimeReader());
+    // The first attempt after the payment writes nothing: the run still remembers its wait.
+    behaviours.set(S.write as string, async () => {
+      throw new Error('away for a moment');
+    });
+    const outboxId = paused.steps[0]?.outbox_id as string;
+    await expect(callHandler(outboxId)).rejects.toThrow('away for a moment');
+    behaviours.delete(S.write as string);
+    expect(await callHandler(outboxId)).toBeUndefined();
+    await runJobs();
+    expect(callsOf(S.write as string)).toHaveLength(2);
+    expect(callsOf(S.told as string)).toHaveLength(0);
+    const stopped = await state(runId);
+    expect(stopped.run).toMatchObject({
+      status: 'failed',
+      error_code: 'account_waited',
+      error_step_id: S.told,
+    });
+    expect(stopped.steps.map((s) => [s.step_id, s.status, s.error_code])).toEqual([
+      [S.write, 'done', null],
+      [S.told, 'failed', 'account_waited'],
+    ]);
+    // A person decides: this step and the ones after it send.
+    await retryRun(ws.db, { userId: null, staffId: null, requestId: 'steps-retry' }, runId);
+    await runJobs();
+    expect((await state(runId)).run).toMatchObject({ status: 'done', error_code: null });
+    expect(callsOf(S.told as string)).toHaveLength(1);
+    expect(callsOf(S.toldAgain as string)).toHaveLength(1);
+  }, 30_000);
+
+  it('a run paused less than 24 hours at a step that only writes sends what comes after it', async () => {
+    const runId = await start(W.tell);
+    setStepRuntime(readOnly());
+    await runJobs();
+    const paused = await state(runId);
+    await asOwner((tx) =>
+      tx.query(
+        `update tenant.workflow_runs set updated_at = now() - interval '23 hours' where id = $1`,
+        [runId],
+      ),
+    );
+    setStepRuntime(runtimeReader());
+    await callHandler(paused.steps[0]?.outbox_id as string);
+    await runJobs();
+    expect((await state(runId)).run).toMatchObject({ status: 'done', error_code: null });
   }, 30_000);
 
   it('a formula naming a field removed since the run started fails definition_stale', async () => {

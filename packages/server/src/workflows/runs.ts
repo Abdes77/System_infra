@@ -190,6 +190,12 @@ export function stepRunRowOf(r: Record<string, unknown>): StepRunRow {
   };
 }
 
+/**
+ * The entry of a run's `vars` that says it was paused more than 24 hours for the account
+ * (`jobs/workflows-step.ts`): it sends nothing by itself any more. No `saveAs` can take the name
+ * (`VAR_NAME_PATTERN`), and no formula can read it.
+ */
+export const ACCOUNT_WAITED_VAR = '@account_waited';
 /** The statuses of a run that is over: nothing moves it any more (but `retryRun` of `failed`). */
 export const RUN_ENDED: readonly RunRow['status'][] = ['done', 'failed', 'cancelled'];
 /** The statuses of a step run that is not over. */
@@ -562,9 +568,9 @@ export async function retryRun(db: TenantDb, actor: Actor, runId: string): Promi
       await tx.query(
         `update tenant.workflow_runs
             set status = 'running', error_code = null, error_step_id = null, finished_at = null,
-                updated_at = now()
+                vars = vars - $3::text, updated_at = now()
           where tenant_id = $1::uuid and id = $2::uuid`,
-        [tx.tenantId, run.id],
+        [tx.tenantId, run.id, ACCOUNT_WAITED_VAR],
       );
       const stepRunId = await queueStepRun(tx, run.id, stepId);
       return { runId: run.id, workflowId: run.workflowId, stepRunId };

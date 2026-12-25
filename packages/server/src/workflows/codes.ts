@@ -18,9 +18,9 @@ export const RUN_ERROR_CODES = [
   /** The step failed with a transient error on each of its five attempts. */
   'retries_exhausted',
   /**
-   * The run waited more than 24 hours because the account was not active, and its next step
-   * sends (an email, a notification, a connector call): it is not sent late by itself; a person
-   * retries the run or leaves it.
+   * The run waited more than 24 hours because the account was not active, and came to a step that
+   * sends (an email, a notification, a connector call), the one it was paused at or a later one:
+   * it is not sent late by itself; a person retries the run or leaves it.
    */
   'account_waited',
   /** The principal may not do what the step asks. */
