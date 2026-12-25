@@ -196,9 +196,9 @@ TIP1S06, TIP1S07, TIP1S12, TIP1S08, TIP1S09, TIP1S10 and TIP1S11 were built once
 | what "answers" means for a word; a loop that a broken pack cannot take down; the name of a pack in the message; a proxy that cannot be copied; order; `detail` | S08 |
 | the tests ask for the content itself (an almost empty pack passed all of them); `description` and `ai`; `forbidden` empty by D20; which words `services` gives; the open parts of `boats` | S09, S10 |
 | who imports the JSON and the sample (the import test refused the old layout); `kind` in the file; copies of the values; the list read with a schema | S11 |
-
 | which check each broken pack goes through (`checkPack` itself could stay unmeasured); a gate that tries two false checks, because an empty KIP1 passed; a fourth pack does not stop the figure; how KIP2 reads the output | S13 and its gate |
 | three statements the code contradicts (`post_kinds`, "Add a word", "Add a pack"); a gate on the content of the documents, because empty sections passed; item TIP1-2 always; a commit in `autobuild/` alone does not ask for another full verify | S14 and its gates |
+| 100 fields need two classes; a closed first module; how deep the answers are frozen; when the copy is made; long paths in the message: found while writing 230 hostile cases for the two steps | S07, S08 |
 
 - **Run**: trial code of the nine steps; 46 attempts of all 13 kinds against the check as it stood at 09:46 UTC, every whole answer as the rules say; S12's gives the numbers of the table on all 15 files; S06 and S07 with the platform's parser, `stackIssues`, `tsc` and the browser bundle.
 - **Not run**: `checkPack` as a whole, which TIP1S05 was building at the time.

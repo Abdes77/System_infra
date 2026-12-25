@@ -51,13 +51,14 @@ publicUnitFields(pack: IndustryPack, classKey: string): string[]
   pack did not give" means this: nothing invented, and what does not fit is left out.
 - `rev` is always 1: the function knows no earlier version. Who publishes a layer raises it for a changed object (contract 6.6); say so in the function's comment and in the report under `For
   TIP8:`.
-- Two modules that both have a type of that key: the first given one counts. The order of `modules` changes nothing else.
+- Two modules that both have a type of that key: the first given one counts, also when it does not name the type in `extensible` and the second does (the field is left out, as `judgeModules` has
+  it). The order of `modules` changes nothing else.
 
-The answer is `PackObject[]` (frozen at runtime, mutable in its type), built like `ConfigObject` of `@erp/config`: this package may not import it (TIP8 lets `@erp/config` import this
+The answer is `PackObject[]` (frozen at runtime to the bottom, mutable in its type, nothing shared with the pack), built like `ConfigObject` of `@erp/config`: this package may not import it (TIP8 lets `@erp/config` import this
 package, and that would be a circle, also as a dev dependency). **The test** imports by relative path `../../config/src/index.ts`, as `packages/api-contract/test/body-members.test.ts` does
 with its schema.
 
-`publicUnitFields`: the class's `publicFields` as they stand, without the pack's fields that are retired; `[]` for an unknown class and for `unit: null`. Retired classes answer too.
+`publicUnitFields`: a frozen list of its own, the class's `publicFields` as they stand, without the pack's fields that are retired; `[]` for an unknown class and for `unit: null`. Retired classes answer too.
 
 Both are pure, and total for a pack that `checkPack` accepts and modules whose `class` is null or a key (`^[a-z][a-z0-9_]{0,39}$`); another `class` is a fault in our own manifest, and the
 `TypeError` of `classCondition` stays. **The platform takes at most 100 formulas on one record type** (`too_many_formulas` of `stackIssues`; `FORMULA_COUNT_LIMITS` in
@@ -66,7 +67,7 @@ packages/records/src/formula/plans.ts), the type's own included: `packObjects` d
 **Tests** (`objects.test.ts`): `samplePack()` with `sampleModules()` compared literally with a written-out answer; without the module `work` its field is gone; without `extensible`; a field
 of two classes, of one, of none; a type without a class field; 12 indexed fields give 10; one indexed field that stands 11th by `order` keeps it; retired field, class and option; the same input gives deeply equal output and an unchanged input;
 the other order of modules. **Opens with `parseConfigDoc`**: `{ schemaVersion: CONFIG_SCHEMA_VERSION, objects }` together with the smallest record types that the document rules ask for is
-accepted, and the types and formulas also pass whatever `@erp/config` checks of a stack of layers (`stackIssues`, with two small layers); 100 fields listed by a class pass `stackIssues`, 101 give `too_many_formulas`. `showWhen` of 1, 2 and 100
+accepted, and the types and formulas also pass whatever `@erp/config` checks of a stack of layers (`stackIssues`, with two small layers); 100 fields that classes list (two classes at least, one takes 60) pass `stackIssues`, 101 give `too_many_formulas`. `showWhen` of 1, 2 and 100
 classes parses with `parseFormula` of `../../formula/src/parse/index.ts` and names only the class field. **A typed line proves that it fits**: `const objects: ConfigObject[] =
 packObjects(pack, modules)` with the type from `../../config/src/index.ts`, without a cast; `pnpm typecheck` reads the test. Random packs (fast-check: any subset of the sample's fields,
 classes and lists between them): every object parses, no member outside the list above.

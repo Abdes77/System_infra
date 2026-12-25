@@ -42,9 +42,10 @@ shippedPacks(): PackRegistry                                     // made at the 
 **Three stages as in the country packs.** (1) Every pack through `checkPack` alone. (2) Across the packs that passed: a `key` used twice is `duplicate` at `key`, a `prefix` used twice
 `duplicate` at `prefix`, **a field id used twice** in two packs `duplicate` at that field's `id` (`fields[2].id`, written by `pathOf` of `src/sections/issues.ts`) (it is an object id of the
 platform); each at the later pack. (3) A deep copy of each, frozen to the bottom; a pack that cannot be copied
-(a proxy that lets everything through passes `checkPack`, `structuredClone` throws) is `not_plain_data` at `''`, the copy is checked once more, and only the copy is used in stages 2 and 3; answers are the same frozen objects at every call. Issues of stages 1 and 2 are given together, in the order
+(a proxy that lets everything through passes `checkPack`, `structuredClone` throws) is `not_plain_data` at `''`, the copy is checked once more, and only the copy is used in stages 2 and 3: so the copy is made before stage 2, and this issue
+is given together with all others; answers are the same frozen objects at every call. Issues of stages 1 and 2 are given together, in the order
 of the packs, and `pack` is the pack's key when it is a text of the form `^[a-z][a-z0-9_]{0,29}$` (read with a guard: a proxy never makes it throw another error), else `#<index>`. The message names the number of issues and the first
-five, never a whole pack. `get` answers null for an unknown key, also for `__proto__` and `constructor`. The given array and packs are never changed or kept.
+five, never a whole pack; a path in it is cut after 60 characters. `get` answers null for an unknown key, also for `__proto__` and `constructor`. The given array and packs are never changed or kept.
 `keys()` and `all()` keep the order of the given list, the same frozen list at every call. Something other than an array is a `TypeError`, as in the country packs; a hole is judged like
 `undefined`.
 
@@ -63,7 +64,8 @@ of `.json` files in `packs/` with the list of `packs/index.ts` (`// @vitest-envi
 
 Tests use `samplePack()` and copies of it with another key, prefix and ids. The `registry:` cases hold at least: a duplicate key, prefix and field id, each at the later pack; issues of
 stages 1 and 2 together in the order of the packs; frozen answers, the same at every call; the unchanged input; the order of `keys()`; an unknown key, `__proto__` and `constructor`; a key
-of 500,000 characters (a short message); no array, a hole; a proxy that throws and one that lets everything through; the first five issues in the message. Look at what of country-packs' registry can be written the same way; nothing is imported from it (this package
+of 500,000 characters (a short message); no array, a hole; a proxy that throws and one that lets everything through; the first five issues in the message. Look at what of country-packs' registry can be written the same way (it throws after the first stage with issues and its `deepFreeze` stops at what is
+already frozen: neither fits here); nothing is imported from it (this package
 imports no workspace package).
 
 ## Working on this machine
