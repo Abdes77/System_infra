@@ -14,13 +14,14 @@ import {
   type TenantDb,
   type TenantWriteTx,
 } from '@erp/db';
-import type {
-  FieldDef,
-  FieldValue,
-  HistoryCause,
-  RecordTypeDef,
-  SchemaView,
-  Values,
+import {
+  type FieldDef,
+  type FieldValue,
+  type HistoryCause,
+  type RecordTypeDef,
+  RecordTypeMovingError,
+  type SchemaView,
+  type Values,
 } from '../contract.ts';
 import { afterRemove, afterSave } from './after-write.ts';
 import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
@@ -133,7 +134,9 @@ export async function blockedBy(
 /**
  * Refuses (`RecordTypeMovingError`) the delete of record `id` of `type` while a delete rule of it,
  * `clear` or `cascade`, would have to write a live record of a type that is being moved. The rules
- * run after the delete committed, so the delete waits instead of leaving them half done.
+ * run after the delete committed, so the delete waits instead of leaving them half done. The error
+ * names `type`, never the pointing type: like `ReferencedError` it tells a caller who may not read
+ * the pointing record nothing of it.
  */
 export async function refuseRulesOnMoving(
   tx: TenantWriteTx,
@@ -157,7 +160,7 @@ export async function refuseRulesOnMoving(
        limit 1`,
       [tx.tenantId, id, fieldList(fields), from.id],
     );
-    if (rows.length > 0) refuseWhileMoving(from);
+    if (rows.length > 0) throw new RecordTypeMovingError(type.id);
   }
 }
 

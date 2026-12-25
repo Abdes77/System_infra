@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { TenantDb } from '@erp/db';
+import { ForbiddenError, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,6 +14,7 @@ import {
   applyDeleteRules,
   type FieldDef,
   fillNumbers,
+  NotFoundError,
   type RecordRow,
   type RecordTypeDef,
   RecordTypeMovingError,
@@ -55,7 +56,7 @@ async function window(db: TenantDb, type: RecordTypeDef, state: State): Promise<
   return table;
 }
 
-/** Ends the window as a failed or a reverted one would not matter to the store: writes go on. */
+/** Ends the window, back in the state before it: writes go on. */
 const openWindow = (db: TenantDb, type: RecordTypeDef, state: State): Promise<unknown> =>
   forceState(db, type, state === 'switching' ? 'ready' : 'moved');
 
@@ -140,13 +141,14 @@ describe.each(STATES)('writes while the type is %s', (state) => {
   it('the answer is the same for a caller who may not read the type', async () => {
     const { db, type, other, row, table } = await seeded(state);
     const policy: AccessPolicy = {
-      forType: () =>
-        rules({
+      types: {
+        [type.id]: rules({
           read: { allow: false },
           create: { allow: false },
           update: { allow: false },
           delete: { allow: false },
         }),
+      },
     };
     const store = storeOf(db, [type, other], policy);
     const before = await everything(db, type, table);
@@ -164,6 +166,12 @@ describe.each(STATES)('writes while the type is %s', (state) => {
       );
     }
     expect(await everything(db, type, table)).toEqual(before);
+    // Outside the window the policy refuses the same calls, each in its own way.
+    await openWindow(db, type, state);
+    await expect(store.create(type.id, { values: named(type, 'new') })).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(store.remove(type.id, row.id, at)).rejects.toBeInstanceOf(NotFoundError);
   }, 60_000);
 
   it('reads of the type and writes of another type go on', async () => {
@@ -207,8 +215,16 @@ describe.each(STATES)('writes while the type is %s', (state) => {
       target: await rawRows(db, target, SHARED),
     });
     const before = await state0();
-    await expectMoving(() => store.remove(target.id, cleared, { expectedVersion: 1 }), pointing);
-    await expectMoving(() => store.remove(target.id, cascaded, { expectedVersion: 1 }), pointing);
+    // A caller who may delete the record but not read the pointing type learns nothing of it: the
+    // error names the type of the delete.
+    const blind = storeOf(db, schema.types, {
+      types: { [target.id]: rules(), [pointing.id]: rules({ read: { allow: false } }) },
+    });
+    for (const id of [cleared, cascaded]) {
+      for (const by of [store, blind]) {
+        await expectMoving(() => by.remove(target.id, id, { expectedVersion: 1 }), target);
+      }
+    }
     const rulesOf = () =>
       applyDeleteRules({ db, schema }, { typeId: target.id, recordId: gone, limit: 10 });
     await expectMoving(rulesOf, pointing);
