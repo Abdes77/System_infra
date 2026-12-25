@@ -629,6 +629,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
    `offsetLists`) and `<source>.test.ts`, which calls `sourceCases(source, fake)` and adds the vendor's own cases:
    the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
    `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
+   A query name that looks like an offset but carries the vendor's opaque cursor is declared in
+   `SourceFake.cursorNames` with its reason, or the case `row-deleted` takes it for a place by number.
 5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
    `packages/config/src/feature-keys.ts`, `features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
    plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
@@ -694,8 +696,10 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
 | `pnpm test:live speech` | asks Azure Speech with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`: 40 recordings in four languages (at most 12 % of the words wrong in each), WebM and MP4, one MP3 per voice; skipped without the keys |
 | `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
+| `pnpm test:live intake-airtable` | tests both kinds of Airtable connection, reads lists, pages and one page of files with `INTAKE_AIRTABLE_TOKEN`, asks what is not confirmed about the service, and prints counts and statuses only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVA-1) |
 | `pnpm test:live intake-monday` | reads the account, the boards, the fields and two pages of the first boards, a cursor, a group, subitems and users of a monday.com account with `INTAKE_MONDAY_TOKEN`, needs the local database, prints counts, our codes and lengths only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVD-1) |
 | `pnpm test:live intake-notion` | reads the account, the tables, one page of each and the people of a Notion test workspace and asks what no page states; prints counts only. Three locks: `INTAKE_NOTION_TOKEN` set; the item TIMPVN-1 of `docs/HUMAN_TODO.md` ticked and answered `yes`; `ERP_LIVE=1`, which `pnpm test:live` sets (so `pnpm verify` never calls Notion). Not before the terms are answered |
+| `pnpm test:live intake-jobber` | reads a Jobber test account with `INTAKE_JOBBER_ACCESS_TOKEN` (an access token that lasts an hour): the account, one page of each list, the definitions of custom fields; prints counts, costs and names of Jobber's types, no value of the account; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVJ-1) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -1255,6 +1259,11 @@ it (design part 38, 2.4). Do all of this in the same change:
      That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
      rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
      `totals_rollup_members` (track TS9B), which are built again from the restored records.
+      TIMPS1 adds rows that can be read again from their source: the staging of an import
+      (`intake_objects`, `intake_rows`, `intake_keys`, `intake_source_info`). After a restore such rows
+      stand beside restored ones, so a table of this sort needs a replay hook
+      (`registerRestoreReplay`) that marks what no longer fits; for the import it is `intake.stop`.
+      The staff export leaves `transient` tables out.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
@@ -3480,6 +3489,26 @@ state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else 
 (`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
 sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
 user's name.
+
+## Ask whether an import made a record
+
+An import writes records like a person, but must not set off noise unless its project asked for it (`setsOff`: `workflows`, `notifications`, `webhooks`, `integrations`, `ai`). The mark is `packages/server/src/intake/mark.ts`.
+
+- `isQuiet(db, { typeId, id, version }, kind)` is true when an import made that version of the record and its run leaves `kind` out. A new job on `record.*` that makes noise (sends, calls out, starts something, asks a model) asks it first thing, before it writes any row, and returns without a commit: `if (await isQuiet(ctx.db, w, 'webhooks')) return;`, where `w` is the event's `typeId`, `id` and `version`. Give the job a test with a ledger row and without one (`packages/server/test/intake/mark.test.ts` is the form). Bookkeeping (formulas, links, search, counts) never asks.
+- `importMarkOf(db, w)` answers `{ projectId, runId, setsOff }`, or null for a write no import made.
+- `linkOf(db, typeId, recordId)` (`intake/store.ts`) answers `{ projectId, sourceObject, sourceKey, recordVersion, sourceChangedAt, runId }` or null: which row of which source a record came from.
+
+Neither reads a value of the record. Neither checks the caller's rights: ask the record store first before anything about the answer reaches a person.
+
+## Add a source of an import
+
+A source is what a project reads. The kinds of a project are `files` and `connector`.
+
+1. A collector, `registerCollector(kind, collector)` of `intake/collect.ts`. It gets `CollectSlice` (the job's context, run, project, the run's `progress` and `cursor`, the limits, `sliceMs`, `clock`) and answers `done`, `again` with seconds, `paused` or `stopped` with a code. It does at least one step and ends within `sliceMs`, and saves with `commitInSlice`, never `ctx.commit`.
+2. It writes staging with `beginObject`, then `stagePage(tx, ...)` in the caller's own transaction, together with its `cursor` (`saveCursor`), and `endObject`; `addSourceInfo` for what a connected source says about itself (`intake/stage.ts`). A page that is read twice must give the same `readIds`. `object_stale` means: begin the table again and read it from its first row.
+3. A new kind of file is an entry in `SOURCE_TYPES` (`intake/uploads.ts`: extension, media types, reader) and, for a new reader name, `registerReader(name, reader)`. A file is read only after `scanSource` called it clean; the files reader does that already.
+4. A new kind of run has its line in `RUN_JOBS` (`intake/store.ts`), so that a cancel and the sweep can queue its job; a cancel ends a run of a kind without one at once, and the sweep ends a stalled one only after 8 days.
+5. Errors and `cursor`, `progress`, `counts` and notices hold ids, numbers, codes and names of tables and columns, never a value of a row.
 
 ## Replace the voice provider
 

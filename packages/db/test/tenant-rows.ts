@@ -355,6 +355,118 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   import_chunks: (tenantId) => ({
     row: { tenant_id: tenantId, import_id: newId(), seq: 0, first_row: 0, lines: [] },
   }),
+  // The intake core (TIMPS1, migrations 4000 to 4003). Free text carries the tenant's id, so a
+  // leaked row names its tenant. The restore's tests fill every `restore` table from these
+  // factories and expect the live rows to equal the snapshot afterwards; the replay hook
+  // `intake.stop` (TIMPS1S10b) stops active runs, clears `preview_run_id` and `plan_to_ask` and
+  // sets a `staged` source back to `uploaded`. So the rows here are ones it leaves alone: a
+  // project without a preview and with nothing left to ask, a run that is `done`, a source that
+  // is `uploaded`. Do not change these to an active run or a staged source.
+  intake_projects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: `Move of ${tenantId}`,
+      owner_user_id: newId(),
+      source_kind: 'files',
+      plan_to_ask: [],
+      preview_run_id: null,
+    },
+  }),
+  intake_runs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      project_id: newId(),
+      kind: 'collect',
+      state: 'done',
+      counts: { objects: { [`contacts ${tenantId}`]: { rows: 1 } } },
+    },
+  }),
+  intake_sources: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      project_id: newId(),
+      file_id: newId(),
+      name: `contacts ${tenantId}.csv`,
+      size: 3,
+      state: 'uploaded',
+    },
+  }),
+  intake_objects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      object_no: 1,
+      object_key: `contacts ${tenantId}`,
+      name: `contacts ${tenantId}`,
+      columns: ['Name'],
+      signature: createHash('sha256').update('name').digest('hex'),
+      rows: 1,
+      profiles: [],
+      state: 'ready',
+    },
+  }),
+  intake_source_info: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      kind: 'users',
+      object: '',
+      seq: 0,
+      items: [{ name: `Person of ${tenantId}` }],
+      run_id: newId(),
+    },
+  }),
+  intake_rows: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      object_no: 1,
+      row_no: 1,
+      cells: [`Person of ${tenantId}`, null],
+    },
+  }),
+  intake_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      object_no: 1,
+      column_no: 0,
+      key_hash: createHash('sha256').update(tenantId).digest('hex'),
+      row_no: 1,
+    },
+  }),
+  intake_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      source_object: `contacts ${tenantId}`,
+      source_key: 'i:1',
+      type_id: newId(),
+      record_id: newId(),
+      record_version: 1,
+      run_id: newId(),
+    },
+  }),
+  intake_writes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      command_id: newId(),
+      run_id: newId(),
+      seq: 1,
+      object_no: 1,
+      row_no: 1,
+      type_id: newId(),
+      record_id: newId(),
+      source_object: `contacts ${tenantId}`,
+      source_key: 'i:1',
+      state: 'written',
+      action: 'create',
+      written_version: 1,
+    },
+  }),
   import_schedules: (tenantId) => ({
     row: {
       tenant_id: tenantId,

@@ -2242,7 +2242,7 @@ lower `limits` (next part), or reads in a child process.
 
 ### Limits for a server
 
-Pass these four together; the other members may stay at their defaults:
+The server of the intake does not pass these values: it passes `maxBytes` 26,214,400, `maxUnpackedBytes` 100,000,000, `maxCells` 1,500,000 and `maxRows` 250,000 (`readLimitsOf`, `READ_MAX_UNPACKED_BYTES` and `FILE_MAX` in `packages/server/src/intake/collect.ts`; `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS` lower the last two, and a workspace's lower limits of staged bytes and rows the second and the last), since it reads in a job, one file at a time in a process, and the largest shapes were measured again (`docs/DECISIONS.md`, "merge of main 6c663980e"). The measurements below were made with these four, the other members at their defaults:
 
 | Member | Value |
 | --- | --- |
@@ -3113,6 +3113,12 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
+| `intake.projects` (feature `intake.core`, no grant) | `create`, `list`, `get`, `update`, `remove` (track TIMPS1, `docs/design/part-40-core.md` §4.3, `packages/server/src/intake/store.ts`: the import projects of the caller and nobody else's: every other id, an administrator's question about a colleague's project included, is `NOT_FOUND` as an unknown one; `create` is refused at the limit `intake.projects` of open projects in the workspace (`too_many_projects`); `list` answers `{ projects, nextCursor }`, last touched first, 1 to 100 a page, default 25, without those being removed; `get` answers sources, tables and the newest 50 runs; `update` renames, merges options or closes, and an option other than `setsOff` that changes clears the preview; `remove` sets `removing` and queues `intake.sweep`, the imported records stay; `run_active` while a run is queued, running or paused; every change is `FORBIDDEN` from a preview, one `commitChange` whose audit entry and event hold ids and codes, never the name) |
+| `intake.runs` (feature `intake.core`, no grant) | `get`, `cancel` (TIMPS1: a run is read through a project of the caller and answered without its `cursor` and `progress`; `cancel` asks a queued or running one to end and queues its own topic again (`RUN_JOBS`), ends a paused one at once and answers a finished one as it is) |
+| `intake.files` (feature `intake.core`, no grant) | `start`, `complete`, `remove` (TIMPS1, `packages/server/src/intake/uploads.ts`: the export files of a project of the caller, as `tenant.file_objects` rows of the kind `intake_source`, which no procedure or route of attachments finds: never on a record, never downloaded, their file id never answered; `start` takes the extensions of `SOURCE_TYPES`, 1 byte to `intake.file_bytes`, at most 20 files a project, is refused by the quota `storage.bytes` with the size of the file, and signs a 10-minute link for exactly the announced bytes; `complete` compares size and hash with the store: a mismatch is `failed` and `file_content` and the bytes go, else the file waits for the scan of the collect, and a second call answers the state; `remove` marks its tables `stale`, clears the preview and is `run_active` during a run. A dropped file is first `failed` in the commit (`dropSourceFile`), then its bytes go and `deleted_at` is set last, not within an hour of the announcement (`removeSourceBytes`). The name stands in `intake_sources.name` only) |
+| `intake.collect` (feature `intake.core`, no grant) | `start` (TIMPS1, `packages/server/src/intake/{collect,store}.ts`, `packages/server/src/jobs/intake-collect.ts`: reads the source of a project of the caller; answers the id of a new run, or of the paused collect, which goes on from its `progress`; `CONFLICT` `run_active` for any other active run, `nothing_to_collect` for a project of files without one that is `uploaded`, `project_closed`, `project_removing`; a new run clears the preview, the plan stays. The job `intake.collect { runId }` on queue `bulk` runs the collector registered for the kind of source (`registerCollector`; none: the run fails with `source_not_available`), one slice of at most 12 s a run, with the owner's access read anew each time (`no_access`). A collector answers `done`, `again` with seconds, `paused` or `stopped` with a code; it saves pages with `commitInSlice`, never `ctx.commit`. A cancel wins over every end and pause. No file is read before `scanSource` called it clean: `infected`, `file_gone` and `scan_failed` (24 hours after the first question, or at once when the scanner can never judge the file) fail that file alone) |
+| `intake.tables` (feature `intake.core`, no grant) | `get` (TIMPS1, `packages/server/src/intake/store.ts`: one staged table of a project of the caller by its key: the columns, what the pages read found in each (`profiles`), and the first `rows` rows, 0 to 20 and none unless asked, each with a cell for every column, a cell cut at 500 characters; an unknown project or key is `NOT_FOUND`, a table being read or out of date `CONFLICT` `object_staging` or `object_stale`) |
+| `intake.plan` (feature `intake.core`, no grant) | `get`, `propose`, `save` (TIMPS1, `packages/server/src/intake/plan.ts` and `targets.ts`: `get` answers the saved plan with its version, the type each ready table becomes (`tables`), what is still open (`open`, `stillToAsk`), every issue of the plan held against the tables and rights of now, the record types and fields the caller may import into (`targets`) and how many types, fields and options the plan would add (`needs`); `save` puts a whole plan in the place of the one with `expectedVersion`: refused in this order: a preview session `FORBIDDEN`, an unknown project `NOT_FOUND`, `CONFLICT` `project_closed`, `project_removing`, `run_active` or `version`, then `VALIDATION` with `{ path, code }` of every error; warnings stop nothing. A path names an entry of a map of choices by its number, never by the text of the cell; a hidden field or a type the caller may not import into is answered as one that does not exist; neither the plan nor an issue is in the audit entry or the event; `propose` starts the run (kind `propose`) in which fixed rules make a complete plan of every ready table in the place of the one with `expectedVersion`, and answers `{ runId }`; while one is active every call answers that same run and writes nothing; refused in this order: `FORBIDDEN`, `NOT_FOUND`, `project_closed`, `project_removing`, `run_active` for a run of another kind, `version`, `nothing_staged`. With `goOn: true` (`useAi` is then required) no run starts: one turn of the model (`proposeWithModel` of `packages/server/src/intake/ai-map.ts`, at most 20 s with the reading before it, no transaction open meanwhile) about a few of the tables in the stored list `plan_to_ask`; the answer is that of `get` with `source`, `taken` and `dropped` of this call and `stillToAsk`, empty when the caller is to stop; refused also with `run_active` for every active run, `version` when a plan, another turn or a new collect came meanwhile, and `no_plan` while no proposal is `done` since the last collect. What may leave is decided once, by `useAi` and the setting `ai.sends` (`samplesOf` in `intake/plan.ts`): `off` calls nobody and reads no row; at every other level the same first rows are read (`turnRowsOf`, at most 5,000 a table, 8 MB in all), because the answer of the model is held against them on the server, and `samples` alone decides what is sent: no value of a cell at `names`, example values at `examples`, rows at `rows`. A turn that fails leaves the plan and counts as asked; when nobody could be asked (no model, credit or key) the list stays for a later call; a plan with an error is not saved. A column whose number signs no cell proves, or that no cell can be read by, is kept in `plan_checks` and answered as `checks` until the person changes its field or names it in `checked` of `save`, which also agrees to a guessed order of day and month. What a person settled is kept in `plan_settled`, `{ table, column, by, at }` each (`column` null: the table): what a `save` changes of a column (its fields, the type of its table, being the own id or a currency's column) or of a table (type, `match`, fields without a column, put in or out), and every column in `checked`; not a column that only lost its field because its table got another type. A turn leaves it alone: `keepSettled` in `intake/plan.ts` compares the plans themselves, puts back what the model changed with what cannot stand beside it, and says so in `dropped` (`settled_by_person`, only where the model wanted something else; `table_kept` for a column that went back with its table); `savePlan` throws for a turn that changes something settled, by the same comparison (`changedParts`). The list is emptied when a new proposal is `done`, not when it fails, and not by a collect or a restore; the audit entry of a save holds how many things it settled. The job `intake.propose { runId }` (`packages/server/src/jobs/intake-propose.ts`, slices in `packages/server/src/intake/propose.ts`, queue `bulk`) calls `proposePlan` of `@erp/intake` once for a small input; a wider one is typed table by table in slices of 10 s, then one last call gets the types found, so the plan is always that of one call. Plan, open questions, `plan_to_ask` and the end of the run are one commit (`savePlan` with `ends`): a run that fails, is cancelled or cut off leaves the earlier plan. It fails as `too_wide` with `counts.tooWide` when the tables without a type, and the headers the others have that their own type does not name, are more than one call can compare in time (`CALL_WORK_MAX`)) |
 | `dataSources` (feature `datasources.core`) | `rows` |
 | `importSchedules` (feature `imports.scheduled`, grant `config.edit.workflows`) | `list`, `create`, `update`, `pause`, `resume`, `remove`, `runNow`, `preview` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
@@ -3160,6 +3166,60 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `publicApi` (feature `api.keys`) | `self`, `schema` (T09AS07, design part 9 2.13: for an API key at `/api/v1` only, a session gets `NOT_FOUND`; no grant, no input; `self` answers `{ key: { id, name, expiresAt }, role: { id, name }, tenant: { id, name } }`; `schema` answers `{ recordTypes }`, what the key's role may see of the published configuration, in the shape of `config.resolved`) |
 | `apiKeys` (feature `api.keys`, grant `manageMembers`) | `create`, `rename`, `usage` (T09AS09, design part 9 4.2: `create` and `rename` are `FORBIDDEN` in a support session and in a preview and need a sign-in no older than 15 minutes; `create` judges the caller's roles, read in its own transaction, against the role of the key (`run_as_exceeds`), counts the active keys under a lock per tenant (`too_many_keys`, `api.keys_max`) and is the only answer that ever holds the key; `rename` takes `expectedVersion`; `usage` gives the hours of one key over 1 to 30 days) |
 | `apiKeys` (grant `manageMembers`, lock-exempt) | `list`, `revoke` (they answer in a read-only or shut workspace and without `api.keys`, so a leaked key can be found and stopped there; `list` holds no hash; a revoked key is refused from its next request) |
+
+The files of an import project (TIMPS1S06d, `docs/design/part-40-core.md` 4.3 and 5.1): the collector
+of `files` in `packages/server/src/intake/collect.ts` takes the uploaded files one after the other, the
+oldest first, each after `scanSource`. Who reads a file follows from its extension (`SOURCE_TYPES`,
+`registerReader`; none: `reader_missing`); `tables` is read by `readSource` of `@erp/intake-files`, one
+file at a time in a process and again in every slice, with the limits of `readLimitsOf`: 1,500,000 cells
+and 100,000,000 unpacked bytes, chosen so that one read and a page stay inside a slice and inside the
+memory of a small worker. Before the first row is written all tables of the file are counted with what
+stays in the project, less what they replace (`too_many_rows`, `too_many_bytes`); a row over 50,000,000
+bytes is `row_too_large`. Pages have at most 5,000 rows and 5,000,000 bytes and are saved with the
+`cursor` in one commit; the end of a table is a commit of its own. Which table of the project a new one
+is, `placeOf` in `intake/stage.ts` decides (TIMPS1S06e): the table of its name, or one numbered after
+it, when it has the same columns, or when it came from a file of the same name and at least half of its
+columns are in the new one; for a name the project does not know, the one table with the same columns;
+else a new table, `Sheet1_2` when the name is taken, and shown so. Of several the one from a file of the
+same name wins, then the one that has the name itself, then the oldest; never one this collect already
+gave or a later table of the file bears.
+The run names each table it replaced, with its rows before and after (`RunView.replaced`, kept in
+`progress` and at the end in `counts`). A page or an end that finds another number of rows in the table
+than the run has written (a run cut off at 20 s that still wrote) reads the table again from
+its first row. A file that fails is `failed` with a code, its tables
+`stale`, and the others go on; none read ends the run with `no_source_read`. Notices carry codes, counts
+and table names, never a name of a JSON key or a zip entry.
+
+The most one file may hold, all its tables together, is `FILE_MAX` in `collect.ts` (TIMPS1S10c):
+1,500,000 cells and 250,000 rows, also where a project may hold more. The two are above the 500,000
+cells and 100,000 rows that section 6k names for a server, so they can be lowered without a
+change of code: `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS`, read at every file by the process
+that runs the job: the worker, and the client API too, whose cron drains `bulk` while no worker is
+alive. Set them in both. No value, one that is no positive whole number and one above the default give
+the default. What holds is the least of the variable, the project's limit and the reader's own.
+
+What leaves the intake about a failure (TIMPS1S10c, Q40.113): a job's error goes through
+`withholdJobMessage` and `reportableError` as every job's, and an error of a call that is none of the
+contract's through `answered` in `packages/server/src/procedures/intake/projects.ts`, which gives on its
+name, code and frames but not its text, cause or parameters: the database's own error quotes what was
+written, a file's name or a cell of the plan. `packages/server/test/intake/no-values.test.ts` holds the
+places where a name or a cell may stand.
+
+The clean-up of the intake (TIMPS1S10a, `docs/design/part-40-core.md` C20, 5.4 and 5.7): the job
+`intake.sweep` (`packages/server/src/jobs/intake-sweep.ts`, queue `bulk`, feature `core`, once a day
+and after `intake.projects.remove`) works in slices of `SLICE_MS` with at most 20,000 rows a commit
+and goes on with `again`. In order: runs that stand still get their event again (`asked_at`) and end
+as `stalled` after 8 days when that did not help, paused ones are `cancelled` after 30 days, ended
+ones are settled (`settleRun`). For an account that is not open (`accountOpen`) no event is sent and
+no run ends as stalled after 8 days, but one of a project untouched for 30 days ends all the same
+(`stalled`; a paused one `cancelled`), so that its staging goes. `intake.collect` and `intake.propose`
+name the account `drops`: their `dropped` notes on the run that its event is gone, and the first sweep
+after the opening, at most a day later, sends it again. Uploads not
+completed after 24 hours, files without a source and the bytes of dropped files go; so does the
+staging, with the files, of projects untouched for 30 days or removed; then the rows of `stale`
+tables and staging without a project; the ledger 30 days after its run, and any undo of it, ended;
+at last the links, runs and row of a removed project whose ledger is empty. `markStagingStale(tx)`
+(`intake/store.ts`) marks everything staged in a workspace as out of date.
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -3854,7 +3914,10 @@ too), in its own pool of at most 2 connections.
 schema `tenant` a restore kind: `restore` (replaced by the snapshot's rows), `keep` (never
 rewound), `counter` (snapshot rows loaded, then the named columns merged to the larger value),
 `guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
-for posted documents and issued numbers) and `transient` (`restore_stage`). The entries for
+for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
+`restore_stage`, `records_copy_dirty`, and working rows that can be read again from their source,
+the import's `intake_objects`, `intake_rows`, `intake_keys` and `intake_source_info`; a table of
+the last sort needs a replay hook that marks what no longer fits, here `intake.stop`). The entries for
 `files` may carry `pageRows`. `RESTORE_OUTSIDE` (`restore/outside.ts`) does the same for every
 table outside schema `tenant` that names a tenant (`platform`, `auth`, `staff`, `jobs`, `meta`,
 the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each with a reason.
@@ -3862,8 +3925,12 @@ the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each 
 read the catalog and fail for a table without an entry and an entry without a table; `docs/HOWTO.md`
 says how to add one. Replay hooks (`registerRestoreReplay`), excluded-users providers
 (`registerRestoreExcludedUsers`), guards (`registerRestoreGuard`) and `REPLAY_REQUIRED` (a table to
-the hook it needs: `erasures` to `privacy.erasures`, refused `replay_missing:<hook>` when the table
-exists and the hook does not) are the extension points of other parts. The built-in guards are
+the hook it needs: `erasures` to `privacy.erasures`, `intake_runs` to `intake.stop`, refused
+`replay_missing:<hook>` when the table exists and the hook does not; `engine.ts` itself imports
+`restore/intake.ts`, so every way into a restore has `intake.stop`: active import runs end `failed`
+`restored`, previews and open questions are cleared, staged tables are `stale`, staged files
+`uploaded` again, the link of every record nobody wrote after its import goes along to the
+record's new version, and the stricter `ai.sends` of live and restore point stays in force) are the extension points of other parts. The built-in guards are
 `tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `records_copying` (the
 tenant's records are being moved to the split table, live or in the snapshot; also
 `changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and
@@ -12928,6 +12995,42 @@ track made; the older table of the Connections page has plain heads. A hand-ente
 its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
 without one has an empty note.
 
+## Intake core (track TIMPS1)
+
+The intake core takes a customer's export files (and, later, a connected source) into staging, proposes and checks a plan of what goes where, and records what an import wrote. It writes no record: the preview, the load and undo are later tracks (TIMPS, TIMPS2). Design: `docs/design/part-40-core.md`; step choices: `docs/DECISIONS.md`, "Final build, track TIMPS1". Feature `intake.core`, off and in no plan. The procedures are in section 10; the readers of files are section 6k, the model's part is "The AI's part in mapping a file (track TIMPA)".
+
+**The nine tables** (tenant schema, migrations 4000 to 4006; each key starts with `tenant_id`, each is protected with `tenant_fn.protect`, no foreign key):
+
+| Table | What it holds | Restore class |
+| --- | --- | --- |
+| `intake_projects` | a person's import project: name, source, options, plan and its `version` (the lock of `plan.save`), `plan_to_ask`, `plan_checks`, `plan_settled`, preview run | `restore` |
+| `intake_runs` | one run of one kind (`collect`, `propose` and those of later tracks): state, `cursor`, `progress`, `counts`, `asked_at`; at most one active a project | `restore` |
+| `intake_sources` | the uploaded files: name, size, state, notices | `restore` |
+| `intake_links` | which record a row of a source became, with the record's version after the intake's last write | `restore` |
+| `intake_writes` | the ledger: one row per record write, with its command id and `written_version` | `restore` |
+| `intake_objects` | the tables found in a source: columns, profiles, state `staging`, `ready` or `stale` | `transient` |
+| `intake_rows` | the staged rows: raw cells of the old system, personal data | `transient` |
+| `intake_keys` | hashes by which a reference by another column is found | `transient` |
+| `intake_source_info` | what a connected source says about itself | `transient` |
+
+A `transient` table is neither copied nor emptied by a restore, and the staff export leaves it out.
+
+**Files under `packages/server/src/intake/`.** `store.ts` (projects, runs, sources, tables, `linkOf`, the reads and writes of the procedures), `uploads.ts` (announce, complete, drop a file; `SOURCE_TYPES`), `collect.ts` (the collector and reader registries, the scan, the limits of one file), `stage.ts` (writing staged tables), `targets.ts` (what a person may import into), `propose.ts` (the rules' plan in slices), `plan.ts` (check and save a plan; what a person settled), `mark.ts` (the import mark), `settle.ts` (what a write became), `settings.ts` (`ai.sends`), `jobs.ts` (registers `intake.collect`, `intake.propose`, `intake.sweep`). The `ai-map*.ts` files are track TIMPA's; `decide/`, `learned/` and `sources/` belong to other tracks. Of the packages, `@erp/server` imports `@erp/intake` and `@erp/intake-files`, and `@erp/api-contract` the types of `@erp/intake`; no app imports either.
+
+**Who may read a project.** Only the person who made it: the owner is part of every query, so another person's project, an administrator's question included, is `NOT_FOUND` like an unknown id, and is never locked or waited for. A job reads the owner's access anew in every slice (`no_access`). The one answer that depends on colleagues is `too_many_projects`, which counts the workspace's open projects.
+
+**Upload, scan, collect.** `files.start` signs a link for exactly the announced bytes, `files.complete` compares size and hash; the file is a `file_objects` row of the kind `intake_source`, which nothing else finds or downloads. The job `intake.collect` scans each file (`scanSource`) before anything reads it, then hands it to the reader of its extension. A collect, like a proposal, works in slices (at most 12 s) and answers `again`: the runner cuts a job run at 20 s, and between two slices the workspace's other jobs on the queue `bulk` (exports, imports) get their turn. An import queued in the middle of a slice ends before the next slice; one queued when the next slice already waits comes after that slice.
+
+**Registries.** `registerCollector(kind, collector)` says who reads the sources of a project's kind (`files` is registered; `connector` has none here and ends `source_not_available`). `registerReader(name, reader)` says who reads the files `SOURCE_TYPES` gives to that name (`tables`; `documents` is for track TIMPU). `RUN_JOBS` names the job of each run kind, which a cancel and the sweep queue. How to add a source: `docs/HOWTO.md`.
+
+**Plan and proposal.** `propose` starts a job in which fixed rules (`@erp/intake`) make a complete plan of every ready table; `propose` with `goOn` asks the model once about what the rules left open. `plan.save` takes a whole plan under an expected version and refuses every error against the caller's tables and rights of now; `plan.get` checks anew. What a person settled is kept in `plan_settled`, and a turn of the model puts it back and says so.
+
+**The mark and settling.** `importMarkOf` and `isQuiet` (`mark.ts`) tell from the command id of a version whether an import made it, so that a job which makes noise stays quiet (`workflows.trigger` asks; `webhooks.fanout` of track T09E, which reached `main` first, does not yet, and must before an import can write; `docs/HOWTO.md`, "Ask whether an import made a record"). `linkOf` answers the project and source row of a record. `settleRun` (`settle.ts`), called by the sweep, asks the record history which handed writes really happened, turns them `written` or `refused`, and moves the links; it asks inside its commit, so a restore cannot slip between.
+
+**The sweep** `intake.sweep` (daily, and after `projects.remove`): stalled and paused runs, settling, unfinished uploads and dropped files, staging of projects untouched for 30 days or removed, orphaned rows, the ledger 30 days after its run, then removed projects. Its order and ages are described with section 10.
+
+**Restore.** The replay hook `intake.stop` (`packages/server-admin/src/restore/intake.ts`, asked for by `REPLAY_REQUIRED` for `intake_runs`) ends active runs as `failed` `restored`, clears preview and `plan_to_ask`, marks staged tables `stale` and staged files `uploaded` (they are collected again), and moves the link of every record nobody wrote after the import's write to the record's new version. It also keeps the stricter of the live and the restored `ai.sends`, so that a restore never lets more leave for the AI provider than an administrator allowed last. The number `version` of every project is raised above all the workspace ever had (`records.versions.raise`; for a project that was deleted since, the entry `intake.project.remove` names the last one), so a page from before the restore cannot save over a plan it never saw. **So a `planVersion` above 0 does not say that there is a plan**; `plan` being null says there is none.
+
 ## Posted documents (track T15D)
 
 The guarantee "a posted document never changes", and what posting a document needs. No procedure posts a document yet and no template uses the tables (track T15I). The attacks, the accepted rest and what is not protected (the setting guards against mistakes, not against SQL run as the client role) are in `docs/THREAT_MODEL.md`, "Posted documents (track T15D)".
@@ -14199,3 +14302,236 @@ calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, no
 
 **Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
 `detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).
+
+## Reading from Airtable (track TIMPVA)
+
+The second source of the runner in "Reading from a connected platform (track TIMPV1)". It reads every table of every
+base a person allowed, as tables of text cells, and writes nothing. No migration, procedure, job or screen; nothing
+in the app starts a read, and both keys are off. No answer of Airtable's service was ever seen: its pages were read,
+and everything is proven against a made-up Airtable. Code: `connectors/types/airtable.ts` (the requests),
+`intake/sources/airtable.ts` (which tables, how one is read, files) and `intake/sources/airtable-cells.ts` (columns
+and cells), all under `packages/server/src/`.
+
+**Two entries, two keys.** `airtable_signin` (feature `intake.airtable`, which is also the source's) signs in with
+OAuth, PKCE and the client as `Basic`, asking for `data.records:read` and `schema.bases:read`. `airtable` (feature
+`intake.airtable_token`) takes a pasted personal access token. It has a key of its own because Airtable's developer
+terms forbid an integration a user's personal token. A read through the source needs `connectors.core`, the source's
+key and the connector's (and `connectors.oauth` for the sign-in).
+
+**Operations**, all GET to `api.airtable.com/v0`, no URL taken, every id and offset checked by pattern:
+
+| Operation | Path | Gives |
+| --- | --- | --- |
+| `import_account`, `current_user` (the test) | `/meta/whoami` | the account's id only; the test also refuses `scopes` other than the two asked for, where Airtable names them |
+| `import_bases` | `/meta/bases` | bases with `permissionLevel`, 1,000 at a time with an offset |
+| `import_tables` | `/meta/bases/<base>/tables` | all tables of a base with their fields, in one answer |
+| `import_page` | `/<base>/<table>` | at most 100 records with `returnFieldsByFieldId=true`; no view, field list, sort or formula |
+
+An answer that spells a letter, digit or one of `-._~+/=` as a `\u` escape is `bad_answer` as a whole.
+
+**Objects and their key.** Each table is an object `<base id>:<table id>`, labelled `<base name>: <table name>`,
+`idField` `id`, `count` null, `changes: 'full'`. The list gives the tables of one base a page (two calls: the page of
+bases again, then the tables).
+
+**Cells.** A field is keyed by its id, its column is its name. `id` and `createdTime` are columns of their own.
+Money fields get a `_currency` column, people fields `_name` and `_email` columns. A computed field is read as its
+result type; a failed computed value is empty and counted; attachments are their file names in the cell. A field
+missing from a row is an empty cell. Several values are joined with `|`.
+
+**The cursor.** Of `read`: the vendor's offset, unchanged. Of `objects`: `n`, the vendor's offset of the page of
+bases, the bases of it still to be given and, when another page follows, `page`, a SHA-256 of the sorted ids of its
+bases; if they are others when asked again, the answer is `cursor_expired`. Of `files`: the same, plus the base, the
+tables still to come, the current table, its attachment fields, its offset, the page size and the number of starts.
+
+**Why the order does not matter.** Without `sort` or `view` the order of records is arbitrary, so nothing rests on
+it: no row is counted or compared. A stopped read goes on only with the vendor's offset. An offset that is not taken
+(422 or 400) is `cursor_expired` and the object is read anew; the same answer to a request without an offset is
+`refused`, since starting again would meet it again. A record or table that comes twice is handed on twice;
+the caller stores by id and key.
+
+**Pace, and the two ways a month ends.** `read`: 500 ms between pages, 100 records, at most 2 calls and 6 s each.
+That is at most 2 calls a second for one object read by itself. By Airtable's pages a month's calls end in one of two
+ways. A Free workspace (1,000 calls) is refused until the month ends, after one grace period: 429 with
+`PUBLIC_API_BILLING_LIMIT_EXCEEDED`. The operation says `quota_spent` and the runner takes it: a read stops at once,
+without another call, keeps its place and goes on whole from there when it is started again; a list ends with the same
+code. Any other 429 is `rate_limited`: a read waits 30 s and more, or as long as a `Retry-After` asks (at most a day),
+and stops with `quota_spent` after a day of refusals. A Team workspace
+(100,000 calls) is slowed to 2 calls a second instead, which the pace of one object keeps to, so a read goes on. Another
+page of Airtable names the 429 for Team too; then it ends as the first one does.
+
+**Why `full`.** A formula on `LAST_MODIFIED_TIME()` could filter a read, but no page of Airtable says that it works in
+`filterByFormula`, how exact it is or in which zone; it is blank for records never edited, does not move for computed
+fields and says nothing of deletions. A wrong filter loses changes without a word; a full read costs one call for 100
+records. So `since` is ignored and `changedAt` is always null.
+
+**Files.** `files` gives every attachment of every table, id `<base>:<table>:<record>:<attachment>`, at most two calls
+a page. A page too large or not in time is asked again with half the records, and one that holds more than 1,000 files
+likewise. A table whose offset dies is started again from its first page (three starts), so a file may be listed twice
+under one id. The link of an attachment ends after 2 hours, so its bytes need the record again.
+
+**Notice codes**, each with what it means to a person:
+
+| Code | Meaning |
+| --- | --- |
+| `no_bases` | Airtable lists no base. A company setting can block the app this way |
+| `base_gone` | a base that was listed is not there any more |
+| `base_not_readable` | a base could not be listed (no right, or its answer could not be read) |
+| `base_too_large` | a base has too many tables, or too large a description, to read |
+| `base_unavailable` | a base did not answer in time or Airtable failed; worth asking again |
+| `table_not_readable` | a table could not be read (in the list of files) |
+| `table_too_large` | the description of a table, or one record of it, is too large to read (in the list of files) |
+| `table_unavailable` | a table did not answer; worth asking again |
+| `files_left_out` | one record holds more than 1,000 files; the rest are not listed |
+| `file_broken` | an attachment is missing what is needed to list it |
+| `field_broken` | a field is set up wrongly in Airtable and was left out |
+| `field_left_out` | a button or sort field has no value to read |
+| `field_unknown` | a field of a type we do not know is read as text |
+| `too_many_fields` | the table has more columns than can be read; the last ones are left out |
+| `percent_as_fraction` | 50 % reads as 0.5 |
+| `duration_in_seconds` | a duration reads as seconds |
+| `currency_not_read` | the currency of an amount could not be told from its symbol |
+| `error_cells` | a formula in Airtable failed for some cells; they are empty |
+| `ai_not_ready` | an AI text was not made yet in some cells; they are empty |
+| `odd_cells` | some values did not fit their column's kind |
+
+**Known limits.**
+- No revoke address is named: removing a connection deletes our tokens, and the person ends the grant in Airtable.
+- An offset outside 1 to 4,096 printable ASCII characters, or with a space or a brace, is `bad_answer`; nothing says how
+  long one lives.
+- The list of bases is whole only as long as Airtable's offset names the last base given, as its one example does.
+- `n` of the files cursor counts the pages of all tables (limit 200,000); past it the list ends with `bad_answer`.
+- A pasted token that may write is not noticed: Airtable names the rights for a sign-in only.
+- No pace holds over several objects, lists or workspaces.
+- A token sent back in pieces, in base64, with U+0000 inside or with its `/` written `\/` is not cleaned from an answer
+  (`docs/THREAT_MODEL.md`, "Data from a connected platform", limits 1 and 2).
+- The rights of a sign-in are looked at by the test of the connection only; a read goes on with any.
+- `file_broken` and `files_left_out` count at least so many: a table that is started again counts them a second time.
+
+**Known gaps** (the findings of autobuild/FINDINGS.md):
+
+| Finding | What a person would see | Who closes it |
+| --- | --- | --- |
+| TIMPVAS04a-G2 | after a refresh whose answer was lost, reads fail as signed out and nobody is told; only a new sign-in helps | open: shared sign-in code (`connectors/oauth/refresh.ts`) |
+| TIMPVAS04a-G4 | with `intake.airtable_token` off a new token is still taken and stored; calls are refused | open: shared connection code |
+| TIMPVAS04a-G5 | a sign-in that gave fewer or more rights ends as if all were well; only the test of the connection fails | open: shared sign-in code |
+| TIMPVAS04a-G6 | signed in again as another person, a read could go on across two accounts | TIMPVW: keep the account's id with the state |
+| TIMPVAS04a-G7 | a large page through a sign-in holds the server's one thread for seconds | open here: repaired on claude/final-build-timpvg, which is not merged |
+| TIMPVAS04-F3, the rest | through a pasted token our client secret, written by the vendor into a cell, comes out whole; through a sign-in it is `[secret]` | open, low: `secretsOf` in `connectors/call.ts` |
+
+Closed since, in shared code: G1 (a read answered 401 because its token was refreshed meanwhile is sent once more with
+the new one), G3 (only a dead token ends a connection; any other refusal of a refresh pauses it, the read is
+`unavailable` and goes on by itself, unless a day of it has stopped the read, its place kept), N1 and N2 (at most 100 names of rights are kept, none that holds a token), and F3
+for a sign-in.
+
+**For TIMPVW** (the job that reads):
+- `changedAt` is always null, so a row is staged always and its hash decides.
+- The lists other than rows (`objects`, `fields`, `files`) have no pace, give no wait and count no refusals (they say
+  `quota_spent` only when Airtable says that the month is spent): wait
+  `maxCalls` times `minIntervalMs` (1 s) between two questions and 30 s after `rate_limited`, count the refusals, and
+  know the cost: `objects` two calls a base, `files` those and as many calls as reading the tables with attachments
+  again, and one more for each of these tables; a Free workspace has 1,000 calls a month.
+- Read one object of a connection at a time, with 500 ms between two.
+- `not_allowed` (or `not_found`) on one table is of that table only: go on with the next. Only `signed_out`,
+  `connection_off`, `rate_limited` and `quota_spent` are about the whole connection.
+- A list without items and with `base_not_readable` is not "nothing to import". `base_unavailable` and
+  `table_unavailable` are worth asking again.
+- After `cursor_expired` start the object again from nothing but keep `read.size`, a fixed number of times for one
+  object (proposed 3), then stop with the code; the same number bounds a list.
+- A file may be listed twice under one id. An absent record is a deletion only after a read that ended.
+- `signed_out` can come without anybody's doing (a refresh whose answer was lost, G2). `unavailable` can last while the
+  refresh of a sound connection is paused; the runner waits for it as for any `unavailable`.
+- A read that ended with `quota_spent` keeps its place: start it again from its state, for a Free workspace after the
+  month has ended. An offset that did not live so long is then `cursor_expired`.
+- Keep `account().id` with the state, ask it at the start of a slice and start anew when it is another (G6).
+- Hand `openSource` the features of now at every slice.
+- `refused` can also mean that the server has no client id or secret set up; a customer needs no words for that,
+  staff do.
+- Nothing paces all workspaces together (Airtable's terms call more than 15 calls a second excessive).
+
+**For TIMPVH:** `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (Q40.227), and the runner
+reads it. Every `import_*` operation needs `sources: ['import']`, which
+closes the known gaps of the direct call (H15: a workflow step can read a page with a colleague's sign-in, or with a
+pasted token although `intake.airtable` is off). Whether `connections.create` and `connections.test` should take a
+pasted token without `intake.airtable` has to be decided there.
+
+Proof: `packages/server/test/intake/sources/airtable*.test.ts`, the kit, and `live intake-airtable`, which has not
+been run with a token (`docs/HUMAN_TODO.md`, 12.TIMPVA-1 and 12.TIMPVA-3).
+
+## Reading from Jobber (track TIMPVJ)
+
+The second vendor of "Reading from a connected platform (track TIMPV1)", which says how a source and its runner
+work. Nothing in the app starts a read yet, and `intake.jobber` is off. **Nothing here was checked against
+Jobber**: names, paths and numbers come from `autobuild/archive/TIMPVJ/reports/TIMPVJS01.md` and `TIMPVJS02.md`, and every proof
+runs against a made-up Jobber.
+
+| File in `packages/server/src/` | Holds |
+| --- | --- |
+| `connectors/types/jobber.ts` | the connector: the sign-in, the constant documents, the reading of an answer |
+| `intake/sources/jobber.ts` | the source: the order of reading, the cursors, changes, long lists, users |
+| `intake/sources/jobber-fields.ts` | the columns of each object, the cells and the notices about them; pure |
+
+**Connector and sign-in.** One host, `api.getjobber.com`. Every operation (`import_page`, `import_rest`,
+`import_fields`, `import_account`, and `current_account` for the test of a connection) is a POST to `/api/graphql`
+whose `query` is one of the constant texts of `JOBBER_DOCUMENTS`. An input chooses among them through closed sets
+or goes, checked, into a variable (cursor, page size, time, the id of one parent); none becomes part of a text.
+The sign-in is the platform's OAuth 2 code flow with PKCE (`/api/oauth/authorize`, `/api/oauth/token`), client id
+and secret in the body, no scope sent and no revoke address. Jobber reportedly rotates the refresh token; the
+platform keeps the new one, and the old one when an answer brings none. There is no secret a person can paste.
+
+**Ten objects**, in the order they are read: `clients`, `properties`, `requests`, `quotes`, `quote_lines`, `jobs`,
+`visits`, `invoices`, `users` (the activated list, then the deactivated one) and `client_notes`. Custom fields are
+asked by object and kind, one call a page. A page asks 50 rows, one call, at least 150 ms apart.
+
+**Long lists.** A page of parents carries the first 20 lines of each quote (20 quotes a page at size 50) or the
+first 10 notes of each client. A parent with more waits in the cursor and is read on by itself, one call a page,
+until its list ends, before the next page of parents. Tags of a client (20), assigned users of a visit (10) and
+jobs of an invoice (10) are not followed; a cut list is counted (`list_cut`).
+
+**What changed.** `clients`, `requests`, `quotes` and `invoices`: Jobber filters by `updatedAt`, asked from one
+second before the time the caller gives (`since`). `jobs` have no such filter: they are asked by `updatedAt`,
+newest first, and the read stops after the first page that holds an older row. The other five objects are read whole
+each time.
+
+**Waits.** Each page of rows reckons from `extensions.cost` how long Jobber's pool needs until it holds what the
+query asked for again, and hands it to the runner as `waitMs`. `THROTTLED` inside a good answer is `rate_limited`,
+or `too_large` when the query costs more than the whole pool; HTTP 429 is `rate_limited` too. `fields` and `users`
+hand on no wait. At 250,000 clients, the runner's limit for one object, a read is 5,000 pages of 3,350 points at
+500 points a second: about 9.3 hours, if Jobber charges what we reckon. This is reckoned, not measured. Other
+objects of the account and the job's own pauses come on top.
+
+**Errors inside a good answer.** An answer that holds errors never gives rows: `UNAUTHENTICATED` is `signed_out`,
+`INTERNAL_SERVER_ERROR` `unavailable`, the words "hidden due to permissions" `not_allowed`, anything else
+`refused`; `errors` that is no list is `bad_answer`. A refusal by Jobber of a request that carried a cursor is
+`cursor_expired`, and the caller has to read the object anew. A status from 400 on is judged by the runner before the
+body is read; a body with any other status than 200 is `bad_answer`.
+
+**Left out.** Notes are read on clients only; those of requests, quotes, jobs, invoices and visits are counted.
+Lines are read of quotes only; those of jobs, invoices and visits are counted. The value of a custom field of kind
+LINK is not asked. Custom fields of team members are counted. The full list is in `autobuild/archive/TIMPVJ/reports/TIMPVJS10.md`,
+with what its review adds: the visit and invoice schedules of a job (how it repeats), the tax details of a quote and
+the product behind a quote line are not read and not counted.
+
+**Known limits** (`autobuild/archive/TIMPVJ/reports/TIMPVJS08.md` and its review):
+
+- Whether an unfiltered list holds archived rows and leads is not known. If not, they are missing without a number.
+- Should Jobber's cursor be a place in the list (not known), a row can be passed over without a notice: when one joins
+  and one goes between the same two pages, when a row already read moves behind our place, or when more rows join
+  before our place than the next page holds. An unchanged row passed over so comes only with a full read.
+- The same holds for `fields`: a definition that goes and one that joins in one gap keep the sum, so an untouched
+  one can be left out without a notice.
+- `order_unsure` compares the rows within one page only. Should Jobber ignore the sort, a read of changes of jobs
+  can lose changed jobs without a word. A job without a time that Jobber sorts last is not reached by such a read.
+- A custom value names its field by the label only. **TIMPVW must ask `fields` anew at the start of every run, one
+  of changes too**; a list saved by an earlier run can put a value into another field's column.
+- One row or nested object the app may not read ends that object with `not_allowed`; nothing says which row.
+- `parent_gone` is no proof of a deletion; no caller may delete a record because of it.
+- TIMPVW must also compare `account` before each slice, and bound the restarts after `cursor_expired`.
+- Two cursors in turn, or new ones for ever, end only at the runner's limits (`fields` and `users` end at 200 and
+  1,000 pages of their own). More than 6,000 parents in a row without a line or note, at size 1, are `bad_answer`.
+- A refresh whose answer is lost after a rotation needs a new sign-in. A removed connection leaves the grant at
+  Jobber. A workflow step can call the operations until TIMPVH.
+- `fields` answered at once with an empty 204 or 304 gives the standard fields only, without a notice of its own. A
+  number field whose id ends in `_length` or `_width` gets no column, and its value can fall into that of another
+  number field of the same name and unit.
+- When Jobber's pool holds a client but not one note, every client is counted as `parent_cut`, those without a note
+  too, with no other sign of the cause.

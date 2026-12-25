@@ -164,10 +164,11 @@ describe('the list of job accounts', () => {
   });
 
   it('exactly these jobs wait and exactly these are dropped; every other tenant job records', () => {
+    // What each job named, in the list or at `defineJob`.
     const of = (account: string) =>
-      Object.entries(SERVER_JOB_ACCOUNTS)
-        .filter(([, a]) => a === account)
-        .map(([name]) => name)
+      registeredJobs()
+        .filter((job) => job.queue !== 'staff' && namedAccountOf(job) === account)
+        .map((job) => job.name)
         .sort();
     // A waiting event stays open in the outbox as long as the account is shut: only these two.
     expect(of('waits')).toEqual(['auth.invitation.email', 'knowledge.crawl']);
@@ -176,6 +177,8 @@ describe('the list of job accounts', () => {
       'inbox.reply',
       'inbox.send',
       'inbox.whatsapp.templates.sync',
+      'intake.collect',
+      'intake.propose',
       'notifications.deliver',
       'notifications.digest',
       'schedule.calendars.sync',

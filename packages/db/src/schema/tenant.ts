@@ -2555,6 +2555,311 @@ export const scriptInvocations = tenantSchema.table(
   ],
 );
 
+/**
+ * The intake core (docs/design/part-40-core.md section 3, migrations 4000 to 4006): projects,
+ * runs, what a source holds, the staged rows, and what became of them. No foreign keys: the
+ * server keeps the rows together under the project's lock.
+ */
+export const intakeProjects = tenantSchema.table(
+  'intake_projects',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    ownerUserId: uuid('owner_user_id').notNull(),
+    sourceKind: text('source_kind').notNull(),
+    connectionId: uuid('connection_id'),
+    /** `{ source, params, objects, account }`, `account` `{ id, label }` or null. */
+    sourceConfig: jsonb('source_config').notNull().default(sql`'{}'`),
+    state: text('state').notNull().default('open'),
+    options: jsonb('options').notNull().default(sql`'{}'`),
+    plan: jsonb('plan'),
+    planOpen: jsonb('plan_open').notNull().default(sql`'[]'`),
+    planToAsk: jsonb('plan_to_ask').notNull().default(sql`'[]'`),
+    /** The plan's version, which a save names; a tenant restore raises it (KR3-1). */
+    version: integer('version').notNull().default(0),
+    previewRunId: uuid('preview_run_id'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    touchedAt: at('touched_at').notNull().defaultNow(),
+    /** The columns of the plan a person should look at: `{ table, column, code }` each. */
+    planChecks: jsonb('plan_checks').notNull().default(sql`'[]'`),
+    /** What a person settled of the plan: `{ table, column, by, at }` each, `column` null: the table. */
+    planSettled: jsonb('plan_settled').notNull().default(sql`'[]'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('intake_projects_name_check', sql`char_length(${t.name}) between 1 and 100`),
+    check('intake_projects_source_kind_check', sql`${t.sourceKind} in ('files', 'connector')`),
+    check('intake_projects_state_check', sql`${t.state} in ('open', 'closed', 'removing')`),
+    index('intake_projects_owner_idx').on(t.tenantId, t.ownerUserId, t.touchedAt),
+  ],
+);
+
+export const intakeRuns = tenantSchema.table(
+  'intake_runs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    kind: text('kind').notNull(),
+    state: text('state').notNull().default('queued'),
+    phase: text('phase').notNull().default(''),
+    /** `cursor`, `progress`, `counts`: ids, numbers, codes and names, never a value of a row. */
+    cursor: jsonb('cursor').notNull().default(sql`'{}'`),
+    progress: jsonb('progress').notNull().default(sql`'{}'`),
+    cancelRequested: boolean('cancel_requested').notNull().default(false),
+    plan: jsonb('plan'),
+    planVersion: integer('plan_version'),
+    setsOff: text('sets_off').array().notNull().default(sql`'{}'`),
+    leaveOut: boolean('leave_out').notNull().default(false),
+    counts: jsonb('counts').notNull().default(sql`'{}'`),
+    errorCode: text('error_code'),
+    batchImportId: uuid('batch_import_id'),
+    undoesRunId: uuid('undoes_run_id'),
+    undoneByRunId: uuid('undone_by_run_id'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    progressAt: at('progress_at'),
+    finishedAt: at('finished_at'),
+    /** When the sweep last sent the run's event again; null once the run moves. */
+    askedAt: at('asked_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'intake_runs_kind_check',
+      sql`${t.kind} in ('collect', 'preview', 'load', 'changes', 'undo', 'extract', 'people', 'files', 'propose')`,
+    ),
+    check(
+      'intake_runs_state_check',
+      sql`${t.state} in ('queued', 'running', 'paused', 'done', 'failed', 'cancelled')`,
+    ),
+    check(
+      'intake_runs_cursor_check',
+      sql`jsonb_typeof(${t.cursor}) = 'object' and octet_length(${t.cursor}::text) <= 1048576`,
+    ),
+    check(
+      'intake_runs_progress_check',
+      sql`jsonb_typeof(${t.progress}) = 'object' and octet_length(${t.progress}::text) <= 1048576`,
+    ),
+    check(
+      'intake_runs_sets_off_check',
+      sql`${t.setsOff} <@ array['workflows', 'notifications', 'webhooks', 'integrations', 'ai']::text[]`,
+    ),
+    check('intake_runs_counts_check', sql`jsonb_typeof(${t.counts}) = 'object'`),
+    check('intake_runs_error_code_check', sql`char_length(${t.errorCode}) <= 64`),
+    index('intake_runs_project_idx').on(t.tenantId, t.projectId, t.createdAt),
+    uniqueIndex('intake_runs_active_idx')
+      .on(t.tenantId, t.projectId)
+      .where(sql`${t.state} in ('queued', 'running', 'paused')`),
+    uniqueIndex('intake_runs_batch_idx')
+      .on(t.tenantId, t.batchImportId)
+      .where(sql`${t.batchImportId} is not null`),
+  ],
+);
+
+export const intakeSources = tenantSchema.table(
+  'intake_sources',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    fileId: uuid('file_id').notNull(),
+    name: text('name').notNull(),
+    size: bigint('size', { mode: 'number' }).notNull(),
+    state: text('state').notNull().default('uploading'),
+    errorCode: text('error_code'),
+    notices: jsonb('notices').notNull().default(sql`'[]'`),
+    askedScanAt: at('asked_scan_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'intake_sources_state_check',
+      sql`${t.state} in ('uploading', 'uploaded', 'staged', 'failed')`,
+    ),
+    check(
+      'intake_sources_notices_check',
+      sql`case when jsonb_typeof(${t.notices}) = 'array' then jsonb_array_length(${t.notices}) <= 100 else false end`,
+    ),
+    index('intake_sources_project_idx').on(t.tenantId, t.projectId),
+  ],
+);
+
+export const intakeObjects = tenantSchema.table(
+  'intake_objects',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    objectNo: integer('object_no').notNull(),
+    objectKey: text('object_key').notNull(),
+    sourceId: uuid('source_id'),
+    name: text('name').notNull(),
+    columns: jsonb('columns').notNull(),
+    signature: text('signature').notNull(),
+    rows: integer('rows').notNull().default(0),
+    profiles: jsonb('profiles').notNull(),
+    bytes: bigint('bytes', { mode: 'number' }).notNull().default(0),
+    state: text('state').notNull(),
+    level: integer('level'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId, t.objectNo] }),
+    check('intake_objects_object_no_check', sql`${t.objectNo} >= 1`),
+    check('intake_objects_object_key_check', sql`char_length(${t.objectKey}) between 1 and 200`),
+    check('intake_objects_state_check', sql`${t.state} in ('staging', 'ready', 'stale')`),
+    uniqueIndex('intake_objects_key_idx').on(t.tenantId, t.projectId, t.objectKey),
+  ],
+);
+
+export const intakeSourceInfo = tenantSchema.table(
+  'intake_source_info',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    kind: text('kind').notNull(),
+    object: text('object').notNull().default(''),
+    seq: integer('seq').notNull(),
+    items: jsonb('items').notNull(),
+    runId: uuid('run_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId, t.kind, t.object, t.seq] }),
+    check(
+      'intake_source_info_kind_check',
+      sql`${t.kind} in ('fields', 'pipelines', 'users', 'files', 'deleted')`,
+    ),
+  ],
+);
+
+export const intakeRows = tenantSchema.table(
+  'intake_rows',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    objectNo: integer('object_no').notNull(),
+    rowNo: integer('row_no').notNull(),
+    cells: jsonb('cells').notNull(),
+    places: jsonb('places'),
+    readId: text('read_id'),
+    sourceChangedAt: at('source_changed_at'),
+    sourceKey: text('source_key'),
+    outcome: text('outcome'),
+    reason: text('reason'),
+    issues: jsonb('issues').notNull().default(sql`'[]'`),
+    recordId: uuid('record_id'),
+    result: text('result'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId, t.objectNo, t.rowNo] }),
+    check('intake_rows_row_no_check', sql`${t.rowNo} >= 1`),
+    check('intake_rows_cells_check', sql`jsonb_typeof(${t.cells}) = 'array'`),
+    check(
+      'intake_rows_places_check',
+      sql`${t.places} is null or jsonb_typeof(${t.places}) = 'array'`,
+    ),
+    check(
+      'intake_rows_outcome_check',
+      sql`${t.outcome} in ('create', 'update', 'unchanged', 'skip')`,
+    ),
+    check(
+      'intake_rows_issues_check',
+      sql`case when jsonb_typeof(${t.issues}) = 'array' then jsonb_array_length(${t.issues}) <= 20 else false end`,
+    ),
+    check('intake_rows_result_check', sql`${t.result} in ('created', 'updated', 'skipped')`),
+    uniqueIndex('intake_rows_read_idx')
+      .on(t.tenantId, t.projectId, t.objectNo, t.readId)
+      .where(sql`${t.readId} is not null`),
+    index('intake_rows_source_key_idx').on(t.tenantId, t.projectId, t.objectNo, t.sourceKey),
+    index('intake_rows_open_idx')
+      .on(t.tenantId, t.projectId, t.objectNo, t.rowNo)
+      .where(sql`${t.result} is null and ${t.outcome} in ('create', 'update')`),
+  ],
+);
+
+export const intakeKeys = tenantSchema.table(
+  'intake_keys',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    objectNo: integer('object_no').notNull(),
+    columnNo: integer('column_no').notNull(),
+    keyHash: text('key_hash').notNull(),
+    rowNo: integer('row_no').notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.tenantId, t.projectId, t.objectNo, t.columnNo, t.keyHash, t.rowNo],
+    }),
+  ],
+);
+
+export const intakeLinks = tenantSchema.table(
+  'intake_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    sourceObject: text('source_object').notNull(),
+    sourceKey: text('source_key').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    recordVersion: integer('record_version').notNull(),
+    contentHash: text('content_hash'),
+    sourceOwner: text('source_owner'),
+    sourceChangedAt: at('source_changed_at'),
+    runId: uuid('run_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId, t.sourceObject, t.sourceKey] }),
+    check('intake_links_source_owner_check', sql`char_length(${t.sourceOwner}) <= 254`),
+    index('intake_links_record_idx').on(t.tenantId, t.typeId, t.recordId),
+  ],
+);
+
+export const intakeWrites = tenantSchema.table(
+  'intake_writes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    runId: uuid('run_id').notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    importId: uuid('import_id'),
+    line: integer('line'),
+    objectNo: integer('object_no').notNull(),
+    rowNo: integer('row_no').notNull(),
+    /** 1 the row, 2 references to its own object, 3 owner or person field, 4 files. */
+    pass: smallint('pass').notNull().default(1),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    sourceObject: text('source_object').notNull(),
+    sourceKey: text('source_key').notNull(),
+    state: text('state').notNull().default('handed'),
+    action: text('action'),
+    /** The version of the record this write made, null while there is none; no counter of a save. */
+    writtenVersion: integer('written_version'),
+    undoCommandId: uuid('undo_command_id'),
+    keptReason: text('kept_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.commandId] }),
+    check('intake_writes_pass_check', sql`${t.pass} between 1 and 4`),
+    check(
+      'intake_writes_state_check',
+      sql`${t.state} in ('open', 'handed', 'written', 'refused', 'undone', 'kept')`,
+    ),
+    check('intake_writes_action_check', sql`${t.action} in ('create', 'update')`),
+    index('intake_writes_run_idx').on(t.tenantId, t.runId, t.seq),
+    uniqueIndex('intake_writes_undo_idx')
+      .on(t.tenantId, t.undoCommandId)
+      .where(sql`${t.undoCommandId} is not null`),
+    index('intake_writes_import_idx')
+      .on(t.tenantId, t.importId)
+      .where(sql`${t.importId} is not null`),
+  ],
+);
+
 // Legal entities, enabled currencies and manual exchange rates (part 14, migrations
 // 1410_money_legal_entities, 1411_money_currencies, 1412_money_exchange_rates).
 export const legalEntities = tenantSchema.table(

@@ -28,9 +28,10 @@ const keysIn = (text: string): string[] =>
   (text.match(CALLS) ?? []).flatMap((call) =>
     [...call.matchAll(/\bkey: '([^']+)'/g)].map((m) => m[1] as string),
   );
-/** The keys each handler file registers. */
+/** The keys each handler file registers, those in a folder of their own (`intake/`) included. */
 const byFile = new Map(
-  readdirSync(handlers, { encoding: 'utf8' })
+  readdirSync(handlers, { encoding: 'utf8', recursive: true })
+    .filter((file) => file.endsWith('.ts'))
     .filter((file) => read(join(handlers, file)).includes('registerShellEntries('))
     .map((file) => [file, keysIn(read(join(handlers, file)))]),
 );

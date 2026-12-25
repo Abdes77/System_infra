@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T02:40:31Z",
+  "runner": "016RdqYmowABGuZbCPDcfPRR",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPS1S01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T03:45:38Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:29:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T09:28:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:54:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:41:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:23:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:19:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S09b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:32:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:12:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S10b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:10:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:03:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPS1S06c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:36:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S06d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:48:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:19:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S08": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-24T19:50:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S10c": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T02:17:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S11": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T05:13:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S12": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TIMPS1S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T13:54:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S06e": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:05:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:42:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S11b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T08:17:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPS1S12a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T19:40:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPS1S01",
+    "TIMPS1S02",
+    "TIMPS1S03",
+    "TIMPS1S04",
+    "TIMPS1S05",
+    "TIMPS1S06a",
+    "TIMPS1S09a",
+    "TIMPS1S09b",
+    "TIMPS1S10a",
+    "TIMPS1S10b",
+    "TIMPS1S06b",
+    "TIMPS1S06c",
+    "TIMPS1S06d",
+    "TIMPS1S07",
+    "TIMPS1S08",
+    "TIMPS1S10c",
+    "TIMPS1S11",
+    "TIMPS1S12"
+  ],
+  "watchdog": "trig_013xx149kPgh6jAFDxLFS949",
+  "runner_started_at": "2026-12-22T02:40:34Z",
+  "taken_over_at": "2026-12-25T13:50:20Z",
+  "last_failure": {
+    "id": "TIMPS1S12",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TIMPS1S12.md; packages/server/package.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 5f48141cbdc675581d708891db40628cd735474b (git show 5f48141cbdc675581d708891db40628cd735474b:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-25T16:55:19Z"
+  },
+  "finished_at": "2026-12-25T19:40:53Z"
+}
