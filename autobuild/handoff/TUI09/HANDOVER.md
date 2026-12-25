@@ -2,20 +2,20 @@
 
 Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people). Branch `claude/final-build-tui09`, from main 507155d4. Written again at every closed step. Read first: `autobuild/specs/TUI09/ORDERS.md` (the full orders and every later ruling), then `autobuild/CHAIN.md` "A track session, step by step".
 
-## Where it stands (24 December 2026)
+## Where it stands (25 December 2026)
 
 - Closed, reviewed, pushed: S01 form look, S02 detail look, S03 `copyFrom`/`createLabel`, S04 detail delete and tab feature (2588982a0, given to TUI02, TUI05, TUI06), S05 calendar look (654461f2c), S05a calendar on a phone (ab69fe82d), S05b money in the form's save (7730be662, sent to the chain session).
-- Main 615c860cc is merged after S05b (e7149a28e; typecheck, lint, check and the unit tests of blocks, config, print, runtime pass; covered by S06a's full verify).
 - Closed after that: S06a (878c80dbe): `useRecordHistory` and three entries in main's `SCREEN_REFS`; full verify exit 0 with 90,529 tests, so the merge is covered.
 - S07 timeline, reading (a133c6562). Its last full verify is NOT green: exit 1, the one red is the known one of TS9B-16-1 (see Traps).
-- Main b069e2035 is merged after S07 (typecheck, lint, check and the unit tests of blocks, config, builder and the assistant pass; the full verify on it is S08's).
 - S08 composer and mentions (7ad53a36a): last full verify exit 1, only the known red (see Traps); the builder's run of it, exit 0, covers the merge of b069e2035.
-- Issued now: S09, the builder. `wip.patch` beside this file, when it is there, is the running agent's unfinished work on top of the commit before it: apply with `git apply`, or leave it and issue the step again.
+- S09 reply, edit, delete (bcd294b67): the review's full verify exit 0, 97,167 tests.
+- Main d4c2ca2bc is merged after S09 (4c25823ab): typecheck, lint, check and 4,569 tests of blocks, runtime, config and the assistant pass. By hand: `runtime/src/data/timeline.ts` keeps main's `OwnCache`/`maySend` and our `readAfterRefusal`. A full verify of it ran from 04:35 UTC; its result is in `verify-merge.txt` beside this file. No such file, or no `RESULT` line: it is owed, or comes with S10's.
+- NOTHING IS HALF DONE. The loop is `paused`, no step issued. Go on: `git log origin/claude/final-build-tui09` first (another session may have gone on), then `node autobuild/ab.mjs takeover`, `resume`, `next`: S10, the builder (sonnet, medium).
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
 
-1. S09 to S11 timeline (reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+1. S10 related records with add, S11 gallery page and browser journey of the timeline, S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
 2. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings not built yet
@@ -23,6 +23,7 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - S12: take TUI10's commits 390a0ad54 and e6914b700 for the `print` block; build none.
 - S17: `packages/print/src/walk.ts` still prints a tab whose `feature` is off (our own gap from S04); repair it there.
 - At TUI06's merge one test of `packages/blocks/test/form/money.test.tsx` ("asks again for an amount refused in the guessed currency ...") must expect 12505 KWD to be saved; the form needs no change.
+- S10 to S16: the review of S09 left all "Reply" buttons with one accessible name, and no browser suite has run the composer, the editor or the delete question yet: S11's journey.
 - S11, S16: browser tests of this track take at most 60 s together (timeline 15, calendar-phone 5, CRM 40).
 - Orders 132/139: a whole local `test:e2e` may not be possible; look at what main says before S17; else the proof is GitHub's `e2e` plus our own specs, reported as "not run whole locally".
 - At closing, only if TUI01's part A is in main: buttons of form and detail move to MainAction/PageAction.
@@ -43,11 +44,10 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## Traps
 
-- Main is f4948a84c or later: merge it between two steps (real merge commit, order 250). Order 705: use `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`store/cursor.ts`), drop own copies; an old cursor of a time sort is refused with `invalid_cursor`.
+- Order 705 (in the tree since the merge): use `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`store/cursor.ts`), no own copies; an old cursor of a time sort is refused with `invalid_cursor`.
 - Second known chance case: `packages/intake/test/plan-size.test.ts`, "50 tables of 500 columns", red by its milliseconds alone (repair: `claude/chain-d-repairs-2`). Not yet in `KNOWN` of our check script.
-- Order 448: lists paged by createdAt or updatedAt lose or repeat rows of one instant until the keeper's repairs 5 are in main; no workaround in a block.
 - `packages/records/test/rollup/store-answer.test.ts` "memory-separate" ran over its 5 s in two of three full runs of S06a's review (FINDINGS TS9B-16-1), passes alone; in `KNOWN` since 25 December by the chain session's ruling: time-out only, the only red of the run, green alone 2 of 3 on a clean database, exit 1 always named. The full verify takes 50 to 57 minutes since the merge.
-- Red by chance, pass alone: `packages/db/test/isolation-probe.test.ts` (known race); once `theme-public` and `schedule_slot_unavailable`, cause unknown. The full verify takes about 1,900 s; rebuild `erp_test` first (gate note of every brief).
+- Red by chance, pass alone: `packages/db/test/isolation-probe.test.ts` (known race); once `theme-public` and `schedule_slot_unavailable`, cause unknown. Rebuild `erp_test` first (gate note of every brief).
 - Briefs and plan are guarded while a step is issued. To change them: after the REVIEW agent finished: `pause`, `gate`, edit, `replan`, `resume`, `next`.
 - A second attempt of a Sonnet step starts on Opus high, whatever `ab.mjs` prints.
 - Merge of main is owed at closing, or earlier at a step boundary (orders 198, 207, 250, 255, 270 in ORDERS.md). Merge, never rebase. After "ready": no merge and no push until the chain session writes "at the head". The track never merges its own pull request.
