@@ -34,6 +34,7 @@
   "settings-docs",
   "record-tables",
   "log-tables",
+  "knowledge-door",
   "json-types",
   "rollup-importers",
   "deploy-build",

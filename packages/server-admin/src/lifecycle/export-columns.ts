@@ -68,6 +68,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   email_suppressions: 'tenant_id address_hash reason message_id created_at',
   exchange_rates: 'tenant_id rate_type base quote day rate note created_by created_at updated_at',
   experiment_events: 'tenant_id id test_id event detail origin staff_id at',
+  experiment_totals:
+    'tenant_id test_id goal stage version source n sum squares hits seq updated_at',
   experiment_units: 'tenant_id test_id unit version stage share counted seen_at goals_done due_at',
   experiments:
     'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at',
@@ -106,10 +108,13 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
     'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',
+  knowledge_images:
+    'tenant_id id source page_url object_key sha256 width height role alt hidden version created_at updated_at created_by updated_by',
   knowledge_items:
-    'tenant_id id source_id origin category title content quote page_url key pinned archived_at edited_by position search version created_at updated_at created_by updated_by',
+    'tenant_id id source_id origin category title content quote page_url key pinned archived_at edited_by position search version created_at updated_at created_by updated_by audience taken_at',
   knowledge_playbook_overrides:
     'tenant_id section content base_version version created_at updated_at updated_by',
+  knowledge_profile: 'tenant_id fields version updated_at updated_by',
   knowledge_sources:
     'tenant_id id kind url host status crawl_started_at last_crawl_at last_error_code pages_found version created_at updated_at created_by updated_by',
   legal_entities:

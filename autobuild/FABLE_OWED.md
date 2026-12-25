@@ -573,14 +573,17 @@ Planned on Opus at high; the commits are filled in at closing.
 
 ## Track TADB: Microsoft wire
 
-Each ran on Opus at high.
+Each ran on Opus at high. Open: 0. The four reviews on Fable of 25 December 2026 have 11 low findings in all
+and planted 176 faults, of which 166 turned a test red; the findings are repaired
+(`autobuild/archive/TADB/reports/TADB-followup.md`). The two other lines are closed by `autobuild/COORDINATION.md`, section 13.
 
-- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan).
-- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb.
-- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520.
-- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3.
-- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178.
-- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84.
+- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan); done on Opus, sufficient by the rule of 22 December 2026.
+- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178; reviewed on Fable at high on 25 December 2026 at commit b335ddd8a: sound with findings, no high, no medium.
+- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84; done on Opus, sufficient by the rule of 22 December 2026.
+- TADB follow-up: independent review of the money parts of the follow-up (currency, outcomes, places); reviewed on Fable at high on 25 December 2026 before the last commit of the follow-up: sound with findings, no high, no medium, seven low, 62 planted faults; repaired in that last commit.
 
 ## Track TADG: Google Ads wire
 
@@ -590,14 +593,14 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| TADG | plan review | completeness and architecture critic of the plan (to run on Opus at high) | `autobuild/archive/TADG/PLAN_REVIEW.md` after closing |
-| TADG | TADGS04a | second look at the independent review of ids, query text and amounts (what may stand in an address, a resource name or a query) | `git log --oneline --grep '^TADGS04a'` |
-| TADG | TADGS04b | second look at the independent review of the request frame and `accountOf` (credentials in a request, isolation between accounts) | `git log --oneline --grep '^TADGS04b'` |
-| TADG | TADGS07 | second look at the independent review of `createCampaign` (money) | `git log --oneline --grep '^TADGS07'` |
-| TADG | TADGS10 | second look at the independent review of budget, status, bid and keyword changes (money) | `git log --oneline --grep '^TADGS10'` |
-| TADG | TADGS12b | second look at the independent review of lead forms, leads and the key of a notification | `git log --oneline --grep '^TADGS12b'` |
-| TADG | TADGS13 | second look at the independent review of results and hashing (personal data) | `git log --oneline --grep '^TADGS13'` |
-| TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'` |
+| TADG | plan review | completeness and architecture critic of the plan (to run on Opus at high) | `autobuild/archive/TADG/PLAN_REVIEW.md` after closing; done on Opus, sufficient by the rule of 22 December 2026 |
+| TADG | TADGS04a | second look at the independent review of ids, query text and amounts (what may stand in an address, a resource name or a query) | `git log --oneline --grep '^TADGS04a'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-isolation.review.md` |
+| TADG | TADGS04b | second look at the independent review of the request frame and `accountOf` (credentials in a request, isolation between accounts) | `git log --oneline --grep '^TADGS04b'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-isolation.review.md` |
+| TADG | TADGS07 | second look at the independent review of `createCampaign` (money) | `git log --oneline --grep '^TADGS07'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-money.review.md` |
+| TADG | TADGS10 | second look at the independent review of budget, status, bid and keyword changes (money) | `git log --oneline --grep '^TADGS10'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-money.review.md` |
+| TADG | TADGS12b | second look at the independent review of lead forms, leads and the key of a notification | `git log --oneline --grep '^TADGS12b'`; done on Opus, sufficient by the rule of 22 December 2026 |
+| TADG | TADGS13 | second look at the independent review of results and hashing (personal data) | `git log --oneline --grep '^TADGS13'`; done on Opus, sufficient by the rule of 22 December 2026 |
+| TADG | TADGS14 | second look at the independent review of the manager account and the account cap (money) | `git log --oneline --grep '^TADGS14'`; done on Fable at high on 24 December 2026: `autobuild/archive/TADG/reports/fable-money.review.md` |
 - TADK TADKS13: independent review of the watchdog (money): what can be spent between two looks and until a pause works, at each platform, over midnight and over the end of a month (was fable high, ran on opus high) — commits: c9a576529, and the review commit (git log --grep '^TADKS13')
 - TADK TADKS13A: independent review of the totals (money): can any month of any set of zones still end over the total by a change the guard allowed, and can the watchdog miss one; three results at a month end by hand (was fable high, ran on opus high) — commits: 9d207b816, and the review commit (git log --grep '^TADKS13A')
 - TADK TADKS13B: independent review that no answer and no test changed (money): own inputs, the code before the step against the code after it (was fable high, ran on opus high) — commits: 74ff0ae72, and the review commit (git log --grep '^TADKS13B')
@@ -656,3 +659,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | T20C | plan review | the plan review of the track (completeness and architecture, and the replan of 23 December) done on Opus at high; closed on Opus, sufficient by the rule of 22 December 2026 (`autobuild/archive/T20C/PLAN_REVIEW.md`) | 611b22ce2, ffec05027, 999e89c03 |
 - TUI06 TUI06S07: review of client-side memory by tenant and user: the running import in the runtime's query client, its emptying and late answers, and its hand-over to the next user (TUI06S15d) (ran on opus high) — commits: 827f18c56, 5397f6ded, e80e13077, 8b083fd5d; `packages/runtime/src/data/import-jobs.ts`, `use-import-jobs.ts`; done on 25 December 2026: SOUND, `autobuild/archive/TUI06/reports/TUI06S07.isolation.review.md`
 - TUI06 last merge: second look at the isolation review of the merged browser memory (main's refusal rule and the running imports; `isOutsideFailure`), done on opus high because the week's usage was over 70 percent (order 886) — `autobuild/archive/TUI06/reports/TUI06MERGE2.review.md`, `packages/runtime/src/data/{cache.ts,errors.ts,RuntimeDataProvider.tsx}`
+- Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md`

@@ -24,6 +24,7 @@ import {
   exportKeyOf,
   liveSource,
   PLATFORM_COLUMNS_LEFT_OUT,
+  RECORDINGS_TABLE,
 } from '../../../server-admin/src/lifecycle/export.ts';
 import {
   COLUMNS_LEFT_OUT,
@@ -551,7 +552,8 @@ describe('a table or a column nobody has named', () => {
           group by c.relname order by c.relname`,
       ),
     );
-    const without = [...DERIVED_TABLES, ...TRANSIENT_TABLES];
+    // Kept voice recordings are the speaker's alone (server-admin's voice-recordings.test.ts).
+    const without = [...DERIVED_TABLES, ...TRANSIENT_TABLES, RECORDINGS_TABLE];
     const inDatabase = rows.filter((r) => !without.includes(r.name));
     // Red for a new table: give it a line in TENANT_COLUMNS.
     expect(Object.keys(TENANT_COLUMNS).sort()).toEqual(inDatabase.map((r) => r.name).sort());

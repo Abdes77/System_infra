@@ -7,7 +7,9 @@
 // against the newest day's value of its metric (`records` and `storage_bytes` are written by the
 // daily sweep and by the job `limits.measure`), one of period `month` against the sum of the UTC
 // month (`ai_tokens`). A quota without a value is no quota. `checkQuota` refuses in `enforce` mode
-// and only counts `over.<key>` in `observe` mode (`mode.ts`).
+// and only counts `over.<key>` in `observe` mode (`mode.ts`). The one exception is
+// `ai.tokens_month` of a tenant whose use above it is billed (`QuotaContext.billedBeyond`): neither
+// refused nor counted. This file imports nothing of `billing/`: the portal may load it.
 import { ERRORS } from '@erp/api-contract';
 import { FAIR_USE, isLimitValue } from '@erp/config';
 import { platformApi, type UsageItem, type UsageNow } from '@erp/db';
@@ -251,6 +253,11 @@ export interface QuotaContext {
   usage?: UsageCounters | undefined;
   /** The usage cache; default the process's. */
   cache?: QuotaUsageCache | undefined;
+  /**
+   * Whether the tenant's use above `ai.tokens_month` is billed (`billedBeyondOf` of
+   * `billing/beyond.ts`). Asked only once that limit is reached; without it the quota refuses.
+   */
+  billedBeyond?: (() => Promise<boolean>) | undefined;
 }
 
 /** The data of `QUOTA_EXCEEDED`. */
@@ -289,7 +296,8 @@ export async function ceilingRefusal(
 
 /**
  * Whether adding `add` to quota `key` would pass its limit: `null` when the quota has no value or
- * `used + add - 1 < limit`. Otherwise `observe` counts `over.<key>` and answers `null`; `enforce`
+ * `used + add - 1 < limit`, and at `ai.tokens_month` when the use beyond it is billed
+ * (`ctx.billedBeyond`), in both modes and uncounted. Otherwise `observe` counts `over.<key>` and answers `null`; `enforce`
  * answers the refusal. An unknown key throws: a site naming a quota nobody defined is a bug.
  */
 export async function quotaRefusal(
@@ -303,6 +311,7 @@ export async function quotaRefusal(
   if (limit === null) return null;
   const used = usedOf(await (ctx.cache ?? processCache).usageNow(ctx.tenantId), quota);
   if (used + add - 1 < limit) return null;
+  if (key === AI_TOKENS_MONTH.key && (await ctx.billedBeyond?.())) return null;
   return reached(ctx, { key, used, limit });
 }
 
@@ -318,7 +327,8 @@ export function quotaExceededError(refusal: QuotaRefusal): ORPCError<'QUOTA_EXCE
 }
 
 /**
- * Resolves when the quota `key` has no value or `used + add - 1 < limit`; otherwise `observe`
+ * Resolves when the quota `key` has no value, `used + add - 1 < limit` or the use beyond the limit
+ * is billed (`ctx.billedBeyond`, only `ai.tokens_month`); otherwise `observe`
  * calls `over(key)` and resolves, `enforce` throws `QUOTA_EXCEEDED` `{ key, used, limit }`. An
  * import checks its row count with `add = rows` before it starts.
  */

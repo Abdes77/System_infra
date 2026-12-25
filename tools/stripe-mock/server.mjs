@@ -31,11 +31,39 @@
 //   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
+// Subscriptions with two items (T06DS01b): a seat item and metered ones, in any order.
+//   POST   /v1/subscription_items       subscription, price: adds a metered item (`quantity` is
+//          refused, as Stripe does; a price per seat too, which only the stand-in does). A second
+//          item with the same price is accepted.
+//   POST   /v1/subscription_items/:id   price (a metered item's), quantity (a seat item's; 1 when
+//          only the price changes), proration_behavior, proration_date
+//          Both answer the item and send customer.subscription.updated with `previous_attributes`.
+//          The first honours an `Idempotency-Key` header, as the balance transactions below do.
+//   Every subscription has one seat item (`seatItem`): a Checkout takes no metered price, and an
+//   item keeps its kind of price. Invoices, previews and prorations hold the seat item only. A
+//   change takes the item `items[0][id]` names. A trial's end and a renewal start a new period of
+//   every item, now; a renewal of a `past_due` subscription is a new attempt at the same period.
+// Metered use (T06DS01c). It starts with the active meter `ai_tokens`; a metered price names its
+// meter in `recurring.meter`.
+//   GET  /v1/billing/meters?status=&limit=&starting_after=   newest first
+//   POST /v1/billing/meter_events   event_name, payload[stripe_customer_id], payload[value],
+//          identifier? (at most 100 characters), timestamp? (default now). A missing parameter
+//          answers 400. An event Stripe cannot count (no or an inactive meter, an unknown customer, a
+//          value that is no number, a timestamp over 35 days old or 5 minutes ahead) is answered 200
+//          and counted nowhere: Stripe reports it later, in a thin event `v1.billing.meter.*`, which
+//          is not sent here but listed by GET /mock/meter-events (`errors`). With `invalid: 'refuse'`
+//          it answers 400 with the same code, as the v2 call does.
+//          A repeated identifier adds nothing for 24 hours after it was kept: answered as if taken,
+//          or 400 `duplicate_meter_event` with `duplicate: 'refuse'` (Stripe's page names neither).
+//   GET  /v1/billing/meters/:id/event_summaries?customer=&start_time=&end_time=
+//          one summary of start_time <= timestamp < end_time by the meter's formula, none without
+//          events; both times on whole minutes, else 400. Stripe counts a little later than it
+//          answers, this at once.
 // Invoices and credit balance (the service credits of T11C):
 //   GET  /v1/invoices?customer=&subscription=&status=&created[gte]=&created[lt]=&limit=&starting_after=
-//        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
+//        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer`, and an unknown
+//        `subscription` that no invoice names, answers 404
 //        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
-//   GET  /v1/invoices/:id   one invoice as it is now; an unknown id 404 `resource_missing`.
 //   A failed renewal leaves its invoice `open` and `attempted`, and it stays so until it is paid
 //   itself: a later paid renewal pays its own invoice only, as at Stripe ("Other outstanding
 //   invoices don't prevent the subscription from becoming `active`", status resolution by the
@@ -45,6 +73,18 @@
 //        Stripe's retry of it succeeds: `invoice.paid`; when it is the subscription's most recent
 //        invoice and the subscription was `past_due` or `unpaid`, the subscription becomes
 //        `active` (customer.subscription.updated). Another invoice leaves the status as it is.
+// Reading revenue (TAB2). Lists take `limit` (10, at most 100), `starting_after` and answer
+// `has_more`; an unknown id answers 404 `resource_missing` (in a filter too, when nothing matches):
+//   GET  /v1/invoices/:id   the invoice as it is now, with its first ten lines and `has_more`
+//   GET  /v1/invoices/:id/lines                        all lines, in the invoice's order
+//   GET  /v1/invoice_payments?invoice=&payment[type]=&payment[payment_intent]=&status=
+//   GET  /v1/charges/:id
+//   GET  /v1/refunds?charge=&payment_intent=&created[...]=      GET /v1/refunds/:id
+//   GET  /v1/disputes?charge=&created[...]=                     GET /v1/disputes/:id
+//   GET  /v1/events?types[]=&type=&created[...]=       newest first, the whole events, also those
+//        nobody received
+//   Every paid invoice the stand-in makes, when more than 0 was paid, gets a payment intent, a
+//   charge and an `invoice_payment`.
 //   POST /v1/customers/:id/balance_transactions (amount, currency, description, metadata[...])
 //   GET  /v1/customers/:id/balance_transactions?limit=&starting_after=   newest first
 //        moves `customer.balance` (negative = credit); the first sets `customer.currency`, another
@@ -62,9 +102,39 @@
 //   POST /mock/subscriptions/:id/trial-end {outcome}   ends a trial now: "paid" makes it `active`
 //        (invoice.paid), "failed" `past_due` (invoice.payment_failed), each then
 //        customer.subscription.updated; answers `{ subscription, invoice }`
-//   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month'}   adds a
-//        price (the stand-in starts with the `standard` price only); answers the price
-//   GET  /mock/events                                  the events sent so far
+//   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month',
+//                      usage_type?='licensed', meter?}   adds a price (the stand-in starts with
+//        the `standard` price only), `usage_type: 'metered'` one billed by the use of `meter` (an
+//        active meter's id, default that of `ai_tokens`); answers the price
+//   POST /mock/subscription-items/order {first: 'new' | 'old'}   where POST /v1/subscription_items
+//        puts a new item: before the others, or after them (`old`, the start value)
+//   POST /mock/meters {event_name, active?=true, formula?, customer_key?, value_key?}   adds a
+//        meter, or switches the one of that name on or off (its id stays); answers the meter.
+//        `formula`: 'sum' (of a new one), 'count' or 'last'; the keys of an event's payload that
+//        name the customer and the value (of a new one `stripe_customer_id` and `value`). Given,
+//        they also change a meter that is there, which Stripe does not allow
+//   POST /mock/meter-events/config {duplicate?: 'drop' | 'refuse', invalid?: 'report' | 'refuse'}
+//        what a repeated identifier and an event that cannot be counted are answered (above; the
+//        first of each is the start value)
+//   POST /mock/meter-events/fail {customer?, mode: 'before' | 'after', times?=1}   the next `times`
+//        meter events (of `customer`, else of anyone) answer 500, before the event is kept or
+//        after it (an answer that got lost)
+//   POST /mock/meter-events/forget    every identifier is forgotten, as after 24 hours
+//   GET  /mock/meter-events           `{ events, repeats, errors }`: every event kept, how many
+//        repeats added nothing, and `{ code, identifier }` of each event reported as not countable
+//   GET  /mock/events                                  the events sent so far (id, type, status)
+//   POST /mock/objects {invoices?, lines?, invoice_payments?, charges?, refunds?, disputes?,
+//        events?}   plants whole Stripe objects as given (by id; again replaces); `lines` is a list
+//        of line items that name their `invoice`, or an object of such lists by invoice id;
+//        answers how many of each were planted
+//   POST /mock/refunds {invoice, amount?=all left, status?='succeeded', notify?}   a refund of the
+//        invoice's charge; marks the charge; `charge.refunded`; answers the refund
+//   POST /mock/refunds/:id {status, notify?}   `refund.updated`, for `failed` also `refund.failed`
+//   POST /mock/disputes {invoice, amount?, outcome: 'withdrawn'|'reinstated', notify?}
+//        'withdrawn' opens a dispute (amount: default all left) with a balance transaction below 0,
+//        `charge.dispute.funds_withdrawn`; 'reinstated' gives the funds of the invoice's withdrawn
+//        dispute back (above 0, status `won`), `charge.dispute.funds_reinstated`; answers the dispute
+//   With `notify: false` the event is kept for GET /v1/events and not sent.
 //   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
 //                        created?=now, period_days?=30}   plants one invoice, answers it
 //
@@ -95,6 +165,12 @@ export const MOCK_TAX_RATE = 0.25;
 export const API_VERSION = '2026-11-18.endive';
 const DAY = 24 * 60 * 60;
 const PERIOD = 30 * DAY;
+/** The meter the stand-in starts with: the AI tokens beyond a plan's allowance. */
+const AI_METER = 'ai_tokens';
+/** How old and how far ahead a meter event's timestamp may be, and how long its identifier counts. */
+const METER_PAST = 35 * DAY;
+const METER_AHEAD = 5 * 60;
+const IDENTIFIER_KEPT = DAY;
 
 export const FIXTURE_TYPES = [
   'checkout.session.completed',
@@ -103,6 +179,11 @@ export const FIXTURE_TYPES = [
   'customer.subscription.deleted',
   'invoice.paid',
   'invoice.payment_failed',
+  'charge.refunded',
+  'refund.updated',
+  'refund.failed',
+  'charge.dispute.funds_withdrawn',
+  'charge.dispute.funds_reinstated',
 ];
 
 /** The recorded event of a type, as stored in ./fixtures. */
@@ -123,6 +204,9 @@ const MOCK_ADDRESS = {
 
 const clone = (value) => structuredClone(value);
 const now = () => Math.floor(Date.now() / 1000);
+const isMetered = (price) => price.recurring?.usage_type === 'metered';
+/** The item that carries the seats, wherever it stands among a subscription's items. */
+const seatItem = (sub) => sub.items.data.find((item) => !isMetered(item.price));
 const mockId = (prefix) => `${prefix}_mock${randomBytes(9).toString('hex')}`;
 
 /** The `Stripe-Signature` header of a payload. */
@@ -212,11 +296,32 @@ export async function startStripeMock(options = {}) {
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
-    /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
+    /** Planted lines by id (POST /mock/objects); made invoices keep theirs on the invoice. */
+    lines: new Map(),
+    invoicePayments: new Map(),
+    charges: new Map(),
+    refunds: new Map(),
+    disputes: new Map(),
+    /** Which item stands first after `POST /v1/subscription_items`: the `new` or the `old` one. */
+    itemsFirst: 'old',
+    /** Meters by id, the meter events kept, and what came of the others. */
+    meters: new Map(),
+    meterEvents: [],
+    meterRepeats: 0,
+    meterErrors: [],
+    /** When each meter event identifier was taken (seconds), by identifier. */
+    meterIdentifiers: new Map(),
+    meterConfig: { duplicate: 'drop', invalid: 'report' },
+    /** The failures ahead: `{ customer, mode, times }`. */
+    meterFailures: [],
+    /** Every event sent: `{ id, type, status, event }` (status: the webhook's HTTP answer or null). */
     events: [],
+    /** Every event Stripe would list, by id: those sent, those not sent and those planted. */
+    eventLog: new Map(),
   };
   const standard = clone(fixture('customer.subscription.created').data.object.items.data[0].price);
   state.prices.set(standard.id, standard);
+  setMeter({ event_name: AI_METER });
 
   async function post(payload, headers) {
     if (options.deliver) return options.deliver(payload, headers);
@@ -247,9 +352,16 @@ export async function startStripeMock(options = {}) {
     });
   }
 
+  /** Builds one event and keeps it, as Stripe keeps also events nobody received. */
+  function keepEvent(type, object, previous) {
+    const event = buildEvent(type, object, previous);
+    state.eventLog.set(event.id, event);
+    return event;
+  }
+
   /** Builds, signs and delivers one event; resolves once the webhook answered. */
   async function send(type, object, previous) {
-    const event = buildEvent(type, object, previous);
+    const event = keepEvent(type, object, previous);
     const payload = JSON.stringify(event);
     const headers = {
       'content-type': 'application/json; charset=utf-8',
@@ -257,21 +369,103 @@ export async function startStripeMock(options = {}) {
       'user-agent': 'Stripe/1.0 (+https://stripe.com/docs/webhooks)',
     };
     const { status } = await post(payload, headers);
-    state.events.push({ id: event.id, type, status });
+    state.events.push({ id: event.id, type, status, event });
     log(`stripe-mock: ${type} ${event.id} -> ${status ?? 'not delivered'}`);
     return { event, status };
   }
 
-  function subscriptionOf(id) {
+  /** Sends the event, or with `notify: false` only keeps it. */
+  async function emit(type, object, notify) {
+    if (notify === false) keepEvent(type, object);
+    else await send(type, object);
+  }
+
+  /** What Stripe writes on an invoice's way to `paid`. */
+  const transitions = (finalizedAt, paidAt) => ({
+    finalized_at: finalizedAt,
+    marked_uncollectible_at: null,
+    paid_at: paidAt,
+    voided_at: null,
+  });
+
+  /** A paid invoice with money paid gets its payment intent, charge and invoice payment. */
+  function settle(invoice) {
+    const amount = invoice.amount_paid;
+    if (invoice.status !== 'paid' || !(amount > 0)) return;
+    const at = invoice.status_transitions.paid_at;
+    const intent = mockId('pi');
+    const charge = {
+      id: mockId('ch'),
+      object: 'charge',
+      amount,
+      amount_captured: amount,
+      amount_refunded: 0,
+      application: null,
+      application_fee: null,
+      application_fee_amount: null,
+      balance_transaction: mockId('txn'),
+      billing_details: { address: null, email: null, name: null, phone: null, tax_id: null },
+      calculated_statement_descriptor: null,
+      captured: true,
+      created: at,
+      currency: invoice.currency,
+      customer: invoice.customer,
+      description: null,
+      disputed: false,
+      failure_balance_transaction: null,
+      failure_code: null,
+      failure_message: null,
+      fraud_details: null,
+      livemode: false,
+      metadata: {},
+      on_behalf_of: null,
+      outcome: null,
+      paid: true,
+      payment_intent: intent,
+      payment_method: null,
+      payment_method_details: null,
+      receipt_email: null,
+      receipt_number: null,
+      receipt_url: null,
+      refunded: false,
+      review: null,
+      shipping: null,
+      source: null,
+      source_transfer: null,
+      statement_descriptor: null,
+      statement_descriptor_suffix: null,
+      status: 'succeeded',
+      transfer_data: null,
+      transfer_group: null,
+    };
+    const payment = {
+      id: mockId('inpay'),
+      object: 'invoice_payment',
+      amount_paid: amount,
+      amount_requested: amount,
+      created: at,
+      currency: invoice.currency,
+      invoice: invoice.id,
+      is_default: true,
+      livemode: false,
+      payment: { type: 'payment_intent', payment_intent: intent },
+      status: 'paid',
+      status_transitions: { canceled_at: null, paid_at: at },
+    };
+    state.charges.set(charge.id, charge);
+    state.invoicePayments.set(payment.id, payment);
+  }
+
+  function subscriptionOf(id, param = 'id') {
     const sub = state.subscriptions.get(id);
-    if (!sub) throw missing(`No such subscription: '${id}'`, 'id');
+    if (!sub) throw missing(`No such subscription: '${id}'`, param);
     return sub;
   }
 
-  /** The invoice of the subscription's current item; `amount` overrides price × quantity (a trial: 0). */
+  /** The invoice of the subscription's seat item; `amount` overrides price × quantity (a trial: 0). */
   function invoiceFor(sub, type, amountOverride) {
     const invoice = clone(fixture(type).data.object);
-    const item = sub.items.data[0];
+    const item = seatItem(sub);
     const amount = amountOverride ?? (item.price.unit_amount ?? 0) * (item.quantity ?? 1);
     const paid = type === 'invoice.paid';
     Object.assign(invoice, {
@@ -289,6 +483,7 @@ export async function startStripeMock(options = {}) {
       period_start: item.current_period_start,
       period_end: item.current_period_start,
     });
+    invoice.status_transitions = transitions(invoice.created, paid ? invoice.created : null);
     invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
     const line = invoice.lines.data[0];
     Object.assign(line, {
@@ -311,6 +506,14 @@ export async function startStripeMock(options = {}) {
   const periodOf = (price) =>
     ({ day: DAY, week: 7 * DAY, month: PERIOD, year: 365 * DAY })[price?.recurring?.interval] ??
     PERIOD;
+
+  /** Starts a new period of every item at `at`, each as long as its own price's interval. */
+  function startPeriod(sub, at) {
+    for (const item of sub.items.data) {
+      item.current_period_start = at;
+      item.current_period_end = at + periodOf(item.price);
+    }
+  }
 
   const sum = (lines) => lines.reduce((total, line) => total + line.amount, 0);
 
@@ -374,13 +577,14 @@ export async function startStripeMock(options = {}) {
 
   /**
    * The change the request asks for (`items[0]` of an update or of `subscription_details`), checked
-   * as Stripe checks it: the item must be the subscription's, the price known and of the same
-   * currency, the quantity at least 1, the behaviour known and the date in the current period.
+   * as Stripe checks it: the item must be the subscription's (without `items`: the seat item), the
+   * price known, of the same currency and kind, the quantity at least 1 (none for a metered price),
+   * the behaviour known and the date in the current period.
    */
   function changeOf(sub, items, behaviorParam, dateParam, prefix) {
-    const item = sub.items.data[0];
     const asked = items?.[0];
-    if (asked && asked.id !== item.id) {
+    const item = asked ? sub.items.data.find((i) => i.id === asked.id) : seatItem(sub);
+    if (!item) {
       throw badRequest(
         `The subscription item '${asked.id}' is not part of the subscription '${sub.id}'.`,
         `${prefix}items[0][id]`,
@@ -395,8 +599,17 @@ export async function startStripeMock(options = {}) {
         `${prefix}items[0][price]`,
       );
     }
+    if (isMetered(price) !== isMetered(item.price)) {
+      throw badRequest(
+        'stripe-mock: an item cannot change between a price per seat and a metered price.',
+        `${prefix}items[0][price]`,
+      );
+    }
+    if (isMetered(price) && asked?.quantity !== undefined) {
+      throw badRequest(METERED_QUANTITY, `${prefix}items[0][quantity]`);
+    }
     const quantity = asked?.quantity === undefined ? item.quantity : Number(asked.quantity);
-    if (!Number.isInteger(quantity) || quantity < 1) {
+    if (!isMetered(price) && (!Number.isInteger(quantity) || quantity < 1)) {
       throw badRequest('Invalid integer: quantity', `${prefix}items[0][quantity]`);
     }
     const behavior = behaviorParam ?? 'create_prorations';
@@ -413,10 +626,13 @@ export async function startStripeMock(options = {}) {
     return { item, price, quantity, behavior, at };
   }
 
-  /** The two proration lines of a change: the unused old line (credit) and the remaining new one. */
+  /**
+   * The two proration lines of a change: the unused old line (credit) and the remaining new one.
+   * A metered item has none: it is billed by its use.
+   */
   function prorations(sub, change) {
     const { item, price, quantity, behavior, at } = change;
-    if (behavior === 'none' || sub.status === 'trialing') return [];
+    if (behavior === 'none' || sub.status === 'trialing' || isMetered(price)) return [];
     if (price.id === item.price.id && quantity === item.quantity) return [];
     const start = item.current_period_start;
     const end = item.current_period_end;
@@ -450,7 +666,7 @@ export async function startStripeMock(options = {}) {
     Object.assign(invoice, {
       id,
       created: now(),
-      currency: sub.items.data[0].price.currency,
+      currency: seatItem(sub).price.currency,
       customer: sub.customer,
       customer_email: state.customers.get(sub.customer)?.email ?? null,
       status: preview ? 'draft' : 'paid',
@@ -466,6 +682,9 @@ export async function startStripeMock(options = {}) {
       period_end: at,
       next_payment_attempt: preview ? at : null,
     });
+    invoice.status_transitions = preview
+      ? transitions(null, null)
+      : transitions(invoice.created, invoice.created);
     invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
     invoice.lines = {
       object: 'list',
@@ -479,6 +698,7 @@ export async function startStripeMock(options = {}) {
       // A credit balance pays a positive total first, as Stripe applies it at finalization.
       if (total < 0) creditCustomer(sub.customer, total, invoice);
       else useBalance(invoice);
+      settle(invoice);
     }
     return invoice;
   }
@@ -519,7 +739,7 @@ export async function startStripeMock(options = {}) {
     if (total < 0) creditCustomer(sub.customer, total, invoice);
   }
 
-  /** POST /v1/subscriptions/:id: a change of the item's price and quantity. */
+  /** POST /v1/subscriptions/:id: a change of one item's price and quantity (the seat item's by default). */
   async function updateSubscription(subId, params) {
     const sub = subscriptionOf(subId);
     if (sub.status === 'canceled') {
@@ -537,7 +757,7 @@ export async function startStripeMock(options = {}) {
     const lines = prorations(sub, change);
     const previous = { items: clone(sub.items) };
     change.item.price = clone(change.price);
-    change.item.quantity = change.quantity;
+    if (!isMetered(change.price)) change.item.quantity = change.quantity;
     if (params.metadata) {
       previous.metadata = clone(sub.metadata);
       Object.assign(sub.metadata, params.metadata);
@@ -557,6 +777,72 @@ export async function startStripeMock(options = {}) {
     await send('customer.subscription.updated', sub, previous);
     if (invoice) await send('invoice.paid', invoice);
     return sub;
+  }
+
+  /** POST /v1/subscription_items: one more item, metered, in the subscription's current period. */
+  async function addItem(params) {
+    if (!params.subscription) {
+      throw badRequest('Missing required param: subscription.', 'subscription');
+    }
+    const sub = subscriptionOf(params.subscription, 'subscription');
+    if (sub.status === 'canceled') {
+      throw badRequest('Items cannot be added to a canceled subscription.', 'subscription');
+    }
+    if (!params.price) throw badRequest('Missing required param: price.', 'price');
+    const price = priceOrRefuse(params.price, 'price');
+    if (!isMetered(price)) {
+      throw badRequest('stripe-mock: only an item with a metered price can be added.', 'price');
+    }
+    if (params.quantity !== undefined) throw badRequest(METERED_QUANTITY, 'quantity');
+    const seat = seatItem(sub);
+    if (price.currency !== seat.price.currency) {
+      throw badRequest(
+        'The price specified has a different currency than the existing subscription.',
+        'price',
+      );
+    }
+    const id = mockId('si');
+    const item = {
+      id,
+      object: 'subscription_item',
+      created: now(),
+      current_period_end: seat.current_period_end,
+      current_period_start: seat.current_period_start,
+      metadata: { ...params.metadata },
+      price: clone(price),
+      subscription: sub.id,
+    };
+    const previous = { items: clone(sub.items) };
+    if (state.itemsFirst === 'new') sub.items.data.unshift(item);
+    else sub.items.data.push(item);
+    await send('customer.subscription.updated', sub, previous);
+    return item;
+  }
+
+  /** POST /v1/subscription_items/:id: the change of `updateSubscription`, asked of the item itself. */
+  async function updateItem(itemId, params) {
+    const sub = [...state.subscriptions.values()].find((s) =>
+      s.items.data.some((i) => i.id === itemId),
+    );
+    if (!sub) throw missing(`No such subscription_item: '${itemId}'`, 'id');
+    const item = sub.items.data.find((i) => i.id === itemId);
+    const asked = { id: itemId, price: params.price, quantity: params.quantity };
+    // Stripe: a new price sets the quantity to 1 unless one is given.
+    if (!isMetered(item.price) && params.price && params.price !== item.price.id) {
+      asked.quantity ??= 1;
+    }
+    try {
+      await updateSubscription(sub.id, {
+        items: [asked],
+        proration_behavior: params.proration_behavior,
+        proration_date: params.proration_date,
+      });
+    } catch (error) {
+      // Here the parameters are the item's own.
+      if (error.param) error.param = error.param.replace(/^items\[0\]\[(\w+)\]$/, '$1');
+      throw error;
+    }
+    return item;
   }
 
   /** POST /v1/invoices/create_preview: what a change would invoice, saved nowhere. */
@@ -591,8 +877,11 @@ export async function startStripeMock(options = {}) {
         preview: true,
       });
     }
-    const end = change.item.current_period_end;
-    const regular = periodLine(sub, change.item, change.price, change.quantity, end);
+    // The next period is the seat item's, at the price and quantity asked when it is the one changed.
+    const seat = seatItem(sub);
+    const { price, quantity } = change.item === seat ? change : seat;
+    const end = seat.current_period_end;
+    const regular = periodLine(sub, seat, price, quantity, end);
     return invoiceOfLines(sub, [...pending, ...lines, regular], {
       reason: 'subscription_cycle',
       at: end,
@@ -618,28 +907,25 @@ export async function startStripeMock(options = {}) {
     }
     const failed = outcome === 'failed';
     const at = now();
-    const item = sub.items.data[0];
     const previous = {
       status: sub.status,
       trial_end: sub.trial_end,
       latest_invoice: sub.latest_invoice,
     };
     Object.assign(sub, { trial_end: at, billing_cycle_anchor: at });
-    Object.assign(item, {
-      current_period_start: at,
-      current_period_end: at + periodOf(item.price),
-    });
+    startPeriod(sub, at);
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
     invoice.billing_reason = 'subscription_cycle';
     addPending(sub, invoice);
     useBalance(invoice);
+    settle(invoice);
     sub.status = failed ? 'past_due' : 'active';
     await send(failed ? 'invoice.payment_failed' : 'invoice.paid', invoice);
     await send('customer.subscription.updated', sub, previous);
     return { subscription: sub, invoice };
   }
 
-  /** POST /mock/prices: one more recurring per-unit price, for tests of a second plan. */
+  /** POST /mock/prices: one more recurring price, per seat or metered, for tests of a second plan or item. */
   function addPrice(input) {
     const key = input.lookup_key;
     if (typeof key !== 'string' || key === '') {
@@ -652,6 +938,22 @@ export async function startStripeMock(options = {}) {
     if (!['day', 'week', 'month', 'year'].includes(interval)) {
       throw badRequest(`Invalid interval: ${interval}`, 'interval');
     }
+    const usage = input.usage_type ?? 'licensed';
+    if (!['licensed', 'metered'].includes(usage)) {
+      throw badRequest(`Invalid usage_type: ${usage}`, 'usage_type');
+    }
+    if (usage !== 'metered' && input.meter !== undefined) {
+      throw badRequest('Only a metered price has a meter.', 'meter');
+    }
+    const meter =
+      usage !== 'metered'
+        ? null
+        : input.meter === undefined
+          ? meterNamed(AI_METER)
+          : state.meters.get(input.meter);
+    if (usage === 'metered' && meter?.status !== 'active') {
+      throw badRequest('A metered price needs an active meter.', 'meter');
+    }
     const taken = [...state.prices.values()].find((p) => p.lookup_key === key && p.active);
     if (taken) {
       throw badRequest(`A price (\`${taken.id}\`) already uses that lookup key.`, 'lookup_key');
@@ -661,14 +963,266 @@ export async function startStripeMock(options = {}) {
       id: mockId('price'),
       created: now(),
       lookup_key: key,
-      nickname: `${key}, per seat`,
+      nickname: usage === 'metered' ? `${key}, metered` : `${key}, per seat`,
       product: mockId('prod'),
       currency: String(input.currency ?? standard.currency).toLowerCase(),
-      recurring: { ...standard.recurring, interval, interval_count: 1 },
+      recurring: {
+        ...standard.recurring,
+        interval,
+        interval_count: 1,
+        usage_type: usage,
+        ...(meter ? { meter: meter.id } : {}),
+      },
       unit_amount: input.unit_amount,
     };
     state.prices.set(price.id, price);
     return price;
+  }
+
+  // ---- Metered use (T06DS01c) ----
+
+  function meterNamed(name) {
+    return [...state.meters.values()].find((m) => m.event_name === name);
+  }
+
+  function meterOf(id) {
+    const meter = state.meters.get(id);
+    if (!meter) throw missing(`No such meter: '${id}'`, 'id');
+    return meter;
+  }
+
+  /** POST /mock/meters: a new meter, or the one of that name switched on or off. */
+  function setMeter({
+    event_name: name,
+    active = true,
+    formula,
+    customer_key: customerKey,
+    value_key: valueKey,
+  }) {
+    if (typeof name !== 'string' || name === '') {
+      throw badRequest('Missing required param: event_name.', 'event_name');
+    }
+    if (typeof active !== 'boolean') throw badRequest('active must be a boolean', 'active');
+    if (formula !== undefined && !['sum', 'count', 'last'].includes(formula)) {
+      throw badRequest(`Invalid formula: ${formula}`, 'formula');
+    }
+    let meter = meterNamed(name);
+    if (!meter) {
+      meter = {
+        id: mockId('mtr'),
+        object: 'billing.meter',
+        created: now(),
+        customer_mapping: { event_payload_key: 'stripe_customer_id', type: 'by_id' },
+        default_aggregation: { formula: 'sum' },
+        display_name: name,
+        event_name: name,
+        event_time_window: null,
+        livemode: false,
+        value_settings: { event_payload_key: 'value' },
+      };
+      state.meters.set(meter.id, meter);
+    }
+    if (formula) meter.default_aggregation.formula = formula;
+    if (customerKey) meter.customer_mapping.event_payload_key = customerKey;
+    if (valueKey) meter.value_settings.event_payload_key = valueKey;
+    return Object.assign(meter, {
+      status: active ? 'active' : 'inactive',
+      status_transitions: { deactivated_at: active ? null : now() },
+      updated: now(),
+    });
+  }
+
+  function listMeters(params) {
+    if (params.status !== undefined && !['active', 'inactive'].includes(params.status)) {
+      throw badRequest(`Invalid status: ${params.status}`, 'status');
+    }
+    const items = [...state.meters.values()].filter(
+      (m) => params.status === undefined || m.status === params.status,
+    );
+    return listPage(items, params, '/v1/billing/meters', 'meter');
+  }
+
+  /** The customer and the value an event names, by the meter's own keys. */
+  const payloadOf = (meter, event) => ({
+    customer: event.payload[meter.customer_mapping.event_payload_key],
+    value: event.payload[meter.value_settings.event_payload_key],
+  });
+
+  /** What the meter makes of the events (in the order they were taken), by its formula. */
+  function aggregate(meter, events) {
+    const values = events.map((event) => Number(payloadOf(meter, event).value));
+    const { formula } = meter.default_aggregation;
+    if (formula === 'count') return values.length;
+    if (formula === 'last') return values.at(-1) ?? 0;
+    return values.reduce((total, value) => total + value, 0);
+  }
+
+  /** Why Stripe cannot count an event (the codes of its page on recording usage), or null. */
+  function meterProblem(event) {
+    const meter = meterNamed(event.event_name);
+    if (!meter) return ['no_meter', `No meter was found matching event_name ${event.event_name}.`];
+    const { customer, value } = payloadOf(meter, event);
+    if (meter.status !== 'active') return ['archived_meter', 'The meter is not active.'];
+    if (!customer) {
+      return [
+        'meter_event_no_customer_defined',
+        `Customer mapping key ${meter.customer_mapping.event_payload_key} not found in payload.`,
+      ];
+    }
+    if (!state.customers.has(customer)) {
+      return ['meter_event_customer_not_found', `No such customer: '${customer}'`];
+    }
+    if (value === undefined) {
+      return [
+        'meter_event_value_not_found',
+        `Value key ${meter.value_settings.event_payload_key} not found in payload.`,
+      ];
+    }
+    if (String(value).trim() === '' || !Number.isFinite(Number(value))) {
+      return ['meter_event_invalid_value', 'The value must be a number.'];
+    }
+    if (event.timestamp < now() - METER_PAST) {
+      return ['timestamp_too_far_in_past', 'The timestamp is more than 35 days in the past.'];
+    }
+    if (event.timestamp > now() + METER_AHEAD) {
+      return ['timestamp_in_future', 'The timestamp is more than 5 minutes in the future.'];
+    }
+    return null;
+  }
+
+  /** POST /v1/billing/meter_events: keeps the event once, or answers for one it does not count. */
+  function takeMeterEvent(params) {
+    for (const name of ['event_name', 'payload']) {
+      if (!params[name]) throw badRequest(`Missing required param: ${name}.`, name);
+    }
+    for (const name of ['event_name', 'identifier']) {
+      if ((params[name]?.length ?? 0) > 100) {
+        throw badRequest(`Invalid string: ${name} must be at most 100 characters`, name);
+      }
+    }
+    const timestamp = params.timestamp === undefined ? now() : Number(params.timestamp);
+    if (!Number.isInteger(timestamp)) throw badRequest('Invalid timestamp', 'timestamp');
+    const event = {
+      object: 'billing.meter_event',
+      created: now(),
+      event_name: params.event_name,
+      identifier: params.identifier ?? mockId('mtrevt'),
+      livemode: false,
+      payload: { ...params.payload },
+      timestamp,
+    };
+    const { duplicate, invalid } = state.meterConfig;
+    const problem = meterProblem(event);
+    if (problem) {
+      const [code, message] = problem;
+      if (invalid === 'refuse') throw Object.assign(badRequest(message), { code });
+      state.meterErrors.push({ code, identifier: event.identifier });
+      return event;
+    }
+    const taken = state.meterIdentifiers.get(event.identifier);
+    if (taken !== undefined && now() - taken < IDENTIFIER_KEPT) {
+      state.meterRepeats += 1;
+      if (duplicate === 'drop') return event;
+      throw Object.assign(
+        badRequest('A meter event with a duplicate identifier has already been submitted.'),
+        { code: 'duplicate_meter_event' },
+      );
+    }
+    state.meterIdentifiers.set(event.identifier, event.created);
+    state.meterEvents.push(event);
+    return event;
+  }
+
+  /** The event as `takeMeterEvent` answers it, unless a failure was ordered for its customer. */
+  function createMeterEvent(params) {
+    const failure = state.meterFailures.find(
+      (f) => f.customer === null || f.customer === params.payload?.stripe_customer_id,
+    );
+    if (failure) {
+      failure.times -= 1;
+      if (failure.times === 0) state.meterFailures.splice(state.meterFailures.indexOf(failure), 1);
+    }
+    const lost = () =>
+      Object.assign(new Error('stripe-mock: a failure that was asked for.'), {
+        status: 500,
+        type: 'api_error',
+      });
+    if (failure?.mode === 'before') throw lost();
+    const event = takeMeterEvent(params);
+    if (failure) throw lost();
+    return event;
+  }
+
+  /** GET /v1/billing/meters/:id/event_summaries: one summary of the whole range, or none. */
+  function meterSummaries(meterId, params) {
+    const meter = meterOf(meterId);
+    const [from, to] = ['start_time', 'end_time'].map((name) => {
+      if (params[name] === undefined) throw badRequest(`Missing required param: ${name}.`, name);
+      const at = Number(params[name]);
+      if (!Number.isInteger(at) || at % 60 !== 0) {
+        throw badRequest(`${name} must be aligned with minute boundaries.`, name);
+      }
+      return at;
+    });
+    if (params.customer === undefined) {
+      throw badRequest('Missing required param: customer.', 'customer');
+    }
+    customerOf(params.customer);
+    if (from >= to) throw badRequest('end_time must be after start_time.', 'end_time');
+    if (params.value_grouping_window !== undefined) {
+      throw badRequest('stripe-mock: only the whole range is summed.', 'value_grouping_window');
+    }
+    const events = state.meterEvents.filter(
+      (e) =>
+        e.event_name === meter.event_name &&
+        payloadOf(meter, e).customer === params.customer &&
+        e.timestamp >= from &&
+        e.timestamp < to,
+    );
+    const summary = {
+      id: mockId('mtrusg'),
+      object: 'billing.meter_event_summary',
+      aggregated_value: aggregate(meter, events),
+      end_time: to,
+      livemode: false,
+      meter: meter.id,
+      start_time: from,
+    };
+    return {
+      object: 'list',
+      data: events.length > 0 ? [summary] : [],
+      has_more: false,
+      url: `/v1/billing/meters/${meter.id}/event_summaries`,
+    };
+  }
+
+  /** POST /mock/meter-events/(config|fail|forget). */
+  function controlMeterEvents(what, input) {
+    if (what === 'config') {
+      const next = { ...state.meterConfig, ...input };
+      if (!['drop', 'refuse'].includes(next.duplicate)) {
+        throw badRequest('duplicate must be "drop" or "refuse"', 'duplicate');
+      }
+      if (!['report', 'refuse'].includes(next.invalid)) {
+        throw badRequest('invalid must be "report" or "refuse"', 'invalid');
+      }
+      state.meterConfig = { duplicate: next.duplicate, invalid: next.invalid };
+      return state.meterConfig;
+    }
+    if (what === 'fail') {
+      const { customer = null, mode, times = 1 } = input;
+      if (mode !== 'before' && mode !== 'after') {
+        throw badRequest('mode must be "before" or "after"', 'mode');
+      }
+      if (!Number.isInteger(times) || times < 1)
+        throw badRequest('Invalid integer: times', 'times');
+      if (customer !== null) customerOf(customer);
+      state.meterFailures.push({ customer, mode, times });
+      return { customer, mode, times };
+    }
+    const forgotten = state.meterIdentifiers.size;
+    state.meterIdentifiers.clear();
+    return { forgotten };
   }
 
   // ---- Credit balance, invoices list and planting (service credits) ----
@@ -732,8 +1286,11 @@ export async function startStripeMock(options = {}) {
     return customer;
   }
 
-  /** Stripe's list paging: newest first (equal times: the later made first), `limit`, `starting_after`. */
-  function listPage(items, params, url, label) {
+  /**
+   * Stripe's list paging: newest first (equal times: the later made first), `limit`,
+   * `starting_after`. `ordered` items (invoice lines, which have no time) keep their order.
+   */
+  function listPage(items, params, url, label, ordered = false) {
     let limit = 10;
     if (params.limit !== undefined) {
       limit = Number(params.limit);
@@ -741,9 +1298,8 @@ export async function startStripeMock(options = {}) {
         throw badRequest('Invalid limit: it must be an integer between 1 and 100.', 'limit');
       }
     }
-    const sorted = items
-      .map((item, i) => ({ item, i }))
-      .sort((a, b) => b.item.created - a.item.created || b.i - a.i);
+    const sorted = items.map((item, i) => ({ item, i }));
+    if (!ordered) sorted.sort((a, b) => b.item.created - a.item.created || b.i - a.i);
     let start = 0;
     if (params.starting_after !== undefined) {
       const at = sorted.findIndex((e) => e.item.id === params.starting_after);
@@ -754,23 +1310,301 @@ export async function startStripeMock(options = {}) {
     return { object: 'list', data, has_more: start + limit < sorted.length, url };
   }
 
-  function listInvoices(params) {
-    if (params.customer !== undefined) customerOf(params.customer);
+  /** The `created[gte|gt|lte|lt]` filter of a list. */
+  function createdWithin(params) {
     const created = params.created ?? {};
     const bound = (name) => (created[name] === undefined ? null : Number(created[name]));
     const [gte, gt, lte, lt] = ['gte', 'gt', 'lte', 'lt'].map(bound);
+    return (item) =>
+      (gte === null || item.created >= gte) &&
+      (gt === null || item.created > gt) &&
+      (lte === null || item.created <= lte) &&
+      (lt === null || item.created < lt);
+  }
+
+  function listInvoices(params) {
+    if (params.customer !== undefined) customerOf(params.customer);
+    const within = createdWithin(params);
     const items = [...state.invoices.values()].filter(
       (inv) =>
         (params.customer === undefined || inv.customer === params.customer) &&
         (params.subscription === undefined ||
           inv.parent?.subscription_details?.subscription === params.subscription) &&
         (params.status === undefined || inv.status === params.status) &&
-        (gte === null || inv.created >= gte) &&
-        (gt === null || inv.created > gt) &&
-        (lte === null || inv.created <= lte) &&
-        (lt === null || inv.created < lt),
+        within(inv),
     );
-    return listPage(items, params, '/v1/invoices', 'invoice');
+    const named = [['subscription', state.subscriptions]];
+    const page = listBy(items, params, '/v1/invoices', 'invoice', named);
+    return { ...page, data: page.data.map(invoiceView) };
+  }
+
+  // ---- Reading revenue: invoice lines, payments, charges, refunds, disputes, events (TAB2) ----
+
+  /** An invoice object as Stripe answers it: with its first ten lines only. */
+  function invoiceView(invoice) {
+    const lines = invoice.lines;
+    if (!(lines?.data.length > 10)) return invoice;
+    return { ...invoice, lines: { ...lines, data: lines.data.slice(0, 10), has_more: true } };
+  }
+
+  function objectOf(map, id, label) {
+    const found = map.get(id);
+    if (!found) throw missing(`No such ${label}: '${id}'`, 'id');
+    return found;
+  }
+
+  /** The invoice's own lines, then the planted ones; a planted line replaces one of its id. */
+  function listLines(invoiceId, params) {
+    const invoice = objectOf(state.invoices, invoiceId, 'invoice');
+    const byId = new Map((invoice.lines?.data ?? []).map((line) => [line.id, line]));
+    for (const line of state.lines.values()) {
+      if (line.invoice === invoiceId) byId.set(line.id, line);
+    }
+    const url = `/v1/invoices/${invoiceId}/lines`;
+    return listPage([...byId.values()], params, url, 'line item', true);
+  }
+
+  /** A list filtered by an object's id: an id that neither exists nor matches is refused. */
+  function listBy(items, params, url, label, named) {
+    if (items.length === 0) {
+      for (const [name, map] of named) {
+        if (params[name] !== undefined) objectOf(map, params[name], name);
+      }
+    }
+    return listPage(items, params, url, label);
+  }
+
+  function listInvoicePayments(params) {
+    const { type, payment_intent: intent } = params.payment ?? {};
+    const items = [...state.invoicePayments.values()].filter(
+      (p) =>
+        (params.invoice === undefined || p.invoice === params.invoice) &&
+        (params.status === undefined || p.status === params.status) &&
+        (type === undefined || p.payment.type === type) &&
+        (intent === undefined || p.payment.payment_intent === intent),
+    );
+    const named = [['invoice', state.invoices]];
+    return listBy(items, params, '/v1/invoice_payments', 'invoice payment', named);
+  }
+
+  function listRefunds(params) {
+    const within = createdWithin(params);
+    const items = [...state.refunds.values()].filter(
+      (r) =>
+        (params.charge === undefined || r.charge === params.charge) &&
+        (params.payment_intent === undefined || r.payment_intent === params.payment_intent) &&
+        within(r),
+    );
+    return listBy(items, params, '/v1/refunds', 'refund', [['charge', state.charges]]);
+  }
+
+  function listDisputes(params) {
+    const within = createdWithin(params);
+    const items = [...state.disputes.values()].filter(
+      (d) => (params.charge === undefined || d.charge === params.charge) && within(d),
+    );
+    return listBy(items, params, '/v1/disputes', 'dispute', [['charge', state.charges]]);
+  }
+
+  function listEvents(params) {
+    const within = createdWithin(params);
+    const items = [...state.eventLog.values()].filter(
+      (e) =>
+        (params.types === undefined || params.types.includes(e.type)) &&
+        (params.type === undefined || e.type === params.type) &&
+        within(e),
+    );
+    return listPage(items, params, '/v1/events', 'event');
+  }
+
+  /** POST /mock/objects: whole objects, kept as given. */
+  function plantObjects(input) {
+    const maps = {
+      invoices: state.invoices,
+      lines: state.lines,
+      invoice_payments: state.invoicePayments,
+      charges: state.charges,
+      refunds: state.refunds,
+      disputes: state.disputes,
+      events: state.eventLog,
+    };
+    // Everything is checked before anything is planted.
+    const planted = Object.entries(input).map(([kind, given]) => {
+      if (!Object.hasOwn(maps, kind)) throw badRequest(`Unknown kind of object: ${kind}`, kind);
+      const list =
+        kind === 'lines' && !Array.isArray(given)
+          ? Object.entries(given).flatMap(([invoice, lines]) =>
+              lines.map((line) => ({ ...line, invoice })),
+            )
+          : given;
+      if (!Array.isArray(list) || list.some((o) => typeof o?.id !== 'string')) {
+        throw badRequest(`${kind} must be a list of objects with an id.`, kind);
+      }
+      return [kind, list];
+    });
+    for (const [kind, list] of planted) for (const o of list) maps[kind].set(o.id, o);
+    return Object.fromEntries(planted.map(([kind, list]) => [kind, list.length]));
+  }
+
+  /** The charge that paid the invoice. */
+  function chargeFor(invoiceId) {
+    objectOf(state.invoices, invoiceId, 'invoice');
+    for (const p of state.invoicePayments.values()) {
+      if (p.invoice !== invoiceId || p.status !== 'paid') continue;
+      const charge =
+        p.payment.type === 'charge'
+          ? state.charges.get(p.payment.charge)
+          : [...state.charges.values()].find(
+              (c) => c.payment_intent && c.payment_intent === p.payment.payment_intent,
+            );
+      if (charge) return charge;
+    }
+    throw badRequest(`The invoice '${invoiceId}' has no charge.`, 'invoice');
+  }
+
+  /** `input.amount`, else `fallback`: a whole number from 1 to `most`. */
+  function amountOf(input, fallback, most) {
+    const amount = input.amount ?? fallback;
+    if (!Number.isInteger(amount) || amount < 1 || amount > most) {
+      throw badRequest(`amount must be an integer from 1 to ${most}.`, 'amount');
+    }
+    return amount;
+  }
+
+  const REFUND_STATUSES = ['pending', 'requires_action', 'succeeded', 'failed', 'canceled'];
+  /** What a refund in this status counts in `charge.amount_refunded`. */
+  const refunded = (refund) => (['failed', 'canceled'].includes(refund.status) ? 0 : refund.amount);
+
+  function markRefunded(charge, change) {
+    charge.amount_refunded += change;
+    charge.refunded = charge.amount_refunded >= charge.amount;
+  }
+
+  function refundStatus(status) {
+    if (!REFUND_STATUSES.includes(status)) throw badRequest(`Invalid status: ${status}`, 'status');
+    return status;
+  }
+
+  async function makeRefund(input) {
+    const charge = chargeFor(input.invoice);
+    const status = refundStatus(input.status ?? 'succeeded');
+    const left = charge.amount - charge.amount_refunded;
+    const refund = {
+      id: mockId('re'),
+      object: 'refund',
+      amount: amountOf(input, left, left),
+      application: null,
+      balance_transaction: status === 'succeeded' ? mockId('txn') : null,
+      charge: charge.id,
+      created: now(),
+      currency: charge.currency,
+      customer: charge.customer,
+      customer_account: null,
+      metadata: {},
+      payment_intent: charge.payment_intent,
+      payment_method: null,
+      reason: 'requested_by_customer',
+      receipt_number: null,
+      source_transfer_reversal: null,
+      status,
+      transfer_reversal: null,
+    };
+    state.refunds.set(refund.id, refund);
+    markRefunded(charge, refunded(refund));
+    await emit('charge.refunded', charge, input.notify);
+    return refund;
+  }
+
+  async function changeRefund(id, input) {
+    const refund = objectOf(state.refunds, id, 'refund');
+    const status = refundStatus(input.status);
+    const before = refunded(refund);
+    refund.status = status;
+    const charge = state.charges.get(refund.charge);
+    if (charge) markRefunded(charge, refunded(refund) - before);
+    await emit('refund.updated', refund, input.notify);
+    if (status === 'failed') await emit('refund.failed', refund, input.notify);
+    return refund;
+  }
+
+  /** The balance transaction of a dispute: below 0 the funds are taken, above 0 given back. */
+  function disputeMove(dispute, amount) {
+    const at = now();
+    return {
+      id: mockId('txn'),
+      object: 'balance_transaction',
+      amount,
+      available_on: at,
+      balance_type: 'payments',
+      created: at,
+      currency: dispute.currency,
+      description: null,
+      exchange_rate: null,
+      fee: 0,
+      fee_details: [],
+      net: amount,
+      reporting_category: amount < 0 ? 'dispute' : 'dispute_reversal',
+      source: dispute.id,
+      status: 'available',
+      type: 'adjustment',
+    };
+  }
+
+  function openDispute(charge, amount) {
+    const dispute = {
+      id: mockId('du'),
+      object: 'dispute',
+      amount,
+      balance_transactions: [],
+      charge: charge.id,
+      created: now(),
+      currency: charge.currency,
+      enhanced_eligibility_types: [],
+      evidence: clone(fixture('charge.dispute.funds_withdrawn').data.object.evidence),
+      evidence_details: {
+        due_by: null,
+        enhanced_eligibility: {},
+        has_evidence: false,
+        past_due: false,
+        submission_count: 0,
+        submission_method: 'not_submitted',
+      },
+      intended_submission_method: null,
+      is_charge_refundable: false,
+      livemode: false,
+      metadata: {},
+      payment_intent: charge.payment_intent,
+      reason: 'general',
+      status: 'needs_response',
+    };
+    dispute.balance_transactions.push(disputeMove(dispute, -amount));
+    state.disputes.set(dispute.id, dispute);
+    charge.disputed = true;
+    return dispute;
+  }
+
+  async function makeDispute(input) {
+    const charge = chargeFor(input.invoice);
+    if (input.outcome === 'withdrawn') {
+      const left = charge.amount - charge.amount_refunded;
+      const dispute = openDispute(charge, amountOf(input, left, charge.amount));
+      await emit('charge.dispute.funds_withdrawn', dispute, input.notify);
+      return dispute;
+    }
+    if (input.outcome !== 'reinstated') {
+      throw badRequest('outcome must be "withdrawn" or "reinstated"', 'outcome');
+    }
+    const open = [...state.disputes.values()].findLast(
+      (d) =>
+        d.charge === charge.id &&
+        d.balance_transactions.some((t) => t.amount < 0) &&
+        !d.balance_transactions.some((t) => t.amount > 0),
+    );
+    if (!open) throw badRequest('No dispute of this invoice has funds withdrawn.', 'invoice');
+    open.balance_transactions.push(disputeMove(open, amountOf(input, open.amount, open.amount)));
+    open.status = 'won';
+    await emit('charge.dispute.funds_reinstated', open, input.notify);
+    return open;
   }
 
   /** GET /v1/subscriptions: Stripe leaves `canceled` ones out unless `status` names them or is `all`. */
@@ -786,14 +1620,23 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, '/v1/subscriptions', 'subscription');
   }
 
-  /** The same key with the same parameters answers the first answer; other parameters: 400. */
-  function idempotent(req, params, path, make) {
+  /**
+   * The same key with the same parameters answers the first answer; other parameters: 400. While the
+   * first request is still running: 409. A request that was refused leaves its key unused.
+   */
+  async function idempotent(req, params, path, make) {
     const key = req.headers['idempotency-key'];
     if (!key) return make();
     const fingerprint = JSON.stringify([req.method, path, params]);
     const known = state.idempotency.get(key);
     if (known) {
-      if (known.fingerprint === fingerprint) return known.answer;
+      if (known.fingerprint === fingerprint) {
+        if (known.answer) return known.answer;
+        throw Object.assign(
+          new Error(`Another request with the idempotency key '${key}' is still running.`),
+          { status: 409, code: 'idempotency_key_in_use', type: 'idempotency_error' },
+        );
+      }
       throw Object.assign(
         new Error(
           `Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '${key}' if you meant to execute a different request.`,
@@ -801,9 +1644,16 @@ export async function startStripeMock(options = {}) {
         { status: 400, type: 'idempotency_error' },
       );
     }
-    const answer = make();
-    state.idempotency.set(key, { fingerprint, answer: clone(answer) });
-    return answer;
+    const entry = { fingerprint, answer: null };
+    state.idempotency.set(key, entry);
+    try {
+      const answer = await make();
+      entry.answer = clone(answer);
+      return answer;
+    } catch (error) {
+      state.idempotency.delete(key);
+      throw error;
+    }
   }
 
   function createBalanceTransaction(customerId, params) {
@@ -892,7 +1742,9 @@ export async function startStripeMock(options = {}) {
       parent: null,
       lines: { object: 'list', data: [line], has_more: false, url: `/v1/invoices/${id}/lines` },
     });
+    invoice.status_transitions = transitions(created, paid ? created : null);
     state.invoices.set(id, invoice);
+    settle(invoice);
     return invoice;
   }
 
@@ -948,7 +1800,7 @@ export async function startStripeMock(options = {}) {
       object: 'list',
       data: [
         {
-          ...sub.items.data[0],
+          ...seatItem(sub),
           id: mockId('si'),
           created,
           current_period_start: created,
@@ -964,6 +1816,7 @@ export async function startStripeMock(options = {}) {
     state.subscriptions.set(subId, sub);
     // A trial's first invoice is zero; Stripe charges at the trial's end.
     const invoice = invoiceFor(sub, 'invoice.paid', trialDays ? 0 : undefined);
+    settle(invoice);
     Object.assign(session, {
       status: 'complete',
       // Stripe's answer for a session whose payment is delayed to the trial's end.
@@ -986,7 +1839,7 @@ export async function startStripeMock(options = {}) {
 
   async function setQuantity(subId, quantity) {
     const sub = subscriptionOf(subId);
-    const item = sub.items.data[0];
+    const item = seatItem(sub);
     const previous = { items: clone(sub.items) };
     item.quantity = quantity;
     await send('customer.subscription.updated', sub, previous);
@@ -1007,7 +1860,9 @@ export async function startStripeMock(options = {}) {
       attempted: true,
       amount_paid: invoice.amount_due,
       amount_remaining: 0,
+      status_transitions: { ...invoice.status_transitions, paid_at: now() },
     });
+    settle(invoice);
   }
 
   /**
@@ -1033,9 +1888,12 @@ export async function startStripeMock(options = {}) {
   async function renew(subId, outcome) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
+    // A past-due subscription is in the period it has not paid yet.
+    if (sub.status !== 'past_due') startPeriod(sub, now());
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
     addPending(sub, invoice);
     useBalance(invoice);
+    settle(invoice);
     const status = failed ? 'past_due' : 'active';
     const previous = sub.status === status ? null : { status: sub.status };
     sub.status = status;
@@ -1083,6 +1941,9 @@ export async function startStripeMock(options = {}) {
     if (lines.length !== 1) throw badRequest('exactly one line item is supported');
     const price = state.prices.get(lines[0].price);
     if (!price) throw badRequest(`No such price: '${lines[0].price}'`, 'line_items[0][price]');
+    if (isMetered(price)) {
+      throw badRequest('stripe-mock: a Checkout takes a price per seat.', 'line_items[0][price]');
+    }
     if (!Number.isInteger(lines[0].quantity) || lines[0].quantity < 1) {
       throw badRequest('quantity must be at least 1', 'line_items[0][quantity]');
     }
@@ -1167,6 +2028,8 @@ export async function startStripeMock(options = {}) {
     return session;
   }
 
+  const METERED_QUANTITY = 'Quantity should not be specified where usage_type is `metered`.';
+
   const badRequest = (message, param) =>
     Object.assign(new Error(message), { status: 400, param, type: 'invalid_request_error' });
 
@@ -1233,6 +2096,20 @@ export async function startStripeMock(options = {}) {
     m = path.match(/^\/v1\/subscriptions\/([^/]+)$/);
     if (m && req.method === 'POST') return json(res, 200, await updateSubscription(m[1], params));
     if (m && req.method === 'DELETE') return json(res, 200, await cancelApi(m[1]));
+    if (req.method === 'POST' && path === '/v1/subscription_items') {
+      return json(res, 200, await idempotent(req, params, path, () => addItem(params)));
+    }
+    m = req.method === 'POST' ? path.match(/^\/v1\/subscription_items\/([^/]+)$/) : null;
+    if (m) return json(res, 200, await updateItem(m[1], params));
+    if (req.method === 'GET' && path === '/v1/billing/meters') {
+      return json(res, 200, listMeters(params));
+    }
+    if (req.method === 'POST' && path === '/v1/billing/meter_events') {
+      return json(res, 200, createMeterEvent(params));
+    }
+    m =
+      req.method === 'GET' ? path.match(/^\/v1\/billing\/meters\/([^/]+)\/event_summaries$/) : null;
+    if (m) return json(res, 200, meterSummaries(m[1], params));
     if (req.method === 'POST' && path === '/v1/invoices/create_preview') {
       return json(res, 200, previewInvoice(params));
     }
@@ -1255,12 +2132,26 @@ export async function startStripeMock(options = {}) {
     if (req.method === 'GET' && path === '/v1/invoices') {
       return json(res, 200, listInvoices(params));
     }
-    m = path.match(/^\/v1\/invoices\/([^/]+)$/);
-    if (m && req.method === 'GET') return json(res, 200, invoiceOf(m[1]));
+    m = req.method === 'GET' ? path.match(/^\/v1\/invoices\/([^/]+)(\/lines)?$/) : null;
+    if (m) {
+      if (m[2]) return json(res, 200, listLines(m[1], params));
+      return json(res, 200, invoiceView(objectOf(state.invoices, m[1], 'invoice')));
+    }
+    if (req.method === 'GET') {
+      const lists = {
+        '/v1/invoice_payments': listInvoicePayments,
+        '/v1/refunds': listRefunds,
+        '/v1/disputes': listDisputes,
+        '/v1/events': listEvents,
+      };
+      if (Object.hasOwn(lists, path)) return json(res, 200, lists[path](params));
+      m = path.match(/^\/v1\/(charges|refunds|disputes)\/([^/]+)$/);
+      if (m) return json(res, 200, objectOf(state[m[1]], m[2], m[1].slice(0, -1)));
+    }
     m = path.match(/^\/v1\/customers\/([^/]+)\/balance_transactions$/);
     if (m && req.method === 'POST') {
-      const answer = idempotent(req, params, path, () => createBalanceTransaction(m[1], params));
-      return json(res, 200, answer);
+      const make = () => createBalanceTransaction(m[1], params);
+      return json(res, 200, await idempotent(req, params, path, make));
     }
     if (m && req.method === 'GET') {
       customerOf(m[1]);
@@ -1333,9 +2224,9 @@ export async function startStripeMock(options = {}) {
       (s) => s.customer === portal.customer && s.status !== 'canceled',
     );
     const seats = sub
-      ? `<p>Subscription: ${esc(sub.status)}, ${sub.items.data[0].quantity} seats</p>
+      ? `<p>Subscription: ${esc(sub.status)}, ${seatItem(sub).quantity} seats</p>
 <form method="post" action="/portal/${esc(portal.id)}/seats" class="row">
-  <label>Seats <input type="number" name="quantity" min="1" value="${sub.items.data[0].quantity}"></label>
+  <label>Seats <input type="number" name="quantity" min="1" value="${seatItem(sub).quantity}"></label>
   <button type="submit">Update seats</button>
 </form>`
       : '<p>No active subscription.</p>';
@@ -1396,11 +2287,44 @@ export async function startStripeMock(options = {}) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, await payInvoice(m[1]));
     }
+    if (path === '/mock/meters') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, setMeter(body ? JSON.parse(body) : {}));
+    }
+    if (req.method === 'GET' && path === '/mock/meter-events') {
+      const { meterEvents: events, meterRepeats: repeats, meterErrors: errors } = state;
+      return json(res, 200, { events, repeats, errors });
+    }
+    m = path.match(/^\/mock\/meter-events\/(config|fail|forget)$/);
+    if (m) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, controlMeterEvents(m[1], body ? JSON.parse(body) : {}));
+    }
+    if (path === '/mock/subscription-items/order') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      const { first } = body ? JSON.parse(body) : {};
+      if (first !== 'new' && first !== 'old') {
+        throw badRequest('first must be "new" or "old"', 'first');
+      }
+      state.itemsFirst = first;
+      return json(res, 200, { first });
+    }
     if (path === '/mock/invoices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, plantInvoice(body ? JSON.parse(body) : {}));
     }
-    if (req.method === 'GET' && path === '/mock/events') return json(res, 200, state.events);
+    m = path.match(/^\/mock\/(objects|refunds|disputes)(?:\/([^/]+))?$/);
+    if (m && (!m[2] || m[1] === 'refunds')) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      const input = body ? JSON.parse(body) : {};
+      if (m[1] === 'objects') return json(res, 200, plantObjects(input));
+      if (m[1] === 'disputes') return json(res, 200, await makeDispute(input));
+      return json(res, 200, m[2] ? await changeRefund(m[2], input) : await makeRefund(input));
+    }
+    if (req.method === 'GET' && path === '/mock/events') {
+      const sent = state.events.map(({ id, type, status }) => ({ id, type, status }));
+      return json(res, 200, sent);
+    }
     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
     return html(res, 404, page('Not found', '<h1>Not found</h1>'));
   }
