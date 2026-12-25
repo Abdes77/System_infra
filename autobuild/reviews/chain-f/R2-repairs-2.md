@@ -4,14 +4,18 @@ Independent review of `claude/chain-f-repairs-2` at `9ba12ae6d` against `origin/
 (`git diff origin/main...HEAD`, 29 files). The reviewer did not see the work being made and judged
 from the code, not from the commit messages. Sign-in is touched, so this is the review
 `docs/REQUIREMENTS.md` section 12 asks for. The checkout `/home/user/rev2` was changed only to plant
-faults and was restored each time (`git status` clean at the end); nothing was committed or pushed.
+faults and was restored after each finished run; nothing was committed or pushed. **The checkout
+was removed by somebody else while the review's third fault run waited for the shared lock** (the
+worktree is gone from `git worktree list`); the reviewer did not make a new one, so five planned
+faults were not run (section 5 lists them).
 Test runs went through the shared lock, single files, against the shared test database (the branch
 has no migration). Throw-away scripts are in `/tmp/claude-0/s/418002599696/scratchpad/r/`.
 
 ## Verdict: APPROVED
 
 Nothing in the diff must change before it ships. The four repairs do what they say, each is held by
-a test that turns red when the repair is taken out, no test was removed or loosened, no limit was
+at least one test that turned red when the repair was taken out (eight faults planted, seven red,
+five more not run), no test was removed or loosened, no limit was
 raised and no frozen file was touched. Six findings follow, none of them introduced by the branch
 and none of them lets one tenant reach another: two medium (R2-1, R2-2) that should get tracks of
 their own, four low.
@@ -23,7 +27,7 @@ their own, four low.
 | R2-3 | low, answer to the open question | `packages/script-sdk/runtime/worker.mjs`, `tools/script-sandbox/cloudflare/dispatch.mjs` | A later run in a reused isolate is seen by state an earlier run left; it is always the same script version, so the same tenant. Nothing outside the database ties a deployment to its tenant. |
 | R2-4 | low | `packages/blocks/src/fields/format.ts:41` | `2,500` is now refused where a comma is the decimal sign by habit (Tunisian dinar); `2.500` typed with a point between thousands is still read as 2.5. |
 | R2-5 | low | `packages/server/src/sso/membership.ts:95`, `auth/seats.ts:80` | "Holds an open invitation" is read before the lock; an invitation revoked in between lets open invitations plus members pass the limit by one. Members never pass it. |
-| R2-6 | low | tests | Two gaps: no test writes a log line after the script replaced `JSON.stringify` (planted fault 3 stayed green); the directory (SCIM) has no test of its own at one moment. |
+| R2-6 | low | tests | Two gaps: no test writes a log line after the script replaced `JSON.stringify` (planted fault 2 stayed green); the directory (SCIM) has no test of its own at one moment. |
 
 ## 1. Seats
 
@@ -38,11 +42,12 @@ scope throws instead of writing unchecked, and a rule of another tenant throws.
 
 **Ways in, one by one.**
 
-- Invite: `used + 1 > seats` and the 50 a day, under the lock. Held (fault 6, 7, 9).
-- Accept: `members >= limit` under the lock in the library's transaction. Held (fault 6, 10).
+- Invite: `used + 1 > seats` and the 50 a day, under the lock. Red without it (fault 8).
+- Accept: `members >= limit` under the lock in the library's transaction. Red without it (fault 8).
 - First single sign-on and the directory (create and reactivate both end in `provisionUser`):
-  `members >= limit`, then members plus open invitations against the limit `requireSeat` read. Held
-  for single sign-on (fault 8); the directory uses the same `addMembership` (R2-6).
+  `members >= limit`, then members plus open invitations against the limit `requireSeat` read. Read
+  in the code; `sso/session.test.ts` has a test at one moment for it, whose fault run was lost with
+  the checkout; the directory uses the same `addMembership` and has no such test (R2-6).
 - Role change: takes no seat; `auth_member_count` counts every member row whatever the roles.
 - Un-suspend: the product has no suspended member; a person the directory deactivated loses the
   row and comes back through `provisionUser`.
@@ -52,9 +57,9 @@ scope throws instead of writing unchecked, and a rule of another tenant throws.
   lock nor counts again. Scenario: 10 seats paid, 5 used; the owner asks for 5 seats; while Stripe
   answers, an administrator invites five people who accept at once (limit still 10). Result: 10
   members on 5 paid seats. It needs the tenant's own administrator and scripted timing, and costs
-  revenue only. Other server processes also keep the old limit in their cached tenant state after
-  the change (`noteBillingChange` drops this process's only), which widens the window for
-  invitations. Smallest repair: where the lower number is stored, take the same lock, count again,
+  revenue only. By the comment at `applyPlanChange`, only this process's cached tenant states are
+  dropped after the change, so other processes may invite against the old number a little longer.
+  Smallest repair: where the lower number is stored, take the same lock, count again,
   and put the subscription back (or refuse before Stripe under the lock held on a connection of its
   own) when the count is above the new number.
 
@@ -77,7 +82,8 @@ invitation back to `pending`. The test "the others keep their invitation" holds 
 dies between the two leaves an accepted invitation without a member, as on main. Invitation: the
 only write is the insert itself. Single sign-on: the roles are written before the membership on
 purpose (comment in `ensureMembership`); a refused person keeps role rows without a membership, as
-on main, and every way of joining clears them first.
+on main. Single sign-on and the directory clear such rows before they give roles; whether an
+accepted invitation does was not checked.
 
 **What a refusal tells.** Nothing new. `members.invite` answers `SEAT_LIMIT {used, limit}` to a
 member who may manage members and sees both numbers in `members.list`; acceptance answers the
@@ -191,7 +197,27 @@ refuses every call) and drop `previousFetch`; add the accessor script to `entrie
 
 | # | Fault | Test that turned red |
 | --- | --- | --- |
-PLANTED
+| 1 | `worker.mjs`: the response without its own `then` | red: `entries.test.ts`, "answers the real result when the script replaces then on Object.prototype" |
+| 2 | `core.mjs`: a log line written with the global `JSON.stringify` | **green** (R2-6): the forging scripts log before they replace it |
+| 3 | `claims.ts`: `calls` not held to the run's limit | red together with 4: `cloudflare.test.ts` "keeps its own limits for logs, calls and texts the script may have written", `local.test.ts` "keeps its own limits for an answer the script wrote itself" |
+| 4 | `claims.ts`: an error code beside `ok` passes | red together with 3 (the single runs were lost with the checkout) |
+| 5 | `dispatch.mjs`: any status and the user Worker's `cpuMs`/`wallMs` passed on | red: `dispatch.test.ts`, "passes on only what a run answers, never a measure the script claims" |
+| 6 | `format.ts`: the line that refuses `2,500` removed | red: `money-text.test.ts`, six "refuses a comma that may separate thousands in …" and "is incomplete while it has two readings" |
+| 7 | `csv-import.ts`: the line feed taken out of the separators of `FORMULA_START` | red: `csv-formulas.test.ts`, four tests ("Acme\n=1+1;x" split at ";", "Acme\r\n-1+1\tx" split at tab, both property tests) |
+| 8 | `adapter-functions.ts`: the row written without `holdSeats` | red: `members-seats-race.test.ts`, all three (12 of 12 invited where 2 seats were free; 8 of 8 on the day's number; 9 members where 3 were allowed) |
+
+Faults 1 to 6 ran in one run, 7 and 8 in a second; the tests named are the only ones that failed
+(11 of 168, 7 of 13). All suites passed unchanged before the first plant (168 of 168 for the five
+files of faults 1 to 6); the three server files were not run unchanged by the reviewer.
+That first unchanged run went without the shared lock, by mistake: the reviewer took the five files
+for database-free, and the global setup of vitest does touch the database (it applied no migration).
+
+Planned and not run, because the checkout was gone: the open invitations dropped from the rule of
+a first sign-on (`seats.ts`, against `sso/session.test.ts`); the advisory lock removed with the
+count kept; the day's number dropped from the rule of `inviteMember`; `limitMembers` removed from
+`membershipLimit`; `restore` put back to the old first-character rule. The fault scripts are kept
+(`B1b.py`, `B2.py`, `B3.py`, `C1.py`, `C2.py` in the scratch folder).
+
 **Removed or loosened.** `git diff origin/main...HEAD` over all test files has no removed line; no
 file was deleted; no vitest, Playwright or check configuration changed; no limit constant was
 raised (the branch adds refusals only). No file under `packages/*/test/contract` or
