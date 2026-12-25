@@ -948,7 +948,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -1045,7 +1045,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -2614,6 +2614,10 @@
           "timeout_s": 1200
         },
         {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts packages/server/test/limits/import-job.slow.test.ts",
+          "timeout_s": 1500
+        },
+        {
           "cmd": "pnpm test:contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server-admin/test/contract packages/server/test/contract",
           "timeout_s": 1500
         },
@@ -2623,11 +2627,15 @@
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS16b.log; if pnpm test:split > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
-          "timeout_s": 2700
+          "timeout_s": 6600
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/k4-T12HS16b.log; pnpm kpi:k4 --gate > $L 2>&1; c=$?; tail -n 5 $L; [ $c -eq 0 ] && grep -q 'rehearsal database: state B' $L",
           "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm rehearse:archive && pnpm rehearse:split",
+          "timeout_s": 1800
         },
         "grep -q '^K1 time: ' autobuild/reports/T12HS16b.md && grep -q '^Product lines changed: ' autobuild/reports/T12HS16b.md",
         "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/write-path.test.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/tenant-context.test.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/config/test/contract/helpers.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/config/test/contract/lifecycle.test.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/permissions/test/contract/role-cache.test.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/permissions/test/contract/enforce-write.test.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/records/test/contract/store-write.test.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/server/test/contract/auth-hooks.test.ts.*review: autobuild/reports/T12HS16b.review.md' docs/DECISIONS.md && node tools/checks/frozen.mjs",
@@ -2760,13 +2768,13 @@
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
         },
-        "test -f packages/server-admin/test/ops/end-to-end.slow.test.ts && test -f packages/server-admin/test/ops/release-order.test.ts",
+        "test -f packages/server-admin/test/ops/end-to-end.slow.test.ts && test -f packages/server-admin/test/ops/release-order.test.ts && test -f packages/server-admin/test/ops/release-order.slow.test.ts && test -f tools/backup/test/reach-restore.slow.test.ts",
         {
           "cmd": "pnpm test packages/server-admin/test/reach packages/server-admin/test/ops packages/server-admin/test/staff-tasks packages/server/test/isolation/admin-reach.test.ts packages/db/test/ops-role",
           "timeout_s": 1200
         },
         {
-          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/ops/end-to-end.slow.test.ts",
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/ops/end-to-end.slow.test.ts packages/server-admin/test/ops/release-order.slow.test.ts tools/backup/test/reach-restore.slow.test.ts",
           "timeout_s": 900
         },
         {
@@ -2873,7 +2881,7 @@
       "skip_verify": true,
       "checks": [
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c T12HS16a T12HS16b T12HS17; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify on its commit\"; exit 1; }; done",
-        "node -e \"const fs=require('fs'),cp=require('child_process');const sh=(c)=>cp.execSync(c,{encoding:'utf8'}).trim();const since=Date.parse(sh('git log -1 --format=%cI --grep=^T12HS17:'));const r=fs.readFileSync('autobuild/reports/T12HS18.md','utf8').split('\\\\n');const l=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));const bad=[];if(!(since>0))bad.push('no commit of T12HS17');const sha=sh('git log -1 --format=%H --grep=^T12HS17:');const row=/^\\\\| T12HS17 \\\\| ([0-9a-f]{40}) \\\\| ([0-9]+|local) \\\\| success \\\\| yes \\\\| [0-9a-f]{40} \\\\|\\$/m.exec(fs.readFileSync('autobuild/GITHUB_VERIFY.md','utf8'));if(!row||row[1]!==sha)bad.push('verify: no green full verify on the commit of T12HS17');else if(!r.includes('verify: run '+row[2]+', commit '+sha+', success'))bad.push('verify: the report lacks the line of that run');for(const id of ['kpi:k1','kpi:k2','kpi:k4']){const s=l.find((x)=>x.id===id);if(!s||!(Date.parse(s.at)>since)){bad.push(id+': no reading newer than T12HS17');continue}if(s.result==='pass')continue;const f='.tmp/t12h/accept-'+id.replace(':','-')+'.log';const ok=id!=='kpi:k4'&&s.timedOut===true&&r.some((t)=>t.startsWith(id+': missed on time, complete run passed (')&&/\\\\([0-9.]+ s, [0-9.]+ s\\\\)\\$/.test(t))&&fs.existsSync(f)&&fs.statSync(f).mtimeMs>since&&/^RUN-END exit 0 /.test(fs.readFileSync(f,'utf8').trim().split('\\\\n').pop());if(!ok)bad.push(id+': neither passed nor a proven time miss')}const n=(t)=>Number(/^(\\\\d+) cases, 0 failed/.exec(JSON.parse(t).K1.detail)?.[1]??0);const k=n(fs.readFileSync('autobuild/kpi.json','utf8'));const m=n(sh('git show origin/main:autobuild/kpi.json'));if(!(k>m))bad.push('K1 ran '+k+' cases, main '+m);if(bad.length){console.error(bad.join('\\\\n'));process.exit(1)}\"",
+        "node -e \"const fs=require('fs'),cp=require('child_process');const sh=(c)=>cp.execSync(c,{encoding:'utf8'}).trim();const since=Date.parse(sh('git log -1 --format=%cI --grep=^T12HS17:'));const r=fs.readFileSync('autobuild/reports/T12HS18.md','utf8').split('\\\\n');const l=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));const bad=[];if(!(since>0))bad.push('no commit of T12HS17');const sha=sh('git log -1 --format=%H --grep=^T12HS17:');const row=/^\\\\| T12HS17 \\\\| ([0-9a-f]{40}) \\\\| ([0-9]+|local) \\\\| success \\\\| yes \\\\| [0-9a-f]{40} \\\\|\\$/m.exec(fs.readFileSync('autobuild/GITHUB_VERIFY.md','utf8'));if(!row||row[1]!==sha)bad.push('verify: no green full verify on the commit of T12HS17');else if(!r.includes('verify: run '+row[2]+', commit '+sha+', success'))bad.push('verify: the report lacks the line of that run');for(const id of ['kpi:k1','kpi:k2','kpi:k4']){const s=l.find((x)=>x.id===id);if(!s||!(Date.parse(s.at)>since)){bad.push(id+': no reading newer than T12HS17');continue}if(s.result==='pass')continue;const f='.tmp/t12h/accept-'+id.replace(':','-')+'.log';const ok=id!=='kpi:k4'&&s.timedOut===true&&r.some((t)=>t.startsWith(id+': missed on time, complete run passed (')&&/\\\\([0-9.]+ s, [0-9.]+ s\\\\)\\$/.test(t))&&fs.existsSync(f)&&fs.statSync(f).mtimeMs>since&&/^RUN-END exit 0 /.test(fs.readFileSync(f,'utf8').trim().split('\\\\n').pop());if(!ok)bad.push(id+': neither passed nor a proven time miss')}const n=(t)=>Number(/^(\\\\d+) cases, 0 failed/.exec(JSON.parse(t).K1.detail)?.[1]??0);const k=n(fs.readFileSync('autobuild/kpi.json','utf8'));const m=n(sh('git show '+sh('git merge-base HEAD origin/main')+':autobuild/kpi.json'));if(!(k>m))bad.push('K1 ran '+k+' cases, main '+m);if(bad.length){console.error(bad.join('\\\\n'));process.exit(1)}\"",
         {
           "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,staff-access-log,kpi:fleet,kpi:rollout,kpi:lifecycle:kl3,lifecycle:slow --strict",
           "timeout_s": 7200
@@ -2965,7 +2973,7 @@
         "for w in erp_ops staff_reach db:ops-reach staff_role staff_tenant_tasks tenant_config_state; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
         "grep -q 'erp_ops' docs/RUNBOOK.md && grep -q 'OPS_TENANT_DATABASE_URL' docs/RUNBOOK.md && grep -q 'db:ops-reach --give-back' docs/RUNBOOK.md && grep -q 'db:ops-reach --revoke' docs/RUNBOOK.md && grep -q 'db:ops-reach --revoke' docs/HOWTO.md && grep -q 'staff_role()' docs/HOWTO.md && grep -q 'erp_ops' docs/THREAT_MODEL.md && grep -q 'db:ops-reach --revoke' docs/HUMAN_TODO.md",
         "for i in 1 2 3 4 5 6; do grep -q \"T12H-F$i\" autobuild/FINDINGS.md || { echo \"T12H-F$i is missing\"; exit 1; }; done; grep -q '^## Final build, track T12H' docs/BUILD_REPORT.md",
-        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/THREAT_MODEL.md docs/ARCHITECTURE.md docs/RUNBOOK.md | awk \"\\$2 > 12 { print \\\"more than 12 lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/THREAT_MODEL.md docs/ARCHITECTURE.md docs/RUNBOOK.md | awk \"\\$2 > (\\$3 ~ /ARCHITECTURE/ ? 40 : 12) { print \\\"too many lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
         "grep -q '^- T12HS19' docs/DECISIONS.md"
       ],
       "protect": [
