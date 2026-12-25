@@ -16,7 +16,7 @@ For every managed account the server can say which second net holds beside the g
 
 ## Owns
 
-- packages/server/src/advertising/limits/protection.ts; changes/journal.ts: one line in `WAIT_REASONS`
+- packages/server/src/advertising/limits/protection.ts; changes/journal.ts: one line in `WAIT_REASONS`, one in `WAITS_AFTER_SENDING`
 - packages/server/test/advertising/limits/protection.test.ts
 
 ## Do not change
@@ -30,11 +30,11 @@ For every managed account the server can say which second net holds beside the g
 - `RAISE_READING_MINUTES` = 60, the one constant for every reading a raise stands on (figures of an account's cap, balance): exported here, used by TADSS13b's rule through its argument, by TADSS15c and by the fresh copies.
 - **A balance older than that from `askedAt`, from the future, or null: unknown.** `read` that throws or does not answer within 5 seconds: null.
 - `limit_unknown` joins `WAIT_REASONS`. `balanceRead(tx, { accountId, now })`, exported for the filler (TADM): wakes what waits for `limit_unknown` in that account (`wakeWaiting`) and makes `end_days` due.
-- Where units of a platform's limit are not confirmed the protection is `limit_and_guard` all the same: the cap stands, only what lowers it is asked more strictly (contract section 13).
+- **A cap platform that is not confirmed (`capUnitsConfirmed`, TADSS07d) is `unknown`**: no first cap can be applied there, so no managed start and no raise (`waiting`, `limit_unknown`, `next_at` in 60 minutes); `status` gives this reason. `limit_unknown` also goes into `WAITS_AFTER_SENDING` of the journal: a cap whose platform is no longer confirmed when its step is about to leave goes back from `sending` (TADSS10c). Running campaigns go on; caps wait, pauses and lower budgets leave (contract section 12).
 
 ## Done when
 
-- **a table**: cap platform with `capAvailable` true, false, throwing, never answering; no reading of the cap yet, one, one without a limit where that means `endless` and where it means `nothing`; balance platform with a balance asked for 59 and 61 minutes ago, one minute ahead of us, null, throwing, no filler; LinkedIn; a connected account: null
+- **a table**: cap platform with `capAvailable` true, false, throwing, never answering; one that is confirmed, not confirmed, without a filler; no reading of the cap yet, one, one without a limit where that means `endless` and where it means `nothing`; balance platform with a balance asked for 59 and 61 minutes ago, one minute ahead of us, null, throwing, no filler; LinkedIn; a connected account: null
 - old, null, then known: a held change is woken by `balanceRead` and by nothing else; another account's is not
 - **planted**: unknown read as `guard`; the instant of receipt taken for `askedAt`; a balance from the future accepted: each turns a test red
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/protection.test.ts` passes

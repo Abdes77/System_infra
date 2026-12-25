@@ -38,7 +38,7 @@ A safety pause ends by itself when its cause has ended, one campaign after anoth
 **Replan of 25 December 2026** (it wins over the lines above):
 
 - Each start has a basis from `runnerBasis` with the id of the safety pause it ends as `cause` (contract section 12); a start that was cancelled does not hold the next one back.
-- The table also reads `reason.code`: `last_day` and `no_end_day` never end by themselves; `cap_full` ends when the caps fit (contract section 12, 6), in the very run that sees it.
+- The table also reads `reason.code`: `last_day` and `no_end_day` never end by themselves; `cap_full` ends when the caps fit and the platform is confirmed (contract section 12, 7), in the very run that sees it.
 - **The 6 hours do not hold for a pause with the cause `funds` when money was received after it** (differs from Q41.1177, a DECISIONS line): that is a person's act and cannot flap; the 4 starts of a day stay.
 - The funds came back: a cap is made due (`end_days`) before the start is proposed, so that the campaign does not start against a
   used-up cap.

@@ -68,7 +68,7 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 - A second attempt that is refused is read back after 60 seconds at the earliest: the first may still have worked (TADK, point 21). The
   second start and the second cap of one day have keys of their own (TADSS15b); their read-back looks at the object, so each is told
   from the other by its `open_step` and `sent_at`.
-- The read-back of a cap keeps the raw text the platform gives for its limit, with field and object, in `noted` (contract section 13).
+- **The read-back of a cap compares with the limit that left** (`noted`, contract section 12, 1), never with one worked out from a newer reading, and it is read back and ended also when the platform is not confirmed any more. Found not done: repeated with that same limit where number 5 allows it, else ended and `end_days` made due.
 
 ## Done when
 

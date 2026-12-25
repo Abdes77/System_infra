@@ -66,6 +66,7 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 
 **Replan of 25 December 2026** (it wins over the lines above):
 
+- **Second net for the caps** (contract section 12, number 7): each run asks `capPause` (TADSS13b) for the tenant's managed accounts and writes the pauses that are due, by the same function as the job of the end days.
 - `malformed` of the input (TADSS13): the kernel then pauses all accounts of the tenant, which is right; `account_malformed` tells staff
   which account and why, once a day, and the pause ends only when the account can be computed again.
 - A tenant in `starting`: `settleBudget` and `settleState` before anything else (contract section 14), so that money that arrived without its event starts the advertising within one interval. `spendEffect` decides what the watchdog may still let out (section 13).
@@ -74,7 +75,7 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 
 ## Done when
 
-- a port that is silent for ten runs, then answers: told once more, `port_owed` empty; and: a tenant in `starting` whose charge is paid and whose event never came: `on` after the next run; and: one malformed account: all are paused, one alarm that names it; and: `under-stop.test.ts`: 40 campaigns at the pace of the platform:
+- a lowering cap 13 minutes old whose job never ran, and no run of `end_days`: the watch pauses the campaigns; both jobs at the same time: one pause; and: a port that is silent for ten runs, then answers: told once more, `port_owed` empty; and: a tenant in `starting` whose charge is paid and whose event never came: `on` after the next run; and: one malformed account: all are paused, one alarm that names it; and: `under-stop.test.ts`: 40 campaigns at the pace of the platform:
   40 pauses, and no read before the last; a person switches one on again: paused within the hour; no figures are read; the stop ends:
   they are
 - each verdict on the simulated platform with the truth compared after the pause

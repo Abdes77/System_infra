@@ -71,7 +71,7 @@ uses.
 ## Done when
 
 - `removeLeaving`: twice for one removal: one row; again after it failed, and after a stop cancelled it: a new one; the fifth of a day: none; a campaign of a person, of another tenant: refused. **Attack case of your own** (group `foreign-ids`): a planner, a policy, a test and the runner ask `proposeChanges` for `removed`: refused, nothing written; and: the same proposal written ten times, also at once and after a stop: one row; **one case for each kind of the table in contract section 12**, each with a repeat (nothing new),
-  a second true one (a new key) and one after a cancelled row: a cap paid, refunded and paid again to the same sum: three; stop, on, stop before sending, on: the second start is written; a pause of an ad started again in
+  a second true one (a new key) and one after a cancelled row: a cap paid, refunded and paid again to the same sum: three; the limit taken away by somebody after our cap: the same cap has a new text; the same proposal asked ten times: one; stop, on, stop before sending, on: the second start is written; a pause of an ad started again in
   between; W to X to W to X for an end day; a pause with the plain day after a `:2` takes no number twice;
   `:1`, `:0`, `:100` and a day that is none are refused
 - basis `runner`: a pause of our ad passes; of a person's ad, a start, a budget and an end day are refused; `pauseCampaign`: twice,
