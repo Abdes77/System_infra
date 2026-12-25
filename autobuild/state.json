@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T13:20:45Z",
   "runner": "01LiNewzovX6wQkFXm4Ry8ym",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TIMPU2S08Ba",
+    "phase": "build",
+    "attempt": 1,
+    "base": "6f86a7ac33c27f638ac841a7e95ac15929970480",
+    "issued": true,
+    "issued_at": "2026-12-25T13:45:42Z"
+  },
   "steps": {
     "TIMPU2S01": {
       "status": "done",
@@ -104,7 +111,7 @@
     },
     "TIMPU2S08Ba": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },

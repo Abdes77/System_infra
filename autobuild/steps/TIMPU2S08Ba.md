@@ -6,7 +6,7 @@
 
 TIMPU2S08B ended BLOCKED: under `dependencies` the line makes `readablePaths()` of packages/intake-docs/src/process/host.ts follow the link to packages/intake, and the reading process may then read more folders than before. `host.test.ts` caught it and is right. Decision of the orchestrator: `devDependencies`, because only types are imported and nothing of the package is there at run time; `host.ts` is not touched. The first check of the plan was wrong in the same place and asks for `devDependencies` now, and that `dependencies` does not have it: both go into docs/DECISIONS.md.
 
-**All other work of that attempt is good and is given to you**: `git apply /tmp/claude-0/s/586333240113/scratchpad/s08b.patch` puts it into the working tree (without that file: autobuild/failed/). Read it, change what this brief has otherwise (package.json, case 1, the DECISIONS lines to `- TIMPU2S08Ba:`), run `pnpm install`, go on with the checks.
+**All other work of that attempt is good and is given to you**: it is already in the working tree, finished by an earlier session (autobuild/handoff/TIMPU2/TIMPU2S08Ba.wip.patch). Read it, change what this brief has otherwise (package.json, case 1, the DECISIONS lines to `- TIMPU2S08Ba:`), run `pnpm install`, go on with the checks.
 
 ## Outcome
 
@@ -44,7 +44,7 @@ TIMPU2S08B ended BLOCKED: under `dependencies` the line makes `readablePaths()` 
 - `pg_ctlcluster 16 main start && pnpm db:setup` before any test. Run narrow checks at the same time in one call (`a & b & wait`, each with its own log and exit code) when they share no database or port.
 - This step's checks (never edit autobuild/plan.json); those that read your report come after it:
   `node -e "for(const c of require('./autobuild/plan.json').steps.find(s=>s.id==='TIMPU2S08Ba').checks)console.log(c.cmd||c)"`
-- **Full verify**, last and once, after your own checks pass; it takes 17 to 25 minutes and the gate does not run it:
+- **Full verify**, last and once, after your own checks pass; it takes 20 to 60 minutes and the gate does not run it:
   `mkdir -p .tmp && nohup sh -c 'pnpm verify; echo "exit $?"' > .tmp/timpu2s08ba-verify.log 2>&1 &`, then, repeated until it ends,
   `timeout 540 sh -c 'until tail -n 1 .tmp/timpu2s08ba-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing meanwhile. Not again when that log ends with `exit 0` already and no file you own is newer.
   Only then write `Verify: exit 0` on a line of its own in the report; the gate reads the log too. A failing test of this track: repair the code. One elsewhere: run its file alone; if it passes, run the whole again and name it under `Verify notes:`; if it fails alone, report `STATUS: BLOCKED`. Never a skip, a retry, a raised limit, a loosened test.
