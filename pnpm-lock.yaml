@@ -1504,6 +1504,9 @@ importers:
       '@erp/settings-registry':
         specifier: workspace:*
         version: link:../settings-registry
+      '@erp/units':
+        specifier: workspace:*
+        version: link:../units
       '@erp/workflow':
         specifier: workspace:*
         version: link:../workflow
@@ -1824,6 +1827,15 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  packages/units:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/workflow:
     dependencies:

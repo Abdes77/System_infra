@@ -11208,3 +11208,14 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Track TIP9: the pure rules of a unit
+
+- TIP9S01: of the packages, `server` alone may import `@erp/units`, from now on, so that the ports of nine parts do not each edit the same line; `apps/client` and `apps/admin` may anyway, through the loops of `.dependency-cruiser.cjs`. Another package gets its line when it needs it.
+- TIP9S01: the party of a holding needs both `holder_person` and `holder_company`: D16 of design part 48 says "or", its 10.2 "and", and an answer that went by the kind of party would tell which kind it is.
+- TIP9S01: `UnitsApi` has type parameters for the server's types (context, change, transaction, database, schema, record type), since the package imports nothing; the server binds them once. It also holds what 10.2 and section 18 name outside the code block: `unitHolders`, `unitsJobCtx`, `unitsJobChange`, `unitReadings` and the three registrations.
+- TIP9S01: section 18 of design part 48 wins over its 10.2 where the two differ (`moveUnitState` with `onlyFrom`, `from` and `fields_missing`).
+- TIP9S01: a refusal is one thrown class, `UnitRefusal`, with a closed list of codes; its message is the code.
+- TIP9S01: `BringIn` is spelled out from D26, which describes it in words only.
+- TIP9S01: the rule files begin with their final signatures and bodies that throw, so that the steps behind do not share a file; TIP9S07a proves that none is left.
+- TIP9S01: types the design left open: `from` of `unitReadings` is a `Date`, as the `at` it answers; the third argument itself is required, as section 18 writes it; `orgUnitId` of `moveUnitToBranch` is a text and not `null`; the registrations answer nothing.

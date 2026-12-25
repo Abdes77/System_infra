@@ -34,6 +34,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'units',
     'intake-files',
     'tax',
     'country-packs',
