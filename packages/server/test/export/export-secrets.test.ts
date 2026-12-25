@@ -615,7 +615,10 @@ describe('a table or a column nobody has named', () => {
       COLUMNS_LEFT_OUT.filter(({ column }) => !SUSPECT.test(column)).map(
         ({ table, column }) => `${table}.${column}`,
       ),
-    ).toEqual(['files.bytes']);
+    ).toEqual([
+      'files.bytes', // the bytes are entries of their own
+      'payments.session_url', // the address of an open payment page: who knows it can open it
+    ]);
   });
 
   it('is asked of the sign-in tables too', async () => {
