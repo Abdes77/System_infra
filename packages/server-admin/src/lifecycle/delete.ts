@@ -236,17 +236,19 @@ export async function deleteTenant(
  * True while the tenant has an open restore run (part 38): one whose state is not `done`, `failed`
  * or `cancelled`. `tenants.delete` refuses such a tenant (`CONFLICT` `restore_open`), the deletion
  * runner fails with it, and the pruning of local test tenants (`tools/db/prune-test-tenants.mjs`)
- * keeps it.
+ * keeps it. `only.real` leaves out a dry run, which changes nothing: an export waits for the others.
  */
 export async function hasOpenRestoreRun(
   tenantId: string,
   runner: SqlRunner = authDb('admin'),
+  only: { real?: true } = {},
 ): Promise<boolean> {
   const [open] = await runner.query(
     `select 1 as one from platform.tenant_restore_runs
       where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')
+        and not (dry_run and $2::boolean)
       limit 1`,
-    [tenantId],
+    [tenantId, only.real === true],
   );
   return open !== undefined;
 }
