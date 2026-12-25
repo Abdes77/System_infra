@@ -343,7 +343,7 @@ export function planBudgets(input: DayInput, findings: readonly Finding[]): DayD
   const minAgeDays = paramsOf(rules.move_budget.rule).own.minAgeDays as number;
   const parts = judgeable(input, 'campaign', minAgeDays).flatMap(({ campaign }): Part[] => {
     const { id, dailyMinor: before } = campaign;
-    if (before === null || !amounts.has(id)) return [];
+    if (before === null) return [];
     const most = known && !isOver ? mostDaily(input.pace, id) : before;
     // One that cannot reach the platform's smallest budget keeps what it has; the others share the rest.
     const high = most < campaign.smallestMinor ? before : most;

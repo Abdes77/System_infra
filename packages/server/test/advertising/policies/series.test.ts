@@ -162,6 +162,15 @@ describe('judgeable', () => {
     expect(ids(input, 'ad')).toEqual(['g2-a1', 'g2-a2']);
   });
 
+  it('judges nothing in a campaign whose end day is past, though its status is active', () => {
+    const input = dayInput({ campaigns: [{ id: 'c1' }, { id: 'c2' }] });
+    const items = input.pace.items.map((item) => ({ ...item, active: item.id === 'c2' }));
+    const ended = { ...input, pace: { ...input.pace, items } };
+    expect(ids(ended, 'campaign')).toEqual(['c2']);
+    expect(ids(ended, 'ad_group')).toEqual(['c2-g1', 'c2-g2']);
+    expect(ids(ended, 'ad')).toEqual(['c2-g1-a1', 'c2-g1-a2', 'c2-g2-a1', 'c2-g2-a2']);
+  });
+
   it.each([
     ['the campaign', { openChange: true }, {}, []],
     ['the object', {}, { openChange: true }, ['g2']],

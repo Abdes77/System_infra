@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:45:31Z",
   "runner": "01LiNex1Prgu7E9uYMrzHa3c",
   "lean": true,
-  "current": {
-    "id": "TADPS13a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0fcb8fabf42e1c4d03be8fbe41765675d1de9555",
-    "issued": false,
-    "issued_at": "2026-12-25T03:29:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADPS02a": {
       "status": "done",
@@ -104,8 +95,12 @@
       "review": "applied"
     },
     "TADPS13a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:29:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADPS01": {
       "status": "todo",
@@ -232,5 +227,6 @@
     "TADPS16b"
   ],
   "watchdog": "trig_01K2Bm1bV5KwjWzJ6wBBZrWU",
-  "runner_started_at": "2026-12-22T23:45:39Z"
+  "runner_started_at": "2026-12-22T23:45:39Z",
+  "reason": "free steps done; waiting for TADS in main"
 }

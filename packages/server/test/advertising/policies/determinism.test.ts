@@ -97,8 +97,13 @@ function broken(input: DayInput, rows: readonly DayDecision[]): string[] {
   );
   need(new Set(targets).size === made.length, 'two changes of one');
 
-  /** An object a rule acts on, and all it stands in. */
-  const judged = (line: readonly { ours: boolean; since: string }[]) => {
+  const runs = running(input, false);
+  /** An object a rule acts on, and all it stands in, its campaign first. */
+  const judged = (
+    line: readonly { id: string; ours: boolean; since: string }[],
+    isStart = false,
+  ) => {
+    need(isStart || runs.has(line[0]?.id ?? ''), 'does not run');
     need(line.length > 0 && line.every((object) => object.ours), 'of a person');
     const isOld = ({ since }: { since: string }) =>
       Date.parse(input.day) - Date.parse(since) >= 168 * HOUR;
@@ -115,7 +120,7 @@ function broken(input: DayInput, rows: readonly DayDecision[]): string[] {
         return word ? [campaign, group, word] : [];
       });
     });
-    judged(line);
+    judged(line, p.do === 'start');
     if (p.do === 'pause' && p.level !== 'campaign') {
       const [campaign] = input.campaigns.filter(({ id }) => id === line[0]?.id);
       need(shows(campaign?.groups ?? [], campaign?.search ?? true, paused), 'last ad');
@@ -293,9 +298,14 @@ describe('200 generated days', () => {
       count('line 1, the total is above what runs', day.state === 'under' && total > before);
       count('line 1, the total is below what runs', day.state === 'over' && total < before);
       count('line 1, a lower limit is followed', day.state !== 'over' && total < before);
+      const without = input.campaigns.map((c) => {
+        return { ...c, startWaits: false, pausedByCourse: false };
+      });
+      const amounts = (of: readonly DayDecision[]) =>
+        canonicalJson(of.filter(changes('set_budget')).map((row) => row.proposal));
       count(
-        'line 1, a start waits for the pace',
-        input.campaigns.some((c) => c.startWaits),
+        'line 1, a start takes its room before the raises',
+        amounts(rows) !== amounts(decideDay({ ...input, campaigns: without })),
       );
       count('line 2, locked beside changed ones', isLocked && budgets.length > 0);
       count('line 3, in proportion', some(changes('set_budget', 'keep_course')));
@@ -305,9 +315,11 @@ describe('200 generated days', () => {
         rows.some(({ proposal: p }) => p?.do === 'pause' && p.level === 'campaign'),
       );
       count('line 5, a start', some(changes('start')));
+      const isTooMuch = some((row) => row.policyKey === 'keep_course' && row.alarm === 'rule_note');
+      count('line 2, more runs than the total, and staff are told', isTooMuch);
       count(
         'line 5, the total is too small for the last',
-        some((row) => row.policyKey === 'keep_course' && row.alarm === 'rule_note'),
+        isTooMuch && afterwards(input, rows, true).size === 1,
       );
       count(
         'line 6, a cut below 5 %',
@@ -440,6 +452,16 @@ describe('a bound that is broken is found', () => {
     planted('too young', (campaign, _, input) =>
       old(campaign, input) ? [] : [pause(campaign.id, 'campaign')],
     );
+  });
+
+  it('a change in a campaign whose end day is past', () => {
+    const [input] = days.filter((day) => day.pace.items.some((item) => item.active));
+    if (!input) throw new Error('no day');
+    const items = input.pace.items.map((item) => ({ ...item, active: false }));
+    const ended = { ...input, pace: { ...input.pace, items } };
+    for (const { id } of input.pace.items) {
+      expect(broken(ended, [pause(id, 'campaign')])).toContain('does not run');
+    }
   });
 
   it('21 changes, and two of one campaign', () => {

@@ -125,7 +125,7 @@ interface Levels {
   ad: DayAd;
   keyword: DayKeyword;
 }
-export interface Judged<L extends keyof Levels> {
+interface Judged<L extends keyof Levels> {
   object: Levels[L];
   campaign: DayCampaign;
   /** The group it is or stands in; null for a campaign. */
@@ -135,6 +135,8 @@ export interface Judged<L extends keyof Levels> {
 /**
  * The objects of one level a rule may judge (Q41.1314, 4): ours, active and without an open change, and
  * so is everything it stands in; the object and its campaign at least `minAgeDays` (never under 7) old.
+ * A campaign whose end day is past shows nothing any more, whatever its status says: the pace, whose word
+ * it is which of ours run (Q41.1306), has it as not running, and nothing in it is judged.
  */
 export function judgeable<L extends keyof Levels>(
   input: DayInput,
@@ -144,9 +146,10 @@ export function judgeable<L extends keyof Levels>(
   const age = Math.max(YOUNGEST, minAgeDays);
   const free = (o: DayCampaign | DayGroup | DayAd | DayKeyword) =>
     o.ours && o.active && !o.openChange && ageDays(o.since, input.day) >= age;
+  const ended = new Set(input.pace.items.filter((item) => !item.active).map((item) => item.id));
   const found: Judged<keyof Levels>[] = [];
   for (const campaign of input.campaigns) {
-    if (!free(campaign)) continue;
+    if (!free(campaign) || ended.has(campaign.id)) continue;
     if (level === 'campaign') found.push({ object: campaign, campaign, group: null });
     else {
       for (const group of campaign.groups) {
