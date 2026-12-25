@@ -25,7 +25,7 @@ A script of the track session runs this list by itself from 08:20 UTC, 25 Decemb
 
 Before: `pg_ctlcluster 16 main start`; drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`. One heavy command at a time.
 
-- [ ] `pnpm verify` (about 50 minutes)
+- [x] `pnpm verify` (about 50 minutes): exit 0, `RESULTS.md`
 - [ ] `pnpm accept:run --only test:e2e --strict` (2,400 s; expect main's 199 plus our own new tests, so more than 213)
 - [ ] `pnpm accept:run --only test:a11y --strict`
 - [ ] `pnpm kpi:k1 --gate` and [ ] `pnpm kpi:k2 --gate`: exit 0, 0 leaks, every case; over 240 s or 100 s is written as "not met on time"
