@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Sixty-eight owner questions are open**: C6-1 (part 6, a cancelled subscription, added 24 December 2026, at the end of this file), C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, and C48-1 to C48-6 (part 48), C52-1 to C52-7 (part 52), C56-1 to C56-10 (part 56) and C15T-1 (part 15, for the accountant), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Eighty-eight owner questions are open**: C6-1 (part 6, a cancelled subscription, added 24 December 2026, at the end of this file), C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C49-1 to C49-6 (part 49), C50-1 to C50-4 (part 50), C53-1 to C53-6 (part 53), C54-1 to C54-6 (part 54), C55-1 to C55-4 (part 55), C57-1 to C57-4 (part 57) and C58-1 (part 58), added 23 December 2026, and C48-1 to C48-6 (part 48), C52-1 to C52-7 (part 52), C56-1 to C56-10 (part 56) and C15T-1 (part 15, for the accountant), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -92,6 +92,17 @@ Nothing waits for these; the default is built.
 - **C47-5. When a user loses access to a record, are their own notes on it deleted at once?** Default: they disappear from view at once and are deleted after 30 days, so that a role taken away by mistake and given back does not destroy them. The same for a member who leaves.
 - **C47-6. May a user show a page of their own to named colleagues or teams, who then have it for good, until it is taken back?** The owner named two ways to share: a fixed copy, and a link to the live page; both come with the assistant (part 46). Default: it is built and stays switched off in every company until he says yes.
 
+### Part 49: buying and intake (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-49.md`).
+
+- **C49-1.** May a buyer approve their own purchase when no second person is there? *Default taken:* no; at least one approval must come from somebody who neither made the calculation nor handles the case. A company can switch this off in its settings.
+- **C49-2.** Up to which amount may a buyer purchase without asking anybody? *Default taken:* none is set, so in a new company every purchase needs an approval until its admin enters the amounts and the usual costs and margins. We put in no numbers of our own.
+- **C49-3.** How many earlier sales are enough to show a value? *Default taken:* 5 in the last 365 days; with fewer the app shows no number and asks for a typed value. Somebody who may not see one of the sales behind a value gets no value.
+- **C49-4.** When is the owner of a unit on consignment paid? *Default taken:* after the buyer has paid the invoice in full. Editable.
+- **C49-5.** Must a second person confirm a private seller's bank account before money is paid? *Default taken:* yes, it stops the common fraud with changed bank details. A company with one person can switch it off.
+- **C49-6.** Should bought market data come early? It costs money per company or per question. *Default taken:* no contract; values come from each company's own sales, and the connection is ready with invented data for tests.
+
 ### Part 50: inspection and preparation (design of 23 December 2026)
 
 Nothing waits for these; the default is built (`docs/design/part-50.md`).
@@ -130,6 +141,17 @@ Nothing waits for these; the default is built (`docs/design/part-52.md`).
 - **C52-6. May newsletters go out from an address of their own, like `news.<the company's name>`?** Default: yes, and it is needed: letters that people mark as unwanted would otherwise harm the delivery of invoices. It needs a second address for each company that sends newsletters; the mail provider asks 20 US dollars a month for every 100 addresses above 1,000 (question E2).
 - **C52-7. What happens to the deals and quotes of the CRM when a company switches on sales?** You asked for the existing to be extended. A sale and an offer are things of their own, because the module must also work without the CRM. Default: both stay. A deal can start a sale; when that sale is won or lost the deal moves to its won or lost stage by itself, and the quotes a company has stay where they are; the CRM has no page of its own for them, so nothing is hidden.
 
+### Part 53: financing and money around a sale (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-53.md`).
+
+- **C53-1. May the platform show and pass on loans and insurance at all?** Showing a monthly cost, or sending an application to a lender, may need a licence or registration for the company, and rules say what must be shown. Default taken: the functions are built and stay off; members can calculate, the website shows no monthly cost until a lawyer has confirmed the text per country.
+- **C53-2. Whose contract with lenders and insurers?** One contract of the platform for all companies, or each company its own. Default taken: each company connects its own contract; a contract of the platform can be added later without a rebuild.
+- **C53-3. Which outside accounting systems after Fortnox and Visma eAccounting?** Default taken: these two for Sweden, none for the United States yet (QuickBooks would be the next). Other Swedish systems take our SIE file.
+- **C53-4. Sending money out through a payment provider (payouts).** Default taken: built, off, only to accounts that a second person has checked in the settlement of a purchase (part 49), and with a daily limit of 0 until an admin of the company sets one; more than half of the limit needs a second person.
+- **C53-5. Own work in the value of a unit in stock.** The company's own hours are part of a unit's margin but not of its stock value in the accounts. Default taken: the difference is shown by name and not booked.
+- **C53-6. Does your pause of exports (C16) also cover the link to an outside accounting system (Fortnox, Visma eAccounting)?** It sends journal entries to another system, and your plan of 23 December 2026 names it (B 12.08, 12.09). Default taken: built, off, and switched on for nobody until you answer.
+
 ### Part 54: service, work orders and staff time (design of 23 December 2026)
 
 Nothing waits for these; the default is built (`docs/design/part-54.md`).
@@ -140,6 +162,15 @@ Nothing waits for these; the default is built (`docs/design/part-54.md`).
 - **C54-4. Do service reminders go to customers by themselves?** Default: no. Staff are told; a company can choose for each rule that the customer gets an e-mail, and then only customers who have not refused.
 - **C54-5. Is a click on a link enough for a customer to accept an estimate?** It shows that somebody who had the link accepted, not who. Default: yes, at any amount; a company can set an amount above which a signature is needed.
 - **C54-6. May the owner's staff read private messages between a customer's staff when they give support?** Default: no, never; not even the company's own admins can. They are only in the export of a whole company, which the law can require.
+
+### Part 55: rental and storage (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-55.md`).
+
+- **C55-1. May repeating invoices (rent, storage, service contracts) go out by themselves?** Default: no. The platform prepares each invoice as a draft, and a person at the company checks and sends it. A company that wants it can later switch on sending by itself.
+- **C55-2. May a customer who rents something send photos of its state by phone without signing in?** They scan a code at the counter; the link works for one day, takes only pictures for that one rental and shows nothing else. Default: yes.
+- **C55-3. Does a storage agreement go on by itself when its season ends?** Default: no. The company is reminded and renews it, many at once if it likes; "goes on until cancelled" can be chosen per agreement. The rules for private customers differ per country.
+- **C55-4. When a rental ends and the company has posted the final invoice, is the customer's deposit used for it at once?** Default: yes, and then for other unpaid invoices of the same rental. What is left of the deposit is shown, and a person pays it back.
 
 ### Part 56: showroom, portal, marketplace and auctions between companies (design of 24 December 2026)
 
@@ -155,6 +186,15 @@ Nothing waits for these; the default is built (`docs/design/part-56.md`).
 - **C56-8. May private persons ask several companies for offers at once?** Default: it is built and stays off, and each company decides by itself whether it takes part.
 - **C56-9. What happens when somebody bids in the last moment of an auction?** Default: the auction goes on for two minutes after each bid made in its last two minutes, at most 60 times.
 - **C56-10. Is a company shut out that buys and then does not pay?** Default: your staff decide in each case after a complaint. There are no marks or ratings of companies.
+
+### Part 57: figures and advice (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-57.md`).
+
+- **C57-1. May a scheduled report go to someone who has no account in the workspace, for example an accountant or a board member?** Each report is made with the rights of the person who gets it; someone without an account has no rights to go by. Default taken: no, only members of the workspace. If yes: the company would choose whose view is sent, and every such mail would be listed.
+- **C57-2. May sellers and service staff see each other's results and rank?** Default taken: each person sees only their own; the company's admin can give a role the right to see everyone's, and gets a note about informing the staff first.
+- **C57-3. Which public statistic should come first?** Default taken: Eurostat, because it covers every EU country, costs nothing and needs no contract; it is by country or region, not by make, and it is an index of turnover. So at first a company sees its own growth beside the trade's growth, not a market share. A share needs sales counts by make and district, and those need a contract (see HUMAN_TODO).
+- **C57-4. Are totals over several companies meant for steering the business, or as official group accounts?** Default taken: for steering only, with that sentence on every such total. Official group accounts would be a part of its own with an accountant.
 
 ### Part 15: VAT on services sold to consumers abroad (24 December 2026)
 
