@@ -117,3 +117,7 @@ A trial source ran the whole kit on `fullNotionFake` of TIMPVNS06: 40 of 40 case
 ## After TIMPVNS06b (25 December 2026)
 
 Its report asks for two repairs in connectors/types/notion.ts, which only TIMPVNS07 may change: both are in that brief now. The first full run of the track session (on TIMPVNS02b) is red in one test that is not of this track; see `autobuild/handoff/TIMPVN.md`.
+
+## Before TIMPVNS10 (25 December 2026)
+
+The reviews of TIMPVNS08 and TIMPVNS09 gave two words to the brief of the documents: `Answer:` stands indented inside its item, since the live test looks for it there, and the limit of one very large row is named.
