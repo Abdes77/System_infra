@@ -1,0 +1,2 @@
+- T15IS07: the readings of this track are KINV1 (a posting of 50 lines, p95 at most 800 ms), KINV2 (balance of the base amounts) and KINV3 (numbers without a gap) in `docs/KPI_LOG.md`; KI1, KI2 and KD2 are ids of other parts there.
+- T15IS07: in the proof of gap-free numbers a posting whose connection is ended after the number was taken answers 500: a connection lost inside a started transaction is a 500 by the platform`s rule (design part 31, 2.10). Every other refusal has its named code.

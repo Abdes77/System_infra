@@ -1,34 +1,24 @@
-# Hand-over of track T15I (invoices), chain C
+# Hand-over of track T15I (invoices), chain F
 
-Kept current with the pushed head: the account's usage may end at about 05:30 UTC on 25 December and comes back on Tuesday 29 December, 21:00 UTC. Another chain may go on from here. Last change: 25 December 2026, 08:15 UTC.
-Branch `claude/final-build-t15i`. The rules are `autobuild/CHAIN.md` (a track session), `autobuild/CHAIN_C.md`, `autobuild/COORDINATION.md`. `autobuild/state.json` is the truth about the steps; this file says what it does not.
+Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as it is). Taken over on 25 December 2026. Rules: `autobuild/CHAIN_F.md` on `claude/compassionate-lovelace-r7jxjf`, `COORDINATION.md`, `CHAIN.md`, `CHAIN_C.md`. `autobuild/state.json` is the truth about the steps.
 
 ## Where the track stands
 
-- Done and independently reviewed, 15 of 28: 05a, 02a, 06a, 01a, 04a, 11a, 11b, 16a, 05b, 02b, 01b, 05c, 14, 04, 08.
-- In work: **merge 4** is made and pushed; its independent review (with the full verify) started at 08:15 UTC. The loop is paused (`node autobuild/ab.mjs resume` after the review). If `autobuild/reports/T15Imerge4.review.md` is missing, run the review again whole.
-- Order after it: 06, 07, 09, 10, 12, 13, 15, 16, 16b, 17, 18, 19, 20.
-- Reviews owed: merge 4. Every review runs the step's tests and plants faults of its own; one that was cut off runs again whole.
+- 15 of 28 steps done. Merge 4 (350d17ba0) and merge 5 (e761fbe15: T15D's reviewed head 3e9fce74e with main dc560ea14) are made and independently reviewed (`autobuild/reports/T15Imerge4.review.md`, `T15Imerge5.review.md`). One full verify covers both; its result is a `- T15I merge 5 verify` line in `docs/DECISIONS.md`. When that line is missing, run it.
+- Then `node autobuild/ab.mjs resume` and the loop: 06, 07, 09, 10, 12, 13, 15, 16, 16b, 17, 18, 19, 20. One full verify per group: {06, 07, 09, 10}, {12, 13, 15, 16}, {16b, 17}, 19.
+- The reviews of 06, 09, 10, 12, 16b, 17 run on `fable` at `high` while the account is under 70 percent of its Fable week: the plan says opus, because naming fable there could put a builder on it; the orchestrator starts the printed review with that model by hand. Once done so, the step's FABLE_OWED row is marked done.
+- After 16: the line `- T15I merge3:` and the K6 reading `T15IMAIN` (`autobuild/steps/NEEDS.md`).
 
-## Prepared, not built and not reviewed
+## Prepared drafts
 
-In `autobuild/side/`: `t15i-side-<ID>.patch`, the lines for `docs/DECISIONS.md` in `side-<ID>.lines`, notes in `side-<ID>.handback.md`. They stack in this order: 06, 07, 09, 10, 13, 15, and 12 after the merge. Tested by their author only.
-
-To use one: when `node autobuild/ab.mjs next` has issued the step as a build, `git apply --index --3way autobuild/side/t15i-side-<ID>.patch && git reset -q && cat autobuild/side/side-<ID>.lines >> docs/DECISIONS.md`, check that no file on the step's `protect` list changed, then start its builder: "read the draft line by line against the brief, repair, do not write anew". `gate.sh <next ID>` does the gate and this.
-`side-PLAN-NOTES.handback.md` holds the orchestrator's running notes: read the parts on a step before it is issued.
-
-## The next merges
-
-**Merge 4** (T15D's e62ebe79c with main 2e056ed73) is in the branch; how it was made: `autobuild/side/merge4/handback.md`.
-
-**Merge 5: main 8bd90d915 or later** (T15K, the repaired paging of the record store, chain D's intake-docs), at the latest in T15IS16. Not rehearsed. Conflicts expected against today's head, those of merge 4 among them: features.ts, api-contract contract.test.ts, db schema/tenant.ts, tenant-tables.ts, client-role.extras.json, tenant-rows.ts, tenant-tables.test.ts, records store/write.ts, server procedures/audit.ts, testing.ts, billing/support.ts, billing-stage/matrix.test.ts, tools/seed/index.mjs, contract-frozen.json, pnpm-lock.yaml, kpi.json, docs/acceptance/suites.json, the shared documents, and `autobuild/archive/T15K/**` (main's side).
-- Everything of T15K: main's side. `finance.tax` stands last in features.ts; the hashes of tenancy.md and records.md in contract-frozen.json are main's; `packages/tax/src/starter.ts` is gone; tenant migrations 1500 to 1502 are main's.
-- Run `packages/records/test/index-plan-statements.test.ts`: a record table may have no second index over all its rows.
-- Afterwards our reads of invoice lines by `id` descending can be simplified (`autobuild/reports/record-store-list.finding.md`).
+`autobuild/side/drafts5/` holds the drafts moved onto merge 5 (patch, lines, hand-back per step); a step not there has only its old draft in `autobuild/side/`. When `next` has issued the step as a build: `git apply --index --3way <patch> && git reset -q && cat <lines> >> docs/DECISIONS.md`, then start its builder: read the draft line by line against the brief, repair, do not write anew. Read `autobuild/side/side-PLAN-NOTES.handback.md` for the step first.
 
 ## Open points
 
-- **Before "ready":** `RETAINED_ON_DELETION` is empty, so a deleted workspace would lose its posted invoices. T15IS17 takes all tables (order 655) (invoice, lines, tax rows, payments, `document_renders`, `period_locks`); its brief and the check `retention` say so.
+- At the next merge of T15D (3188b09ed or later) or of main with it: take T15D's version of `packages/server/test/isolation/not-compared.test.ts`, not ours; it holds the guards' run-time statements word for word.
+
+- Retention of posted documents at a deletion is T15D's (S4, S5a, S5b); T15I keeps only `invoicing_payments` (T15IS17). **T15I switches on posting for a workspace only when S5a is in main**: also in the `Deploy:` text.
+- With chain F's bundle 2 in main every job names its `account` (packages/jobs/src/account.ts: waits, drops, records; none named = waits for an unpaid workspace). `invoicing.recalc` and every later job get theirs at the merge that brings it: recording or settling money already owed is `records`, sending or starting something new is not.
 - The automatic deletion asking `countPostedDocuments` is chain F's (order 655): `packages/server-admin/src/lifecycle/auto.ts` is not touched here.
 - Orders 637 and 659 (chain F, part 53): the reader of the ordinary tax takes what is LEFT of a credited line, not its first amount; whoever hands an amount to packages/tax (`CalcLine`, `NexusTotal`) does the same. T15I has no such reader yet; T15IS09 (prepared) keeps what a credit note takes from an invoice. T15IS16 names the function that answers it for a line, or says that none exists.
 - 06 and 09 count hidden lines and refuse a formula that is only computed on read (`value_not_stored`, `value_not_ready`), by their author's tests; their reviewers try both. 08's reviewer asks what `calculate` and the job do with such a formula.
