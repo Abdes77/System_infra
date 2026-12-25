@@ -4,6 +4,7 @@
 // may read is the policy that is passed.
 import { isDeepStrictEqual } from 'node:util';
 import type { Actor, TenantDb, TenantReadTx } from '@erp/db';
+import { isRate, normalizeRate } from '@erp/money';
 import {
   type AccessPolicy,
   createRecordStore,
@@ -16,9 +17,10 @@ import {
   type Sort,
 } from '@erp/records';
 import { toDecimalString } from '@erp/tax';
+import { type BaseAmounts, baseAmounts } from './amounts.ts';
 import { type ComputedInvoice, type ComputedRow, MAX_LINES } from './compute.ts';
 import { columns, type InvoicingTypes } from './context.ts';
-import { cellsOf } from './load.ts';
+import { cellsOf, customerFields } from './load.ts';
 
 // ---------- reading ----------
 
@@ -77,18 +79,40 @@ export interface InvoiceDocument {
   lines: RecordRow[];
 }
 
-/** The invoice `id` with its lines in one read transaction; null when `policy` shows none. */
-export async function readDocument(
+/**
+ * The invoice `id` with its lines in one read transaction, and what `beside` reads in the same one;
+ * null when `policy` shows none.
+ */
+export async function readDocument<T = undefined>(
   db: TenantDb,
   types: InvoicingTypes,
   as: ReadAs,
   id: string,
-): Promise<InvoiceDocument | null> {
+  beside?: (tx: TenantReadTx, header: RecordRow) => Promise<T>,
+): Promise<(InvoiceDocument & { beside: T | undefined }) | null> {
   return db.read(async (tx) => {
     const store = storeOn(tx, as);
     const [header] = await store.getMany(types.invoice.id, [id]);
-    return header ? { header, lines: await rowsOf(store, types.line, header.id) } : null;
+    if (header === undefined) return null;
+    const lines = await rowsOf(store, types.line, header.id);
+    return { header, lines, beside: await beside?.(tx, header) };
   });
+}
+
+/**
+ * What a posting reads of the invoice's customer, on `tx` and with every value: only to be held
+ * against the same reading later, never shown or copied. Null without a customer.
+ */
+export async function customerOn(
+  tx: TenantReadTx,
+  types: InvoicingTypes,
+  as: ReadAs,
+  header: RecordRow,
+): Promise<(FieldValue | null)[] | null> {
+  const id = cellsOf(types.invoice, header).text('customer_id');
+  if (types.customer === null || id === null) return null;
+  const [row] = await storeOn(tx, as).getMany(types.customer.id, [id]);
+  return row ? customerFields(types.customer).map((field) => row.values[field] ?? null) : null;
 }
 
 /**
@@ -168,5 +192,66 @@ export function taxRow(
       exemption_code: row.exemptionCode,
       exemption_text: textOf(row.exemptionText),
     }),
+  };
+}
+
+/** The most digits after the point an exchange rate is stored with. */
+const EXCHANGE_DIGITS = 12;
+
+/**
+ * An exchange rate as it will be read back: the field on `exchange_rate` holds a number, so a rate of
+ * many digits comes back changed. Everything is computed with this one. Null for what is no rate, or
+ * is none any more.
+ */
+export function storedRate(rate: string): string | null {
+  if (!isRate(rate)) return null;
+  const stored = toDecimalString(Number(rate), EXCHANGE_DIGITS);
+  return isRate(stored) ? normalizeRate(stored) : null;
+}
+
+/** The amounts of a document in the company's currency, by line id and by `taxRowKey`. */
+export interface Bases {
+  lines: ReadonlyMap<string, number>;
+  rows: ReadonlyMap<string, { taxable: number; tax: number }>;
+  netTotal: number;
+  taxTotal: number;
+  total: number;
+}
+
+/**
+ * The base amounts of a computed document without issues (design part 15, D14); null when one is
+ * too large to be stored.
+ */
+export function basesOf(
+  { currency, lines, breakdown }: ComputedInvoice,
+  { base, exchangeRate }: { base: string; exchangeRate: string },
+): Bases | null {
+  const amountLines = lines.map(({ id, net, category, rate }) => {
+    if (net === null || category === null || rate === null) {
+      throw new Error('base amounts of a document with an issue');
+    }
+    return { lineId: id, net, category, rate };
+  });
+  let amounts: BaseAmounts;
+  try {
+    amounts = baseAmounts({
+      lines: amountLines,
+      rows: breakdown,
+      from: currency,
+      to: base,
+      exchangeRate,
+    });
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+  return {
+    lines: new Map(amounts.lines.map((line) => [line.lineId, line.netBase])),
+    rows: new Map(
+      amounts.rows.map((r) => [taxRowKey(r), { taxable: r.taxableBase, tax: r.taxBase }]),
+    ),
+    netTotal: amounts.netTotalBase,
+    taxTotal: amounts.taxTotalBase,
+    total: amounts.totalBase,
   };
 }

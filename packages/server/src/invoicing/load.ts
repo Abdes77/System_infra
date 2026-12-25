@@ -30,7 +30,12 @@ import {
   vatQuestion,
 } from './compute.ts';
 import { columns, type InvoiceReader, type InvoicingTypes } from './context.ts';
-import { type BuyerVatAnswer, buyerVatValid, taxContextFor } from './tax-context.ts';
+import {
+  type BuyerVatAnswer,
+  buyerVatValid,
+  taxContextFor,
+  type VatEvidence,
+} from './tax-context.ts';
 import { taxEngineFor } from './tax-engine.ts';
 import { supplyOf } from './terms.ts';
 
@@ -51,6 +56,19 @@ export interface LoadInput extends InvoiceRows {
   vat: 'draft' | 'posting';
 }
 
+/**
+ * What a posting copies of the customer beside the country and the VAT number, as the reader may see
+ * it: null for an empty value, a hidden one, and a field the customer's type does not have.
+ */
+export interface CustomerDetails {
+  name: string | null;
+  registrationNumber: string | null;
+  peppolId: string | null;
+  address: string | null;
+  email: string | null;
+  termsDays: number | null;
+}
+
 export interface LoadedInvoice {
   input: InvoiceInput;
   entity: LegalEntity;
@@ -61,6 +79,9 @@ export interface LoadedInvoice {
    * would only call it `vat_number_unchecked`, so a posting refuses with this one itself.
    */
   vatIssue?: BuyerVatAnswer['issue'];
+  /** The check a posting goes by, when the tax rests on one. */
+  vatCheck?: VatEvidence;
+  customer: CustomerDetails;
   /**
    * The input for rows of the same document read again, from what is loaded: pure, so it may run
    * inside a change. Null when they need something that was not loaded: another entity, customer,
@@ -96,20 +117,37 @@ export const hiddenOf = (policy: AccessPolicy, type: RecordTypeDef): ReadonlySet
 // ---------- the customer and the products ----------
 
 /** The fields read of a customer and a product: the template's keys, with the types it gives them. */
-const BESIDE = { country: 'text', vat_number: 'text', tax_code: 'text', kind: 'choice' } as const;
+const BESIDE = {
+  country: 'text',
+  vat_number: 'text',
+  tax_code: 'text',
+  kind: 'choice',
+  name: 'text',
+  registration_number: 'text',
+  peppol_id: 'text',
+  billing_address: 'longText',
+  billing_email: 'email',
+  payment_terms_days: 'number',
+} as const;
 export type BesideKey = keyof typeof BESIDE;
 
 /** The field of a type beside the document that `key` names; none when it has another field type. */
 export const besideField = (type: RecordTypeDef, key: BesideKey) =>
   type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
 
+/** The fields of the customer's type that a posting reads. */
+export const customerFields = (type: RecordTypeDef): string[] =>
+  (Object.keys(BESIDE) as BesideKey[]).flatMap((key) => besideField(type, key)?.id ?? []);
+
 /** A value of a record beside the document: known (null: empty), or not for this reader. */
 interface Seen {
   value: string | null;
   hidden: boolean;
+  /** The value of a field of the type `number`. */
+  number: number | null;
 }
-const EMPTY: Seen = { value: null, hidden: false };
-const HIDDEN: Seen = { value: null, hidden: true };
+const EMPTY: Seen = { value: null, hidden: false, number: null };
+const HIDDEN: Seen = { value: null, hidden: true, number: null };
 
 /**
  * Reads the records `ids` of a type as `reader` and answers their texts by field key: these types
@@ -138,7 +176,8 @@ async function readBeside(
     if (field === undefined) return EMPTY;
     const row = rows.get(id);
     if (row === undefined || hidden.has(field.id)) return HIDDEN;
-    return { value: text(row.values[field.id]), hidden: false };
+    const value = row.values[field.id];
+    return { value: text(value), hidden: false, number: numeric(value) };
   };
 }
 
@@ -161,7 +200,7 @@ function buyerOf(
 ): InvoiceInput['buyer'] {
   const typed = (column: string): Seen | null => {
     const value = cells.text(column);
-    return value === null ? null : { value, hidden: false };
+    return value === null ? null : { ...EMPTY, value };
   };
   const country = typed('buyer_country') ?? customer('country');
   let vatNumber = typed('buyer_vat_number');
@@ -169,7 +208,7 @@ function buyerOf(
     vatNumber = customer('vat_number');
     // Only here: one typed on the invoice is kept as it stands, and so it counts as it stands.
     if (vatNumber.value !== null) {
-      vatNumber = { value: fullVatNumber(vatNumber.value, country.value), hidden: false };
+      vatNumber = { ...EMPTY, value: fullVatNumber(vatNumber.value, country.value) };
     }
   }
   return {
@@ -258,6 +297,8 @@ export async function loadInvoiceContext(
     readBeside(reader, policy, types.product, productIds),
   ]);
   const { entity, pack, context: taxContext, registrations, today } = seller;
+  const ofCustomer = (key: BesideKey): Seen =>
+    customerId === null ? EMPTY : customer(customerId, key);
   const inputOf = (rows: InvoiceRows, vatValid: boolean | null): InvoiceInput => {
     const at = cellsOf(types.invoice, rows.header);
     return {
@@ -273,7 +314,7 @@ export async function loadInvoiceContext(
       },
       header: headerOf(at),
       // A person is invoiced by name, with no customer: a buyer without a VAT number.
-      buyer: buyerOf(at, (key) => (customerId === null ? EMPTY : customer(customerId, key))),
+      buyer: buyerOf(at, ofCustomer),
       vatValid,
       lines: rows.lines.map((line) => lineOf(types.line, line, product)),
       ...(rows.credited === undefined ? {} : { credited: rows.credited }),
@@ -292,6 +333,15 @@ export async function loadInvoiceContext(
     entity,
     language: documentLanguage(pack, first.entity.country, first.buyer.country),
     ...(answer?.issue === undefined ? {} : { vatIssue: answer.issue }),
+    ...(answer?.check === undefined ? {} : { vatCheck: answer.check }),
+    customer: {
+      name: ofCustomer('name').value,
+      registrationNumber: ofCustomer('registration_number').value,
+      peppolId: ofCustomer('peppol_id').value,
+      address: ofCustomer('billing_address').value,
+      email: ofCustomer('billing_email').value,
+      termsDays: ofCustomer('payment_terms_days').number,
+    },
     inputFor: (rows) => {
       const at = cellsOf(types.invoice, rows.header);
       const input = inputOf(rows, vatValid);

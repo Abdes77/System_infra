@@ -7,14 +7,15 @@ import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
-import { createRecordStore, type ValuesPatch } from '@erp/records';
+import { createRecordStore, type RecordRow, type ValuesPatch } from '@erp/records';
 import type { LegalEntity } from '@erp/records/entities';
 import { expect } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import type { ViesAdapter, ViesAnswer, ViesQuery } from '../../src/adapters/vies.ts';
-import { checkVatNumber } from '../../src/finance/vat.ts';
+import { checkVatNumber, type VatDeps } from '../../src/finance/vat.ts';
 import type { InvoicingContext } from '../../src/invoicing/context.ts';
 import { InvoicingConflict, InvoicingNotFound } from '../../src/invoicing/errors.ts';
+import { type PostInput, postInvoice } from '../../src/invoicing/post.ts';
 import {
   createEntity,
   type EntityInput,
@@ -374,6 +375,102 @@ export function pastMidnight(): () => Date {
     read += 1;
     return new Date(read === 1 ? '2026-06-15T21:59:59Z' : '2026-06-15T22:00:01Z');
   };
+}
+
+// ---------- posting ----------
+
+export interface PostOutcome {
+  /** The record as the poster may see it; null for a refusal. */
+  row: RecordRow | null;
+  /** What `refusal` says of the error; null for a posting. */
+  refused: unknown;
+  /** Milliseconds of the call alone. */
+  ms: number;
+}
+
+/**
+ * Posts an invoice as `client`: the one way of every test in this folder, refusals and timed calls
+ * too. The version is the stored one and the command a new one unless `input` names them. VIES is
+ * never there unless `deps` brings an adapter. After each posting the base amounts must balance
+ * (KI2).
+ */
+export async function post(
+  client: InvoicingContext,
+  input: Pick<PostInput, 'id'> & Partial<PostInput>,
+  deps: VatDeps = { adapter: null },
+): Promise<PostOutcome> {
+  const { tenantId } = client.db;
+  const expectedVersion =
+    input.expectedVersion ?? (await storedInvoice(tenantId, input.id)).version;
+  const call = { commandId: newId(), ...input, expectedVersion };
+  const from = performance.now();
+  const timed = (row: RecordRow | null, refused: unknown): PostOutcome => ({
+    row,
+    refused,
+    ms: performance.now() - from,
+  });
+  const outcome = await postInvoice(client, call, deps).then(
+    (row) => timed(row, null),
+    (error: unknown) => timed(null, refusal(error)),
+  );
+  // Outside the call's own answer: what is wrong here must never read as a refusal.
+  if (outcome.row !== null) await expectBalanced(tenantId, input.id);
+  return outcome;
+}
+
+/**
+ * Sends a posting to the procedure itself, for the tests of what it answers; one that went through
+ * is checked as `post` checks it.
+ */
+export async function postByCall<T extends { status: number }>(
+  tenantId: string,
+  client: { call: (path: string, input: unknown) => Promise<T> },
+  input: { id: string },
+): Promise<T> {
+  const answer = await client.call('invoicing.documents.post', input);
+  if (answer.status === 200) await expectBalanced(tenantId, input.id);
+  return answer;
+}
+
+/**
+ * KI2: of each tax row Σ `net_base` of its lines is `taxable_base`, and Σ of the rows `total_base`;
+ * the same of the amounts in the currency of the document, and every line has its tax row.
+ */
+export async function expectBalanced(tenantId: string, id: string): Promise<void> {
+  const [header, lines, taxes] = await Promise.all([
+    storedInvoice(tenantId, id),
+    storedRows(tenantId, 'rt_invoice_line', id),
+    storedRows(tenantId, 'rt_invoice_tax', id),
+  ]);
+  const sum = (rows: Stored[], column: string) =>
+    rows.reduce((total, row) => total + BigInt(row[column] as number), 0n);
+  expect(taxes.length).toBeGreaterThan(0);
+  for (const { net, taxable, tax, totals } of [
+    {
+      net: 'net_base',
+      taxable: 'taxable_base',
+      tax: 'tax_base',
+      totals: ['net_total_base', 'tax_total_base', 'total_base'],
+    },
+    {
+      net: 'net_amount',
+      taxable: 'taxable',
+      tax: 'tax',
+      totals: ['net_total', 'tax_total', 'total'],
+    },
+  ]) {
+    for (const row of taxes) {
+      const own = lines.filter((l) => l.tax_category === row.category && l.tax_rate === row.rate);
+      expect(sum(own, net), `${net} ${row.category} ${row.rate}`).toBe(sum([row], taxable));
+    }
+    const [sumNet, sumTax] = [sum(taxes, taxable), sum(taxes, tax)];
+    expect(sum(lines, net)).toBe(sumNet);
+    expect(totals.map((column) => sum([header], column))).toEqual([
+      sumNet,
+      sumTax,
+      sumNet + sumTax,
+    ]);
+  }
 }
 
 /** Waits until one backend waits for a lock the backend `pid` holds. */

@@ -112,6 +112,18 @@ export const invoicingSettingsSetInputSchema = z.strictObject({
   patch: invoicingSettingsPatchSchema,
 });
 
+/**
+ * `exchangeRate`: units of the company's currency for one of the invoice's, as decimal text.
+ * `expectedTotal`: the total the person was shown, in minor units. A screen always sends it.
+ */
+export const invoicingPostInputSchema = z.strictObject({
+  id: idSchema,
+  expectedVersion: z.number().int(),
+  commandId: z.string().uuid(),
+  exchangeRate: z.string().max(30).optional(),
+  expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
+});
+
 export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
 export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
 export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;

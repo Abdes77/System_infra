@@ -35,6 +35,7 @@ import {
   invoicingWorkspace,
   memberOf,
   pastMidnight,
+  post as postDocument,
   SEK,
   sql,
   storedInvoice,
@@ -901,6 +902,31 @@ describe('a formula of the tenant on a value of the money', () => {
     await recalcInvoices({ ...ctx, tenantId: own.tenant, commit }, { adapter });
     expect([30_000, 15_000]).toContain((await stood()).net);
     await own.run();
+  }, 60_000);
+
+  it('that reads such a figure: no write of a posting starts the job again', async () => {
+    // Settles after the second save: the line is then computed with the discount it leads to.
+    const discount = { formula: 'IF(AMOUNT(net_amount) > 5, 50, 0)' };
+    const own = await owned([onTemplate('discount_percent', 'line', discount)]);
+    const { id } = await own.maker.draft({ legal_entity: own.seller, buyer_name: 'Kim Berg' });
+    await own.run();
+    await own.maker.change('invoice', id, { note: 'settled' });
+    await own.run();
+    /** What stands now, and again after the jobs: they must have written nothing. */
+    const rests = async (document: string) => {
+      const all = async () => [
+        await storedInvoice(own.tenant, document),
+        await storedRows(own.tenant, 'rt_invoice_line', document),
+        await storedRows(own.tenant, 'rt_invoice_tax', document),
+      ];
+      const before = await all();
+      const ran = await own.run();
+      expect(ran.filter((r) => r.outcome !== 'done')).toEqual([]);
+      expect(await all()).toEqual(before);
+    };
+    expect((await postDocument(own.member, { id })).refused).toBeNull();
+    expect(await storedInvoice(own.tenant, id)).toMatchObject({ status: 'posted', total: 6_250 });
+    await rests(id);
   }, 60_000);
 
   it('worked out only when shown, or not stored yet: no figures, and the reason, never a wrong sum', async () => {

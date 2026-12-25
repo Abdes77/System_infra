@@ -6,10 +6,12 @@ import { procedure } from '../meta.ts';
 import {
   invoicingCalculateInputSchema,
   invoicingCalculationSchema,
+  invoicingPostInputSchema,
   invoicingSettingsGetInputSchema,
   invoicingSettingsSchema,
   invoicingSettingsSetInputSchema,
 } from '../schemas/invoicing.ts';
+import { recordRowSchema } from '../schemas/records.ts';
 
 const core = { feature: 'invoicing.core', scope: 'tenant' } as const;
 
@@ -24,6 +26,18 @@ export const invoicing = {
     calculate: procedure({ ...core, effect: 'read' })
       .input(invoicingCalculateInputSchema)
       .output(invoicingCalculationSchema),
+    /**
+     * Makes the draft a posted document with the next number of its company, or changes nothing. The
+     * action `post` of the invoice's type decides (else `FORBIDDEN`). `VALIDATION` with every issue
+     * that stands against it, or `hidden_field` alone when something it rests on is hidden from the
+     * caller; `CONFLICT` (reason `stale_version`) when it, or what it rests on, changed, and when
+     * `expectedTotal` is given and is not what the document comes to now: a line changed by
+     * somebody else shows only there. The same `commandId` sent again posts nothing and answers the
+     * record.
+     */
+    post: procedure({ ...core, effect: 'change' })
+      .input(invoicingPostInputSchema)
+      .output(recordRowSchema),
   },
   settings: {
     /** The defaults at `version` 0 while the entity has none saved. */

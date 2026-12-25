@@ -427,6 +427,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
             [SCHEDULE_BOOKING_TYPE_ID]: rule,
             ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
+            [INVOICE_TYPE_IDS.invoice]: { ...rule, actions: { post: { allow: true } } },
           },
         },
       },

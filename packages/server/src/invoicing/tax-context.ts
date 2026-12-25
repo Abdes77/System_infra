@@ -72,11 +72,25 @@ export interface BuyerVatQuestion {
   ask: 'draft' | 'posting';
 }
 
+/** What names a check of a VAT number, without the number: the id VIES gave it and its day. */
+export interface VatEvidence {
+  requestIdentifier: string;
+  /** `YYYY-MM-DD`, UTC. */
+  day: string;
+}
+
+const evidenceOf = ({ requestIdentifier, checkedAt }: VatCheck): VatEvidence => ({
+  requestIdentifier,
+  day: checkedAt.slice(0, 10),
+});
+
 export interface BuyerVatAnswer {
   /** null: not known. */
   valid: boolean | null;
   /** Nobody could be asked now and no stored check is good enough: a posting is refused. */
   issue?: 'vat_check_unavailable';
+  /** The check a posting went by: the evidence of the seller, for its audit row. */
+  check?: VatEvidence;
 }
 
 const isRefusal = (error: unknown, path: string, code: string): boolean =>
@@ -139,10 +153,10 @@ export async function buyerVatValid(
     return { valid: stored && stored.status === 'valid' };
   }
   const check = await askedNow(ctx, vatNumber, requester, deps);
-  if (check) return { valid: check.status === 'valid' };
+  if (check) return { valid: check.status === 'valid', check: evidenceOf(check) };
   const input = { vatNumber, requester, maxAgeDays: FALLBACK_MAX_DAYS };
   const older = await storedVatCheck(ctx.db, input, deps);
   return older?.status === 'valid'
-    ? { valid: true }
+    ? { valid: true, check: evidenceOf(older) }
     : { valid: null, issue: 'vat_check_unavailable' };
 }

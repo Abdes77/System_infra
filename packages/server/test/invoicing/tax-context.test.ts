@@ -236,10 +236,16 @@ function vies(status: ViesAnswer['status'], ageDays = 0): ViesAdapter & { calls:
     calls,
     check: async (query) => {
       calls.push(query);
-      return { status, checkedAt: new Date(Date.now() - ageDays * DAY_MS).toISOString() };
+      const checkedAt = new Date(Date.now() - ageDays * DAY_MS).toISOString();
+      return { status, checkedAt, requestIdentifier: `vies-${ageDays}` };
     },
   };
 }
+/** What a posting is told of the check the adapter answered `ageDays` ago. */
+const checkOf = (ageDays: number) => ({
+  requestIdentifier: `vies-${ageDays}`,
+  day: new Date(Date.now() - ageDays * DAY_MS).toISOString().slice(0, 10),
+});
 /** Stores the check the entity got `ageDays` ago. */
 async function stored(
   f: Fixture,
@@ -275,11 +281,14 @@ describe('the VAT number of the buyer, for a posting', () => {
     const f = await fresh();
     const id = await sweden(f);
     const now = vies('valid');
-    expect(await ask(f, id, 'posting', now, ' de 123.456-788')).toEqual({ valid: true });
+    expect(await ask(f, id, 'posting', now, ' de 123.456-788')).toEqual({
+      valid: true,
+      check: checkOf(0),
+    });
     expect(now.calls).toEqual([
       { country: 'DE', number: BUYER, requester: { country: 'SE', number: SELLER } },
     ]);
-    expect(await ask(f, id, 'posting', now)).toEqual({ valid: true });
+    expect(await ask(f, id, 'posting', now)).toEqual({ valid: true, check: checkOf(0) });
     expect(now.calls).toHaveLength(1);
     expect(await counted(f)).toEqual({ checks: 1, asked: 1 });
   });
@@ -287,7 +296,10 @@ describe('the VAT number of the buyer, for a posting', () => {
   it('an invalid answer is no', async () => {
     const f = await fresh();
     const id = await sweden(f);
-    expect(await ask(f, id, 'posting', vies('invalid'))).toEqual({ valid: false });
+    expect(await ask(f, id, 'posting', vies('invalid'))).toEqual({
+      valid: false,
+      check: checkOf(0),
+    });
   });
 
   it('a valid check of 20 days answers without a call, one of 31 days is asked again', async () => {
@@ -295,13 +307,13 @@ describe('the VAT number of the buyer, for a posting', () => {
     const id = await sweden(f);
     await stored(f, id, 'valid', 31);
     const no = vies('invalid', 20);
-    expect(await ask(f, id, 'posting', no)).toEqual({ valid: false });
+    expect(await ask(f, id, 'posting', no)).toEqual({ valid: false, check: checkOf(20) });
     expect(no.calls).toHaveLength(1);
 
     const other = await sweden(f, OTHER_SELLER);
     await stored(f, other, 'valid', 20);
     const silent = vies('unavailable');
-    expect(await ask(f, other, 'posting', silent)).toEqual({ valid: true });
+    expect(await ask(f, other, 'posting', silent)).toEqual({ valid: true, check: checkOf(20) });
     expect(silent.calls).toEqual([]);
   });
 
@@ -314,10 +326,10 @@ describe('the VAT number of the buyer, for a posting', () => {
     await stored(f, id, 'valid', 366);
     expect(await ask(f, id, 'posting', down)).toEqual(unavailable);
     await stored(f, id, 'valid', 60);
-    expect(await ask(f, id, 'posting', down)).toEqual({ valid: true });
+    expect(await ask(f, id, 'posting', down)).toEqual({ valid: true, check: checkOf(60) });
     expect(down.calls).toHaveLength(3);
     // Switched off (`VIES_SOURCE=off`): the same, with nobody to ask.
-    expect(await ask(f, id, 'posting', null)).toEqual({ valid: true });
+    expect(await ask(f, id, 'posting', null)).toEqual({ valid: true, check: checkOf(60) });
     expect(await ask(f, none, 'posting', null)).toEqual(unavailable);
   });
 
@@ -337,7 +349,7 @@ describe('the VAT number of the buyer, for a posting', () => {
     await stored(f, known, 'valid', 60);
     f.ctx = { ...f.ctx, limits: { ...f.ctx.limits, [VAT_CHECKS_LIMIT_KEY]: 0 } };
     const now = vies('valid');
-    expect(await ask(f, known, 'posting', now)).toEqual({ valid: true });
+    expect(await ask(f, known, 'posting', now)).toEqual({ valid: true, check: checkOf(60) });
     expect(await ask(f, unknown, 'posting', now)).toEqual(unavailable);
     expect(now.calls).toEqual([]);
     expect(await counted(f)).toEqual({ checks: 1, asked: 1 });
