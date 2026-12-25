@@ -695,6 +695,11 @@ against it, signs in and reads a record, checks that `/api/health` answers `503
 database-unavailable` once that database is gone, and prints how long the restore took
 (`pnpm rehearse:recovery --log` also writes the time into `docs/KPI_LOG.md`).
 
+If any plan or tenant has had `ai.overage`: the copy knows what was reported to Stripe only up to its
+`takenAt` time. Switch the client project's cron off before step 7 and follow "After a restore of the
+platform database" under "Billed AI use beyond the allowance" before switching it on again (step 8
+checks that the cron runs: do that check only then), or AI use is lost or billed twice.
+
 1. At another host (another account, if the account is lost), create a PostgreSQL 16 database in
    an EU region. Note its direct address (no `-pooler` in the host name). Call it `DIRECT_URL`
    below. The database must be empty.
@@ -2644,6 +2649,8 @@ The uptime alert `standby-lag` fires when the watcher's heartbeat stops for two 
 
 Use this when the primary's region is lost. Changes made after the standby's data-up-to time may be lost. Nobody is signed out. If the database itself can be restored in its region, see "Restore a backup or a point in time"; without a standby, "Come back at another host from the nightly copy".
 
+If any plan or tenant has had `ai.overage`: the standby knows what was reported to Stripe only up to its data-up-to time. Switch the client project's cron off before step 4 (the switch redeploys, and the cron would run at once) and follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before switching it on again, or AI use is lost or billed twice. A planned switch loses nothing and needs none of this.
+
 1. In a clone with `pnpm install` done, export the variables of "Set up the standby" step 1 and:
    - `SWITCH_CLIENT_<VARIABLE>` and `SWITCH_ADMIN_<VARIABLE>`: the new values of `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every `TENANT_DATABASE_URL_<ID>` of each project, the pooled addresses at the standby's host of `erp_client` (client) and `erp_admin` (admin);
    - `STANDBY_HOSTING_REGION` (the hosting region next to the standby, for example `lhr1`), `APP_DOMAIN`;
@@ -3480,7 +3487,11 @@ With one customer:
   `select platform_api.meter_open();` before and after it.
 - (i) After a restore of the platform database `reported` and `pending` are older than what Stripe
   holds: before cron runs again, `reported` must be set from Stripe's sum (below), or use is lost or
-  billed twice.
+  billed twice. A switch to the standby after a lost region and a database made from the nightly
+  copy are such a restore too: the rows are as old as the standby's data-up-to time or the copy.
+  From older rows the job sends an event under an identifier Stripe has already taken: for at least
+  a day Stripe drops it, and the use it should have carried is lost; later Stripe may count it, and
+  the use reported before is billed a second time.
 - (j) Seats of a subscription with a metered item are changed in the app: Stripe's customer portal
   does not offer it. In the app that needs the feature `billing.self_service`, which no plan has by
   default; give it to the plans with `ai.overage` (`plans.setFeature`), or change the seats for the
@@ -3499,6 +3510,9 @@ With one customer:
   wrong item, or as 1.
 
 **After a restore of the platform database** (see "Restore a backup or a point in time").
+The same steps after "Switch to the standby (lost region)" with `--disaster` and after "Come back
+at another host from the nightly copy"; "the restored database" is then the standby that was opened
+or the database made from the copy, and "the restore point" its data-up-to or `takenAt` time.
 
 1. Cron stays off: disable the Cron Jobs of the client project in Vercel before the apps are pointed
    at the restored database, and do not call `/api/internal/cron` by hand.
