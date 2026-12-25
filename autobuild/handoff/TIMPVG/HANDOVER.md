@@ -4,13 +4,13 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 
 ## Where it stands
 
-- Steps 01 to 09, 05a, 08a, 10a and 10b (13 of 16): built, each reviewed by an agent that did not see the build, gate passed, pushed. The last four: S08a 983fe7d7d / 6007dd8d2, S09 39a1f182c / 4f41d90f3, S10a 126806750 / eef7fe02c, S10b ff4cee3b2 / cf058e7f8.
+- Steps 01 to 09, 05a, 08a, 10a, 10b and 10c (14 of 16): built, each reviewed by an agent that did not see the build, gate passed, pushed. The last five: S08a 983fe7d7d / 6007dd8d2, S09 39a1f182c / 4f41d90f3, S10a 126806750 / eef7fe02c, S10b ff4cee3b2 / cf058e7f8, S10c da274de24 / a887c02a3.
 - S07, S08a and S10a changed `connectors/call.ts` (another chain's file) by the chain's ruling; S10a was read again on the stronger model (`git show d2c0a59bc:autobuild/handoff/reviews/timpvg-fable-s10a.md`): S10c is the answer. For its owner: TIMPVG-F1 to F3 in `autobuild/FINDINGS.md`.
-- Merged on 24 December: main 72a6fb265 (749d49d43, has pull request 210), before S10b.
+- Merged: main 72a6fb265 (749d49d43) before S10b, main fccd63fb6 (beab18bfc, 25 December) before S10; typecheck, lint, check 0 after it. K1 with --gate is owed on the merged tree.
 
 ## Next, in order
 
-1. TIMPVGS10c on call.ts (the placeholder is not cleaned again, holes in the tests, the threat model). Tell the chain its build and review ids and WAIT for its word on the line of `cleanOf` before the full run of S10.
+1. The chain has said yes to the line of `cleanOf`; the review of S10c added `cleanOutput` (names of declared outputs), which the chain reads on its own time. Nothing waits for it.
 2. TIMPVGS10 (acceptance): its files exist, its first full run was red. The new run covers 10a, 10b and 10c. Before it prune, `vacuum analyze`, restart the database. Red ONLY by time in KINB9 (line 215) or T10B case 3, each green alone three times, or in intake/decide/speed.test.ts by its CPU figure, green alone five of five:
    it counts by the chain's rule, with exit 1 and the cases named in the pull request. Any other red does not. Then TIMPVGS11 (documents).
 3. Closing: archive to `autobuild/archive/TIMPVG/`, last checks, "ready" to the chain.
@@ -42,6 +42,7 @@ TIMPV1's repair of TIMPVM-F1 in `runRead` (a page with only deleted ids is no em
 ## Not verified
 
 - Nothing was ever checked against Google: every fact is from the notes of part 40, the types of the npm packages or memory (list "Not confirmed" in the head of google.ts, report of S01).
+- Deploy line for "ready": no new variable of the server, no start-up check, no migration; two feature keys that start off; granted to no workspace before TIMPVH is in main. The two variables in `.env.example` are for the live test only.
 - The last green full `pnpm verify` is S09's (24 December, main 42dad6d6b, 3,691 s: 89,622 passed), made BEFORE the two repairs of its review. S10's first run (4,234 s) was red in three timing tests outside the track:
   KINB9 line 215 and T10B case 3 (both green alone 3 of 3), intake/decide/speed.test.ts (alone red 2 of 3; pull request 210 repairs it).
 
