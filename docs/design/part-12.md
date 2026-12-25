@@ -221,6 +221,9 @@ it. Checked, on the server, whatever the browser sends:
   value (the formula of the field, or anything that formula reads; for a link rule, a field in a
   read condition of the linked type): the publisher must hold the action on the type without a
   condition. Holding the role itself does not count here.
+- Everywhere above, a condition over a field hidden from the member is not covered by an
+  unconditional right: only the same condition in one of their own roles covers it (review of
+  24 December 2026, F1). Which records the role shows would tell them the value.
 - A tenant whose only members with `manageMembers` hold the role being changed cannot lock
   itself out: removing the last `manageMembers` holder is refused (`last_admin`).
 

@@ -6,7 +6,11 @@
 // are first asked of `coverIssues` against the actor's service policy (§2.11, which never allows
 // more than the actor's roles allow any user); where its rule refuses, or cannot answer (a
 // condition with a variable), each actor role is compared with the target as written.
-import type { AccessRule } from '@erp/records/model';
+//
+// Beside that, no condition may name a field hidden from the actor unless they hold it as written:
+// which records the target then shows would tell them the hidden value. `conditionIssues` of
+// `@erp/server` (design part 8, 2.26) is the same rule for a service role.
+import type { AccessPolicy, AccessRule } from '@erp/records/model';
 import { EXPORT_ACTION, type RoleDef, RULE_ACTIONS, type TypeRule } from './contract.ts';
 import { actionMap, buildAccessPolicy, grantsOf, namedRule } from './policy.ts';
 import {
@@ -100,6 +104,56 @@ function onlyUnconditional(target: RoleDef, linked: boolean): (rule: unknown) =>
   return (rule) => namesVar(rule, variable) || (links && isObject(rule) && has(rule, 'via'));
 }
 
+/** The ids that the operands `{ field }` of the raw JSON name, at any depth. */
+function fieldsNamed(x: unknown): Set<string> {
+  const out = new Set<string>();
+  const stack: unknown[] = [x];
+  const seen = new Set<object>();
+  while (stack.length > 0) {
+    const y = stack.pop();
+    if (!isObject(y) || seen.has(y)) continue;
+    seen.add(y);
+    if (!Array.isArray(y) && Object.hasOwn(y, 'field') && typeof y.field === 'string') {
+      out.add(y.field);
+    }
+    stack.push(...Object.values(y));
+  }
+  return out;
+}
+
+/** Whether a field of a type is hidden from the holder of a policy. */
+type HiddenField = (typeId: string, fieldId: string) => boolean;
+
+/**
+ * The fields hidden from the holder of `policy`: those of its `hidden`, and the same of each policy
+ * `applied` makes of it (`CoverOptions.applied`), which is asked on the first question only: a
+ * role without a condition asks for no formula work.
+ */
+function hiddenFrom(policy: AccessPolicy, applied: CoverOptions['applied']): HiddenField {
+  let policies: AccessPolicy[] | undefined;
+  return (typeId, fieldId) => {
+    policies ??= [policy, ...(applied?.(policy) ?? [])];
+    return policies.some(({ types }) => {
+      const entry = Object.hasOwn(types, typeId) ? types[typeId] : undefined;
+      return entry?.hidden.includes(fieldId) === true;
+    });
+  };
+}
+
+/** What `covers` and `coversChangedConditions` are told beside the roles. */
+export interface CoverOptions {
+  /** The target is a portal role (§1.7). */
+  linked?: boolean;
+  /**
+   * The actor's policy as the record store applies it (`effectivePolicy`, §3.10), on each schema the
+   * roles are read with: a field one of them hides counts as hidden, so one calculated from a
+   * hidden field, numbered by one or started from one by a default. Without it only what the
+   * actor's roles hide themselves counts. Given by the caller, because this package holds no
+   * schema and loads no formula code.
+   */
+  applied?: (policy: AccessPolicy) => readonly AccessPolicy[];
+}
+
 /** A role's own rule for one action, own members only. */
 const ownAction = (rule: TypeRule, action: string): unknown =>
   Object.hasOwn(rule, action) ? (rule as Record<string, unknown>)[action] : undefined;
@@ -174,11 +228,14 @@ function fieldProbe(target: RoleDef): RoleDef {
  * `via` beside it; with `linked`, passed for a portal role, every rule with `via` is judged so
  * (another portal role of the same user may open the linked type through that variable) and every
  * rule that names a `{ var }` at all (each stands for something else for a portal user).
+ * An action or named action whose condition names a field hidden from the actor (`hiddenFrom`) is
+ * held only by a rule of one actor role equal as written, and one with a branch through such a
+ * field by none: the records it admits would tell the actor the hidden value.
  */
 export function covers(
   actorRoles: readonly RoleDef[],
   target: RoleDef,
-  options?: { linked?: boolean },
+  options?: CoverOptions,
 ): DelegationResult {
   if (hasUnexpandedTags(target)) {
     return { ok: false, reasons: [{ path: 'tagRules', code: EXCEEDS }] };
@@ -214,6 +271,21 @@ export function covers(
     wanted: unknown,
   ): boolean =>
     strict(wanted) ? mine.some((r) => unconditional(pick(r))) : heldByOne(mine, pick, wanted);
+  const hidden = hiddenFrom(holder.policy, options?.applied);
+  /** The rule names a field hidden from the actor, and no actor role holds it as written. */
+  const tells = (
+    typeId: string,
+    mine: readonly TypeRule[],
+    pick: (rule: TypeRule) => unknown,
+    wanted: unknown,
+  ): boolean => {
+    if (!isObject(wanted)) return false;
+    const isHidden = (id: string) => hidden(typeId, id);
+    if ([...fieldsNamed(wanted.via)].some(isHidden)) return true;
+    if (![...fieldsNamed(wanted.when)].some(isHidden)) return false;
+    const want = written(wanted);
+    return want === null || !mine.some((rule) => written(pick(rule)) === want);
+  };
   const targetRules: Record<string, unknown> = isObject(target.rules) ? target.rules : {};
   for (const typeId of Object.keys(targetRules)) {
     const rule = targetRules[typeId];
@@ -225,7 +297,10 @@ export function covers(
       if (!allowsRaw(wanted)) continue;
       const path = `rules.${typeId}.${action}`;
       const byPolicy = !namesVar(wanted) && !strict(wanted) && !refused.has(path);
-      if (!byPolicy && !held(mine, (r) => ownAction(r, action), wanted)) paths.add(path);
+      const pick = (r: TypeRule) => ownAction(r, action);
+      if ((!byPolicy && !held(mine, pick, wanted)) || tells(typeId, mine, pick, wanted)) {
+        paths.add(path);
+      }
     }
 
     // Named actions (§2.2): each key of a well-formed map, and `export` (its `read` without one).
@@ -245,7 +320,10 @@ export function covers(
         byPolicy =
           role.allow !== true || (H_t !== undefined && ruleCovers(namedRule(H_t, key), role));
       }
-      if (!byPolicy && !held(mine, (r) => namedOf(r, key), wanted)) paths.add(path);
+      const pick = (r: TypeRule) => namedOf(r, key);
+      if ((!byPolicy && !held(mine, pick, wanted)) || tells(typeId, mine, pick, wanted)) {
+        paths.add(path);
+      }
     }
   }
 
@@ -294,14 +372,23 @@ const followsLink = (rule: unknown, links: ReadonlySet<string>): boolean =>
  * is its `read`) whose condition names a changed field, or that follows a changed link, allows
  * other records than before although it reads the same; the actor must then hold that action on the
  * type without a condition and without `via`. Holding the target itself, or the same condition,
- * does not count. The reasons are named and sorted as those of `covers`.
+ * does not count. Nor does it when a changed field the condition names is hidden from the actor
+ * (`options.applied`): they would choose what the condition says of a value they may not see. The
+ * reasons are named and sorted as those of `covers`.
  */
 export function coversChangedConditions(
   actorRoles: readonly RoleDef[],
   target: RoleDef,
   changed: ChangedConditions,
+  options?: Pick<CoverOptions, 'applied'>,
 ): DelegationResult {
   const actors = uniqueById(actorRoles);
+  const hidden = hiddenFrom(buildServicePolicy(actors), options?.applied);
+  const tells = (typeId: string, rule: unknown): boolean =>
+    isObject(rule) &&
+    [...fieldsNamed([rule.when, rule.via])].some(
+      (id) => (changed.fields.has(id) || changed.links.has(id)) && hidden(typeId, id),
+    );
   const paths = new Set<string>();
   const affected = (rule: unknown): boolean =>
     conditionNames(rule, changed.fields) || followsLink(rule, changed.links);
@@ -311,16 +398,18 @@ export function coversChangedConditions(
     const rule = raw as TypeRule;
     const mine = actorRulesFor(actors, typeId);
     for (const action of RULE_ACTIONS) {
-      if (!affected(ownAction(rule, action))) continue;
-      if (!mine.some((r) => unconditional(ownAction(r, action)))) {
+      const wanted = ownAction(rule, action);
+      if (!affected(wanted)) continue;
+      if (!mine.some((r) => unconditional(ownAction(r, action))) || tells(typeId, wanted)) {
         paths.add(`rules.${typeId}.${action}`);
       }
     }
     const map = actionMap(rule);
     if (map === null) continue; // a malformed map gives nothing
     for (const key of new Set([EXPORT_ACTION, ...Object.keys(map ?? {})])) {
-      if (!affected(namedOf(rule, key))) continue;
-      if (!mine.some((r) => unconditional(namedOf(r, key)))) {
+      const wanted = namedOf(rule, key);
+      if (!affected(wanted)) continue;
+      if (!mine.some((r) => unconditional(namedOf(r, key))) || tells(typeId, wanted)) {
         paths.add(`rules.${typeId}.actions.${key}`);
       }
     }

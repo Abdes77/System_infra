@@ -7,15 +7,25 @@
 //   published configuration (as `workflows.check` reads them, never `ctx.policy`, which a preview
 //   header replaces): a record type the caller cannot read and a field hidden from them (a computed
 //   field over a hidden input included, `effectivePolicy`) are taken out of the draft schema
-//   first, so each is answered exactly like one that does not exist. Staff's work is checked
-//   against the whole draft. It writes nothing.
+//   first, so each is answered exactly like one that does not exist, also where the draft moved
+//   such a field to a type they read (`draftPolicy`). A record type that stands only
+//   in the draft has no published rights: it is shown to a holder of `config.edit.data` where the
+//   feature `builder` is on, as `builder.draftGet` shows it (`draftPolicy`; step TUI05S11b).
+//   Staff's work is checked against the whole draft. It writes nothing.
 // - `functions` is the function list of the language.
 // - `plans` sends plans to the browser: per record type the caller may read, only the plans whose
 //   every input (own fields, `via` hops and targets, rollup sources, measures and conditions) the
 //   caller's effective policy shows, and rule messages only of readable types. Never the text.
 // - `status` reads `tenant.computed_fields`; `retry` restarts a `failed` field in one
 //   `commitChange` that also queues `formula.recalc` for its type.
-import { type ConfigStack, type EffectiveConfig, effectiveConfig, toSchemaView } from '@erp/config';
+import {
+  CONFIG_SCHEMA_VERSION,
+  type ConfigStack,
+  type EffectiveConfig,
+  effectiveConfig,
+  toSchemaView,
+} from '@erp/config';
+import { loadConfigInput } from '@erp/config/server';
 import { type Change, commitChange, ValidationError } from '@erp/db';
 import type { FormulaIssue, FType, Node, Plan } from '@erp/formula';
 import { toExpr } from '@erp/formula/expr';
@@ -31,6 +41,7 @@ import {
 } from '@erp/records/formula/server';
 import {
   type AccessPolicy,
+  type AccessRule,
   effectivePolicy,
   type SchemaView,
   SYSTEM_FIELDS,
@@ -38,7 +49,7 @@ import {
 import { FORMULA_RECALC_JOB } from '../jobs/formula-recalc.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { callerHolder } from '../workflows/caller-holder.ts';
-import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
+import { entryIds, hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 import { draftWithLayers } from './builder.ts';
 import { mapped } from './records.ts';
@@ -49,6 +60,10 @@ type Hidden = (typeId: string, fieldId: string) => boolean;
 
 /** Not a field id: `hidden(typeId, NO_FIELD)` is true exactly when the type cannot be read. */
 const NO_FIELD = '';
+/** The feature that shows a member the draft (`builder.draftGet`). */
+const BUILDER_FEATURE = 'builder';
+const DENY: AccessRule = { allow: false };
+const NO_OBJECTS = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
 /**
  * The formula type a default of a field of this type must have; a type that is absent (a
@@ -188,11 +203,97 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
   return out;
 }
 
-/** The draft schema as the holder may see it (the whole one for staff). */
-function draftSchemaFor(effective: EffectiveConfig, holder: PublishHolder | null): SchemaView {
-  const all = toSchemaView(effective);
-  if (holder === null) return all;
-  return visibleSchema(all, hiddenFor({ policy: effectivePolicy(holder.policy, all) }));
+/**
+ * Whether the published configuration keeps a field of the draft schema from a holder of `policy`,
+ * on whatever record type the draft has it (`typeId`): a published field by the holder's effective
+ * rights on the type it is published on; one whose id stands in the published stack without being
+ * a live field (removed, or an object of another kind) unless the template layers have it on this
+ * very type: the draft then only took back what the workspace had removed. When `published` may
+ * not be the version the draft was read on (`settled` false), also every field it does not hold.
+ */
+function keptBack(
+  published: ConfigStack,
+  known: ReadonlySet<string>,
+  policy: AccessPolicy,
+  settled: boolean,
+): Hidden {
+  /** The type each live field names, also one whose type is not live. */
+  const homes = (effective: EffectiveConfig): Map<string, string> =>
+    new Map(effective.objects.flatMap((o) => (o.kind === 'field' ? [[o.id, o.body.typeId]] : [])));
+  const live = effectiveConfig(published);
+  const hidden = hiddenFor({ policy: effectivePolicy(policy, toSchemaView(live)) });
+  const home = homes(live);
+  /** The same in the template layers alone; read only for a field that is not live. */
+  let below: Map<string, string> | undefined;
+  const belowOf = (fieldId: string) => {
+    below ??= homes(effectiveConfig({ layers: published.layers, doc: NO_OBJECTS }));
+    return below.get(fieldId);
+  };
+  return (typeId, fieldId) => {
+    const at = home.get(fieldId);
+    if (at !== undefined) return hidden(at, fieldId);
+    if (!settled) return true;
+    return known.has(fieldId) && belowOf(fieldId) !== typeId;
+  };
+}
+
+/**
+ * The holder's policy for a check against the draft schema `all`. Two things differ from the one
+ * of the published configuration:
+ *
+ * - With `builder` (the holder reads the same draft in the builder), a holder of
+ *   `config.edit.data` reads each record type that is only in the draft: its id is that of no entry
+ *   of the published stack, in the tenant's document (whole bodies, patches and tombstones alike)
+ *   or in a template layer, and the holder's published roles have no rule for it. Such an entry
+ *   allows reading and nothing else. Not when `settled` is false: `published` may then not be the
+ *   version the draft was read on.
+ * - A field the published configuration hides from the holder stays hidden on every type, wherever
+ *   the draft moved it and whatever formula the draft gave it (`keptBack`).
+ *
+ * Every other type keeps its published entry, or none. Give the result to `effectivePolicy`, which
+ * then also hides what is computed from a hidden field. Pure: no I/O.
+ */
+export function draftPolicy(
+  published: ConfigStack,
+  all: SchemaView,
+  holder: PublishHolder,
+  { builder = true, settled = true }: { builder?: boolean; settled?: boolean } = {},
+): AccessPolicy {
+  const { policy, grants } = holder;
+  const known = entryIds(published.doc);
+  for (const layer of published.layers) for (const id of entryIds(layer.doc)) known.add(id);
+  const types = { ...policy.types };
+  let changed = false;
+  if (builder && settled && grants['config.edit.data'] === true) {
+    for (const { id } of all.types) {
+      if (known.has(id) || Object.hasOwn(policy.types, id)) continue;
+      types[id] = {
+        read: { allow: true },
+        create: DENY,
+        update: DENY,
+        delete: DENY,
+        hidden: [],
+        readonly: [],
+      };
+      changed = true;
+    }
+  }
+  let hidden: Hidden | undefined;
+  const kept: Hidden = (typeId, fieldId) => {
+    hidden ??= keptBack(published, known, policy, settled);
+    return hidden(typeId, fieldId);
+  };
+  for (const type of all.types) {
+    const entry = Object.hasOwn(types, type.id) ? types[type.id] : policy.all;
+    if (entry?.read?.allow !== true) continue;
+    const more = type.fields
+      .map((f) => f.id)
+      .filter((id) => !entry.hidden.includes(id) && kept(type.id, id));
+    if (more.length === 0) continue;
+    types[type.id] = { ...entry, hidden: [...entry.hidden, ...more] };
+    changed = true;
+  }
+  return changed ? { ...policy, types } : policy;
 }
 
 export interface TypePlansOut {
@@ -347,7 +448,19 @@ export const formulas = {
       const found = await draftWithLayers(t.db);
       if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
       const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
-      const schema = draftSchemaFor(effectiveConfig(draft), await callerHolder(t));
+      const holder = await callerHolder(t);
+      const all = toSchemaView(effectiveConfig(draft));
+      // Staff's work is checked against the whole draft.
+      if (holder === null) return formulaCheck(all, input);
+      // Kept per version by the loader, so this and the read of `callerHolder` give one object.
+      const published = await loadConfigInput(t.db.tenantId);
+      const policy = draftPolicy(published, all, holder, {
+        builder: t.features.includes(BUILDER_FEATURE),
+        // A version published since the request began could make what the draft had taken from the
+        // published configuration look like something that was never in it.
+        settled: published.version === t.configVersion,
+      });
+      const schema = visibleSchema(all, hiddenFor({ policy: effectivePolicy(policy, all) }));
       return formulaCheck(schema, input);
     }),
   ),

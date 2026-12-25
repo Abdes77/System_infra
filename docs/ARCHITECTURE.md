@@ -2377,6 +2377,12 @@ Since this track there are also named actions, and a fourth file,
   (§2.13); the CSV lists with `action: 'export'`; the other two ask `store.allows`.
   `print.preview` is a read. The browser PDF reads `access.export` of `config.resolved` and prints no
   record where it is refused or opaque; the server cannot tell it from a read.
+- **Hidden fields in definitions** (review of 24 December 2026). Nobody makes live or hands out a
+  definition that would tell them a hidden value. `covers` refuses a condition over a field hidden
+  from the actor; `formulaPublishIssues` (`packages/server/src/procedures/formula-publish.ts`), in
+  the check of publish and rollback, refuses a changed default, show-when condition or rule over
+  one, and a change that opens a field its formula kept hidden, both by `draftPolicy` and
+  `effectivePolicy`; `effectivePolicy` hides a field whose default reads a hidden one.
 - **`covers`** (`packages/permissions/src/delegation.ts`, permissions.md §2.14, pure): may the holder
   of these roles hand out that role. Grants, each action and named action, and the visible and writable
   fields after tag expansion; conditions and branches are compared as written, never by meaning. Each
@@ -2498,7 +2504,7 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   `meta` (no feature: `NOT_FOUND`; no grant: `FORBIDDEN`), and `builder.draftApply` checks
   every operation against the grant of the kind it touches (`grantOfKind`, run by the store
   under its lock on the draft it writes); the builder shows a section only with its grant and
-  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` only calls
+  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` (and `publishing.ts` for the last two) only calls
   the tenant store and maps its errors (`ConfigConflictError` to `CONFLICT`, format and
   validation errors to `VALIDATION`). `builder.draftGet` returns the draft view with the
   documents of its pinned layers (`{ draft, layers }`). `Builder({ api, registry, source?,

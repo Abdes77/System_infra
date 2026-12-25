@@ -9,6 +9,7 @@ import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp
 import type { TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
 import { covers, grantsOf } from '@erp/permissions';
 import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
+import { effectivePolicy } from '@erp/records/model';
 
 /**
  * The delegation rule where roles are handed out (design part 12, 2.13): the live roles of the
@@ -69,7 +70,10 @@ export async function delegationOf(tenantId: string): Promise<Delegation> {
         // away needs no rights; handing it out is refused (fail closed; the known-role check and
         // `portal_role` normally refused it already).
         if (role === undefined) return isGone;
-        return covers(actorRoles, role, { linked: audience === 'portal' }).ok;
+        return covers(actorRoles, role, {
+          linked: audience === 'portal',
+          applied: (policy) => [effectivePolicy(policy, schemaOf())],
+        }).ok;
       };
       const added = after.filter((id) => !before.includes(id) && !covered(id, false));
       const removed = before.filter((id) => !after.includes(id) && !covered(id, true));

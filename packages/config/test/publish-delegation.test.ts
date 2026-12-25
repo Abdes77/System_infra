@@ -836,3 +836,50 @@ describe('200 generated sequences', () => {
     expect(acceptedChanged).toBeGreaterThan(5);
   });
 });
+
+// Review finding F1: a role condition over a field hidden from the publisher.
+describe('a condition over what is hidden from the publisher', () => {
+  const FLAG = id(30);
+  const over = (fieldId: string) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: fieldId }, right: { value: 'x' } },
+  });
+  /** R shows the records its condition admits, and hides the hidden fields as the publisher's role does. */
+  const reading = (fieldId: string) =>
+    role(R, 'x_r', {
+      rules: { [T1]: { read: { allow: true, when: over(fieldId) } } },
+      tagRules: { secret: 'hidden' },
+    });
+  const flag = (formula: string) => field(FLAG, T1, 'x_flag', 9, { computed: { formula } });
+
+  it('is refused on the field itself and on one calculated from it', () => {
+    expect(issuesOf(stackOf(docOf([...PUBLISHED.objects, reading(NOTE)])))).toEqual(refused(R));
+    expect(issuesOf(stackOf(docOf([...PUBLISHED.objects, reading(NAME)])))).toEqual([]);
+    // A calculated field carries the tags of what it reads; without a tag rule it is hidden by §3.10.
+    const byField = { rules: { [T1]: { ...ALL, fields: { [NOTE]: 'hidden' } } } };
+    const at = (...objects: unknown[]) =>
+      stackOf(
+        docOf([
+          ...(PUBLISHED.objects as { id: string }[]).filter((o) => o.id !== P && o.id !== NOTE),
+          field(NOTE, T1, 'x_note', 2),
+          role(P, 'x_publisher', byField),
+          ...objects,
+        ]),
+      );
+    const r = (fieldId: string) =>
+      role(R, 'x_r', {
+        rules: {
+          [T1]: { read: { allow: true, when: over(fieldId) }, fields: { [NOTE]: 'hidden' } },
+        },
+      });
+    expect(issuesOf(at(flag('x_note'), r(FLAG)), at(flag('x_note')))).toEqual(refused(R));
+    expect(issuesOf(at(flag('x_name'), r(FLAG)), at(flag('x_name')))).toEqual([]);
+    // Published before, hidden then: a new formula in the same write does not open the condition.
+    expect(issuesOf(at(flag('x_name'), r(FLAG)), at(flag('x_note')))).toEqual(refused(R));
+    // The role stays as written and the write makes its condition speak of the hidden field.
+    expect(issuesOf(at(flag('x_note'), r(FLAG)), at(flag('x_name'), r(FLAG)))).toEqual(refused(R));
+    // An unrelated write beside it is not refused.
+    const more = field(id(31), T1, 'x_more', 10);
+    expect(issuesOf(at(flag('x_note'), r(FLAG), more), at(flag('x_note'), r(FLAG)))).toEqual([]);
+  });
+});

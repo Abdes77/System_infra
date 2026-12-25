@@ -218,7 +218,6 @@ describe('resolveConfig with computed fields (configuration.md §5.5, §5.8)', (
       F.item,
       F.customer,
       F.qty2,
-      F.dHidden,
       F.dVisible,
       F.sHidden,
       F.sVisible,
@@ -253,11 +252,12 @@ describe('resolveConfig with computed fields (configuration.md §5.5, §5.8)', (
     }
   });
 
-  it('a default, a show-when condition and a rule over the hidden field are left out; those over visible fields are kept', () => {
+  it('a field with a default, a show-when condition and a rule over the hidden field are left out; those over visible fields are kept', () => {
     const deal = typeOf(resolve([ROLE.clerk]), DEAL);
     const byId = new Map(deal.fields.map((f) => [f.id, f]));
-    expect(byId.get(F.dHidden)?.defaultValue).toBeUndefined();
-    expect(byId.get(F.dHidden)).toMatchObject({ key: 'd_hidden', type: 'number' });
+    // Not its default alone: a record starts with a copy of the hidden value in it, so the whole
+    // field is hidden (permissions.md §3.10; review finding F2a).
+    expect(byId.has(F.dHidden)).toBe(false);
     expect(byId.get(F.dVisible)?.defaultValue).toEqual({ formula: 'qty + 1' });
     expect(byId.get(F.sHidden)?.showWhen).toBeUndefined();
     expect(byId.get(F.sHidden)).toMatchObject({ key: 's_hidden', type: 'text' });

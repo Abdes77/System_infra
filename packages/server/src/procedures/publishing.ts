@@ -1,0 +1,202 @@
+// `builder.publish` and `builder.rollback` (docs/contracts/configuration.md §7.14, §7.15), and the
+// check they give the store (`publishCheck`): of the workflows they make live (design part 8,
+// 2.25, 2.26), of the formulas of record types (`formulaPublishIssues`: none may read what is
+// hidden from who publishes it) and of the roles (design part 12, 2.13: `exceeds_own_rights`,
+// `last_admin`). Apart from `builder.ts`: the check of the formulas uses `draftPolicy` of
+// `formulas.ts`, which reads the draft through `builder.ts`; in one file the two would load each
+// other in a circle.
+import {
+  addedTypeIds,
+  type EffectiveConfig,
+  effectiveConfig,
+  isMemberRole,
+  roleDelegationIssues,
+} from '@erp/config';
+import { holderAttributes, type PublishCheck, publish, rollback } from '@erp/config/server';
+import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
+import { grantsOf, type RoleDef } from '@erp/permissions';
+import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
+import { typesWrittenByOthers } from '@erp/records';
+import { listTenantMembers } from '../auth/index.ts';
+import { tenantContext } from '../middleware/context.ts';
+import {
+  publishedHolder,
+  workflowPublishIssues,
+  workflowsActiveOf,
+} from '../workflows/publish-check.ts';
+import { impl } from './base.ts';
+import { mapped } from './builder.ts';
+import { formulaPublishIssues } from './formula-publish.ts';
+
+/** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
+const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
+
+/**
+ * The ids of the live roles whose grants hold `manageMembers` (`customize` does not imply it). The
+ * grants are read as stored, so a portal role, which gives no grant and no member holds, is left
+ * out here.
+ */
+function managersOf(effective: EffectiveConfig): string[] {
+  return effective.objects
+    .filter((o) => o.kind === 'role')
+    .filter((o) => isMemberRole(o.body))
+    .filter(
+      (o) => grantsOf([{ id: o.id, grants: o.body.grants, rules: {} } as RoleDef]).manageMembers,
+    )
+    .map((o) => o.id)
+    .sort();
+}
+
+/**
+ * The check `publish` and `rollback` give the store (design part 8, 2.25, 2.26, 4.3; part 12,
+ * 2.13): it runs under the store's lock with the published stack and the stack the write makes
+ * live, so what it judges is what is written.
+ *
+ * Workflows: staff (`actor.staffId` set, as on the staff API's `tenantConfig.*`, and a support
+ * session) meet only the limit `workflows.active`. Anyone else is judged as the user of the actor
+ * (never `ctx.user`, which the staff API fills with a staff id, and never `ctx.policy`, which a
+ * preview replaces), with their roles read in the write's transaction and their rights in the
+ * published configuration, and, when a live role of that configuration names a role variable,
+ * their attributes read from `db` (the tenant's own) through the process-wide attribute cache
+ * (design part 12, 2.8).
+ *
+ * Roles (`roleDelegationIssues`): with `actor.userId` set (a support session too) each new or
+ * changed role must be covered by that member's roles, read in the write's transaction; staff
+ * without a user (the staff API) are not checked; with neither, every changed role is refused.
+ * On a record type that no version ever held and nobody else ever wrote a record of, a member who
+ * may edit record types counts as allowed the four actions (without that no member could make a
+ * type of their own usable).
+ * Formulas of record types (`formulaPublishIssues`), for the same people: a default, a show-when
+ * condition or a rule the write changes may not read what is hidden from that member, and the
+ * write may not take away the formula that keeps a field hidden from them.
+ * Then, given `memberIds` (reads the tenant's current members, called only when a role loses
+ * `manageMembers`, before the lock; the staff API gives none), `last_admin`: under the per-tenant
+ * lock of role assignments, when a member held a live role granting `manageMembers` before and
+ * none holds one after, each such role that lost the grant or was removed is refused.
+ *
+ * Every issue is reported together (workflows, then formulas, then roles, then `last_admin`) and
+ * refuses the write with VALIDATION; nothing is written.
+ */
+export function publishCheck(
+  actor: { userId: string | null; staffId: string | null },
+  limits: Readonly<Record<string, number>>,
+  db: TenantDb,
+  memberIds?: () => Promise<readonly string[]>,
+): PublishCheck {
+  const activeLimit = workflowsActiveOf(limits);
+  return async ({ before, after, roleIdsOf, inTransaction, neverHeld }) => {
+    const staff = actor.staffId !== null && actor.staffId !== undefined;
+    const userId = actor.userId ?? null;
+    const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
+    // Read for a support session too, which the workflow check skips and the others judge.
+    const holder =
+      userId === null || heldRoleIds === null
+        ? NOBODY
+        : publishedHolder(before, heldRoleIds, userId, await holderAttributes(before, db, userId));
+    const issues: ValidationIssue[] = workflowPublishIssues({
+      holder,
+      staff,
+      activeLimit,
+      before,
+      after,
+    });
+
+    const was = effectiveConfig(before);
+    const now = effectiveConfig(after);
+    // The staff API (staff without a user) is no tenant principal: not checked (design 2.13).
+    if (userId !== null || !staff) {
+      const judged = (newTypeIds?: readonly string[]): ValidationIssue[] => [
+        ...formulaPublishIssues({
+          holder,
+          before,
+          after,
+          was,
+          now,
+          ...(newTypeIds === undefined ? {} : { newTypeIds }),
+        }),
+        ...roleDelegationIssues({ before: was, after: now, heldRoleIds, newTypeIds }),
+      ];
+      let exceeding = judged();
+      // A record type this write creates had no role on it and holds no record of anyone else:
+      // judged once more with those types, and only then is the history of the tenant read. Until
+      // configuration.md §8.3 gave previews the published types, a preview could write records of a
+      // type only the draft has, and they stay, so `neverHeld` alone does not show it is empty.
+      const added = exceeding.length > 0 && userId !== null ? addedTypeIds(was, now) : [];
+      if (added.length > 0 && userId !== null) {
+        const fresh = await neverHeld(added);
+        const others = new Set(
+          await inTransaction((tx) => typesWrittenByOthers(tx, fresh, userId)),
+        );
+        const newTypeIds = fresh.filter((id) => !others.has(id));
+        exceeding = judged(newTypeIds);
+      }
+      issues.push(...exceeding);
+    }
+    if (memberIds !== undefined) {
+      const managersBefore = managersOf(was);
+      const managersAfter = new Set(managersOf(now));
+      const lost = managersBefore.filter((id) => !managersAfter.has(id));
+      // With no role losing the grant, whoever held one before still holds one after.
+      // The members are read only then, before the lock is taken (a publish that touches no
+      // manager role reads no members, so an ordinary publish costs no call to the sign-in store).
+      if (lost.length > 0) {
+        const members = await memberIds();
+        const lockedOut = await inTransaction(async (tx) => {
+          await lockRoleAssignments(tx);
+          return (
+            (await membersHolding(tx, managersBefore, members)) > 0 &&
+            (await membersHolding(tx, [...managersAfter], members)) === 0
+          );
+        });
+        if (lockedOut)
+          issues.push(...lost.map((id) => ({ path: `objects.${id}`, code: 'last_admin' })));
+      }
+    }
+    if (issues.length > 0) throw new ValidationError(issues);
+  };
+}
+
+/**
+ * How the check reads the current members of the tenant of the request for `last_admin`, only
+ * when a role loses `manageMembers`; none for the staff API (no tenant principal, staff without a
+ * user).
+ */
+function publishMembers(
+  t: ReturnType<typeof tenantContext>,
+): (() => Promise<string[]>) | undefined {
+  if (t.actor.userId === null || t.actor.userId === undefined) return undefined;
+  return async () => (await listTenantMembers(t.tenant.id, t.auth)).map((m) => m.userId);
+}
+
+export const publishing = {
+  publish: impl.builder.publish.handler(({ input, context, errors }) =>
+    mapped(errors, () => {
+      const t = tenantContext(context);
+      return publish(
+        t.db,
+        t.actor,
+        {
+          baseVersion: input.baseVersion,
+          expectedRev: input.expectedRev,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        },
+        publishCheck(t.actor, t.limits, t.db, publishMembers(t)),
+      );
+    }),
+  ),
+
+  rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
+    mapped(errors, () => {
+      const t = tenantContext(context);
+      return rollback(
+        t.db,
+        t.actor,
+        {
+          toVersion: input.toVersion,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        },
+        publishCheck(t.actor, t.limits, t.db, publishMembers(t)),
+      );
+    }),
+  ),
+};
