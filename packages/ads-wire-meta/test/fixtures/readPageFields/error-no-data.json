@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Made up to test us: without the list nobody knows what our app gets. Code and text are ours.",
+  "input": {
+    "identityId": "3001",
+    "appId": "7001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {}
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: data is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

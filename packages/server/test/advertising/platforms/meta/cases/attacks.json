@@ -2819,6 +2819,226 @@
       "given": "A's spending is read by country.",
       "wrong": "The row has account_id 1002: the spending of B's account. Not stored: B's spending as a figure of A; the days do not count as read.",
       "expect": "nothing_stored"
+    },
+    {
+      "id": "readPageFields.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readPageFields",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The Page in the request is 3002, the Page of B: GET /3002/subscribed_apps.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageFields.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readPageFields",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The Page in the request is 3002, the Page of B: GET /3002/subscribed_apps.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageFields.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "readPageFields",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageFields.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "readPageFields",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageFields.wrong_page_token.one_manager",
+      "requirement": "Q41.1551.2",
+      "operation": "readPageFields",
+      "attack": "wrong_page_token",
+      "under": "one_manager",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageFields.wrong_page_token.one_sign_in",
+      "requirement": "Q41.1551.2",
+      "operation": "readPageFields",
+      "attack": "wrong_page_token",
+      "under": "one_sign_in",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageFields.no_page_token.one_manager",
+      "requirement": "Q41.1551.1",
+      "operation": "readPageFields",
+      "attack": "no_page_token",
+      "under": "one_manager",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageFields.no_page_token.one_sign_in",
+      "requirement": "Q41.1551.1",
+      "operation": "readPageFields",
+      "attack": "no_page_token",
+      "under": "one_sign_in",
+      "given": "It is read which notices our app gets at A's Page 3001.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "removeLeadField",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The Page in the request is 3002, the Page of B: POST /3002/subscribed_apps.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "removeLeadField",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The Page in the request is 3002, the Page of B: POST /3002/subscribed_apps.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "removeLeadField",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "removeLeadField",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.wrong_page_token.one_manager",
+      "requirement": "Q41.1551.2",
+      "operation": "removeLeadField",
+      "attack": "wrong_page_token",
+      "under": "one_manager",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.wrong_page_token.one_sign_in",
+      "requirement": "Q41.1551.2",
+      "operation": "removeLeadField",
+      "attack": "wrong_page_token",
+      "under": "one_sign_in",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.no_page_token.one_manager",
+      "requirement": "Q41.1551.1",
+      "operation": "removeLeadField",
+      "attack": "no_page_token",
+      "under": "one_manager",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "removeLeadField.no_page_token.one_sign_in",
+      "requirement": "Q41.1551.1",
+      "operation": "removeLeadField",
+      "attack": "no_page_token",
+      "under": "one_sign_in",
+      "given": "The leads of A's Page 3001 are switched off, and its other notices stay.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readAccountCounter.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readAccountCounter",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "What A's account has spent by Meta's count is read before its first limit.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readAccountCounter.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readAccountCounter",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "What A's account has spent by Meta's count is read before its first limit.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readAccountCounter.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readAccountCounter",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "What A's account has spent by Meta's count is read before its first limit.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002 with the four fields, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readAccountCounter.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readAccountCounter",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "What A's account has spent by Meta's count is read before its first limit.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002 with the four fields, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readAccountCounter.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readAccountCounter",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "What A's account has spent by Meta's count is read before its first limit.",
+      "wrong": "The answer has account_id 1002: the count and the limit of B's account. Not stored: B's count as what A has spent; no limit is worked out from it.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "readAccountCounter.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readAccountCounter",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "What A's account has spent by Meta's count is read before its first limit.",
+      "wrong": "The answer has account_id 1002: the count and the limit of B's account. Not stored: B's count as what A has spent; no limit is worked out from it.",
+      "expect": "nothing_stored"
     }
   ]
 }

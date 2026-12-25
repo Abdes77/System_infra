@@ -1,0 +1,47 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Our app beside another one: \"A list of Application nodes\", each with its own fields. The page shows no filled list.",
+  "input": {
+    "identityId": "3001",
+    "appId": "7001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "category": "Business",
+          "link": "https://my-clever-domain-name.com/app",
+          "name": "Another App",
+          "id": "7002",
+          "subscribed_fields": ["feed", "leadgen"]
+        },
+        {
+          "category": "Business",
+          "link": "https://my-clever-domain-name.com/app",
+          "name": "Our App",
+          "id": "7001",
+          "subscribed_fields": ["feed", "messages", "mention"]
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "identityId": "3001",
+    "appId": "7001",
+    "at": "2026-12-22T12:00:00.000Z",
+    "known": true,
+    "fields": ["feed", "messages", "mention"]
+  }
+}

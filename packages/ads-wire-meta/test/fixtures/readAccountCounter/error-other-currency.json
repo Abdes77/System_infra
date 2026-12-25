@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Made up to test us: the amount would be read in a wrong unit. Code and text are ours.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "account_id": "1001",
+      "currency": "EUR",
+      "spend_cap": "0",
+      "amount_spent": "12345",
+      "id": "act_1001"
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "bad_currency",
+    "message": "the account has another currency than the one asked for, or one Meta does not list",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

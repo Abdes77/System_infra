@@ -66,7 +66,7 @@ export interface AttackCase {
   id: string;
   /** `Q41.1509`, or with its point `Q41.1552.1`. */
   requirement: string;
-  /** A name of the wire, `manager.<name>`, or one of the six extras. */
+  /** A name of the wire, `manager.<name>`, or one of the nine extras. */
   operation: string;
   attack: Attack;
   /** How both tenants are reached: accounts below our business, or accounts one person signed in. */

@@ -1,11 +1,13 @@
 // Lead forms of a Page and the leads people send with them. Written from
 // docs/research/advertising-wire-meta.md, sections `listLeadForms`, `listLeads`, `getLead`,
-// `createLeadForm` and `subscribeLeads`. Whose token a request carries is judged by `refusalOf`.
-import type { WireLead, WireLeadForm } from '@erp/ads-wire-meta';
-import { cannotSay, jsonAnswer, pageAnswer } from './answer.ts';
+// `createLeadForm` and `subscribeLeads`, and from the four pages of Meta about the apps of a Page, opened on
+// 25 December 2026: the reference of `/{page}/subscribed_apps` and the guides on webhooks for Pages, for
+// Messenger and for Instagram. Whose token a request carries is judged by `refusalOf`.
+import type { MetaPageFields, WireLead, WireLeadForm } from '@erp/ads-wire-meta';
+import { cannotSay, jsonAnswer, onePage, pageAnswer } from './answer.ts';
 import { made } from './creates.ts';
 import { errorAnswer } from './errors.ts';
-import type { Sayer, Understood } from './look.ts';
+import type { Look, Sayer, Understood } from './look.ts';
 import { checkFields, cursorOf, fieldsOf, understood } from './reads.ts';
 import {
   entriesOf,
@@ -95,10 +97,21 @@ function hearPost(parts: Parts): Understood | null {
     return understood('createLeadForm', formHeard(body), { objectIds: [page] });
   }
   members(Object.keys(body), { required: ['subscribed_fields'] });
-  if (!['"leadgen"', '["leadgen"]'].includes(JSON.stringify(body.subscribed_fields))) {
-    refuse(`subscribed_fields is ${JSON.stringify(body.subscribed_fields)}`);
+  const fields = fieldsHeard(body.subscribed_fields);
+  const operation = fields.includes('leadgen') ? 'subscribeLeads' : 'removeLeadField';
+  return understood(operation, { identityId: page, fields }, { objectIds: [page] });
+}
+
+/** Every field, in its order: whoever has fewer afterwards than before was cut off. Meta requires one,
+ *  and shows several as text with commas; its reference calls them a list. */
+function fieldsHeard(value: Json | undefined): string[] {
+  const fields = typeof value === 'string' ? value.split(',') : value;
+  const isWord = (one: Json) => typeof one === 'string' && /^[a-z][a-z0-9_]*$/.test(one);
+  if (!Array.isArray(fields) || fields.length === 0 || !fields.every(isWord)) {
+    return refuse(`subscribed_fields is ${JSON.stringify(value)}`);
   }
-  return understood('subscribeLeads', { identityId: page }, { objectIds: [page] });
+  if (new Set(fields).size !== fields.length) refuse('subscribed_fields names a field twice');
+  return fields;
 }
 
 /** The second a list of leads begins with. Without it, or with another test, more or fewer come. */
@@ -131,6 +144,13 @@ function hearGet(parts: Parts): Understood | null {
     const cursor = cursorOf(parts, ['fields']);
     checkFields(parts, ['id', 'name', 'status']);
     return understood('listLeadForms', { cursor }, { objectIds: [idOf(on)] });
+  }
+  if (edge === 'subscribed_apps') {
+    members(parts.headers.keys(), {});
+    // `after` and `fields` stand on no page of this edge.
+    if (cursorOf(parts, []) !== null) refuse('after is not known here');
+    const page = idOf(on);
+    return understood('readPageFields', { identityId: page }, { objectIds: [page] });
   }
   if (edge === 'leads') {
     members(parts.headers.keys(), {});
@@ -167,6 +187,42 @@ function leadSaid(lead: WireLead): Json {
   };
 }
 
+/** An app of a Page as the guides show it. */
+const app = (name: string, more: Readonly<Record<string, Json>>): Json => ({
+  ...{ category: 'Business', link: 'https://my-clever-domain-name.com/app', name },
+  ...more,
+});
+/** The apps of a Page after which the wire reads `value`, in each form that Meta's pages allow. */
+function appsSaid(page: string, value: MetaPageFields, look: Look): Readonly<Record<string, Json>> {
+  const { identityId, appId } = value;
+  if (identityId !== page) cannotSay(`the apps of ${identityId} where ${page} is asked for`);
+  const others = ['990001', '990002', '990003'].filter((id) => id !== appId && id !== page);
+  const [one = '', another = ''] = others;
+  // Another app that does not say its fields beside one that does: neither is ours to know.
+  const strangers = [
+    app('Another App', { id: one, subscribed_fields: ['feed', 'leadgen'] }),
+    app('A Third App', { id: another }),
+  ];
+  const all = (...data: Json[]) => onePage(`${page}/subscribed_apps`, data, null);
+  if (!value.known) {
+    const { why } = value;
+    if (why === 'further_page') return onePage(`${page}/subscribed_apps`, strangers, 'Qg');
+    if (why === 'own_entry_says_none') return all(...strangers, app('Our App', { id: appId }));
+    if (why === 'entry_without_id') return all(app('An App', { subscribed_fields: ['messages'] }));
+    // The sample of Meta's guide for Pages.
+    return all(app('My Sample App', { id: page }));
+  }
+  const subscribed_fields = [...value.fields];
+  const as = look.subscribedAs?.(page) ?? 'app';
+  if (as === 'app') return all(...strangers, app('Our App', { id: appId, subscribed_fields }));
+  if (as === 'page') {
+    if (subscribed_fields.length === 0) cannotSay('no fields under the id of the Page');
+    return all(app('My Sample App', { id: page, subscribed_fields }));
+  }
+  if (subscribed_fields.length > 0) cannotSay('the fields of an app that is not there');
+  return as === 'no_app' ? all() : all(...strangers);
+}
+
 interface PageOf<T> {
   items: readonly T[];
   nextCursor: string | null;
@@ -185,6 +241,9 @@ export const leadAnswers: Readonly<Record<string, Sayer>> = {
   },
   createLeadForm: made,
   subscribeLeads: () => jsonAnswer({ success: true }),
+  removeLeadField: () => jsonAnswer({ success: true }),
+  readPageFields: ({ objectIds: [page = ''] }, value, look) =>
+    jsonAnswer(appsSaid(page, value as unknown as MetaPageFields, look)),
   listLeads({ objectIds: [form = ''] }, value) {
     const { items, nextCursor } = value as unknown as PageOf<WireLead>;
     if (items.some(({ formId }) => formId !== form)) cannotSay(`a lead of another form`);

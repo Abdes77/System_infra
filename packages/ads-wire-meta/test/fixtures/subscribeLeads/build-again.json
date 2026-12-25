@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/webhooks/setup",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Leads are on already and stay where they stand in the list, once.",
+  "input": {
+    "identityId": "3001",
+    "seen": {
+      "identityId": "3001",
+      "appId": "7001",
+      "at": "2026-12-22T12:00:00.000Z",
+      "known": true,
+      "fields": ["leadgen", "messages"]
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/3001/subscribed_apps?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "subscribed_fields": "leadgen,messages"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

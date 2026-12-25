@@ -36,11 +36,15 @@ const form = {
   fields: ['full_name', 'email', 'message'],
   notify: null,
 };
-/** The four operations of a Page, each with what it answers when all is well. */
+const ofPage = { identityId: '3001', appId: '7001' };
+const seen = { ...ofPage, at: ctx.now, known: true, fields: ['feed', 'leadgen'] };
+/** The six operations of a Page, each with what it answers when all is well. */
 const PAGE_CASES: [string, Record<string, unknown>, Json][] = [
   ['listLeadForms', { cursor: null }, { items: [], nextCursor: null }],
   ['createLeadForm', form, { id: '9001' }],
-  ['subscribeLeads', { identityId: '3001' }, { ok: true }],
+  ['subscribeLeads', { identityId: '3001', seen }, { ok: true }],
+  ['removeLeadField', { identityId: '3001', seen }, { ok: true }],
+  ['readPageFields', ofPage, seen],
   [
     'listLeads',
     { formId: '9001', from: '2026-12-20', cursor: null },
@@ -90,6 +94,90 @@ describe('the token of the Page', () => {
       asPage: null,
     });
     expect(refusalOf(heard, look)).toBeNull();
+  });
+});
+
+describe('the apps of a Page', () => {
+  const nothing = { ...seen, fields: [] };
+  const unclear = (why: string) => ({ ...ofPage, at: ctx.now, known: false, why });
+  type As = ReturnType<NonNullable<Look['subscribedAs']>>;
+  const say = (value: Json, as?: As) => {
+    const look: Look = { ...lookOf(ctx), ...(as ? { subscribedAs: () => as } : {}) };
+    const speaker = metaSpeaker(look);
+    const heard = speaker.hear(build('readPageFields', ofPage), { asPage: '3001' });
+    const response = speaker.say(heard, { ok: true, value });
+    const { data, paging } = jsonOf(response);
+    const read = operationOf('readPageFields').parse(ctx, ofPage, response);
+    const ids = (data as { id?: string; subscribed_fields?: string[] }[]).map(
+      ({ id, subscribed_fields: fields }) => [id ?? '', fields?.join() ?? null],
+    );
+    return { ids, next: paging?.next, value: read.ok ? read.value : read.error };
+  };
+  const others = [
+    ['990001', 'feed,leadgen'],
+    ['990002', null],
+  ];
+
+  it.each<[string, Json, As | undefined, (string | null)[][]]>([
+    ['our app with its fields', seen, undefined, [...others, ['7001', 'feed,leadgen']]],
+    ['our app with an empty list', nothing, undefined, [...others, ['7001', '']]],
+    [
+      'our app that says none',
+      unclear('own_entry_says_none'),
+      undefined,
+      [...others, ['7001', null]],
+    ],
+    ['a further page', unclear('further_page'), undefined, others],
+    ['an entry without an id', unclear('entry_without_id'), undefined, [['', 'messages']]],
+    ['the Page with fields', seen, 'page', [['3001', 'feed,leadgen']]],
+    ['the Page as in the guide', unclear('page_entry_says_none'), undefined, [['3001', null]]],
+    ['other apps only', nothing, 'other_apps', others],
+    ['no app', nothing, 'no_app', []],
+  ])('are said with %s, and the wire reads the same', (_what, value, as, ids) => {
+    const said = say(value, as);
+    expect(said.ids).toEqual(ids);
+    expect(said.value).toEqual(value);
+    const isFurther = (value as { why?: string }).why === 'further_page';
+    expect(said.next !== undefined).toBe(isFurther);
+  });
+
+  it('cannot be said of another Page, or with fields of an app that is not there', () => {
+    expect(() => say({ ...seen, identityId: '3002' })).toThrow('no way to say');
+    expect(() => say(seen, 'other_apps')).toThrow('no way to say');
+    expect(() => say(nothing, 'page')).toThrow('no way to say');
+  });
+
+  const heardWith = (subscribed_fields?: Json) => {
+    const request = build('subscribeLeads', { identityId: '3001', seen });
+    const changed = { ...request, body: JSON.stringify({ subscribed_fields }) };
+    return metaSpeaker(lookOf(ctx)).hear(changed, { asPage: '3001' });
+  };
+  it('are written with every field, as text or as a list; with leads or without', () => {
+    for (const fields of ['feed,leadgen', ['feed', 'leadgen']]) {
+      expect(heardWith(fields)).toMatchObject({
+        operation: 'subscribeLeads',
+        input: { identityId: '3001', fields: ['feed', 'leadgen'] },
+      });
+    }
+    expect(heardWith('feed')).toMatchObject({
+      operation: 'removeLeadField',
+      input: { identityId: '3001', fields: ['feed'] },
+    });
+  });
+  it.each([undefined, '', [], null, 'feed,', 'feed, leadgen', 'Feed', [['feed']], 7, 'feed,feed'])(
+    'are not written with %j',
+    (fields) => {
+      expect(() => heardWith(fields as Json)).toThrow('Meta would refuse this request');
+    },
+  );
+  it('are not asked for with a cursor or fields, and never taken off', () => {
+    const request = build('readPageFields', ofPage);
+    const hear = (change: object) => () =>
+      metaSpeaker(lookOf(ctx)).hear({ ...request, ...change }, { asPage: '3001' });
+    expect(hear({})).not.toThrow();
+    expect(hear({ url: `${request.url}&after=Qg` })).toThrow('after is not known');
+    expect(hear({ url: `${request.url}&fields=id` })).toThrow('fields is not known');
+    expect(hear({ method: 'DELETE' })).toThrow('the method DELETE');
   });
 });
 

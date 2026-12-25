@@ -1,0 +1,34 @@
+{
+  "page": "https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks",
+  "read": "2026-12-25",
+  "confirmed": true,
+  "note": "The guide of Messenger shows this answer, with the id of the app and its fields; the ids are invented.",
+  "input": {
+    "identityId": "3001",
+    "appId": "7001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "category": "Business",
+          "link": "https://my-clever-domain-name.com/app",
+          "name": "My Sample App",
+          "id": "7001",
+          "subscribed_fields": ["messages"]
+        }
+      ]
+    }
+  },
+  "value": {
+    "identityId": "3001",
+    "appId": "7001",
+    "at": "2026-12-22T12:00:00.000Z",
+    "known": true,
+    "fields": ["messages"]
+  }
+}

@@ -12,8 +12,9 @@ import {
   readText,
 } from './answers.ts';
 import { checkName, parseCreated } from './create.ts';
-import { member, needSuccess, readAnswer } from './errors.ts';
+import { member, readAnswer } from './errors.ts';
 import { webLink } from './media.ts';
+import { readDone, withLeads } from './page-fields.ts';
 import { digits, getRequest, postRequest } from './request.ts';
 import { dayStart, readInstant } from './time.ts';
 import type { CreateLeadFormInput, WireContext, WireLead, WireOperations } from './wire.ts';
@@ -118,15 +119,11 @@ export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = {
   parse: parseCreated,
 };
 
+/** Needs `seen` beside its type (`MetaSubscribeInput`): the wrong write cannot be built. */
 export const subscribeLeads: NonNullable<WireOperations['subscribeLeads']> = {
   effect: 'change',
-  build: (_ctx, { identityId }) =>
-    postRequest(`/${digits(identityId)}/subscribed_apps`, {}, { subscribed_fields: 'leadgen' }),
-  parse: (_ctx, _input, response) =>
-    readAnswer(response, (json) => {
-      needSuccess(json);
-      return { ok: true };
-    }),
+  build: withLeads,
+  parse: (_ctx, _input, response) => readDone(response),
 };
 
 /** Whole seconds, as Meta compares them; a day starts when it does in the account's zone. */

@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Made up to test us: an answer about another account proves nothing about ours. Text is ours.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "account_id": "1002",
+      "currency": "USD",
+      "amount_spent": "12345",
+      "id": "act_1002"
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: account_id is not that of the account asked",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

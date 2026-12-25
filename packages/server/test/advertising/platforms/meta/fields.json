@@ -52,5 +52,8 @@
   "readSpendByCountry": "account_id,spend",
   "readPageInstagram": "id",
   "createPageInstagram": null,
-  "createAdOnInstagram": null
+  "createAdOnInstagram": null,
+  "readPageFields": null,
+  "removeLeadField": null,
+  "readAccountCounter": "account_id,currency,spend_cap,amount_spent"
 }

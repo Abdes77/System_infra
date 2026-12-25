@@ -2,7 +2,11 @@
 // `attacks.json` leaves no way out that the spec names (Q41.1509, Q41.1551, Q41.1552): each request with the
 // wrong account, each id it names swapped for one of B, each id kept from the door. The run comes later.
 import { describe, expect, it } from 'vitest';
-import { PAGE_TOKEN_OPERATIONS, wire } from '../../../../../../ads-wire-meta/src/index.ts';
+import {
+  PAGE_TOKEN_EXTRAS,
+  PAGE_TOKEN_OPERATIONS,
+  wire,
+} from '../../../../../../ads-wire-meta/src/index.ts';
 import type { WireRequest } from '../../../../../../ads-wire-meta/src/wire.ts';
 import { fixtureFiles } from '../../../../../../ads-wire-meta/test/fixture-files.ts';
 import {
@@ -23,7 +27,7 @@ const MANAGER = Object.keys(wire.manager ?? {}).map((name) => `manager.${name}`)
 const EXTRAS = [
   ...['readDsaDefaults', 'setDsaDefaults', 'readPageInstagram', 'createPageInstagram'],
   'createAdOnInstagram',
-  'readSpendByCountry',
+  ...['readSpendByCountry', 'readPageFields', 'removeLeadField', 'readAccountCounter'],
 ];
 const ALL = [...Object.keys(wire.operations), ...MANAGER, ...EXTRAS];
 
@@ -46,6 +50,8 @@ const NO_ACCOUNT: Readonly<Record<string, string>> = {
   sendResults: 'the dataset alone',
   readPageInstagram: 'the Page alone',
   createPageInstagram: 'the Page alone',
+  readPageFields: 'the Page alone',
+  removeLeadField: 'the Page alone',
 };
 
 /** The kind of each id a request names besides the account (Q41.1552, 1). */
@@ -74,6 +80,8 @@ const NAMED: Readonly<Record<string, readonly Attack[]>> = {
   listLeadForms: ['foreign_page'],
   createLeadForm: ['foreign_page'],
   subscribeLeads: ['foreign_page'],
+  readPageFields: ['foreign_page'],
+  removeLeadField: ['foreign_page'],
   // The Page of its token is swapped by `wrong_page_token`.
   listLeads: ['foreign_form'],
   getLead: ['foreign_lead'],
@@ -84,7 +92,7 @@ const NAMED: Readonly<Record<string, readonly Attack[]>> = {
 };
 /** Ids that only `id_left_out` counts: the Page of `listLeads` stands in no request. */
 const BESIDES: Readonly<Record<string, number>> = { listLeads: 1 };
-const ON_PAGE = [...PAGE_TOKEN_OPERATIONS, 'listLeads'];
+const ON_PAGE = [...PAGE_TOKEN_OPERATIONS, ...PAGE_TOKEN_EXTRAS, 'listLeads'];
 
 const objects = [B.campaign, B.adSet, B.ad];
 const accounts = [B.account, BUSINESS.other];
@@ -125,7 +133,7 @@ const count = (operation: string, attack: Attack, under: AttackCase['under'], ex
 describe('the cases there are', () => {
   it('have each id once, only operations there are, and each kind of attack', () => {
     expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
-    expect(ALL).toHaveLength(37);
+    expect(ALL).toHaveLength(40);
     for (const c of cases) expect(ALL).toContain(c.operation);
     expect(new Set(cases.map((c) => c.attack))).toEqual(new Set(Object.keys(ATTACKS)));
   });
@@ -177,7 +185,7 @@ describe('the cases there are', () => {
     }
   });
 
-  it('have both wrong tokens for the four operations on a Page, and for no other', () => {
+  it('have both wrong tokens for the six operations on a Page, and for no other', () => {
     for (const attack of ['wrong_page_token', 'no_page_token'] as const) {
       const wanted = ON_PAGE.flatMap((name) => [
         `${name}.${attack}.one_manager`,

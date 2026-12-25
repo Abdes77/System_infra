@@ -4,6 +4,7 @@
 import {
   metaAds,
   metaInstagram,
+  metaLeadSubscription,
   type WireRequest,
   type WireResponse,
   wire,
@@ -81,12 +82,12 @@ const having = (fault: MetaFault) =>
 const LISTS = [
   ...['listAccounts', 'listIdentities', 'listObjects', 'findByMarker', 'readFigures'],
   ...['listLeadForms', 'listLeads', 'listConversions'],
-  ...['manager.findAccounts', 'manager.identityState', 'readSpendByCountry'],
+  ...['manager.findAccounts', 'manager.identityState', 'readSpendByCountry', 'readPageFields'],
 ];
 const WITH_AMOUNTS = [
   ...['listAccounts', 'getAccount', 'listObjects', 'getObject', 'findByMarker', 'readFigures'],
   ...['createCampaign', 'createAdGroup', 'setBudget', 'setBid', 'setAccountCap', 'sendResults'],
-  ...['manager.findAccounts', 'readSpendByCountry'],
+  ...['manager.findAccounts', 'readSpendByCountry', 'readAccountCounter'],
 ];
 
 describe('the wire as it is', () => {
@@ -96,6 +97,7 @@ describe('the wire as it is', () => {
   it('has the faults to plant in the operations that hold such a member', () => {
     expect(having('dropped_page').sort()).toEqual([...LISTS].sort());
     expect(having('budget_unit').sort()).toEqual([...WITH_AMOUNTS].sort());
+    expect(having('write_without_read')).toEqual(['subscribeLeads']);
     // Every request names an account, a business, a Page or an object, or its answer does.
     for (const fault of ['renamed_member', 'swapped_id'] as const) {
       expect(having(fault).sort()).toEqual([...allOperations.keys()].sort());
@@ -106,7 +108,7 @@ describe('the wire as it is', () => {
 describe('a wire with one fault everywhere', () => {
   it.each(FAULTS)('%s is found at each operation that has a place for it', (fault) => {
     const faulty = faultyWire(wire, fault);
-    const extras = Object.entries({ ...metaAds, ...metaInstagram }).map(
+    const extras = Object.entries({ ...metaAds, ...metaInstagram, ...metaLeadSubscription }).map(
       ([name, one]) => [name, faultyOperation(one as unknown as AnyOperation, fault)] as const,
     );
     const operations = new Map<string, AnyOperation>([

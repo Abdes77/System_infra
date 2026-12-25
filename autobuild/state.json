@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADF2S04h",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0e1a005fcd8113a53dbedc34d49b7a0393648f98",
+    "issued": false,
+    "issued_at": "2026-12-25T03:05:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADF2S01a": {
       "status": "done",
@@ -181,6 +190,14 @@
     "TADF2S04g": {
       "status": "todo",
       "attempts": 0
+    },
+    "TADF2S04h": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TADF2S09c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -221,6 +238,5 @@
     "TADF2S21"
   ],
   "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
-  "runner_started_at": "2026-12-23T01:24:36Z",
-  "reason": "replan: lead subscription, the cap from the core, TADR's forms"
+  "runner_started_at": "2026-12-23T01:24:36Z"
 }

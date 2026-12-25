@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-25",
+  "confirmed": true,
+  "note": "All four fields are in the table of the page.",
+  "input": {},
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/act_1001?fields=account_id%2Ccurrency%2Cspend_cap%2Camount_spent&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

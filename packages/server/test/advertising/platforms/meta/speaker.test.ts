@@ -37,8 +37,8 @@ const jsonOf = ({ body }: WireResponse) => JSON.parse(new TextDecoder().decode(b
 describe('the speaker of Meta', () => {
   const names = [...allOperations.keys()];
 
-  it('speaks all 37 operations', () => {
-    expect(names).toHaveLength(37);
+  it('speaks all 40 operations', () => {
+    expect(names).toHaveLength(40);
   });
   it.each(names)('%s passes the check', (name) => {
     expect(checkSpeaker(metaSpeaker, only(name))).toEqual([]);

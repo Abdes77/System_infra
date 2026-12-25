@@ -127,6 +127,16 @@ export function dayBegins(day: string, timeZone: string): number {
 }
 const DAY = 24 * 3_600_000;
 
+/** A write to the apps of a Page: `seen` itself stands in unheard.json, because the request holds only
+ *  the fields of the reading, not whose it is or when it was made. Written a second time here. */
+const fieldsSent = (reason: string, sent: (seen: readonly string[]) => string[]): HeardAs => ({
+  reason,
+  heard(input) {
+    const { fields } = input.seen as unknown as { fields: readonly string[] };
+    return { ...input, fields: sent(fields) };
+  },
+});
+
 /** Applied one after the other. Each must be needed by a fixture; a whole member that a line leaves out
  *  must not stand in the request. */
 export const HEARD_AS: AllHeardAs = {
@@ -266,6 +276,16 @@ export const HEARD_AS: AllHeardAs = {
       },
     },
   ],
+  subscribeLeads: [
+    fieldsSent('every field that was read is sent, and leads once', (seen) =>
+      seen.includes('leadgen') ? [...seen] : [...seen, 'leadgen'],
+    ),
+  ],
+  removeLeadField: [
+    fieldsSent('every field that was read is sent but leads', (seen) =>
+      seen.filter((field) => field !== 'leadgen'),
+    ),
+  ],
   setAccountCap: [
     {
       reason: 'only the sum is sent: what is spent and what may be spent from now on',
@@ -364,6 +384,8 @@ const NAMED_IDS: Readonly<
   listLeadForms: (_input, { identityId }) => [identityId],
   createLeadForm: (_input, { identityId }) => [identityId],
   subscribeLeads: (_input, { identityId }) => [identityId],
+  removeLeadField: ({ identityId }) => [identityId],
+  readPageFields: ({ identityId }) => [identityId],
   listLeads: ({ formId }) => [formId],
   getLead: ({ id }) => [id],
   sendResults: ({ conversionId }) => [conversionId],
@@ -439,6 +461,9 @@ const OBJECT = {
 };
 const CAMPAIGN = { ...OBJECT, kind: 'campaign', id: '4001', parentId: null };
 const AD = { ...OBJECT, kind: 'ad', id: '6001', parentId: '5001' };
+const SEEN = {
+  ...{ identityId: '3001', appId: '7001', at: '2026-12-22T12:00:00.000Z', known: true },
+};
 const oneByOne = () =>
   recordedBy('listObjects').flatMap((body) => (body as { data: unknown[] }).data);
 /** What `getObject` answers in the place of the fixture's ad set. */
@@ -484,6 +509,20 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
       file: 'uploadVideo/answer-video-id.json',
       value: { id: '8002' },
     },
+  ],
+  readPageFields: [
+    ...(['page', 'app'] as const).map((as) => ({
+      reason: `leads and other fields under the id of the ${as}`,
+      file: 'readPageFields/answer.json',
+      look: { subscribedAs: () => as },
+      value: { ...SEEN, fields: ['messages', 'leadgen'] },
+    })),
+    ...(['app', 'other_apps', 'no_app'] as const).map((as) => ({
+      reason: `no fields, said as ${as}`,
+      file: 'readPageFields/answer-none.json',
+      look: { subscribedAs: () => as },
+      value: { ...SEEN, fields: [] },
+    })),
   ],
   'manager.findAccounts': [
     {

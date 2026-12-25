@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Meta counts PKR in hundredths, we in whole rupees: 100.40 spent of 500.90 read as 100 of 500, both rounded down. The unit of amount_spent stands on no page; it is taken to be that of spend_cap, \"cents\" for USD.",
+  "ctx": {
+    "accountId": "1008",
+    "currency": "PKR",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Karachi"
+  },
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "account_id": "1008",
+      "currency": "PKR",
+      "spend_cap": "50090",
+      "amount_spent": "10040",
+      "id": "act_1008"
+    }
+  },
+  "value": {
+    "counterMinor": 100,
+    "limitMinor": 500
+  }
+}

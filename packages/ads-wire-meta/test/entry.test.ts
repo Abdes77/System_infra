@@ -8,7 +8,7 @@ import { EFFECTS, EXTRA_EFFECTS } from './conformance/run.ts';
 import { fixtureFiles } from './fixture-files.ts';
 
 const { wire, WIRE_NOTES, PAGE_TOKEN_OPERATIONS, OPEN_QUESTION_LABEL } = entry;
-const { metaAds, metaInstagram, META_EXTRA_NOTES } = entry;
+const { metaAds, metaInstagram, metaLeadSubscription, META_EXTRA_NOTES, PAGE_TOKEN_EXTRAS } = entry;
 
 const PRESENT = [
   ...['listAccounts', 'getAccount', 'listIdentities', 'listObjects', 'getObject', 'findByMarker'],
@@ -18,24 +18,32 @@ const PRESENT = [
   ...['listConversions', 'createConversion', 'sendResults'],
 ];
 const OF_MANAGER = ['createAccount', 'findAccounts', 'requestIdentity', 'identityState'];
-const OF_ADS = ['readDsaDefaults', 'setDsaDefaults', 'readSpendByCountry'];
+const OF_ADS = ['readDsaDefaults', 'setDsaDefaults', 'readSpendByCountry', 'readAccountCounter'];
 const OF_INSTAGRAM = ['readPageInstagram', 'createPageInstagram', 'createAdOnInstagram'];
-const extras = { ...metaAds, ...metaInstagram } as Record<string, { effect: string }>;
+const OF_PAGE = ['readPageFields', 'removeLeadField'];
+const EXTRAS = [...OF_ADS, ...OF_INSTAGRAM, ...OF_PAGE];
+const extras = { ...metaAds, ...metaInstagram, ...metaLeadSubscription } as Record<
+  string,
+  { effect: string }
+>;
 const all = { ...wire.operations, ...wire.manager } as Record<string, { effect: string }>;
 
 describe('the entry', () => {
-  it('entry-members: it exports the wire, its notes, three constants and splitByCountry, nothing else', () => {
+  it('entry-members: it exports the wire, its notes, four constants, two functions and the extras, nothing else', () => {
     const names = [
       'COUNTRY_IS_SERVED',
       'META_EXTRA_NOTES',
       'OPEN_QUESTION_LABEL',
+      'PAGE_TOKEN_EXTRAS',
       'PAGE_TOKEN_OPERATIONS',
       'WIRE_NOTES',
     ];
     expect(Object.keys(entry).sort()).toEqual([
       ...names,
+      'leadFieldStep',
       'metaAds',
       'metaInstagram',
+      'metaLeadSubscription',
       'splitByCountry',
       'wire',
     ]);
@@ -70,12 +78,13 @@ describe('the entry', () => {
     expect(all[name]?.effect).toBe(EFFECTS[name]);
   });
 
-  it('entry-members: the two objects beside the wire', () => {
+  it('entry-members: the three objects beside the wire', () => {
     expect(Object.keys(metaAds)).toEqual(OF_ADS);
     expect(Object.keys(metaInstagram)).toEqual(OF_INSTAGRAM);
+    expect(Object.keys(metaLeadSubscription)).toEqual(OF_PAGE);
   });
 
-  it.each([...OF_ADS, ...OF_INSTAGRAM])('entry-members: the effect of the extra %s', (name) => {
+  it.each(EXTRAS)('entry-members: the effect of the extra %s', (name) => {
     expect(extras[name]).toEqual({
       effect: name.startsWith('read') ? 'read' : 'change',
       build: expect.any(Function),
@@ -129,10 +138,10 @@ describe('the notes', () => {
   const extraNotes: Record<string, Source & { note: string }> = META_EXTRA_NOTES;
 
   it('entry-notes: one for each extra', () => {
-    expect(Object.keys(META_EXTRA_NOTES)).toEqual([...OF_ADS, ...OF_INSTAGRAM]);
+    expect(Object.keys(META_EXTRA_NOTES)).toEqual(EXTRAS);
   });
 
-  it.each([...OF_ADS, ...OF_INSTAGRAM])('entry-notes: page, day and confirmed of %s', (name) => {
+  it.each(EXTRAS)('entry-notes: page, day and confirmed of %s', (name) => {
     const sources = sourcesOf(name);
     const { page, read, confirmed, note } = extraNotes[name] ?? {};
     expect(sources).toContainEqual(expect.objectContaining({ page, read }));
@@ -187,6 +196,8 @@ describe('the notes', () => {
     ['ads', 'createAd', 'call number must be of the country'],
     ['lead forms', 'createLeadForm', 'constant label Message', 'gap in the contract'],
     ['lead forms', 'createLeadForm', 'headline is also the title of the thank-you page'],
+    ['other notices', 'subscribeLeads', 'is not said', 'every field that was read', 'without seen'],
+    ['other notices', 'subscribeLeads', 'at most 60 seconds old', 'leadFieldStep', 'with commas'],
     ['Pages', 'requestIdentity', 'must belong to a business', 'pages_manage_metadata'],
     ['Pages', 'requestIdentity', 'pages_show_list', 'spam'],
     ['Pages', 'identityState', 'read both lists is unproven', 'listIdentities'],
@@ -216,6 +227,13 @@ describe('the notes', () => {
       expect(note).toContain(part);
     }
     expect(note).not.toMatch(/shown/i);
+  });
+
+  it('entry-notes: the count of an account has a unit no page names, and can start anew', () => {
+    const { note } = META_EXTRA_NOTES.readAccountCounter;
+    for (const part of ['stands on no page', 'start anew', 'rounded down']) {
+      expect(note).toContain(part);
+    }
   });
 
   it('entry-notes: the 34 places that want a payor and a beneficiary', () => {
@@ -261,6 +279,14 @@ describe('the token of a Page', () => {
     expect(noted.map(([name]) => name)).toEqual([...PAGE_TOKEN_OPERATIONS]);
   });
 
+  it('page-token: exactly two of the extras, each with its note', () => {
+    expect(PAGE_TOKEN_EXTRAS).toEqual(OF_PAGE);
+    const noted = Object.entries(META_EXTRA_NOTES).filter(([, { note }]) =>
+      /Page's own token/.test(note),
+    );
+    expect(noted.map(([name]) => name)).toEqual([...PAGE_TOKEN_EXTRAS]);
+  });
+
   it('page-token: they act on the Page and name the same two secrets as all others', () => {
     const form = {
       name: 'Quote [k3x9m2p7q4wd]',
@@ -272,10 +298,14 @@ describe('the token of a Page', () => {
       fields: ['email' as const],
       notify: null,
     };
+    const reading = { identityId: '3001', appId: '7001', at: ctx.now, known: true as const };
+    const seen = { ...reading, fields: ['feed', 'leadgen'] };
     const requests = [
       listLeadForms?.build(ctx, { cursor: null }),
       createLeadForm?.build(ctx, form),
-      subscribeLeads?.build(ctx, { identityId: '3001' }),
+      subscribeLeads?.build(ctx, { identityId: '3001', seen } as { identityId: string }),
+      metaLeadSubscription.readPageFields.build(ctx, { identityId: '3001', appId: '7001' }),
+      metaLeadSubscription.removeLeadField.build(ctx, { identityId: '3001', seen }),
     ];
     const other = wire.operations.getAccount.build(ctx, {});
     for (const request of requests) {

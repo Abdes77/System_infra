@@ -1,0 +1,41 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages/",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The guide shows an entry with the id of the Page, but without fields. Here two of them name theirs, which no page shows: all of them count.",
+  "input": {
+    "identityId": "3001",
+    "appId": "7001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "category": "Business",
+          "link": "https://my-clever-domain-name.com/app",
+          "name": "My Sample App",
+          "id": "3001",
+          "subscribed_fields": ["feed", "messages"]
+        },
+        {
+          "category": "Business",
+          "link": "https://my-clever-domain-name.com/app",
+          "name": "Another App",
+          "id": "3001",
+          "subscribed_fields": ["messages", "mention"]
+        }
+      ]
+    }
+  },
+  "value": {
+    "identityId": "3001",
+    "appId": "7001",
+    "at": "2026-12-22T12:00:00.000Z",
+    "known": true,
+    "fields": ["feed", "messages", "mention"]
+  }
+}

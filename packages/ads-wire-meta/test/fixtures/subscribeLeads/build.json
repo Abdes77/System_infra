@@ -2,9 +2,16 @@
   "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "The page's examples send the field as text, its list of fields calls it a list; we send the text. Whether this replaces fields another part of our app subscribed to stands nowhere. It needs the Page's token, under the same two names.",
+  "note": "The page's examples send the field as text, its list of fields calls it a list; we send the text. Our app got nothing at this Page before, so leadgen goes out alone. It needs the Page's token, under the same two names.",
   "input": {
-    "identityId": "3001"
+    "identityId": "3001",
+    "seen": {
+      "identityId": "3001",
+      "appId": "7001",
+      "at": "2026-12-22T12:00:00.000Z",
+      "known": true,
+      "fields": []
+    }
   },
   "request": {
     "method": "POST",

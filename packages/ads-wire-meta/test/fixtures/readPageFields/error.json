@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "Code 210 with this text is in the page's list. No page names the HTTP status.",
+  "input": {
+    "identityId": "3001",
+    "appId": "7001"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "User not visible",
+        "type": "OAuthException",
+        "code": 210,
+        "fbtrace_id": "Aexample50"
+      }
+    }
+  },
+  "error": {
+    "class": "permission",
+    "code": "210",
+    "message": "User not visible",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

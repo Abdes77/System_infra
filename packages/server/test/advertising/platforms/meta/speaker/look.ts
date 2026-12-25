@@ -24,6 +24,9 @@ export interface Look {
   /** The Pages of customers a business may use, and those it asked for and waits for. All of them:
    *  `identityState` does not say which one it is asked about. Only the operations of our business need it. */
   clientPages?(managerId: string): { granted: readonly string[]; asked: readonly string[] } | null;
+  /** Under which id the fields our app gets stand when a Page is asked for its apps: Meta's pages show
+   *  both. `other_apps` and `no_app`: ours is not there at all. Left out: the app's own. */
+  subscribedAs?(pageId: string): 'app' | 'page' | 'other_apps' | 'no_app';
 }
 
 export type Understood = Omit<Heard, 'asPage'>;

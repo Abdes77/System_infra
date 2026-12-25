@@ -146,7 +146,8 @@ describe('changes that Meta does not confirm', () => {
   });
 
   it('leads-no-success: a subscription without success is unknown', () => {
-    const input = { identityId: '3001' };
+    const seen = { identityId: '3001', appId: '7001', at: ctx.now, known: true, fields: [] };
+    const input = { identityId: '3001', seen };
     const parse = (body: unknown) => subscribeLeads.parse(ctx, input, respond(body));
     for (const success of [true, 'true']) expect(goodOf(parse({ success }))).toEqual({ ok: true });
     for (const success of [undefined, null, false, 'false', 1, 'TRUE', {}, [true]]) {

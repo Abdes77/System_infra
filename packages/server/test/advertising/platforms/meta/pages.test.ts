@@ -3,13 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { PAGE_OPERATIONS, pageRefusal } from '../../../../src/advertising/platforms/meta/pages.ts';
 import { allOperations } from './fixtures.ts';
 
-const NEED_A_PAGE = ['createLeadForm', 'listLeadForms', 'listLeads', 'subscribeLeads'];
+const NEED_A_PAGE = [
+  ...['createLeadForm', 'listLeadForms', 'listLeads'],
+  ...['readPageFields', 'removeLeadField', 'subscribeLeads'],
+];
 const OTHERS = [...allOperations.keys()].filter((name) => !NEED_A_PAGE.includes(name));
 
 describe('operations with the token of a Page', () => {
-  it('are exactly four, each an operation of the wire', () => {
+  it('are exactly six, each an operation of the wire', () => {
     expect([...PAGE_OPERATIONS].sort()).toEqual(NEED_A_PAGE);
-    expect(OTHERS).toHaveLength(allOperations.size - 4);
+    expect(OTHERS).toHaveLength(allOperations.size - 6);
   });
 
   it.each(NEED_A_PAGE)('%s is refused without a Page and only then', (operation) => {

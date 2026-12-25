@@ -208,7 +208,9 @@ export const WIRE_NOTES: Readonly<
     false,
     PAGE_TOKEN,
     "Meta sends nothing unless our app is subscribed to leadgen in Meta's dashboard too.",
-    'Whether it replaces other fields the app is subscribed to is not said.',
+    'Whether it replaces other fields the app is subscribed to is not said, so it is taken to: what is sent is every field that was read and leadgen.',
+    'It throws without seen, a clear reading of readPageFields of this Page that is at most 60 seconds old. Ask leadFieldStep first; after an unclear reading nothing is sent.',
+    'Several fields go out as text with commas, which a page of Meta shows for the same edge of an Instagram account only.',
   ),
   listLeads: about(
     `${M}/guides/lead-ads/retrieving`,

@@ -1,0 +1,33 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-pages/",
+  "read": "2026-12-25",
+  "confirmed": true,
+  "note": "The guide's own sample, with the id of the Page and no fields: nobody can say whether an app of ours is meant, so it is unclear and never none.",
+  "input": {
+    "identityId": "3001",
+    "appId": "7001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "category": "Business",
+          "link": "https://my-clever-domain-name.com/app",
+          "name": "My Sample App",
+          "id": "3001"
+        }
+      ]
+    }
+  },
+  "value": {
+    "identityId": "3001",
+    "appId": "7001",
+    "at": "2026-12-22T12:00:00.000Z",
+    "known": false,
+    "why": "page_entry_says_none"
+  }
+}

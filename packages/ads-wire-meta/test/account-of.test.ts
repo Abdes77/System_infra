@@ -47,13 +47,16 @@ const EXPECTED: Record<string, string | null | Record<string, string | null>> = 
   findAccounts: '2001',
   requestIdentity: '2001',
   identityState: '2001',
-  // The extras (Q41.1544): the two that name a Page act on no account.
+  // The extras (Q41.1544): those that name a Page act on no account.
   readDsaDefaults: '1001',
   setDsaDefaults: '1001',
   readPageInstagram: null,
   createPageInstagram: null,
   createAdOnInstagram: '1001',
   readSpendByCountry: '1001',
+  readPageFields: null,
+  removeLeadField: null,
+  readAccountCounter: '1001',
 };
 
 type Build = { request: Omit<WireRequest, 'body'> & { body?: object } };
@@ -66,10 +69,10 @@ const get = (rest: string): WireRequest => ({
 });
 
 describe('accountOf', () => {
-  it('account-of: all 31 operations and the 6 extras have an expected answer and a build fixture', () => {
+  it('account-of: all 31 operations and the 9 extras have an expected answer and a build fixture', () => {
     const all = Object.keys({ ...EFFECTS, ...EXTRA_EFFECTS });
     expect(Object.keys(EXPECTED).sort()).toEqual(all.sort());
-    expect(new Set(builds.map(([file]) => file.split('/')[0])).size).toBe(37);
+    expect(new Set(builds.map(([file]) => file.split('/')[0])).size).toBe(40);
   });
 
   it.each(builds)('account-of: %s', (file, { request }) => {

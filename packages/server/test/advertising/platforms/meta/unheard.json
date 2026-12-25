@@ -14,5 +14,8 @@
   "createAdOnInstagram": ["campaignId", "campaignKind", "businessName"],
   "manager.createAccount": ["country", "advertiser", "identityId"],
   "manager.findAccounts": ["marker"],
-  "manager.identityState": ["identityId"]
+  "manager.identityState": ["identityId"],
+  "readPageFields": ["appId"],
+  "subscribeLeads": ["seen"],
+  "removeLeadField": ["seen"]
 }

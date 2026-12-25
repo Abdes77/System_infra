@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "No page says whether spend_cap is left out where there is none. The unit of amount_spent stands on no page; it is taken to be that of spend_cap, \"cents\" for USD.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "account_id": "1001",
+      "currency": "USD",
+      "amount_spent": "0",
+      "id": "act_1001"
+    }
+  },
+  "value": {
+    "counterMinor": 0,
+    "limitMinor": null
+  }
+}

@@ -10,7 +10,7 @@ import type {
   WireResponse,
   WireResult,
 } from '../src/index.ts';
-import { metaAds, metaInstagram, WIRE_NOTES, wire } from '../src/index.ts';
+import { metaAds, metaInstagram, metaLeadSubscription, WIRE_NOTES, wire } from '../src/index.ts';
 import { digits } from '../src/request.ts';
 import currencies from '../src/vendor/currencies.json' with { type: 'json' };
 import { errorOf, goodOf, queryOf, respond, unreadable } from './answer.ts';
@@ -38,6 +38,7 @@ const operations = {
   ...wire.manager,
   ...metaAds,
   ...metaInstagram,
+  ...metaLeadSubscription,
 } as unknown as Record<string, AnyOperation>;
 // The extras last, so that the seeds of the others stay as they were.
 const EFFECTS = { ...CONTRACT_EFFECTS, ...EXTRA_EFFECTS };
@@ -541,6 +542,7 @@ describe('amounts', () => {
       { from: '2026-12-01', to: '2026-12-07', cursor: null },
       'readSpendByCountry/answer.json',
     ],
+    ['readAccountCounter', {}, 'readAccountCounter/answer.json'],
   ];
   const refusesAll = (ctx: WireContext) => {
     for (const [name, input, file] of WITH_AMOUNT) {

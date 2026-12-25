@@ -1,15 +1,22 @@
 // The four faults every platform's wire is tried with (Q41.1504), each planted in a copy: a finished
 // request or an answer is changed on its way, the wire's own files never. Q41.1504 asks that the check
-// finds each. `marker_not_compared` and the faults of Meta's binding come with TADF2S12 and S13.
+// finds each. The fifth is Meta's own: leads switched on without what was read, which cuts off the
+// messages and comments of another part of our product (TADF2S04h). `marker_not_compared` and the faults
+// of Meta's binding come with TADF2S12 and S13.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { AdsWire, WireContext, WireRequest, WireResponse } from '@erp/ads-wire-meta';
 import type { AnyOperation } from './fixtures.ts';
 
-export type MetaFault = 'renamed_member' | 'budget_unit' | 'dropped_page' | 'swapped_id';
+export type MetaFault =
+  | 'renamed_member'
+  | 'budget_unit'
+  | 'dropped_page'
+  | 'swapped_id'
+  | 'write_without_read';
 export const FAULTS: readonly MetaFault[] = [
   ...(['renamed_member', 'budget_unit'] as const),
-  ...(['dropped_page', 'swapped_id'] as const),
+  ...(['dropped_page', 'swapped_id', 'write_without_read'] as const),
 ];
 
 /** One place to plant it: a member of the request, or one of the answer that the wire reads. */
@@ -58,6 +65,12 @@ const RULES: Readonly<Record<MetaFault, Fault>> = {
     members: (text) => namesIn(text, /"((?:\w+_)?id)":\s*"?(?:act_)?\d/g),
     edit: (text, member, other) =>
       text.replace(numberOf(member), (_all, before: string, id: string) => before + other(id)),
+  },
+  /** `leadgen` alone, where other fields were read. */
+  write_without_read: {
+    members: (text) => namesIn(text, /"(subscribed_fields)":"(?=[^"]*,)(?=[^"]*\bleadgen\b)/g),
+    edit: (text, member) =>
+      text.replace(new RegExp(`("${member}":")[^"]*,[^"]*"`, 'g'), '$1leadgen"'),
   },
 };
 
@@ -192,7 +205,7 @@ const faulty = <T extends object>(operations: T, fault: MetaFault): T =>
     ]),
   ) as T;
 
-/** A copy of the wire with one of the four faults in each operation that has a place for it. */
+/** A copy of the wire with one of the faults in each operation that has a place for it. */
 export function faultyWire(wire: AdsWire, fault: MetaFault): AdsWire {
   return {
     ...wire,

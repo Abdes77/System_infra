@@ -1,8 +1,9 @@
-// The six operations outside the wire's contract, `metaAds` and `metaInstagram` (Q41.1544). Written from
+// The operations outside the wire's contract, `metaAds` and `metaInstagram` (Q41.1544); the two on the apps
+// of a Page stand in `leads.ts`. Written from
 // their notes and Meta's pages: the reference of the ad account, its `insights` and the breakdowns, and
 // the guide on Instagram accounts of Pages, opened again on 25 December 2026.
-import type { MetaCountrySpend, MetaDsaDefaults } from '@erp/ads-wire-meta';
-import { cannotSay, jsonAnswer, pageAnswer } from './answer.ts';
+import type { MetaAccountCounter, MetaCountrySpend, MetaDsaDefaults } from '@erp/ads-wire-meta';
+import { amount, cannotSay, jsonAnswer, pageAnswer } from './answer.ts';
 import { hearCreate, made } from './creates.ts';
 import { daysHeard, decimal } from './figures.ts';
 import type { Look, Sayer, Understood } from './look.ts';
@@ -23,6 +24,7 @@ type Body = Readonly<Record<string, Json>>;
 const PAYOR = 'default_dsa_payor';
 const BENEFICIARY = 'default_dsa_beneficiary';
 const NAMES = [PAYOR, BENEFICIARY];
+const COUNTER = ['account_id', 'currency', 'spend_cap', 'amount_spent'];
 /** The most characters of each name on an ad set, which takes these over. */
 const MOST = 512;
 
@@ -31,13 +33,16 @@ const nameHeard = (field: string, value: Json | undefined): string => {
   return name.length <= MOST ? name : refuse(`${field} has ${name.length} characters`);
 };
 
-/** Meta keeps both names or none: one alone is refused, and two empty ones would delete both. */
-function hearNames(parts: Parts, accountId: string): Understood | null {
+/** What is read or written of the account itself. Meta keeps both names or none: one alone is refused,
+ *  and two empty ones would delete both. */
+function hearAccount(parts: Parts, accountId: string): Understood | null {
   const { method, query, body } = parts;
   if (method === 'GET') {
-    if (!sameNames(fieldsOf(parts), NAMES)) return null;
+    // Told from `getAccount`, which has the same address, by the fields alone.
+    const isCounter = sameNames(fieldsOf(parts), COUNTER);
+    if (!isCounter && !sameNames(fieldsOf(parts), NAMES)) return null;
     members(query.keys(), { required: ['fields'] });
-    return understood('readDsaDefaults', {}, { accountId });
+    return understood(isCounter ? 'readAccountCounter' : 'readDsaDefaults', {}, { accountId });
   }
   if (body === null || !NAMES.some((name) => Object.hasOwn(body, name))) return null;
   members(query.keys(), {});
@@ -98,7 +103,7 @@ function hearOwn(parts: Parts): Understood | null {
   if (edge === 'page_backed_instagram_accounts') return hearHidden(parts, on);
   const accountId = accountOf(on);
   if (accountId === null) return null;
-  if (edge === undefined) return hearNames(parts, accountId);
+  if (edge === undefined) return hearAccount(parts, accountId);
   const byCountry = edge === 'insights' && parts.method === 'GET' && parts.query.has('breakdowns');
   return byCountry ? hearCountries(parts, accountId) : null;
 }
@@ -117,6 +122,19 @@ export const extraAnswers: Readonly<Record<string, Sayer>> = {
       ...(payor === null ? {} : { [PAYOR]: payor }),
       ...(beneficiary === null ? {} : { [BENEFICIARY]: beneficiary }),
       // There even when both names are missing: without it nobody could tell that from no answer.
+      id: `act_${accountId}`,
+    });
+  },
+  readAccountCounter({ accountId: id }, value, look) {
+    const accountId = id ?? cannotSay('a count without an account');
+    const money = look.account(accountId) ?? cannotSay(`the currency of ${accountId}`);
+    const { counterMinor, limitMinor } = value as unknown as MetaAccountCounter;
+    return jsonAnswer({
+      account_id: accountId,
+      currency: money.currency,
+      // "A value of 0 means no spending-cap"; the total is counted then too.
+      spend_cap: limitMinor === null ? '0' : amount(limitMinor, money),
+      amount_spent: amount(counterMinor, money),
       id: `act_${accountId}`,
     });
   },

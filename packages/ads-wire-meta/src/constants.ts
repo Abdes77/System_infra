@@ -22,3 +22,5 @@ export const PAGE_TOKEN_OPERATIONS = [
   'createLeadForm',
   'subscribeLeads',
 ] as const satisfies readonly (keyof WireOperations)[];
+/** Of the extras, those that need the Page's own token in the same way. */
+export const PAGE_TOKEN_EXTRAS = ['readPageFields', 'removeLeadField'] as const;

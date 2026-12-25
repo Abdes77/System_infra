@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/webhooks/setup",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "A page of Meta shows several fields as text with commas (\"Separate field names with commas\") for the same edge of an Instagram account; for a Page the reference says list and shows one field only. Whether a second subscription replaces the first stands nowhere, so every field that was read is sent.",
+  "input": {
+    "identityId": "3001",
+    "seen": {
+      "identityId": "3001",
+      "appId": "7001",
+      "at": "2026-12-22T12:00:00.000Z",
+      "known": true,
+      "fields": ["feed", "messages", "mention"]
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/3001/subscribed_apps?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "subscribed_fields": "feed,messages,mention,leadgen"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

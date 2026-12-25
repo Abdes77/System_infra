@@ -40,7 +40,7 @@ export const EFFECTS: Readonly<Record<string, 'read' | 'change'>> = {
 };
 export const OPERATION_NAMES: readonly string[] = Object.keys(EFFECTS);
 
-/** The operations outside the contract (Q41.1544): `metaAds` and `metaInstagram`. */
+/** The operations outside the contract (Q41.1544): `metaAds`, `metaInstagram`, `metaLeadSubscription`. */
 export const EXTRA_EFFECTS: Readonly<Record<string, 'read' | 'change'>> = {
   readDsaDefaults: 'read',
   setDsaDefaults: 'change',
@@ -49,6 +49,9 @@ export const EXTRA_EFFECTS: Readonly<Record<string, 'read' | 'change'>> = {
   createAdOnInstagram: 'change',
   // Last, so that the seeds of harden.test.ts stay as they were for the others.
   readSpendByCountry: 'read',
+  readPageFields: 'read',
+  removeLeadField: 'change',
+  readAccountCounter: 'read',
 };
 
 /** Any operation of the wire; the input is what the fixture holds. */

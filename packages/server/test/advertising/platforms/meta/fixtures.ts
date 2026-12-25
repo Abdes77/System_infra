@@ -1,6 +1,6 @@
 // The wire's recorded fixtures, read by path (Q41.1504), with the names `fields.json` uses.
 import { readdirSync, readFileSync } from 'node:fs';
-import { metaAds, metaInstagram, wire } from '@erp/ads-wire-meta';
+import { metaAds, metaInstagram, metaLeadSubscription, wire } from '@erp/ads-wire-meta';
 import type { WireContext, WireOperation } from '../../../../../ads-wire-meta/src/wire.ts';
 import { defaultContext } from '../../../../../ads-wire-meta/test/conformance/context.ts';
 
@@ -37,13 +37,14 @@ export interface WireFixture {
 
 export type AnyOperation = WireOperation<Record<string, unknown>, unknown>;
 
-/** The 27 operations of an account, the four of the manager and the six extras. */
+/** The 27 operations of an account, the four of the manager and the nine extras. */
 export const allOperations: ReadonlyMap<string, AnyOperation> = new Map(
   [
     ...Object.entries(wire.operations),
     ...Object.entries(wire.manager ?? {}).map(([name, op]) => [`manager.${name}`, op] as const),
     ...Object.entries(metaAds),
     ...Object.entries(metaInstagram),
+    ...Object.entries(metaLeadSubscription),
   ].map(([name, op]) => [name, op as unknown as AnyOperation]),
 );
 

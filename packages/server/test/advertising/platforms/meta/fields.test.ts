@@ -24,8 +24,8 @@ const bodyOf = ({ body }: WireRequest): object =>
   typeof body === 'string' ? (JSON.parse(body) as object) : {};
 
 describe('what each request asks for', () => {
-  it('covers all 37 operations of fields.json, with each of its kinds and levels', () => {
-    expect(allOperations.size).toBe(37);
+  it('covers all 40 operations of fields.json, with each of its kinds and levels', () => {
+    expect(allOperations.size).toBe(40);
     expect(Object.keys(FIELDS).sort()).toEqual([...allOperations.keys()].sort());
     const built = new Set(
       builds.map(({ operation, input }) => {
@@ -64,6 +64,7 @@ const isMember = (text: string) => MEMBER.some((pattern) => pattern.test(text));
 
 /** The files of the wire that write it. A new one needs a look at what it asks for, and a fixture. */
 const WRITERS = [
+  'account-counter.ts',
   'accounts.ts',
   'by-country.ts',
   'dsa.ts',
@@ -73,6 +74,8 @@ const WRITERS = [
   'manager.ts',
   'media.ts',
   'objects.ts',
+  // Only a member of what it reads: the requests of `readPageFields` ask for no `fields`.
+  'page-fields.ts',
   'results.ts',
 ];
 /** Name it in types or read it from a finished request (`account-of.ts`); they send nothing. */

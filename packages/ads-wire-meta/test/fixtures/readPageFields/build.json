@@ -1,0 +1,18 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The page says that the edge has no parameters, so limit stands on no page. It is asked for without fields: subscribed_fields is \"added to each node\", in the words of the page. It needs the Page's token, under the same two names.",
+  "input": {
+    "identityId": "3001",
+    "appId": "7001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/3001/subscribed_apps?limit=100&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

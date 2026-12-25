@@ -55,6 +55,8 @@ const ACTS_ON_PAGE: ReadonlyMap<string, PageOfRequest> = new Map<string, PageOfR
   ['listLeadForms', inAddress],
   ['createLeadForm', inAddress],
   ['subscribeLeads', inAddress],
+  ['readPageFields', inAddress],
+  ['removeLeadField', inAddress],
   ['listLeads', ({ objectIds: [form = ''] }, look) => look.pageOf(form)],
 ]);
 

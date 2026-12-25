@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps/",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The page lists success as the only member, true or false, and shows no example.",
+  "input": {
+    "identityId": "3001",
+    "seen": {
+      "identityId": "3001",
+      "appId": "7001",
+      "at": "2026-12-22T12:00:00.000Z",
+      "known": true,
+      "fields": ["feed", "leadgen", "messages"]
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "value": {
+    "ok": true
+  }
+}

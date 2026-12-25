@@ -19,7 +19,7 @@ const OPERATIONS = new Map(
     ...Object.entries(wire.manager ?? {}).map(([name, op]) => [`manager.${name}`, op] as const),
   ].map(([name, op]) => [name, op as WireOperation<Input, unknown>]),
 );
-/** The six extras stand in the wire later; what they ask for is settled (Q41.1544). */
+/** The nine extras stand beside the wire; what they ask for is settled (Q41.1544, TADF2S04h). */
 const EXTRAS: Readonly<Record<string, Fields>> = {
   readDsaDefaults: 'default_dsa_payor,default_dsa_beneficiary',
   setDsaDefaults: null,
@@ -27,6 +27,9 @@ const EXTRAS: Readonly<Record<string, Fields>> = {
   createPageInstagram: null,
   createAdOnInstagram: null,
   readSpendByCountry: 'account_id,spend',
+  readPageFields: null,
+  removeLeadField: null,
+  readAccountCounter: 'account_id,currency,spend_cap,amount_spent',
 };
 const TEXTS = Object.entries(FIELDS).flatMap(([operation, value]) =>
   typeof value === 'object' && value !== null
@@ -57,7 +60,7 @@ const builds = fixtureFiles<{ ctx?: Partial<WireContext>; input: Input }>('build
 );
 
 describe('fields.json', () => {
-  it('has the 27 operations, the four of the manager and the six extras', () => {
+  it('has the 27 operations, the four of the manager and the nine extras', () => {
     expect(OPERATIONS.size).toBe(31);
     expect(Object.keys(FIELDS).sort()).toEqual(
       [...OPERATIONS.keys(), ...Object.keys(EXTRAS)].sort(),
