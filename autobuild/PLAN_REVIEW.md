@@ -184,3 +184,8 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | The caller of the 2,000 Reel histories keeps old rules | It stays, S12 corrects its comment: less careful, it made two Reels when `not_found` was said for a finish; the caller with all rules did not |
 | 300 was reached by the shared cases alone (about 360) | S14: 380; S14b: 80 |
 | One fitting post in the list after `EXPIRED` at Instagram: taken by TPO9S04's line, though it can be a copy made by hand | Decided by the session: a suggestion to the person, nothing new is made; line for TPO2 in `docs/DECISIONS.md`, S12, S14b |
+
+| A reader of S11 to S13 against S10 as built, 25 December 2026 | S11 fits; S12 and S13 corrected |
+| A foreign container, video or photo in a body, and an id that is in no request, give our own account: S12 allowed neither | S12: three cases by name; the ids in a body join "the token alone is the guard" |
+| "Only with everything `needs` names" was false for an empty list and four other good answers | S12: what each value is made of |
+| The live tool did not say which post gets the comment, nor what a `TypeError` of a builder does | S13: the post of words, the picture; caught, `not_tried`, all is deleted |
