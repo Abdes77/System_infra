@@ -3,12 +3,12 @@
 Part 54 (`docs/design/part-54.md`, sections 4, 5.1, 5.3, 6.8, 6.12, 16 (screen 21)). After each visit the next one is planned, once per unit and rule, and the right people are told in time (build report 13.09).
 
 Step ids are `TWRK10S01` and so on; requirement ids `Q54.<n>`. Migrations 5490 to 5499. Feature keys `work.reminders`. Branch `claude/final-build-twrk10`.
-Needs: TWRK1 in `main`. TSAL7 is not waited for: S05 is built by whichever of the two comes second. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Needs: TWRK1 in `main`. TSAL15 (who may be written to; part 52, A54-52-1) is not waited for: S05 is built by whichever of the two comes second. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
 - TWRK1: followers; order type, unit, customer, contact, reading; the eraser core. Section `work` of the pack proposes rules.
-- TSAL7 (asked, A52-54-3): `mayContact(ctx, subject, 'service_reminder')`. Part 48: `unitHolder`, readings of a unit.
+- TSAL15 (A52-54-3, agreed; part 52, 5.3): `mayContact(ctx, subject, 'service_reminder')`, `recordContact(c, …)`, which starts the interval and gives the `stopUrl`. TSAL7: `defineSegmentPart`. Part 48: `unitHolder`, readings of a unit.
 - `defineSchedule` starts a daily job for each company that has the feature. `commitNotify` tells staff. E-mail goes the existing way with its limits; sent mail is `keep`.
 
 ## Rules that hold for every step
@@ -35,7 +35,8 @@ Needs: TWRK1 in `main`. TSAL7 is not waited for: S05 is built by whichever of th
 - **Q54.1002 Planning, pure.** `nextDue(rule, finishedAt, readings)`, the readings from `unitReadings` (A48-54-11): months are added to the local date; a shorter month gives its last day. By usage: average per day from at least two readings 30 days apart, else months only; the earlier of both counts.
 - **Q54.1003 One per visit.** `tenant.work_reminders`; partial unique index (company, rule, subject type, subject) where `planned`. The follower `reminders` marks the old row `replaced` and writes the new one in one change; unique also on (rule, order). An older visit written down later does not replace a newer one. A cancelled order's row is settled.
 - **Q54.1004 Due.** `work.reminders.due`, daily, pages of 200 by the index on date: lock the row, look again: rule active, unit still with this customer, no open order of that type for the unit; then `told`, `sent` or `refused` with the reason, in the change that queues the notice or mail. The mail's key is the row's id, looked up in the sent mail first, so a restore sends nothing twice.
-- **Q54.1005 To customers.** Only if the rule says `customer` and `mayContact` agrees; words from the rule in the customer's language; one mail per customer and day even for several units. Otherwise staff are told. Without TSAL7 a rule cannot say `customer`.
+- **Q54.1005 To customers.** Only if the rule says `customer` and `mayContact` agrees; words from the rule in the customer's language; one mail per customer and day even for several units. Otherwise staff are told. The change that sets `sent` calls `recordContact` with the row's id as key; the letter has its `stopUrl` and the headers for stopping. Without TSAL15 a rule cannot say `customer`.
+- **Q54.1012 A service is due, for a group of customers.** `defineSegmentPart` (TSAL7; part 52, 6.10, A54-52-2) with the key `service_due`: the customers whose units have a `planned` reminder between two days, sorted ids page by page, read with the rights of who counts or sends. When TSAL7 is not in `main`, the function is there with its test and TSAL7 leaves the line.
 - **Q54.1006 By hand.** `work.reminders.list` by date and state; `.settle({ id, reason })`.
 - **Q54.1010 Forgetting.** Rows whose subject is an erased person are removed (design 4.5).
 - **Q54.1011 Screen.** Reminders (screen 21).
@@ -96,7 +97,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK10S02 | Table | 5490, indexes, eraser line | two planned refused by the database; erased and restored | opus, high | opus, high | Q54.1003, Q54.1010 |
 | TWRK10S03 | Planning | follower `reminders`, rule changed (by its version) | caught up after 200 days: past dates settled; wanted twice; older visit later; no unit; cancelled | opus, high | opus, high | Q54.1003 |
 | TWRK10S04 | Due, to staff | daily job | sold unit; open order; 31 days late | opus, high | opus, high | Q54.1004 |
-| TWRK10S05 | Due, to customers | port to TSAL7, against its stand-in until it is in `main`; mail | said no; two units one mail; language; restore after sending; no TSAL7: not offered | opus, high | opus, high | Q54.1005 |
+| TWRK10S05 | Due, to customers | port to TSAL15, against its stand-in until it is in `main`; mail; the history part `service_due` | said no; two units one mail; the interval holds a second reminder; `stopUrl` in the letter; language; restore after sending; no TSAL15: not offered | opus, high | opus, high | Q54.1005, Q54.1012 |
 | TWRK10S06 | By hand | `.list`, `.settle` | rights; settled is not told | sonnet, medium | opus, high | Q54.1006 |
 | TWRK10S07 | Screen: reminders | screen 21 of design section 16 | component tests of every state; `e2e/work-reminders.spec.ts` (new); switch a rule on; settle one | opus, high | opus, high | Q54.1011 |
 | TWRK10S08 | Measuring | KWRK9, KWRK12, KWRK15 in `tools/kpi/work.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |

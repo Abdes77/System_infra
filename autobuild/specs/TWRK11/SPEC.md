@@ -90,7 +90,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TWRK11S01 | Unit kept by a job | port to TSAL1, setting | unit reserved for a buyer; released on done and cancel, also with `work.loans` off by then; reopened and taken by then | opus, high | opus, high | Q54.1101 |
+| TWRK11S01 | Unit kept by a job | port to TSAL1, setting | on a unit reserved for a buyer a **job** starts and a **loan** is refused (part 52, A54-52-1); released on done and cancel, also with `work.loans` off by then; reopened and taken by then | opus, high | opus, high | Q54.1101 |
 | TWRK11S02 | Out | 5455, `.out` | lent twice at once; not own; sixth loan; same command twice | opus, high | fable, high | Q54.1102 |
 | TWRK11S03 | Back | `.back`, `.cancel`, fee line, notices, eraser line | no reading; lower reading; a day begun; change of the clock; closed order; overdue once | opus, high | fable, high | Q54.1103 to Q54.1105 |
 | TWRK11S04 | Screen: loan | screen 17 of design section 16 | component tests of every state; `e2e/work-loan.spec.ts` (new); lend and take back on a phone | opus, high | opus, high | Q54.1106 |

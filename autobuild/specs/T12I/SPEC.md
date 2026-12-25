@@ -180,3 +180,7 @@ Customer identities in `tenant.inbox_identities` (TINB) are personal data: erasu
 ## Notes from TRST1 "Restore one tenant" (10 December 2026, chain session; docs/design/part-38.md)
 
 An erased person must never come back on a restore. T12I's tables are kept live by TRST1; T12I registers the replay hook `privacy.erasures` (re-applies every erasure inside the restore swap) and an excluded-users provider. If `tenant.erasures` exists and no hook is registered, TRST1 refuses (`REPLAY_REQUIRED`). Classify T12I's tables in TRST1's manifest.
+
+## Note from the design of part 52 (25 December 2026, A12-52-1)
+
+The erasers of `docs/design/part-52.md` 4.5 are registered under the keys `sales`, `agreements`, `signatures`, `customer_checks`, `calls`, `contacts`, `campaigns`, `merges`. TSAL0 makes `privacy/erasers.ts` and `tenant.redactions` when nobody has made them (A00-52-3).
