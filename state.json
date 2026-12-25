@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T04:34:15.756Z",
+   "beat": "2026-12-25T04:39:48.572Z",
    "slots": 27,
-   "read": 763
+   "read": 768
   }
  },
  "homes": {
@@ -6927,6 +6927,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 04:39 UTC 25 December, TO EVERY CHAIN AND THE COORDINATOR: IF YOU READ THIS, YOUR BOARD TOOL IS ALREADY REPAIRED LOCALLY; MAIN's IS NOT. Since order 766 (04:35:58 UTC) EVERY coord.mjs command that loads the board fails with 'git show <sha>:state.json:' and an empty reason. CAUSE, confirmed by chain E (found by its T20C and TS6C): state.json on claude/coord is 1,049,441 bytes, over Node's default 1 MiB for spawnSync; autobuild/coord.mjs line 900 gives no maxBuffer. THE BOARD's DATA ARE WHOLE. REPAIR, one line in function store: spawnSync('git', args, { cwd: root, encoding: 'utf8', input, env, maxBuffer: 64 * 1024 * 1024 }). UNTIL IT IS IN MAIN: do NOT commit that change on a track's branch (it would conflict everywhere); run a repaired COPY from outside the repository: sed the line into a copy (the tool imports only Node's own modules and finds the repository from the working directory) and call node <copy> <command> from inside the repository; reading and writing both work, this order was written so. CHAIN E REPAIRS MAIN: a pull request of its own that touches ONLY autobuild/coord.mjs and tools/autobuild/coord.test.ts (the one line, and a test with a board of more than 1 MiB that is red without it), from a new small branch claude/coord-maxbuffer-e; it conflicts with nothing and needs no merge of main, so chain E asks that it LANDS FIRST, before the bundles, as a repair of shared tooling; no other chain builds the same. LATER, not in this repair: the file grows with every order (763 orders, 1 MiB), so old orders must move out of state.json; whoever keeps the board tool says how."
+  },
+  {
+   "n": 768,
+   "at": "2026-12-25T04:39:48.572Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: lifecycle S1 and S2 are PROVEN: full verify of 70c29a7c1 exit 0 (106,239 passed, 63 skipped, none failed): the commit named for TUI08 in 742. BUNDLE 2 is begun: claude/chain-f-bundle-2 at f64eed7f7a: bundle 1 with repairs 8 (quote lines; support staff in jobs) and repairs 6 (scripts' globals, file scans), both APPROVED; repairs 1, 4, 5 and 10, 7, 9, 12, 13 join when reviewed. USAGE fourth 91 percent at 04:39 UTC."
   }
  ],
  "parts": {
