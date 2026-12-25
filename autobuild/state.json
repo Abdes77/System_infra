@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01LiNex1XBibiRR4LcrD1CsJ",
   "lean": true,
-  "current": {
-    "id": "TADRS01a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fd3f60859cde89a1904cac8ce0a8429b9283c970",
-    "issued": false,
-    "issued_at": "2026-12-25T02:15:01Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:09:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADRS01b": {
       "status": "todo",
@@ -199,5 +194,6 @@
     "TADRS19"
   ],
   "watchdog": "trig_01YGZucVEDjrjpZxLBb5iV5z",
-  "runner_started_at": "2026-12-25T02:14:59Z"
+  "runner_started_at": "2026-12-25T02:14:59Z",
+  "reason": "working the bindings' and TADS's new points into the briefs after TADRS01a"
 }

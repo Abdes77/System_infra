@@ -35,6 +35,20 @@ function textOf(node: Node | undefined): string | null {
   return quasis.length === 1 ? (quasis[0]?.cooked ?? null) : null;
 }
 
+/** What is called, without brackets and without what only the compiler reads (`require!`, `as`). */
+function calledBy(node: Node): Node {
+  let called = node;
+  while (
+    /^(?:Parenthesis|TsNonNull|TsAs|TsSatisfies)Expression$|^TsTypeAssertion$/.test(
+      String(called.type),
+    )
+  )
+    called = called.expression as Node;
+  if (called.type !== 'MemberExpression') return called;
+  const property = called.property as Node;
+  return property.type === 'Computed' ? (property.expression as Node) : property;
+}
+
 /** The value one specifier takes, null for a type. */
 function takenBy(specifier: Node): string | null {
   if (specifier.isTypeOnly === true) return null;
@@ -68,10 +82,8 @@ function valuesTaken(text: string, tsx: boolean): Taken[] {
       const { type, expression } = node.moduleRef as Node;
       if (type === 'TsExternalModuleReference' && node.isTypeOnly !== true) all(expression);
     } else if (node.type === 'CallExpression') {
-      let callee = node.callee as Node;
-      while (callee.type === 'ParenthesisExpression') callee = callee.expression as Node;
-      const called = callee.type === 'MemberExpression' ? (callee.property as Node) : callee;
-      if (called.type === 'Import' || (called.type === 'Identifier' && called.value === 'require'))
+      const called = calledBy(node.callee as Node);
+      if (called.type === 'Import' || called.value === 'require')
         all((node.arguments as { expression: Node }[])[0]?.expression);
     }
     for (const inner of Object.values(node)) visit(inner);
@@ -90,7 +102,9 @@ export function bindingImportProblems(file: string, text: string): string[] {
       out.push(`${file}: an import whose source is not a plain text`);
       continue;
     }
-    const target = (from.startsWith('.') ? normalize(join(dirname(file), from)) : from).replace(
+    // `send.ts?again` is the same file, run a second time.
+    const path = from.replace(/[?#].*$/, '');
+    const target = (path.startsWith('.') ? normalize(join(dirname(file), path)) : path).replace(
       /\/$/,
       '',
     );

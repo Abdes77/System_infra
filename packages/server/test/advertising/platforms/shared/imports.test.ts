@@ -42,6 +42,13 @@ describe('a file of a binding', () => {
     ['require', `const door = require('${DOOR}');`, '*'],
     ['require of a module', `const door = module.require('${DOOR}');`, '*'],
     ['require in brackets', `const door = (require)('${DOOR}');`, '*'],
+    [
+      'require under a type',
+      `const door = (require as (from: string) => unknown)('${DOOR}');`,
+      '*',
+    ],
+    ['require with an exclamation mark', `const door = require!('${DOOR}');`, '*'],
+    ['require by its text', `const door = module['require']('${DOOR}');`, '*'],
     ['require with a question mark', `const door = require?.('${DOOR}');`, '*'],
     ['import = require', `import door = require('${DOOR}');`, '*'],
   ])('is found with %s', (_, planted, name) => {
@@ -58,6 +65,8 @@ describe('a file of a binding', () => {
     '@erp/server/src/advertising/transport/index.ts',
     '../../core/send.ts',
     '../../core/send',
+    '../../core/send.ts?again',
+    '../../managed/door.ts#again',
     '../../changes/claim.ts',
     '../../changes',
     '../../managed/door.ts',

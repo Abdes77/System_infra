@@ -112,13 +112,19 @@ describe('a toy speaker and its kit', () => {
   });
 });
 
-type Wires = Google & LinkedIn & Meta & Microsoft & TikTok;
 type OperationOf<T> = Exclude<T[keyof T], undefined>;
+/** A union of all: in an intersection one wire that fits would hide another that does not. */
+type OfAWire =
+  | OperationOf<Google>
+  | OperationOf<LinkedIn>
+  | OperationOf<Meta>
+  | OperationOf<Microsoft>
+  | OperationOf<TikTok>
+  | OperationOf<WireManager>;
 
 it('what others have fits the types without a cast', () => {
   // The compiler is the judge (`tsc` over this folder); at run time these are only values.
-  const ofAWire = (operation: OperationOf<Wires> | OperationOf<WireManager>): AnyOperation =>
-    operation;
+  const ofAWire = (operation: OfAWire): AnyOperation => operation;
   const ofTheDatabase = (value: DbJson): Json => value;
   const { say } = toySpeaker(look);
   const older = {
