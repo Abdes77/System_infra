@@ -240,6 +240,16 @@ describe('a tool result as a whole is bounded', () => {
     expect(none.output).not.toHaveProperty('nextCursor');
     expect(none.output.note).toMatch(/sort by another field/);
     expect(none.outcome.partial).toBe(true);
+
+    // Both at once: the row is cut and its cursor is left out.
+    const both = await resultOf(
+      sortedByText(wideRows('م'.repeat(20_000))).ctx,
+      call('list_records', { typeId: DEAL, limit: 1 }),
+    );
+    expect(both.output.rows[0].valuesLeftOut).toBeGreaterThan(0);
+    expect(both.output).not.toHaveProperty('nextCursor');
+    expect(both.output.note).toMatch(/sort by another field/);
+    expect(both.outcome.partial).toBe(true);
   });
 
   it('notes no grounds for rows that were not given', async () => {

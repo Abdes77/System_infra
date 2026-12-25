@@ -313,7 +313,8 @@ async function runTool(
         if (cut === 'lost') noting.cut.lost = true;
         // Our own limit cuts too, when the model asked for all rows or for more than we give.
         const asked = query.limit ?? Number.POSITIVE_INFINITY;
-        if ((cut || goesOn || asked > LIST_LIMIT) && page.nextCursor) noting.cut.open.add(page.nextCursor);
+        if ((cut || goesOn || asked > LIST_LIMIT) && page.nextCursor)
+          noting.cut.open.add(page.nextCursor);
         return given;
       }
       default: {
