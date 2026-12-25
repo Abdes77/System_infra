@@ -7,6 +7,7 @@ import postgres, { type ISql } from 'postgres';
 import type { UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 
 // `$1` is the role to check; null checks the connection's own role (`current_user`).
 const CHECK = `
@@ -67,7 +68,7 @@ export async function unsafeReason(
   url: string,
   kind: 'client' | 'admin',
 ): Promise<UnsafeDbRoleReason | null> {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
   try {
     return await reasonOver(sql, null, kind);
   } finally {

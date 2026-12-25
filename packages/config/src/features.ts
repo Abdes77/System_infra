@@ -455,6 +455,11 @@ export const FEATURES = [
       "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
   },
   {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
+  {
     key: 'intake.microsoft_contacts',
     description:
       "Reading a person's Outlook contacts for an import, signed in at Microsoft; not for customers before track TIMPVH, as until then workflow builders could read those contacts; never writing; off unless granted",

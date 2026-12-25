@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "By the number alone: budget and letter of the asked id do not count. No condition on the status, so that a removed one is found.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "parentId": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, campaign.name, campaign.status, campaign.end_date_time, campaign_budget.amount_micros, campaign_budget.total_amount_micros, campaign_budget.period, campaign_budget.explicitly_shared, campaign_budget.reference_count FROM campaign WHERE campaign.id = 111 LIMIT 1"
+    }
+  }
+}
