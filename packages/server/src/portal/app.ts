@@ -9,14 +9,16 @@
 //   database cap counted, the tenant's request bucket, the stage `shut` (402), host routes,
 //   `/api/rpc/*` to the portal procedures, everything else 404.
 // The gate sets the tenant's cap on database work from its limits (design part 6, 2.9, track
-// T06C), a refusal of that cap answers `429 TENANT_BUSY` (here and in `rpc.ts`), and what it
-// counted in observe is added to the request's usage. As in the member API (`middleware/rpc.ts`),
-// the limits are those after the billing state is applied (`portalRuntimeReader`, track T06B),
-// and the cap is set before the billing refusals (inactive, stage).
+// T06C), a refusal of that cap answers `429 TENANT_BUSY` (here and in `rpc.ts`; the one
+// transaction of a sign-in start or verify answers as for an unknown address instead,
+// `signin.ts`), and what it counted in observe is added to the request's usage. As in the member
+// API (`middleware/rpc.ts`), the limits are those after the billing state is applied
+// (`portalRuntimeReader`, track T06B), and the cap is set before the billing refusals (inactive,
+// stage).
 // Request limits (design part 20, 2.18, track T20C; `rate.ts`): every answer about a tenant whose
 // portal is on is charged once to the tenant's bucket (`rate.tenant`) and carries the `RateLimit-*`
-// headers, a 402 and a `429 TENANT_BUSY` included; `rpc.ts` charges the portal user (`rate.portal`)
-// after the session read, and nothing else charges a subject.
+// headers, a 402, a `429 TENANT_BUSY` and a `503 TENANT_MOVING` included; `rpc.ts` charges the
+// portal user (`rate.portal`) after the session read, and nothing else charges a subject.
 // The gate runs before the host routes, before usage and before the charge (DECISIONS, T20AS04 and
 // T20CS01): a portal that is off answers 404 on bootstrap and sign-in too, and a request the gate
 // refused records no usage and is charged to nobody. A request refused after it (402, 429) is
@@ -24,7 +26,7 @@
 import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
@@ -125,6 +127,15 @@ export function portalRuntimeReader(now?: () => number): RuntimeReader {
   return runtimeReaderWith(planLimits, now, allowanceIn);
 }
 
+/**
+ * The answer with the `RateLimit-*` headers of what the request was charged: a refusal of the gate's
+ * own settings read passes no rate stage. Nothing is set when nothing was charged.
+ */
+function withRate(c: Context<PortalEnv>, response: Response): Response {
+  setRateHeaders(c.req.raw, response.headers);
+  return response;
+}
+
 export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   const app = new Hono<PortalEnv>();
   const report = deps.reportError ?? reportError;
@@ -152,18 +163,16 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     // The cap on database work (design part 6, 2.9) refused a transaction outside a handler (the
-    // settings read of the gate, the sign-out, the session read): an answer, not a failure, as in
-    // the member API. The sign-in start and verify answer that refusal themselves (`signin.ts`).
+    // settings read of the gate, the session read of a procedure or of the sign-out): an answer,
+    // not a failure, as in the member API. The sign-in start and verify never throw it
+    // (`signin.ts`).
     if (error instanceof TenantBusyError) {
-      const response = tenantBusyResponse(error.retryAfterSeconds, requestId);
-      // The gate's refusal passes no rate stage; nothing is set when nothing was charged.
-      setRateHeaders(c.req.raw, response.headers);
-      return response;
+      return withRate(c, tenantBusyResponse(error.retryAfterSeconds, requestId));
     }
     // The tenant's database refuses the request (a move or restore, design part 30, 2.4), also
     // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
     // stays the internal error and writes its one log line of database ids.
-    if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    if (hostingRefusal(error)) return withRate(c, hostingRefusalResponse(requestId));
     logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     // A connection failure of the database outside a handler (the host, the gate, a sign-in route,

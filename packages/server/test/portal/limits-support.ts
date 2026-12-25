@@ -3,7 +3,7 @@
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { memoryRateStore, type RateStore } from '../../src/limits/rate.ts';
+import type { RateStore } from '../../src/limits/rate.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalSignIn, seedPortalUser } from '../../src/testing.ts';
 
@@ -119,22 +119,33 @@ export function clock(start = 1_000_000) {
 }
 
 /**
- * A rate store whose every hit finds a full bucket and a standing clock, and the keys it was asked
- * for: the `RateLimit-*` headers of two requests then do not differ because one came after the
- * other. They differ by the limit asked for, not by the bucket: two buckets with the same limit give
- * the same headers, so a case that means one bucket compares `hits` with its key (`rateKey`).
+ * A bucket that never moves: what is left of it, a header of every answer, is the same for each
+ * request, so whole answers can be compared (the bucket is charged before a body is read).
  */
-export function fullBuckets(): { store: RateStore; hits: string[] } {
+export const STILL_RATE_STORE: RateStore = {
+  hit: (_key, perMinute) => ({
+    ok: true,
+    limit: perMinute,
+    remaining: perMinute,
+    resetSeconds: 0,
+  }),
+  peek: (_key, perMinute) => ({ limit: perMinute, remaining: perMinute, resetSeconds: 0 }),
+};
+
+/**
+ * `STILL_RATE_STORE` and the keys it was charged for. Two buckets with one limit give the same
+ * headers, so a case that means one bucket compares `hits` with its key (`rateKey`).
+ */
+export function stillBuckets(): { store: RateStore; hits: string[] } {
   const hits: string[] = [];
-  const now = () => 1_000_000;
   return {
     hits,
     store: {
       hit: (key, perMinute, cost) => {
         hits.push(key);
-        return memoryRateStore({ now }).hit(key, perMinute, cost);
+        return STILL_RATE_STORE.hit(key, perMinute, cost);
       },
-      peek: (key, perMinute) => memoryRateStore({ now }).peek(key, perMinute),
+      peek: STILL_RATE_STORE.peek,
     },
   };
 }

@@ -3,11 +3,11 @@
 // (`session`: the `erp_portal` cookie of this host read with `readPortalSession` in the host's
 // tenant, else `401 UNAUTHENTICATED`; `session-or-link` behaves as `session` until T20D adds
 // links); the subject's request bucket (`rate.portal`, `rate.ts`; the tenant's was charged by
-// `portalRateStage` before this stage and is not charged again); the tenant's state and the feature key; the non-payment stage (`restricted` refuses
-// `change` with `TENANT_READ_ONLY`); then the oRPC router of the portal contract with a
-// `PortalContext`. Only `portalContract` is served here: no member procedure has a path on a portal
-// host. The member API never reads `erp_portal`, and this stage never reads the sign-in library's
-// cookie (tenancy §6.7).
+// `portalRateStage` before this stage and is not charged again); the tenant's state and the
+// feature key; the non-payment stage (`restricted` refuses `change` with `TENANT_READ_ONLY`); then
+// the oRPC router of the portal contract with a `PortalContext`. Only `portalContract` is served
+// here: no member procedure has a path on a portal host. The member API never reads `erp_portal`,
+// and this stage never reads the sign-in library's cookie (tenancy §6.7).
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
 import { getTenantDb } from '@erp/db';
 import { implement, type Router } from '@orpc/server';

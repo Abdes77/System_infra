@@ -1,9 +1,11 @@
 // The portal's request limits (T20CS01, docs/design/part-20.md 2.18; spec Q20.35 and Q20.38): every
 // answer about a tenant whose portal is on is charged once to the tenant's bucket and carries the
-// `RateLimit-*` headers, the 402 of a shut tenant and a `429 TENANT_BUSY` included; a procedure
+// `RateLimit-*` headers, the 402 of a shut tenant, a `429 TENANT_BUSY` and the `503 TENANT_MOVING`
+// of a tenant that is moving included; a procedure
 // call of a signed-in portal user is charged to `rate.portal` too; nothing else charges a subject;
 // `enforce` answers 429, `observe` only counts. `/api/health` and the gate's 404s stay uncharged.
 // Each test makes its own tenants and its own store with its own clock: nothing waits.
+import { contractToJson, portalContract } from '@erp/api-contract';
 import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -413,6 +415,65 @@ describe('each request is charged once', () => {
     });
     expect(refusedHits).toEqual([tenantKey(t)]);
     expect(rateHeaders(refused)).toEqual({ limit: '1', remaining: '0', reset: '60' });
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('every procedure of the portal contract: one hit of the tenant and one of the visitor, whatever it answers', async () => {
+    const t = await portalWith({});
+    const { id, cookie } = first(t);
+    const { store, taken } = recordingStore();
+    const app = portalApp({ rateStore: store });
+    const paths = contractToJson(portalContract).procedures.map((p) => p.path);
+    expect(paths).toEqual(
+      expect.arrayContaining(['portal.config', 'portal.records.create', 'portal.files.download']),
+    );
+    for (const path of paths) {
+      const res = await app.fetch(portalCall(t.host, path, cookie));
+      expect(res.status, path).toBeLessThan(500);
+      expect(taken(), path).toEqual([tenantKey(t), userKey(t, id)]);
+      expect(rateHeaders(res), path).not.toEqual(NO_RATE_HEADERS);
+    }
+  });
+
+  it("503 TENANT_MOVING of the gate's settings read, the session read and a sign-in: one hit, with the headers; an empty bucket answers RATE_LIMITED", async () => {
+    const t = await portalWith({ 'limits.enforce': 1, 'rate.tenant': 4 });
+    const { store, taken } = recordingStore();
+    const report = vi.fn();
+    const kept = portalApp({ rateStore: store, reportError: report });
+    // This app keeps the settings, so what follows is refused past its gate.
+    expect((await kept.fetch(portalRequest(t.host, BOOTSTRAP_PATH))).status).toBe(200);
+    taken();
+    // This one has none kept yet: its gate reads them.
+    const fresh = portalApp({ rateStore: store, reportError: report });
+    const { email, cookie } = first(t);
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, null)', [t.tenantId, state]),
+      );
+    await setState('restored');
+    try {
+      const cases: [string, typeof kept, Request][] = [
+        ['gate', fresh, portalRequest(t.host, BOOTSTRAP_PATH)],
+        ['session', kept, portalCall(t.host, 'portal.me', cookie)],
+        ['sign-in', kept, portalRequest(t.host, PORTAL_SIGNIN_START_PATH, { body: { email } })],
+      ];
+      for (const [i, [what, app, request]] of cases.entries()) {
+        const res = await app.fetch(request);
+        expect(res.status, what).toBe(503);
+        expect(res.headers.get('Retry-After'), what).toBe('30');
+        expect((await errorOf(res)).code, what).toBe('TENANT_MOVING');
+        expect(taken(), what).toEqual([tenantKey(t)]);
+        expect(rateHeaders(res), what).toMatchObject({ limit: '4', remaining: `${2 - i}` });
+      }
+      for (const app of [fresh, kept]) {
+        const refused = await app.fetch(portalRequest(t.host, BOOTSTRAP_PATH));
+        expect(refused.status).toBe(429);
+        expect((await errorOf(refused)).code).toBe('RATE_LIMITED');
+        expect(taken()).toEqual([tenantKey(t)]);
+      }
+    } finally {
+      await setState(null);
+    }
     expect(report).not.toHaveBeenCalled();
   });
 });

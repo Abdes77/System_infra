@@ -175,8 +175,9 @@ the brief of T20DS05 with its three cases and three more tests. Nothing calls th
   `autobuild/ORCHESTRATOR.md`. Check-in: `trig_012EBHb8aCwVo5VG1U2JofVZ`, minute 52.
 - The merge of T20C (96e388662) was reviewed on Fable: PASS, `autobuild/reviews/T20D-merge-T20C.review.md`; repairs 9e65e203d.
 - A builder's full verify runs detached (`.tmp/<step id>-verify.log`) and may end after its agent was stopped: read the log first.
-- T20C's `portal:rate` entry is left out of `tools/accept/suites.json`; the closing merge takes it as T20C lands it
-  (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands"). T20D lands only after T20C (pull request 138).
+- T20C landed on 25 December 2026 (pull request 138, b0f3c081f) and is merged here in `main`'s form. It has no `portal:rate`
+  entry in `tools/accept/suites.json`, so nothing is left for the closing merge to take; the keeper adds it when there is room
+  (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands").
 - 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. T20DS03a is next.
   Continue: `node autobuild/ab.mjs start`, start the agent it prints.
 - T20DS02a's review changed one rule: a `via` branch whose own condition is refused denies the whole rule (`linkedRule` in

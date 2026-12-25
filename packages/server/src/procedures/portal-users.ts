@@ -11,15 +11,15 @@
 // where they cannot read it. The invitation is sent in the request, after the commit (design 4.6:
 // no job, no outbox handler).
 //
+// A tenant has a ceiling of portal users (`portal.users`, whatever their status), judged by `invite`
+// alone, the one procedure that adds one: at it `enforce` refuses with `QUOTA_EXCEEDED` and nothing
+// is written or sent, `observe` counts `over.portal.users` and lets the invitation through.
+//
 // Portal roles (`roleIds`; design 2.10, 2.17, T20BS06a) are judged under the per-tenant lock of role
 // assignments, by the published roles and the roles the member holds as they are then: they cover
 // every role they add or remove, and every role kept when the address or the linked record changes,
 // as somebody else then holds it, or for other records. The locks are taken in one order in both
 // procedures: the roles, the tenant's portal users (their ceiling), the user's row.
-//
-// A tenant has a ceiling of portal users (`portal.users`, whatever their status), judged by `invite`
-// alone, the one procedure that adds one: at it `enforce` refuses with `QUOTA_EXCEEDED` and nothing
-// is written or sent, `observe` counts `over.portal.users` and lets the invitation through.
 import { PORTAL_USER_NAME_MAX } from '@erp/api-contract';
 import { FAIR_USE, portalRolesPerUserLimit } from '@erp/config';
 import {
@@ -449,6 +449,7 @@ export const portalUsers = {
             named: input.roleIds?.length ? input.roleIds : undefined,
             handedOver: false,
           });
+          // After the roles: the lock order, and a refused role is told before a full tenant.
           await underCeiling(t, tx);
           try {
             const [made] = await tx.query<Row>(

@@ -14,7 +14,7 @@
 //       pass-through store, interleaved; the p95 difference plus the p95 of each part the
 //       pass-through arm still runs (`chargeRate` and the headers, the database place, the quota
 //       pre-check), each timed alone 2,000 times. Then the same for `portal.me` of a portal user
-//       on the portal API (no quota pre-check: no portal procedure has a quota). The reading is
+//       on the portal API (no quota pre-check: that procedure has no quota). The reading is
 //       the larger of the two paths. Target: at most 1 ms.
 //     - KL2 accuracy (`enforce`): 1,200 `me.get` of one user, one every 50 ms, against `rate.user`
 //       600. Target: 594 to 606 answered 200, every other answer a 429 with `Retry-After`.
@@ -155,7 +155,7 @@ export function kl2Reading(r) {
 /**
  * One path of KL3 (`what` is its procedure). The value is the p95 difference of the two arms (at
  * least 0: a negative difference is noise and lowers nothing) plus the p95 of each part the
- * pass-through arm still runs. `quota` is absent on the portal, whose procedures have none.
+ * pass-through arm still runs. `quota` is absent on the portal path: `portal.me` has none.
  */
 function kl3Path(what, r, { quota }) {
   if (r.calls < KL3_MIN_CALLS || r.partCalls < KL3_MIN_CALLS) {

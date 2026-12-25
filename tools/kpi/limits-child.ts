@@ -449,8 +449,9 @@ export async function cost() {
     quotaRefusal({ tenantId: tenant.tenantId, limits: quotaLimits }, 'records.count', 1),
   );
 
-  // The same for a portal user's `portal.me` on the tenant's portal host (T20CS01). No portal
-  // procedure has a quota, so there is no pre-check to time.
+  // The same for a portal user's `portal.me` on the tenant's portal host (T20CS01). It has
+  // no quota, so there is no pre-check to time (`portal.records.create`, the one portal procedure
+  // that asks one, runs the function timed above).
   const visitor = `${unique('kl3-portal')}@example.test`;
   await seedPortalUser({ tenantId: tenant.tenantId, email: visitor });
   const portalHost = portalHostFor(tenant.subdomain);

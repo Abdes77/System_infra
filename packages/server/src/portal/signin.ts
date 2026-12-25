@@ -10,16 +10,18 @@
 // rolled back when there is none. So whatever refuses a write of the tenant (a move's `read_only`
 // window, `moved`, `incoming`, `restored`, the cap on database work) refuses every well-formed
 // request alike, before anything is known about the address. A lookup in a transaction of its own
-// would tell the two apart: the read is served in the `read_only` window, the write is not.
+// would tell the two apart: the read is served in the `read_only` window, the write is not. The
+// refusal of a move is thrown (`503 TENANT_MOVING`); the cap's answers as for an unknown address or
+// an invented challenge (T20CS03).
 //
 // Every write is one `commitChange` whose `apply` re-reads the
 // portal settings row `for update` (the member API that switches the portal off runs in another
 // process, so only this read is current; the row lock serialises every start of the tenant, so
 // both counts hold under concurrent requests and in every process) and the user's row. Both limits
-// count the codes issued, also those whose rows are gone (`ISSUED`, T20CS03). The answer
-// is always `{ challengeId }`, or the one refusal of the tenant's database, and never comes before
-// the floor, whatever the address; its id is made before anything is read, because an id tells the
-// time it was made. The cap on database work is answered as for an unknown address or challenge.
+// count the codes issued, also those whose rows are gone (`ISSUED`, T20CS03). The answer is always
+// `{ challengeId }`, or the one refusal of the tenant's database, and never comes before the floor,
+// whatever the address; its id is made before anything is read, because an id tells the time it was
+// made.
 //
 // The verify (2.5 rule 4, 2.7): a malformed input or a code row the guarded read does not find
 // (unknown, another tenant's, used, expired, out of tries) writes nothing. Otherwise the
@@ -216,9 +218,10 @@ async function issue(
 
 /**
  * One `commitChange` that issues a code, or null when the transaction found a refusal. Null too
- * when the tenant's cap on database work refused it (T20CS03): the answer is then that of an
- * unknown address, never a `429 TENANT_BUSY` (tenancy §7.4). The person asks again, as after a
- * send that failed.
+ * when the tenant's cap on database work refused it (T20CS03), whatever the address: only a portal
+ * user's start goes on to wait for the settings row with a database place taken, so starts of one
+ * address that fill the places, and a `429 TENANT_BUSY` for it, would tell that it is one (tenancy
+ * §7.4). The person asks again, as after a send that failed.
  */
 async function commitCode(
   db: TenantDb,
@@ -258,7 +261,8 @@ async function portalNameOf(tenant: TenantInfo, title: LocalizedText | null): Pr
  * The start (design 2.5 rules 1 to 3): issues and sends a code when the address is an `invited`
  * or `active` portal user of the tenant under both limits and the portal is on; otherwise writes
  * and sends nothing. Answers the same shape either way, not before `minMs` since `began`; an
- * error (the tenant's database refuses the write) is thrown for every address, not before it either.
+ * error (the tenant's database refuses the write) is thrown for every address, not before it either;
+ * a refusal of the database cap is answered as for an unknown address, whatever the address.
  */
 export async function startSignIn(input: StartSignInInput): Promise<StartSignInResult> {
   const began = input.began ?? performance.now();
@@ -458,7 +462,8 @@ async function verifyTry(
  * unused, unexpired and under its tries, the user `invited` or `active` and the portal on; else
  * `{ ok: false }`. A malformed input or a code row the guarded read does not find writes nothing;
  * every other try is counted in the `commitChange`, also when it fails. An error (the tenant's
- * database refuses the write) is thrown for every well-formed input, whether its code row exists.
+ * database refuses the write) is thrown for every well-formed input, whether its code row exists;
+ * a refusal of the database cap is `{ ok: false }` for every one.
  */
 export async function verifySignIn(input: VerifySignInInput): Promise<VerifySignInResult> {
   const { challengeId, code, remember } = input;
@@ -491,8 +496,9 @@ export async function verifySignIn(input: VerifySignInInput): Promise<VerifySign
     if (!result.ok) return { ok: false };
     return result;
   } catch (error) {
-    // The tenant's cap on database work refused the write: answered as an invented challenge, never
-    // `429 TENANT_BUSY` (T20CS03). No try was counted: the same code works again.
+    // The tenant's cap on database work refused the write: verifies of a real challenge wait for its
+    // rows with a database place taken, so a `429 TENANT_BUSY` would come sooner for them and tell
+    // that the address is a portal user (T20CS03). No try was counted: the same code works again.
     if (error instanceof VerifyRefused || error instanceof TenantBusyError) return { ok: false };
     throw error;
   }

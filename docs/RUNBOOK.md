@@ -2249,7 +2249,7 @@ Requests on portal hosts and the ceilings on portal users and public links (`doc
 
 **Raise one tenant's limit.** `overrides.setLimit { tenantId, key, value }` (permission `plans.write`)
 with `key` `rate.portal` (requests a minute of one portal visitor), `portal.users` or `portal.links` and
-a whole number above zero. It takes effect within 30 s; `value: null` goes back to the plan's value or
+a whole number above zero. 0 is taken but is not "none": it reads as the default (120, 1,000 and 1,000). It takes effect within 30 s; `value: null` goes back to the plan's value or
 the default.
 
 **Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
@@ -2266,7 +2266,8 @@ hosting project, then redeploy. What then changes:
 - from the portal project's variable: a portal visitor over `rate.portal`, or any request once the
   tenant is over `rate.tenant` there, gets `429 RATE_LIMITED` with `Retry-After` and the `RateLimit-*`
   headers (the portal has no screen for it yet: nothing retries); work over `db.concurrent` waits up to
-  2 s, then gets `429 TENANT_BUSY`;
+  2 s, then gets `429 TENANT_BUSY` (a sign-in step answers as for an unknown address or a wrong code
+  instead; the visitor asks again);
 - from the client API project's variable, not the portal's (invitations are made in the client app): an
   admin who invites a portal user at `portal.users` gets `402 QUOTA_EXCEEDED` `{ key, used, limit }`.
 

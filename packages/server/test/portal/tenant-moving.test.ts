@@ -27,7 +27,7 @@ import { portalProcedures } from '../../src/portal/procedures.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { PORTAL_CODES_PER_HOUR, PORTAL_START_MIN_MS } from '../../src/portal/signin.ts';
 import { portalApp, portalSignIn, seedPortalUser, type TestSession } from '../../src/testing.ts';
-import { fullBuckets } from './limits-support.ts';
+import { stillBuckets } from './limits-support.ts';
 
 let tenantId = '';
 let host = '';
@@ -242,12 +242,12 @@ async function seenOf(res: Response) {
 }
 
 /**
- * An app whose floor is the production one and whose waits are written down, not waited. Its
- * request buckets are full at every hit, so the `RateLimit-*` headers are compared like any other.
+ * An app whose floor is the production one and whose waits are written down, not waited. Its request
+ * bucket never moves, so the `RateLimit-*` headers (T20C) of two requests can be compared.
  */
 function flooredApp() {
   const waits: number[] = [];
-  const { store, hits } = fullBuckets();
+  const { store, hits } = stillBuckets();
   const report = vi.fn();
   const app = portalApp({
     reportError: report,
@@ -308,6 +308,7 @@ describe('the sign-in of a tenant that is moving tells nothing about an address'
       ['start, unknown address', START, () => ({ email: unknownAddress() })],
       ['start, known address', START, () => ({ email })],
       ['start, known address over its limit', START, () => ({ email: throttled })],
+      ['start, address the database cannot hold', START, () => ({ email: `${email}\u0000` })],
       ['verify, invented challenge', VERIFY, () => ({ challengeId: newId(), code: RIGHT })],
       [
         'verify, real challenge, right code',
