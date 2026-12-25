@@ -124,6 +124,7 @@
         "conversations": {
           "list": "List conversations",
           "get": "Show a conversation",
+          "replyOptions": "Show how a conversation can be answered",
           "setStatus": "Change the status of a conversation",
           "assign": "Assign a conversation",
           "takeOver": "Take over a conversation from the AI",
@@ -213,6 +214,27 @@
           "status": "Show the country pack of a legal entity",
           "defaults": "Show what a country pack proposes",
           "apply": "Apply a country pack"
+        }
+      },
+      "finance": {
+        "tax": {
+          "codes": {
+            "list": "List the tax codes"
+          },
+          "settings": {
+            "get": "Show the tax settings",
+            "set": "Change the tax settings"
+          },
+          "registrations": {
+            "list": "List the tax registrations",
+            "create": "Add a tax registration",
+            "update": "Change a tax registration",
+            "remove": "Delete a tax registration"
+          }
+        },
+        "vat": {
+          "check": "Check a VAT number",
+          "history": "Show the checks of a VAT number"
         }
       },
       "notifications": {
@@ -510,7 +532,16 @@
       "section": "Section",
       "params": "Parameters",
       "template": "Template",
-      "language": "Language"
+      "language": "Language",
+      "registration": "Tax registration",
+      "offeredCodes": "Tax codes offered",
+      "defaultSalesCode": "Default tax code for sales",
+      "defaultPurchaseCode": "Default tax code for purchases",
+      "exemptionOptions": "Tax exemptions offered",
+      "scheme": "Kind of registration",
+      "validFrom": "First day",
+      "validTo": "Last day",
+      "packDefault": "the default of the country pack"
     },
     "statement": {
       "create": "To be created: {{what}}.",

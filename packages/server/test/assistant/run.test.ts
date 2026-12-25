@@ -579,6 +579,36 @@ describe('points 7 and 8: the handler and its errors', () => {
     expect(doubles.report).not.toHaveBeenCalled();
   });
 
+  it('a save held up by the locks of the workspace is TENANT_BUSY and not reported, as over HTTP', async () => {
+    const limitBefore = process.env.TENANT_TX_LIMIT_MS;
+    const input = create('Waited too long');
+    const [result, sent] = await withConn('migrator', 'tenant', async (c) => {
+      // What the swap of a tenant restore holds while it replaces the rows.
+      await c.query('begin');
+      await c.query(
+        `select pg_advisory_xact_lock(hashtextextended('erp.records:' || ($1::uuid)::text, 0))`,
+        [ws.tenantId],
+      );
+      process.env.TENANT_TX_LIMIT_MS = '700';
+      try {
+        const done = await runAction(contexts.admin, 'records.create', input, 'confirmed');
+        return [done, await http('admin', 'records.create', input)] as const;
+      } finally {
+        if (limitBefore === undefined) delete process.env.TENANT_TX_LIMIT_MS;
+        else process.env.TENANT_TX_LIMIT_MS = limitBefore;
+        await c.query('rollback');
+      }
+    });
+    const busy = { ok: false, code: 'TENANT_BUSY', issues: { retryAfterSeconds: 5 } };
+    expect(result).toEqual(busy);
+    expect(asSent(result)).toEqual(sent);
+    expect(doubles.report).not.toHaveBeenCalled();
+    // The lock is free again: the same save goes through.
+    expect(await runAction(contexts.admin, 'records.create', input, 'confirmed')).toMatchObject({
+      ok: true,
+    });
+  });
+
   it('a workspace that is being moved is TENANT_MOVING and not reported, as over HTTP', async () => {
     const moving = { ok: false, code: 'TENANT_MOVING', issues: { retryAfterSeconds: 30 } };
     expect(await read(new TenantMovingError('t', 'main'))).toEqual(moving);

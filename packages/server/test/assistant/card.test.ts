@@ -592,6 +592,39 @@ describe('what a card never leaves out', () => {
     expect(shownAt(two, 'maxPerDay')).toBe(2);
   });
 
+  it('that an empty member of the tax settings means every code, the default of the pack or no end', async () => {
+    const { entityId, taxRegistrationId } = w.a.ids;
+    const settings = { legalEntityId: entityId, expectedVersion: 1 };
+    const all = await cardOf(owner, 'finance.tax.settings.set', {
+      ...settings,
+      offeredCodes: null,
+      defaultSalesCode: null,
+      defaultPurchaseCode: 'x',
+    });
+    expect(shownAt(all, 'offeredCodes')).toBe('all');
+    expect(shownAt(all, 'defaultSalesCode')).toBe('the default of the country pack');
+    expect(shownAt(all, 'defaultPurchaseCode')).toBe('x');
+    const none = await cardOf(owner, 'finance.tax.settings.set', { ...settings, offeredCodes: [] });
+    expect(shownAt(none, 'offeredCodes')).toEqual([]);
+    const made = { legalEntityId: entityId, country: 'DE', scheme: 'vat', validFrom: '2026-01-01' };
+    const open = await cardOf(owner, 'finance.tax.registrations.create', {
+      ...made,
+      validTo: null,
+    });
+    expect(shownAt(open, 'validTo')).toBe('unlimited');
+    const again = (patch: Obj) =>
+      cardOf(owner, 'finance.tax.registrations.update', {
+        id: taxRegistrationId,
+        expectedVersion: 1,
+        patch,
+      });
+    const opened = await again({ validTo: null });
+    expect(rowsOf(opened).filter((r) => labelOf(r) === 'assistant:card.validTo')).toEqual([
+      { labelKey: 'assistant:card.validTo', value: 'unlimited' },
+    ]);
+    expect(shownAt(await again({ validTo: '2030-12-31' }), 'validTo')).toBe('2030-12-31');
+  });
+
   it('members of the hours of a day that are no hours', async () => {
     const monday = [{ open: '09:00', close: '16:00', note: 'x' }];
     const card = await cardOf(owner, 'schedule.settings.set', { rules: { weekly: { monday } } });
@@ -713,6 +746,25 @@ describe('what a card never leaves out', () => {
     expect(shownAt(counter, 'next')).toBe(9_000);
     const other = { ...next, scope: `2027|${newId()}` };
     expect(await cardOf(owner, 'money.numbering.setNext', other)).toEqual(HIDDEN);
+  });
+
+  it('a tax registration by its place, kind and number, and an entity also to a member without the grant', async () => {
+    const { ids, sentinel } = w.a;
+    const card = await cardOf(owner, 'finance.tax.registrations.remove', {
+      id: ids.taxRegistrationId,
+    });
+    expect(shownAt(card, 'registration')).toBe(`SE vat ${sentinel}`);
+    const entity = shownAt(card, 'entity');
+    expect(entity).toMatch(/\S \(\S+\)$/);
+    const theirs = { id: w.b.ids.taxRegistrationId };
+    expect(await cardOf(owner, 'finance.tax.registrations.remove', theirs)).toEqual(HIDDEN);
+    // Whoever may not list the registrations is not told one either.
+    const own = { id: ids.taxRegistrationId };
+    expect(await cardOf(limited, 'finance.tax.registrations.remove', own)).toEqual(HIDDEN);
+    const check = { vatNumber: 'DE123456788', legalEntityId: ids.entityId };
+    const asked = await cardOf(limited, 'finance.vat.check', check);
+    expect(shownAt(asked, 'entity')).toBe(entity);
+    expect(shownAt(asked, 'vatNumber')).toBe('DE123456788');
   });
 
   // Without one the reply goes to the conversation the lead wrote in last when it is sent.

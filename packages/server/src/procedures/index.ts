@@ -21,6 +21,7 @@ import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
@@ -95,6 +96,7 @@ export const procedures = {
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   money,
+  finance,
   org,
   people,
   portalDomains,

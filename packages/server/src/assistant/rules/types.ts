@@ -58,6 +58,7 @@ export type IdKind =
   | 'fact'
   | 'source'
   | 'entity'
+  | 'registration'
   | 'notification'
   | 'device'
   | 'portalUser'

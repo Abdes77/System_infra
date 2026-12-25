@@ -324,11 +324,14 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
   // A rendered page, free times made of bookings, and a working set's filter that can name a
   // record.
   // Conditions, deliveries and counters hold ids without their type; a scheduled
-  // import's own JSON and the filters of a screen can.
+  // import's own JSON and the filters of a screen can. The answer to how a conversation can be
+  // answered tells the times of its messages, the checks of a VAT number whose it is.
   it('are overflow for what main brought that can hold a record nobody names', () => {
     for (const path of [
       'access.explain',
+      'finance.vat.history',
       'importSchedules.list',
+      'inbox.conversations.replyOptions',
       'money.numbering.list',
       'screens.check',
       'webhooks.deliveries',
@@ -336,6 +339,9 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       expect(groundsOf(path, {}), path).toBe('overflow');
     }
     for (const path of [
+      'finance.tax.codes.list',
+      'finance.tax.registrations.list',
+      'finance.tax.settings.get',
       'inbox.whatsapp.templates.list',
       'knowledge.playbook.get',
       'money.packs.defaults',
@@ -370,6 +376,8 @@ describe('the rows whose second call does more than the first', () => {
       'dataSources.rows',
       'emailDomains.check',
       'emailSettings.sendTest',
+      // asks the EU's service, and counts against the day
+      'finance.vat.check',
       'inbox.channels.test',
       'inbox.channels.verify',
       'inbox.conversations.release',

@@ -11,6 +11,7 @@ import { parseSlotId } from '@erp/scheduling';
 import { ORPCError } from '@orpc/server';
 import { parseMentions } from '../comments/mentions.ts';
 import { readableComment } from '../comments/store.ts';
+import { findRegistration } from '../finance/registrations.ts';
 import { boundInbox, messageItemOf } from '../inbox/leads.ts';
 import { InboxBindingError } from '../inbox/records.ts';
 import type { TenantContext } from '../middleware/context.ts';
@@ -323,10 +324,20 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     },
     source: async (id) =>
       nameOf(byId((await call<{ sources: Listed[] }>('knowledge.sources.list')).sources, id)?.url),
+    // From what every member reads: a member may check a VAT number for an entity.
     entity: async (id) => {
-      const { entities } = await call<{ entities: Listed[] }>('money.entities.list');
+      const { entities } = await call<{ entities: Listed[] }>('money.context');
       const found = byId(entities, id);
       return found ? nameOf(`${found.name} (${found.code})`) : null;
+    },
+    registration: async (id) => {
+      if (!passes('finance.tax.registrations.list')) return null;
+      const found = await findRegistration(ctx.db, id);
+      if (!found) return null;
+      const { country, region, scheme, vatNumber, legalEntityId } = found;
+      const entity = await kinds.entity(legalEntityId, {});
+      const place = [country, region, scheme, vatNumber].filter(Boolean).join(' ');
+      return nameOf(place, rowOf('entity', entity));
     },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),

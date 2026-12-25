@@ -85,6 +85,15 @@ defineRules('inbox', {
     words: ['messages', 'chat', 'thread'],
     grounds: groundsOf<Inbox['conversations']['get']>((output) => rowGrounds(output.row)),
   },
+  // The end of the window tells when the customer last wrote, and that of a hold when a colleague
+  // answered: values of messages, whose conversation the output does not name.
+  'conversations.replyOptions': {
+    class: 'read',
+    about:
+      'Tells how a conversation can be answered: whether the user may send, until when, the AI state and templates.',
+    words: ['reply', 'window', 'whatsapp', 'template'],
+    grounds: 'overflow',
+  },
   'conversations.setStatus': {
     class: 'always',
     about: 'Sets a conversation to open, pending or closed.',

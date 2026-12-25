@@ -47,8 +47,16 @@ const actor = { userId: null, staffId: null, requestId: 'grounds-seed' };
  * filled after all fails the row's case, so nothing stays here longer than it is true.
  */
 const EMPTY: Record<string, { lists: string[]; why: string }> = {
+  'finance.tax.settings.get': {
+    lists: ['exemptionOptions', 'dropped'],
+    why: 'the settings are those the pack writes; both lists hold codes of a pack',
+  },
   'formulas.check': { lists: ['issues'], why: 'the formula is right; an issue is a code' },
   'inbox.ai.settings.get': { lists: ['issues'], why: 'the stored settings are valid' },
+  'inbox.conversations.replyOptions': {
+    lists: ['templates'],
+    why: 'the conversation is none of WhatsApp; the list holds templates, and the row is `overflow`',
+  },
   'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
   'knowledge.playbook.get': {
     lists: ['overriddenSections'],
@@ -265,6 +273,8 @@ async function seed(): Promise<void> {
   });
   await row('inbox_wa_templates', { channel_id: ids.inboxWaChannelId });
   await call('knowledge.playbook.override');
+  // The number `finance.vat.history` of the registry asks for.
+  await row('tax_vat_checks', { country: 'DE', number: '123456788' });
   // A currency with the world's manual rate and one that has no rate anywhere.
   await call('money.currencies.set', { codes: ['SEK', 'KWD'] });
   await asTableOwner(
@@ -432,9 +442,13 @@ beforeAll(async () => {
   w = await createWorld(app);
   await subscribe(stripe);
   await seed();
-  // `prepare` changes the tenant, so each runs alone and before every call.
+  // `prepare` changes the tenant, so each runs alone, with what the one before it left, and before
+  // every call.
   for (const { path } of READS) {
-    await entryOf(path)?.prepare?.(
+    const prepare = entryOf(path)?.prepare;
+    if (!prepare) continue;
+    await refresh(w.a);
+    await prepare(
       (p, input) => callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, p, input),
       w.a.ids,
     );

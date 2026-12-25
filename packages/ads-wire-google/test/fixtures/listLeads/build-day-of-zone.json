@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/lead_form_submission_data",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The day is that of the account's zone: 22:00 in New York the evening before. No page shows this condition; a plain day is what Google's samples compare such a field with (OP16).",
+  "context": {},
+  "input": {
+    "formId": null,
+    "from": "2026-12-01T03:00:00.000Z",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT lead_form_submission_data.id, lead_form_submission_data.asset, lead_form_submission_data.ad_group, lead_form_submission_data.ad_group_ad, lead_form_submission_data.gclid, lead_form_submission_data.submission_date_time, lead_form_submission_data.lead_form_submission_fields, lead_form_submission_data.custom_lead_form_submission_fields, campaign.id, campaign.campaign_budget, campaign.advertising_channel_type FROM lead_form_submission_data WHERE lead_form_submission_data.submission_date_time >= '2026-11-30'"
+    },
+    "maxResponseBytes": 8388608
+  }
+}

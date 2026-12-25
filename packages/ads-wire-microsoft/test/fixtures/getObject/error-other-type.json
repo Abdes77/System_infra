@@ -1,0 +1,45 @@
+{
+  "operation": "getObject",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "All types were asked for, so the campaign exists and has a new type: never \"not found\".",
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [null],
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 516,
+          "ErrorCode": "CampaignServiceIdsNotPassed",
+          "Message": "The type of the entity that was specified by ID does not match provided entity filter type.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "516",
+      "message": "The type of the entity that was specified by ID does not match provided entity filter type.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

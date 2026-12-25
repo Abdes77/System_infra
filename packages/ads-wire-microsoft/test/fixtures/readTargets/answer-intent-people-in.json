@@ -1,0 +1,44 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/locationintentcriterion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "type": "LocationIntent"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [
+        {
+          "Id": "9000001050",
+          "CampaignId": "9000000301",
+          "Type": "BiddableCampaignCriterion",
+          "Status": "Active",
+          "Criterion": {
+            "Type": "LocationIntentCriterion",
+            "IntentOption": "PeopleIn"
+          },
+          "CriterionBid": null
+        }
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "type": "LocationIntent",
+      "places": [],
+      "intent": {
+        "criterionId": "9000001050",
+        "option": "PeopleIn"
+      }
+    }
+  }
+}
