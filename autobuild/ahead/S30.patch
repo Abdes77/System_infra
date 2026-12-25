@@ -1,24 +1,27 @@
-From 54c5e4a3fcaf7c0077ffa01a2989d3e08fbbcc04 Mon Sep 17 00:00:00 2001
+From d0e12c5cc3e760e80040f09ea1e3fd6f657fd6c3 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Fri, 25 Dec 2026 03:14:33 +0000
+Date: Fri, 25 Dec 2026 04:10:58 +0000
 Subject: [PATCH] local only: S30
 
 ---
- apps/client/test/form-formula-link.test.tsx   | 218 ++++
- autobuild/reports/TUI05S30.md                 |  80 ++
- docs/BLOCKS.md                                |   3 +-
- docs/DECISIONS.md                             |  10 +
- .../blocks/src/blocks/detail/Component.tsx    |  23 +-
- packages/blocks/src/blocks/form/Component.tsx |  83 +-
- packages/blocks/src/blocks/form/copy.ts       |  13 +-
- packages/blocks/src/blocks/form/live.tsx      | 186 ++--
- packages/blocks/src/fields/computed.ts        |  39 +-
- packages/blocks/test/computed-detail.test.tsx | 203 ++++
- .../blocks/test/form-block-formula.test.tsx   | 942 ++++++++++++++++++
- packages/blocks/test/form/copy.test.tsx       |  23 +
- 12 files changed, 1725 insertions(+), 98 deletions(-)
+ apps/client/test/form-formula-link.test.tsx   |  218 ++++
+ autobuild/reports/TUI05S30.md                 |   80 ++
+ autobuild/reports/TUI05S30.review.md          |   65 +
+ docs/BLOCKS.md                                |    3 +-
+ docs/DECISIONS.md                             |   13 +
+ .../blocks/src/blocks/detail/Component.tsx    |   23 +-
+ packages/blocks/src/blocks/form/Component.tsx |   83 +-
+ packages/blocks/src/blocks/form/copy.ts       |   13 +-
+ packages/blocks/src/blocks/form/live.tsx      |  227 +++-
+ packages/blocks/src/fields/computed.ts        |   41 +-
+ packages/blocks/test/computed-detail.test.tsx |  212 ++++
+ .../blocks/test/form-block-formula.test.tsx   | 1130 +++++++++++++++++
+ packages/blocks/test/form-formula.test.tsx    |    2 +
+ packages/blocks/test/form/copy.test.tsx       |   23 +
+ 14 files changed, 2029 insertions(+), 104 deletions(-)
  create mode 100644 apps/client/test/form-formula-link.test.tsx
  create mode 100644 autobuild/reports/TUI05S30.md
+ create mode 100644 autobuild/reports/TUI05S30.review.md
  create mode 100644 packages/blocks/test/computed-detail.test.tsx
  create mode 100644 packages/blocks/test/form-block-formula.test.tsx
 
@@ -248,13 +251,13 @@ index 000000000..8f7b25edb
 +});
 diff --git a/autobuild/reports/TUI05S30.md b/autobuild/reports/TUI05S30.md
 new file mode 100644
-index 000000000..4fc5a109d
+index 000000000..920bd8d10
 --- /dev/null
 +++ b/autobuild/reports/TUI05S30.md
 @@ -0,0 +1,80 @@
-+STATUS: BLOCKED
++STATUS: DONE
 +
-+Blocked by one run only: `packages/blocks/test/form-block-formula.test.tsx` was mended after its last run, which was red, and the machine has been in a full verify since. Nothing is known to be missing in the code. When the commands under "Not run on the final files" are green, line 1 may become `STATUS: DONE`.
++The mended `form-block-formula.test.tsx` is green in the review: alone, several times in a row, and beside the wide run (`TUI05S30.review.md`). What the review changed stands there too.
 +
 +Verify: shared run, not run yet
 +
@@ -276,9 +279,9 @@ index 000000000..4fc5a109d
 +| `verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
 +| `pnpm test packages/blocks/test packages/runtime/test` and the three link tests | **exit 1**: 150 files and 2,537 tests passed; 32 tests failed, all in `form-block-formula.test.tsx` |
 +
-+The red run: the first test of the file (QU05.9) started the form without waiting for it, so two `act()` calls overlapped ("You seem to have overlapping act() calls" in the log). It timed out, and every test after it in the file with it. The same file was green in the 238 run and red in some of the runs with a planted fault, so it depends on timing. Mended: `show(w, { waits: false })` is awaited, then `settled()`. **The mended file has not been run**; only `biome check` passed on it.
++The red run: the first test of the file (QU05.9) started the form without waiting for it, so two `act()` calls overlapped ("You seem to have overlapping act() calls" in the log). It timed out, and every test after it in the file with it. The same file was green in the 238 run and red in some of the runs with a planted fault, so it depends on timing. Mended: `show(w, { waits: false })` is awaited, then `settled()`. The builder did not run the mended file; the review did, and it is green.
 +
-+### Not run on the final files
++### Not run by the builder on the final files (all run in the review)
 +
 +1. `pnpm test packages/blocks/test packages/runtime/test apps/client/test/form-formula-link.test.tsx apps/client/test/list-computed-link.test.tsx apps/client/test/board-computed-link.test.tsx` (holds the whole narrow command of the brief); `form-block-formula.test.tsx` a few times, also beside other load.
 +2. `verify.mjs --only typecheck`, `--only lint`, `--only check` once more, for that one test file and this report.
@@ -300,7 +303,7 @@ index 000000000..4fc5a109d
 +## Untouched save
 +
 +- Edit: nothing is sent, also when the submit event is forced; one changed field sends that field alone.
-+- New record: only defaults of drawn fields are sent; the store's own functions give the same record as for an empty create. One exception, on purpose: a required yes/no field without a default is sent as "no" (the finding in the task, mended in `live.tsx`); the store would refuse the empty create.
++- New record: only defaults of drawn fields are sent; the store's own functions give the same record as for an empty create. (Review: this holds without an exception now. A required yes/no field nobody touched is not sent any more; the store's refusal is said at the field.)
 +
 +## Lines changed:
 +
@@ -327,11 +330,82 @@ index 000000000..4fc5a109d
 +
 +- `packages/blocks/src/blocks/form/copy.ts:65-69` (TUI09, `useSource`): it takes `record.row` whatever the status, and the runtime hands on the old row beside an error (`RuntimeDataProvider.tsx:662-667`). After a refused read the copied values stay in the form.
 +- `packages/runtime/src/data/formulas.ts` (`useComputed`): the read does not go through `readAfterRefusal`. The guard in `fields/computed.ts` lives as long as the block; after leaving the page and coming back, a later fault can show the old computed values again.
-+- `packages/config/src/resolve.ts:167-178` (`bodyOf`): a default that reads something hidden from the person is taken out of the type and of the plans. The browser cannot tell such a field from one without a default, so a rule over it can stop a save the store would take, an emptied one is filled by the store, and a required yes/no is sent as "no" over it.
++- `packages/config/src/resolve.ts:167-178` (`bodyOf`): a default that reads something hidden from the person is taken out of the type and of the plans. The browser cannot tell such a field from one without a default, so an emptied one is filled by the store. (Review: the two other effects named here, a rule that stops the save and a "no" sent over the default, are mended in `live.tsx`.)
 +
 +## Skipped:
 +
 +None.
+diff --git a/autobuild/reports/TUI05S30.review.md b/autobuild/reports/TUI05S30.review.md
+new file mode 100644
+index 000000000..3d26e1cf7
+--- /dev/null
++++ b/autobuild/reports/TUI05S30.review.md
+@@ -0,0 +1,65 @@
++# TUI05S30: independent review
++
++Verdict: good after repairs. The step as built stored a wrong value silently in one case and stopped good saves in another; both are mended, test red first.
++
++Verify: shared run, not run yet
++
++## Findings and repairs
++
++1. **High, mended: "no" was stored over a default the person cannot see.** `bodyOf` (`packages/config/src/resolve.ts:167-178`) takes a default that reads a hidden field out of the resolved type, and `visiblePlans` (`packages/server/src/procedures/formulas.ts`) sends no plan. Proven with the real `resolveConfig`: nothing in the browser's data differs from a field without a default. The form sent `false` for the untouched required yes/no; the store alone would have made it `true`. Now an untouched one is not sent. The store's `required` is said at the field, which gets the focus and is drawn whatever its condition says; it goes when the person answers. One tick and untick is a "no" of the person.
++2. **High, mended: a rule over a field with such a default stopped a save the store takes**, directly, through a computed field, and in a record that still waits on this device. In a record the store has yet to make, a rule that *fails* over an empty field without a known default is now left to the store. A known default that gave nothing or was emptied is still decided in the browser.
++3. **Medium, mended: a default formula over an amount in a guessed currency stood in its field as a certain amount.** It is not shown before `money.context` answers.
++4. **Medium, mended: computed values stayed after an answer that leaves the row out.** `records.computed` does that, without an error, for a record or type the person may not read (`packages/records/src/store/computed.ts`, `readComputed`). The last answer now stands in only while the next is read or after a fault (`fields/computed.ts`).
++
++Changed test of an earlier step: one case of `packages/blocks/test/form-formula.test.tsx` (S05) left `title` empty and expected the browser to stop the save. That contradicts finding 2, so it types a wrong title now. No other older test changed.
++
++## The two components against the table of SPEC section 3
++
++Every line of the table is there. Lines beyond it, all needed: `loading` and its text (A3.1); `without` and the effect for marks of hidden fields (else a refused text nobody sees keeps the form from saving); `beneath` filled after the hook call (a fresh object in create mode, read by `useFormMoney` only after the call; the saved record is never written to); `saved` (a finished `job` value), `guessing` (nothing over a guessed amount), `asked` (a question that stops the save must be seen). Detail: `useReadWhenReady` with `reread`. No class, wrapper or order changed. `copy.ts` has the one source and nothing else; no second place joins starting values.
++
++## The questions on forms
++
++1. Untouched new record: sends the defaults of the drawn fields only; the store's own functions make the same record as from an empty create, also for a person with a hidden field.
++2. Untouched edit: nothing is sent, also when the submit event is forced.
++3. A missing member at `records.create` means "take the default", `null` means "leave empty"; at `records.update` a missing member is left as it is.
++4. B after A in the same browser, real runtime and real oRPC client with a faked link: A's text, live value and rule message are gone and nothing of A's is sent (a probe, not kept in the tree). The runtime mounts its children anew for another user (`key={tenure}`).
++
++`fields/computed.ts` in list and board: a refusal clears the values until a read succeeds; `loading` is true only without an answer, so nothing flickers, and the next good answer shows at once. The refusal guard lives as long as the block (runtime, open point 4).
++
++## The merges
++
++`e07185711`, compared with git's own merge of its two parents: every difference is a conflict taken by hand, and nothing of either side is lost. List: view, computed cells, `createLabel` and badges. `timeline.ts`: main's `OwnCache` and TUI09's `readAfterRefusal`. `screen-refs.ts`: `viewId` and `createLabel`. `en.json` and `ar-XB.json`: all 2,994 texts are those of the side that changed them. `15f3e0857`, read only: `rereadType` asks `cache.mine()`, then `readAfterWrite`, which still does `markFresh` and the type's invalidation and adds the computed values; `binding.ts` does the same as main's lines plus the computed values. Main has no check of the user in `readAgain` either.
++
++## What I ran
++
++All through `tui05-checks.mjs heavy … tui05-iso.sh`, on the final product code unless said otherwise.
++
++| Command | Result |
++| --- | --- |
++| `form-block-formula.test.tsx` as built, alone, 3 times | exit 0 each, 32 tests |
++| my tests on the source as built (3 files) | exit 1, 8 failed, 105 passed: the red before the repair |
++| `form-block-formula.test.tsx`, alone 5 times, beside the wide run 3 times | exit 0 each, 39 tests |
++| `pnpm test packages/blocks/test packages/runtime/test` and the three link tests | exit 0, 151 files, 2,577 tests |
++| `pnpm test:e2e e2e/blocks-form.spec.ts e2e/crm.spec.ts` | exit 0, 5 passed |
++| `verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `pnpm bundle:report` | exit 0: shell 326.44 kB, lazy chunks 1,173.92 kB |
++| `titles` for the three files, `asserts TUI05S30` | exit 0; no `fc.assert` in the step's tests |
++| probe "second person" | exit 0, 1 test |
++| after my last test (below): `form-block-formula`, `form-formula`, `computed-detail`, `test/form`, 3 times | exit 0 each, 12 files, 243 tests (`form-block-formula` has 40) |
++| after it: `--only typecheck`, `--only lint`, `--only check` | exit 0 each |
++
++One earlier type check was red by my own mistake: my script copied old files of another session from `/tmp/mine` into the throw-away view. It ran again on the clean tree with the result above.
++
++Faults planted, one at a time. The four the builder did not prove are red by the right test: "form no reread", "beneath over a guess", "loading ignored", "detail notes". Mine, red: untouched yes/no sent as "no"; rules over a possibly filled field, a waiting record, through a computed field; `required` ignored, taken for a field not on the form, not drawn, never going away; default over a guess shown; old computed values standing in; copied under `defaults`; save while loading; no hold for the currency; `asked`. One stayed green, a rule over an emptied known default counted as undecided: a test for it is added, and the fault is red now.
++
++## What I read
++
++CLAUDE.md, the brief, `ahead-rules.md`, SPEC section 3 with its table, the whole diff and the builder's report; `form/{Component,live,money}.tsx`, `form/{copy,model,formula}.ts`, `detail/Component.tsx`, `fields/{computed.ts,ComputedValue.tsx}`; the tests of the step; in part `form-formula.test.tsx`, TUI09's form tests, `FieldInput.tsx`, the list block; `config/src/resolve.ts`, `server/src/procedures/formulas.ts`, `server/src/portal/rules.ts`, `records/src/store/computed.ts`, `records/src/model/values.ts`; in `runtime/src`: `formulas.ts`, `errors.ts`, `timeline.ts`, parts of `RuntimeDataProvider.tsx`, `cache.ts`, `offline-app/binding.ts`.
++
++## Open points
++
++1. **A field the person emptied is still filled by the store when its default reads something hidden** (`resolve.ts:167-178`; in the portal every default is taken out, `forPortal`). Sending `null` for every emptied field breaks TUI09's tests (`form-defaults.test.tsx`, "keeps a default the person cleared cleared"). A required text with such a default is asked for although the store would fill it. The cure is a mark "has a default" from the resolver: `@erp/config`, not this step's.
++2. The price of repair 2: a rule over an untouched empty field is told by the store after one request; offline, only when the record is sent.
++3. The price of repair 3: a required field with such a default says "required" when Save is pressed in that moment, and Save has to be pressed again.
++4. From the builder's report, confirmed by reading, not run: `form/copy.ts` (`useSource`) keeps copied values after a refused read (TUI09); `runtime/src/data/formulas.ts` (`useComputed`) does not go through `readAfterRefusal`.
++5. After the last test was added, a change in one test file only, the runs in the table's last two rows were repeated; the wide run, the browser specs and the bundle were not.
 diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
 index 9a930814c..eafe9a768 100644
 --- a/docs/BLOCKS.md
@@ -347,16 +421,16 @@ index 9a930814c..eafe9a768 100644
  target and a missing or failed record give nothing; `money` and `multiChoice` are copied between
  fields of that type. While a record is being read, Save is off and says "Loading…". Example:
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 84d400a55..35283d9ea 100644
+index 692ca45f8..f73309207 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -11446,3 +11446,13 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
- - TUI09S07: `packages/builder/test/forms/settings-form.test.tsx` (outside this step's owned paths, not on its protect list) wants a sample, an edit and its expected value for every standard block, so it gained those of `timeline`; nothing else in it changed.
- - TUI09S07 (review): A refused read (`NOT_FOUND`, `FORBIDDEN`) stands until a read succeeds, in `useTimeline`, in `useRecordHistory` and in the block: the queries keep their loaded pages, and a server fault after the refusal would otherwise bring back the comments and values of a record the user may not read any more. `packages/runtime/src/data/history.ts` is on this step's protect list and was changed for this mistake only (its read goes through `readAfterRefusal` of `timeline.ts`).
- - TUI09 plan (24 December 2026, the chain session's answer; board orders 381 and 388): `packages/records/test/rollup/store-answer.test.ts`, case "memory-separate", counts as a known red (finding TS9B-16-1) only for its time limit, only as the one red of a run, and only when green alone at least 2 of 3 times on a clean local database. The run's exit 1 is always named and never called green. No test and no limit is changed.
-+- TUI05S30: The default formula is the last, optional source of `startingValues` in `form/copy.ts`; `live.tsx` has no joining of its own any more. The browser's own "no" for a required yes/no field is not a starting value: it is added only to what is worked out and sent.
-+- TUI05S30: A field a person emptied is sent as `null` for a new record when it has a default formula, whether its plan came or only the type says so; without one it is left out as before (tests of TUI09). A default that reads something hidden from the person is in neither (`packages/config/src/resolve.ts`, `bodyOf`), so there the store still fills an emptied field, and a rule over it may stop a save the store would take: the browser cannot tell.
-+- TUI05S30: A required yes/no field on the form that nobody ticked is sent as "no", as the box shows it, unless it has a default formula; before, the store refused the record with `required` and nothing on the form said so. One that is not on the form stays the store's to refuse. An edit fills in nothing.
+@@ -11475,3 +11475,16 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TUI05S24 (review): when the proposal is dropped while its write is on its way (another person signs in), the open section is mounted anew all the same once the draft holds it, or may; nothing is said of it, for it was somebody else's.
+ - TUI05S24 (review): the reason of a refused apply is about that proposal alone: a later proposal does not stand under it, and "Discard" after it loads the draft again (reads, writes nothing), which clears it or says what is wrong now. An error of an earlier save stays on the screen.
+ - TUI05S24 (review): once the draft may hold the proposal, the banner over the proposed page says that instead of "It is not in your draft yet".
++- TUI05S30: The default formula is the last, optional source of `startingValues` in `form/copy.ts`; `live.tsx` has no joining of its own any more.
++- TUI05S30: A field a person emptied is sent as `null` for a new record when it has a default formula, whether its plan came or only the type says so; without one it is left out as before (tests of TUI09). A default that reads something hidden from the person is in neither (`packages/config/src/resolve.ts`, `bodyOf`), so there the store still fills an emptied field: the browser cannot tell. Closing it needs a mark from the resolver.
++- TUI05S30 (review): A required yes/no field nobody touched is not sent, although its box looks like "no": the browser cannot tell a field without a default from one whose default reads something hidden from the person, and a "no" of its own would silently replace that default. The store decides; its refusal (`required`) is said at the field, which is drawn for it whatever its condition says, and one tick and untick is a "no" of the person. Rejected: sending "no" (the step's first version).
 +- TUI05S30: The rules are checked after the required fields and before a save that waits for the currency: a rule that does not depend on the unknown amount is said at once, and all are checked again when the save goes on.
 +- TUI05S30: While an amount is in a currency nobody chose (`money.hold.needed`), values and rules over it are not worked out in the browser: the value says "Calculated after saving", the rule waits. A field to be entered again in the known currency is drawn whatever its condition says, because it stops the save.
 +- TUI05S30: The currency of a default formula counts as known, like that of a copied value: an amount typed over it stays in it. Not when the default itself reads an amount whose currency is not known yet.
@@ -364,6 +438,9 @@ index 84d400a55..35283d9ea 100644
 +- TUI05S30: A finished `job` value is shown from the newest row also while the person edits: it is the store's own and never part of an edit. The version the save is based on stays the one the person started from.
 +- TUI05S30: A refused read of the computed values (`NOT_FOUND`, `FORBIDDEN`) takes them off the screen in the list, the board, the detail and the form, and stands until a read succeeds (`fields/computed.ts`); an ordinary fault keeps what was read. The rule of TUI09S07 for history and timeline.
 +- TUI05S30: While the evaluation code loads, the form says "Loading…" in place of its fields and Save is off, as while a source of `copyFrom` is read.
++- TUI05S30 (review): For a record the store has yet to make, a rule that fails over an empty field without a default the browser knows of is left to the store, directly or through a computed field; its refusal is shown at the same place. It costs one more request and, offline, the refusal comes when the record is sent. One case of `packages/blocks/test/form-formula.test.tsx` (S05) types a wrong title now in place of leaving it empty; what it proves stays.
++- TUI05S30 (review): A default formula over an amount in a currency nobody chose is not shown in its field before the currency is known. When that field is required, a Save pressed in this moment says "required" and has to be pressed again.
++- TUI05S30 (review): An answer of `records.computed` that leaves a row out takes its computed values away (`fields/computed.ts`): the server leaves out what the person may not read, without an error. The last answer stands in only while the next one is read or after a fault.
 diff --git a/packages/blocks/src/blocks/detail/Component.tsx b/packages/blocks/src/blocks/detail/Component.tsx
 index c338e2374..f6158d274 100644
 --- a/packages/blocks/src/blocks/detail/Component.tsx
@@ -650,7 +727,7 @@ index 72959a3dc..34696eb93 100644
  
  /** A source value in the stored form of the target field; `undefined` when it does not fit. */
 diff --git a/packages/blocks/src/blocks/form/live.tsx b/packages/blocks/src/blocks/form/live.tsx
-index 13c50c668..f3a2350da 100644
+index 13c50c668..3e389cb02 100644
 --- a/packages/blocks/src/blocks/form/live.tsx
 +++ b/packages/blocks/src/blocks/form/live.tsx
 @@ -7,20 +7,20 @@ import { text as pickText, useTranslation } from '@erp/i18n';
@@ -690,7 +767,7 @@ index 13c50c668..f3a2350da 100644
  }
  
  /** A section that is shown; `key` is its place among all sections, stable when others go. */
-@@ -50,9 +56,14 @@ export interface FormLogic {
+@@ -50,12 +56,17 @@ export interface FormLogic {
    valueFor(field: string): StoredValue | null | undefined;
    /**
     * For `createRecord`: the starting values with the formula defaults of the fields shown, `null`
@@ -705,8 +782,12 @@ index 13c50c668..f3a2350da 100644
 +  beneath: Values;
    /** Checks the rules the browser can decide; false: messages show, nothing may be sent. */
    check(): boolean;
-   /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`). */
-@@ -89,32 +100,32 @@ interface LogicParts {
+-  /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`). */
++  /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`, `required`). */
+   refused(error: Partial<BlockDataError>): boolean;
+   /** Forget refusals: after a save, a cancel, a reload. */
+   reset(): void;
+@@ -89,32 +100,35 @@ interface LogicParts {
    announce: string;
  }
  
@@ -719,9 +800,12 @@ index 13c50c668..f3a2350da 100644
 -): StoredValue | null | undefined {
 -  if (Object.hasOwn(draft, field)) return draft[field];
 -  return starting.copied?.[field] ?? starting.defaults[field] ?? formula[field];
-+/** Whether a plan over `deps` reads one of `wanted`, directly or through another field's formula. */
++/**
++ * Whether a plan over `deps` reads one of `wanted`, directly or through a formula of `plans` of
++ * another field.
++ */
 +function reads(
-+  plans: TypePlans,
++  plans: Pick<TypePlans, 'computed' | 'defaults'>,
 +  deps: readonly string[],
 +  wanted: ReadonlySet<string>,
 +  seen = new Set<string>(),
@@ -763,7 +847,12 @@ index 13c50c668..f3a2350da 100644
  }
  
  let loaded: Code | undefined;
-@@ -165,9 +176,10 @@ interface Refusal {
+@@ -162,12 +176,15 @@ interface Refusal {
+   draft: Draft;
+   rules: { id: string; code: 'rule_failed' | 'rule_error'; path: string }[];
+   mix: string[];
++  /** Fields of the form the store found without a value. */
++  required: string[];
  }
  
  const NO_IDS: readonly string[] = [];
@@ -775,7 +864,7 @@ index 13c50c668..f3a2350da 100644
    const { t, i18n } = useTranslation('records');
    const lang = i18n.language;
    const { scope } = usePageScope();
-@@ -194,27 +206,47 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+@@ -194,27 +211,49 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
      return mode === 'read' || mode === 'job';
    };
  
@@ -821,15 +910,17 @@ index 13c50c668..f3a2350da 100644
 +    for (const [id, value] of Object.entries(startingValues(draft, copied, starting.defaults))) {
 +      sent[id] = isEmpty(value) ? null : value;
 +    }
-+    // A box that is not ticked says "no", and the store asks a required one for its answer.
-+    for (const { ref, field } of fields) {
-+      if (field.type !== 'boolean' || !field.required || field.readonly) continue;
-+      if (!hasDefault(ref) && !computedIds.has(ref)) sent[ref] ??= false;
-+    }
 +  }
++  // Amounts in a currency nobody chose yet: nothing over them is shown, checked or built on.
++  const money = fields.filter(({ field }) => field.type === 'money').map((f) => f.ref);
++  const unsure = new Set(input.guessing ? money.filter((id) => !isEmpty(draft[id])) : []);
++  const isSure = (deps: readonly string[] = []) =>
++    unsure.size === 0 || plans === null || !reads(plans, deps, unsure);
 +  const defaultsOn = (values: Draft): Values =>
 +    code && plans && !editing ? code.defaultsFor(plans, type, createValues(values), at) : {};
-+  const formula = defaultsOn(sent);
++  const formula: Values = Object.fromEntries(
++    Object.entries(defaultsOn(sent)).filter(([id]) => isSure(plans?.defaults[id]?.deps)),
++  );
 +  const entered = startingValues(draft, copied, starting.defaults, formula);
    const valueFor = (field: string): StoredValue | null | undefined => {
 -    if (!editing) return startingValue(field, draft, starting, formula);
@@ -837,7 +928,7 @@ index 13c50c668..f3a2350da 100644
      return Object.hasOwn(draft, field) ? draft[field] : base?.values[field];
    };
  
-@@ -223,7 +255,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+@@ -223,7 +262,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
      drawn: ReadonlySet<string>,
    ): { row: RecordRow; open?: ReadonlySet<string> } | null => {
      if (!code || !plans) return null;
@@ -846,7 +937,7 @@ index 13c50c668..f3a2350da 100644
      if (!base) return null;
      // An empty answer of the server stays as `null`: a condition may read it, unlike a missing one.
      const values: ValuesPatch = { ...base.values };
-@@ -231,7 +263,9 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+@@ -231,13 +270,22 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
        if (value === null) delete values[id];
        else values[id] = value;
      }
@@ -857,7 +948,20 @@ index 13c50c668..f3a2350da 100644
        if (entry.error !== undefined) delete values[id];
        else values[id] = entry.value;
      }
-@@ -247,7 +281,10 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+     return { row: { ...base, values: values as Values } };
+   };
+ 
++  const [refusal, setRefusal] = useState<Refusal | null>(null);
++  const unchanged = refusal !== null && changedKeys(refusal.draft, draft).length === 0;
++  /** Fields the store asks an answer for, until the person gives it. */
++  const unanswered = (refusal?.required ?? []).filter(
++    (id) => unchanged || !Object.hasOwn(draft, id),
++  );
++
+   // ---------- which fields are drawn ----------
+ 
+   const [before, setBefore] = useState<Shown>(NOTHING_SHOWN);
+@@ -247,7 +295,11 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
      changed.length === 0
        ? before.kept.has(id)
        : before.visible.has(id) && changed.every((k) => k === id);
@@ -865,11 +969,12 @@ index 13c50c668..f3a2350da 100644
 +  const required = new Set([
 +    ...missingRequired(fields, valueFor, !editing),
 +    ...(input.asked?.keys() ?? []),
++    ...unanswered,
 +  ]);
    const all = new Set(fields.map((f) => f.ref));
    let visible: ReadonlySet<string> = all;
    let kept: ReadonlySet<string> = new Set();
-@@ -279,14 +316,35 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+@@ -279,19 +331,49 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
  
    const made = rowFor(visible);
    const dirty = Object.keys(draft).length > 0;
@@ -881,11 +986,6 @@ index 13c50c668..f3a2350da 100644
 -    code && plans && made
 -      ? code.ruleIssues(plans, type, made.row, at, made.open)
 -      : { failed: [], undecided: [] };
-+  // Amounts in a currency nobody chose yet: nothing over them is shown, checked or built on.
-+  const money = fields.filter(({ field }) => field.type === 'money').map((f) => f.ref);
-+  const unsure = new Set(input.guessing ? money.filter((id) => !isEmpty(draft[id])) : []);
-+  const isSure = (deps: readonly string[] = []) =>
-+    unsure.size === 0 || plans === null || !reads(plans, deps, unsure);
 +  const live: Record<string, LiveValue> = {};
 +  const rules: { failed: ReturnType<Code['ruleIssues']>['failed']; undecided: string[] } = {
 +    failed: [],
@@ -899,7 +999,24 @@ index 13c50c668..f3a2350da 100644
 +      }
 +    }
 +    const { failed, undecided } = code.ruleIssues(plans, type, made.row, at, made.open);
++    // An empty field may have a default the browser is not told of, because it reads something
++    // hidden from the person (`bodyOf` in `@erp/config`): nothing here tells it from one without a
++    // default. So a rule that fails over an empty field of a record the store has yet to make is
++    // the store's to decide. Known to stay empty: a known default gave nothing or was emptied.
++    const { row } = made;
++    const maybeFilled = new Set(
++      editing && row.version > 0
++        ? []
++        : type.fields
++            .map((f) => f.id)
++            .filter((id) => isEmpty(row.values[id]) && !computedIds.has(id) && !hasDefault(id)),
++    );
++    const formulas = { computed: plans.computed, defaults: {} };
++    const depsOf = new Map(plans.rules.map((r) => [r.id, r.plan?.deps ?? []]));
 +    const waits = plans.rules.filter((r) => !isSure(r.plan?.deps)).map((r) => r.id);
++    for (const { id } of failed) {
++      if (reads(formulas, depsOf.get(id) ?? [], maybeFilled)) waits.push(id);
++    }
 +    rules.failed = failed.filter((f) => !waits.includes(f.id));
 +    rules.undecided = [...undecided, ...waits];
 +  }
@@ -912,8 +1029,23 @@ index 13c50c668..f3a2350da 100644
 +  }
    const mixed = Object.keys(live).filter((id) => live[id]?.error === 'currency_mix');
  
-   const [refusal, setRefusal] = useState<Refusal | null>(null);
-@@ -404,7 +462,12 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+-  const [refusal, setRefusal] = useState<Refusal | null>(null);
+-  const unchanged = refusal !== null && changedKeys(refusal.draft, draft).length === 0;
+-
+   const messages = new Map<string, Message[]>();
+   const top: Message[] = [];
+   const add = (field: string | undefined, message: Omit<Message, 'id'>) => {
+@@ -317,6 +399,9 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+   for (const id of serverMix) {
+     add(id, { slot: 'field-computed-error', text: mixText, alert: true });
+   }
++  for (const id of unanswered) {
++    add(id, { slot: 'field-rule', text: t('form.required'), alert: true });
++  }
+   const failing = new Map<string, { code: 'rule_failed' | 'rule_error'; path: string }>();
+   if (submitted) for (const f of rules.failed) failing.set(f.id, { code: f.code, path: '' });
+   for (const rule of refusal?.rules ?? []) {
+@@ -404,7 +489,12 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
        return { value: value?.value, error: value?.error, pending: value === undefined };
      }
      if (later(field)) {
@@ -927,7 +1059,7 @@ index 13c50c668..f3a2350da 100644
      }
      // Nothing edited: the saved value is what the record holds.
      if (!dirty || !plans) return { value: stored, pending: false };
-@@ -417,15 +480,13 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+@@ -417,15 +507,13 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
      sections: shownSections,
      valueFor,
      valuesToCreate() {
@@ -948,7 +1080,26 @@ index 13c50c668..f3a2350da 100644
        }
        return out;
      },
-@@ -458,6 +519,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+@@ -441,14 +529,16 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
+       return false;
+     },
+     refused(error) {
+-      const next: Refusal = { draft, rules: [], mix: [] };
++      const next: Refusal = { draft, rules: [], mix: [], required: [] };
+       for (const issue of error.issues ?? []) {
+         if (issue.code === 'currency_mix') next.mix.push(issue.path);
+         else if (issue.code === 'rule_failed' || issue.code === 'rule_error') {
+           next.rules.push({ id: issue.ruleId ?? '', code: issue.code, path: issue.path });
++        } else if (issue.code === 'required' && all.has(issue.path)) {
++          next.required.push(issue.path);
+         }
+       }
+-      if (next.rules.length === 0 && next.mix.length === 0) return false;
++      if (next.rules.length + next.mix.length + next.required.length === 0) return false;
+       setRefusal(next);
+       setFocusRequest((n) => n + 1);
+       return true;
+@@ -458,6 +548,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
        setBefore(NOTHING_SHOWN);
        setFocusRequest(0);
      },
@@ -957,7 +1108,7 @@ index 13c50c668..f3a2350da 100644
    };
  }
 diff --git a/packages/blocks/src/fields/computed.ts b/packages/blocks/src/fields/computed.ts
-index 877986b27..1cbc19cde 100644
+index 877986b27..7d628fa04 100644
 --- a/packages/blocks/src/fields/computed.ts
 +++ b/packages/blocks/src/fields/computed.ts
 @@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from 'react';
@@ -1032,12 +1183,14 @@ index 877986b27..1cbc19cde 100644
  
    const askedKey = asked.join(',');
    const failed = error?.code;
-@@ -77,13 +103,14 @@ export function useRowComputed(
+@@ -77,13 +103,16 @@ export function useRowComputed(
        loading,
        entry(rowId, fieldId) {
          if (!needed.has(fieldId)) return undefined;
 -        const last = kept.current.typeId === typeId ? kept.current.rows.get(rowId) : undefined;
-+        const mine = kept.current.typeId === typeId && !refused;
++        // An answer without the row says that the person may not read it now: nothing stands in.
++        const answered = !loading && failed === undefined;
++        const mine = kept.current.typeId === typeId && !refused && !answered;
 +        const last = mine ? kept.current.rows.get(rowId) : undefined;
          const fields = values[rowId] ?? last;
          if (fields) return fields[fieldId];
@@ -1051,10 +1204,10 @@ index 877986b27..1cbc19cde 100644
  /**
 diff --git a/packages/blocks/test/computed-detail.test.tsx b/packages/blocks/test/computed-detail.test.tsx
 new file mode 100644
-index 000000000..8c37d446f
+index 000000000..a318bb9a9
 --- /dev/null
 +++ b/packages/blocks/test/computed-detail.test.tsx
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,212 @@
 +// Calculated values on the real detail page: `read` and `job` fields from `useComputed`, all
 +// others from the row, their marks and the one note, and the reads that are refused.
 +import type { BlockNode, ResolvedRecordType } from '@erp/config';
@@ -1239,6 +1392,15 @@ index 000000000..8c37d446f
 +    expect(dd(AGE)).toBe('11');
 +  });
 +
++  it('QU05.10: an answer without the record takes the values away as well', async () => {
++    await answer({ [AGE]: entry(11) });
++    await answer({}, { values: {}, loading: true });
++    expect(dd(AGE)).toBe('11');
++    // The server leaves out what the person may not read, without an error.
++    await answer({}, { values: {} });
++    expect(dd(AGE)).toBe('—');
++  });
++
 +  it('QU05.11: marks with a text for screen readers, and one note for each kind', async () => {
 +    await answer({
 +      [AGE]: entry(11, { partial: true }),
@@ -1260,10 +1422,10 @@ index 000000000..8c37d446f
 +});
 diff --git a/packages/blocks/test/form-block-formula.test.tsx b/packages/blocks/test/form-block-formula.test.tsx
 new file mode 100644
-index 000000000..2b03d29c4
+index 000000000..f442c0792
 --- /dev/null
 +++ b/packages/blocks/test/form-block-formula.test.tsx
-@@ -0,0 +1,942 @@
+@@ -0,0 +1,1130 @@
 +// The formulas of a record type on the real form block: live values, defaults, conditions and
 +// rules (docs/design/part-07.md 4.7). The store's own functions work on what the block sends.
 +import type { BlockNode, ResolvedField, ResolvedRecordType } from '@erp/config';
@@ -1278,6 +1440,7 @@ index 000000000..2b03d29c4
 +  validateValues,
 +} from '@erp/records/model';
 +import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { type ConfigObject, resolveConfig } from '../../config/src/index.ts';
 +import { plansOf } from '../../records/src/formula/server.ts';
 +import { dropLocked } from '../../records/src/store/access.ts';
 +import { applyDefaults, computeStored, dropComputed } from '../../records/src/store/computed.ts';
@@ -1819,6 +1982,7 @@ index 000000000..2b03d29c4
 +
 +  it('shows them at the field, or at the top without one, sends nothing, follows edits', async () => {
 +    await show(w, { sections: [['title', 'quantity']], defaults: { more: 1 } });
++    await type('title', 'no');
 +    await type('quantity', '0');
 +    expect(messages('quantity')).toEqual([]);
 +    await save();
@@ -1972,6 +2136,15 @@ index 000000000..2b03d29c4
 +    expect(sent()).toStrictEqual({ fixed: null });
 +  });
 +
++  it('a rule over an emptied one stops the save: it is known to stay empty', async () => {
++    const r = world({ n: { type: 'number', defaultValue: formula('5') } }, { 'n > 1': 'More.' });
++    await show(r);
++    await type('n', '');
++    await save();
++    expect(rt.creates).toEqual([]);
++    expect(top()).toEqual(['More.']);
++  });
++
 +  it('an emptied required field is refused in words', async () => {
 +    const r = world({ must: { type: 'number', required: true, defaultValue: formula('7') } });
 +    await show(r);
@@ -2037,24 +2210,191 @@ index 000000000..2b03d29c4
 +    expect(sent()).toStrictEqual({ quantity: 4 });
 +  });
 +
-+  it('a required yes/no without a default is sent as "no", as the box shows it', async () => {
-+    const b = world(
-+      {
-+        agreed: { type: 'boolean', required: true },
-+        plain: { type: 'boolean' },
-+        off: { type: 'boolean', required: true },
-+      },
-+      { 'agreed = FALSE': 'never' },
-+    );
-+    expect(stores(b, {}).issues).toHaveLength(2);
-+    await show(b, { sections: [['agreed', 'plain']] });
++  it('a required yes/no nobody touched is not sent; one ticked and unticked is sent as "no"', async () => {
++    const b = world({
++      agreed: { type: 'boolean', required: true },
++      plain: { type: 'boolean' },
++    });
++    await show(b);
 +    await save();
-+    // `off` is not on the form: nobody was asked, so the store is left to refuse it.
-+    expect(sent()).toStrictEqual({ agreed: false });
++    expect(sent()).toStrictEqual({});
++    view.unmount();
++
++    view = mount();
++    await show(b);
++    await click(input('agreed'));
 +    await click(input('agreed'));
 +    await save();
-+    expect(rt.creates).toHaveLength(1);
-+    expect(top()).toEqual(['never']);
++    expect(sent()).toStrictEqual({ agreed: false });
++  });
++
++  it('the store’s refusal of an unanswered field is said at it and goes with the answer', async () => {
++    const b = world({
++      agreed: { type: 'boolean', required: true },
++      title: { type: 'text' },
++      off: { type: 'boolean', required: true },
++    });
++    await show(b, { sections: [['agreed', 'title']] });
++    const required = (key: string) => ({ path: b.at(key), code: 'required' });
++    state.refuse = { code: 'VALIDATION', issues: [required('agreed')] };
++    await save();
++    expect(messages('agreed')).toEqual(['This field is required.']);
++    expect(document.activeElement).toBe(input('agreed'));
++    expect(q('[data-slot="form-error"]')).toBeNull();
++    await type('title', 'x');
++    expect(messages('agreed')).toHaveLength(1);
++    await click(input('agreed'));
++    expect(messages('agreed')).toEqual([]);
++    // One that is not on the form has no place to say it: the form says that nothing was saved.
++    state.refuse = { code: 'VALIDATION', issues: [required('off')] };
++    await save();
++    expect(q('[data-slot="form-error"]')).not.toBeNull();
++  });
++});
++
++describe('a required yes/no whose condition is not true', () => {
++  it('is drawn once the store asks for its answer, and is sent with it', async () => {
++    const b = world({
++      kind: { type: 'text' },
++      agreed: { type: 'boolean', required: true, showWhen: formula('kind = "a"') },
++    });
++    await show(b);
++    await type('kind', 'b');
++    expect(input('agreed')).toBeNull();
++    state.refuse = {
++      code: 'VALIDATION',
++      issues: [{ path: b.at('agreed'), code: 'required' }],
++    };
++    await save();
++    expect(messages('agreed')).toEqual(['This field is required.']);
++    expect(document.activeElement).toBe(input('agreed'));
++    await type('kind', 'c');
++    await click(input('agreed'));
++    state.refuse = null;
++    await save();
++    expect(sent()).toStrictEqual({ kind: 'c', agreed: true });
++  });
++});
++
++describe('a default that reads a field hidden from the person', () => {
++  const w = world(
++    {
++      secret: { type: 'number' },
++      agreed: {
++        type: 'boolean',
++        required: true,
++        defaultValue: formula('ISBLANK(secret)'),
++      },
++      level: { type: 'number', defaultValue: formula('IF(ISBLANK(secret), 7, 1)') },
++      twice: { type: 'number', computed: formula('level * 2') },
++      title: { type: 'text' },
++    },
++    {
++      'agreed = TRUE': 'agreed',
++      'level > 5': 'level',
++      'twice > 10': 'twice',
++      'title <> "no"': 'title',
++    },
++  );
++
++  /** `w` as the real resolver gives it to a person who does not see `secret`. */
++  function forClerk(): World {
++    const object = (objectId: string, kind: string, key: string, body: object) =>
++      ({ id: objectId, kind, key, rev: 1, body }) as ConfigObject;
++    const allow = { allow: true };
++    const resolved = resolveConfig(
++      {
++        layers: [
++          {
++            templateId: id(98),
++            version: 1,
++            doc: {
++              schemaVersion: 2,
++              objects: [
++                object(TYPE, 'record_type', 'invoice', {
++                  name: { en: 'Invoice' },
++                  pluralName: { en: 'Invoices' },
++                  storage: 'json',
++                  rules: w.def.rules,
++                }),
++                ...w.def.fields.map(({ id: fieldId, key, ...body }, order) =>
++                  object(fieldId, 'field', key, {
++                    typeId: TYPE,
++                    name: { en: key },
++                    order,
++                    ...body,
++                  }),
++                ),
++                object(id(20), 'role', 'clerk', {
++                  name: { en: 'Clerk' },
++                  grants: {},
++                  rules: {
++                    [TYPE]: {
++                      read: allow,
++                      create: allow,
++                      update: allow,
++                      delete: allow,
++                      fields: { [w.at('secret')]: 'hidden' },
++                    },
++                  },
++                }),
++              ],
++            },
++          },
++        ],
++        doc: { schemaVersion: 2, objects: [] },
++        features: ['core', 'records.formulas'],
++      },
++      [id(20)],
++      { id: USER },
++    );
++    const seen = resolved.recordTypes.find((t) => t.id === TYPE) as ResolvedRecordType;
++    // `formulas.plans` leaves out the same defaults (`visiblePlans`).
++    const known = seen.fields.filter((f) => f.defaultValue !== undefined).map((f) => f.id);
++    const defaults = Object.fromEntries(
++      Object.entries(w.plans.defaults).filter(([fieldId]) => known.includes(fieldId)),
++    );
++    return { ...w, type: seen, plans: { ...w.plans, defaults } };
++  }
++  const sections = [['agreed', 'level', 'twice', 'title']];
++
++  it('leaves no trace in what the browser gets, so it cannot be told from no default', () => {
++    const { type: seen, plans } = forClerk();
++    const agreed = seen.fields.find((f) => f.key === 'agreed');
++    expect(seen.fields.map((f) => f.key)).not.toContain('secret');
++    expect(agreed).toMatchObject({ type: 'boolean', required: true, readonly: false });
++    expect(agreed).not.toHaveProperty('defaultValue');
++    expect(plans.defaults).toEqual({});
++  });
++
++  it('is never overwritten by an untouched field, and no rule over it stops the save', async () => {
++    await show(forClerk(), { sections });
++    await save();
++    expect(top()).toEqual([]);
++    expect(sent()).toStrictEqual({});
++    const made = stores(w, rt.creates[0]?.values ?? {});
++    expect(made).toStrictEqual(stores(w, {}));
++    expect(made).toMatchObject({ values: { agreed: true, level: 7 }, issues: [] });
++  });
++
++  it('a rule over what the person typed still stops the save', async () => {
++    await show(forClerk(), { sections });
++    await type('title', 'no');
++    await type('level', '3');
++    await save();
++    expect(rt.creates).toEqual([]);
++    // `agreed` is left to the store.
++    expect(top()).toEqual(['level', 'twice', 'title']);
++  });
++
++  it('nor in a record that still waits on this device', async () => {
++    await show(forClerk(), { ...EDIT, sections }, {});
++    rt.server.row = newRow({}, { version: 0 });
++    await render();
++    await type('title', 'x');
++    await save();
++    expect(top()).toEqual([]);
++    expect(sent()).toStrictEqual({ title: 'x' });
 +  });
 +});
 +
@@ -2098,6 +2438,16 @@ index 000000000..2b03d29c4
 +      fee: money(1000, 'USD'),
 +      share: money(1000),
 +    });
++  });
++
++  it('a default over a guessed one is not shown before the currency is known', async () => {
++    state.money = loading;
++    await show(w);
++    await type('price', '10');
++    expect(input('share').value).toBe('');
++    expect(input('fee').value).toBe('10.00');
++    await answer('EUR');
++    expect(input('share').value).toBe('10.00');
 +  });
 +
 +  it('once it is known the rules hold a waiting save back, and values are live', async () => {
@@ -2206,6 +2556,19 @@ index 000000000..2b03d29c4
 +  await save();
 +  expect(sent()).toEqual({ a: 2 });
 +});
+diff --git a/packages/blocks/test/form-formula.test.tsx b/packages/blocks/test/form-formula.test.tsx
+index fbd8aa6af..947bfc169 100644
+--- a/packages/blocks/test/form-formula.test.tsx
++++ b/packages/blocks/test/form-formula.test.tsx
+@@ -1284,6 +1284,8 @@ describe('QU05.6: rules on Save', () => {
+ 
+   it('shows them at the field or at the top, sends nothing and follows the edits', async () => {
+     const rt = await show(w, { sections: [['title', 'quantity']] });
++    // Left empty, `title` might have a default the browser is not told of: the store decides then.
++    await rt.type('title', 'no');
+     await rt.type('quantity', '0');
+     expect(rt.messages('quantity')).toEqual([]);
+     await rt.save();
 diff --git a/packages/blocks/test/form/copy.test.tsx b/packages/blocks/test/form/copy.test.tsx
 index 427d3e713..1a40f5c0d 100644
 --- a/packages/blocks/test/form/copy.test.tsx
@@ -2240,629 +2603,6 @@ index 427d3e713..1a40f5c0d 100644
  });
  
  const NODE_ID = '0190a2c4-0000-7000-8000-0000000000b3';
--- 
-2.43.0
-
-From 2b99df9f6f62f03b2135285c3c21ff9529339b74 Mon Sep 17 00:00:00 2001
-From: tui05 <noreply@anthropic.com>
-Date: Fri, 25 Dec 2026 04:09:59 +0000
-Subject: [PATCH] local only: S30 review
-
----
- autobuild/reports/TUI05S30.md                 |  12 +-
- autobuild/reports/TUI05S30.review.md          |  65 ++++++
- docs/DECISIONS.md                             |   9 +-
- packages/blocks/src/blocks/form/live.tsx      |  67 ++++--
- packages/blocks/src/fields/computed.ts        |   4 +-
- packages/blocks/test/computed-detail.test.tsx |   9 +
- .../blocks/test/form-block-formula.test.tsx   | 214 ++++++++++++++++--
- packages/blocks/test/form-formula.test.tsx    |   2 +
- 8 files changed, 340 insertions(+), 42 deletions(-)
- create mode 100644 autobuild/reports/TUI05S30.review.md
-
-diff --git a/autobuild/reports/TUI05S30.md b/autobuild/reports/TUI05S30.md
-index 4fc5a109d..920bd8d10 100644
---- a/autobuild/reports/TUI05S30.md
-+++ b/autobuild/reports/TUI05S30.md
-@@ -1,6 +1,6 @@
--STATUS: BLOCKED
-+STATUS: DONE
- 
--Blocked by one run only: `packages/blocks/test/form-block-formula.test.tsx` was mended after its last run, which was red, and the machine has been in a full verify since. Nothing is known to be missing in the code. When the commands under "Not run on the final files" are green, line 1 may become `STATUS: DONE`.
-+The mended `form-block-formula.test.tsx` is green in the review: alone, several times in a row, and beside the wide run (`TUI05S30.review.md`). What the review changed stands there too.
- 
- Verify: shared run, not run yet
- 
-@@ -22,9 +22,9 @@ All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh`. The prod
- | `verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
- | `pnpm test packages/blocks/test packages/runtime/test` and the three link tests | **exit 1**: 150 files and 2,537 tests passed; 32 tests failed, all in `form-block-formula.test.tsx` |
- 
--The red run: the first test of the file (QU05.9) started the form without waiting for it, so two `act()` calls overlapped ("You seem to have overlapping act() calls" in the log). It timed out, and every test after it in the file with it. The same file was green in the 238 run and red in some of the runs with a planted fault, so it depends on timing. Mended: `show(w, { waits: false })` is awaited, then `settled()`. **The mended file has not been run**; only `biome check` passed on it.
-+The red run: the first test of the file (QU05.9) started the form without waiting for it, so two `act()` calls overlapped ("You seem to have overlapping act() calls" in the log). It timed out, and every test after it in the file with it. The same file was green in the 238 run and red in some of the runs with a planted fault, so it depends on timing. Mended: `show(w, { waits: false })` is awaited, then `settled()`. The builder did not run the mended file; the review did, and it is green.
- 
--### Not run on the final files
-+### Not run by the builder on the final files (all run in the review)
- 
- 1. `pnpm test packages/blocks/test packages/runtime/test apps/client/test/form-formula-link.test.tsx apps/client/test/list-computed-link.test.tsx apps/client/test/board-computed-link.test.tsx` (holds the whole narrow command of the brief); `form-block-formula.test.tsx` a few times, also beside other load.
- 2. `verify.mjs --only typecheck`, `--only lint`, `--only check` once more, for that one test file and this report.
-@@ -46,7 +46,7 @@ Planted faults, one at a time. Red by the test meant for it: order of the source
- ## Untouched save
- 
- - Edit: nothing is sent, also when the submit event is forced; one changed field sends that field alone.
--- New record: only defaults of drawn fields are sent; the store's own functions give the same record as for an empty create. One exception, on purpose: a required yes/no field without a default is sent as "no" (the finding in the task, mended in `live.tsx`); the store would refuse the empty create.
-+- New record: only defaults of drawn fields are sent; the store's own functions give the same record as for an empty create. (Review: this holds without an exception now. A required yes/no field nobody touched is not sent any more; the store's refusal is said at the field.)
- 
- ## Lines changed:
- 
-@@ -73,7 +73,7 @@ No class, wrapper or order of elements changed; settings, model, definition and
- 
- - `packages/blocks/src/blocks/form/copy.ts:65-69` (TUI09, `useSource`): it takes `record.row` whatever the status, and the runtime hands on the old row beside an error (`RuntimeDataProvider.tsx:662-667`). After a refused read the copied values stay in the form.
- - `packages/runtime/src/data/formulas.ts` (`useComputed`): the read does not go through `readAfterRefusal`. The guard in `fields/computed.ts` lives as long as the block; after leaving the page and coming back, a later fault can show the old computed values again.
--- `packages/config/src/resolve.ts:167-178` (`bodyOf`): a default that reads something hidden from the person is taken out of the type and of the plans. The browser cannot tell such a field from one without a default, so a rule over it can stop a save the store would take, an emptied one is filled by the store, and a required yes/no is sent as "no" over it.
-+- `packages/config/src/resolve.ts:167-178` (`bodyOf`): a default that reads something hidden from the person is taken out of the type and of the plans. The browser cannot tell such a field from one without a default, so an emptied one is filled by the store. (Review: the two other effects named here, a rule that stops the save and a "no" sent over the default, are mended in `live.tsx`.)
- 
- ## Skipped:
- 
-diff --git a/autobuild/reports/TUI05S30.review.md b/autobuild/reports/TUI05S30.review.md
-new file mode 100644
-index 000000000..3d26e1cf7
---- /dev/null
-+++ b/autobuild/reports/TUI05S30.review.md
-@@ -0,0 +1,65 @@
-+# TUI05S30: independent review
-+
-+Verdict: good after repairs. The step as built stored a wrong value silently in one case and stopped good saves in another; both are mended, test red first.
-+
-+Verify: shared run, not run yet
-+
-+## Findings and repairs
-+
-+1. **High, mended: "no" was stored over a default the person cannot see.** `bodyOf` (`packages/config/src/resolve.ts:167-178`) takes a default that reads a hidden field out of the resolved type, and `visiblePlans` (`packages/server/src/procedures/formulas.ts`) sends no plan. Proven with the real `resolveConfig`: nothing in the browser's data differs from a field without a default. The form sent `false` for the untouched required yes/no; the store alone would have made it `true`. Now an untouched one is not sent. The store's `required` is said at the field, which gets the focus and is drawn whatever its condition says; it goes when the person answers. One tick and untick is a "no" of the person.
-+2. **High, mended: a rule over a field with such a default stopped a save the store takes**, directly, through a computed field, and in a record that still waits on this device. In a record the store has yet to make, a rule that *fails* over an empty field without a known default is now left to the store. A known default that gave nothing or was emptied is still decided in the browser.
-+3. **Medium, mended: a default formula over an amount in a guessed currency stood in its field as a certain amount.** It is not shown before `money.context` answers.
-+4. **Medium, mended: computed values stayed after an answer that leaves the row out.** `records.computed` does that, without an error, for a record or type the person may not read (`packages/records/src/store/computed.ts`, `readComputed`). The last answer now stands in only while the next is read or after a fault (`fields/computed.ts`).
-+
-+Changed test of an earlier step: one case of `packages/blocks/test/form-formula.test.tsx` (S05) left `title` empty and expected the browser to stop the save. That contradicts finding 2, so it types a wrong title now. No other older test changed.
-+
-+## The two components against the table of SPEC section 3
-+
-+Every line of the table is there. Lines beyond it, all needed: `loading` and its text (A3.1); `without` and the effect for marks of hidden fields (else a refused text nobody sees keeps the form from saving); `beneath` filled after the hook call (a fresh object in create mode, read by `useFormMoney` only after the call; the saved record is never written to); `saved` (a finished `job` value), `guessing` (nothing over a guessed amount), `asked` (a question that stops the save must be seen). Detail: `useReadWhenReady` with `reread`. No class, wrapper or order changed. `copy.ts` has the one source and nothing else; no second place joins starting values.
-+
-+## The questions on forms
-+
-+1. Untouched new record: sends the defaults of the drawn fields only; the store's own functions make the same record as from an empty create, also for a person with a hidden field.
-+2. Untouched edit: nothing is sent, also when the submit event is forced.
-+3. A missing member at `records.create` means "take the default", `null` means "leave empty"; at `records.update` a missing member is left as it is.
-+4. B after A in the same browser, real runtime and real oRPC client with a faked link: A's text, live value and rule message are gone and nothing of A's is sent (a probe, not kept in the tree). The runtime mounts its children anew for another user (`key={tenure}`).
-+
-+`fields/computed.ts` in list and board: a refusal clears the values until a read succeeds; `loading` is true only without an answer, so nothing flickers, and the next good answer shows at once. The refusal guard lives as long as the block (runtime, open point 4).
-+
-+## The merges
-+
-+`e07185711`, compared with git's own merge of its two parents: every difference is a conflict taken by hand, and nothing of either side is lost. List: view, computed cells, `createLabel` and badges. `timeline.ts`: main's `OwnCache` and TUI09's `readAfterRefusal`. `screen-refs.ts`: `viewId` and `createLabel`. `en.json` and `ar-XB.json`: all 2,994 texts are those of the side that changed them. `15f3e0857`, read only: `rereadType` asks `cache.mine()`, then `readAfterWrite`, which still does `markFresh` and the type's invalidation and adds the computed values; `binding.ts` does the same as main's lines plus the computed values. Main has no check of the user in `readAgain` either.
-+
-+## What I ran
-+
-+All through `tui05-checks.mjs heavy … tui05-iso.sh`, on the final product code unless said otherwise.
-+
-+| Command | Result |
-+| --- | --- |
-+| `form-block-formula.test.tsx` as built, alone, 3 times | exit 0 each, 32 tests |
-+| my tests on the source as built (3 files) | exit 1, 8 failed, 105 passed: the red before the repair |
-+| `form-block-formula.test.tsx`, alone 5 times, beside the wide run 3 times | exit 0 each, 39 tests |
-+| `pnpm test packages/blocks/test packages/runtime/test` and the three link tests | exit 0, 151 files, 2,577 tests |
-+| `pnpm test:e2e e2e/blocks-form.spec.ts e2e/crm.spec.ts` | exit 0, 5 passed |
-+| `verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
-+| `pnpm bundle:report` | exit 0: shell 326.44 kB, lazy chunks 1,173.92 kB |
-+| `titles` for the three files, `asserts TUI05S30` | exit 0; no `fc.assert` in the step's tests |
-+| probe "second person" | exit 0, 1 test |
-+| after my last test (below): `form-block-formula`, `form-formula`, `computed-detail`, `test/form`, 3 times | exit 0 each, 12 files, 243 tests (`form-block-formula` has 40) |
-+| after it: `--only typecheck`, `--only lint`, `--only check` | exit 0 each |
-+
-+One earlier type check was red by my own mistake: my script copied old files of another session from `/tmp/mine` into the throw-away view. It ran again on the clean tree with the result above.
-+
-+Faults planted, one at a time. The four the builder did not prove are red by the right test: "form no reread", "beneath over a guess", "loading ignored", "detail notes". Mine, red: untouched yes/no sent as "no"; rules over a possibly filled field, a waiting record, through a computed field; `required` ignored, taken for a field not on the form, not drawn, never going away; default over a guess shown; old computed values standing in; copied under `defaults`; save while loading; no hold for the currency; `asked`. One stayed green, a rule over an emptied known default counted as undecided: a test for it is added, and the fault is red now.
-+
-+## What I read
-+
-+CLAUDE.md, the brief, `ahead-rules.md`, SPEC section 3 with its table, the whole diff and the builder's report; `form/{Component,live,money}.tsx`, `form/{copy,model,formula}.ts`, `detail/Component.tsx`, `fields/{computed.ts,ComputedValue.tsx}`; the tests of the step; in part `form-formula.test.tsx`, TUI09's form tests, `FieldInput.tsx`, the list block; `config/src/resolve.ts`, `server/src/procedures/formulas.ts`, `server/src/portal/rules.ts`, `records/src/store/computed.ts`, `records/src/model/values.ts`; in `runtime/src`: `formulas.ts`, `errors.ts`, `timeline.ts`, parts of `RuntimeDataProvider.tsx`, `cache.ts`, `offline-app/binding.ts`.
-+
-+## Open points
-+
-+1. **A field the person emptied is still filled by the store when its default reads something hidden** (`resolve.ts:167-178`; in the portal every default is taken out, `forPortal`). Sending `null` for every emptied field breaks TUI09's tests (`form-defaults.test.tsx`, "keeps a default the person cleared cleared"). A required text with such a default is asked for although the store would fill it. The cure is a mark "has a default" from the resolver: `@erp/config`, not this step's.
-+2. The price of repair 2: a rule over an untouched empty field is told by the store after one request; offline, only when the record is sent.
-+3. The price of repair 3: a required field with such a default says "required" when Save is pressed in that moment, and Save has to be pressed again.
-+4. From the builder's report, confirmed by reading, not run: `form/copy.ts` (`useSource`) keeps copied values after a refused read (TUI09); `runtime/src/data/formulas.ts` (`useComputed`) does not go through `readAfterRefusal`.
-+5. After the last test was added, a change in one test file only, the runs in the table's last two rows were repeated; the wide run, the browser specs and the bundle were not.
-diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 35283d9ea..c1c182c0f 100644
---- a/docs/DECISIONS.md
-+++ b/docs/DECISIONS.md
-@@ -11446,9 +11446,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
- - TUI09S07: `packages/builder/test/forms/settings-form.test.tsx` (outside this step's owned paths, not on its protect list) wants a sample, an edit and its expected value for every standard block, so it gained those of `timeline`; nothing else in it changed.
- - TUI09S07 (review): A refused read (`NOT_FOUND`, `FORBIDDEN`) stands until a read succeeds, in `useTimeline`, in `useRecordHistory` and in the block: the queries keep their loaded pages, and a server fault after the refusal would otherwise bring back the comments and values of a record the user may not read any more. `packages/runtime/src/data/history.ts` is on this step's protect list and was changed for this mistake only (its read goes through `readAfterRefusal` of `timeline.ts`).
- - TUI09 plan (24 December 2026, the chain session's answer; board orders 381 and 388): `packages/records/test/rollup/store-answer.test.ts`, case "memory-separate", counts as a known red (finding TS9B-16-1) only for its time limit, only as the one red of a run, and only when green alone at least 2 of 3 times on a clean local database. The run's exit 1 is always named and never called green. No test and no limit is changed.
--- TUI05S30: The default formula is the last, optional source of `startingValues` in `form/copy.ts`; `live.tsx` has no joining of its own any more. The browser's own "no" for a required yes/no field is not a starting value: it is added only to what is worked out and sent.
--- TUI05S30: A field a person emptied is sent as `null` for a new record when it has a default formula, whether its plan came or only the type says so; without one it is left out as before (tests of TUI09). A default that reads something hidden from the person is in neither (`packages/config/src/resolve.ts`, `bodyOf`), so there the store still fills an emptied field, and a rule over it may stop a save the store would take: the browser cannot tell.
--- TUI05S30: A required yes/no field on the form that nobody ticked is sent as "no", as the box shows it, unless it has a default formula; before, the store refused the record with `required` and nothing on the form said so. One that is not on the form stays the store's to refuse. An edit fills in nothing.
-+- TUI05S30: The default formula is the last, optional source of `startingValues` in `form/copy.ts`; `live.tsx` has no joining of its own any more.
-+- TUI05S30: A field a person emptied is sent as `null` for a new record when it has a default formula, whether its plan came or only the type says so; without one it is left out as before (tests of TUI09). A default that reads something hidden from the person is in neither (`packages/config/src/resolve.ts`, `bodyOf`), so there the store still fills an emptied field: the browser cannot tell. Closing it needs a mark from the resolver.
-+- TUI05S30 (review): A required yes/no field nobody touched is not sent, although its box looks like "no": the browser cannot tell a field without a default from one whose default reads something hidden from the person, and a "no" of its own would silently replace that default. The store decides; its refusal (`required`) is said at the field, which is drawn for it whatever its condition says, and one tick and untick is a "no" of the person. Rejected: sending "no" (the step's first version).
- - TUI05S30: The rules are checked after the required fields and before a save that waits for the currency: a rule that does not depend on the unknown amount is said at once, and all are checked again when the save goes on.
- - TUI05S30: While an amount is in a currency nobody chose (`money.hold.needed`), values and rules over it are not worked out in the browser: the value says "Calculated after saving", the rule waits. A field to be entered again in the known currency is drawn whatever its condition says, because it stops the save.
- - TUI05S30: The currency of a default formula counts as known, like that of a copied value: an amount typed over it stays in it. Not when the default itself reads an amount whose currency is not known yet.
-@@ -11456,3 +11456,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
- - TUI05S30: A finished `job` value is shown from the newest row also while the person edits: it is the store's own and never part of an edit. The version the save is based on stays the one the person started from.
- - TUI05S30: A refused read of the computed values (`NOT_FOUND`, `FORBIDDEN`) takes them off the screen in the list, the board, the detail and the form, and stands until a read succeeds (`fields/computed.ts`); an ordinary fault keeps what was read. The rule of TUI09S07 for history and timeline.
- - TUI05S30: While the evaluation code loads, the form says "Loading…" in place of its fields and Save is off, as while a source of `copyFrom` is read.
-+- TUI05S30 (review): For a record the store has yet to make, a rule that fails over an empty field without a default the browser knows of is left to the store, directly or through a computed field; its refusal is shown at the same place. It costs one more request and, offline, the refusal comes when the record is sent. One case of `packages/blocks/test/form-formula.test.tsx` (S05) types a wrong title now in place of leaving it empty; what it proves stays.
-+- TUI05S30 (review): A default formula over an amount in a currency nobody chose is not shown in its field before the currency is known. When that field is required, a Save pressed in this moment says "required" and has to be pressed again.
-+- TUI05S30 (review): An answer of `records.computed` that leaves a row out takes its computed values away (`fields/computed.ts`): the server leaves out what the person may not read, without an error. The last answer stands in only while the next one is read or after a fault.
-diff --git a/packages/blocks/src/blocks/form/live.tsx b/packages/blocks/src/blocks/form/live.tsx
-index f3a2350da..3e389cb02 100644
---- a/packages/blocks/src/blocks/form/live.tsx
-+++ b/packages/blocks/src/blocks/form/live.tsx
-@@ -66,7 +66,7 @@ export interface FormLogic {
-   beneath: Values;
-   /** Checks the rules the browser can decide; false: messages show, nothing may be sent. */
-   check(): boolean;
--  /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`). */
-+  /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`, `required`). */
-   refused(error: Partial<BlockDataError>): boolean;
-   /** Forget refusals: after a save, a cancel, a reload. */
-   reset(): void;
-@@ -100,9 +100,12 @@ interface LogicParts {
-   announce: string;
- }
- 
--/** Whether a plan over `deps` reads one of `wanted`, directly or through another field's formula. */
-+/**
-+ * Whether a plan over `deps` reads one of `wanted`, directly or through a formula of `plans` of
-+ * another field.
-+ */
- function reads(
--  plans: TypePlans,
-+  plans: Pick<TypePlans, 'computed' | 'defaults'>,
-   deps: readonly string[],
-   wanted: ReadonlySet<string>,
-   seen = new Set<string>(),
-@@ -173,6 +176,8 @@ interface Refusal {
-   draft: Draft;
-   rules: { id: string; code: 'rule_failed' | 'rule_error'; path: string }[];
-   mix: string[];
-+  /** Fields of the form the store found without a value. */
-+  required: string[];
- }
- 
- const NO_IDS: readonly string[] = [];
-@@ -235,15 +240,17 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
-     for (const [id, value] of Object.entries(startingValues(draft, copied, starting.defaults))) {
-       sent[id] = isEmpty(value) ? null : value;
-     }
--    // A box that is not ticked says "no", and the store asks a required one for its answer.
--    for (const { ref, field } of fields) {
--      if (field.type !== 'boolean' || !field.required || field.readonly) continue;
--      if (!hasDefault(ref) && !computedIds.has(ref)) sent[ref] ??= false;
--    }
-   }
-+  // Amounts in a currency nobody chose yet: nothing over them is shown, checked or built on.
-+  const money = fields.filter(({ field }) => field.type === 'money').map((f) => f.ref);
-+  const unsure = new Set(input.guessing ? money.filter((id) => !isEmpty(draft[id])) : []);
-+  const isSure = (deps: readonly string[] = []) =>
-+    unsure.size === 0 || plans === null || !reads(plans, deps, unsure);
-   const defaultsOn = (values: Draft): Values =>
-     code && plans && !editing ? code.defaultsFor(plans, type, createValues(values), at) : {};
--  const formula = defaultsOn(sent);
-+  const formula: Values = Object.fromEntries(
-+    Object.entries(defaultsOn(sent)).filter(([id]) => isSure(plans?.defaults[id]?.deps)),
-+  );
-   const entered = startingValues(draft, copied, starting.defaults, formula);
-   const valueFor = (field: string): StoredValue | null | undefined => {
-     if (!editing) return entered[field];
-@@ -272,6 +279,13 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
-     return { row: { ...base, values: values as Values } };
-   };
- 
-+  const [refusal, setRefusal] = useState<Refusal | null>(null);
-+  const unchanged = refusal !== null && changedKeys(refusal.draft, draft).length === 0;
-+  /** Fields the store asks an answer for, until the person gives it. */
-+  const unanswered = (refusal?.required ?? []).filter(
-+    (id) => unchanged || !Object.hasOwn(draft, id),
-+  );
-+
-   // ---------- which fields are drawn ----------
- 
-   const [before, setBefore] = useState<Shown>(NOTHING_SHOWN);
-@@ -284,6 +298,7 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
-   const required = new Set([
-     ...missingRequired(fields, valueFor, !editing),
-     ...(input.asked?.keys() ?? []),
-+    ...unanswered,
-   ]);
-   const all = new Set(fields.map((f) => f.ref));
-   let visible: ReadonlySet<string> = all;
-@@ -316,11 +331,6 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
- 
-   const made = rowFor(visible);
-   const dirty = Object.keys(draft).length > 0;
--  // Amounts in a currency nobody chose yet: nothing over them is shown, checked or built on.
--  const money = fields.filter(({ field }) => field.type === 'money').map((f) => f.ref);
--  const unsure = new Set(input.guessing ? money.filter((id) => !isEmpty(draft[id])) : []);
--  const isSure = (deps: readonly string[] = []) =>
--    unsure.size === 0 || plans === null || !reads(plans, deps, unsure);
-   const live: Record<string, LiveValue> = {};
-   const rules: { failed: ReturnType<Code['ruleIssues']>['failed']; undecided: string[] } = {
-     failed: [],
-@@ -334,7 +344,24 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
-       }
-     }
-     const { failed, undecided } = code.ruleIssues(plans, type, made.row, at, made.open);
-+    // An empty field may have a default the browser is not told of, because it reads something
-+    // hidden from the person (`bodyOf` in `@erp/config`): nothing here tells it from one without a
-+    // default. So a rule that fails over an empty field of a record the store has yet to make is
-+    // the store's to decide. Known to stay empty: a known default gave nothing or was emptied.
-+    const { row } = made;
-+    const maybeFilled = new Set(
-+      editing && row.version > 0
-+        ? []
-+        : type.fields
-+            .map((f) => f.id)
-+            .filter((id) => isEmpty(row.values[id]) && !computedIds.has(id) && !hasDefault(id)),
-+    );
-+    const formulas = { computed: plans.computed, defaults: {} };
-+    const depsOf = new Map(plans.rules.map((r) => [r.id, r.plan?.deps ?? []]));
-     const waits = plans.rules.filter((r) => !isSure(r.plan?.deps)).map((r) => r.id);
-+    for (const { id } of failed) {
-+      if (reads(formulas, depsOf.get(id) ?? [], maybeFilled)) waits.push(id);
-+    }
-     rules.failed = failed.filter((f) => !waits.includes(f.id));
-     rules.undecided = [...undecided, ...waits];
-   }
-@@ -347,9 +374,6 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
-   }
-   const mixed = Object.keys(live).filter((id) => live[id]?.error === 'currency_mix');
- 
--  const [refusal, setRefusal] = useState<Refusal | null>(null);
--  const unchanged = refusal !== null && changedKeys(refusal.draft, draft).length === 0;
--
-   const messages = new Map<string, Message[]>();
-   const top: Message[] = [];
-   const add = (field: string | undefined, message: Omit<Message, 'id'>) => {
-@@ -375,6 +399,9 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
-   for (const id of serverMix) {
-     add(id, { slot: 'field-computed-error', text: mixText, alert: true });
-   }
-+  for (const id of unanswered) {
-+    add(id, { slot: 'field-rule', text: t('form.required'), alert: true });
-+  }
-   const failing = new Map<string, { code: 'rule_failed' | 'rule_error'; path: string }>();
-   if (submitted) for (const f of rules.failed) failing.set(f.id, { code: f.code, path: '' });
-   for (const rule of refusal?.rules ?? []) {
-@@ -502,14 +529,16 @@ export function useFormLogic(input: FormLogicInput): FormLogic {
-       return false;
-     },
-     refused(error) {
--      const next: Refusal = { draft, rules: [], mix: [] };
-+      const next: Refusal = { draft, rules: [], mix: [], required: [] };
-       for (const issue of error.issues ?? []) {
-         if (issue.code === 'currency_mix') next.mix.push(issue.path);
-         else if (issue.code === 'rule_failed' || issue.code === 'rule_error') {
-           next.rules.push({ id: issue.ruleId ?? '', code: issue.code, path: issue.path });
-+        } else if (issue.code === 'required' && all.has(issue.path)) {
-+          next.required.push(issue.path);
-         }
-       }
--      if (next.rules.length === 0 && next.mix.length === 0) return false;
-+      if (next.rules.length + next.mix.length + next.required.length === 0) return false;
-       setRefusal(next);
-       setFocusRequest((n) => n + 1);
-       return true;
-diff --git a/packages/blocks/src/fields/computed.ts b/packages/blocks/src/fields/computed.ts
-index 1cbc19cde..7d628fa04 100644
---- a/packages/blocks/src/fields/computed.ts
-+++ b/packages/blocks/src/fields/computed.ts
-@@ -103,7 +103,9 @@ export function useRowComputed(
-       loading,
-       entry(rowId, fieldId) {
-         if (!needed.has(fieldId)) return undefined;
--        const mine = kept.current.typeId === typeId && !refused;
-+        // An answer without the row says that the person may not read it now: nothing stands in.
-+        const answered = !loading && failed === undefined;
-+        const mine = kept.current.typeId === typeId && !refused && !answered;
-         const last = mine ? kept.current.rows.get(rowId) : undefined;
-         const fields = values[rowId] ?? last;
-         if (fields) return fields[fieldId];
-diff --git a/packages/blocks/test/computed-detail.test.tsx b/packages/blocks/test/computed-detail.test.tsx
-index 8c37d446f..a318bb9a9 100644
---- a/packages/blocks/test/computed-detail.test.tsx
-+++ b/packages/blocks/test/computed-detail.test.tsx
-@@ -182,6 +182,15 @@ describe('detail block: calculated values', () => {
-     expect(dd(AGE)).toBe('11');
-   });
- 
-+  it('QU05.10: an answer without the record takes the values away as well', async () => {
-+    await answer({ [AGE]: entry(11) });
-+    await answer({}, { values: {}, loading: true });
-+    expect(dd(AGE)).toBe('11');
-+    // The server leaves out what the person may not read, without an error.
-+    await answer({}, { values: {} });
-+    expect(dd(AGE)).toBe('—');
-+  });
-+
-   it('QU05.11: marks with a text for screen readers, and one note for each kind', async () => {
-     await answer({
-       [AGE]: entry(11, { partial: true }),
-diff --git a/packages/blocks/test/form-block-formula.test.tsx b/packages/blocks/test/form-block-formula.test.tsx
-index 2b03d29c4..f442c0792 100644
---- a/packages/blocks/test/form-block-formula.test.tsx
-+++ b/packages/blocks/test/form-block-formula.test.tsx
-@@ -12,6 +12,7 @@ import {
-   validateValues,
- } from '@erp/records/model';
- import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-+import { type ConfigObject, resolveConfig } from '../../config/src/index.ts';
- import { plansOf } from '../../records/src/formula/server.ts';
- import { dropLocked } from '../../records/src/store/access.ts';
- import { applyDefaults, computeStored, dropComputed } from '../../records/src/store/computed.ts';
-@@ -553,6 +554,7 @@ describe('QU05.6: rules on Save', () => {
- 
-   it('shows them at the field, or at the top without one, sends nothing, follows edits', async () => {
-     await show(w, { sections: [['title', 'quantity']], defaults: { more: 1 } });
-+    await type('title', 'no');
-     await type('quantity', '0');
-     expect(messages('quantity')).toEqual([]);
-     await save();
-@@ -706,6 +708,15 @@ describe('QU05.8: the starting value of a field in a new record', () => {
-     expect(sent()).toStrictEqual({ fixed: null });
-   });
- 
-+  it('a rule over an emptied one stops the save: it is known to stay empty', async () => {
-+    const r = world({ n: { type: 'number', defaultValue: formula('5') } }, { 'n > 1': 'More.' });
-+    await show(r);
-+    await type('n', '');
-+    await save();
-+    expect(rt.creates).toEqual([]);
-+    expect(top()).toEqual(['More.']);
-+  });
-+
-   it('an emptied required field is refused in words', async () => {
-     const r = world({ must: { type: 'number', required: true, defaultValue: formula('7') } });
-     await show(r);
-@@ -771,24 +782,191 @@ describe('a save that touches nothing', () => {
-     expect(sent()).toStrictEqual({ quantity: 4 });
-   });
- 
--  it('a required yes/no without a default is sent as "no", as the box shows it', async () => {
--    const b = world(
-+  it('a required yes/no nobody touched is not sent; one ticked and unticked is sent as "no"', async () => {
-+    const b = world({
-+      agreed: { type: 'boolean', required: true },
-+      plain: { type: 'boolean' },
-+    });
-+    await show(b);
-+    await save();
-+    expect(sent()).toStrictEqual({});
-+    view.unmount();
-+
-+    view = mount();
-+    await show(b);
-+    await click(input('agreed'));
-+    await click(input('agreed'));
-+    await save();
-+    expect(sent()).toStrictEqual({ agreed: false });
-+  });
-+
-+  it('the store’s refusal of an unanswered field is said at it and goes with the answer', async () => {
-+    const b = world({
-+      agreed: { type: 'boolean', required: true },
-+      title: { type: 'text' },
-+      off: { type: 'boolean', required: true },
-+    });
-+    await show(b, { sections: [['agreed', 'title']] });
-+    const required = (key: string) => ({ path: b.at(key), code: 'required' });
-+    state.refuse = { code: 'VALIDATION', issues: [required('agreed')] };
-+    await save();
-+    expect(messages('agreed')).toEqual(['This field is required.']);
-+    expect(document.activeElement).toBe(input('agreed'));
-+    expect(q('[data-slot="form-error"]')).toBeNull();
-+    await type('title', 'x');
-+    expect(messages('agreed')).toHaveLength(1);
-+    await click(input('agreed'));
-+    expect(messages('agreed')).toEqual([]);
-+    // One that is not on the form has no place to say it: the form says that nothing was saved.
-+    state.refuse = { code: 'VALIDATION', issues: [required('off')] };
-+    await save();
-+    expect(q('[data-slot="form-error"]')).not.toBeNull();
-+  });
-+});
-+
-+describe('a required yes/no whose condition is not true', () => {
-+  it('is drawn once the store asks for its answer, and is sent with it', async () => {
-+    const b = world({
-+      kind: { type: 'text' },
-+      agreed: { type: 'boolean', required: true, showWhen: formula('kind = "a"') },
-+    });
-+    await show(b);
-+    await type('kind', 'b');
-+    expect(input('agreed')).toBeNull();
-+    state.refuse = {
-+      code: 'VALIDATION',
-+      issues: [{ path: b.at('agreed'), code: 'required' }],
-+    };
-+    await save();
-+    expect(messages('agreed')).toEqual(['This field is required.']);
-+    expect(document.activeElement).toBe(input('agreed'));
-+    await type('kind', 'c');
-+    await click(input('agreed'));
-+    state.refuse = null;
-+    await save();
-+    expect(sent()).toStrictEqual({ kind: 'c', agreed: true });
-+  });
-+});
-+
-+describe('a default that reads a field hidden from the person', () => {
-+  const w = world(
-+    {
-+      secret: { type: 'number' },
-+      agreed: {
-+        type: 'boolean',
-+        required: true,
-+        defaultValue: formula('ISBLANK(secret)'),
-+      },
-+      level: { type: 'number', defaultValue: formula('IF(ISBLANK(secret), 7, 1)') },
-+      twice: { type: 'number', computed: formula('level * 2') },
-+      title: { type: 'text' },
-+    },
-+    {
-+      'agreed = TRUE': 'agreed',
-+      'level > 5': 'level',
-+      'twice > 10': 'twice',
-+      'title <> "no"': 'title',
-+    },
-+  );
-+
-+  /** `w` as the real resolver gives it to a person who does not see `secret`. */
-+  function forClerk(): World {
-+    const object = (objectId: string, kind: string, key: string, body: object) =>
-+      ({ id: objectId, kind, key, rev: 1, body }) as ConfigObject;
-+    const allow = { allow: true };
-+    const resolved = resolveConfig(
-       {
--        agreed: { type: 'boolean', required: true },
--        plain: { type: 'boolean' },
--        off: { type: 'boolean', required: true },
-+        layers: [
-+          {
-+            templateId: id(98),
-+            version: 1,
-+            doc: {
-+              schemaVersion: 2,
-+              objects: [
-+                object(TYPE, 'record_type', 'invoice', {
-+                  name: { en: 'Invoice' },
-+                  pluralName: { en: 'Invoices' },
-+                  storage: 'json',
-+                  rules: w.def.rules,
-+                }),
-+                ...w.def.fields.map(({ id: fieldId, key, ...body }, order) =>
-+                  object(fieldId, 'field', key, {
-+                    typeId: TYPE,
-+                    name: { en: key },
-+                    order,
-+                    ...body,
-+                  }),
-+                ),
-+                object(id(20), 'role', 'clerk', {
-+                  name: { en: 'Clerk' },
-+                  grants: {},
-+                  rules: {
-+                    [TYPE]: {
-+                      read: allow,
-+                      create: allow,
-+                      update: allow,
-+                      delete: allow,
-+                      fields: { [w.at('secret')]: 'hidden' },
-+                    },
-+                  },
-+                }),
-+              ],
-+            },
-+          },
-+        ],
-+        doc: { schemaVersion: 2, objects: [] },
-+        features: ['core', 'records.formulas'],
-       },
--      { 'agreed = FALSE': 'never' },
-+      [id(20)],
-+      { id: USER },
-     );
--    expect(stores(b, {}).issues).toHaveLength(2);
--    await show(b, { sections: [['agreed', 'plain']] });
-+    const seen = resolved.recordTypes.find((t) => t.id === TYPE) as ResolvedRecordType;
-+    // `formulas.plans` leaves out the same defaults (`visiblePlans`).
-+    const known = seen.fields.filter((f) => f.defaultValue !== undefined).map((f) => f.id);
-+    const defaults = Object.fromEntries(
-+      Object.entries(w.plans.defaults).filter(([fieldId]) => known.includes(fieldId)),
-+    );
-+    return { ...w, type: seen, plans: { ...w.plans, defaults } };
-+  }
-+  const sections = [['agreed', 'level', 'twice', 'title']];
-+
-+  it('leaves no trace in what the browser gets, so it cannot be told from no default', () => {
-+    const { type: seen, plans } = forClerk();
-+    const agreed = seen.fields.find((f) => f.key === 'agreed');
-+    expect(seen.fields.map((f) => f.key)).not.toContain('secret');
-+    expect(agreed).toMatchObject({ type: 'boolean', required: true, readonly: false });
-+    expect(agreed).not.toHaveProperty('defaultValue');
-+    expect(plans.defaults).toEqual({});
-+  });
-+
-+  it('is never overwritten by an untouched field, and no rule over it stops the save', async () => {
-+    await show(forClerk(), { sections });
-     await save();
--    // `off` is not on the form: nobody was asked, so the store is left to refuse it.
--    expect(sent()).toStrictEqual({ agreed: false });
--    await click(input('agreed'));
-+    expect(top()).toEqual([]);
-+    expect(sent()).toStrictEqual({});
-+    const made = stores(w, rt.creates[0]?.values ?? {});
-+    expect(made).toStrictEqual(stores(w, {}));
-+    expect(made).toMatchObject({ values: { agreed: true, level: 7 }, issues: [] });
-+  });
-+
-+  it('a rule over what the person typed still stops the save', async () => {
-+    await show(forClerk(), { sections });
-+    await type('title', 'no');
-+    await type('level', '3');
-     await save();
--    expect(rt.creates).toHaveLength(1);
--    expect(top()).toEqual(['never']);
-+    expect(rt.creates).toEqual([]);
-+    // `agreed` is left to the store.
-+    expect(top()).toEqual(['level', 'twice', 'title']);
-+  });
-+
-+  it('nor in a record that still waits on this device', async () => {
-+    await show(forClerk(), { ...EDIT, sections }, {});
-+    rt.server.row = newRow({}, { version: 0 });
-+    await render();
-+    await type('title', 'x');
-+    await save();
-+    expect(top()).toEqual([]);
-+    expect(sent()).toStrictEqual({ title: 'x' });
-   });
- });
- 
-@@ -834,6 +1012,16 @@ describe('amounts whose currency is not known yet', () => {
-     });
-   });
- 
-+  it('a default over a guessed one is not shown before the currency is known', async () => {
-+    state.money = loading;
-+    await show(w);
-+    await type('price', '10');
-+    expect(input('share').value).toBe('');
-+    expect(input('fee').value).toBe('10.00');
-+    await answer('EUR');
-+    expect(input('share').value).toBe('10.00');
-+  });
-+
-   it('once it is known the rules hold a waiting save back, and values are live', async () => {
-     state.money = loading;
-     await show(w, { copied: { cost: money(500, 'GBP') } });
-diff --git a/packages/blocks/test/form-formula.test.tsx b/packages/blocks/test/form-formula.test.tsx
-index fbd8aa6af..947bfc169 100644
---- a/packages/blocks/test/form-formula.test.tsx
-+++ b/packages/blocks/test/form-formula.test.tsx
-@@ -1284,6 +1284,8 @@ describe('QU05.6: rules on Save', () => {
- 
-   it('shows them at the field or at the top, sends nothing and follows the edits', async () => {
-     const rt = await show(w, { sections: [['title', 'quantity']] });
-+    // Left empty, `title` might have a default the browser is not told of: the store decides then.
-+    await rt.type('title', 'no');
-     await rt.type('quantity', '0');
-     expect(rt.messages('quantity')).toEqual([]);
-     await rt.save();
 -- 
 2.43.0
 
