@@ -7,7 +7,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createArchiveRuns } from '../../src/lifecycle/archive.ts';
-import { autoDeletions } from '../../src/lifecycle/auto.ts';
+import { autoDeletions, createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { createOperation, type OperationKind } from '../../src/lifecycle/operations.ts';
 import { servedElsewhere, servedHere } from '../../src/lifecycle/other-region.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -93,14 +93,14 @@ describe('a tenant another region serves', () => {
       tenantId,
       new Date(now.getTime() - 100 * DAY).toISOString(),
     ]);
-    const run = () =>
-      autoDeletions({
-        now,
-        left: () => 60_000,
-        cursorPrefix: 'ts7e',
-        tenantIds: [tenantId],
-        databaseNow: async () => now,
-      });
+    const context = {
+      now,
+      left: () => 60_000,
+      cursorPrefix: 'ts7e',
+      tenantIds: [tenantId],
+      databaseNow: async () => now,
+    };
+    const run = () => autoDeletions(context);
     const nothingElsewhere = async () => {
       for (const region of ['na', 'ca']) {
         await inRegion(tenantId, region);
@@ -114,6 +114,22 @@ describe('a tenant another region serves', () => {
     await nothingElsewhere();
     expect((await run()).detail).toMatchObject({ created: 0, noBillingUser: 1 });
     await giveBillingUser(tenantId);
+    // Without a store the EU says aloud that a deletion waits, and only for a tenant of its own.
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const waits = async (region: string) => {
+        await inRegion(tenantId, region);
+        said.mockClear();
+        const { detail } = await createAutoDeletions({ store: () => null })(context);
+        expect(detail).toMatchObject({ skipped: 'no_store' });
+        return said.mock.calls.flat().filter((l) => String(l).includes('auto_deletion.skipped'));
+      };
+      expect(await waits('na')).toEqual([]);
+      expect(await waits('ca')).toEqual([]);
+      expect(await waits('eu')).toEqual(['lifecycle: auto_deletion.skipped no_store']);
+    } finally {
+      said.mockRestore();
+    }
     await nothingElsewhere();
     expect((await run()).detail).toMatchObject({ created: 1 });
   });

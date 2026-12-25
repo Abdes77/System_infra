@@ -883,6 +883,12 @@ describe('between the two looks', () => {
     ['kept 60 days', (w) => keepDays(w.id, 60), 'cancelled', 'extended'],
     ['kept 45 days', (w) => keepDays(w.id, 45), 'cancelled', 'extended'],
     ['a restore open', (w) => openRestore(w.id), 'failed', 'restore_open'],
+    [
+      'another region',
+      (w) => sql(`update platform.tenants set region = 'na' where id = $1::uuid`, [w.id]),
+      'failed',
+      'other_region',
+    ],
   ];
   it.each(
     changes.flatMap(([what, plant, state, code]) =>

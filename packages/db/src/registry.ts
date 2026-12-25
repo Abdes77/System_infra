@@ -249,9 +249,9 @@ export function isUndefinedFunction(error: unknown): boolean {
 }
 
 /**
- * The region of the row of `databaseId`, which no list names: that of a retired database, then
- * remembered as any other; undefined without a row, or while the platform function does not exist
- * yet.
+ * The region of the row of `databaseId`, which no list names: that of a retired database, or of
+ * any while the list is refused, then remembered as any other; undefined without a row, or while
+ * the platform function does not exist yet.
  */
 async function unlistedRegion(
   databaseId: string,
@@ -273,8 +273,35 @@ async function unlistedRegion(
 }
 
 /**
+ * Whether `error` is an answer of the platform itself, a SQLSTATE: five characters, a digit among
+ * them (`EPIPE`, a broken connection, has none).
+ */
+function isPlatformAnswer(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return typeof code === 'string' && /^(?=.*\d)[0-9A-Z]{5}$/.test(code);
+}
+
+/**
+ * The region of the row of `databaseId` after the platform refused the list with `error`; that
+ * error again when there is no row or the row cannot be read either.
+ */
+async function regionWithoutList(
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+  error: unknown,
+): Promise<string> {
+  const region = await unlistedRegion(databaseId, role, env).catch(() => undefined);
+  if (region === undefined) throw error;
+  return region;
+}
+
+/**
  * The region of `databaseId` for the region guard (TS7BS12): remembered, else read from the list.
- * A list that cannot be read rejects with its own scrubbed error; nothing is remembered then. An
+ * A list that cannot be read rejects with its own scrubbed error; nothing is remembered then. One
+ * exception, in the control plane's deployment, for a database its environment names: when the
+ * platform answers but refuses the list, the row itself is asked (`regionWithoutList`), so `main`
+ * goes on; the region is still what the platform says, never assumed. An
  * id no list names is `UnknownDatabaseError`, except one the environment names in the control
  * plane's deployment: a retired database has the region of its row, and one without any row counts
  * as `eu` for this call, also while the platform functions do not exist yet (the upgrade of a
@@ -288,7 +315,11 @@ export async function databaseRegion(databaseId: string, role: DbRole, env?: Env
   try {
     listed = await listedRegion(databaseId, role, env);
   } catch (error) {
-    if (!named || !isUndefinedFunction(error)) throw error;
+    if (!named) throw error;
+    if (!isUndefinedFunction(error)) {
+      if (isRegionalDeployment(env) || !isPlatformAnswer(error)) throw error;
+      return regionWithoutList(databaseId, role, env, error);
+    }
   }
   if (listed !== undefined) return listed;
   if (named && !isRegionalDeployment(env)) {

@@ -854,7 +854,8 @@ list from one of these, never from the platform function or the environment:
 3. `node tools/checks/region-sweeps.mjs` (part of `pnpm check`) refuses the names `sweep_tenants`,
    `billing_notices_claim`, `tenantDatabaseIds`, `configuredDatabaseIds` and `dispatchDatabaseIds`,
    in code and in strings, under `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`;
-   tests are free.
+   tests are free. It refuses there too what serves a named database whatever its region:
+   `namedQueueDatabases`, `namedDatabases` and the option `databaseIds`, a seam for tests.
 4. Staff and owner code (role `admin`, the migrator, `packages/server-admin`, `tools`) walks every
    region: `sweepLocalTenants` and `localDatabaseIds` visit all of them as `admin`.
 5. Test it with two regions: `twoRegions()` (`packages/db/test/regions/two-regions.ts`) gives `main`

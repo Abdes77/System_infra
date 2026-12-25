@@ -136,19 +136,6 @@ const connections = (): number =>
     ),
   );
 
-/** The jobs of a name in `main` that failed and wait for their next attempt. */
-const waiting = (job: string): number =>
-  Number(
-    at.psql(
-      `select count(*) from pgboss.job where name = 'interactive' and state = 'retry'
-        and data->>'job' = '${job}'`,
-      at.names.main,
-    ),
-  );
-/** Their next attempt is due now. */
-const retryNow = () =>
-  at.psql(`update pgboss.job set start_after = now() where state = 'retry'`, at.names.main);
-
 const cursorName = 'jobs.serves:worker';
 const setNote = (note: unknown) =>
   db
@@ -226,23 +213,16 @@ describe('the drain pass over the registry', () => {
     // The environment names it too: without a list nobody knows whether it may be served.
     at.nameInEnvironment('t1', trap.url);
     try {
-      // Queued while there is a list; the pass below has read none. `main` is opened, and the region
-      // guard lets no job reach a tenant's rows before a first list tells whose database it is
-      // (packages/db/test/regions/guard.test.ts): each job fails once and is kept for its retry.
-      await enqueue(inMain, 'drain-main');
-      registry.resetRegistryCaches();
       await at.withoutList(async () => {
-        expect(await drain()).toMatchObject({ ran: true, failed: 2 });
-        expect(ran('drain-main')).toEqual([]);
-        expect(waiting('regtest.run')).toBe(1);
+        await enqueue(inMain, 'drain-main');
+        expect(await drain()).toMatchObject({ ran: true, failed: 0 });
         expect(seen.begun.map((b) => b.id)).toEqual(['main']);
         expect(listErrors('drain.error')).toHaveLength(1);
         expect(lines.filter((l) => l.startsWith('drain.error '))).toHaveLength(1);
       });
-      expect(trap.count()).toBe(0);
-      retryNow();
-      await drain();
       expect(ran('drain-main')).toEqual([at.names.main]);
+      expect(trap.count()).toBe(0);
+      await drain();
       expect(trap.count()).toBeGreaterThan(0);
 
       registry.resetRegistryCaches();
@@ -495,21 +475,15 @@ describe('the platform does not answer', () => {
     }
   });
 
-  it('registry-down: at the start main opens, its jobs wait for a first list, and the others open once it answers', async () => {
+  it('registry-down: at the start main opens and runs jobs, the others open once a list answers', async () => {
     await at.register(Y);
-    await enqueue(inMain, 'start-main');
-    registry.resetRegistryCaches();
     await at.withoutList(async () => {
+      await enqueue(inMain, 'start-main');
       await start();
-      // As above: `main` has its queue, and the guard keeps the job for its retry.
-      await until('main took its job', () => waiting('regtest.run') === 1);
+      await until('main runs its job', () => ran('start-main').length > 0);
       expect([opened('main'), begun(Y)]).toEqual([1, 0]);
-      expect(ran('start-main')).toEqual([]);
     });
     await until('y is open', () => opened(Y) === 1);
-    retryNow();
-    await until('main runs its job', () => ran('start-main').length > 0);
-    expect(ran('start-main')).toEqual([at.names.main]);
     expect(begun('main')).toBe(1);
   });
 });
