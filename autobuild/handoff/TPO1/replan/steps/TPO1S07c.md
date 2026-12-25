@@ -15,7 +15,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 ## Owns
 
 - packages/server/src/posts/fake/** ; its one line in posts/wires.ts and where the gate is chosen; .env.e2e, .env.example, tools/dev/stack.mjs (its variables)
-- packages/server/src/posts/channels/networks.ts (only what `hostsOf` needs to take the fake's hosts); tools/e2e/reset.mjs (one line: it throws the state files away)
+- packages/server/src/posts/channels/networks.ts and posts/upload-box.ts (only what they need to take the fake's hosts and rows); tools/e2e/reset.mjs (one line: it throws the state files away)
 - tools/seed/index.mjs (the overrides of the workspace `gallery`)
 - packages/server/test/posts/fake.test.ts; e2e/posts-networks.ts (new)
 
@@ -33,7 +33,7 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
   vendor behind the gate, with tokens of its own that can be ended. The address does not tell them from `google_ads`, `google_calendar`, `meta_ads` or `linkedin_ads`, and the client can be the same. So the fake answers **only when the code, refresh token or token has its own form**
   (`pretended-<connector>-…`, handed out by its own `connect` alone); every other request goes on to the gate unchanged, as if the fake were off. Else a developer's real calendar sign-in would be marked dead or written over.
 - **It writes no value it did not invent**: the files below `.tmp/` hold method, address, account and operation of a request, never a header, a form body, a token, code or secret that came from outside.
-- **Sending**: `wireOf` gives `pretendedWire(network)`. Its hosts are `<network>.pretended.invalid` and `upload.<network>.pretended.invalid` (packages/posts/src/stand-in/form.ts), so `hostsOf` adds them while
+- **Sending**: `wireOf` gives `pretendedWire(network)`. Its hosts are `<network>.pretended.invalid` and `upload.<network>.pretended.invalid` (packages/posts/src/stand-in/form.ts), so `hostsOf` adds the first, and the table of upload places (TPO1S07e) gets the row of the second, without the token, while
   the three conditions hold, and never else; TikTok, X and YouTube stay `not_built`. The fake also gives the reader of the account in its addresses (`?account=`) that TPO1S07d asks for. They are answered by the pretended networks behind the gate, after every check of TPO1S07.
 - **`facts` for every pretended network with a connector**: `pretendedWire` has it only for Instagram, TikTok and X, but its network answers `GET /facts` for each. The fake adds the request and its reader for Facebook, LinkedIn and
   Google Business (packages/posts stays as it is): TPO1S09 asks it before it believes that an account is gone.
@@ -52,8 +52,8 @@ This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S07c.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07c.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S07c.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -67,7 +67,7 @@ This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Try to switch it on with every combination of the three variables that is not allowed. Is there an address or a header a browser can send that reaches the pretended side?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S07c.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.

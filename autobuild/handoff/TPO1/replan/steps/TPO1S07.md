@@ -27,7 +27,8 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
 - `sendForSignIn(db, { actor, connectionId, network, ask })`, a sign-in without a channel: `accounts` and `granted` only. The connection's connector must be one of the network's.
 - **`features`**: the door reads the tenant's features itself, at the start and again at each renewal (the function TPO1S01 asks for). `'removal'` means the features before the read-only policy (`featuresForRemoval`, which TPO2 registers; none registered: as `'now'`). It is taken for `remove`, and for `look`,
   **which the design allows only when it looks for a removal** and which can only read; with any other operation it is a `TypeError`: else a job posts for a company in `restricted`.
-- `answered` carries `error`: what the wire's `errorOf` says, passed through `answers.ts`. Callers use this one, never the wire's own word. `prepare` that answers null (nothing left to prepare): the answer is `ready`, nothing leaves.
+- `answered` carries `error`: what the wire's `errorOf` says, passed through `answers.ts`; an `errorOf` that throws is `lost`. Callers use this one, never the wire's own word. What `prepare` and `publish` answer beyond that, and that the door reads them itself, comes with TPO1S07b. `prepare` that answers null (nothing left to prepare): the answer is `ready`, nothing leaves.
+- **Every `answered`, and a `not_sent` with `error`, carries `tokenSince`** (from `afterAttempt`), of `accounts`, `granted` and `facts` too: TPO1S06 writes an answer only for the sign-in it was asked with. Null when the request carried no token.
 - **`not_sent` carries `error` too when the read of the Page's token was refused.** `sendAsPage` gets an optional member `pageRefused(status, code, subcode)`, called where it answers `no_account` or `sign_in_again` from an **answer** of Meta (code and subcode null when there are none); advertising does not give it, so its answers
   and `moved-golden.json` stay. The door maps it with `pageRefusal` (TPO1S07d); a dead one is the signal `sign_in` with the `tokenSince` of that attempt (from `afterAttempt`). A `not_sent` without `error`, such as `sign_in_again` for a channel's status, never turns anything.
 
@@ -51,17 +52,23 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
   2 s: not sent. For a sign-in without a channel its connection stands for the row. TPO1S11 puts the reservation between the two.
 - Nothing is waited for between the switch's answer and the gate, and the reader counts an answer's age from the start of its read (TPO1S10): so nothing leaves later than ten seconds after a switch was set.
 
+**What the sender wants** (import from connectors/send/index.ts; its head says what a caller does itself, in which order):
+- The start is `mayLeave(vendor, closed)`: `closed` is points 2 to 4, the seal comes after it. Then `checkRequest(rules, request)`: its `TypeError` (a repeated header, a method override, another content type than JSON) ends like point 6, `not_sent`, `wrong_account` with the alarm, never as a throw. JSON bodies only, but for its `upload` place (TPO1S07b).
+- A `Call` needs `tenantId`, `vendor`, `paceKey`, `hosts`, `request`, `connector` (the connection's), `secrets` (`oauthAccessToken`, at Meta `appSecretProof` too) and `name` (`{ text: 'posts', log: 'posts' }`), beside the two hooks. **Posting gives no `fake`**: its pretended networks stand behind the gate, after every check (TPO1S07c).
+- LinkedIn's `x-restli-method` passes only in the pairs of `RESTLI_METHODS` (connectors/send/request.ts), which has no `BATCH_GET`: `Plan changes needed:` tells TPO11.
+- `bodyLimit` is 262,144 here and `bodyPolicy` is left out. The word `maxRequestBytes` stands in no file of this step, nor in a comment: `packages/server/test/adapters/max-request-bytes.test.ts` reads the sources (TPO1S07b).
+
 Pacing: vendor key, priority `normal` always (`safety` is advertising's), pace key `post:<our channel id>`: ids of networks may be `*`, long, or equal to an advertising
 account. A sign-in without a channel has `post:sign-in:<connection id>`. A 429 for one channel holds that channel, never the vendor (`noteRate` without an account is out of reach). App secret and cleaning take the client of the
-**connection's connector**. At most 6,291,456 bytes and 15 seconds. An unexpected throw gives a fixed text without cause; an `EgressError` is never logged,
+**connection's connector**. At most 15 seconds. An unexpected throw gives a fixed text without cause; an `EgressError` is never logged,
 rethrown or stored, only its `code` (its `call.path` holds an address).
 
 The point of `postSeams` here is `statusOf` (reads the channel's row). One company gets 4 calls a second at `meta`, so a test with many calls sets its own `setPaceScopeForTests`.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S07.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S07.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -75,7 +82,7 @@ The point of `postSeams` here is `statusOf` (reads the channel's row). One compa
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Fable, because this decides whose token a company sends with (tenant isolation). Write a wire that tries to send as another account and get it past the door. Is every check of the list made before **each** attempt or on something that cannot change? **TPO1S07d is yours too**: read its commits (`git log --oneline --grep '^TPO1S07d'`), it was reviewed on Opus because nothing sent yet: is there a request whose account our reader misses?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S07.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -84,13 +91,13 @@ The point of `postSeams` here is `statusOf` (reads the channel's row). One compa
 ## Done when
 
 - a wire of another network planted in the registry, Instagram's under `facebook` and the other way round, one of the two switched off or without its feature: `wrong_account`, one alarm, nothing at the gate; the same through `sendForSignIn`; the switch and the feature asked are the row's
-- what TPO1S07d refuses is `not_sent`/`wrong_account` with one alarm row, no slot, no opened box; another network's host, `host.evil.example`, a host in capitals: the same; a wire that asks `me/accounts` without `fields`, with `access%5Ftoken`, or `fields` twice: nothing is sent
+- what TPO1S07d refuses is `not_sent`/`wrong_account` with one alarm row, no slot, no opened box; another network's host, `host.evil.example`, a host in capitals: the same; a wire that asks `me/accounts` without `fields`, with `access%5Ftoken`, or `fields` twice: nothing is sent; a header twice, `x-http-method-override`, a form as content type: the same, no throw
 - A calls with B's channel or connection id, in capitals, or no id: `NOT_FOUND`, both tenants unchanged; `sendForSignIn` with A's own `google_calendar`, `http` or `meta_messaging` connection, LinkedIn or Google posting on `linkedin_ads`, `google_ads`: refused, no token at the gate; `sendWire` on a `meta_social` connection stays `wrong_account`
 - **the channel is paused, or the switch goes off**: during the renewal, during the wait for a slot, between a 401 and the repeat: 0, 0 and 1 requests of the call at the gate; before a renewal that is due: also 0 at `/token`; a `statusOf` that throws or hangs: nothing is sent
 - a seal, and a token that ends in 3 minutes: 0 requests, `/token` included
 - `'removal'` with `publish`, `prepare` or `edit`: `TypeError`, nothing at the gate; with `remove` it reaches the renewal; a feature taken between the start and the renewal: no renewal
 - A's channel gets 429 with a day's `retry-after`: advertising of A and B still sends, and the only hold is `post:<id>`; a 429 on `accounts` leaves other companies' `found` and advertising untouched
-- the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves; advertising's answers to the same six are as before
+- `accounts`, `granted` and `facts` answered 200, and after a renewal inside the call: `tokenSince` is that of the token that went out; the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves; advertising's answers to the same six are as before
 - a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
 
 ## Out of scope

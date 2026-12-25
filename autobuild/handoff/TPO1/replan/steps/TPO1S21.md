@@ -13,7 +13,7 @@ The tracks that build on this one, and the owner, find in the documents what is 
 
 ## Owns
 
-- docs/ARCHITECTURE.md, docs/HOWTO.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, docs/DECISIONS.md, docs/RUNBOOK.md, docs/KPI_LOG.md, autobuild/FABLE_OWED.md: added lines only
+- docs/ARCHITECTURE.md, docs/HOWTO.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, docs/DECISIONS.md, docs/RUNBOOK.md, docs/KPI_LOG.md, docs/OPEN_QUESTIONS.md, autobuild/FABLE_OWED.md: added lines only
 
 ## Do not change
 
@@ -35,13 +35,14 @@ The tracks that build on this one, and the owner, find in the documents what is 
 7. **docs/KPI_LOG.md**: a row with step `TPO1S20` for each of K1, K2, K4, K6, KPO11 and KPO15, from autobuild/kpi.json and the gate's log: those checks write no row themselves. K1 over 240 s, K2 over 100 s and the browser suite over
    2,400 s are written down as over their suite's limit, also when the check passed.
 8. **autobuild/FABLE_OWED.md**: a line for each review of S01, S06b, S07, S10, S11, S14 or S18 that ran on Opus instead, with its commits; none when none did.
+9. **docs/OPEN_QUESTIONS.md**: the question of TPO1S12's report (`posts.core` gone: are the sign-ins deleted?) with its default, no; nothing waits for it.
 
 A documents step runs no full `pnpm verify` and needs no `Verify:` line. Choices TPO1S20 wrote under `Open points:` go to DECISIONS.
 
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Take five statements of the new sections and check them in the code. Is every command and path right? Compare each number with the file it comes from, and the report of TPO1S20 with the gate's results.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S21.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.

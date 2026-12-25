@@ -27,11 +27,11 @@ this track needs exist and are off.
 
 **5802 `tenant.post_channels`**, key `(tenant_id, id)`: `network` (pattern `^[a-z][a-z0-9_]{0,39}$`), `external_id` (1 to 300), `parent_external_id`, `name`
 (at most 200), `connection_id` (null once it is gone), `status` (`active`, `paused`, `sign_in_again`, `removed`), `sign_in_ends_at`, `warned_at`,
-`checked_at`, `automatic` (false), `consent_by`, `consent_at`, `consent_text_rev`, `comments` (false), `comments_wanted` (false), `inbox_channel_id`,
+`checked_at`, `check_due_at` (`timestamptz`, null: due now), `automatic` (false), `consent_by`, `consent_at`, `consent_text_rev`, `comments` (false), `comments_wanted` (false), `inbox_channel_id`,
 `org_unit_ids uuid[]` (`'{}'` is everybody), `facts jsonb` (`'{}'`, at most 16 kB), `error_code` (`^[a-z][a-z0-9_]{0,59}$`), `version`, `created_at`,
 `created_by`, `updated_at`. Unique `(tenant_id, network, external_id)`; index `(tenant_id, connection_id)`; `tenant_fn.protect`; kind `keep`.
 
-- `checked_at`, `created_*` and `updated_at` are additions to the design's list: the check (TPO1S09) takes the oldest first (DECISIONS line).
+- `checked_at`, `check_due_at`, `created_*` and `updated_at` are additions to the design's list (DECISIONS line): the check (TPO1S09d) keeps when it last asked apart from when it asks next. One column for both would make a missed question due again at once after a new sign-in.
 - A check of the table: `active` needs a `connection_id`. No foreign key that deletes a channel with its connection: the channel stays as
   `sign_in_again` (TPO1S08). Use the form the other tables with a `connection_id` have.
 
@@ -47,8 +47,8 @@ other keys of design section 8 come with their tracks.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S03.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S03.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S03.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -62,7 +62,7 @@ other keys of design section 8 come with their tracks.
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Compare the columns one by one with design section 4, and say which are added and why. Read and write tenant B's row as A with your own script.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S03.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -72,6 +72,7 @@ other keys of design section 8 come with their tracks.
 - both migrations run twice and on a filled database
 - tenant A neither reads nor writes B's channel, also when its row names B's `connection_id`
 - an active channel without a connection, a malformed network or code, and a second row for the same account are refused by the table
+- a new row has `checked_at` and `check_due_at` null, and the two are written apart
 - the eight keys exist, are off and in no plan
 - the use of a connection counts channels that are not removed; `uses.test.ts` has that case and finds the table registered; `tenant-tables.test.ts` passes with 65 and 63
 

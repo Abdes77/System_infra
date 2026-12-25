@@ -27,7 +27,7 @@ account a request names, its class of price, and when an answer means a dead sig
 **networks.ts**: per network its connectors (`meta_social`, and `meta_ads` for reuse, for Facebook and Instagram; `linkedin_social`; `google_business`; none yet for TikTok, X,
 YouTube), its vendor key, its feature, `needs`, and its hosts, read by one function `hostsOf(network)`: a closed table, to which only the fake of TPO1S07c can add; Google Business has the three API hosts of TPO1S05.
 **`needs` exists for Meta's two connectors only** (`{ must, wanted }`, the one list; TPO1S06 and TPO1S08b ask Meta against it): `must` holds the permissions of design 3.1, `wanted` holds `business_management`: it belongs into the
-configuration, but Meta's pages say once "required" and once "may be required", so its absence refuses nothing. For every other network `needs` is null and `granted` is not asked: the scopes asked for are what was given. State: `ready`, `not_configured`, `not_built`. **wires.ts**: `wireOf(network)`, empty until TPO10 to TPO12.
+configuration, but Meta's pages say once "required" and once "may be required", so its absence refuses nothing. For every other network `needs` is null and `granted` is not asked: the scopes asked for are what was given. State: `ready`, `not_configured`, `not_built`. The vendor keys are words of this table: it imports nothing of connectors/send (the scan counts a type too); `transport.ts` hands them to the sender, which refuses an unknown one. The other files take the pure parts by themselves (`request.ts`, `page-tokens.ts`), never `index.ts`, which brings the gate along. **wires.ts**: `wireOf(network)`, empty until TPO10 to TPO12.
 Real vendors' tables only: `google_business` has a closed list of query names, `pageSize`, `pageToken`, `readMask` for now (TPO12 adds with its page), since Google also reads system parameters there.
 
 **requests.ts: the server builds the request, nobody hands one in.** `Ask` is a closed union, one member for each operation of `PostWire`, with that operation's arguments and nothing else: `accounts`, `granted` (`page`); `facts`; `prepare`, `publish`, `look` (`plan`, `done`,
@@ -51,18 +51,19 @@ Real vendors' tables only: `google_business` has a closed list of query names, `
 - Meta: a code of a dead token (102, 190, 459, 483), **read with its subcode, never 190 alone**: 190 with 492 ("no appropriate role on the Page", `NO_ROLE` of the moved `page.ts`) becomes `refused`, `account_missing`: it concerns this
   channel only. 190 with 2069032 (a Page's token is wanted; read by TPO10) is our mistake: `refused`, `wrong_token`. A 401 without a readable `error.code` counts as dead, as in `page.ts`; the pretended networks answer so. Codes 10 and 200 to 299 (a right is missing) and the throttling codes are never `sign_in`.
 - LinkedIn and Google: status 401 only. 403, 426 (old version header), 429 (also Google's quota of 0) and 500 are never `sign_in`, at no network. A `sign_in` that this function denies and does not name above is `unclear`.
+- **The answer to a request that carried no token is never `sign_in`**, at no network, whatever the wire or the status says (an upload to an address that has run out answers 401): a 401 there is `refused`, `address_gone`, a code of our table. The function is told whether the token went along.
 - **Reading a Page's token is judged by the same rules**, by a pure function `pageRefusal(status, code, subcode)` that TPO1S07 hangs into `sendAsPage` (whose own `no_account` stands for no role, no right and every other code): a dead token, or 401 without a code, is `sign_in`; 190 with 492, or status 200 without the field, is `refused`,
   `account_missing`; the codes 10 and 200 to 299 are `refused`, `permission_missing`, which turns nothing; anything else is null and turns nothing.
 Write these rules and those of "For the wires" of the research page as the comment of `wires.ts`: the wires of TPO10 to TPO12 are read against it. `Plan changes needed:` names them: `facts` for **every** network that lists accounts.
 An error code of a wire counts only when it fits `^[a-z][a-z0-9_]{0,39}$` and stands in our table, else `unclear`, which is `lost`.
 
 **Seams for tests**, `posts/seams.ts`: only X has a price and X has no connector yet, so without them nothing can test a price. `setPostNetworkForTests(network, { connector, wire, hosts, price, vendor, accountsIn } | null)`: `vendor` is a key that has a rate, such as `meta` (the purposes of 5804 are `x` and `pictures`, and
-`takeSlot` throws for the key `x` until TPO15 gives it a rate); `accountsIn` is the reader of its addresses. And `postSeams`, a list of replaceable points by name with `setPostSeamsForTests(partial | null)`; TPO1S07, S08, S09 and S11 add theirs. Both setters throw unless `APP_ENV` is `test`, as `setEgressForTests` does.
+`takeSlot` throws for the key `x` until TPO15 gives it a rate); `accountsIn` is the reader of its addresses. TPO1S07e adds the member `upload`, the row of its upload place. And `postSeams`, a list of replaceable points by name with `setPostSeamsForTests(partial | null)`; TPO1S07, S08, S09 and S11 add theirs. Both setters throw unless `APP_ENV` is `test`, as `setEgressForTests` does.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S07d.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07d.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S07d.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -76,7 +77,7 @@ An error code of a wire counts only when it fits `^[a-z][a-z0-9_]{0,39}$` and st
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the review of TPO1S07 (Fable, which takes this step again) should look at, write one line each: `For Fable: …`. Write a wire whose `accountOf` lies, one that answers a sending request to a reading question, and one that hides an account in a member nobody reads. Is there an address of a real network where our reader finds the row's account although another one is acted on?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S07d.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -89,7 +90,7 @@ An error code of a wire counts only when it fits `^[a-z][a-z0-9_]{0,39}$` and st
 - `look`, `facts` and `figures` of a wire that answers its `publish` request: refused; an operation outside the list: `TypeError`
 - each credential and method name in the query, plain, in capitals, percent-encoded, with `[0]`, at Meta, LinkedIn and Google: refused; at Google any name outside its list
 - `acme.com`, `ACME.COM/x`, `www.acme.com`, `acme。com`, a link in the title, a `link`: `postWithLink`; "Open today": `post`
-- a wire that calls everything `sign_in`: Meta 190/492 is `account_missing`, 190/2069032 `wrong_token`, 190/463 and 190 without a subcode `sign_in`; Meta 10, 200, 4 and 80001, LinkedIn 403, 426, 429, 500, Google 403 and 429 are not `sign_in`; 401 is; `pageRefusal` for the same Meta codes, for 401 without a code, status 200 without the field, and code 100 (null)
+- a wire that calls everything `sign_in`: Meta 190/492 is `account_missing`, 190/2069032 `wrong_token`, 190/463 and 190 without a subcode `sign_in`; Meta 10, 200, 4 and 80001, LinkedIn 403, 426, 429, 500, Google 403 and 429 are not `sign_in`; 401 is, and without a token it is `address_gone` at every network; `pageRefusal` for the same Meta codes, for 401 without a code, status 200 without the field, and code 100 (null)
 - the seams throw outside `APP_ENV=test`; an import of `@erp/posts/stand-in` outside its places fails the check
 
 ## Out of scope

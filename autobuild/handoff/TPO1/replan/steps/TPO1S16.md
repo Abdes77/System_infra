@@ -29,6 +29,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
   else: "You signed in, but this sign-in cannot post for {name}", with *Try again* and one line on what to do: at LinkedIn, whoever is signed in there in this browser is taken without a question, so sign out there first; at Meta, choose the page in the dialog. A channel that had used advertising's sign-in is found again under what was found.
 - **Remove**: a dialog from `removePreview`: what stops, what is deleted, and when the permission has to be taken away at the network by hand: the place from the server's answer, a link only for Google, words for Meta and LinkedIn. For Meta it says that removing our app there ends advertising too. No number
   before TPO2 and TPO6 give one.
+- A **paused** channel stays paused after a sign-in; its button is *Go on*, which asks the network and says why when it cannot. With the network switched off for the company *Pause* and *Remove* still work, *Sign in again* is not shown.
 - **Pause** and **branches** with `rev`: on `CONFLICT` the page says that somebody changed it meanwhile, keeps the choice and shows the new state. A branch that no longer
   exists is shown as such; the channel is closed, not open.
 - A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
@@ -38,8 +39,8 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S16.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S16.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S16.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -53,7 +54,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Open the page yourself in each state (as in TPO1S15). Is anything said by colour alone? Does every sentence say what to do next?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S16.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.

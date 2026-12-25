@@ -14,7 +14,7 @@ can later send without importing anything of advertising.
 
 ## Owns
 
-- packages/server/src/connectors/send/** (new); packages/server/src/advertising/transport/** (imports, thin re-exports, the arguments below)
+- packages/server/src/connectors/send/** (new), with `index.ts`, which gives out what its callers use; packages/server/src/advertising/transport/** (imports, thin re-exports, the arguments below)
 - packages/server/test/connectors/send/** (new); the import rules named below
 
 ## Do not change
@@ -71,8 +71,8 @@ although one request did leave. Advertising gives neither. TPO1S07 puts the swit
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S01.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S01.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S01.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -86,7 +86,7 @@ although one request did leave. Advertising gives neither. TPO1S07 puts the swit
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Make the recording again from the commit before the step (`git worktree` in the scratch folder) and compare it yourself. Ask: can a token, an address with a token or a vendor's text now appear in an answer, log, error or row that it could not before? Is every check asked before **every** attempt?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S01.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.

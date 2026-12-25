@@ -1,0 +1,74 @@
+# TPO1S08c · Who is told of a dead sign-in
+
+## Outcome
+
+Whoever can repair a dead sign-in hears of it once for each loss, in the change that turned the channel, and no number of channels or admins can stop that change.
+
+## Read
+
+- autobuild/SPEC.md Q58.107; docs/design/part-58.md 7.3 ("Who is told"), case 16a; docs/HOWTO.md: "How to add a notification kind"
+- packages/server/src/notifications/{kinds,notify}.ts (at most 200 people, `subject` at most 2,000 bytes as stored; both throw); packages/server/src/tenant-admins.ts; packages/server/src/experiments/staff-read.ts around line 53 (many recipients)
+- packages/server/src/connectors/oauth/store.ts lines 360 to 444 (`markRefreshFailed`), connectors/down.ts, packages/server/src/posts/channels/down.ts, posts/seams.ts (TPO1S08)
+- autobuild/reports/TPO1.proven.md, H-P1; its test `refresh-admins.test.ts` in autobuild/reports/TPO1.proven-tests.patch
+
+## Owns
+
+- packages/server/src/posts/channels/tell.ts, its place in posts/channels/down.ts and posts/register.ts, one point in posts/seams.ts; two kinds in notifications/kinds.ts and their texts
+- the notice in connectors/oauth/store.ts; one function in packages/server/src/tenant-admins.ts; packages/server/test/posts/tell.test.ts
+- added cases only: packages/server/test/connectors/oauth-job.test.ts (the notice of a refused renewal: the cap of 200) and packages/server/test/notifications/kinds.test.ts (the two kinds)
+
+## Do not change
+
+- The kinds that exist; `notify`; `tenantAdmins` and its other callers.
+- **The other OAuth tests** (`oauth-flow`, `oauth-refresh`, `oauth-store`, `procedures/connections-oauth`, `isolation/oauth`): what `markRefreshFailed` takes and answers (`{ turned }` alone, `told` stays inside) and what a connector without posting sends is the same, so none has a reason to change; nor has an existing case of `oauth-job`.
+
+## What to build
+
+- **Who**: the holders of **`customize`**, then those of `manageMembers`, each once, **at most 200**: the page and its button need `customize`, so somebody who holds only `manageMembers` could not repair it, and a marketing role with `customize` alone must hear of it (DECISIONS line). A new function
+  in tenant-admins.ts beside `tenantAdmins`; nobody at all: what `tenantAdmins` answers. To them comes who the list `channelAudience(db, { channelIds })` names (TPO2: authors of planned posts). All of it is read in `before` of the hook, or by who calls `channelsDown` itself (TPO1S09, S09d), before the change.
+  **It reads the roles of all members in one read of `tenant.user_roles`, never one transaction a member** as `tenantAdmins` does: with 3,000 members that outlasts a job's 20 s, and a run cut off there turns nothing. `markRefreshFailed` uses the same read, for the people `tenantAdmins` would name.
+- **`posts.channel.lost`** in the change that turned them: **one a person for each turn of a connection**. The subject holds the connection, our reason, the **number** of channels and **at most 20 ids**: an id takes 40 bytes, so at 45 channels `notify` would throw and the dead channels would stay active.
+  Key `posts.channel.lost:<first channel turned>:<its version>`: lost twice is told twice.
+- **The refused renewal.** `markRefreshFailed` hands all admins to `notify` in the same change; proven (H-P1): with 201 of them it throws, nothing is marked, nobody is told, and every run asks the vendor again. **That notice gets the cap of 200**, for every connector (TPO1-F3); the other callers named there stay as they are.
+  For a connection of a **posting** connector `connections.oauth.failed` is left out **only when the hook answers that it has sent `posts.channel.lost` in this change** (`{ told: true }`: at least one channel turned **and** `posts.core` is on for the company and there was somebody to tell; else false: `notify` creates nothing for a kind whose feature is off). The features are read in `before` and given to `notify`. With only paused or lost channels, or none, it goes out as today: a refusal is marked once
+  and never noticed again. A reused advertising connection sends both, since both stop (DECISIONS line).
+- **`posts.channel.ends_soon`**, 30 and 7 days before `sign_in_ends_at`: `tellEndsSoon(tx, …)`, called by the check (TPO1S09d). One a person and connection, for channels that are `active` or `paused`, not for lost or removed ones. First seen with 5 days left: only the 7.
+  **A mark is passed once for a sign-in**: due when `warned_at` is null, earlier than `connected_at`, or more than a day earlier than the mark; LinkedIn names the seconds left at each renewal, so the end moves by a second or two and, near midnight, by a date. Read and written under the lock of the channels, for all
+  channels of the connection. Key `posts.channel.ends_soon:<connection>:<30|7>:<warned_at as it was, or first>`.
+- Texts hold no text of a network but the channel's name, read when the notice is shown. Seam for TPO1S09c in `postSeams`: `tellLost`.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S08c.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S08c.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S08c.md`.
+- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S08c: <choice and why>`.
+- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
+  steps read only them.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. Is there a number of channels, admins or members, or a pool so small, that the change fails or nobody is told? Is there a loss of which nobody hears?
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S08c.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
+
+## Done when
+
+- 201 admins (H-P1): a refused renewal without any channel is marked, 200 are told, and three runs ask the vendor once; on a reused `meta_ads` with a channel the channel is down too and 200 are told, with both kinds
+- 60 channels on one connection, renewal refused: 60 turned, one notice a person with the number 60, the vendor asked once
+- a refused renewal with one paused channel, with one already lost, with none: one `connections.oauth.failed` for each admin; with one active: only `posts.channel.lost`; `posts.core` off and one active: one `connections.oauth.failed` for each admin
+- 3,000 members, a company's pool of one connection, a renewal refused inside a call: marked, turned, told; no member is read while the change is open, and the roles are read in one transaction; the people are those `tenantAdmins` names for `connections.oauth.failed`
+- a role with `customize` alone is told, first; nobody is told twice
+- lost, signed in, lost again: two notices; Facebook and Instagram on one sign-in: one
+- `tellEndsSoon` at 31, 30, 29, 7 and 6 days: two, also when the end moves by two seconds each time and over midnight; after a new sign-in again two; two at once: one; a paused channel: told, a removed one: not
+
+## Out of scope
+
+- The check that finds a loss, and the signal of a call (TPO1S09); authors of planned posts (TPO2).

@@ -9,7 +9,7 @@ When a sign-in goes, every channel on it stops in the same change, in every proc
 - docs/design/part-58.md 7.3 (Token, Removing an advertising connection), section 8 "Events"; autobuild/SPEC.md Q58.105, second sentence
 - packages/server/src/connectors/store.ts lines 490 to 680; connectors/oauth/store.ts lines 390 to 444 (`markRefreshFailed`)
 - packages/server/src/jobs/index.ts from line 70, packages/server/src/app.ts around line 203, packages/server/test/request-path/one-reporter.test.ts lines 205 to 262
-- packages/server/src/posts/channels/{store,set}.ts, posts/seams.ts
+- packages/server/src/posts/channels/{answer,store,set}.ts, posts/seams.ts; packages/server/src/tenant-admins.ts and packages/db/src/tenant-db.ts lines 66 to 82 (why nothing else is read inside the change)
 
 ## Owns
 
@@ -23,22 +23,25 @@ When a sign-in goes, every channel on it stops in the same change, in every proc
 
 ## What to build
 
-- **`connectors/down.ts`**: a list `onConnectionDown(fn(tx, { connectionId, why }))`, called **inside the change** that removes a connection, disables it or marks its renewal as refused, after the
-  connection's own rows (lock order: connection, `integration_oauth`, channel). A hook that throws fails the change.
-- **`channelsDown(tx, { connectionId } | { channelId }, to, reason)`** in `channels/down.ts` is the one way out of `active`. **A sign-in is one for all its channels**: Facebook and
-  Instagram share one, so whatever says that it is dead turns every active channel on it in one change; only `pause`, `remove` and a missing account (TPO1S09) turn a single one. It does
-  `update … where status = 'active' returning`; only who turned a channel goes on: the list `onChannelDown` (TPO6 puts the route of the comments there), the audit row, and for `sign_in_again` the
+- **`connectors/down.ts`**: a list `onConnectionDown({ before(db, { connectionId }), apply(tx, { connectionId, why, actor, prepared }) })`. **`before` runs before the change, with no transaction open**, and reads what `apply` needs (TPO1S08c: whom to tell); it looks first whether a channel names the connection, and reads no member when none does. `apply` runs **inside the change** that removes a connection,
+  disables it or marks its renewal as refused, after the connection's own rows (lock order: connection, `integration_oauth`, channels in the order of their ids), and **opens no second connection to the company's database**: reading the admins takes one transaction a member, the change may last 5 s, and
+  a database of its own has a pool of 3. What `apply` answers goes back to the caller (`{ told }`, TPO1S08c). A hook that throws fails the change. When `apply` turns a channel for which `before` prepared nothing (it was added in between), the change is given up and started once more from `before`.
+- **`channelsDown(tx, { target, to, reason, actor, tell })`** in `channels/down.ts` is the one way down and answers the channels it turned. `target` is `{ connectionId }` or `{ channelId }`; `actor` is for the audit row (`TenantWriteTx` carries none); `tell` is what was read before the change (TPO1S08c),
+  null for `paused` and `removed`, where nobody is told. **A sign-in is one for all its channels**: Facebook and
+  Instagram share one, so whatever says that it is dead turns every active channel on it in one change; only `pause`, `remove` and a missing account (TPO1S09) turn a single one. **One table of moves**:
+  to `sign_in_again` from `active` only; to `paused` from `active` and `sign_in_again`; to `removed` from every other status, and `removed` clears `connection_id`. So a pause while the sign-in is lost holds: nobody's sign-in and no check undoes it. It does
+  `update … where status = any(<from>) returning`, and each move raises `version`; only who turned a channel goes on: the list `onChannelDown` (TPO6 puts the route of the comments there), the audit row, and for `sign_in_again` the
   event `posts.channel.lost { channelId, connectionId, reason }` of design section 8, ids and our code only.
-- Posting hangs `channelsDown(tx, { connectionId }, 'sign_in_again', why)` into `onConnectionDown`.
+- Posting hangs `channelsDown` with the connection, `sign_in_again` and `why` into `onConnectionDown`. **When the connection is deleted, `connection_id` becomes null in every channel that names it, whatever its status**: else *Sign in again* asks for a connection that is gone.
 - **`registerPosts()`** in `posts/register.ts` does that hanging, once, however often it is called. `registerServerJobs()` and `createApp` both call it: a process that renews or removes a connection
   without having loaded posting would skip the turn silently. `down.ts` says in one log line when a connection of a posting connector goes down and nobody listens.
-- `pause` goes through `channelsDown`; going on again through the question of TPO1S06b.
+- `pause` goes through `channelsDown`; going on again through answer.ts, as TPO1S06b wrote it. A loss that comes from an answer (TPO1S09) passes the comparison of answer.ts first, under its locks.
 - Seam `renewalHook` in `postSeams`: the hanging for a refused renewal, for the planted fault of TPO1S09c.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S08.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S08.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S08.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -52,7 +55,7 @@ When a sign-in goes, every channel on it stops in the same change, in every proc
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Look for a way in which a connection dies and a channel on it stays `active`: another writer of those rows, a script, the staff side, a tenant's restore.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S08.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -60,6 +63,9 @@ When a sign-in goes, every channel on it stops in the same change, in every proc
 ## Done when
 
 - each way a connection goes (removed, disabled, renewal refused by the job and by a call): one change, both its channels (Facebook and Instagram) `sign_in_again`, `onChannelDown` and the event once each, B untouched
+- the table of moves, each pair of statuses, with the audit row, `onChannelDown` and `version`; lost, paused, then a sign-in that lists the page and `test`: stays `paused`
+- a dead connection removed while its channel is `sign_in_again` or `paused`: `connection_id` is null, and `connect({ channelId })` answers an address
+- a connection no channel names: no member is read; the audit row of a turn names the actor of the change; the company's pool has one connection: removed, disabled and a refused renewal each pass, `before` was called with no transaction open; a channel added between `before` and the change is turned too
 - with a hook that throws, the connection is still there and the channels are `active`
 - both real entries (the worker's and the app's start) have the hook; without it the log line appears
 - two processes turn the same connection at once: one event a channel
@@ -68,4 +74,4 @@ When a sign-in goes, every channel on it stops in the same change, in every proc
 
 ## Out of scope
 
-- Reuse, removing, revoking (TPO1S08b); notices, the check, the signal of a call through the door (TPO1S09).
+- Reuse, removing, revoking (TPO1S08b); notices (TPO1S08c); the check, the signal of a call through the door (TPO1S09).

@@ -9,7 +9,7 @@ automatic posting and comments, and pauses a channel.
 
 - docs/design/part-58.md D26, 7.3 "Branches", section 8 (rows `list`, `set`), 14.1 (`can`, `blocked`), 14.4; case 14d
 - packages/server/src/context.ts lines 140 to 170; packages/permissions/src/server/org.ts around line 1015 (`orgUnitsBelow`); packages/api-contract/src/contract/org.ts
-- packages/server/src/posts/channels/store.ts (TPO1S06)
+- packages/server/src/posts/channels/{store,answer}.ts (TPO1S06), connect.ts (`unfinished`, TPO1S06c)
 
 ## Owns
 
@@ -23,22 +23,24 @@ automatic posting and comments, and pauses a channel.
 
 - **Two row builders with two types**, not one row with members taken away. Without `customize`: `id`, `network`, `name`, `usable`, `reason`; for another branch the reason is
   `not_yours`, which comes **first** and hides every other reason, without the branch's name. With `customize`: the row, its branches, who connected it, `unfinished`, the
-  networks with their state (`ready`, `not_configured`, `not_built`), `can` and `blocked`.
+  networks with their state (`ready`, `not_configured`, `not_built`), `can` and `blocked`. Only this second row carries names of branches.
 - Who may ask: `customize`, or who may read a post. No record type is bound in this track, so `mayReadPosts(caller)` in `list.ts` answers false; TPO2 replaces its
   body. The members' form is built and tested here through the function.
-- **`yoursOf(caller, channel)`** is the one function for `channel_not_yours`. Empty `org_unit_ids` is everybody; else an overlap with `orgUnitsBelow`. A unit that is archived or
-  gone keeps the channel closed: never drop unknown ids and read the empty rest as everybody. `customize` does not pass it: an admin puts the channel into his units first.
+- **`yoursOf(caller, channel)`** is the one function for `channel_not_yours`. Empty `org_unit_ids` is everybody; else an overlap with `orgUnitsBelow`. The members of an
+  **archived** unit keep the channel (`getUserAttributes` counts archived units on purpose), nobody else gets it; for a unit that is gone it stays closed: never drop unknown ids and read the empty rest as everybody. Ask with `getUserAttributes` or its shared cache, not with
+  the context's attributes: they are null when no role has a variable. `customize` does not pass it: an admin puts the channel into his units first.
 - A branch's name is shown to holders of `customize` or `manageMembers` and to who has that unit himself, nobody else (DECISIONS line; `org.unitsList` answers more today).
 - **`set({ channelId, orgUnitIds?, automatic?, commentsWanted?, rev })`**: units of this tenant only; `commentsWanted: true` needs the feature `posts.comments`, which has no
   key before TPO6, so it is refused here; `automatic: false` calls the list `onAutomaticOff` (empty). **`pause({ channelId, paused, rev })`**: going on
-  again asks as `test` does, since a sign-in can have died while the channel was paused. A stale `rev` is `CONFLICT`.
+  again asks as `test` does, through answer.ts, since a sign-in can have died while the channel was paused; it changes **this channel only**. Not listed, not allowed or a refused renewal: it stays `paused` and the answer has the reason
+  (`sign_in_again`, `permission_missing`). Pausing asks no network. A stale `rev` is `CONFLICT`.
 - `can: { connect, change }` and `blocked` (`stage`, `support`, null): one function from the same rules the procedures use. A support sign-in and a preview get all false
   and `support`. It moves to `posts/can.ts` with TPO2.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **20 to 35 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
+  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
   `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S06b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S06b.log`. Wait with foreground commands of under ten minutes until the last line
   starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S06b.md`.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
@@ -52,7 +54,7 @@ automatic posting and comments, and pauses a channel.
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. Fable, because this is a permission: who sees and who may use a channel. Take `yoursOf`, a unit that is archived or gone, and `can` against what the functions refuse. Plant a marked word in every column, unit and connection name, and read the members' answer as text yourself.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 20 to 35 minutes here). If you changed something, run this step's commands and the tests of the packages you
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
   touched, and write one line into `autobuild/reports/TPO1S06b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
@@ -63,6 +65,8 @@ automatic posting and comments, and pauses a channel.
 - of all planted words the members' answer holds only names of channels; asked as a member of the branch, of a unit above with and without `include_below`, without units, in a support sign-in, a preview, as a portal visitor, with an API key
 - the only unit of a channel is removed: nobody without it may use the channel, and the admin sees why
 - a unit of tenant B in `set` is refused
+- a member of an archived unit may use its channel, a member of none may not
+- two paused channels on one sign-in, both listed: going on with one leaves the other `paused`; paused, its connection deleted, `add` on a new one, then going on: `active`; a renewal refused while the access token lives, then going on: `paused`, with the reason
 - every reason and the order in which they hide each other, in one table
 - `config.edit.workflows` without `customize` changes nothing
 

@@ -13,7 +13,7 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYifDTcz8omrf4YQ44H",
   "notes": [
-    "The timeouts of kpi:k1 and kpi:k2 (1,800 s), pnpm verify and the browser suite (3,600 s) in this plan only stop a hang. The readings are still judged against the limits of tools/accept/suites.json (K1 240 s, K2 100 s, pnpm verify 1,000 s, test:e2e 2,400 s) and are written down as over them when they are. No limit in suites.json changes.",
+    "The timeouts of kpi:k1 and kpi:k2 (1,800 s), pnpm verify (7,200 s; it took 63 minutes on 25 December) and the browser suite (3,600 s) in this plan only stop a hang. The readings are still judged against the limits of tools/accept/suites.json (K1 240 s, K2 100 s, pnpm verify 1,000 s, test:e2e 2,400 s) and are written down as over them when they are. No limit in suites.json changes.",
     "What the track session does when a check runs out of time stands in autobuild/RUN.md."
   ],
   "requirements": {
@@ -718,7 +718,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/server/test/adapters/max-request-bytes.test.ts",
           "timeout_s": 900
         },
         {
@@ -759,6 +759,69 @@
       ]
     },
     {
+      "id": "TPO1S07e",
+      "title": "The sealed box of upload addresses",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An address that lets anybody upload is sealed and opened here; a box that opens for another channel, or beside another state, sends a file or publishes a draft in the wrong place.",
+      "depends_on": [
+        "TPO1S07d"
+      ],
+      "covers": [
+        "Q58.106"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/upload-box.ts && test -f packages/server/test/posts/upload-box.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S07e.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S07e.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S07e.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/posts",
+        "packages/db",
+        "packages/egress",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/server/test/connectors/send/moved-golden.json",
+        "packages/server/src/connectors/send"
+      ]
+    },
+    {
       "id": "TPO1S07b",
       "title": "Uploads through the door",
       "milestone": "M2",
@@ -767,7 +830,8 @@
       "effort": "high",
       "why": "A network names an address and we send bytes to it: this is the place for a request to a host of somebody else's choice.",
       "depends_on": [
-        "TPO1S07"
+        "TPO1S07",
+        "TPO1S07e"
       ],
       "covers": [
         "Q58.106"
@@ -778,7 +842,11 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send",
+          "cmd": "grep -q '^- TPO1S07b:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/adapters/max-request-bytes.test.ts",
           "timeout_s": 900
         },
         {
@@ -817,7 +885,8 @@
         "packages/egress",
         "packages/server/test/advertising",
         "packages/server/test/isolation/advertising-transport.test.ts",
-        "packages/server/test/connectors/send/moved-golden.json"
+        "packages/server/test/connectors/send/moved-golden.json",
+        "packages/server/src/connectors/send"
       ]
     },
     {
@@ -889,12 +958,12 @@
     },
     {
       "id": "TPO1S06",
-      "title": "Channel store: connect, found, add, test, limits",
+      "title": "Channel store: what the network answers: found, add, test, limits",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It decides which account a company may post for, across an await to the network and under concurrent adds.",
+      "why": "It decides which account a company may post for, and it is the one place where an answer of a network meets what happened since it was asked.",
       "depends_on": [
         "TPO1S07c"
       ],
@@ -903,7 +972,7 @@
       ],
       "checks": [
         {
-          "cmd": "test -f packages/server/src/posts/channels/store.ts && test -f packages/server/src/posts/limits.ts && test -f packages/server/test/posts/channels.test.ts",
+          "cmd": "test -f packages/server/src/posts/channels/answer.ts && test -f packages/server/src/posts/channels/store.ts && test -f packages/server/src/posts/limits.ts && test -f packages/server/test/posts/channels.test.ts",
           "timeout_s": 30
         },
         {
@@ -953,6 +1022,71 @@
       ]
     },
     {
+      "id": "TPO1S06c",
+      "title": "Connecting: the sign-in of a channel, and the unfinished ones",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A start may never land on a connection of advertising, and two presses race over one connection and one free state.",
+      "depends_on": [
+        "TPO1S06"
+      ],
+      "covers": [
+        "Q58.104"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/channels/connect.ts && test -f packages/server/test/posts/connect.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S06c:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S06c.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S06c.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S06c.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/connectors",
+        "packages/server/src/posts/transport.ts",
+        "packages/posts",
+        "packages/db/migrations",
+        "packages/server/test/connectors/send/moved-golden.json"
+      ]
+    },
+    {
       "id": "TPO1S06b",
       "title": "Who sees and uses a channel: list, branches, set, pause",
       "milestone": "M3",
@@ -961,7 +1095,8 @@
       "effort": "high",
       "why": "A permission rule with two kinds of readers; the wrong default shows other branches or opens a closed channel. Fable reviews because it is a permission.",
       "depends_on": [
-        "TPO1S06"
+        "TPO1S06",
+        "TPO1S06c"
       ],
       "covers": [
         "Q58.104"
@@ -1086,6 +1221,77 @@
       ]
     },
     {
+      "id": "TPO1S08c",
+      "title": "Who is told of a dead sign-in",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A notice that throws keeps a dead channel active; it stands in the change of the OAuth store that every connector uses.",
+      "depends_on": [
+        "TPO1S08"
+      ],
+      "covers": [
+        "Q58.107"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/channels/tell.ts && test -f packages/server/test/posts/tell.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S08c:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S08c.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S08c.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S08c.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/db/migrations",
+        "packages/server/test/connectors/send/moved-golden.json",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/procedures/connections-oauth.test.ts",
+        "packages/server/test/isolation/oauth.test.ts"
+      ]
+    },
+    {
       "id": "TPO1S08b",
       "title": "Reuse of an advertising sign-in, removing and revoking",
       "milestone": "M3",
@@ -1160,21 +1366,22 @@
     },
     {
       "id": "TPO1S09",
-      "title": "Health of a sign-in and its notices",
+      "title": "What an answer turns",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
       "why": "Three signals race for one status, beside renewals and new sign-ins; a wrong turn stops a good channel or keeps a dead one.",
       "depends_on": [
-        "TPO1S08"
+        "TPO1S08b",
+        "TPO1S08c"
       ],
       "covers": [
         "Q58.107"
       ],
       "checks": [
         {
-          "cmd": "test -f packages/server/src/posts/jobs.ts && test -f packages/server/test/posts/health.test.ts && test -f packages/server/test/isolation-jobs/posts.ts",
+          "cmd": "test -f packages/server/src/posts/channels/check.ts && test -f packages/server/test/posts/health.test.ts",
           "timeout_s": 30
         },
         {
@@ -1182,7 +1389,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
           "timeout_s": 900
         },
         {
@@ -1221,7 +1428,86 @@
         "packages/server/test/advertising",
         "packages/server/test/isolation/advertising-transport.test.ts",
         "packages/db/migrations",
-        "packages/server/test/connectors/send/moved-golden.json"
+        "packages/server/test/connectors/send/moved-golden.json",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/procedures/connections-oauth.test.ts",
+        "packages/server/test/isolation/oauth.test.ts",
+        "packages/server/src/connectors"
+      ]
+    },
+    {
+      "id": "TPO1S09d",
+      "title": "The check every ten hours",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A job that asks four vendors in turn within 20 seconds; a wrong rule of what is due asks without end or never, and it deletes sign-ins nobody uses.",
+      "depends_on": [
+        "TPO1S09"
+      ],
+      "covers": [
+        "Q58.107",
+        "Q58.108"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/jobs.ts && test -f packages/server/test/posts/check-job.test.ts && test -f packages/server/test/isolation-jobs/posts.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S09d:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/notifications packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S09d.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S09d.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S09d.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/db/migrations",
+        "packages/server/test/connectors/send/moved-golden.json",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/procedures/connections-oauth.test.ts",
+        "packages/server/test/isolation/oauth.test.ts",
+        "packages/server/src/connectors"
       ]
     },
     {
@@ -1300,7 +1586,7 @@
       "depends_on": [
         "TPO1S04b",
         "TPO1S07",
-        "TPO1S09",
+        "TPO1S09d",
         "TPO1S10"
       ],
       "covers": [
@@ -1439,7 +1725,7 @@
       "effort": "high",
       "why": "Days of a moved clock with three racing signals, kills and planted faults; the truth has to come from the network's side.",
       "depends_on": [
-        "TPO1S09",
+        "TPO1S09d",
         "TPO1S09b"
       ],
       "covers": [
@@ -1519,7 +1805,7 @@
       "depends_on": [
         "TPO1S06b",
         "TPO1S08b",
-        "TPO1S09",
+        "TPO1S09d",
         "TPO1S11"
       ],
       "covers": [
@@ -1528,11 +1814,15 @@
       ],
       "checks": [
         {
-          "cmd": "test -f packages/api-contract/src/contract/posts.ts && test -f packages/server/src/procedures/posts.ts && test -f packages/server/test/procedures/posts-channels.test.ts && test -f packages/server/test/isolation-inputs/posts.ts && test -f packages/permissions/test/matrix/part-58.test.ts",
+          "cmd": "test -f packages/api-contract/src/contract/posts.ts && test -f packages/server/src/procedures/posts.ts && test -f packages/server/test/procedures/posts-channels.test.ts && test -f packages/server/test/isolation-inputs/posts.ts && test -f packages/permissions/test/matrix/part-58.test.ts && test -f packages/server/test/procedures/posts-connections.test.ts",
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/procedures/posts-channels.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/billing-stage/matrix.test.ts packages/permissions/test/matrix packages/api-contract packages/i18n",
+          "cmd": "grep -q '^- TPO1S13:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/procedures/posts-channels.test.ts packages/server/test/procedures/posts-connections.test.ts packages/server/test/procedures/connections.test.ts packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/billing-stage/matrix.test.ts packages/permissions/test/matrix packages/api-contract packages/i18n",
           "timeout_s": 900
         },
         {
@@ -2031,7 +2321,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S07 TPO1S07b TPO1S07c TPO1S06 TPO1S06b TPO1S08 TPO1S08b TPO1S09 TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
+          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -2048,7 +2338,7 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm verify",
-          "timeout_s": 3600
+          "timeout_s": 7200
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
