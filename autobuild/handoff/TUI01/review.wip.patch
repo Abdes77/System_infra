@@ -1,0 +1,50 @@
+base 832769313; unfinished, unchecked work of S07's reviewer (pictures left out)
+diff --git a/apps/client/src/views/search.tsx b/apps/client/src/views/search.tsx
+index f2e182e1f..e2b44306c 100644
+--- a/apps/client/src/views/search.tsx
++++ b/apps/client/src/views/search.tsx
+@@ -219,6 +219,9 @@ export function SearchBox() {
+         <div
+           id={listId}
+           role="dialog"
++          // A press on what takes no focus itself (a heading, the scroll bar, in Safari also a
++          // link) keeps the focus in the box; without it the results went before the click came.
++          tabIndex={-1}
+           aria-label={t('recordSearch.results')}
+           onKeyDown={(event) => {
+             if (event.key !== 'Escape') return;
+@@ -226,7 +229,7 @@ export function SearchBox() {
+             inputRef.current?.focus();
+             setOpen(false);
+           }}
+-          className="bg-popover text-popover-foreground absolute inset-x-0 top-full z-50 max-md:mx-3 mt-1 max-h-96 overflow-y-auto rounded-md border p-2 shadow-md"
++          className="bg-popover text-popover-foreground absolute inset-x-0 top-full z-50 max-md:mx-3 mt-1 max-h-96 overflow-y-auto rounded-md border p-2 shadow-md outline-hidden"
+         >
+           {found.isLoading ? <p className="p-2 text-sm">{t('recordSearch.loading')}</p> : null}
+           {found.isError ? <p className="p-2 text-sm">{t('recordSearch.failed')}</p> : null}
+diff --git a/e2e/a11y/search.spec.ts b/e2e/a11y/search.spec.ts
+index cdecf8b15..873744190 100644
+--- a/e2e/a11y/search.spec.ts
++++ b/e2e/a11y/search.spec.ts
+@@ -114,15 +114,17 @@ test('the search on a phone: a button that lays the field over the header, with
+   // Room to read what is typed; the row of the header stays as high as it is.
+   expect((await field.boundingBox())?.width).toBeGreaterThan(250);
+   expect((await header.boundingBox())?.height).toBeLessThanOrEqual(57);
+-  await field.fill('a');
+-  await field.fill('acme');
++  await field.fill('company');
+   const panel = page.getByRole('dialog', { name: 'Search results' });
+-  await expect(panel).toBeVisible();
+-  await expect(panel.getByText('Searching…')).toHaveCount(0);
++  await expect(panel.getByRole('link').first()).toBeVisible();
+   const at = await panel.boundingBox();
+   expect(at?.x).toBeGreaterThanOrEqual(0);
+   expect((at?.x ?? 0) + (at?.width ?? 0)).toBeLessThanOrEqual(390);
+   await scan(page, 'search on a phone, results open');
++  // A press beside a result (here on the name of a group) leaves the results open.
++  await panel.getByRole('heading').first().click();
++  await expect(panel).toBeFocused();
++  await field.focus();
+ 
+   // Escape closes the results, then the field, and the focus is back on the button.
+   await field.press('Escape');
