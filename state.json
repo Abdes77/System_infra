@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T03:42:27.721Z",
+   "beat": "2026-12-25T03:46:45.919Z",
    "slots": 26,
    "read": 729
   },
@@ -602,6 +602,11 @@
    "at": "2026-12-25T01:35:32.902Z",
    "session": "session_01LiNex3z1pj1x9mF5AnACX7",
    "branch": "claude/final-build-tadm-e"
+  },
+  "TADI": {
+   "chain": "e",
+   "at": "2026-12-25T03:46:45.919Z",
+   "branch": "claude/final-build-tadi-e"
   }
  },
  "holds": {
@@ -6668,13 +6673,7 @@
    "at": "2026-12-21T15:59:49.000Z"
   }
  },
- "handed": {
-  "TADI": {
-   "from": "c",
-   "branch": "claude/final-build-tadi-c",
-   "at": "2026-12-25T01:26:59.683Z"
-  }
- },
+ "handed": {},
  "accounts": {
   "first": {
    "chains": [
