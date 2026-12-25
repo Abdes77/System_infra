@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "01LiNex2ayxPVVA9yfkirmJY",
   "lean": true,
-  "current": {
-    "id": "TSI1S10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8d53a7af6b85b4dc15fe46f8e62d80b4d764f275",
-    "issued": false,
-    "issued_at": "2026-12-25T03:41:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TSI1S10": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:19:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TSI1S11": {
       "status": "todo",
@@ -132,5 +127,6 @@
   ],
   "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "taken_over_at": "2026-12-24T21:17:36Z"
+  "taken_over_at": "2026-12-24T21:17:36Z",
+  "reason": "hand-over and order 685 into S11"
 }
