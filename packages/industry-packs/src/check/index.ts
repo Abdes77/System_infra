@@ -58,12 +58,15 @@ export function checkPackWith(
   const given = beside(refs, '@refs');
   const modules = given === undefined ? null : modulesOf(given);
   if (given !== undefined && modules === null) say('@refs', 'format');
+  const changes = oldPack === undefined ? [] : versionIssues(pack, oldPack);
+  // That `before` cannot be compared is said first too; what differs from it, after the rules.
+  for (const issue of changes) if (issue.path === '@before') found.add(issue);
 
   judgeForm({ pack, known, refs: refsOf(pack), allKeysRead: hasAllKeys(pack), found });
   judgeRules(pack, found);
   if (modules !== null) judgeModules(pack, modules, found);
   addressIssues(pack, closedValues(pack, known), found);
-  if (oldPack !== undefined) for (const issue of versionIssues(pack, oldPack)) found.add(issue);
+  for (const issue of changes) found.add(issue);
   return answer(found.issues);
 }
 

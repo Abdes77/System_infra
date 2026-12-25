@@ -6,6 +6,7 @@ import {
   ICON_NAMES,
   MODULE_KEYS,
   MODULE_RANKS,
+  MODULES_BY_CONSENT,
   PACK_FIELD_TYPES,
   PACK_ISSUE_CODES,
   PACK_LIMITS,
@@ -28,11 +29,14 @@ describe('the closed lists', () => {
       ['listings', 38],
       ['work', 40],
       ['billing', 45],
+      ['agreements', 48],
       ['sales', 50],
       ['sale_money', 55],
       ['rental', 60],
       ['storage', 70],
       ['showroom', 80],
+      ['campaigns', 85],
+      ['market', 87],
       ['figures', 90],
       ['suppliers', 95],
     ]);
@@ -43,6 +47,7 @@ describe('the closed lists', () => {
     expect(PURPOSES).toEqual(
       words('register data risk trade_system technical_data market_value lender cover maker'),
     );
+    expect(MODULES_BY_CONSENT).toEqual(['market']);
     expect(CHECK_NAMES).toEqual(['iso3779', 'iso10087']);
     expect(UNIT_STATES).toEqual(
       words('expected received in_preparation ready for_sale reserved sold delivered archived'),
@@ -57,7 +62,8 @@ describe('the closed lists', () => {
     );
     expect(PACK_ISSUE_CODES).toEqual(
       words(`not_plain_data too_large unknown_member missing_member format missing_language
-        word_too_long placeholder_in_word unknown_word unknown_section unknown_module unknown_icon
+        word_too_long placeholder_in_word unknown_word unknown_section unknown_module module_needs_consent
+        unknown_icon
         unknown_check key_prefix duplicate not_defined field_type not_public state_not_hideable
         pattern address_not_allowed unknown_role unknown_type not_extensible removed_field
         removed_class removed_identifier removed_equipment removed_option type_changed
@@ -116,7 +122,7 @@ describe('the closed lists', () => {
 
   it('lists: every list is frozen to the bottom and has no entry twice', () => {
     const lists = Object.entries(entry).filter(([, value]) => typeof value === 'object');
-    expect(lists).toHaveLength(18);
+    expect(lists).toHaveLength(19);
     for (const [name, value] of lists) {
       expect(Object.isFrozen(value), name).toBe(true);
       for (const inner of Object.values(value)) expect(Object.isFrozen(inner), name).toBe(true);

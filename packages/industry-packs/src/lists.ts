@@ -10,11 +10,14 @@ export const MODULE_RANKS = Object.freeze({
   listings: 38,
   work: 40,
   billing: 45,
+  agreements: 48,
   sales: 50,
   sale_money: 55,
   rental: 60,
   storage: 70,
   showroom: 80,
+  campaigns: 85,
+  market: 87,
   figures: 90,
   suppliers: 95,
 } as const);
@@ -24,6 +27,12 @@ export type ModuleKey = keyof typeof MODULE_RANKS;
 export const MODULE_KEYS: readonly ModuleKey[] = Object.freeze(
   (Object.keys(MODULE_RANKS) as ModuleKey[]).sort((a, b) => MODULE_RANKS[a] - MODULE_RANKS[b]),
 );
+
+/**
+ * The modules only a person's own consent installs. No pack may name one, in `modules` or as the
+ * module of a role; signup links and the staff's installing refuse the same list.
+ */
+export const MODULES_BY_CONSENT = Object.freeze(['market'] as const satisfies readonly ModuleKey[]);
 
 /** What a supplier of data or services is used for; the section `suppliers` maps them to names. */
 export const PURPOSES = Object.freeze([
@@ -213,6 +222,8 @@ export const PACK_ISSUE_CODES = Object.freeze([
   'unknown_section',
   /** A module that is not in `MODULE_KEYS`. */
   'unknown_module',
+  /** A module of `MODULES_BY_CONSENT`: a pack may not switch it on. */
+  'module_needs_consent',
   /** An icon that is not in `ICON_NAMES`. */
   'unknown_icon',
   /** A check digit that is not in `CHECK_NAMES`. */

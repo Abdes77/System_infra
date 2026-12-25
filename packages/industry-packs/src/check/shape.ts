@@ -10,6 +10,7 @@ import {
   CHECK_NAMES,
   FIXED_STATES,
   MODULE_KEYS,
+  MODULES_BY_CONSENT,
   PACK_FIELD_TYPES,
   PACK_LIMITS,
   type PackIssueCode,
@@ -335,6 +336,27 @@ const field: Part = (value, place, judged) => {
   part(value, place, judged);
 };
 
+// ---------- modules ----------
+
+export const needsConsent = (module: string) => includes(MODULES_BY_CONSENT, module);
+
+/** A module a pack names itself. */
+const moduleKey = by(
+  z.string().superRefine((value, ctx) => {
+    if (!includes(MODULE_KEYS, value)) refuse(ctx, 'unknown_module');
+    else if (needsConsent(value)) refuse(ctx, 'module_needs_consent');
+  }),
+);
+
+/** A role of a role set, `<module>.<role>`. */
+const role = by(
+  z.string().superRefine((value, ctx) => {
+    const parts = roleParts(value);
+    if (parts === null) refuse(ctx, 'format');
+    else if (needsConsent(parts.module)) refuse(ctx, 'module_needs_consent');
+  }),
+);
+
 // ---------- the pack ----------
 
 const section: Part = (value, place, { known, refs, allKeysRead, found }) => {
@@ -358,8 +380,8 @@ const packForm = members({
     avoid: record(languageFault, list(by(shownText({ length: 40 })), { most: PACK_LIMITS.avoid })),
   }),
   playbook: orNull(textThat(fits(PLAYBOOK))),
-  modules: list(oneOf(MODULE_KEYS, 'unknown_module')),
-  roleSets: list(members({ key, name, roles: list(textThat((one) => roleParts(one) !== null)) })),
+  modules: list(moduleKey),
+  roleSets: list(members({ key, name, roles: list(role) })),
   unit: orNull(unit),
   fields: list(field),
   sections: record(

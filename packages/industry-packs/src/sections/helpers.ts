@@ -115,11 +115,17 @@ interface TextForm {
   readonly lineBreaks?: boolean;
 }
 
+/**
+ * A sign a person can see: no white space, nothing that is left unshown (such as U+200B) and not the
+ * blank braille pattern U+2800.
+ */
+const SHOWN_SIGN = /[^\s\u2800\p{Default_Ignorable_Code_Point}]/u;
+
 /** A text a person reads: not blank, not too long and without a control or direction sign. */
 export function shownText({ length, lineBreaks = false }: TextForm): z.ZodType<string> {
   return z.string().refine(
     (text) =>
-      text.trim() !== '' &&
+      SHOWN_SIGN.test(text) &&
       // A character is at most two UTF-16 units, so a very long text is not counted through.
       text.length <= 2 * length &&
       [...text].length <= length &&

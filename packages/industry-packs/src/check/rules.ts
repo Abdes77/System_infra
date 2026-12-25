@@ -6,7 +6,16 @@ import { PACK_LIMITS, type PackIssueCode, PUBLIC_UNIT_COLUMNS } from '../lists.t
 import { laterTwins } from '../sections/helpers.ts';
 import { type IssueList, type Place, pathOf } from '../sections/issues.ts';
 import type { ModuleRef, PackRefs } from '../types.ts';
-import { hasOptions, isKey, isMembers, isOwnKey, memberOf, prefixOf, roleParts } from './shape.ts';
+import {
+  hasOptions,
+  isKey,
+  isMembers,
+  isOwnKey,
+  memberOf,
+  needsConsent,
+  prefixOf,
+  roleParts,
+} from './shape.ts';
 
 type Say = (code: PackIssueCode, ...place: Place) => void;
 
@@ -266,7 +275,9 @@ export function judgeModules(pack: unknown, modules: readonly ModuleRef[], found
   for (const [index, set] of listOf(memberOf(pack, 'roleSets')).entries()) {
     for (const [at, value] of listOf(memberOf(set, 'roles')).entries()) {
       const parts = roleParts(value);
-      if (parts !== null && roles.get(parts.module)?.has(parts.role) === false) {
+      // Such a module is refused as a whole, so nothing more is said about its role.
+      if (parts === null || needsConsent(parts.module)) continue;
+      if (roles.get(parts.module)?.has(parts.role) === false) {
         say('unknown_role', 'roleSets', index, 'roles', at);
       }
     }

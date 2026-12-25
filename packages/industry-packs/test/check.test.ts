@@ -7,6 +7,7 @@ import {
   defineSection,
   fieldRef,
   type IndustryPack,
+  MODULE_KEYS,
   outsideLink,
   PACK_ISSUE_CODES,
   PACK_LIMITS,
@@ -57,8 +58,8 @@ const uuid = (i: number) => `01a2aa76-84c7-704b-97f4-${String(i).padStart(12, '0
 
 // ---------- the codes ----------
 
-/** The codes only the comparison with the version before raises: step TIP1S06 gives them cases. */
-const CODES_OF_TIP1S06: readonly PackIssueCode[] = [
+/** The codes only the comparison with the version before raises; `versions.test.ts` covers them. */
+const CODES_OF_VERSIONS: readonly PackIssueCode[] = [
   'removed_field',
   'removed_class',
   'removed_identifier',
@@ -184,7 +185,12 @@ const CASES: readonly (readonly [title: string, edits: readonly Edit[], said: re
       [['sections.constructor', {}]],
       [['sections.constructor', 'unknown_section']],
     ],
-    ['a module nobody defined', [['modules[1]', 'market']], [['modules[1]', 'unknown_module']]],
+    ['a module nobody defined', [['modules[1]', 'nowhere']], [['modules[1]', 'unknown_module']]],
+    [
+      'a module that needs consent',
+      [['modules[1]', 'market']],
+      [['modules[1]', 'module_needs_consent']],
+    ],
     ['toString as a module', [['modules[1]', 'toString']], [['modules[1]', 'unknown_module']]],
     ['an icon nobody drew', [[`${C0}.icon`, 'constructor']], [[`${C0}.icon`, 'unknown_icon']]],
     [
@@ -281,7 +287,7 @@ const CASES: readonly (readonly [title: string, edits: readonly Edit[], said: re
     ],
     [
       'a role of a module nobody defined',
-      [['roleSets[0].roles[0]', 'market.buyer']],
+      [['roleSets[0].roles[0]', 'nowhere.buyer']],
       [
         ['roleSets[0].roles[0]', 'address_not_allowed'],
         ['roleSets[0].roles[0]', 'format'],
@@ -335,10 +341,10 @@ describe('the codes', () => {
   }
 
   it('code: a code of the list without a case fails here', () => {
-    const covered = new Set<string>();
+    const covered = new Set<string>(CODES_OF_VERSIONS);
     for (const [, , said] of [...CASES, ...REFS_CASES])
       for (const [, code] of said) covered.add(code);
-    expect(PACK_ISSUE_CODES.filter((code) => !covered.has(code))).toEqual(CODES_OF_TIP1S06);
+    expect(PACK_ISSUE_CODES.filter((code) => !covered.has(code))).toEqual([]);
   });
 
   it('code: what is allowed is no issue', () => {
@@ -377,6 +383,60 @@ describe('the codes', () => {
   it('code: each reserved prefix is refused', () => {
     for (const prefix of ['cost', 'on', 'legal', 'sold']) {
       expect(checked(['prefix', prefix])).toEqual(issues(['prefix', 'format']));
+    }
+  });
+});
+
+// ---------- modules that need consent ----------
+
+describe('a module only a person can switch on', () => {
+  it('consent: in modules it is module_needs_consent there and no other code', () => {
+    expect(checked(['modules', ['unit', 'work', 'market']])).toEqual(
+      issues(['modules[2]', 'module_needs_consent']),
+    );
+  });
+
+  it('consent: in a role set it is refused, whatever the given modules say of the role', () => {
+    const pack = sampleWith(['roleSets[0].roles[0]', 'market.buyer']);
+    const said = issues(['roleSets[0].roles[0]', 'module_needs_consent']);
+    expect(checkPack(pack)).toEqual(said);
+    const market = { key: 'market', types: {}, extensible: {}, roles: [] };
+    for (const modules of [sampleModules(), [...sampleModules(), market]]) {
+      expect(checkPack(pack, undefined, { modules })).toEqual(said);
+    }
+  });
+
+  it('consent: the other sixteen keys are accepted', () => {
+    const others = MODULE_KEYS.filter((module) => module !== 'market');
+    expect(others).toHaveLength(16);
+    expect(checked(['modules', others])).toEqual([]);
+    const roles = others.map((module) => `${module}.keeper`);
+    expect(checked(['roleSets[0].roles', roles])).toEqual([]);
+  });
+});
+
+// ---------- texts that show nothing ----------
+
+describe('a text that shows nothing', () => {
+  const places = ['name.en', `${C0}.name.en`];
+
+  it('shown: the blank braille pattern U+2800 alone is format', () => {
+    for (const place of places) {
+      expect(checked([place, '\u2800']), place).toEqual(issues([place, 'format']));
+    }
+  });
+
+  it('shown: a name of U+200B or U+3164 alone is format, of the pack and of a class', () => {
+    for (const unseen of ['\u200B', '\u3164', ' \u200B\u3164 ']) {
+      for (const place of places) {
+        expect(checked([place, unseen]), place).toEqual(issues([place, 'format']));
+      }
+    }
+  });
+
+  it('shown: a sign, and such a sign beside letters, stay accepted', () => {
+    for (const text of ['%', 'Lift\u200Bs', '\u3164A']) {
+      for (const place of places) expect(checked([place, text]), place).toEqual([]);
     }
   });
 });
@@ -715,7 +775,7 @@ describe('one value, one judgement', () => {
   );
   only(
     'duplicate may stand beside another code',
-    [['modules', ['market', 'market']]],
+    [['modules', ['nowhere', 'nowhere']]],
     ['modules[0]', 'unknown_module'],
     ['modules[1]', 'duplicate'],
     ['modules[1]', 'unknown_module'],

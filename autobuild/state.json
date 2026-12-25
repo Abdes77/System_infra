@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:49:43Z",
   "runner": "016RdqYmK5KxQ2eMupviv89j",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIP1S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "304d0eb3a6c9031946ed2e9377b5ed007d41c75b",
+    "issued": false,
+    "issued_at": "2026-12-25T10:45:57Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIP1S01": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TIP1S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIP1S07": {
       "status": "todo",
@@ -118,6 +127,5 @@
     "TIP1S14"
   ],
   "watchdog": "trig_01PLVFZt7RBRoEZWCoD2LwxL",
-  "runner_started_at": "2026-12-24T23:49:46Z",
-  "reason": "corrected briefs S06 to S14"
+  "runner_started_at": "2026-12-24T23:49:46Z"
 }
