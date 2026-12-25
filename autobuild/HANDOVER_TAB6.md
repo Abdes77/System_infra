@@ -1,6 +1,6 @@
 # Hand-over of TAB6 (25 December 2026, first milestone done)
 
-Read autobuild/steps/TAB6-session.md first.
+Parked: read autobuild/PAUSED.md, then autobuild/steps/TAB6-session.md.
 
 - Done, reviewed, gated and pushed: TAB6S01a, S03a, S04a, S02, S05a, S09a, S11 (7 of 17). S05a's review is the one of S11.
 - **The stop before TAB6S10** (TAB6-session.md, 2): at every check-in only `node autobuild/steps/tab6-needs.mjs remote`. While it exits 1, nothing else; when it exits 0: `node autobuild/ab.mjs resume`, then `next`.
