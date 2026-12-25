@@ -1,3 +1,15 @@
+# T15IS13 on f0f58effb, after T15IS10 (25 December 2026)
+
+Applies plainly after T15IS10. This part counts where it differs from what follows.
+
+- New texts for `supply_required` (T15IS04), `value_not_stored` and `value_not_ready` (T15IS06).
+- `required`, `supply_required` and `tax_code_required` also fit a deleted or hidden customer or product (review of 04): they say what to enter and where, and for a product that it may be deleted or closed to the reader. The texts of `buyer_region_required` and `buyer_vat_required` already say so.
+- Not built: a hint on the screen that a row rule hides lines from the preview's total. Nothing in the answer of `calculate` says it; posting counts all lines.
+
+Results on this tree: <!--13-->not run yet.
+
+---
+
 # T15IS13 hand-back (side agent)
 
 Patch `t15i-side-T15IS13.patch`, on top of T15IS10. Lines for `docs/DECISIONS.md`: `side-T15IS13.lines`.

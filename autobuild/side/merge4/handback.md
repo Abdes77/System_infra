@@ -24,3 +24,6 @@ t15i-side-T15IS08.patch does not apply plainly (permissions.md, jobs/index.ts, c
 On this tree: typecheck, lint, check (json-types in it), frozen, validate exit 0. Every file only one side changed equals that side; residual.txt lists the lines both sides reworded.
 On the tree of f0f58effb: migrations (our 196, then 15; repeat 0; same schema as from empty); invoicing, finance, crm, country packs, tax: 61 files, 9,947 passed, with no expected tax changed; stored totals over invoices (probes/) 3 passed.
 Suites on this tree: results.txt after "HEAD 9fe5e11b2"; what has no line there was not run.
+- db: 2 red, both in migrate/identity.test.ts: they compare the text "…:5432/…" and this cluster stands on 5436 (the same 2 as in merge 3).
+- isolation: 76 files, 3,950 passed, so the stricter fingerprint finds our 5 tables (it reads schema tenant from the catalog; no entry by hand is needed, we have no platform table).
+- invoicing group on this tree: 61 files, 9,953 passed.

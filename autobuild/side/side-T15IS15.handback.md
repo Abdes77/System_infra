@@ -1,3 +1,11 @@
+# T15IS15 on f0f58effb, after T15IS13 (25 December 2026)
+
+Applies plainly after T15IS13; its content is the same.
+
+Results on this tree: <!--15-->not run yet.
+
+---
+
 # T15IS15 hand-back (side agent)
 
 Patch `t15i-side-T15IS15.patch`, on top of T15IS13: one new file, `packages/server-admin/test/invoicing-upgrade.test.ts`. Lines for `docs/DECISIONS.md`: `side-T15IS15.lines`. No product code changed.

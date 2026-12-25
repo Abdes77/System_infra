@@ -1,6 +1,6 @@
 # Hand-over of track T15I (invoices), chain C
 
-Kept current while the week's usage runs out. Last change: 25 December 2026, 02:00 UTC.
+Kept current while the week's usage runs out. Last change: 25 December 2026, 02:30 UTC.
 Branch `claude/final-build-t15i`. The rules are `autobuild/CHAIN.md` (a track session), `autobuild/CHAIN_C.md`, `autobuild/COORDINATION.md`. `autobuild/state.json` is the truth about the steps; this file says what it does not.
 
 ## Where the track stands
@@ -19,12 +19,13 @@ To use one: when `node autobuild/ab.mjs next` has issued the step as a build, `g
 
 ## Merge 4 (main, through T15D)
 
-- T15D's head a36d9255c holds main 2e056ed73, with the VAT rule of pull request 201. Merge it only after T15D wrote that its full verify and its review are done; that line had not come yet.
+- Take T15D's e62ebe79c: it holds main 2e056ed73 with the VAT rule of pull request 201; T15D reported its full verify and independent review done.
 - Rehearsal: `autobuild/side/merge4/`, `repeat.sh <our head> <their head>` once finished. Before T15IS06, so that its tax tests stand on rule 4. Then our own independent review.
 - To change with it: the Needs of `autobuild/steps/T15IS16b.md` (201 comes through main, no branch of its own) and its line in `docs/DECISIONS.md`.
 
 ## Open points
 
+- **Before "ready":** `RETAINED_ON_DELETION` is empty, so a deleted workspace would lose its posted invoices. T15IS17 takes all tables (invoice, lines, tax rows, payments, `document_renders`, `period_locks`); its brief still names only the payments and must be widened (notes, 25 December 02:30).
 - 06 and 09 count hidden lines and refuse a formula that is only computed on read (`value_not_stored`, `value_not_ready`), by their author's tests; their reviewers try both. 08's reviewer asks what `calculate` and the job do with such a formula.
 - 08: the review tries to lose a saved line (`side-PLAN-NOTES.handback.md`, 24 December 23:10).
 - Two faults of the shared record store are written up in `autobuild/reports/record-store-list.finding.md` and are repaired by the chain's batch, not here.

@@ -1,3 +1,20 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index fc633c15b..20d09aa71 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -1,9 +1,9 @@
+ {
+   "K1": {
+-    "value": 0,
++    "value": 1,
+     "target": "0 leaks over >= 40 cases",
+-    "pass": true,
+-    "detail": "3503 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 308 of 308; tenant jobs covered 65 of 65"
++    "pass": false,
++    "detail": "3504 cases, 1 failed; tenant tables covered 133 of 133; tenant procedures covered 308 of 308; tenant jobs covered 66 of 66"
+   },
+   "K2": {
+     "value": 100,
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index a0af24432..3672d7c0a 100644
 --- a/docs/DECISIONS.md

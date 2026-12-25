@@ -165,3 +165,8 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 - Same question for 04's calculate and 08's job: does a read-time formula count as empty there too? A draft total only, but then calculate and post disagree: ask 08's reviewer.
 - No test of 06 or 09 changes with tax rule 4 (tried by the side agent with the new tax code; the rehearsal checks the rest).
 - 07: KINV1 p95 315 ms of 800 (side reading).
+
+## 25 December 02:30 UTC: T15D's second line
+- Merge 4 takes **e62ebe79c** (main 2e056ed73; full verify 106,750 passed on a36d9255c, review approved; countPostedDocuments(tx)). After 08's review gate: pause first.
+- **RETAINED_ON_DELETION is empty: a deleted workspace would lose its posted invoices.** We told T15D and @parent that T15IS17 takes ALL of it. In the next gap change point 4 of autobuild/steps/T15IS17.md: tables rt_invoice, rt_invoice_line, rt_invoice_tax, invoicing_payments, document_renders, period_locks (each `{kind, table, at, id}`; period_locks: look whether it has such columns), kinds lower-case letters, migration 1522 widens the `kind` check, one test that deletes a workspace with a posted invoice, a credit note and a payment and finds every row once in retained/<tenant>/<kind>/ and in the certificate; drafts: say whether they are kept too. Depends on nothing else, so it can be prepared by the side agent after the merge. Its expiry follows `audit_keep_years` (default 7, by T11FS05's report): the legal period for invoices may be longer (Germany 8 years for vouchers, 10 for books): check the packs, a note in OPEN_QUESTIONS with a default if they differ. READY ONLY WITH THIS.
+- The automatic deletion must call countPostedDocuments (order 573/591): asked @parent who does it.
