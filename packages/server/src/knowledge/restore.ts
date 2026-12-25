@@ -12,7 +12,8 @@
 // say that order, nor whether a change that began before the point is in the snapshot
 // (docs/DECISIONS.md KR3-9, KR3-11). A fact an earlier restore took away has no live row, and a
 // later one to another point brings it back: such a fact is internal when any entry of the audit
-// log, which no restore rewinds, says it once was. No order is read from the entries, so one that
+// log, which no restore rewinds, says it once was; so every change that makes a fact internal, or
+// adds one that is, writes such an entry. No order is read from the entries, so one that
 // was made public again before it went comes back internal too. Of a fact only the id is read. The
 // replay hook `knowledge.audience` of `@erp/server-admin` runs both steps inside the swap's
 // transaction.
@@ -70,13 +71,16 @@ export async function readKnowledgeInForce(tx: TenantWriteTx): Promise<Knowledge
   return { internal: facts.map((f) => f.id), ...(await settingRow(tx)) };
 }
 
-/** Facts restored as public that were internal become internal. */
+/**
+ * Facts restored as public that were internal become internal. The ids are compared as text: the
+ * audit log takes any text as the id of an object, and one that is no UUID must not end a restore.
+ */
 async function keepInternalFacts(tx: TenantWriteTx, internal: readonly string[]): Promise<void> {
   if (internal.length === 0) return;
   await tx.query(
     `update tenant.knowledge_items i
         set audience = 'internal', version = i.version + 1, updated_at = now()
-      where i.tenant_id = $1::uuid and i.id = any($2::uuid[]) and i.audience = 'public'`,
+      where i.tenant_id = $1::uuid and i.id::text = any($2::text[]) and i.audience = 'public'`,
     [tx.tenantId, [...internal]],
   );
 }

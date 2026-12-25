@@ -6,9 +6,9 @@
 // that can end its run early (`narrowForPage`, called in jobs.ts): the setting `ai.sends`, the
 // billing stage, the daily limit, a page that is gone or was read again, a model that fails.
 //
-// Each fact gets an audit row of its own (`knowledge_item`, `audience`): a tenant restore reads the
-// last one after its point and keeps the fact internal (restore.ts). Audit rows and events carry
-// ids, never the text of a fact.
+// Each fact gets an audit row of its own (`knowledge_item`, `audience`), one that begins internal
+// too (extract.ts): when an earlier restore took the fact away, only that row tells a later one that
+// it was internal (restore.ts). Audit rows and events carry ids, never the text of a fact.
 //
 // A file can hold hundreds of facts and a transaction ends after 5 s, so the rows of the facts are
 // sent together, not one after the other.
@@ -27,7 +27,7 @@ import type { JobContext } from '@erp/jobs';
 import type { FactSource } from './extract.ts';
 import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems } from './items.ts';
 
-/** The audit row of one fact that became internal, in the transaction that made it so. */
+/** The audit row of one fact that became or began internal, in the transaction that made it so. */
 export function auditNarrowed(
   tx: TenantWriteTx,
   actor: Actor,

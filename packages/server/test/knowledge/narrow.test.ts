@@ -1013,6 +1013,25 @@ describe('a tenant restore to a point before the file became internal', () => {
     });
   }
 
+  /** A restore as the swap does it: every fact is deleted and those of the snapshot are inserted. */
+  async function replaceFacts(t: KnowledgeTenant, snapshot: Fact[]): Promise<void> {
+    await inChange(t.db, async (tx) => {
+      const inForce = await readKnowledgeInForce(tx);
+      await tx.query('delete from tenant.knowledge_items where tenant_id = $1::uuid', [
+        tx.tenantId,
+      ]);
+      for (const f of snapshot) {
+        const columns = Object.keys(f).join(', ');
+        await tx.query(
+          `insert into tenant.knowledge_items (${columns})
+           select ${columns} from jsonb_populate_record(null::tenant.knowledge_items, $1::jsonb)`,
+          [JSON.stringify(f)],
+        );
+      }
+      await keepStricterAfterRestore(tx, inForce);
+    });
+  }
+
   it('keeps the facts of the file internal', async () => {
     const t = await knowledgeTenant('kf');
     const page = await threeVersions(t, newId());
@@ -1049,5 +1068,29 @@ describe('a tenant restore to a point before the file became internal', () => {
     await expectNarrowed(t, taken.id, fileId);
     await restore(t, snapshot);
     expect((await factNamed(t, 'Cover one')).audience).toBe('internal');
+  });
+
+  it('keeps a fact internal that a file made internal, over three restores', async () => {
+    const t = await knowledgeTenant('kf');
+    await setSends(t, 'all');
+    const fileId = newId();
+    useModel(fact(0));
+    await extract(t, await pageOf(t, { fileId, audience: 'internal' }));
+    const internal = await factsOf(t);
+    const { id, version } = await factNamed(t, 'Cover one');
+    expect(internal[0]?.audience).toBe('internal');
+    // It was never public, so nothing narrowed it: its own row says that it began internal.
+    await expectNarrowed(t, id, fileId);
+    await updateItem(t.db, t.actor(), { id, expectedVersion: version, audience: 'public' });
+    const opened = await factsOf(t);
+    expect(opened[0]?.audience).toBe('public');
+
+    // To a point where it was internal, to one before it, and to the one where it was public.
+    await replaceFacts(t, internal);
+    expect(await audiencesOf(t)).toEqual({ 'Cover one': 'internal' });
+    await replaceFacts(t, []);
+    expect(await audiencesOf(t)).toEqual({});
+    await replaceFacts(t, opened);
+    expect(await audiencesOf(t)).toEqual({ 'Cover one': 'internal' });
   });
 });

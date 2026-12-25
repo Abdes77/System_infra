@@ -532,6 +532,26 @@ describe('the facts without a run', () => {
     },
   );
 
+  it('an entry whose object id is no id of a fact does not stop the restore', async () => {
+    const id = newId();
+    await putFact(d, id, 'public');
+    await change(d, id, { audience: 'internal' });
+    await takeAway(id);
+    // The log is append-only and takes any text: one such entry would end every later restore.
+    await onTenant(d.tenantId, (q) =>
+      q(
+        `insert into tenant.audit_log (tenant_id, id, action, object_kind, object_id, detail)
+         values ($1::uuid, $2::uuid, 'test.odd', 'knowledge_item', 'no uuid',
+                 '{"audience": "internal"}'::jsonb)`,
+        [d.tenantId, newId()],
+      ),
+    );
+    await restoreBy(d, async () => {
+      await putFact(d, id, 'public');
+    });
+    expect((await factsOf(d))[id]).toMatchObject({ audience: 'internal', version: 4 });
+  });
+
   it('a repair of one tenant reads and writes no other tenant', async () => {
     // B's rows would match by id: its fact of this id is internal, its setting `public`.
     // D's comes only with the restore: B's entry that made its own internal is not D's.

@@ -362,8 +362,9 @@ type KeyedRow = {
  * - a fact of the same source and key that a person edited or archived is left alone;
  * - otherwise the source's fact of that key is updated in place (an internal one stays internal, an
  *   archived one is active again) or a new one is made; new and revived ones within the limits.
- * A page of an internal file first makes the file's facts internal; an update that makes another
- * fact internal writes the audit row a tenant restore reads (restore.ts), as narrow.ts does.
+ * A page of an internal file first makes the file's facts internal; a new fact that begins internal
+ * and an update that makes another one internal write the audit row a tenant restore reads
+ * (restore.ts), as narrow.ts does.
  * The event `knowledge.item.changed { id }` names each fact created or updated.
  */
 export function storeWebsiteFacts(
@@ -518,6 +519,7 @@ export function storeWebsiteFacts(
           }
           const id = newId();
           await insertFact(tx, id, page, key, fact, pageUrl, ctx.actor.userId);
+          if (page.audience === 'internal') await auditNarrowed(tx, ctx.actor, id, page.fileId);
           texts.set(id, text);
           activeCount += 1;
           websiteCount += 1;
