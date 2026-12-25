@@ -1,0 +1,40 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The refusal, although Google answered. Code and message are the wire's own.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {
+    "accountId": "1234567890"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00279"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/9876543210",
+          "id": "9876543210"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "not_supported",
+      "message": "Google lets nobody close an account through its API.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

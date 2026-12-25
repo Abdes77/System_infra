@@ -1,0 +1,22 @@
+{
+  "title": {
+    "en": "Conversation"
+  },
+  "params": [
+    {
+      "name": "item",
+      "type": "id"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a2a6ed-3d03-74a2-b3db-54425161cfa6",
+    "type": "inboxConversation",
+    "v": 1,
+    "settings": {
+      "leadId": {
+        "var": "page.item"
+      }
+    }
+  }
+}
