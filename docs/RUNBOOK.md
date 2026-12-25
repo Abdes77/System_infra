@@ -2669,9 +2669,10 @@ For each row:
 
 **A customer whose subscription ended while an invoice was unpaid** (by hand or by Stripe after its
 last try) stays overdue and is shut: the end of a subscription settles nothing. The clock ends when
-the old invoices are paid or voided, or when the customer pays a new subscription from the
-workspace's billing page; the workspace is then judged by the new one, and the old debt stays in
-Stripe for a person to follow up. A Checkout that was begun and not paid changes nothing. When the
+the old invoices are paid or voided, or when the customer pays a new subscription through
+`billing.checkout`; the workspace is then judged by the new one, and the old debt stays in
+Stripe for a person to follow up. The billing page has no button for a new subscription yet, only
+the one to Stripe's payment page: until it has, send the customer the old invoice's page. A Checkout that was begun and not paid changes nothing. When the
 old subscription still stands in Stripe as `unpaid`, paying a new one does not end the clock: settle
 the old invoices, or cancel the old subscription and then do as in step 4 on the new one.
 
@@ -2689,7 +2690,7 @@ must have these eight events selected; the server does nothing with any other
 |---|---|
 | `checkout.session.completed`, `checkout.session.async_payment_succeeded` | the paid signup gets its workspace and its subscription row; a paid `billing.checkout` gets its row |
 | `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one. An update that reads `active` also clears the clock, when nothing is owed |
-| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; not for the first payment of a Checkout that never went through |
+| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; also after the subscription ended, unless the workspace runs on another one; not for the first payment of a Checkout that never went through |
 | `invoice.paid` | clears the clock, when nothing of the workspace is owed (the section above) |
 | `invoice.voided` | the same: staff voided the invoice that was owed |
 | `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself, for any reason, clears nothing |

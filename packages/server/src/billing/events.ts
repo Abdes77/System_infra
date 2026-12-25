@@ -17,7 +17,9 @@
 //   invoice.payment_failed          billing_set_past_due(tenant, when the event happened), when
 //                                   the subscription is `past_due` or `unpaid` at Stripe now, or
 //                                   the invoice itself is still open there after an attempt;
-//                                   never for a first payment that never came (`incomplete`)
+//                                   never for a first payment that never came (`incomplete`).
+//                                   The end of the subscription settles nothing: the clock starts
+//                                   after it too, unless the workspace came back on another one
 //   invoice.paid                    billing_set_past_due(tenant, null), when a clock runs and
 //                                   nothing of the workspace is owed at Stripe (`settled`)
 //   invoice.voided                  the same occasion to look
@@ -248,6 +250,9 @@ export async function attachTenantCheckout(
   if (!(await keepSubscription(api, deps, tenantId, sub, attachSubscription))) {
     return ignored(session.id, 'the tenant has another current subscription');
   }
+  // The workspace may have come back with a clock of the subscription that ended, or a late event
+  // of that one started it since the payment: from here on it is judged by this subscription.
+  await clearClock(api, deps, { tenantId, subscriptionId: sub.id, payment: false });
   return true;
 }
 
@@ -323,27 +328,6 @@ const NEVER_PAID = new Set<string>(['incomplete', 'incomplete_expired']);
 /** How many subscriptions of a customer, or invoices of one state, are read to judge a debt. */
 const READ_AT_ONCE = 100;
 
-/**
- * Whether a failed payment is owed now. Stripe promises no order of its events and does not say
- * that the subscription already reads `past_due` when `invoice.payment_failed` is sent, so the
- * run does not rest on it: it is owed when the subscription is unpaid at Stripe, or when the
- * invoice itself, read again, is `open` and was attempted (a paid, void or uncollectible one is
- * not, nor one that was never attempted). A subscription that ended starts no clock, nor one
- * whose first payment never came: the workspace never ran on it.
- */
-async function failureOwed(
-  deps: BillingDeps,
-  subscriptionId: string,
-  invoiceId: string | undefined,
-): Promise<boolean> {
-  const sub = await subscriptionNow(deps, subscriptionId);
-  if (ENDED.has(sub.status) || NEVER_PAID.has(sub.status)) return false;
-  if (UNPAID.has(sub.status)) return true;
-  if (!invoiceId) return false;
-  const invoice = await (deps.stripe ?? stripeClient()).invoices.retrieve(invoiceId);
-  return invoice.status === 'open' && invoice.attempted;
-}
-
 /** Whose debt is judged, and by which event: `payment` is `invoice.paid`. */
 interface Occasion {
   tenantId: string;
@@ -405,6 +389,62 @@ async function subscriptionsAtStripe(
 }
 
 /**
+ * The workspace's own subscriptions, those with a row here that ever ran, as Stripe holds them now:
+ * `live` have not ended. One that ended before any invoice of it was paid never ran, whatever its
+ * row says: a Checkout that was begun and left. Null when Stripe shows more than one read holds.
+ */
+async function ownSubscriptions(
+  deps: BillingDeps,
+  occasion: Occasion,
+): Promise<{
+  all: Stripe.Subscription[];
+  live: Stripe.Subscription[];
+  ended: Stripe.Subscription[];
+} | null> {
+  const all = await subscriptionsAtStripe(deps, occasion);
+  if (!all) return null;
+  const live: Stripe.Subscription[] = [];
+  const ended: Stripe.Subscription[] = [];
+  for (const sub of all) {
+    if (NEVER_PAID.has(sub.status)) continue;
+    if ((await findSubscription(sub.id, deps.db))?.tenantId !== occasion.tenantId) continue;
+    if (!ENDED.has(sub.status)) live.push(sub);
+    else if (await wasPaid(deps, sub.id)) ended.push(sub);
+  }
+  return { all, live, ended };
+}
+
+/**
+ * Whether a failed payment is owed now. Stripe promises no order of its events and does not say
+ * that the subscription already reads `past_due` when `invoice.payment_failed` is sent, so the
+ * run does not rest on it: it is owed when the subscription is unpaid at Stripe, or when the
+ * invoice itself, read again, is `open` and was attempted (a paid, void or uncollectible one is
+ * not, nor one that was never attempted). One whose first payment never came starts no clock: the
+ * workspace never ran on it.
+ *
+ * The end of a subscription settles nothing: a failure read after it is owed while its invoice is
+ * a debt (`isDebt`), when the subscription is the workspace's own and ever ran. But not when the
+ * workspace came back: it is judged by the subscription it runs on now, and an old event of the
+ * ended one says nothing about that.
+ */
+async function failureOwed(
+  deps: BillingDeps,
+  occasion: Occasion,
+  invoiceId: string | undefined,
+): Promise<boolean> {
+  const { invoices } = deps.stripe ?? stripeClient();
+  const sub = await subscriptionNow(deps, occasion.subscriptionId);
+  if (NEVER_PAID.has(sub.status)) return false;
+  if (UNPAID.has(sub.status)) return true;
+  if (!invoiceId) return false;
+  const invoice = await invoices.retrieve(invoiceId);
+  if (!ENDED.has(sub.status)) return invoice.status === 'open' && invoice.attempted;
+  if (!isDebt(invoice)) return false;
+  const own = await ownSubscriptions(deps, occasion);
+  return !!own && own.live.length === 0 && own.ended.some((ended) => ended.id === sub.id);
+}
+
+/**
  * Whether it is proven, at Stripe now, that the workspace owes nothing. The event is only the
  * occasion. What is judged are the workspace's own subscriptions (those with a row here) that ever
  * ran: the ones that have not ended or, when all have, every one of them, so the end of a
@@ -417,17 +457,12 @@ async function subscriptionsAtStripe(
  */
 async function settled(api: PlatformApi, deps: BillingDeps, occasion: Occasion): Promise<boolean> {
   const { tenantId, subscriptionId, payment } = occasion;
-  const all = await subscriptionsAtStripe(deps, occasion);
-  if (!all) return false;
-  const own: Stripe.Subscription[] = [];
-  for (const sub of all) {
-    if (NEVER_PAID.has(sub.status)) continue;
-    if ((await findSubscription(sub.id, deps.db))?.tenantId === tenantId) own.push(sub);
-  }
-  const live = own.filter((sub) => !ENDED.has(sub.status));
-  let judged = live.length > 0 ? live : own;
-  let cameBack = live.length > 0 && live.length < own.length;
-  if (!own.some((sub) => sub.id === subscriptionId)) {
+  const own = await ownSubscriptions(deps, occasion);
+  if (!own) return false;
+  const { all, live, ended } = own;
+  let judged = live.length > 0 ? live : ended;
+  let cameBack = live.length > 0 && ended.length > 0;
+  if (![...live, ...ended].some((sub) => sub.id === subscriptionId)) {
     const other = all.find((sub) => sub.id === subscriptionId);
     if (!payment || live.length > 0 || other?.status !== 'active') return false;
     const named =
@@ -479,14 +514,15 @@ async function invoiceEvent(
   // the customer can have one more at Stripe (made by hand, or paid twice) that has no row here.
   const own = (await findSubscription(refs.subscriptionId, deps.db))?.tenantId === tenantId;
   if (!own && (await subscriptionSeats(tenantId, deps.db)) !== null) return;
-  if (since !== null && (await failureOwed(deps, refs.subscriptionId, invoice.id))) {
+  const occasion = { tenantId, subscriptionId: refs.subscriptionId, payment };
+  if (since !== null && (await failureOwed(deps, occasion, invoice.id))) {
     await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
     noteBillingChange();
     // The payment may have come between the look and the write, and its run found no clock to
     // clear: so the look is repeated after the write. Still owed: the clock stands.
-    if (await failureOwed(deps, refs.subscriptionId, invoice.id)) return;
+    if (await failureOwed(deps, occasion, invoice.id)) return;
   }
-  await clearClock(api, deps, { tenantId, subscriptionId: refs.subscriptionId, payment });
+  await clearClock(api, deps, occasion);
 }
 
 /** How often a clock that other runs keep changing is judged anew. */

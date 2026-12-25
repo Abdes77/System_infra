@@ -3411,7 +3411,7 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   (an event that says the end is saved as it is); the non-payment clock starts when the
   subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
   still open after an attempt (never for the first payment of a Checkout that did not go
-  through), and it is cleared only by proof that nothing is owed: no invoice of the workspace's
+  through; also after the subscription ended, unless the workspace runs on another one), and it is cleared only by proof that nothing is owed: no invoice of the workspace's
   own subscription is open after an attempt or written off by Stripe itself (`settled`; the table
   of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24"); an update of the subscription
   that reads `active` is an occasion to look, too. A second subscription of the customer gets no
