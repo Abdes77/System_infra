@@ -141,7 +141,7 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
   timeline: async (h) => {
     await setValue(byLabel(h, 'Entries shown'), '5');
     return (s) => s.pageSize;
-    },
+  },
   inboxLeads: async (h) => {
     await setValue(byLabel(h, 'Text in en'), 'Leads');
     return (s) => s.label;
