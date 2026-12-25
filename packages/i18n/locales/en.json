@@ -1428,6 +1428,22 @@
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
     },
+    "documentPreview": {
+      "title": "Document preview",
+      "show": "Show the document",
+      "hide": "Hide the document",
+      "record": "Record shown in the document",
+      "loading": "Loading the document.",
+      "invalid": "The draft has settings that are not valid. Correct them to see the document.",
+      "noClient": "There is no preview here.",
+      "noType": "There is no record to show this document with.",
+      "failed": "The draft could not be read.",
+      "tryAgain": "Try again",
+      "pdf": "A PDF is made from the published page.",
+      "hiddenNames": "Hidden from you, so a legal document would be refused: {{names}}",
+      "hiddenCount_one": "Hidden from you, so a legal document would be refused: {{count}} field",
+      "hiddenCount_other": "Hidden from you, so a legal document would be refused: {{count}} fields"
+    },
     "starters": {
       "new": "New page",
       "type": "Record type",

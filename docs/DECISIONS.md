@@ -12726,3 +12726,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TUI10S09: the canvas's record types and fields are those of the draft the builder was given (as its pickers offer), with every action allowed there: the canvas reads no record and runs no action.
 - TUI10S09: a block without a record type of its own picks its fields from the template root's type (`TypeScopeProvider` around the panel); without it an inner print block offered no field.
 - TUI10S09: the block renderer of the open page's PDF is loaded when a page is printed (`import()` in `OpenPageProvider.tsx`), to take room in the first load from part 10's own code.
+- TUI10S10: the document preview draws `DocumentPreview` or `EmailPreview` inside one `AppRuntime` that stays, and asks its reads again (`invalidateQueries`) after each new state of the draft, so the old sheet stands meanwhile; for that `@erp/builder` names `@tanstack/react-query`, the catalog's version the runtime already uses.
+- TUI10S10: under the visual editor the panel stands beside it only from 1920 px, not from 1280: with its own two side bars the canvas had no room left next to the panel.
+- TUI10S10: the panel is offered for a print template with `print.templates` and for an e-mail template with `print.emails`; otherwise nothing is shown or said.
+- TUI10S10: a record type the preview's configuration does not hold reads "There is no record to show this document with.", which says nothing about whether it is unpublished or hidden.

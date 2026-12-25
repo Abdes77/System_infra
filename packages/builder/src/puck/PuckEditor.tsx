@@ -8,11 +8,11 @@ import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { createUsePuck, Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { TypeScopeProvider } from '../forms/context.tsx';
 import { lookupsOf } from '../page-editor/lookups.ts';
-import { templateTypeOf } from '../print/registry.ts';
+import { previewsDocument, templateTypeOf } from '../print/registry.ts';
 import { limitsOf } from '../source.ts';
 import { puckConfig, slotSignature } from './config.tsx';
 import { fromPuck, toPuck } from './convert.ts';
@@ -20,6 +20,8 @@ import { DesignRuntime, designRecordTypes, VisualEnvProvider } from './env.tsx';
 import { canonical, saveVisual, textWrapper } from './save.ts';
 
 const usePuckSelector = createUsePuck();
+
+const DocumentPreviewPanel = lazy(() => import('../print/DocumentPreviewPanel.tsx'));
 
 function SaveNow({ onSave }: { onSave(data: unknown): Promise<void> }) {
   const { t } = useTranslation('builder');
@@ -131,28 +133,35 @@ function Canvas({ pageId }: { pageId: string }) {
 
   if (!body || !config || !data) return null;
   return (
-    <div data-slot="visual-editor" className="flex min-w-0 flex-col gap-2">
-      {notice ? (
-        <p role="alert" className="text-sm text-destructive">
-          {notice}
-        </p>
+    <div className="flex min-w-0 flex-col gap-4 min-[120rem]:flex-row min-[120rem]:items-start">
+      <div data-slot="visual-editor" className="flex min-w-0 flex-1 flex-col gap-2">
+        {notice ? (
+          <p role="alert" className="text-sm text-destructive">
+            {notice}
+          </p>
+        ) : null}
+        <VisualEnvProvider value={{ lookups, registry }}>
+          <DesignRuntime features={features} pageId={pageId} recordTypes={recordTypes}>
+            <TypeScopeProvider value={templateTypeOf(body.root)}>
+              <Puck
+                key={`${generation}:${signature}`}
+                config={config}
+                data={data}
+                onChange={onChange}
+                overrides={overrides}
+                iframe={{ enabled: false }}
+                headerTitle={text(body.title, i18n.language)}
+                height="75vh"
+              />
+            </TypeScopeProvider>
+          </DesignRuntime>
+        </VisualEnvProvider>
+      </div>
+      {previewsDocument(body.root.type, features) ? (
+        <Suspense fallback={null}>
+          <DocumentPreviewPanel wideEditor />
+        </Suspense>
       ) : null}
-      <VisualEnvProvider value={{ lookups, registry }}>
-        <DesignRuntime features={features} pageId={pageId} recordTypes={recordTypes}>
-          <TypeScopeProvider value={templateTypeOf(body.root)}>
-            <Puck
-              key={`${generation}:${signature}`}
-              config={config}
-              data={data}
-              onChange={onChange}
-              overrides={overrides}
-              iframe={{ enabled: false }}
-              headerTitle={text(body.title, i18n.language)}
-              height="75vh"
-            />
-          </TypeScopeProvider>
-        </DesignRuntime>
-      </VisualEnvProvider>
     </div>
   );
 }

@@ -50,3 +50,15 @@ export function templateTypeOf(root: BlockNode | undefined): string | undefined 
   const { typeId } = root.settings;
   return typeof typeId === 'string' ? typeId : undefined;
 }
+
+/**
+ * Whether a page with this root has a document to preview for a company with these features: a
+ * print template with `print.templates`, an e-mail template with `print.emails`.
+ */
+export function previewsDocument(
+  rootType: string | undefined,
+  features: readonly string[],
+): boolean {
+  if (rootType === 'print.document') return features.includes('print.templates');
+  return rootType === 'email.document' && features.includes('print.emails');
+}

@@ -109,4 +109,20 @@ export const shots: Record<string, Shot> = {
       await expect(page.getByRole('menuitem', { name: 'Print template' })).toBeVisible();
     },
   },
+  // The draft of the gallery's print template beside the page editor, with a record chosen.
+  'builder-document-preview': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await page.goto(`http://${host}/builder`);
+      await page.locator('[data-page-key="x_document"]').click();
+      await page.getByRole('button', { name: 'Show the document' }).click();
+      const panel = page.locator('[data-slot="document-preview-panel"]');
+      await panel.getByRole('combobox', { name: 'Record shown in the document' }).fill('Item 7');
+      await page.getByRole('option', { name: 'Item 7', exact: true }).click();
+      const sheet = page.frameLocator('iframe[title="Document"]');
+      await expect(sheet.getByRole('heading', { name: 'Item sheet: Item 7' })).toBeVisible();
+      await expect(panel.getByText('A PDF is made from the published page.')).toBeVisible();
+      await panel.evaluate((el) => el.scrollIntoView());
+    },
+  },
 };

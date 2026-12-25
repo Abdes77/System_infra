@@ -10,7 +10,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { TypeScopeProvider } from '../forms/context.tsx';
 import { emptySettings } from '../forms/index.ts';
-import { offeredIn, templateTypeOf } from '../print/registry.ts';
+import { offeredIn, previewsDocument, templateTypeOf } from '../print/registry.ts';
 import { rolesOf } from '../roles-editor/model.ts';
 import { limitsOf } from '../source.ts';
 import { NewPage } from '../starters/index.ts';
@@ -40,6 +40,8 @@ import {
 // The visual mode is a chunk of its own, fetched only when a tenant that has `editor.visual`
 // switches to it; a tenant without the feature never loads it.
 const PuckEditor = lazy(() => import('../puck/PuckEditor.tsx'));
+// The preview of a template's document, a chunk of its own with the parts that draw it.
+const DocumentPreviewPanel = lazy(() => import('../print/DocumentPreviewPanel.tsx'));
 
 /** The feature that switches on the visual (drag-and-drop) mode of the page editor. */
 export const VISUAL_FEATURE = 'editor.visual';
@@ -273,59 +275,67 @@ export function PageEditor() {
               <PuckEditor />
             </Suspense>
           ) : (
-            <>
-              <section aria-label={t('pages.blocks')} className="flex flex-col gap-3">
-                <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
-                <AddBlock
-                  defs={defs}
-                  type={newBlockType}
-                  onType={setNewBlockType}
-                  target={{
-                    id: target.id,
-                    name: target.id === root.id ? t('pages.root') : nameOf(target),
-                    slots: slotNames(target, defOf(target.type)),
-                  }}
-                  wraps={slotNames(target, defOf(target.type)).length === 0}
-                  blocked={
-                    slotNames(target, defOf(target.type)).length === 0 && !registry.get('text')
-                  }
-                  onAdd={add}
-                />
-                <BlockTreeView
-                  root={root}
-                  selectedId={selected.id}
-                  onSelect={setSelectedId}
-                  defOf={defOf}
-                  onMove={(id, delta) => change((r) => moveBlock(r, id, delta))}
-                  onMoveOut={(id) => change((r) => unnestBlock(r, id))}
-                  onMoveInto={(id, place) => change((r) => nestBlock(r, id, place))}
-                  onDuplicate={(id) => {
-                    let copy: string | undefined;
-                    change((r) => {
-                      const done = duplicateBlock(r, id, newId);
-                      copy = done?.id;
-                      return done?.root;
-                    }, {});
-                    if (copy) setSelectedId(copy);
-                  }}
-                  onRemove={remove}
-                />
-              </section>
+            // The document stands under the editor, and beside it from 1280 px.
+            <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start">
+              <div className="flex min-w-0 flex-1 flex-col gap-4">
+                <section aria-label={t('pages.blocks')} className="flex flex-col gap-3">
+                  <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
+                  <AddBlock
+                    defs={defs}
+                    type={newBlockType}
+                    onType={setNewBlockType}
+                    target={{
+                      id: target.id,
+                      name: target.id === root.id ? t('pages.root') : nameOf(target),
+                      slots: slotNames(target, defOf(target.type)),
+                    }}
+                    wraps={slotNames(target, defOf(target.type)).length === 0}
+                    blocked={
+                      slotNames(target, defOf(target.type)).length === 0 && !registry.get('text')
+                    }
+                    onAdd={add}
+                  />
+                  <BlockTreeView
+                    root={root}
+                    selectedId={selected.id}
+                    onSelect={setSelectedId}
+                    defOf={defOf}
+                    onMove={(id, delta) => change((r) => moveBlock(r, id, delta))}
+                    onMoveOut={(id) => change((r) => unnestBlock(r, id))}
+                    onMoveInto={(id, place) => change((r) => nestBlock(r, id, place))}
+                    onDuplicate={(id) => {
+                      let copy: string | undefined;
+                      change((r) => {
+                        const done = duplicateBlock(r, id, newId);
+                        copy = done?.id;
+                        return done?.root;
+                      }, {});
+                      if (copy) setSelectedId(copy);
+                    }}
+                    onRemove={remove}
+                  />
+                </section>
 
-              {/* An inner block of a template picks its fields from the root's record type. */}
-              <TypeScopeProvider value={templateTypeOf(root)}>
-                <BlockPanel
-                  node={selected}
-                  def={defOf(selected.type)}
-                  lookups={lookups}
-                  onSettings={(value, valid) => setSettings(selected, value, valid)}
-                  onAction={(event, action) => setAction(selected, event, action)}
-                  roles={roles}
-                  maxRoles={limits.rolesPerItem}
-                  onRoles={(list) => setNodeRoles(selected, list)}
-                />
-              </TypeScopeProvider>
-            </>
+                {/* An inner block of a template picks its fields from the root's record type. */}
+                <TypeScopeProvider value={templateTypeOf(root)}>
+                  <BlockPanel
+                    node={selected}
+                    def={defOf(selected.type)}
+                    lookups={lookups}
+                    onSettings={(value, valid) => setSettings(selected, value, valid)}
+                    onAction={(event, action) => setAction(selected, event, action)}
+                    roles={roles}
+                    maxRoles={limits.rolesPerItem}
+                    onRoles={(list) => setNodeRoles(selected, list)}
+                  />
+                </TypeScopeProvider>
+              </div>
+              {previewsDocument(root.type, features) ? (
+                <Suspense fallback={null}>
+                  <DocumentPreviewPanel key={page.id} />
+                </Suspense>
+              ) : null}
+            </div>
           )}
 
           <details data-slot="page-settings" className="rounded-md border p-3">

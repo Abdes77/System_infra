@@ -108,6 +108,7 @@ export function Builder({
       value={{
         store,
         api,
+        previewApi,
         source: own,
         registry: blocks,
         features,
