@@ -4157,7 +4157,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "test \"$(git diff 06cb95d67 --numstat -- packages/egress/src | awk '{n+=$1+$2} END {print n+0}')\" -le 2 || { echo 'packages/egress/src: one added export only'; exit 1; }",
+          "cmd": "test \"$(git diff $(git merge-base origin/main HEAD) --numstat -- packages/egress/src | awk '{n+=$1+$2} END {print n+0}')\" -le 2 || { echo 'packages/egress/src: one added export only'; exit 1; }",
           "timeout_s": 300
         },
         {
