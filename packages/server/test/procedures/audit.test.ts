@@ -18,6 +18,7 @@ import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
+import { raiseNexusAlert } from '../../src/finance/nexus-alerts.ts';
 import { bindInbox, type InboxBindings, readBinding } from '../../src/inbox/binding.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
@@ -254,6 +255,7 @@ beforeAll(async () => {
     'money.currencies': true,
     'money.packs': true,
     'finance.tax': true,
+    'finance.nexus': true,
     'files.attachments': true,
     'records.csv': true,
   });
@@ -766,6 +768,55 @@ describe('audit.list: tax registrations and VAT checks only `customize` reads', 
       .filter((line) => KINDS.some((kind) => line.includes(`"${kind}"`)));
     expect(lines).toHaveLength(full.length);
     for (const line of lines) expect(line).not.toMatch(/"DE"|2026-01-01|2026-11-30|"valid"/);
+  });
+});
+
+describe('audit.list: the nexus alerts only `customize` reads', () => {
+  it('shows a reader without customize nothing of them, in the list and both files', async () => {
+    const legalEntityId = newId();
+    const raised = await raiseNexusAlert(
+      { db: ws.db, actor: seedActor },
+      {
+        legalEntityId,
+        region: 'TX',
+        range: { from: '2026-01-01', to: '2026-03-15' },
+        day: '2026-03-15',
+        packVersion: 'audit.2026.1',
+        audience: { userIds: [], features: [] },
+      },
+    );
+    const input = { alertId: raised?.id };
+    const path = 'finance.nexus.acknowledge';
+    // The auditor may not close the alert; the admin does.
+    expect((await app.as(auditor.session, ws.host).call(path, input)).status).toBe(403);
+    const closed = await answer(app.as(ws.members.admin.session, ws.host).call(path, input));
+    expect(closed.status, JSON.stringify(closed.data)).toBe(200);
+
+    const kind = 'nexus_alert';
+    const full = await walk({ objectKind: kind }, 100, ws.members.admin);
+    const company = { legalEntityId, region: 'TX' };
+    expect(Object.fromEntries(full.map((i) => [i.action, i.detail]))).toEqual({
+      'finance.nexus.reached': {
+        ...company,
+        periodFrom: '2026-01-01',
+        periodTo: '2026-03-15',
+        packVersion: 'audit.2026.1',
+      },
+      'finance.nexus.acknowledged': { ...company, closed: [raised?.id] },
+    });
+
+    const cut = await walk({ objectKind: kind }, 100, auditor);
+    expect(cut.map((i) => i.id)).toEqual(full.map((i) => i.id));
+    for (const row of cut) expect(row.detail, row.action).toEqual({});
+    for (const format of ['csv', 'jsonl'] as const) {
+      const linesOf = async (member: Member) =>
+        (await exported(format, member)).split('\n').filter((line) => line.includes(kind));
+      const secret = new RegExp(`${legalEntityId}|audit\\.2026\\.1|2026-03-15`);
+      const [shown, hidden] = [await linesOf(ws.members.admin), await linesOf(auditor)];
+      expect([shown.length, hidden.length], format).toEqual([full.length, full.length]);
+      for (const line of shown) expect(line, format).toMatch(secret);
+      for (const line of hidden) expect(line, format).not.toMatch(secret);
+    }
   });
 });
 

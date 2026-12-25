@@ -1310,6 +1310,16 @@ async function buildTenant(
      values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
   );
+  // An open nexus alert of that entity, its pack version the sentinel. Plain SQL: the entity is in no
+  // country whose pack has thresholds.
+  const nexusAlertId = newId();
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.tax_nexus_alerts
+       (tenant_id, id, legal_entity_id, region, reached_on, period_from, period_to, pack_version)
+     values ($1::uuid, $2::uuid, $3::uuid, 'TX', '2026-03-15', '2026-01-01', '2026-03-15', $4)`,
+    [seeded.tenantId, nexusAlertId, entity.id, sentinel],
+  );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
@@ -1719,6 +1729,7 @@ async function buildTenant(
     entityId: entity.id,
     entityVersion: entity.version,
     taxRegistrationId,
+    nexusAlertId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1819,6 +1830,7 @@ async function buildTenant(
       ids.groupId,
       ids.entityId,
       ids.taxRegistrationId,
+      ids.nexusAlertId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

@@ -2,17 +2,19 @@
 // and `finance.vat.*` (track T15K): each admin procedure called by a member without `customize` is
 // FORBIDDEN, also with an id that does not exist; the member procedures answer every member; each
 // one with `finance.tax` off is NOT_FOUND, for the admin too; and no grant but `customize` opens an
-// admin procedure.
+// admin procedure. `finance.nexus.acknowledge` (track T15N) is one more admin row, behind a feature
+// of its own, `finance.nexus`.
 //
 // Every call is one the admin of a workspace with the feature on may make: a case seeds an entity
-// in `SE` of its own, with the shipped pack applied and a registration, in the workspace it calls.
-// So nothing but the grant or the feature can be what refuses. Two workspaces: `granted`, with
-// `finance.tax` on and a role for each single grant, and `bare`, with the keys of part 14 on and
-// `finance.tax` off. The server's test helpers are imported by relative path.
+// in `SE` of its own, with the shipped pack applied, a registration and an open nexus alert, in the
+// workspace it calls. So nothing but the grant or the feature can be what refuses. Two workspaces:
+// `granted`, with `finance.tax` and `finance.nexus` on and a role for each single grant, and `bare`,
+// with the keys of part 14 on and those two off. The server's test helpers are imported by relative path.
 import { newId } from '@erp/db/id';
 import { GRANT_KEYS } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { raiseNexusAlert } from '../../../server/src/finance/nexus-alerts.ts';
 import { createRegistration } from '../../../server/src/finance/registrations.ts';
 import { createEntity } from '../../../server/src/money/entities.ts';
 import { applyPack } from '../../../server/src/packs/index.ts';
@@ -30,10 +32,14 @@ import {
   type Workspace,
 } from '../../../server/test/procedures/support.ts';
 
-/** What a call names: an entity with its pack applied and a registration of it, at version 1. */
+/**
+ * What a call names: an entity with its pack applied, a registration of it, at version 1, and an
+ * open nexus alert of it.
+ */
 interface Ids {
   entityId: string;
   registrationId: string;
+  alertId: string;
 }
 interface Row {
   path: string;
@@ -80,6 +86,7 @@ const ADMIN_ROWS: Row[] = [
     input: ({ registrationId }) => ({ id: registrationId }),
   },
   { path: 'finance.vat.history', input: () => ({ vatNumber: VAT_NUMBER }) },
+  { path: 'finance.nexus.acknowledge', input: ({ alertId }) => ({ alertId }) },
 ];
 
 /** The procedures every member may call. */
@@ -100,7 +107,7 @@ const bareApp = testApp();
 
 beforeAll(async () => {
   [granted, bare] = await Promise.all([
-    grantWorkspace({ features: { 'finance.tax': true } }),
+    grantWorkspace({ features: { 'finance.tax': true, 'finance.nexus': true } }),
     crmWorkspace(),
   ]);
   await overrideFeatures(bare.tenantId, {
@@ -118,7 +125,7 @@ afterEach(() => {
 });
 
 let entities = 0;
-/** A new entity of `SE` in `ws`, past the API, with its pack applied and an OSS registration. */
+/** A new entity of `SE` in `ws`, past the API, with its pack applied, an OSS registration and an alert. */
 async function seeded(ws: Workspace): Promise<Ids> {
   const ctx = {
     db: ws.db,
@@ -136,7 +143,16 @@ async function seeded(ws: Workspace): Promise<Ids> {
     scheme: 'oss',
     validFrom: '2026-01-01',
   });
-  return { entityId, registrationId };
+  const alert = await raiseNexusAlert(ctx, {
+    legalEntityId: entityId,
+    region: 'TX',
+    range: { from: '2026-01-01', to: '2026-03-15' },
+    day: '2026-03-15',
+    packVersion: '2026.1',
+    audience: { userIds: [], features: [] },
+  });
+  if (alert === null) throw new Error('the alert was not raised');
+  return { entityId, registrationId, alertId: alert.id };
 }
 
 type Send = (m: Member, path: string, input: unknown) => Promise<{ status: number; data: unknown }>;
@@ -172,7 +188,7 @@ describe('part 15 K2 tax: who may call the finance.tax and finance.vat procedure
     async (_path, row) => {
       const { ws } = granted;
       const ids = await seeded(ws);
-      const unknown = { entityId: newId(), registrationId: newId() };
+      const unknown = { entityId: newId(), registrationId: newId(), alertId: newId() };
       for (const member of plainMembers(ws)) {
         await refused(inGranted, member, row, ids, FORBIDDEN);
         await refused(inGranted, member, row, unknown, FORBIDDEN);

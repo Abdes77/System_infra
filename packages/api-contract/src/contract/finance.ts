@@ -1,12 +1,15 @@
 // `finance`: the tax setup of a legal entity from its country pack and VAT number checks
-// (docs/design/part-15.md R1 and 4.5), all under the feature `finance.tax` (else NOT_FOUND). Every
+// (docs/design/part-15.md R1 and 4.5), under the feature `finance.tax` (else NOT_FOUND). Every
 // member reads the codes and the settings and checks a VAT number, as whoever makes an invoice
 // does; changing the settings, the registrations and the stored checks need the grant `customize`
 // (else FORBIDDEN). An unknown, malformed or other tenant's id is `NOT_FOUND`; an entity without
-// an applied pack is `VALIDATION`.
+// an applied pack is `VALIDATION`. `nexus.*` (R6) is under a feature of its own, `finance.nexus`:
+// `finance.tax` does not open it.
 
 import { procedure } from '../meta.ts';
 import {
+  nexusAcknowledgeInputSchema,
+  nexusAlertSchema,
   taxCodesListInputSchema,
   taxCodesListSchema,
   taxRegistrationCreateInputSchema,
@@ -27,6 +30,7 @@ import {
 
 const member = { feature: 'finance.tax', scope: 'tenant' } as const;
 const admin = { ...member, grant: 'customize' } as const;
+const nexusAdmin = { feature: 'finance.nexus', scope: 'tenant', grant: 'customize' } as const;
 
 export const finance = {
   tax: {
@@ -71,5 +75,14 @@ export const finance = {
     history: procedure({ ...admin, effect: 'read' })
       .input(vatHistoryInputSchema)
       .output(vatHistorySchema),
+  },
+  nexus: {
+    /**
+     * Closes the alert and the older open ones of its company and state; an alert closed already is
+     * answered as it is.
+     */
+    acknowledge: procedure({ ...nexusAdmin, effect: 'change' })
+      .input(nexusAcknowledgeInputSchema)
+      .output(nexusAlertSchema),
   },
 };

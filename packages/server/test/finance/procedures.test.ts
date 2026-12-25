@@ -183,7 +183,7 @@ describe('the contract', () => {
   const inputs: Record<string, unknown> = {};
   eachProcedure(contract, (path, p) => {
     const name = path.join('.');
-    if (path[0] !== 'finance') return;
+    if (path[0] !== 'finance' || path[1] === 'nexus') return;
     const def = (p as { '~orpc': { meta: ProcedureMeta; inputSchema?: unknown } })['~orpc'];
     found[name] = def.meta;
     inputs[name] = def.inputSchema;

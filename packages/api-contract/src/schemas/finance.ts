@@ -1,9 +1,9 @@
 // The Zod forms of `finance.*` (docs/design/part-15.md R1 and 4.5): the tax codes of the country
-// pack, the tax settings and tax registrations of a legal entity, and VAT number checks. Codes,
-// countries, schemes, statuses and days are bounded strings here: this package may not import the
-// tax package nor `@erp/country-packs`, so their lists and rules stay in the server
-// (`packages/server/src/finance/`), which refuses with `VALIDATION`. No input has a member for a
-// rate: rates are the pack's alone (Q15.38).
+// pack, the tax settings and tax registrations of a legal entity, VAT number checks, and the alerts
+// of the sales tax thresholds (R6). Codes, countries, schemes, statuses and days are bounded strings
+// here: this package may not import the tax package nor `@erp/country-packs`, so their lists and
+// rules stay in the server (`packages/server/src/finance/`), which refuses with `VALIDATION`. No
+// input has a member for a rate: rates are the pack's alone (Q15.38).
 import { z } from 'zod';
 
 /** An id a caller sends; the server answers a malformed one `NOT_FOUND`. */
@@ -150,7 +150,28 @@ export const vatHistoryInputSchema = z.strictObject({ vatNumber: vatNumberInput 
 /** Newest first. */
 export const vatHistorySchema = z.object({ checks: z.array(vatCheckSchema) });
 
+// ---------- sales tax thresholds of the US states (`finance.nexus`) ----------
+
+/** A company reached the threshold of a state in a period; it holds no amount and no count. */
+export const nexusAlertSchema = z.object({
+  id: z.string(),
+  legalEntityId: z.string(),
+  /** The two-letter code of the state. */
+  region: word,
+  /** Days; both days of the period are included. */
+  reachedOn: word,
+  periodFrom: word,
+  periodTo: word,
+  packVersion: z.string(),
+  /** ISO, UTC; null while the alert is open. */
+  acknowledgedAt: z.string().nullable(),
+  /** The user who closed it. */
+  acknowledgedBy: z.string().nullable(),
+});
+export const nexusAcknowledgeInputSchema = z.strictObject({ alertId: idInput });
+
 export type TaxCodesList = z.infer<typeof taxCodesListSchema>;
 export type TaxSettingsJson = z.infer<typeof taxSettingsSchema>;
 export type TaxRegistrationJson = z.infer<typeof taxRegistrationSchema>;
 export type VatCheckJson = z.infer<typeof vatCheckSchema>;
+export type NexusAlertJson = z.infer<typeof nexusAlertSchema>;
