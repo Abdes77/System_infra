@@ -46,7 +46,7 @@ vitest leaves a case at its time limit, but the case's code runs on. `signin: 12
 | Full `pnpm verify` | b449368a9 | exit 0; 110,588 tests passed, 63 skipped, 0 failed; 2,906 s on 4 CPUs |
 | `pnpm kpi:k1 --gate` | 095b524f3 | 0 leaks, 3,841 cases, 0 failed; tables 130 of 130, procedures 306 of 306, jobs 69 of 69 |
 | `cross-cutting.test.ts` | the last code commit | 39 of 39 |
-| Browser specs | the last code commit | running |
+| Browser specs `support`, `signin`, `admin/signin`, `admin/tenants`, `admin/tenants-list`, `device/wipe` | the last code commit | 26 passed, 4.2 minutes |
 | `node tools/checks/frozen.mjs --reviewed` | the last commit | 54 files match |
 
 After the full verify only `cross-cutting.test.ts` and documents changed. No full verify ran on the last commit, and GitHub's run is still to come.
