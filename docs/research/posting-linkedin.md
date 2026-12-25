@@ -1,9 +1,9 @@
 # LinkedIn: posting, comments and figures for a company page
 
 What LinkedIn's public pages say, read on 24 December 2026 for version `202611`, for each request that
-`@erp/posts-wire-linkedin` (track TPO11) will write (Q58.1101). This page collects and quotes. It gives errors no
-class and judges nothing: TPO11S01b adds the classes, the contradictions and the list for the live check. Nothing was
-sent to `api.linkedin.com`. Ids, names, texts and addresses in the samples below are invented.
+`@erp/posts-wire-linkedin` (track TPO11) will write (Q58.1101). "Pages read" to "Error texts", "Subscription to notices" and
+"Requests" collect and quote; "Errors", "Pages that differ" and "For the live check" judge (TPO11S01b, 25 December 2026). Nothing
+was sent to `api.linkedin.com`. Ids, names, texts and addresses in the samples below are invented.
 
 `Confirmed: yes`: the page itself shows the path and the fields. `Confirmed: no`: the line "Not confirmed" says
 which part no page shows, or which part was put together.
@@ -651,6 +651,155 @@ An entry of a batch answer, `errors.<key>`, next to `statuses.<key>` and `result
 The same page lists old answers that are now other statuses: permission messages moved from 400 to 403, "Cannot fetch ..." from
 400 to 500.
 
+## Errors
+
+Judged by TPO11S01b from the tables above; the pages were fetched again on 2026-12-25 and are unchanged. What a class makes the
+caller do: `refused` ends it; `later` and `sign_in` send the same request again; `not_found` drops what was prepared and begins
+anew; `unclear` is looked for and never blindly sent again; `empty` is a list without entries. **A class speaks of the one
+request that was answered, never of an earlier one.**
+
+### When a body counts as readable
+
+The pages show an error's body in these forms:
+
+- `{ "message", "serviceErrorCode", "status" }`: `errors` (its sample, 401) and `marketing-errors` ("Sample of Old Error Response");
+- `{ "message", "status" }`: `images` and `videos` (403), and `lookup` for an entry of a batch (403);
+- one with `code`: `{ "status", "code", "message" }` in `marketing-errors` (`VERSION_MISSING`, `NONEXISTENT_VERSION`), the same three in
+  the entry of a batch of `videos` (404, `NOT_FOUND`), and with `serviceErrorCode`, `errorDetailType`, `errorDetails` for the
+  advertising addresses.
+
+`status` (a number) and `message` (a text) stand in every one of them, `serviceErrorCode` and `code` only in some. So:
+
+- **A body is readable** when it is UTF-8 and whole JSON, an object, its `status` a number equal to the HTTP status of the answer,
+  and its `message` a string. `serviceErrorCode`, `code` and every other member may be missing or strange; that changes nothing.
+- Everything else behind a 4xx (nothing, half a body, HTML, a list, `{}`, another `status`, no `message`) is `unclear`, whatever the
+  status: it may come from something between us and LinkedIn. A body with `status` alone is what many gateways send, hence `message`.
+- An entry of a batch answer (`errors.<key>`) is read by the same rule, against `statuses.<key>` where that is there.
+- **Where a name such as `EXPIRED_UPLOAD_URL` stands is not certain.** The tables of `posts`, `images`, `videos` and `vector` have these
+  names in the column "Error Message"; only `marketing-errors` and the batch of `videos` show a member `code`, and the images and videos
+  samples have none. So a name counts when `code` equals it, or else when it stands in `message` as a whole word (no letter, digit or `_`
+  beside it). Without a name the row of the bare status counts. Question `error_name_in_code`.
+
+### The table
+
+The most special row counts: a name or words of LinkedIn's first (`400/EXPIRED_UPLOAD_URL`), then the kind of request (`404/post`; the
+`About` of TPO11S03), then the bare status, which holds for every request not named by another row. Order of the rules: 5xx, 1xx, 3xx and
+408 are `unclear` before anything is read; then the body must be readable; then this table. A status that is not in it is `unclear`.
+
+| Case | LinkedIn's meaning | Class | Our code | Page | Day | Reason |
+| --- | --- | --- | --- | --- | --- | --- |
+| `400` | "the server was unable to proceed with the request. The most common cause of the error is bad syntax in the request URL or body." Without a name also: "Invalid query parameters passed to request", "Syntax exception in path variables", "Error parsing request body to json Unrecognized character escape" | refused | `invalid` | errors, ugc, comments | 2026-12-25 | It could not be proceeded with, and `ugc` says of a bad mention that "the creation or update of the share will be rejected with a 400 error code": no post stands there. Sent again it fails again |
+| `400/INVALID_URN_TYPE` | "{field} value {value} must be a {urnType} URN." | refused | `invalid` | posts, images, videos | 2026-12-25 | As `400`: a value of the request was not taken |
+| `400/INVALID_URN_ID` | "The URN ID provided is invalid." | refused | `invalid` | posts, images, videos | 2026-12-25 | As `400` |
+| `400/MISSING_FIELD` | "A required field is missing." | refused | `invalid` | posts | 2026-12-25 | As `400`; our mistake, not the author's |
+| `400/INVALID_VALUE_FOR_FIELD` | "{field} cannot be set to {value} ." | refused | `invalid` | posts | 2026-12-25 | As `400` |
+| `400/FIELD_LENGTH_TOO_LONG` | "{field} length exceeds the allowed maximum. Reduce the length of the commentary or other text fields." | refused | `text` | posts | 2026-12-25 | The text was not taken; the author can shorten it. The field may also be the title of an article |
+| `400/INVALID_VALUE_BLANK_FIELD` | "{field} cannot be blank." | refused | `text` | posts | 2026-12-25 | As `400`; the author can write something |
+| `400/MEDIA_ASSET_PROCESSING_FAILED` | "Media asset failed processing" | refused | `media` | videos | 2026-12-25 | The file is of no use to LinkedIn. The page does not say to which request it answers this; as a 400 it was not proceeded with for any |
+| `400/MEDIA_ASSET_WAITING_UPLOAD` | "Media asset is waiting upload" | refused | `media` | videos | 2026-12-25 | The bytes are not there. Not `later`: the page does not say that it will be done or that a second try helps, and nobody asks before `AVAILABLE` |
+| `400/UPDATING_ASSET_FAILED` | "Failed to update asset {URN} for the intended usecase. Please recreate the asset and try again." | refused | `media` | videos | 2026-12-25 | The file has to be made anew. Not `not_found`: "try again" does not say that nothing was done, and a person decides |
+| `400/EXPIRED_UPLOAD_URL` | "The Video upload URL is expired" | not_found | `upload_gone` | videos | 2026-12-25 | For `part_upload` and `part_finish` alone: the address named by the request is no longer there and takes nothing, and an upload is no post, so beginning anew doubles nothing. For any other request, a `post` above all, the row `400` counts |
+| `400/NOT_FOUND` | "Could not find entity" | not_found | `upload_gone` | images | 2026-12-25 | For `file_state` alone: the images page tells a missing picture by 400 and not by 404. It answers a question and did nothing; the picture is made anew. For any other request the row `400` counts |
+| `400/INVALID_IMAGE_ID` | "This Image ID is invalid" | refused | `invalid` | images | 2026-12-25 | As `400`: an id of the wrong form is our mistake |
+| `400/INVALID_VIDEO_ID` | "This Video ID is invalid" | refused | `invalid` | videos | 2026-12-25 | As `400` |
+| `400/INVALID_CALL_TO_ACTION` | "{cta} is an invalid Call To Action" | refused | `invalid` | videos | 2026-12-25 | As `400`; we send none |
+| `400/INVALID_URL` | "{cta} is an invalid URL" | refused | `invalid` | videos | 2026-12-25 | As `400`; we send none |
+| `400/INVALID_REQUEST` | "The request is malformed or missing required parameters." | refused | `invalid` | vector | 2026-12-25 | As `400` |
+| `400/VERSION_MISSING` | "A version must be present. Please specify a version by adding the Linkedin-Version header." | refused | `invalid` | marketing-errors | 2026-12-25 | As `400`; we always send it, so a missing one is our mistake |
+| `401` | "usually caused by a problem in the request header": "Empty OAuth2 access token", "Invalid access token", "Expired access token", "The token has been revoked"; EMPTY_ACCESS_TOKEN, UNAUTHORIZED | sign_in | `signed_out` | errors, posts, vector, notices | 2026-12-25 | The token was not taken, so nobody was there in whose name anything could be done. Only with a readable body |
+| `401/unauthorized` | "Member is unauthorized to create UserGeneratedContent": "the authenticated member doesn't have permission to create content on the given company page" | refused | `no_right` | ugc | 2026-12-25 | For `post`, when `message` holds "unauthorized to create": the sign-in lives, the right is missing. As `sign_in` the person would be asked to sign in again and again, and each time it would be sent again |
+| `401/author_access` | "Member doesn't have author access to view UserGeneratedContent": "the requested content is not viewable to the authenticated member requesting it" | refused | `no_right` | ugc | 2026-12-25 | For `look`, when `message` holds "have author access" (without the word before it, whose apostrophe may be another sign in the answer). It refuses the look and says nothing about the post |
+| `401/part_upload` | "Trying to upload to expired URLs would throw a 401 error." | not_found | `upload_gone` | videos | 2026-12-25 | No token is sent with a part, so it cannot be the sign-in. The address is no longer there; an upload is no post |
+| `403` | "If the access token does not have the correct permissions, a 403 Access Denied error is returned."; ACCESS_DENIED "Insufficient permissions to perform the requested action."; "Not enough permissions to access: POST {endpoint}"; for comments "Unpermitted fields present in REQUEST_BODY" | refused | `no_right` | errors, posts, ugc, images, videos, comments, notices, lookup | 2026-12-25 | "LinkedIn checks if the access token has permission to access the API": the check comes before the act, so nothing was done, and a second try does not help |
+| `403/picture_upload` | FORBIDDEN "The authenticated user doesn't have permission to perform this action." | unclear | `unclear` | vector | 2026-12-25 | Only the older Assets API has a table of errors for uploads, and this sentence does not speak of the file. Careful value; an upload is no post |
+| `403/part_upload` | as `403/picture_upload` | unclear | `unclear` | vector | 2026-12-25 | As `403/picture_upload`; a part carries no token whose rights could be missing |
+| `404` | "This error occurs when your application tries to call an API or fetch an entity that does not exist."; NOT_FOUND "The requested post was not found."; for a person id of another application "result in a 404 error" | not_found | `gone` | errors, posts, profile | 2026-12-25 | For `look`, `comment_one` and `read`: what was asked for is not there, and a question does nothing. **To a look it never says that the sending did nothing** |
+| `404/post` | "The requested post was not found." | unclear | `maybe_there` | posts | 2026-12-25 | The sentence is about a post one asks for. No page says what a 404 to the making of a post means, or that nothing was done |
+| `404/answer` | "tries to call an API or fetch an entity that does not exist" | unclear | `maybe_there` | errors | 2026-12-25 | The comment pages name no 404 for a new comment; it would be an answer in public |
+| `404/edit` | "The requested post was not found. Verify that the URN provided in the request is correct." | refused | `gone_or_no_right` | posts | 2026-12-25 | The post named was not found, so its text was not changed; it may be gone or not ours to see |
+| `404/remove` | "Deletion requests for a previously deleted UGC Post will return a 204 code - No Content." | refused | `gone_or_no_right` | posts, ugc | 2026-12-25 | A post that is gone answers 204, so a 404 is no proof that it is gone. As `not_found` a post that still stands there would be booked as removed |
+| `404/start` | "In some cases (Ads, for example), a 404 error is returned when attempting to access a restricted API." | refused | `no_right` | errors | 2026-12-25 | The request names nothing that could be missing but the API itself; nothing was begun, and no post |
+| `404/picture_upload` | NOT_FOUND "The requested resource doesn't exist." | unclear | `unclear` | vector | 2026-12-25 | A page of the older Assets API, and no word about an upload address. Careful value |
+| `404/part_upload` | as `404/picture_upload` | unclear | `unclear` | vector | 2026-12-25 | As `404/picture_upload`: the videos page tells an expired address by 401 and 400, never by 404 |
+| `404/part_finish` | "Could not find entity" | not_found | `upload_gone` | videos | 2026-12-25 | The video named is not there; it is begun anew, and nobody has seen anything |
+| `404/file_state` | "Could not find entity" | not_found | `upload_gone` | videos | 2026-12-25 | As `404/part_finish`; a question does nothing |
+| `404/account_one` | "Requested Organization/Organization is either inactive or not available."; "a 404 error is returned when attempting to access a restricted API" | unclear | `maybe_there` | lookup, errors | 2026-12-25 | To the whole request it can mean the API as well as the organisation. Only the entry of the number says anything (below) |
+| `404/comments` | "If no comments or likes are available for a share, a request to fetch comments or shares returns 404 - Not Found." | empty | none | actions | 2026-12-25 | Only a readable one, to the first page of the comments of the post itself: the reader makes an empty list of it. `classify` itself says `unclear`, and so it stays below a comment and on a later page, where no page says it and an own lost answer is looked for |
+| `405` | "the HTTP protocol methods in your request are not supported" | refused | `invalid` | errors | 2026-12-25 | A method that is not supported is not carried out; our mistake |
+| `408` | TIMEOUT "Request Timeout" | unclear | `unclear` | marketing-errors | 2026-12-25 | Out of time is not "not done" |
+| `409` | CONFLICT "A write conflict occurred. Retry the request."; "Write conflict due to an internal UGC error. Please retry the create operation." | unclear | `conflict` | posts, ugc, vector | 2026-12-25 | "Retry" does not say that nothing was done, and the other writer in the conflict may be our own first sending |
+| `411` | "the server refuses to accept the request without a defined Content-Length header" | refused | `invalid` | errors | 2026-12-25 | It was not accepted; our mistake |
+| `412` | PRECONDITION_FAILED "HTTP precondition header failed" | unclear | `unclear` | marketing-errors | 2026-12-25 | The page says of itself that it is "available for adCampaignGroups , adCampaigns and adAccounts endpoints only", and we send no such header: an answer that nobody can explain is not believed |
+| `413` | REQUEST_ENTITY_TOO_LARGE "The uploaded file exceeds the allowed size limit." | unclear | `unclear` | vector | 2026-12-25 | The sentence is about an uploaded file, so it explains nothing for any other request |
+| `413/picture_upload` | as `413` | refused | `media` | vector | 2026-12-25 | The file itself was not taken; the same for `part_upload` |
+| `413/part_upload` | as `413` | refused | `media` | vector | 2026-12-25 | As `413/picture_upload` |
+| `414` | no page of LinkedIn names it | unclear | `unclear` | none | 2026-12-25 | Searched in every fetched page: not there. What no page names is not believed. Our addresses are short |
+| `415` | UNSUPPORTED_MEDIA_TYPE "The uploaded file format is not supported." | unclear | `unclear` | vector | 2026-12-25 | As `413` |
+| `415/picture_upload` | as `415` | refused | `media` | vector | 2026-12-25 | The file itself was not taken; the same for `part_upload` |
+| `415/part_upload` | as `415` | refused | `media` | vector | 2026-12-25 | As `415/picture_upload` |
+| `422` | UNPROCESSABLE_ENTITY "The request was well-formed but could not be processed due to semantic errors." | refused | `invalid` | posts | 2026-12-25 | For everything but the making of a post or an answer and an upload: "could not be processed", and a change, a removal, a preparation or a question cannot double a post |
+| `422/post` | "Content is a duplicate of {share or UGC URN}"; "Error validating the post"; UNPROCESSABLE_ENTITY | unclear | `maybe_there` | ugc, posts | 2026-12-25 | "an exact duplicate of a recently created UGC Post": the first one may be our own sending whose answer was lost. `posts` does not name the duplicate, so its 422 cannot be told from it |
+| `422/answer` | no page names it for a comment | unclear | `maybe_there` | comments, actions | 2026-12-25 | Read as at a post: a duplicate of our own lost answer would stand there in public |
+| `422/picture_upload` | "The server understands the request but can't process it (e.g., invalid image/video)." "Check file integrity and format." | refused | `media` | vector | 2026-12-25 | Speaks of the uploaded file, as 413 and 415 of the same table do; an upload is no post |
+| `422/part_upload` | as `422/picture_upload` | refused | `media` | vector | 2026-12-25 | As `422/picture_upload` |
+| `426` | "the version passed in the request header X-LinkedIn-Version has been deprecated"; NONEXISTENT_VERSION "Requested version yyyymmdd is not active" | refused | `version` | errors, marketing-errors | 2026-12-25 | There is no such version that could have done anything. Every request fails until we raise the version: this code must reach us, not only the customer |
+| `429` | TOO_MANY_REQUESTS "The API rate limit has been exceeded. Reduce request frequency and retry after a delay."; "UGC action was blocked because a share limit has been reached"; "Comment create throttled: creation rate limit exceeded for member" | later | `rate` | posts, ugc, comments, limits | 2026-12-25 | "blocked" and "throttled": it was not done, and "retry after a delay" says that it may be later. Of the rare 429 "as part of infrastructure protection" the page says only that "API service will return to normal automatically"; `wire.ts` counts 429 as "it did nothing". No page names `retry-after`; the limits "reset at midnight UTC every day", that of comments is a "short term 1 minute rate limit" |
+| `500` | INTERNAL_SERVER_ERROR "An unexpected server-side error occurred. Retry the request."; "Access token downstream verification failures return a 500 Internal Server Error ." | unclear | `unclear` | posts, errors | 2026-12-25 | A server can fail after it has published; "Retry" does not say that nothing was done. Also when the body says 401 |
+| `501` | NOT_IMPLEMENTED "Not Implemented" | unclear | `unclear` | marketing-errors | 2026-12-25 | As every 5xx; an advertising page |
+| `503` | SERVICE_UNAVAILABLE "The service is temporarily unavailable. Retry the request after a brief delay."; UNDER_MAINTENANCE | unclear | `unclear` | posts, marketing-errors | 2026-12-25 | The page does not say "not processed", so it is not `later` |
+| `504` | "it takes too long for LinkedIn to process your API call" | unclear | `unclear` | errors | 2026-12-25 | LinkedIn may still be at work on it |
+
+The other names of `marketing-errors` (campaigns, accounts, targeting) belong to the advertising addresses alone. Should one come with a
+400, the row `400` counts.
+
+### The same by request
+
+Each status with each `About` of TPO11S03, for a readable body without a name or words of the table above. 1xx, 3xx, 408, 412, 414,
+every 5xx and every status not named here: `unclear` for all. A 2xx is a success, but for `edit` and `remove` only 204 is one.
+
+| About | 400 | 401 | 403 | 404 | 405, 411 | 409 | 413, 415 | 422 | 426 | 429 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `post` | refused `invalid` | sign_in `signed_out` | refused `no_right` | unclear `maybe_there` | refused `invalid` | unclear `conflict` | unclear | unclear `maybe_there` | refused `version` | later `rate` |
+| `answer` | refused `invalid` | sign_in `signed_out` | refused `no_right` | unclear `maybe_there` | refused `invalid` | unclear `conflict` | unclear | unclear `maybe_there` | refused `version` | later `rate` |
+| `edit` | refused `invalid` | sign_in `signed_out` | refused `no_right` | refused `gone_or_no_right` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `remove` | refused `invalid` | sign_in `signed_out` | refused `no_right` | refused `gone_or_no_right` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `start` | refused `invalid` | sign_in `signed_out` | refused `no_right` | refused `no_right` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `picture_upload` | refused `invalid` | sign_in `signed_out` | unclear | unclear | refused `invalid` | unclear `conflict` | refused `media` | refused `media` | refused `version` | later `rate` |
+| `part_upload` | refused `invalid` | not_found `upload_gone` | unclear | unclear | refused `invalid` | unclear `conflict` | refused `media` | refused `media` | refused `version` | later `rate` |
+| `part_finish` | refused `invalid` | sign_in `signed_out` | refused `no_right` | not_found `upload_gone` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `file_state` | refused `invalid` | sign_in `signed_out` | refused `no_right` | not_found `upload_gone` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `look` | refused `invalid` | sign_in `signed_out` | refused `no_right` | not_found `gone` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `account_one` | refused `invalid` | sign_in `signed_out` | refused `no_right` | unclear `maybe_there` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `comments` | refused `invalid` | sign_in `signed_out` | refused `no_right` | unclear (first page of a post: the reader makes it `empty`) | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `comment_one` | refused `invalid` | sign_in `signed_out` | refused `no_right` | not_found `gone` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+| `read` | refused `invalid` | sign_in `signed_out` | refused `no_right` | not_found `gone` | refused `invalid` | unclear `conflict` | unclear | refused `invalid` | refused `version` | later `rate` |
+
+### Entries of a batch answer
+
+A batch answers 200 and tells what is missing in `errors.<key>`, next to `statuses.<key>`. Only these are believed; every other entry, a key
+in neither place or in both `results` and `errors`, is `unclear`.
+
+| Request | Entry | LinkedIn's meaning | Class | Our code | Page | Day | Reason |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `accounts.facts` | status 404 | "Organization xxxx is inactive": "either inactive or not available" | not_found | `gone` | lookup | 2026-12-25 | LinkedIn's own word about this one number. That a batch tells it so is not shown: `lookup_unknown_404`, `lookup_inactive_404` |
+| `accounts.facts` | status 403 | "Viewer don't have permission to the ADMIN_ONLY VisibilityReduction" | refused | `no_right` | lookup | 2026-12-25 | Shown for `organizations`, not for `organizationsLookup`, which "doesn't require administrator access" |
+| `image.status` | any | not shown for pictures; for videos status 404, "Could not find entity" | unclear | `strange_answer` | images, videos | 2026-12-25 | No page shows a picture in `errors`; the post has not gone out, so nothing is lost by it |
+
+### Where a page speaks against the table of TPO11S03
+
+TPO11S03 follows this page in each of these; every other cell of its table was compared and stands.
+
+1. **412 and 414: `unclear`, not `refused`.** 414 stands on no page at all, 412 only on the page for advertising addresses, which says so
+   itself. `wire.ts` believes `refused` only for a status "the wire lists with its page".
+2. **422 to `picture_upload` and `part_upload`: `refused`, `media`, not `unclear`.** The table that names 413 and 415 for an uploaded file
+   names 422 for it in the same way: "(e.g., invalid image/video)".
+3. **400 with `NOT_FOUND` to `file_state`: `not_found`, `upload_gone`, not `refused`.** The images page tells a missing picture so.
+4. **A readable body also needs a `message`,** and a name of LinkedIn's may stand in `message` where there is no `code`
+   ("When a body counts as readable").
+5. **The words for `look` are "have author access",** without the "doesn't" before them.
+6. **A 404 to `comments`** is the row `404/comments`, class `empty`, here; TPO11S03 has `unclear` and leaves the empty list to the reader. Both say
+   the same: `classify` answers `unclear`.
+
 ## Subscription to notices
 
 Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-social-action-notifications?view=li-lms-2026-11 (with `webhook` for the address). Read: 2026-12-24. The wire of `@erp/posts` has no member for this; TPO1,
@@ -748,6 +897,30 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Read: 2026-12-24
 - Confirmed: yes
 
+### accounts.facts
+
+- Method and path: `GET https://api.linkedin.com/rest/organizationsLookup?ids=List(1000001)`
+- Fields: `ids`: the one organisation number that is asked about, in a `List`; the address and its fields are those of `accounts.names`. "organizationsLookup usage doesn't require administrator access.": a good answer says that the organisation stands at LinkedIn, not that the signed-in person may post for it.
+- Answer: `results`, `statuses` and `errors`, keyed by the number.
+
+```json
+{ "results": { "1000001": { "id": 1000001, "localizedName": "Example Company", "vanityName": "examplecompany", "primaryOrganizationType": "NONE", "locations": [], "name": { "localized": { "en_US": "Example Company" }, "preferredLocale": { "country": "US", "language": "en" } } } },
+  "statuses": { "1000001": 200 }, "errors": {} }
+```
+  An organisation that is not there, put together from the table of errors (404, "Organization xxxx is inactive") and the batch of `GET /rest/organizations`, which shows `statuses` 403 and an entry in `errors` for one that the member does not administer:
+
+```json
+{ "results": {}, "statuses": { "1000001": 404 }, "errors": { "1000001": { "message": "Organization 1000001 is inactive", "status": 404 } } }
+```
+
+- Must be there: `results.<number>.id`.
+- Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11
+- Read: 2026-12-25
+- Confirmed: no
+- Not confirmed: how this address tells an organisation that is inactive or not there. The table of errors names 404, "Organization xxxx is inactive", "Requested Organization/Organization is either inactive or not available.", without saying whether that is the whole answer or an entry of it.
+- Careful behaviour: "gone" only for a 200 whose `errors.<number>` has the status 404 and that has nothing about the number in `results`. A 404 to the whole request, a number in neither place or in both, and everything unreadable are unclear: a missing answer never says that the account is gone.
+- Live check: lookup_unknown_404, lookup_inactive_404
+
 ### image.start
 
 - Method and path: `POST https://api.linkedin.com/rest/images?action=initializeUpload`
@@ -774,6 +947,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: that the upload address of the Images API takes the same PUT, token and 201: the sample uses an address of the older `registerUpload` of the Assets API.
 - Careful behaviour: send PUT with the token; only the status named counts as done, anything else is unclear and the image is asked for with `image.status` or begun anew. An upload is not a post.
+- Live check: picture_upload_put, expired_picture_401
 
 ### image.status
 
@@ -1051,6 +1225,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: how `timeRange.start` is written in a protocol 2.0.0 query (`timeRange=(start:...)` is the form of the `stats` page for another finder; no sample here has a time range), and `count` and `start` as parameters; the sample rows are share and mention rows, not comment rows.
 - Careful behaviour: a read only, so nothing is posted twice. A refused time range is an error, never an empty list; a row whose ids cannot be read makes the page unclear; the next page follows the `links` or a full page.
+- Live check: notices_time_range, notices_start_count, notices_comment_row
 
 ### figures.shares
 
@@ -1083,6 +1258,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: the form `ugcPosts=List(...)`: the page shows `ugcPosts[0]=...&ugcPosts[1]=...` only.
 - Careful behaviour: a read only. A refused request is an error, never zeros; a post is given 0 only when the request was accepted and the post is missing from a readable list, as the page says.
+- Live check: figures_ugc_list, figures_more_than_ten, figures_none_left_out, figures_right_after
 
 ### figures.both
 
@@ -1101,6 +1277,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: no page shows `shares` and `ugcPosts` in one request, nor the form `ugcPosts=List(...)`.
 - Careful behaviour: a read only. If refused, an error, never zeros; a missing post counts as 0 only after a readable success.
+- Live check: figures_ugc_list, figures_both_lists, figures_more_than_ten
 
 ### comments.list
 
@@ -1119,6 +1296,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: the order, `start` and `count` as parameters, and how a next page is told (the one sample with `paging` has a single comment and empty `links`).
 - Careful behaviour: never stop at the first old comment, for the newest first is not certain; only a readable 404 for the post itself, on the first page, is an empty list; anything else that cannot be read is unclear.
+- Live check: no_comments_404, comments_newest_first, comments_start_count, comments_next_link
 
 ### comments.under
 
@@ -1137,6 +1315,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: the order, `start`, `count`, paging, and what a comment without answers gives (the 404 sentence speaks of a share).
 - Careful behaviour: a 404 here is unclear, not empty: the caller looks here for an answer of its own that was lost; read to the end before saying that there is none.
+- Live check: no_answers_404, comments_newest_first, comments_start_count, comments_next_link
 
 ### comments.one
 
@@ -1155,6 +1334,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: that the address takes an `urn:li:activity:` thread.
 - Careful behaviour: a readable 404 is "gone"; any other failure is an error, and the comment can be found in `comments.list` of the post by its id.
+- Live check: comment_one_activity
 
 ### comments.answer
 
@@ -1173,6 +1353,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: the status of the answer (no page names one; the 201 above is ours), the answer to a nested comment, and which `object` it takes when the post is known only as an `activity`. Address and fields of the request stand on the page.
 - Careful behaviour: it is an answer in public, so it is never sent twice: done only with 200 or 201 and an id that can be read; anything else that is no readable refusal is unclear, and the answer is looked for with `comments.under`.
+- Live check: answer_status_201, answer_has_comment_urn, answer_object_activity, answer_to_answer
 
 ### names.people
 
@@ -1190,6 +1371,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Confirmed: no
 - Not confirmed: the whole batch answer (the key form under `results`), whether `/v2` takes the `Linkedin-Version` header, and which permission gives other members' names to this application.
 - Careful behaviour: a read only. A person that cannot be read with certainty has no name (nothing is made up); names are not stored.
+- Live check: names_people, names_people_key, names_hidden_person
 
 ### names.organizations
 
@@ -1205,3 +1387,156 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11
 - Read: 2026-12-24
 - Confirmed: yes
+
+## Pages that differ
+
+What each page says and what is built. "Built" names what the steps of TPO11 do; where two pages disagree it is the reading that can
+neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-12-25.
+
+### States and answers of a post
+
+- **The states of a post on the way.** `schema`: `DRAFT`, `PUBLISHED`, `PUBLISH_REQUESTED`, `PUBLISH_FAILED`. `posts`, at "Get Posts": "such as: PUBLISHED , DRAFT or PROCESSING". Built: `PUBLISH_REQUESTED` and `PROCESSING` both mean "still at work"; a state nobody named is `unclear`.
+- **States of the older page only.** `ugc` names `PROCESSING_FAILED` ("a processing failure caused the publish to fail"), `PUBLISHED_EDITED` ("was published and later edited"), `ARCHIVED` ("published, then later archived ... only retrievable by the author") and `DELETED`; `schema` leaves all four out and has `lifecycleStateInfo.isEditedByAuthor` instead. Built: `PUBLISHED_EDITED` as `PUBLISHED`, `PROCESSING_FAILED` as `PUBLISH_FAILED`; `ARCHIVED` and `DELETED` prove neither that a post stands there nor that it never did: `unclear`.
+- **`PUBLISHED_FAILED`.** `schema` writes it once, at `reviewStatus`, and `PUBLISH_FAILED` everywhere else. Built: a slip of the page; as an unknown state it would be `unclear`.
+- **201 and the state after it.** `posts` promises a 201 with the id; `schema` says that a post can still be `PUBLISH_REQUESTED` and fail, and limits that to no form. Built: every 201 is `accepted`, and the look by the id decides. Questions `state_after_201_*`.
+- **The duplicate.** `ugc`: 422, "Content is a duplicate of {share or UGC URN}", "Wait 10 minutes for the duplicate restriction to expire or modify the content." `posts` does not name a duplicate at all; its 422 speaks of "semantic errors". Built: every 422 to a new post is `unclear`, `maybe_there`; nobody relies on LinkedIn to stop a second post. Question `same_words_again`.
+- **A field that is too long.** `posts`: 400 `FIELD_LENGTH_TOO_LONG`. `ugc`: 422 "Error validating the post", "a field with a length limit is too long". Built: the 400 is `refused`, `text`; the 422 stays `unclear`, for it cannot be told from a duplicate without reading LinkedIn's words.
+- **409.** `posts`: "A write conflict occurred. Retry the request." `ugc`: "Please retry the create operation." `vector`: "Retry or resolve the conflict before retrying." None says that nothing was done. Built: `unclear`, `conflict`, never sent again without a look.
+- **No right to post for a page.** `ugc`: 401, "Member is unauthorized to create UserGeneratedContent". `posts`: 403 `ACCESS_DENIED`, "the necessary company page role". Built: both `refused`, `no_right`; any other 401 is `sign_in`.
+- **What a 401 means.** `errors`: the token is empty, wrong, expired or revoked. `acl`: "Malformed requests. Typically, the Access Control fields are invalid." Built: `sign_in`; our request to `organizationAcls` has one fixed form.
+- **What a 404 means.** `errors`: something "does not exist", but "In some cases (Ads, for example)" also a restricted API. `actions`: a share without comments. `lookup`: an organisation that is "inactive or not available". `posts`: a post not found, while a second delete answers 204. Built: by request, see "Errors".
+- **The names of errors.** `posts`, `images`, `videos` and `vector` print names such as `FIELD_LENGTH_TOO_LONG` in the column "Error Message"; `marketing-errors` has them in a member `code`, with a sentence in `message`; the samples of `images` and `videos` have a sentence in `message` and no `code`. Built: `code` first, else a whole word in `message`. Question `error_name_in_code`.
+- **The name of the version header.** `errors` writes `X-LinkedIn-Version`, every other page `Linkedin-Version`. Built: `Linkedin-Version`.
+
+### Text
+
+- **The template of a hashtag.** `little` writes it in three ways: in its table `{hashtag\|#\|mytag}`; in the string of its sample, once JSON is undone, `{hashtag|\#|MyTestTag}`; in its grammar `'{hashtag|' ( # | ＃) '|' Text}'`, which is `{hashtag|#|…}`. `posts` gives a hashtag back as `{hashtag|\#|coding}`. Built: `{hashtag|\#|…}` is sent, for two pages show it in a real request or answer; both forms are read. Question `hashtag_template`.
+- **A hashtag as sent and as read.** `posts` sends `#coding` and reads the template: "The commentary field hashtag data is returned with a template." Built: a look compares the text only after templates and escapes are undone. Question `text_as_sent`.
+- **How long a text may be.** L8 and `ugc`: 3,000 characters; `posts` and `schema` name no number, and no page says whether escaping signs count. Built: 3,000 counted before escaping. Question `escapes_not_counted`.
+- **Lengths beside a post.** `article`: the title "must be less than 400 characters", the alternative text of the thumbnail "less than 4,086". `images` and `multiimage`: "Maximum length is 4,086 characters". Built: sent as it is and never cut in silence; the rule file needs the numbers (report of TPO11S01b, `For TPO9:`).
+- **Several pictures.** `multiimage`: "minimum of 2 images and maximum of 20 images". `posts` names no number. Built: at most 10, a limit of our own.
+
+### Pictures and videos
+
+- **What an expired upload address answers.** `videos` says both, on one page: "Trying to upload to expired URLs would throw a 401 error." and, in its table, 400 `EXPIRED_UPLOAD_URL`. `images` says nothing. Built: for a part both are `not_found`, `upload_gone`; for a picture, which carries the token, a 401 is `sign_in`, and the end of the address is known from `uploadUrlExpiresAt`. Questions `expired_part_401`, `expired_part_readable`, `expired_picture_401`.
+- **The size of a part.** `videos`: "The first entry is byte range: 0 - 4194303, the next one with 4194304 - 8388607", which is 4,194,304 bytes each. The same page: "Split the file into 4 MB each ( split -b 4194303 ).", one byte less. Built: the ranges of the answer, `firstByte` to `lastByte` inclusive, never a size of our own: with the command of the sample every part after the first would be shifted.
+- **The last byte.** `videos` asks for a file of 1,055,736 bytes and shows one part to `lastByte` 4194303, behind the end of the file. Built: the smaller of `lastByte` + 1 and the size of the file. Question `last_byte_is_end`.
+- **The form of `etag`.** `videos`: the sample of a header has no quotation marks, the table of fields writes `ETag: "e4383924336106965d6cd2a111beaceb"`. Built: marks around it are taken off, the rest is kept sign for sign. Question `etag_without_marks`.
+- **The largest video.** `videos`: "File size: Between 75kb and 500MB." and, at `fileSizeBytes`, "Maximum allowed Videos size is 5GB." Built: nothing in the wire; the stricter 500 MB belongs into the rule file.
+- **A token for an upload.** `vector`: an image upload "requires a valid OAuth token", a video upload "shouldn't include an OAuth token". `images` and `videos` themselves say nothing; the sample of `videos` sends none. Built: with the token for a picture, without for a part. Question `picture_upload_put`.
+- **A picture that is missing.** `images`: 400 `NOT_FOUND`. `videos`: in a batch 404 with the code `NOT_FOUND`. Built: both `not_found`, `upload_gone`, when a file is asked for.
+- **Waiting for a picture.** `images` does not say whether a post must wait for `AVAILABLE`. `vector`: "It's required that image upload completes successfully before creating a UGC Post or Share.", else "the post won't be visible to members." Built: it waits. Question `picture_not_available`.
+
+### Accounts and rights
+
+- **The name of the role.** `acl`: `CONTENT_ADMINISTRATOR`. `posts` and `multiimage`: `CONTENT_ADMIN`. Built: both names are taken for the same role.
+- **Who may post.** `posts`, `multiimage`: `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `CONTENT_ADMIN`. `ugc`: the first two and `RECRUITING_POSTER`, no content administrator. `videos`: "company admin, DSC poster, or content admin", and further down "needs to have ADMIN or DSC permissions". `images`: "must have ADMIN or DSC permissions", **no content administrator**. `comments`, `actions`: `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `RECRUITING_POSTER`. Notices and figures: `ADMINISTRATOR` alone. Built: an administrator and a content administrator may post, nobody else; a 403 of LinkedIn's is `no_right`, never a lost sign-in. Questions `content_admin_*`.
+- **`organizationTarget` or `organization`.** `acl` shows a role row with the one in most samples and the other in some. Built: either.
+- **`urn:li:company:`.** `images` reads back the `author` of a post as `urn:li:company:5515715`; `posts` writes `urn:li:organization:` both times. Built: the `author` read back is not compared; the request already names the organisation.
+- **The person in a subscription's key.** `notices`: `urn:li:user:` in the plain sample, `urn:li:person:` in the curl and the table; the finder's sample writes the member's name `member` for `user` in some rows. Not built here; see "Subscription to notices".
+
+### Comments and names
+
+- **Keeping names.** L11: profile data of other members may be cached, "24 Hour Caching". `profile`: "You may never store data returned from the Profile API for members other than the authenticated member." L11 tells a cache of 24 hours from storing; whether `profile` means a cache too, neither page says, and the live check cannot answer it. Built: the wire keeps nothing. The rule file allows 24 hours, which is what L11 permits; the strict reading of `profile` would be to ask for the name each time (report of TPO11S01b, `For TPO9:`).
+- **The `object` of a comment.** `comments`: "specify the share or the ugcPost which contains the comment", while its samples and the first of `actions` send an `urn:li:activity:`; the second sample of `actions` sends an `activity` and gets an `urn:li:ugcPost:` with the same number back. `notices`: "the object of both the nested and top level comments is the share URN", while the sample has an `activity`. Built: the share or ugcPost where it is known, else the thread of the comment's URN; read back, all three are taken. Question `answer_object_activity`.
+- **The URN of a comment.** The same: with an `activity` inside on `comments` and `notices`, with a `ugcPost` on `actions`. In a notice `generatedActivity` is `urn:li:comment:(activity:63434434348, 12345)`, the decorated `entity` `urn:li:comment:(urn:li:activity:63434434348, 12345)`, everywhere else without the blank. Built: every form is read into the long one without a blank. Questions `notice_comment_urn`, `comment_one_activity`.
+- **Which address takes an `activity`.** `comments` lists `{shareUrn|ugcPostUrn|commentUrn}` and says of 400 "Try again with a share or ugcPost URN."; its samples name comments under an `activity`. Built: the thread of the URN is asked, and the list of the post is the way out.
+- **Paging of comments.** The sample of `comments` has no `paging`, that of `actions` has one with `total`. Built: read on while there may be more; no order is relied on.
+- **Several comments by id.** `comments`: `/comments/ids=List({commentId})` in the plain sample, `/comments?ids=List({commentId})` in the curl. Not built.
+
+### Figures
+
+- **Posts in a list.** `stats` writes `ugcPosts[0]=…&ugcPosts[1]=…` beside the header `X-Restli-Protocol-Version: 2.0.0`; `protocol` has `List(…)` for that version, and `stats` itself writes `shares=List(…)`. Built: `ugcPosts=List(…)`; a refusal is an error, never zeros. Question `figures_ugc_list`.
+- **The comma in a list.** `stats`: plain in the plain sample, `%2C` in the curl. `protocol`: "but not the , grouping the fields and values". Built: plain.
+- **Pages of figures.** `stats`: "doesn't support pagination", while every sample has `"paging": { "count": 10 … }`. Built: at most ten posts in one request, so that an eleventh cannot be missing without a word. Question `figures_more_than_ten`.
+- **Unique impressions.** `stats` names `uniqueImpressionsCount` among the figures; its samples for single posts leave it out, and one sample writes `uniqueImpressionsCounts`. Built: a figure that is missing is unknown, not 0.
+
+## For the live check
+
+What no page answers. `(live tool)`: asked by `tools/posts/live-linkedin.mjs` (TPO11S11), in this order, when LinkedIn has approved our
+application; `(by hand)`: needs a second person, a public webhook or weeks of waiting. "yes" is the answer that lets what is built stand
+as it is, unless the line under a group says otherwise. After a "no": `docs/HOWTO.md` (TPO11S13) says how a fact is corrected.
+
+Errors in general. The first two are read off the errors that the run meets anyway, such as a look at an image with an invalid id.
+
+- error_body_readable: Does every 4xx of the run have a JSON body whose `status` is the HTTP status and whose `message` is a text? (live tool)
+- error_name_in_code: Does a readable 400 carry LinkedIn's name for the error, such as `INVALID_URN_ID`, in the member `code`? (live tool)
+
+Text.
+
+- hashtag_template: Is a hashtag sent as the template with an escaped sign taken with 201 and given back as a template? (live tool)
+- hashtag_underscore: May a hashtag in the template hold an escaped `_`, so that the whole word comes back as one hashtag? (live tool)
+- hashtag_accent: May a hashtag in the template hold a letter with an accent, so that the whole word comes back as one hashtag? (live tool)
+- hashtag_digits: May a hashtag in the template hold digits beside letters, so that the whole word comes back as one hashtag? (live tool)
+- escapes_not_counted: Is a text of 3,000 characters taken when the backslashes before reserved signs make it longer than 3,000? (live tool)
+- text_as_sent: Does the text come back sign for sign as it was sent, once the templates of hashtags and the escapes are taken back? (live tool)
+- link_unshortened: Does a link in the text come back unshortened? (live tool)
+
+Pictures and videos. `picture_not_available` with "yes" would allow not to wait; with either answer the waiting does no harm.
+
+- picture_upload_put: Does the upload address of the Images API take a PUT with the token and answer 201? (live tool)
+- picture_not_available: Is a post with a picture that is not yet `AVAILABLE` taken with 201? (live tool)
+- etag_without_marks: Does the header `etag` of an uploaded part come without quotation marks? (live tool)
+- last_byte_is_end: Is `lastByte` of the last part the last byte of the file, and not one behind its end? (live tool)
+- expired_part_401: Does the expired upload address of a video's part answer 401 rather than 400 with `EXPIRED_UPLOAD_URL`? (by hand)
+- expired_part_readable: Does that answer have a body that counts as readable? (by hand)
+- expired_picture_401: Does the expired upload address of a picture answer 401 as well? (by hand)
+
+Posts. The states: "no" at any of them proves that `accepted` is needed for that form.
+
+- state_after_201_text: Is a post of words alone `PUBLISHED` when it is looked at right after its 201? (live tool)
+- state_after_201_article: Is a post with a link `PUBLISHED` when it is looked at right after its 201? (live tool)
+- state_after_201_picture: Is a post with one picture `PUBLISHED` when it is looked at right after its 201? (live tool)
+- state_after_201_pictures: Is a post with several pictures `PUBLISHED` when it is looked at right after its 201? (live tool)
+- state_after_201_video: Is a post with a video `PUBLISHED` when it is looked at right after its 201? (live tool)
+- same_words_again: Is a second post of the same words within ten minutes refused with 422? (live tool)
+- delete_again_204: Does deleting a post that is already deleted answer 204 again? (live tool)
+- deleted_look_404: Does a look by its id at a deleted post answer 404? (live tool)
+- share_view_address: Does the address `https://www.linkedin.com/feed/update/<urn>/` open a post whose URN is a `urn:li:share:`? (by hand)
+
+Comments.
+
+- no_comments_404: Does the list of comments of a post without comments answer 404? (live tool)
+- no_answers_404: Does the list below a comment without answers answer 404? (live tool)
+- comments_newest_first: Does the list of comments of a post begin with the newest one? (live tool)
+- comments_start_count: Does the list of comments obey `start` and `count`? (live tool)
+- comments_next_link: Does a list of comments that goes on name its next page in `paging.links`? (live tool)
+- comment_one_activity: Does the address of one comment answer when the thread is the `urn:li:activity:` of the comment's own URN? (live tool)
+- answer_status_201: Does an answer to a comment come back with status 201? (live tool)
+- answer_has_comment_urn: Does the body of a new answer hold `commentUrn`? (live tool)
+- answer_object_activity: Is an answer taken whose `object` is an `urn:li:activity:`? (live tool)
+- answer_to_answer: Is an answer to an answer taken? (live tool)
+
+Notices.
+
+- notices_time_range: Does the list of notices take `timeRange=(start:<milliseconds>)`? (live tool)
+- notices_start_count: Does the list of notices obey `start` and `count`? (live tool)
+- notices_comment_row: Does the row of a comment in the list of notices hold the comment's URN in `generatedActivity`? (live tool)
+- notice_comment_urn: Does a notice at the webhook write a comment's URN in one of the two forms of the page's sample? (by hand)
+- notice_names_share: Does the notice of a comment name the share or ugcPost itself in `decoratedSourcePost.entity`? (by hand)
+- subscription_lives_on: Does a subscription to notices still deliver after its `expiresAt`, as long as the sign-in lives? (by hand)
+- subscription_renewed_by_put: Does a second `PUT` of the same subscription move its `expiresAt`? (by hand)
+
+Organisations and persons. For the first question the tool takes a number far above every one that LinkedIn gives out.
+
+- lookup_unknown_404: Does `organizationsLookup` tell a number that belongs to no organisation by an entry with status 404 in `errors`? (live tool)
+- lookup_inactive_404: Does it tell an inactive organisation in the same way? (by hand)
+- names_people: Does `/v2/people?ids=List(…)`, sent with our version header, give our application the name of a person? (live tool)
+- names_people_key: Does each entry of that answer hold the person's `id`, equal to the one asked for? (live tool)
+- names_hidden_person: Is a person who limits his visibility outside LinkedIn simply missing from that answer, or named in its `errors`, while the others come? (by hand)
+
+Figures. For more than ten ids the tool may fill up with ids of its own that it has deleted, or that no post has.
+
+- figures_ugc_list: Is `ugcPosts=List(…)` taken with 200? (live tool)
+- figures_both_lists: Are `shares=List(…)` and `ugcPosts=List(…)` in one request answered for both? (live tool)
+- figures_more_than_ten: Is a request with more than ten ids taken with 200? (live tool)
+- figures_none_left_out: Is a post without any figure left out of `elements`? (live tool)
+- figures_right_after: Does a request for the figures of a post made a moment ago answer 200? (live tool)
+
+A content administrator who is no administrator.
+
+- content_admin_picture: Can a content administrator upload a picture for the page? (by hand)
+- content_admin_post: Can a content administrator post for the page? (by hand)
+- content_admin_comments: Can a content administrator read and answer comments of the page? (by hand)
+- content_admin_notices: Can a content administrator read the notices of the page? (by hand)
+- content_admin_figures: Can a content administrator read the figures of the page's posts? (by hand)
