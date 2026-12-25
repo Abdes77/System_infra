@@ -642,18 +642,9 @@ describe('tenant export and deletion', () => {
     expect(await auditRows('tenants.delete', a.tenantId)).toHaveLength(0);
   });
 
-  it('refuses to export or delete a tenant another region serves, before anything is written', async () => {
-    const far = await makeTenant('far', [`${unique('far')}@example.test`]);
-    const object = { tenantId: far.tenantId, fileId: newId() };
-    await store.write({
-      ...object,
-      bytes: new TextEncoder().encode('kept'),
-      contentType: 'text/plain',
-    });
-    expect((await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie)).status).toBe(
-      200,
-    );
-    const before = await tenantCounts(far.tenantId);
+  describe('a tenant another region serves', () => {
+    let far: Awaited<ReturnType<typeof makeTenant>>;
+    let object: { tenantId: string; fileId: string };
     const inRegion = (region: string) =>
       withConn('migrator', 'platform', (c) =>
         c.query('update platform.tenants set region = $2 where id = $1::uuid', [
@@ -661,37 +652,57 @@ describe('tenant export and deletion', () => {
           region,
         ]),
       );
-    // `ca` has no deployment of its own: the one of `na` serves it.
-    for (const region of ['na', 'ca']) {
-      await inRegion(region);
-      const refused = await del(owner, far.tenantId, far.subdomain);
-      expect(refused.status).toBe(409);
-      expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
-      const archive = await exportOf(owner, far.tenantId);
-      expect(archive.status).toBe(409);
-      expect(archive.headers.get('content-disposition')).toBeNull();
-      expect(await archive.json()).toMatchObject({
-        json: { code: 'CONFLICT', data: { reason: 'other_region' } },
+
+    beforeAll(async () => {
+      far = await makeTenant('far', [`${unique('far')}@example.test`]);
+      object = { tenantId: far.tenantId, fileId: newId() };
+      await store.write({
+        ...object,
+        bytes: new TextEncoder().encode('kept'),
+        contentType: 'text/plain',
       });
-      // The tenant's own rows too: no log row of a staff member who looked at it.
-      expect(await tenantCounts(far.tenantId)).toEqual(before);
-      expect(await store.read(object)).not.toBeNull();
-      for (const action of ['tenants.delete', 'tenants.export']) {
-        expect(await auditRows(action, far.tenantId)).toEqual([]);
-      }
-      const subscriptions = 'auth.subscription where reference_id = $1::uuid';
-      expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
-      const operations = 'platform.tenant_operations where tenant_id = $1::uuid';
-      expect(await platformCount(operations, far.tenantId)).toBe(0);
-    }
-    // A tenant of the EU is answered as before.
-    await inRegion('eu');
-    const { entries } = await downloaded(far.tenantId, far.subdomain);
-    expect(entries.has('manifest.json')).toBe(true);
-    const deleted = await del(owner, far.tenantId, far.subdomain);
-    expect(deleted.status).toBe(200);
-    await deletion(deleted.data);
-    expect(await store.read(object)).toBeNull();
+      expect(
+        (await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie)).status,
+      ).toBe(200);
+    });
+
+    // `ca` has no deployment of its own: the one of `na` serves it.
+    it.each(['na', 'ca'])(
+      'refuses to export or delete it, before anything is written: %s',
+      async (region) => {
+        const before = await tenantCounts(far.tenantId);
+        await inRegion(region);
+        const refused = await del(owner, far.tenantId, far.subdomain);
+        expect(refused.status).toBe(409);
+        expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
+        const archive = await exportOf(owner, far.tenantId);
+        expect(archive.status).toBe(409);
+        expect(archive.headers.get('content-disposition')).toBeNull();
+        expect(await archive.json()).toMatchObject({
+          json: { code: 'CONFLICT', data: { reason: 'other_region' } },
+        });
+        // The tenant's own rows too: no log row of a staff member who looked at it.
+        expect(await tenantCounts(far.tenantId)).toEqual(before);
+        expect(await store.read(object)).not.toBeNull();
+        for (const action of ['tenants.delete', 'tenants.export']) {
+          expect(await auditRows(action, far.tenantId)).toEqual([]);
+        }
+        const subscriptions = 'auth.subscription where reference_id = $1::uuid';
+        expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
+        const operations = 'platform.tenant_operations where tenant_id = $1::uuid';
+        expect(await platformCount(operations, far.tenantId)).toBe(0);
+      },
+    );
+
+    it('exports and deletes it as before once the EU serves it', async () => {
+      await inRegion('eu');
+      const { entries } = await downloaded(far.tenantId, far.subdomain);
+      expect(entries.has('manifest.json')).toBe(true);
+      const deleted = await del(owner, far.tenantId, far.subdomain);
+      expect(deleted.status).toBe(200);
+      await deletion(deleted.data);
+      expect(await store.read(object)).toBeNull();
+    });
   });
 
   it('deletes A completely and changes nothing of B', async () => {
