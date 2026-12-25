@@ -94,6 +94,18 @@ function issuesOf(data: unknown): { path: string; code: string }[] | undefined {
 export const isInvalidCursor = (error: unknown): boolean =>
   toDataError(error).issues?.some((issue) => issue.code === 'invalid_cursor') ?? false;
 
+/** The connection was switched off or removed: the server then withholds the rows it kept as well. */
+const CONNECTION_STOPPED = new Set(['connection_disabled', 'connection_missing']);
+
+/**
+ * True when a data source gave no rows this time (`dataSources.rows`), though the user may have
+ * them: the server judged that before, so it says nothing of the rows that were read earlier.
+ */
+export const isOutsideFailure = (error: unknown): boolean =>
+  toDataError(error).issues?.every(
+    ({ path, code }) => path === 'dataSource' && !CONNECTION_STOPPED.has(code),
+  ) ?? false;
+
 const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
 
 /**
