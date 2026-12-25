@@ -36,6 +36,10 @@
     "reason": "Peppol access point Storecove (track T15V): calls the fixed vendor host api.storecove.com, or the operator's STORECOVE_URL (environment), with the platform's own key, carrying UBL the platform built; no tenant setting chooses the host; redirects are refused"
   },
   {
+    "file": "packages/server/src/adapters/speech.ts",
+    "reason": "Azure Speech (track TAS3): POST of a sound or of a text to speak to the fixed vendor hosts <region>.api.cognitive.microsoft.com and <region>.tts.speech.microsoft.com, the region taken from the operator's AZURE_SPEECH_REGION (environment) only when it is on the adapter's list of EU regions, with the platform's own key only in a header; no tenant setting chooses the host; redirects are refused"
+  },
+  {
     "file": "packages/server/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
   },

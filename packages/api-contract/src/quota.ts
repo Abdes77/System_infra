@@ -15,6 +15,8 @@ export const QUOTA_SITES = {
   'ai.tokens_month': ['ai.ask', 'ai.converse', 'aiBuilder.propose'],
   /** Calls of data sources and import previews to outside systems of the calendar month (UTC). */
   'datasources.calls_month': ['dataSources.rows', 'importSchedules.preview'],
+  /** Seconds of speech, heard and spoken, of the calendar month (UTC). */
+  'voice.seconds_month': ['voice.transcribe', 'voice.speak'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type QuotaKey = keyof typeof QUOTA_SITES;

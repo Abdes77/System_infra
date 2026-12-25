@@ -463,6 +463,7 @@ export const FEATURES = [
     key: 'finance.tax',
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

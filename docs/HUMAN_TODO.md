@@ -1664,3 +1664,16 @@ The part of the Google connection that writes the requests and reads the answers
   - **Spending by country (for the surcharges):** whether Google's `user_location_view`, which gives the cost by the country a person was in, covers Performance Max, whether its rows add up to the cost of the campaign, and whether Google counts the surcharge on this split.
 - **TADG-2** **Google's version `v26` ends in November 2027.** Somebody raises the version before that date (`docs/HOWTO.md`, "Raise the Google Ads API version"). Google names only the month, so plan to be done before 1 November 2027.
 - **TADG-3** **In each advertising account that uses lead forms or sends results back, a person accepts Google's terms once, by hand:** the terms for lead forms and the terms for customer data, in Google's web interface. Until then Google refuses.
+
+## Part 46: the assistant, voice (track TAS3)
+
+Nothing here is needed to start any app; without the two variables a hosted app answers that speech is not available. `assistant.voice` stays off until 12.TAS3-1 to 3 are done, and in no plan until 12.TAS3-4 is.
+
+12.TAS3-1 (**owner**, before `assistant.voice` is switched on) **Make an Azure Speech resource**: pricing tier S0, region Sweden Central. Set its key as `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION=swedencentral` in the hosting project `client`. A customer whose administrator shall switch keeping of recordings on needs the feature `settings.module` beside `assistant.voice`, and the file storage of items 2.11 and 2.12: without it no recording is kept although the switch is on.
+   - Confirm: both variables are listed in the project `client`, and the resource shows tier S0 and region Sweden Central.
+12.TAS3-2 (**owner**) **Name Microsoft Azure Speech in the list of subprocessors and in the privacy notice**, with what is sent (the sound, record type names, the workspace's name, the text to be spoken) and that a workspace may keep recordings for 30 days (a copy of a removed one can stay in the backup for up to 30 more days, item 2.11; in a closed workspace recordings stay until it is opened again or deleted).
+   - Confirm: both published texts name the provider and the 30 days.
+12.TAS3-3 (**Claude**, after 12.TAS3-1) **Run the live check**: `AZURE_SPEECH_KEY=... AZURE_SPEECH_REGION=swedencentral pnpm test:live speech`. It must hear at most 12 % of the words wrong in each language and understand MP4.
+   - Confirm: every case passes; the four `KAS13` lines and the date are recorded in `docs/BUILD_REPORT.md`.
+12.TAS3-4 (**Claude**, after 12.TAS3-1) **Read the prices in the account**, write them into `docs/plan/COSTS.md`, then set `voice.seconds_month` per plan (part 42). Until then the feature stays in no plan.
+   - Confirm: `docs/plan/COSTS.md` has the price of listening and of speaking, and every plan that gets `assistant.voice` has a value for `voice.seconds_month`.

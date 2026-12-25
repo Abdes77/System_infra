@@ -30,6 +30,11 @@
 //   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
 //             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
 //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
+// The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
+// person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
+// out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
+// rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+//
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
@@ -38,6 +43,7 @@
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
 import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+import { VOICE_RECORDING_KIND } from '@erp/server';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
@@ -107,11 +113,33 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
   return storage.records === 'split' ? 'records' : 'records_v2';
 }
 
+/** The table of the kept voice recordings: only the person who spoke knows of one. */
+const RECORDINGS_TABLE = 'voice_recordings';
+
+/** The rows about a kept voice recording in the tables that hold other rows too. */
+const ABOUT_RECORDING = {
+  file: `kind = '${VOICE_RECORDING_KIND}'`,
+  audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
+  event: `topic like 'voice.recording%'`,
+};
+const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
+  ['file_objects', ABOUT_RECORDING.file],
+  ['audit_log', ABOUT_RECORDING.audit],
+  ['audit_log_v2', ABOUT_RECORDING.audit],
+  ['outbox', ABOUT_RECORDING.event],
+  ['outbox_v2', ABOUT_RECORDING.event],
+]);
+
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /** The tenant's own tables the archive holds, from the catalog, in name order. */
 export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
-  const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, unusedRecordTable(tx.storage)];
+  const left = [
+    ...DERIVED_TABLES,
+    ...TRANSIENT_TABLES,
+    RECORDINGS_TABLE,
+    unusedRecordTable(tx.storage),
+  ];
   const tables = await tx.query<{ name: string }>(
     `select c.relname::text as name
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -318,7 +346,8 @@ export interface ExportRunnerOptions {
 const KEY = 'erp_export_key';
 
 /**
- * Reads the next page of table `tenant.<name>` after the key `after` (null: the first) in a read
+ * Reads the next page of table `tenant.<name>` after the key `after` (null: the first), without
+ * the rows of `ROWS_KEPT_OUT`, in a read
  * transaction of its own and adds its lines to `entry`. Answers the rows it read and the key of
  * the last one. The rows become bytes as soon as they arrived, inside the transaction, and never
  * leave it: rows still referred to while the commit is awaited outlive the heap's short
@@ -333,9 +362,12 @@ function addPage(
   entry: LineBuffer,
 ): Promise<{ rows: number; after: string[] | null }> {
   const keyList = shape.key.map(quote).join(', ');
-  const where = after
-    ? `where (${keyList}) > (${after.map((_, i) => `$${i + 1}`).join(', ')})`
-    : '';
+  const keptOut = ROWS_KEPT_OUT.get(name);
+  const conditions = [
+    ...(after ? [`(${keyList}) > (${after.map((_, i) => `$${i + 1}`).join(', ')})`] : []),
+    ...(keptOut ? [`not (${keptOut})`] : []),
+  ];
+  const where = conditions.length > 0 ? `where ${conditions.join(' and ')}` : '';
   const text = `select ${shape.columns.map(quote).join(', ')},
               array[${shape.key.map((k) => `${quote(k)}::text`).join(', ')}] as ${KEY}
          from tenant.${quote(name)} ${where}
@@ -519,7 +551,8 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           const ids = await db().read((tx) =>
             tx.query<{ id: string }>(
               `select id::text as id from tenant.file_objects
-                where deleted_at is null and ($1::uuid is null or id > $1::uuid)
+                where deleted_at is null and not (${ABOUT_RECORDING.file})
+                  and ($1::uuid is null or id > $1::uuid)
                 order by id limit $2`,
               [after, EXPORT_FILES_PER_UNIT],
             ),

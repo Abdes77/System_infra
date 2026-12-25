@@ -8,6 +8,7 @@ import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { vi } from 'vitest';
+import { heldConn } from '../../../db/test/held-conn.ts';
 import { addressHash } from '../../src/email/hash.ts';
 import { seedTenant } from '../../src/testing.ts';
 
@@ -37,9 +38,12 @@ export async function dropTenant(tenantId: string | undefined): Promise<void> {
   await purgeTenant(tenantId);
 }
 
+/** Kept open between the changes: many cases set limits, and opening one costs more. */
+const migrator = heldConn('migrator', 'platform');
+
 /** Sets members of the tenant's override limits (`platform.tenant_overrides.limits`). */
 export async function setLimits(tenantId: string, limits: Record<string, number>): Promise<void> {
-  await withConn('migrator', 'platform', (c) =>
+  await migrator.run((c) =>
     c.query(
       `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
        on conflict (tenant_id) do update

@@ -653,6 +653,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
+| `pnpm test:live speech` | asks Azure Speech with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`: 40 recordings in four languages (at most 12 % of the words wrong in each), WebM and MP4, one MP3 per voice; skipped without the keys |
 | `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
@@ -943,7 +944,8 @@ logos (`logo`) are the two that exist.
    address in any other way.
 4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
    its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
-   and tenant deletion already cover every kind.
+   and tenant deletion already cover every kind. The one exception: the staff export leaves out
+   `voice_recording`, which only the person who spoke may list and remove.
 5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
    A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
@@ -3135,3 +3137,26 @@ A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`,
 8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
    and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
    in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Replace the voice provider
+
+Only `packages/server/src/adapters/speech.ts` talks to Azure Speech; the names of its voices are in
+`packages/server/src/voice/voices.ts` (`docs/ARCHITECTURE.md`, "Voice in and out").
+
+1. Write a new file beside it behind `SpeechAdapter` (`transcribe`, `speak`) and let `choose` in `speech.ts` pick it
+   by its own variables, checked at each call and never at start-up; add them to `.env.example`, and empty to `env` in
+   `tools/dev/stack.mjs`, so that a local stack never asks the provider. Keep: an EU
+   endpoint, requests through `vendor-http.ts` (time and byte bounds, no redirect), one second try on 429 and 5xx,
+   only `SpeechUnavailableError` out, no log line, and the stand-in's rule. It takes the five sound kinds of
+   `SoundType`, and its `seconds` is what it measured, because that is counted.
+2. Add the file's line to `tools/checks/egress-allow.json`, with the hosts.
+3. Name its voices in `packages/server/src/voice/voices.ts`, one per language. A provider that does not take SSML
+   needs its own way to send text that can never be read as markup (`voice/ssml.ts`).
+4. Tests: `pnpm test packages/server/test/adapters` asks for the exact requests, the time limits, the second try,
+   the table of settings and no sound, text or key in any error; rewrite the cases of the requests for the new
+   provider and loosen none. `pnpm test packages/server/test/voice` asks that nothing is kept and that hostile text
+   and hostile answers do no harm.
+5. Before switching, change the two variables that `packages/server/test/live/speech.live.test.ts` asks for
+   (`missing`, near its top) to the new ones and run `pnpm test:live speech` with the new key: at most 12 % of the
+   words wrong in each language.
+6. Change the list of subprocessors and the privacy notice before a customer's sound reaches the new provider.

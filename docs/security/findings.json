@@ -570,5 +570,60 @@
     "test": "packages/server/test/advertising/transport/leak.test.ts (every other value of a call, at every door; our manager's replaced refresh token)",
     "step": "accepted",
     "reason": "low: a refresh token goes to the platform's token endpoint only, never to the API whose answer would have to hold it; the answer stays in our own code that reads it, in the tenant's own context, and names no other tenant's credential."
+  },
+  {
+    "id": "F-TAS3-1",
+    "title": "Staff signed in as an administrator could switch the keeping of voice recordings on",
+    "severity": "medium",
+    "boundary": "Staff in a support session to the workspace's own decisions",
+    "where": "packages/server/src/procedures/settings.ts (settings.module.set, settings.module.reset)",
+    "fix": "Found in TAS3S08. Q46.77 says that only the workspace itself decides whether its people's voice recordings are kept, and staff presets for the key were closed already, but settings.module.set and reset asked nothing about a support session. Both now answer FORBIDDEN in a support session for assistant / voice.keep_recordings, and for no other key.",
+    "test": "packages/server/test/voice/harden-recordings.test.ts: with refuseStaffOnRecordings removed the support session's set answers 200 and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-recordings.test.ts"
+  },
+  {
+    "id": "F-TAS3-2",
+    "title": "A sound with a lying header, cancelled before the answer, cost one second of the day however long it was",
+    "severity": "medium",
+    "boundary": "A member to the platform's bill at the speech provider",
+    "where": "packages/server/src/voice/transcribe.ts, packages/server/src/voice/sound.ts (unmeasuredSeconds)",
+    "fix": "Found in TAS3S08. The seconds beyond the header's claim were counted only when the provider answered, so calls cancelled after the sound was sent let the provider hear up to 50,000 bytes for each second counted. A call that is cancelled or cut off now fills the day with what its bytes hold at 32 kbit/s, at most two minutes, and a WAV counts at least as long as its bytes play. Sound packed tighter than 32 kbit/s (Opus at 6) can still pass by a factor of about five for cancelled calls; an answered call counts what the provider measured.",
+    "test": "packages/server/test/voice/harden-bill.test.ts: without the fill in transcribe the cancelled calls store one second each and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-bill.test.ts"
+  },
+  {
+    "id": "F-TAS3-3",
+    "title": "A WAV of 400 KB with 800 packed tags took about 300 MB of memory and two seconds",
+    "severity": "medium",
+    "boundary": "A member to the memory of the shared API process",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, hideTag)",
+    "fix": "Found in the review of TAS3S03a, measured and closed in TAS3S08. Each tag of a WAV has its own allowance for unpacking. The parser now passes over the tags of a WAV, and every file ends after 40,000 pieces read or 0.7 s of the parser's own work.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without hideTag the tags are unpacked and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
+  },
+  {
+    "id": "F-TAS3-4",
+    "title": "A file of 90 KB that starts with 60 packed ID3 tags held about 150 MB of memory, whatever kind of sound followed them",
+    "severity": "medium",
+    "boundary": "A member to the memory of the shared API process",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, MAX_TAGS)",
+    "fix": "Found in the review of TAS3S08. The parser reads up to 200 ID3 tags at the start of a file of any kind (WebM, OGG, MP4, MP3, WAV) and unpacks each with an allowance of its own; the repair of F-TAS3-3 hid only the tags inside a WAV, and the case with 800 tags before an MP3 was refused by the kind detector before the parser read it. readSound now ends a file at the third ID3 tag it starts with (sound_kind), so at most two are unpacked.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without the count of tags in TurnBlob all 60 tags are unpacked for each of the six recorded sounds and the cases fail.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
+  },
+  {
+    "id": "F-TAS3-5",
+    "title": "A WAV with a second format chunk counted as one second however long it played",
+    "severity": "medium",
+    "boundary": "A member to the platform's bill at the speech provider",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, the second `fmt ` chunk)",
+    "fix": "Found in the review of TAS3S08. The length of a WAV was counted at the rate of the last format chunk the parser met, while a player takes the one before the sound: a second format after the sound (192 kHz, eight channels, 32 bits) made 1.4 MB of 8 kHz sound count as one second, also for a call cancelled before the answer, which F-TAS3-2 had closed for the other kinds. A WAV with a second format chunk is now refused (sound_kind) before anything is counted or sent.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without the count of format chunks in TurnBlob the WAV of 175 seconds is taken as one second and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
   }
 ]

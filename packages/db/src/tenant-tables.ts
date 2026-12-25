@@ -213,6 +213,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   totals_rollups: { restore: 'keep' },
   // T15K: the VAT checks, a record of what was asked outside.
   tax_vat_checks: { restore: 'keep' },
+  // TAS3: a recording its speaker removed must not come back with a restore, and one made after
+  // the snapshot must stay listed, so that the sweep still removes its sound.
+  voice_recordings: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

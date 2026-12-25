@@ -167,16 +167,16 @@ function outputOf(config: ResolvedConfig, row: OutputRow) {
   };
 }
 
-// ---------- the cursor of `outputList` ----------
+// ---------- the cursor of `outputList` (and of `voice.recordingList`) ----------
 
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const invalidCursor = () => refuse('cursor', 'invalid_cursor');
 
 /** `base64url(JSON.stringify({ v: 1, at, id }))`: opaque to the client. */
-const encodeCursor = (p: OutputPosition): string =>
+export const encodeCursor = (p: OutputPosition): string =>
   Buffer.from(JSON.stringify({ v: 1, at: p.at, id: p.id }), 'utf8').toString('base64url');
 
-function decodeCursor(cursor: string): OutputPosition {
+export function decodeCursor(cursor: string): OutputPosition {
   if (!/^[A-Za-z0-9_-]+$/.test(cursor)) throw invalidCursor();
   let parsed: unknown;
   try {

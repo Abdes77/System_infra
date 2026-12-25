@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 52 findings, 42 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 57 findings, 47 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -401,6 +401,11 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-3732 | low | TSCH2: a chosen calendar whose first read kept failing in a way that may pass (a timeout, 503, 429) blocked no time for as long as that lasted | closed by TSCH2S08b (`packages/server/test/schedule/calendars.test.ts`) |
 | F-T12E-1 | medium | A directory token outlives its maker's roles and membership | open: medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6) |
 | F-TADH-1 | low | An answer to a tenant's own advertising connection is not cleaned of a refresh token that an earlier refresh replaced | accepted: low: a refresh token goes to the platform's token endpoint only, never to the API whose answer would have to hold it; the answer stays in our own code that reads it, in the tenant's own context, and names no other tenant's credential. |
+| F-TAS3-1 | medium | Staff signed in as an administrator could switch the keeping of voice recordings on | closed by TAS3S08 (`packages/server/test/voice/harden-recordings.test.ts`) |
+| F-TAS3-2 | medium | A sound with a lying header, cancelled before the answer, cost one second of the day however long it was | closed by TAS3S08 (`packages/server/test/voice/harden-bill.test.ts`) |
+| F-TAS3-3 | medium | A WAV of 400 KB with 800 packed tags took about 300 MB of memory and two seconds | closed by TAS3S08 (`packages/server/test/voice/harden-sound.test.ts`) |
+| F-TAS3-4 | medium | A file of 90 KB that starts with 60 packed ID3 tags held about 150 MB of memory, whatever kind of sound followed them | closed by TAS3S08 (`packages/server/test/voice/harden-sound.test.ts`) |
+| F-TAS3-5 | medium | A WAV with a second format chunk counted as one second however long it played | closed by TAS3S08 (`packages/server/test/voice/harden-sound.test.ts`) |
 
 ## Skipped live checks
 
@@ -7629,3 +7634,27 @@ What is open (details and places in `autobuild/FINDINGS.md`):
 - A person cannot set their own name in either app.
 - Not checked in any report: a real screen reader, Safari, a real phone, and real WhatsApp, e-mail and
   Calendly accounts.
+
+## Final build, track TAS3
+
+Track TAS3 built voice in and out (part 46): the adapter to Azure Speech with a stand-in, `voice.transcribe` and `voice.speak` with a person's daily and a workspace's monthly allowance, recordings kept for 30 days where the workspace switches it on (`voice.recordingList`, `voice.recordingRemove`, job `voice.recordings.sweep`, migration 4620), the browser's recorder and headers, and the page `/settings/voice`. `assistant.voice` is off unless granted and is in no plan. The microphone, sending and spoken answers are track TAS7's. See `docs/ARCHITECTURE.md`, "Voice in and out (track TAS3)". The independent review of the track is that of TAS3S08 (on Fable). The findings F-TAS3-1 to F-TAS3-5, three of that step and two of its review, are closed in `docs/security/findings.json`.
+
+Readings of step TAS3S09, on the code of commit 6061e697a, in a slow container:
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| `pnpm verify` | exit 0 | exit 0 in 3,587 s; 97,327 tests passed, 77 skipped | met |
+| `test:e2e` | all pass | 197 of 197 in 1,980 s | met |
+| KAS13, own share (stand-in) | p95 <= 200 ms | 46 ms, n = 200 | met |
+| KAS13, live | <= 12 % words wrong per language | not live | not measured |
+| Nothing kept (KTAS3-1) | 0 markers | 0 | met |
+| Size of the start of the app (KTAS3-2) | at most 500 bytes over main b069e2035 | 125 bytes more | met |
+| K1 tenant isolation | 0 leaks; 240 s | 0 leaks, 3,849 cases; 341 s | leaks met, time not met |
+| K2 permission matrix | 100 %; 100 s | 23,830 of 23,830; 109 s | share met, time not met |
+| K3 | | not measured (no `erp_perf`; the track touches no list and no total) | not measured |
+| K4 migration under load | 0 failed of >= 5,000 | 0 failed of 5,415, p50 8,424 ms, p95 10,671 ms | met |
+| K5 sign-up and provisioning | | 6.74 s and 1.38 s | met |
+| K6 navigation and shell | p95 <= 150 ms, shell <= 350 kB gzip | 72.3 ms, 319.93 kB | met |
+| K7 | 100 % | 70 of 70 | met |
+
+**Not verified.** The live run against Azure Speech (no account or key), so how well it hears, whether it takes MP4 and whether it knows the six voices by the names in `voice/voices.ts` are unknown. The provider's prices. MP4 recorded by Safari. Real telephones; of the browsers, the recorder was tried in Chromium with a made-up microphone only. What a person must do: `docs/HUMAN_TODO.md`, "Part 46: the assistant, voice (track TAS3)".

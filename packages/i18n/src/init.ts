@@ -26,6 +26,7 @@ export const NAMESPACES = [
   'money',
   'inbox',
   'meetings',
+  'assistant',
 ] as const;
 
 export type InitOptions = {

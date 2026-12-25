@@ -2903,6 +2903,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `ai` (feature `ai.chat`) | `ask` |
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
 | `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
+| `voice` (feature `assistant.voice`, no grant) | `transcribe`, `speak`, `recordingList`, `recordingRemove` (track TAS3, design part 46, 4.4: `transcribe`: at most two minutes of sound as base64 become text; kind and length come from the bytes; counted against the member's day, `voice.user_day_seconds`, and the workspace's month, `voice.seconds_month`, before the provider is asked, and a sound the provider got but did not measure (cancelled, cut off) counts what its bytes hold at 32 kbit/s; neither sound nor text is stored or logged, except the sound in a workspace that switched `voice.keep_recordings` on: 30 days, `kept: true`, at most four seconds of storing, never the text, and nothing for a person removed from the workspace meanwhile; the workspace's administrators see in the audit log that somebody was recorded (who, when, kept or removed), never the sound, its length or its language; a removed recording is gone from the app at once, while a copy can stay in the bucket's old versions for up to 30 days more; `FORBIDDEN` in a support session and a preview; `speak`, with the same limits and refusals: at most 1,500 characters become an MP3 as base64; the text is escaped, never markup; 15 characters count as a second in the same day and month; `recordingList` and `recordingRemove`: the caller's own kept recordings only, whoever the caller is; a file row of kind `voice_recording` leads to each sound and the daily job `voice.recordings.sweep`, feature `core`, removes what is past its day, half-stored, or left on one side by a tenant restore; client page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, its own lazy chunk): the list for everyone, the switch with `settings.module` and `customize`, neither in a support session; `settings.module.set` and `reset` of `assistant` / `voice.keep_recordings` answer `FORBIDDEN` in a support session, for this one key: only the workspace itself decides it) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
 | `assistantFiles` (feature `assistant.files`) | `add`, `get`, `remove` (track TAS9: the caller's own upload that no record holds, handed to the assistant for 24 hours from its upload; everything else, a support session, a preview and a tenant without `files.attachments` answer `NOT_FOUND`; `add` and `get` read the file once it is `clean`, outside any transaction, and store its lines in `tenant.assistant_files`; at most 20 per user; `remove` deletes that row, the daily job `assistant.files.sweep` the expired ones) |
@@ -5439,8 +5440,10 @@ no store.
 the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
 whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
 of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
-row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
-the store before the purge; `deleteTenant` run again succeeds.
+row whose object is missing gets no entry. Kept voice recordings (kind `voice_recording`, TAS3S05) are
+left out, their sound and every row about them (`ROWS_KEPT_OUT` in
+`packages/server-admin/src/lifecycle/export.ts`): they are the speaker's alone. Tenant deletion
+removes every object of the tenant from the store before the purge; `deleteTenant` run again succeeds.
 
 **Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
 under the kind `intake_file`, a kind of its own: no procedure lists, serves or attaches it, so
@@ -12146,3 +12149,72 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Voice in and out (track TAS3)
+
+A member's sound becomes text, and a text becomes sound, through a speech provider behind `SpeechAdapter` (`packages/server/src/adapters/speech.ts`; `docs/HOWTO.md`, "Replace the voice provider"). Feature `assistant.voice`, off unless granted. This track does not know the assistant: the microphone, sending and spoken answers are track TAS7's and are not built.
+
+### The way of a recording to the text
+
+1. The browser records with `packages/runtime/src/assistant/recorder.ts` (`startRecording`, loaded by `loadRecorder`): WebM/Opus or MP4 at 32 kbit/s, ended at 120 s, at 1,400,000 bytes or when the page is left, the microphone released in the same call. Nothing calls it yet.
+2. `voice.transcribe` takes base64. `readSound` (`packages/server/src/voice/sound.ts`) reads kind and length from the bytes: `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/mpeg` or `audio/wav`; at most 1,500,000 bytes and 120 s (up to 121 s is taken); compressed sound with more than 50,000 bytes for each second claimed is `sound_kind`, as are two sound tracks and a WAV with compressed sound or a second format inside.
+3. The language: `lang`, else the member's own, else English. The seconds are counted (below), then the adapter sends the sound, one locale and at most 50 names as phrases.
+4. The text comes back. A sound the provider measures at more than 121 s is `sound_long`, an answer of more than 10,000 characters `AI_UNAVAILABLE`, an empty one `sound_empty`. Then the sound is kept, if the workspace keeps recordings.
+
+### The way of a text to a sound
+
+`voice.speak` takes at most 1,500 characters (code points). The characters XML forbids and the outer spaces are left out, the rest is escaped into SSML (`voice/ssml.ts`, never markup) and spoken by the one voice of the language (`voice/voices.ts`: English, Swedish, German, French, Spanish, Arabic). The answer is an MP3 in base64.
+
+### The four procedures
+
+All refuse a support session and a preview (`FORBIDDEN`); without the feature they are `NOT_FOUND`. Listening has 20 s and speaking 10 s at the provider, one second try on 429 or 5xx inside that time, no redirect.
+
+| Procedure | Effect | Codes of its own |
+| --- | --- | --- |
+| `voice.transcribe` | spend, quota `voice.seconds_month` | `VALIDATION`: `sound_kind`, `sound_long`, `sound_empty`, `voice_language`, `voice_day`; `AI_UNAVAILABLE` (`config`, `provider`); `QUOTA_EXCEEDED` |
+| `voice.speak` | spend, the same quota | `VALIDATION`: `voice_text_empty`, `voice_language`, `voice_day`; `AI_UNAVAILABLE`; `QUOTA_EXCEEDED` |
+| `voice.recordingList` | read | `VALIDATION`: `invalid_cursor` |
+| `voice.recordingRemove` | change | `NOT_FOUND` for every id that is not a whole recording of the caller |
+
+Without `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` a stand-in answers where `APP_ENV` is `development` or `test` and neither `VERCEL` nor `VERCEL_ENV` is set. Elsewhere, with one of the two only, or with a region that is not on the adapter's list of EU regions (`EU_SPEECH_REGIONS`), a call is `AI_UNAVAILABLE`, `config`; no app fails to start.
+
+### What is counted, where and before what
+
+| Count | Where | When |
+| --- | --- | --- |
+| Month quota `voice.seconds_month` over `voice_seconds`; no value in the limits means no quota | the quota of `voice/limits.ts` | checked first, before the person's day; refuses only when limits are enforced |
+| The person's seconds of a UTC day, heard and spoken together, `voice.user_day_seconds` (default 1,800) | the shared counters, key `voice-seconds:<tenant>:<user>` | taken all or none before the provider is asked; never given back |
+| `voice_requests` | usage | before the provider is asked |
+| `voice_in_seconds`, `voice_out_characters`, `voice_seconds` | usage | after the provider answered |
+
+Heard seconds are the length read from the bytes, rounded up; when the provider measures more, its figure counts. Spoken seconds are the characters divided by 15, rounded up. A sound that was sent and not measured (cancelled, cut off, no usable answer) counts against the day at least what its bytes hold at 32 kbit/s, up to 120 s (a WAV: its own length). A call the provider fails or does not answer keeps its seconds of the day and adds no `voice_seconds`.
+
+### What is kept
+
+By default nothing: neither the sound nor the text is in a table, a log line, an error or a trace (`packages/server/test/voice/nothing-kept.test.ts`, `harden-traces.test.ts`).
+
+With the setting `voice.keep_recordings` of module `assistant` (off; scope tenant only, so no staff preset; staff in a support session may neither set nor reset it) the sound of a successful `voice.transcribe` is kept for 30 days, never the text. It needs the object store, room under `storage.bytes` and a speaker who is still a member. The order (`voice/recordings.ts`):
+
+- Writing: the rows (`tenant.file_objects` of kind `voice_recording`, status `uploading`, and `tenant.voice_recordings`, migration 4620), then the object, then status `clean`. All of it has 4 s; after that, or on any failure, the text is answered with `kept: false`. (Only when the last commit itself passes the 4 s is a recording listed although the answer said `false`.) Without the object store nothing is kept, while the page and `keeping` still say that the setting is on.
+- Removing: the object first, then the rows: the row of `voice_recordings` is deleted, the row of `file_objects` gets `deleted_at` and stays (who, when, kind and size, no sound).
+
+Only the speaker lists and removes a recording, and no procedure plays one. The workspace's administrators see in the audit log that somebody was recorded (who, when, kept or removed), with the id alone; platform staff can see those rows in their own audit list, and so can staff in a support session who have the right to the audit log. Recordings of a person removed from the workspace stay until their last day, seen by nobody. A removed recording is gone from the app at once; where the bucket keeps old versions (`docs/HUMAN_TODO.md`, item 2.11) a copy stays up to 30 days more.
+
+The daily job `voice.recordings.sweep` (feature `core`, so it runs without `assistant.voice`; at most 200 a run) removes recordings past their day and files still `uploading` after an hour, sound first. Jobs run in active workspaces only, so in a closed one the recordings stay past their day, until it is opened again or deleted. Because it only deletes, it shall run in every billing stage, by `defineJob({ account: 'records' })`: wanted, not built.
+
+### Restore and staff export
+
+- A tenant restore switches keeping off (replay hook `voice.keep_recordings.off`, also run by `pnpm tenant:restore`). `voice_recordings` has the restore kind `keep` while the file rows go back to the snapshot, so the sweep has two rules for what is left on one side: a recording without a live file row is removed at once, and a recording file older than an hour without a recording (of the last 90 days) is removed too.
+- The staff export leaves recordings out: the table `voice_recordings`, the sounds, and the rows about one in `file_objects`, the audit log and the outbox (`packages/server-admin/src/lifecycle/export.ts`).
+
+### Browser headers and the page
+
+`apps/client/vercel.json` sends `Permissions-Policy` with `microphone=(self)` and a policy with `media-src 'self' blob:`; admin and portal keep `microphone=()` and no `media-src` (`packages/server/test/security/F-07-headers.test.ts`, check `deploy-config`).
+
+The page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, menu entry with `assistant.voice`): the switch for a user with the feature `settings.module` and the right `customize`, the own recordings with "Remove" for everyone with the feature; in a support session neither. It records and plays nothing.
+
+### What leaves for the provider
+
+The sound; the workspace's name and the names of the record types the member sees, as phrases (no record data; a name over 60 characters is left out); the language; for speaking, the text and the voice. The provider of today is Azure Speech in an EU region, and it stores nothing after the answer: its pages `speech-to-text/data-privacy-security` (fast transcription) and `text-to-speech/data-privacy-security` (real-time synthesis), read 22 December 2026, in `docs/design/part-46.md` D11.
+
+Our own share of a transcription, measured with the stand-in: p95 46 ms over 200 calls (KAS13, target at most 200 ms). The share of words the provider hears wrong is not measured.

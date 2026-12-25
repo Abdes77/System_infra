@@ -7,7 +7,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
 import { type DbTarget, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
@@ -20,7 +19,6 @@ import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { createExportRunner } from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
-import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import {
@@ -29,6 +27,7 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { exportFile, lines, tableEntries, tableLines, untar } from './archive.ts';
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -65,6 +64,8 @@ const STAGE = ['restore_stage'];
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
+/** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
+const SPEAKERS_OWN = ['voice_recordings'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -272,70 +273,6 @@ async function storeFiles(
   return { live, deleted };
 }
 
-/**
- * The file of an export operation run to its end through the tick's inline run with `runner`
- * (default: the tick's own), read from the ops store.
- */
-async function exportFile(
-  operationId: string,
-  runner?: ReturnType<typeof createExportRunner>,
-): Promise<Buffer> {
-  let state: string | null = null;
-  for (let i = 0; i < 20 && state !== 'done'; i++) {
-    state = await runOperationInline(
-      operationId,
-      20_000,
-      runner ? { seams: { runners: { export: runner } } } : {},
-    );
-    expect(state, 'the export ends done').not.toMatch(/failed|cancelled/);
-  }
-  expect(state).toBe('done');
-  const [row] = await withConn('migrator', 'platform', (c) =>
-    c.query<{ key: string }>(
-      `select result->>'key' as key from platform.tenant_operations where id = $1::uuid`,
-      [operationId],
-    ),
-  );
-  const bytes = await opsStore()?.read(row?.key as string);
-  expect(bytes, 'the file of the export').toBeTruthy();
-  return Buffer.from(bytes as Uint8Array);
-}
-
-/** The entries of a gzip-compressed tar archive: name to bytes. */
-function untar(archive: Buffer): Map<string, Buffer> {
-  const tar = gunzipSync(archive);
-  const entries = new Map<string, Buffer>();
-  let at = 0;
-  while (at + 512 <= tar.length) {
-    const header = tar.subarray(at, at + 512);
-    if (header.every((b) => b === 0)) break;
-    const text = (from: number, to: number) =>
-      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
-    const name = text(0, 100);
-    const size = Number.parseInt(text(124, 136), 8);
-    let sum = 0;
-    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
-    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
-    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-}
-
-const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
-  (entry?.toString('utf8') ?? '')
-    .split('\n')
-    .filter((l) => l !== '')
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-
-/** The entries of a tenant table (`tenant/<table>/<00001>.jsonl`, …), in order. */
-const tableEntries = (entries: Map<string, Buffer>, table: string): string[] =>
-  [...entries.keys()].filter((k) => k.startsWith(`tenant/${table}/`)).sort();
-
-/** The lines of every entry of a tenant table, in order. */
-const tableLines = (entries: Map<string, Buffer>, table: string): Record<string, unknown>[] =>
-  tableEntries(entries, table).flatMap((name) => lines(entries.get(name)));
-
 describe('tenant export and deletion', () => {
   let owner: StaffTestSession;
   let support: StaffTestSession;
@@ -472,7 +409,7 @@ describe('tenant export and deletion', () => {
     expect(manifest.format).toBe(2);
     expect(manifest.snapshot).toBe('live');
     expect(manifest.tenantId).toBe(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, ...SPEAKERS_OWN, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {

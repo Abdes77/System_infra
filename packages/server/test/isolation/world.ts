@@ -109,6 +109,7 @@ import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+import { seedRecording } from '../voice/recordings-support.ts';
 import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
@@ -1461,6 +1462,12 @@ async function buildTenant(
     }),
     events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
   });
+  // Two kept voice recordings of the owner (TAS3S05), the second past its day: `voice.recordings.sweep`
+  // of another tenant would take it if it looked beyond its own.
+  const voiceRecording = await seedRecording(seeded.tenantId, user(ownerEmail));
+  const oldRecording = await seedRecording(seeded.tenantId, user(ownerEmail), {
+    ageHours: 31 * 24,
+  });
   // A report export of each format the owner asked for (part 10, T10B), `queued`: the jobs
   // `reports.export.pdf` and `reports.export.xlsx` make them.
   const reportOutput = async (format: 'pdf' | 'xlsx'): Promise<string> => {
@@ -1701,6 +1708,7 @@ async function buildTenant(
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
+    voiceRecordingId: voiceRecording.id,
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
@@ -1799,6 +1807,10 @@ async function buildTenant(
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
+      ids.voiceRecordingId,
+      voiceRecording.fileId,
+      oldRecording.id,
+      oldRecording.fileId,
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,

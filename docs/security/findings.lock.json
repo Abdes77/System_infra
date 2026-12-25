@@ -310,5 +310,35 @@
     "step": "accepted",
     "severity": "low",
     "fix": "Not closed for a tenant's own connection: `storeTokens` seals the new pair of tokens over the old one, so once a platform has replaced a refresh token, later calls of the transport do not know the old one and cannot take it out of an answer that holds it. Within the call that refreshed, both are cleaned. For our manager's credential it is closed by TADHS16 (`madeWith` in the box of `platform.ads_managers`). To close it here too, keep the replaced token under a reserved name of `OAUTH_SECRET_NAMES` (connectors/registry.ts, which that step could not change) and give it to `madeFrom` in `readToken`."
+  },
+  {
+    "id": "F-TAS3-1",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in TAS3S08. Q46.77 says that only the workspace itself decides whether its people's voice recordings are kept, and staff presets for the key were closed already, but settings.module.set and reset asked nothing about a support session. Both now answer FORBIDDEN in a support session for assistant / voice.keep_recordings, and for no other key."
+  },
+  {
+    "id": "F-TAS3-2",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in TAS3S08. The seconds beyond the header's claim were counted only when the provider answered, so calls cancelled after the sound was sent let the provider hear up to 50,000 bytes for each second counted. A call that is cancelled or cut off now fills the day with what its bytes hold at 32 kbit/s, at most two minutes, and a WAV counts at least as long as its bytes play. Sound packed tighter than 32 kbit/s (Opus at 6) can still pass by a factor of about five for cancelled calls; an answered call counts what the provider measured."
+  },
+  {
+    "id": "F-TAS3-3",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in the review of TAS3S03a, measured and closed in TAS3S08. Each tag of a WAV has its own allowance for unpacking. The parser now passes over the tags of a WAV, and every file ends after 40,000 pieces read or 0.7 s of the parser's own work."
+  },
+  {
+    "id": "F-TAS3-4",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in the review of TAS3S08. The parser reads up to 200 ID3 tags at the start of a file of any kind (WebM, OGG, MP4, MP3, WAV) and unpacks each with an allowance of its own; the repair of F-TAS3-3 hid only the tags inside a WAV, and the case with 800 tags before an MP3 was refused by the kind detector before the parser read it. readSound now ends a file at the third ID3 tag it starts with (sound_kind), so at most two are unpacked."
+  },
+  {
+    "id": "F-TAS3-5",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in the review of TAS3S08. The length of a WAV was counted at the rate of the last format chunk the parser met, while a player takes the one before the sound: a second format after the sound (192 kHz, eight channels, 32 bits) made 1.4 MB of 8 kHz sound count as one second, also for a call cancelled before the answer, which F-TAS3-2 had closed for the other kinds. A WAV with a second format chunk is now refused (sound_kind) before anything is counted or sent."
   }
 ]

@@ -3396,6 +3396,9 @@
       "ai": {
         "tokens_month": "This workspace has used its AI allowance for this month."
       },
+      "voice": {
+        "seconds_month": "This workspace has used its voice allowance for this month."
+      },
       "other": "This workspace has reached a usage limit."
     }
   },
@@ -3893,6 +3896,45 @@
       "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
       "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
       "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
+    }
+  },
+  "assistant": {
+    "voice": {
+      "keepRecordings": "Keep voice recordings",
+      "keepRecordingsHelp": "When this is on, voice recordings are kept for 30 days and then removed from the app. Only the person who spoke can see and remove them. Administrators can see in the audit log who was recorded and when, but never the sound. A copy of a removed recording can stay in the backup for up to 30 more days. Restoring the workspace to an earlier moment switches this off. When this is off, no recording is kept.",
+      "page": {
+        "menu": "Voice",
+        "title": "Voice",
+        "intro": "See whether this workspace keeps voice recordings, and remove your own.",
+        "support": "Voice recordings are only for the person who spoke. They are not shown while staff are signed in as this person.",
+        "retry": "Try again",
+        "settingHeading": "For the whole workspace",
+        "settingLoading": "Loading the setting…",
+        "settingLoadFailed": "The setting could not be loaded.",
+        "switchingOff": "After you switch this off, no new recordings are kept. The ones already there stay until their last day, unless the person who spoke removes them.",
+        "saving": "Saving…",
+        "saved": "Saved.",
+        "saveFailed": "The change could not be saved.",
+        "conflict": "Someone else changed this setting. You now see the newest value.",
+        "recordings": "Your recordings",
+        "keepingOn": "This workspace keeps voice recordings for 30 days. Only you can see and remove yours. They cannot be played. Administrators can see that you were recorded and when, but never the sound.",
+        "keepingOff": "This workspace keeps no voice recordings.",
+        "keepingOffLeft": "This workspace keeps no new voice recordings. The ones below stay until their last day, unless you remove them.",
+        "loading": "Loading your recordings…",
+        "loadFailed": "Your recordings could not be loaded.",
+        "empty": "You have no kept recordings.",
+        "recorded": "Recorded",
+        "lastDay": "Last day",
+        "loadMore": "Load more",
+        "more": "Recordings now in the list: {{shown}}",
+        "remove": "Remove",
+        "removing": "Removing…",
+        "removeTitle": "Remove this recording?",
+        "removeText": "The recording of {{when}} will be removed from the app. You cannot get it back. A copy can stay in the backup for up to 30 more days.",
+        "removed": "The recording was removed.",
+        "gone": "The recording is no longer there.",
+        "removeFailed": "The recording could not be removed."
+      }
     }
   }
 }

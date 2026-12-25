@@ -82,6 +82,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,
   resetWorkflowCheckCache,

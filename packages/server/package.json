@@ -22,7 +22,8 @@
     "./experiments": "./src/experiments/index.ts",
     "./portal": "./src/portal/index.ts",
     "./shutdown": "./src/shutdown.ts",
-    "./sso/secrets": "./src/sso/secrets.ts"
+    "./sso/secrets": "./src/sso/secrets.ts",
+    "./voice/settings": "./src/voice/settings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -72,6 +73,7 @@
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
     "libphonenumber-js": "catalog:",
+    "music-metadata": "catalog:",
     "@erp/settings-registry": "workspace:*",
     "openid-client": "catalog:",
     "@node-saml/node-saml": "catalog:"

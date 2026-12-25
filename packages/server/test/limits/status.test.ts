@@ -100,6 +100,7 @@ describe('limits.status', () => {
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
       ['datasources.calls_month', 'month'],
+      ['voice.seconds_month', 'month'],
       ['webhooks.deliveries_month', 'month'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
@@ -124,6 +125,7 @@ describe('limits.status', () => {
       'ai.tokens_month',
       'api.calls_month',
       'datasources.calls_month',
+      'voice.seconds_month',
       'webhooks.deliveries_month',
     ]);
     expect(itemOf(status, 'api.calls_month')).toEqual({
