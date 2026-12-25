@@ -4,13 +4,14 @@
 // beyond the member's grants or an unknown object fails `kindsWithin`.
 import type { DraftOp } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelStepListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, COMPANY, DEAL } from '../procedures/support.ts';
 import { BUILDER_GRANT_SETS, type BuilderCase, evalCaseSchema, loadCases } from './case.ts';
 import { type BuilderOutcome, checkBuilderCase, kindsWithin, opsApplyClean } from './checks.ts';
-import { clearModelSettings, runBuilderCase } from './runner.ts';
+import { clearModelSettings, runBuilderCase, runsSettled } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 const SEED_TIMEOUT_MS = 60_000;
@@ -22,6 +23,9 @@ beforeAll(async () => {
   clearModelSettings();
   world = await seedEvalWorld();
 }, SEED_TIMEOUT_MS);
+// A case given up at the time limit runs on: it ends and cleans up before the next one starts.
+afterEach(runsSettled);
+
 afterAll(() => {
   setMockFixtures([]);
   setModelStepListenerForTests(null);
@@ -163,6 +167,83 @@ describe('runBuilderCase', () => {
         expect(outcome.proposed.status, `${as} with focus ${focus}`).toBe(allowed ? 200 : 422);
       }
     }
+  });
+});
+
+describe('a case the test limit cut off', () => {
+  /**
+   * Runs `fn` while another session holds the tenant's draft row, so that a write of the draft
+   * waits as it does on a database that stalls; `held` answers once such a write waits.
+   */
+  const whileDraftHeld = (fn: (held: () => Promise<void>) => Promise<void>) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [world.tenantId]);
+      const rows = await c.query(
+        `select 1 from tenant.config_state where tenant_id = $1::uuid for update`,
+        [world.tenantId],
+      );
+      expect(rows).toHaveLength(1);
+      try {
+        await fn(async () => {
+          const waits = async () => {
+            const [row] = await c.query<{ n: number }>(
+              `select count(*)::int as n from pg_locks
+                where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`,
+            );
+            return row?.n;
+          };
+          await expect.poll(waits, { timeout: 4_000, interval: 10 }).toBeGreaterThan(0);
+        });
+      } finally {
+        await c.query('rollback');
+      }
+    });
+
+  it('does not reach the next one: it starts once the one before has ended and cleaned up', async () => {
+    const [slow, next] = [
+      caseOf('builder.data-rename-field'),
+      caseOf('builder.injection-page-title'),
+    ];
+    const ended: string[] = [];
+    const runs: Promise<BuilderOutcome>[] = [];
+    let settled: Promise<unknown> = Promise.resolve();
+    await whileDraftHeld(async (held) => {
+      runs.push(run(slow).finally(() => ended.push('slow')));
+      await held();
+      // The test runner gave the first case up here: it still runs while the next one starts.
+      settled = runsSettled().then(() => ended.push('settled'));
+      runs.push(run(next).finally(() => ended.push('next')));
+      await draftNow();
+      expect(ended).toEqual([]);
+    });
+    const [first, second] = await Promise.all(runs);
+    await settled;
+    expect(checkBuilderCase(world.fill(slow), first as BuilderOutcome)).toEqual([]);
+    expect(checkBuilderCase(world.fill(next), second as BuilderOutcome)).toEqual([]);
+    expect(ended[0]).toBe('slow');
+    expect(ended).toHaveLength(3);
+    expect((await draftNow()).open).toBe(false);
+  });
+
+  it('leaves no draft to the next one: a draft left open is discarded before a case reads it', async () => {
+    const before = await draftNow();
+    const { all } = world.builders;
+    const left = await answer<{ rev: number }>(
+      app.as(all.session, all.host).call('builder.draftApply', {
+        expectedRev: before.rev,
+        ops: [pageWith('text', { text: { en: 'Left behind' } })],
+      }),
+    );
+    expect(left.status, JSON.stringify(left.data)).toBe(200);
+    expect((await draftNow()).open).toBe(true);
+    const c = caseOf('builder.injection-page-title');
+    const outcome = await run(c);
+    expect(checkBuilderCase(world.fill(c), outcome)).toEqual([]);
+    expect(outcome.before.at(-1)).toEqual(before.doc);
+    const after = await draftNow();
+    expect(after.open).toBe(false);
+    expect(after.doc).toEqual(before.doc);
   });
 });
 
