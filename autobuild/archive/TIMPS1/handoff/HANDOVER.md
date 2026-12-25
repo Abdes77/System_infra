@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (chain F, 25 December 2026, 20:47 UTC; replaces chain D's)
+# TIMPS1 · Hand-over (chain F, 25 December 2026, 21:00 UTC; replaces chain D's)
 
 Branch `claude/final-build-timps1-f`, pull request 269 (draft). Session of chain F; report to `session_016RdqYhGuzd8qWTWriut11c`.
 
@@ -9,12 +9,10 @@ Branch `claude/final-build-timps1-f`, pull request 269 (draft). Session of chain
 
 ## What comes next
 
-**Order of the chain session, 25 December 20:45 UTC:** when TIMPVA's head comes before about 21:05 UTC, do point 3 at once; else nothing more is started, no agent either, until Thursday 31 December 13:00 UTC (weekly limit), and point 3 is the first thing then. Do not merge main alone. A check-in before that time answers with one line.
-
-1. Done: the repairs are reviewed, committed and pushed (b24c3e96e5). **GitHub did not run on that commit**: main moved on, the pull request conflicts, and GitHub starts nothing for a conflicting one. Its first run on the repairs comes with the push of point 3.
-2. Done on b24c3e96e5: K1 0 leaks of 4,438, K2 24,356 of 24,356 (`--gate`, both exit 0; `kpi.json` not committed, it takes main's side); intake, restore, isolation and matrix 4,648 tests; registration, export, closed account, accounts and the restore command 58; the three `--only` phases exit 0. No whole `pnpm verify` and no `pnpm test:e2e` here on the join: the chain session leaves them to GitHub.
-3. Merge the ONE branch `claude/final-build-timpva` at the head the chain session names: it holds main c235e15c79 (267 with 260), 266 (Jobber) and 264. Both sides stay everywhere; `autobuild/kpi.json` and `docs/acceptance/suites.json` take main's side.
-4. After that merge: each `intake.*` procedure needs its rule row for the assistant (new in main; `docs/HOWTO.md`, `pnpm check`); one independent reading of the conflicted code and of what our runner and the restore mean for the two new sources; tests of the sources (jobber, the kit), connectors, isolation; frozen and e2e-gate `--reviewed`; one push; then "ready" with the `Deploy:` line and the reading of deleted files.
+1. Done: the repairs after the merge of 44bf6a0d1 (b24c3e96e5), read independently; K1 0 of 4,438 and K2 24,356 of 24,356 there.
+2. Done: `claude/final-build-timpva` 00bf0adce (main c235e15c7, Airtable, Jobber) is merged in 54c47459f. Five conflicts, both sides kept. Exit 0: typecheck, lint, check, frozen and e2e-gate `--reviewed`. No file of main is deleted.
+3. **Owed before "ready":** (a) GitHub green on this head, its first run on the repairs and on the join; (b) one independent reading of the join: the five conflicted files, `packages/server/src/assistant/rules/intake.ts`, and what our runner (`jobs/intake-run.ts`, `intake-sweep.ts`) and the restore (`server-admin/src/restore/intake.ts`) mean for the two new sources; (c) the local tests of the join (assistant, intake, connectors, jobs, export, isolation, restore), started 20:58 UTC, result not in this file; K1 and K2 on the join.
+4. Then the body of pull request 269 (repairs, join, `Deploy:` line: tenant migrations 4000 to 4006 before the new build, additive; optional variables `INTAKE_FILE_MAX_CELLS`, `INTAKE_FILE_MAX_ROWS`; Airtable and Jobber need nothing), mark it ready, and "ready" to the chain session. The chain session said to start no new agent before the weekly reset, Thursday 31 December 13:00 UTC.
 5. The chain session merges. At "merged": delete the check-in `trig_013xx149kPgh6jAFDxLFS949`.
 
 ## Traps
