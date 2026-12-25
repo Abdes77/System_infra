@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:02:25Z",
-  "runner": "01Mqro976GX6bw2K7HWqg7i7",
+  "runner": "01LiNex2esrz3nuuVY6Q5Ayt",
   "lean": true,
   "current": null,
   "steps": {
@@ -169,7 +169,8 @@
     "TUI09S18",
     "TUI09S19"
   ],
-  "watchdog": "trig_01HJH9MDiamHTFXoEdTGRYHh",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "reason": "orders between steps"
+  "reason": "orders between steps",
+  "taken_over_at": "2026-12-25T06:44:47Z"
 }
