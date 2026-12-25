@@ -1,7 +1,8 @@
 # TS9C hand-over (chain F, session_016RdqYmDy139R2AT6WUSycZ, 25 December 2026)
 
-- Done and reviewed: TS9CS01, TS9CS05a, the merge of main b069e2035, TS9CS02, TS9CS03, TS9CS04, TS9CS05b (Fable permissions reviews of TS9CS05a, TS9CS04 and TS9CS05b done: no must finding; repairs of the last in TS9CS05d).
-- The corrected briefs of TS9CS05d, TS9CS05c and TS9CS06 to TS9CS12 are in place; nothing waits outside the plan.
-- Next command: `node autobuild/ab.mjs start`, then the loop of autobuild/ORCHESTRATOR.md. TS9CS09 gets a Fable reading beside their review (autobuild/FABLE_OWED.md) while the account's Fable usage is under 70 %.
+- Done and reviewed: TS9CS01, TS9CS05a, the merge of main b069e2035, TS9CS02, TS9CS03, TS9CS04, TS9CS05b (Fable permissions reviews of TS9CS05a, TS9CS04 and TS9CS05b done: no must finding; repairs of the last in TS9CS05d), TS9CS05d (built and reviewed). 7 of 15 steps.
+- The corrected briefs of TS9CS05c and TS9CS06 to TS9CS12 are in place; nothing waits outside the plan.
+- The run is PAUSED (account near its limit, 04:30 UTC). After the reset: `node autobuild/ab.mjs resume`, then `next` (TS9CS05c, large, full verify), then the loop of autobuild/ORCHESTRATOR.md. TS9CS09 gets a Fable reading beside their review (autobuild/FABLE_OWED.md) while the account's Fable usage is under 70 %.
+- Seen in the TS9CS05d review: `pnpm kpi:k1` red in 2 of 4 runs on lifecycle.test.ts line 1097 (`queued` for `running`), cause not found then; see autobuild/FINDINGS.md if an entry was added.
 - To change a later brief: `ab.mjs pause` before the gate that closes a step, then edit, `replan`, `resume`, `next`.
 - At closing: delete this folder.
