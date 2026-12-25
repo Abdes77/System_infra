@@ -726,6 +726,30 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(tenantId)).toEqual(since);
   });
 
+  it('an invoice that names no subscription changes no clock', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const customer = rig.mock.state.subscriptions.get(sub)?.customer;
+    // A one-off invoice of the tenant's customer, made by hand at Stripe, that failed.
+    const failed = buildEvent('invoice.payment_failed', {
+      ...fixture('invoice.payment_failed').data.object,
+      customer,
+      parent: null,
+    });
+    expect((await rig.post(failed)).status).toBe(200);
+    expect(await pastDueOf(tenantId)).toBeNull();
+    // And one that was paid clears no clock of the subscription.
+    await rig.mock.renew(sub, 'failed');
+    const since = await pastDueOf(tenantId);
+    expect(since).not.toBeNull();
+    const paid = buildEvent('invoice.paid', {
+      ...fixture('invoice.paid').data.object,
+      customer,
+      parent: null,
+    });
+    expect((await rig.post(paid)).status).toBe(200);
+    expect(await pastDueOf(tenantId)).toEqual(since);
+  });
+
   it('a read at Stripe that fails: the event is released and repeated, never taken as done', async () => {
     const { tenantId, sub } = await paidSignup(2);
     // A seat change, in its first run.
