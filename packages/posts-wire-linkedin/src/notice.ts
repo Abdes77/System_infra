@@ -93,7 +93,11 @@ function noticesIn(
   for (const entry of entries) {
     const notice = noticeIn(entry, postOf(entry));
     if (notice === null) whole = false;
-    else if (notice !== 'other') seen.set(changeKey(entry, notice), notice);
+    else if (notice !== 'other') {
+      const key = changeKey(entry, notice);
+      // The decorated post can be missing in one of the two: the one that names our post counts.
+      if ((seen.get(key)?.postExternalId ?? null) === null) seen.set(key, notice);
+    }
   }
   return { notices: [...seen.values()], whole };
 }

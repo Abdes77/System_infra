@@ -133,6 +133,9 @@ describe('the list of comments', () => {
         comment(6, { actor: 'urn:li:organizationBrand:1000001' }),
         comment(7, { actor: 'urn:li:person:1000001' }),
         comment(8, { actor: 'urn:li:other:1000001' }),
+        // A person's older names: the number is a member's, not an organisation's.
+        comment(9, { actor: 'urn:li:member:1000001' }),
+        comment(10, { actor: 'urn:li:user:1000001' }),
       ]),
     );
     expect(itemsOf(found).map((c) => c.own)).toEqual([
@@ -144,6 +147,8 @@ describe('the list of comments', () => {
       false,
       false,
       true,
+      false,
+      false,
     ]);
   });
 

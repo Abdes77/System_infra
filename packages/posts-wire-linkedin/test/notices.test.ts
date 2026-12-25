@@ -127,6 +127,16 @@ describe('the body of a notice', () => {
     expect(readNotice(hook(entry(), second))).toHaveLength(2);
   });
 
+  it('keeps the post of the same change told twice, whichever of the two names it', () => {
+    const named = entry({ decoratedSourcePost: { entity: SHARE } });
+    for (const pair of [
+      [named, entry()],
+      [entry(), named],
+    ]) {
+      expect(readNotice(hook(...pair))).toStrictEqual([{ ...ADDED, postExternalId: SHARE }]);
+    }
+  });
+
   it.each<[string, Uint8Array]>([
     ['no JSON', bytes('not json')],
     ['null', bytes('null')],

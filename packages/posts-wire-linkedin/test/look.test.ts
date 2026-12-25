@@ -226,6 +226,7 @@ describe('a post by its id', () => {
         'urn:li:person:aB3dEf',
         `urn:li:person:${ACCOUNT}`,
         `urn:li:member:${ACCOUNT}`,
+        `urn:li:user:${ACCOUNT}`,
         `urn:li:organizationBrand:${ACCOUNT}`,
         ACCOUNT,
         '',

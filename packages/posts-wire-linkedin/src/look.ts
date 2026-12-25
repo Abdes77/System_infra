@@ -91,7 +91,7 @@ const urlOf = (id: string): string => `https://www.linkedin.com/feed/update/${id
  * small word counts but those of a person; the number decides. A brand (`organizationBrand`) is written
  * otherwise and never counts.
  */
-const OLDER_AUTHOR = /^urn:li:(?!person:|member:)[a-z]+:(\d{1,25})$/;
+const OLDER_AUTHOR = /^urn:li:(?!person:|member:|user:)[a-z]+:(\d{1,25})$/;
 
 /**
  * Whether the author read back may be the account. The address of a look by id names no organisation, and one

@@ -117,7 +117,8 @@ const list: NonNullable<CommentWire['list']> = {
  * One comment by its URN. **Where the thread is an `activity`, as a notice names it, a 404 proves nothing**
  * (`comment_one_activity` of the research page is open): no comment is taken for removed, and none is given
  * up after another error, before `list` of the post (for an answer to a comment, `list` with that one as
- * `under`), read to its end, does not have its id either.
+ * `under`), read to its end, does not have its id either. "Its id" is the number at the end of the URN: the
+ * list can name the same comment under a `ugcPost` or `share` where the notice names the `activity`.
  */
 const one: NonNullable<CommentWire['one']> = {
   request({ externalId }, comment) {

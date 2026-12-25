@@ -1,8 +1,8 @@
 {
   "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
   "read": "2026-12-24",
-  "confirmed": true,
-  "note": null,
+  "confirmed": false,
+  "note": "Put together: the table of errors has 404 with an inactive organisation. No page shows a batch with one that is not there.",
   "answer": {
     "status": 200,
     "headers": {},
