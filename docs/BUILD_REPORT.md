@@ -7166,3 +7166,24 @@ The track adds no security finding to `docs/security/findings.json`. These are t
 For the next tracks: a claim of one bare word lifts nothing, so `facts.proven` has to hold "licensed plumber" or "licensed and insured", in the wording the ad will use; and the first try stands at its floor of 57, so a further word that costs a brief needs a new round of recording.
 
 Closing, 23 December 2026, after the merge of `main` 869ea4c4 (head 3ac9d3353): the full `pnpm verify` exit 0 in 1,245 s (64,354 tests passed, 48 skipped, none failed; over the 1,000 s limit on time alone), `pnpm test:e2e` 190 passed, KAD9 100 % / 95 % (57 of 60) / 0, KX1, KX2 and KX7 100 %, K6 navigation p95 58.9 ms and shell 319.77 kB, both `--reviewed` checks exit 0.
+
+## Chain F: the automatic deletion of closed accounts, made safe to switch on (chain-f-lifecycle-1)
+
+The deletion of T11F ran by itself as soon as its bucket existed. Now it is off for every account until
+staff switch it on for one. Without a sent email it deletes nothing, it judges its days on the database's clock, and an account
+reopened in time is never deleted. What staff do: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and
+how to hold it"; how it is built: `docs/ARCHITECTURE.md`, section 13 "Data lifecycle" and "Deleting a tenant as an
+operation"; why: `docs/DECISIONS.md`, the chain-f-lifecycle-1 lines.
+
+Deploy: no migration, no variable, no start-up check, no online step. **Automatic deletion is off after the
+release, and the key `lifecycle.auto_delete` is given to no account until the question about posted documents is
+connected (after T15D).** `pnpm seed:platform` after the release makes the key known. An automatic deletion that
+waits at the release is paused. One in `retain`, or in `objects` before it counted its files, ends
+`switched_off`; its Stripe subscriptions are already cancelled. One that has begun to remove data goes on to its end.
+
+Results so far: a full local `pnpm verify` of the switch (92a6080f4) ended with exit 0, 106,156 tests passed. The
+switch and the last look each passed an independent review. Two slow tests (`ERP_SLOW_TESTS=1`, "drops the old month" in
+`stack.slow.test.ts`) fail, on `main` 2e056ed73 as well; they are not repaired here.
+
+Open: a customer's invoices are deleted with its account (`docs/OPEN_QUESTIONS.md`, C11F-1), until that
+question is connected; the key never goes to a plan.
