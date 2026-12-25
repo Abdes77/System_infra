@@ -274,6 +274,31 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
 
   // A rendered page, free times made of bookings, and a working set's filter that can name a
   // record.
+  // Conditions, audit rows, deliveries and counters hold ids without their type; a scheduled
+  // import's own JSON and the filters of a screen can.
+  it('are overflow for what main brought that can hold a record nobody names', () => {
+    for (const path of [
+      'access.explain',
+      'audit.list',
+      'importSchedules.list',
+      'money.numbering.list',
+      'screens.check',
+      'webhooks.deliveries',
+    ]) {
+      expect(groundsOf(path, {}), path).toBe('overflow');
+    }
+    for (const path of [
+      'inbox.whatsapp.templates.list',
+      'knowledge.playbook.get',
+      'money.packs.defaults',
+      'money.packs.list',
+      'money.packs.status',
+      'webhooks.events',
+    ]) {
+      expect(groundsOf(path, {}), path).toBe('none');
+    }
+  });
+
   it('are overflow where the output does not name every record', () => {
     for (const path of [
       'print.preview',
@@ -293,15 +318,21 @@ describe('the rows whose second call does more than the first', () => {
     for (const path of [
       'builder.rollback',
       'connections.test',
+      // calls an outside system and counts against the month
+      'dataSources.rows',
       'emailDomains.check',
       'emailSettings.sendTest',
       'inbox.channels.test',
+      'inbox.channels.verify',
       'inbox.conversations.release',
       'inbox.conversations.takeOver',
       'inbox.leads.markRead',
       'inbox.messages.retry',
       'inbox.test.receive',
+      'inbox.whatsapp.templates.sync',
       'knowledge.items.create',
+      'knowledge.playbook.override',
+      'knowledge.playbook.reset',
       'knowledge.sources.crawl',
       // every notification of the caller, also one that came after the first call
       'notifications.markRead',
@@ -315,8 +346,13 @@ describe('the rows whose second call does more than the first', () => {
       'members.invite',
       // counts the version of the settings up
       'schedule.settings.bind',
+      'schedule.calendars.list',
       // a call killed after Calendly answered left a subscription there; again makes a second one
       'schedule.calendly.connect',
+      // each sends events to an address outside the workspace
+      'webhooks.redeliver',
+      'webhooks.resume',
+      'webhooks.test',
     ]) {
       const rule = ruleOf(path);
       expect(rule !== undefined && 'repeat' in rule && rule.repeat, path).toBe('once');
@@ -332,10 +368,20 @@ describe('the rows whose second call does more than the first', () => {
       'org.groupMembersSet',
       'org.membershipSet',
       'portalUsers.enable',
+      'portalUsers.update',
     ]) {
       const rule = ruleOf(path);
       expect(rule !== undefined && 'repeat' in rule && rule.repeat, path).toBe('once');
     }
+  });
+
+  // A list or an update of outgoing webhooks holds the address itself, which may be all it takes to
+  // post there; keys and what is about them sign a program in.
+  it('leave out what holds a secret, a key or an address that works by itself', () => {
+    const never = ['webhooks.create', 'webhooks.list', 'webhooks.rotateSecret', 'webhooks.update'];
+    for (const [path] of allRules()) if (path.startsWith('apiKeys.')) never.push(path);
+    expect(never).toHaveLength(9);
+    for (const path of never) expect(ruleOf(path)?.class, path).toBe('never');
   });
 
   // The handler refuses a report's file (`report_not_attachable`).

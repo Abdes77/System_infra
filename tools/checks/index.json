@@ -32,10 +32,14 @@
   "settings-docs",
   "record-tables",
   "log-tables",
+  "json-types",
+  "rollup-importers",
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",
   "ai-catalogue",
   "assistant-actions",
+  "experiments-imports",
+  "site-script",
   "selftest"
 ]

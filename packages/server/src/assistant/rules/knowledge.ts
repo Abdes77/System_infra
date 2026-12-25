@@ -65,6 +65,26 @@ defineRules('knowledge', {
     repeat: 'safe',
     ids: { id: 'fact' },
   },
+  'playbook.get': {
+    class: 'read',
+    about: "Shows the playbook of the workspace's trade: jobs, questions, objections and prices.",
+    words: ['trade', 'industry', 'qualification', 'objections'],
+    grounds: 'none',
+  },
+  // No version is checked: a second call would undo what a colleague wrote after the first.
+  'playbook.override': {
+    class: 'always',
+    about:
+      "Replaces one section of the trade's playbook with the workspace's own. Read the playbook first.",
+    words: ['trade', 'edit', 'qualification', 'objections'],
+    repeat: 'once',
+  },
+  'playbook.reset': {
+    class: 'always',
+    about: "Drops the workspace's own text of one playbook section for the published one.",
+    words: ['trade', 'undo', 'original'],
+    repeat: 'once',
+  },
   search: {
     class: 'read',
     about: 'Finds the facts the AI would use for a customer message or question.',

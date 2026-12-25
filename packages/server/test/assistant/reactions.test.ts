@@ -7,6 +7,8 @@ import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { type DecideInput, decide, reactsTo } from '../../src/assistant/index.ts';
 import { reactionNames, reactionRegistry } from '../../src/assistant/reactions.ts';
 import { type Permit, ruleOf } from '../../src/assistant/rules/index.ts';
@@ -14,6 +16,7 @@ import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox } from '../../src/inbox/binding.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
+import { calendarsReact } from '../../src/schedule/calendars/sync.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { COMPANY, crmWorkspace, DEAL, objectOf, type Workspace } from '../procedures/support.ts';
 import { inChange } from '../schedule/support.ts';
@@ -33,6 +36,10 @@ const NAMES = [
   'inbox',
   'records.links.apply',
   'schedule',
+  'schedule.calendars',
+  'totals.check',
+  'totals.sync',
+  'webhooks',
   'workflows',
 ];
 const root = join(import.meta.dirname, '../../../..');
@@ -220,6 +227,74 @@ describe('schedule and inbox', () => {
     const broken = { ...ctx, db: { read: () => Promise.reject(new Error('no connection')) } };
     expect(await answers(broken as unknown as TenantContext, CONTACT)).toEqual(BOTH);
   });
+});
+
+// ---------- what leaves the workspace, and stored totals (the merge of main) ----------
+
+describe('webhooks', () => {
+  let own: Workspace;
+  let as: TenantContext;
+  const endpoint = (events: string[], typeIds: string[] | null, status = 'active') =>
+    inChange(own.db, async (tx) => {
+      await tx.query('delete from tenant.webhook_endpoints where tenant_id = $1::uuid', [
+        tx.tenantId,
+      ]);
+      const { row } = tenantRows.webhook_endpoints(tx.tenantId);
+      const { text, params } = insertSql('webhook_endpoints', {
+        ...row,
+        events,
+        type_ids: typeIds,
+        status,
+      });
+      return tx.query(text, params);
+    });
+
+  beforeAll(async () => {
+    own = await crmWorkspace('standard');
+    await overrideFeatures(own.tenantId, { 'webhooks.core': true });
+    as = await contextOf(own.members.admin.session, own.host);
+  }, 180_000);
+
+  it('react to the events and the types an endpoint asks for', async () => {
+    expect(as.features).toContain('webhooks.core');
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+    await endpoint(['record.updated'], [DEAL]);
+    expect(await answers(as, DEAL)).toEqual({ created: false, updated: true });
+    expect(await answers(as, CONTACT)).toEqual(NOBODY);
+    await endpoint(['record.created', 'record.updated'], null);
+    expect(await answers(as, CONTACT)).toEqual(BOTH);
+    // Another tenant's endpoint says nothing here.
+    expect(await answers(ctx, CONTACT)).toEqual(NOBODY);
+  });
+
+  it('react while the endpoint is paused, and not once it is disabled or the feature is off', async () => {
+    await endpoint(['record.updated'], null, 'paused');
+    expect((await answers(as, DEAL)).updated).toBe(true);
+    const off = { ...as, features: as.features.filter((key) => key !== 'webhooks.core') };
+    expect(await answers(off, DEAL)).toEqual(NOBODY);
+    await endpoint(['record.updated'], null, 'disabled');
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+    await endpoint(['record.deleted'], null);
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+  });
+});
+
+describe('the outside calendar', () => {
+  it('reacts to a booking by itself, and to nothing without its feature', async () => {
+    // Alone: the entry `schedule` says yes to the same type.
+    const alone = reactionRegistry();
+    alone.register('schedule.calendars', calendarsReact);
+    const own = await crmWorkspace('standard');
+    const as = await contextOf(own.members.admin.session, own.host);
+    const on = { ...as, features: [...as.features, 'schedule.calendars'] } as TenantContext;
+    expect(await alone.reactsTo(on, BOOKING, 'updated')).toBe(false);
+    await bindSchedule(own.db, actor, await publishedSchema(own.tenantId));
+    expect(await alone.reactsTo(on, BOOKING, 'updated')).toBe(true);
+    expect(await alone.reactsTo(on, BOOKING, 'created')).toBe(true);
+    expect(await alone.reactsTo(on, CONTACT, 'updated')).toBe(false);
+    const off = { ...on, features: on.features.filter((key) => key !== 'schedule.calendars') };
+    expect(await alone.reactsTo(off, BOOKING, 'updated')).toBe(false);
+  }, 60_000);
 });
 
 // ---------- a run that is not over, and who may read (TAS8S11r) ----------

@@ -3,7 +3,13 @@
 // what the word `approval` and staff's mode allow, and what becomes of an error. The mode is a
 // stand-in here (the shared row is changed by other test files), and so is the default reporter.
 import { FEATURE_KEYS } from '@erp/config';
-import { AUDIT_LOG_SOURCE, platformApi, TenantBusyError } from '@erp/db';
+import {
+  AUDIT_LOG_SOURCE,
+  platformApi,
+  TenantBusyError,
+  TenantMovedError,
+  TenantMovingError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
@@ -543,6 +549,28 @@ describe('points 7 and 8: the handler and its errors', () => {
     const gate = await runAction(contexts.admin, 'members.list', undefined, 'none', { holdsGrant });
     expect(gate).toEqual(busy);
     expect(doubles.report).not.toHaveBeenCalled();
+  });
+
+  it('a workspace that is being moved is TENANT_MOVING and not reported, as over HTTP', async () => {
+    const moving = { ok: false, code: 'TENANT_MOVING', issues: { retryAfterSeconds: 30 } };
+    expect(await read(new TenantMovingError('t', 'main'))).toEqual(moving);
+    expect(
+      await read(new Error('wrapped', { cause: new TenantMovedError('t', 'main', 'other') })),
+    ).toEqual(moving);
+    expect(doubles.report).not.toHaveBeenCalled();
+  });
+
+  it('a lost connection of the database is SERVICE_UNAVAILABLE and one report', async () => {
+    const error = Object.assign(new Error('planted secret'), {
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+    });
+    expect(await read(error)).toEqual({
+      ok: false,
+      code: 'SERVICE_UNAVAILABLE',
+      issues: { retryAfterSeconds: 60 },
+    });
+    expect(doubles.report.mock.calls).toEqual([[error, { requestId: contexts.admin.requestId }]]);
   });
 
   it.each([

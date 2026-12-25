@@ -90,6 +90,28 @@ defineRules('schedule', {
     repeat: 'safe',
     card: hoursCard,
   },
+  'calendars.disconnect': {
+    class: 'always',
+    about: 'Disconnects the Google or Microsoft calendar; its busy times no longer count.',
+    words: ['outlook', 'gmail', 'integration', 'remove'],
+    repeat: 'safe',
+  },
+  // It calls Google or Microsoft, which writes: the record of the call, and a new token at times.
+  'calendars.list': {
+    class: 'always',
+    about: 'Shows the connected Google or Microsoft calendar and asks it for its calendars.',
+    words: ['outlook', 'gmail', 'integration', 'busy'],
+    repeat: 'once',
+  },
+  'calendars.choose': {
+    class: 'never',
+    why: 'It takes the id a calendar has outside, which a person can judge only in the list of names.',
+  },
+  'calendars.connect': {
+    class: 'never',
+    why: 'It gives a sign-in link that works by itself.',
+    page: '/settings/connections',
+  },
   // After a call that was cut off, a second one makes a second subscription at Calendly.
   'calendly.connect': {
     class: 'always',

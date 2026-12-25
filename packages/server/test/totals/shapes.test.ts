@@ -346,3 +346,50 @@ describe('defineTotalsShapes', () => {
     ]);
   });
 });
+
+describe('a computed field is in no stored totals', () => {
+  /** The blocks of the type while the fields of `ids` have a formula. */
+  const view = (...ids: string[]): SchemaView => ({
+    types: [
+      {
+        ...type,
+        fields: type.fields.map((f) =>
+          ids.includes(f.id) ? { ...f, computed: { formula: '1' } } : f,
+        ),
+      },
+    ],
+  });
+  const of = (blockType: string, settings: Record<string, unknown>, ...ids: string[]) =>
+    totalsShapesOf(
+      { type: blockType, settings: { typeId: TYPE_ID, measure: count, ...settings } },
+      view(...ids),
+    );
+  const cases: [string, string, Record<string, unknown>, string][] = [
+    ['dimension of a chart', F.status, { groupBy: { field: F.status } }, 'group'],
+    ['date field of a chart', F.due, { groupBy: { field: F.due, period: 'month' } }, 'group'],
+    ['measured field', F.qty, { measure: { fn: 'sum', field: F.qty } }, 'measure'],
+    ['filter field with a set', F.title, { filter: e(eq(fld(F.title), val('x'))) }, 'filter'],
+    [
+      'filter field with a range',
+      F.due,
+      { filter: e(gte(fld(F.due), val('2026-01-01'))) },
+      'filter',
+    ],
+    [
+      'filter field with a variable',
+      F.title,
+      { filter: e(eq(fld(F.title), vr('page.x'))) },
+      'filter',
+    ],
+  ];
+  it.each(cases)(
+    'computed-refused: as %s the block is unplannable',
+    (_name, ref, settings, why) => {
+      const full = { groupBy: { field: 'ownerId' }, ...settings };
+      expect(of('chart', full)[0]).not.toHaveProperty('unplannable');
+      expect(of('chart', full, ref)).toEqual(unplannable(why));
+      // A computed field the block does not name changes nothing.
+      expect(of('chart', full, F.note)).toEqual(of('chart', full));
+    },
+  );
+});

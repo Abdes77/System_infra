@@ -64,6 +64,9 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T09F | T09FS04 (part) | Block `datasource.table` (design 4.6): settings, refresh, typed formatting, page size, registered in the standard blocks, accessible table markup | `useDataSourceRows` → `dataSources.rows` |
 | T09F | T09FS05 | Builder `datasource-editor` (design 4.6): connection by key, operation, input with params, rows and columns, "Try it" under the preview; namespace `datasources` | `builder.draftApply` (data source operations), `dataSources.rows` (preview) |
 | T09F | T09FS11 | Client `/settings/imports` (design 4.6): schedules, last runs linking to the import status, the editor with the preview, settings menu item, namespace `imports`; staff usage view shows `datasource_calls`; `e2e/data-sources.spec.ts`, `e2e/import-schedules.spec.ts` and their accessibility files | `importSchedules.list`, `create`, `update`, `pause`, `resume`, `remove`, `runNow`, `preview`; `records.importStatus`; admin `usage.daily` |
+| T09F | T09FS11 | Admin plan tab: offers the limits `datasources.calls_month` and `imports.schedules` | admin `overrides.setLimit`, `usage.daily` |
+| T09F | T09FS11 | Schedule page: shows `lastCode` in words and offers "take over" (resume, which makes the caller the owner); the client has the texts of `402 QUOTA_EXCEEDED` for `datasources.calls_month` | `importSchedules.list`, `resume` |
+| T09F | T09FS11 | A limit of the builder's editor to decide with the mockups: "Try it" shows a **draft's** rows only to a holder of both `config.edit.workflows` and `config.publish`, since every other preview gives the published data sources, a holder of `config.publish` alone included (configuration.md §8.2, §8.3); giving it to editors alone is a change of that contract | `dataSources.rows` |
 | T10A | T10AS10 | Screen definitions of the print blocks (`packages/blocks/src/blocks/print/`, `standard.ts`, `docs/BLOCKS.md`): `print.document` with record picker, sandboxed `srcdoc` preview with title, header and footer, notices, "Download PDF"; `email.document` with subject, HTML and text; placeholders for the other print blocks | `usePrint` → `print.templates`, `print.preview`, `print.render`, `print.emailPreview`, `print.outputDownload` |
 | T10A | T10AS11 | `print.button` with a progress dialog (`role="status"`) and catalog errors; route `/outputs` (My files) with a user-menu link: outputs with state, download, "Attach to record" after the notice of decision 021 | `print.render`, `print.outputList`, `print.outputGet`, `print.outputDownload`, `print.outputAttach` |
 | T10A | T10AS12 | Builder starters "New print template" and "New e-mail template" and the "Document preview" panel on the draft (design 4.2) | `builder.draftApply`, `print.preview`, `print.emailPreview` |
@@ -84,17 +87,22 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T12C | T12CS13, T12CS17 | `e2e/access-scopes.spec.ts` (a branch manager sees their branch's deals and not another's; a contact through its account) and the accessibility scan of the role editor and widgets | records list through the scoped roles |
 | T12C | T12CS08 (as built) | Admin: the tenant view's plan tab shows `roles.perUser` with its default (200) and lets staff raise it; `access.rules` is added already (starting off), so the builder screens above only need the key enforced in the client | `overrides.setLimit` (key `roles.perUser`), the plan/limits read |
 | T12D | T12DS09 | Builder with feature key `access.tags` (added with the screens, starting off): tags in the field editor, tag rules in the role editor, named actions (the `export` switch) per type; `exceeds_own_rights` shown at the role it concerns | `builder.draftApply`, draft issues |
-| T12D | T12DS10, T12DS11 | Client `settings/access-explain` opened from a member ("Check access") and a record's menu ("Who can see this?"): per role and in total actions, readable conditions with whether each holds, branches, variable sizes, hidden fields with reason, refusals; `e2e/access-explain.spec.ts` and the accessibility scan | `access.explain` |
+| T12D | T12DS10, T12DS11 | Client `settings/access-explain` opened from a member ("Check access") and a record's menu ("Who can see this?"): per role and in total actions, readable conditions with whether each holds, branches, variable sizes, hidden fields with reason, refusals; three states for `holds` and `record.visible` (yes, no, "depends on something you cannot see" for `null`), and the and/or/not layout of a condition built from `path` (T12DS08); `e2e/access-explain.spec.ts` and the accessibility scan | `access.explain` |
 | T12E | T12ES15 | Client `settings/company-sign-on` (design 4.5): domains with verification, OIDC and SAML connections, SCIM tokens, directory group mapping, `sso_required` with the count of sessions it would end, break-glass user | `signin.ssoList` and the connection procedures, `signin.domainAdd`, `signin.domainCheck`, `signin.scimTokens`, `scimTokenCreate`, `signin.directoryGroups`, `directoryMapGet`, `directoryMapSet`, `signin.policySet` (dry run) |
 | T12E | T12ES16 | "Sign in with <name>" buttons on the tenant's sign-in page (active connections of the host's tenant only) and the page `sso-confirm`; `e2e/sso.spec.ts` (OIDC and SAML sign-in against the stand-in, confirm step, a directory replay adding and removing a member) | `GET /api/signin/options`, the SSO start, callback, ACS and confirm routes |
 | T12E | T12ES18 | Accessibility scan and whole browser suite with the screens above | as above |
+| T12E | T12ES17 | The page `sso-confirm` says that the code went to the address of the person's existing account, which can differ from the one at the company's provider | `POST /api/sso/confirm` |
+| T12E | merge of main | The page after a provider's answer: today raw JSON for 403 `NETWORK_NOT_ALLOWED` and for the 503 answers (`SERVICE_UNAVAILABLE`, `TENANT_MOVING`), as at the hand-off | `GET /api/sso/oidc/callback/<connection id>`, `POST /api/sso/saml/acs` |
+| T12E | merge of main and its reviews | `company-sign-on` shows `exceeds_own_rights` at `roleIds.<role id>`: for `signin.scimTokenCreate` also for a role somebody holds and not only one the map gives, and for `signin.directoryMapSet` also for a role somebody holds when the map gets its first role | `signin.ssoSave`, `signin.directoryMapSet`, `signin.scimTokenCreate` |
+| T12E | review of the merged tree | `company-sign-on`: an OIDC connection shows its redirect address only once it is saved, so the screen saves a draft first | `signin.ssoSave`, `signin.ssoList` (`callbackUrls`) |
+| T12E | T12ES05 to T12ES13 | The texts: each refusal code on `/login?error=` (`packages/server/src/sso/refusal.ts`, `method_not_allowed`, `policy_changed`, `sso_error`), `sso_not_allowed` on the account page, `sso_required` on the sign-in page and the workspace picker; in `company-sign-on` the `VALIDATION` codes and the fresh sign-in of domains and connections, the callback, metadata and SCIM addresses to copy, the warning that changing the identity provider unlinks everybody, map entries whose group was deleted; `sso` among the accepted methods of the policy settings; on the members screen who is directory-managed and the refusal `directory_managed` | `GET /api/signin/options`, `GET /api/sso/start`, `signin.domainAdd`, `signin.domainRemove`, `signin.ssoList`, `signin.ssoSave`, `signin.ssoRemove`, `signin.policyGet`, `signin.directoryMapGet`, `members.list` |
 | T12F | T12FS04 | Client `settings/network`: the allowed address list, the address the admin is using now, the warning before saving, linked from the sign-in settings; accessibility scan; `e2e/network.spec.ts` (`would_lock_out` refusal) | `signin.networkGet`, `signin.networkSet` |
 | T12G | T12GS10 | Client `settings/audit-log` with filters, paging and export; `e2e/audit-log.spec.ts` | `audit.list`, `audit.export` |
 | T12G | T12GS13 | Accessibility scan and whole browser suite with the screens above | as above |
 | T12H | T12HS09 (part) | Admin: waiting states of the one-off upgrade screens (a link to the rollout), the Operations warning while `OPS_*` URLs are set on the admin web project (design 2.29); `e2e/admin/reach.spec.ts`. (The two grant links of Q12.95 stay in T12H, because removing `tenantConfig.*` and `audit.list` would otherwise break the existing tabs.) | rollouts procedures of T11E, admin health of the deployment settings |
 | T12I | T12IS12 | Client `settings/privacy` (requests, export of a person, erasing a member) and the two record menu entries (erase record, export person); `settings/retention` (values, lengthen with fresh sign-in, note that shortening is asked of staff); admin "Verify audit chain" button on the tenant page; `e2e/privacy.spec.ts` | `privacy.requests`, `privacy.exportPerson`, `privacy.download`, `privacy.eraseRecord`, `privacy.eraseMember`, `retention.get`, `retention.lengthen`; admin `audit.verify` |
 | T12I | T12IS13 | Accessibility scan and whole browser suite with the screens above | as above |
-| T13B | T13BS05 (part) | Chat block `parts/ProposalCard.tsx`: action, record type, record chip, each field's label and proposed value (current value beside it for an update, via `useRecord`), workflow name, state, "Confirm" and "Dismiss", failed and expired states; `e2e/ai-actions.spec.ts` (create a contact, update with old and new values, dismissed stays dismissed after reload, workflow start shows its run); the card in the `e2e/a11y` scans | `ai.converse`, `ai.actions`, `ai.actionConfirm`, `ai.actionDismiss`, `useRecord` |
+| T13B | T13BS05 (part) | Chat block `parts/ProposalCard.tsx`: action, record type, record chip, each field's label and proposed value (current value beside it for an update, via `useRecord`), workflow name, state, "Confirm" and "Dismiss", failed and expired states; `e2e/ai-actions.spec.ts` (create a contact, update with old and new values, dismissed stays dismissed after reload, workflow start shows its run); the card in the `e2e/a11y` scans. The `proposal` part also gives `expiresAt`, `workflowName`, `runId`, `code` and `begun`; texts `records:chat.proposal.*`, and `proposalErrorKey` for a failed confirm or dismiss; a card with `begun` or `confirmed` cannot be dismissed; a `begun` one can be confirmed again; the chat block must first ask through `converse` (row T13D) | `ai.converse`, `ai.actions`, `ai.actionConfirm`, `ai.actionDismiss`, `useRecord`; `AskRunner.confirm`, `AskRunner.dismiss` |
 | T13D | T13DS08 (part) | Chat block: conversation list (a select on narrow screens), "New conversation", delete with confirmation, closed and withheld states (`records:chat.history.*`), the parts `RecordChip` (`useLabels`), `PartTable` (`useRecord`, "not available"), `PartChart` (`useTotals`, chart renderer) rendered through `markup.ts`; `e2e/ai-history.spec.ts`, `e2e/ai-rendering.spec.ts` (cases 5, 6); the block in the `e2e/a11y` scans | `ai.converse`, `ai.conversationList`, `ai.conversationGet`, `ai.conversationRemove` |
 | T13E | T13ES04 (part), T13ES05 (part), T13ES07 (part) | Builder `assist/AssistPanel.tsx` and `validate.ts`: description box, focus choice (page, data, workflow, any; open page as `pageId`), summary, issues, the proposed document read-only in the preview, "Apply" (only when every proposed block's settings pass) and "Discard"; the same panel for staff templates; `e2e/ai-builder.spec.ts`, `e2e/admin/template-assist.spec.ts`, both panels in the `e2e/a11y` scans | `aiBuilder.propose` through `DraftSource.propose`; admin `templates.aiPropose`; `builder.draftGet` |
 | T13F | T13FS03 | The AI step's form in the workflow editor: instruction (template editor with formula help), output kind, options or maximum length, `saveAs`; only with `workflows.ai`; catalog keys `workflowEditor:steps.ai.*`; browser test that builds and publishes a workflow with the step and sees its run's output; the form in the `e2e/a11y` scans | builder draft source, `workflows.check`, `workflows.runGet` |
@@ -165,6 +173,12 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T20B | T20BS08 (part), T20BS09 | Portal app draws pages: `apps/portal/src/registry.ts` (blocks whose audiences include `portal`), `runtime-api.ts` (`me.get` from `portal.me`, `records.*` and file procedures to `portal.*`, others `NOT_FOUND`), `AppRuntime` on `/p/$pageId`, home redirect, navigation in the shell, "nothing shared" text | `portal.config`, `portal.me`, `portal.records.list` and the other `portal.records.*`, `portal.files.info`, `portal.files.download` |
 | T20B | T20BS10 | Builder with feature `portal`: "Audience" choice when a role is created (read-only afterwards), no grants section for a portal role, the scope "The portal user's own record", portal roles marked in the role pickers of pages, navigation items and block nodes, notes in the page and navigation editors | `builder.draftApply` (refusals `portal_role_grant`, `audience_changed`) |
 | T20B | T20BS11 | `e2e/portal/data.spec.ts` (two portal users see only their own invoices, a ticket a member then sees, never a members-only page), `e2e/builder-portal-roles.spec.ts`, the portal pages in `e2e/a11y/portal.spec.ts` | as above |
+| T20B | T20BS01, T20BS03, T20BS06a | Texts for `portal_role`, `not_portal_role`, `portal_role_grant`, `audience_changed` and `exceeds_own_rights` of portal users where they are shown (also `out_of_range` at portal roles); a choice of audience in the role editor, and portal roles left out of the role lists and pickers for members; the role dialog of the members page leaves out a portal role a member has through a raw row | `portalUsers.invite`, `portalUsers.update`, `members.setRoles`, `members.invite`, `builder.draftApply`, `builder.publish`, `config.resolved` (`roles[].audience`) |
+| T20B | T20BS05c | Portal forms to create and change a record and to remove one, the conflict answer, a text for `402 QUOTA_EXCEEDED` without numbers; the files of a record with a download link and the states "being checked" and "blocked" | `portal.records.create`, `.update`, `.remove`, `portal.files.info`, `portal.files.download` |
+| T20B | T20BS05b | Computed values shown while someone types come from the server, because `formulas.plans` has no portal form | `portal.records.computed` |
+| T20B | T20BS09b | Warning in the field editor when the field's type is read by a portal role ("customers see this field unless the role hides it"), and in the role editor when a portal role may write a unique field | `builder.draftGet`, `builder.draftApply` |
+| T20B | T20BS01 | The page and view editors tell that views need a portal role for the portal and then hide from members whose role is not named | `builder.draftApply` |
+| T20B | T20BS08 | KP5: the size of the portal's shell with `bundle:report -- --app portal` and the marker check, measured with the portal app's screens | none (`pnpm bundle:report`, `pnpm check:markers`) |
 | T20C | T20CS03 | Portal app answers limits: retries of a refused read after `retryAfterSeconds` (twice at most) in `apps/portal/src/api.ts`, `portal:limits.rateWrite` on a write, `portal:limits.rateSignIn` on the sign-in page; `limits:quota.portal.users` on the client's portal settings page on `QUOTA_EXCEEDED`; a case in `e2e/portal/signin.spec.ts` with a stubbed `429` | every `portal.*` procedure (answers `RATE_LIMITED`, `TENANT_BUSY`), `portalUsers.invite` (`QUOTA_EXCEEDED`) |
 | T20D | T20DS05 | Portal link page `/l/$token` → `/l` (token in `sessionStorage`, header `x-portal-link`), draws the link's page for the record through `AppRuntime` without navigation and person menu; "This link has ended" | `portal.linkOpen`, `portal.records.*` with `x-portal-link` |
 | T20D | T20DS06 | Client `/settings/portal/links` (feature `portal.links`, design 4.8): list, new link, address shown once with a copy button, revoke; a link from the portal settings page | `portalLinks.list`, `portalLinks.create`, `portalLinks.revoke` |
@@ -172,8 +186,9 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T20E | T20ES04, T20ES05 | Client `settings/portal-domain` (counterpart of `settings/domain`: the DNS record to create, state, failing since, expiry), linked from the portal settings page; `e2e/portal/domain.spec.ts` with the hosting mock; the page in `e2e/a11y/portal.spec.ts` | `portalDomains.list`, `portalDomains.request`, `portalDomains.verify`, `portalDomains.remove` |
 | T21A | T21AS08 | `ChangesView` (two groups "Needs attention" and "Waiting to be sent"; per item type, record label, time, changed fields; conflicts with both values and "Keep mine" / "Take theirs", then "Send"; refused and old items with reason, "Send again", "Discard") and `OfflineStatus` (four states, `aria-live`); namespace `offlineQueue` | the offline queue of `@erp/runtime` (`pending()`, resolve, send, discard); `records.create`, `records.update`, `records.remove` on replay |
 | T21B | T21BS05 | Client `/settings/offline` (settings-menu line for `customize`): consent text before the switch, the window, the roles, the working sets (type, scope, max rows), the devices with revoke; `e2e/offline-settings.spec.ts`; the page in `e2e/a11y` | `offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`, `offline.workingSetRemove`, `offline.devicesAll`, `offline.deviceRevoke` |
-| T21C | T21CS09 (part) | Offline banner ("Offline, data as of <checkedAt>") on an offline start; the no-connection page `views/offline/no-connection.tsx` | `device.open`, `offline.check` |
-| T21C | T21CS12 | `OfflineStatus` and the banner in `views/shell.tsx`; route `/offline` mounting `ChangesView` with the configuration's types and the device's labels, one notice on start linking there; device page `settings/offline-device` (what is kept and how long, turn on, turn off with wipe, "Update now", size, persisted storage, the user's devices with revoke) with a user-menu line; namespace `offline`; the three pages in `e2e/a11y`; the conflict resolved on the changes page in `e2e/pwa/offline-work.spec.ts` | `offline.policy`, `offline.enroll`, `offline.devices`, `offline.deviceRevoke`, `offline.check`; the runtime queue |
+| T21C | T21CS09 (part) | Offline banner ("Offline, data as of <checkedAt>") on an offline start; the no-connection page `views/offline/no-connection.tsx`. The banner is required by permissions §5.6 before offline use can be switched on for users: until it exists the app offers no enrolment (`enrollDevice` has no caller) | `device.open`, `offline.check` |
+| T21C | T21CS12a | `OfflineStatus` and the banner in `views/shell.tsx`; route `/offline` mounting `ChangesView` with the configuration's types and the device's labels, one notice on start linking there; device page `settings/offline-device` (what is kept and how long, turn on, turn off with wipe, "Update now", size, persisted storage, the user's devices with revoke) with a user-menu line; namespace `offline`; the three pages in `e2e/a11y`; the conflict resolved on the changes page in `e2e/pwa/offline-work.spec.ts`. No enrolment path exists until this device page lands, and it may land only with the offline banner of the row above (permissions §5.6) and once finding T21C-F2 of `autobuild/FINDINGS.md` (a tagged field in the queue) is closed | `offline.policy`, `offline.enroll`, `offline.devices`, `offline.deviceRevoke`, `offline.check`; the runtime queue |
+| T21C | T21CS10a | The dialog that asks before a sign-out loses unsent changes: their number, "sign out" and "stay". It replaces `window.confirm`, through `setAskSignOut` in `apps/client/src/offline.ts` | `offline.deviceRevoke` (called by `signOut`) |
 | TS9B | TS9BS13 (part) | `TotalsNote.tsx` ("As of {time}" when `computedAt` is more than 60 seconds old; the advice with `role="note"`) used by `figure` and `chart`; the eight catalog texts `blocks:totals.*` | `useTotals` (`computedAt`, `advice`) → `records.totals` |
 | TS9B | TS9BS14 (part) | Admin: section "Pre-computed totals" on the tenant page with its actions and a create form | admin `totalsRollups.tenant`, `.create`, `.rebuild`, `.setEnabled` |
 | TS9B | TS9BS16 (part) | `e2e/totals/stored-totals.spec.ts` (design section 9) | as above |
@@ -200,7 +215,7 @@ Country packs re-cut (9 December 2026, autobuild/designs/recut-country-packs.md)
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | Track | Step | What the screen must do | API procedures |
-| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
+| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default; once a pack is applied the country is fixed (`locked`) and only the pack's start months are allowed (`not_in_pack`) | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
 | T15U | (new) | Invoice page: the "waiting for sales tax" state with the next attempt; the jurisdiction breakdown of a posted US invoice; ship-to fields on invoice and company forms; tax class on the product form | records procedures, `invoicing.documents.calculate` (`quote`), `invoicing.documents.post` |
 | T15U | (new) | Settings, Tax: the company's Stripe account id and its status (Connect onboarding later) | `finance.taxProvider.get`, `finance.taxProvider.set` |
 | T15N | (new) | Per US company: states with sales, threshold, progress, registered or not; alerts to acknowledge | `finance.nexus.list`, `finance.nexus.acknowledge` |
@@ -320,4 +335,115 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule
 | TKNW | TKNWS13b | Knowledge page: the facts by category, edit, archive, pin, reorder, add by hand; each website fact with its quote and page | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update`, `knowledge.items.archive`, `knowledge.items.pin` (`knowledge.items.*`) |
 | TKNW | TKNWS13b | Website source: address, "Read the site now", status, last run, pages found, error | `knowledge.sources.list`, `knowledge.sources.add`, `knowledge.sources.crawl`, `knowledge.sources.remove` (`knowledge.sources.*`) |
 | TKNW | TKNWS13b | A search box to try what the AI would find for a question | `knowledge.search` |
+
+### Track TS9A (reporting copy), added at its closing
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TS9A | TS9AS03 | The CSV export dialog may show "Data as of <asOf>": the moment the exported data reaches when it was read on the reporting copy | `records.exportCsv` (`asOf` in its answer) |
+
+### Track TS6A (several databases), added at closing
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TS6A | TS6AS07a | A notice when any call answers `TENANT_MOVING`: "the workspace is being moved, try again in a minute", retried after `Retry-After` | any procedure |
+
+### Track TINB2 (Meta, WhatsApp and website chat), added by TINB2S14
+
+The rows of "Screens for later" in `autobuild/archive/TINB2/SPEC.md`, with the step that built their procedures, the mailbox verification screen and the lines of the step reports (owner rule of 9 December 2026, builder rule 16). The procedures and routes are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TINB2 | TINB2S10 | Connect WhatsApp: phone number id, business account id, access token (write-only), the webhook URL and verify token to copy into Meta; status and last error | `connections.create` (`whatsapp_cloud`), `.update`, `inbox.channels.create` (kind `whatsapp`, `connectionId`), `.update`, `.test`, `.list` |
+| TINB2 | TINB2S10 | Connect Messenger or Instagram: Page id or Instagram account id, Page token (write-only); status | `connections.create` (`meta_messaging`), `.update`, `inbox.channels.create` (kinds `messenger`, `instagram`, `connectionId`), `.update`, `.test`, `.list` |
+| TINB2 | TINB2S10 | WhatsApp templates: list with status and language, "Sync now" | `inbox.whatsapp.templates.list`, `inbox.whatsapp.templates.sync` |
+| TINB2 | TINB2S07 | Reply box of a WhatsApp conversation: a template picker when the 24-hour window is closed (the catalog hint `inbox_window_closed`), one input per parameter, preview, send; Messenger and Instagram show `inbox_window_closed_chat` | `inbox.messages.send` (`template`), `inbox.whatsapp.templates.list` |
+| TINB2 | TINB2S10 | Website chat channel: allowed origins, greeting, key rotation, the snippet with the channel's public key (`externalId`) | `inbox.channels.create` (kind `widget`), `.update`, `inbox.widget.rotateKey` |
+| TINB2 | TINB2S16 | Verify mailbox: an `unverified` email channel with its last error, "Check now / Send again", the `state` answered or `rate_limited` | `inbox.channels.list`, `inbox.channels.verify`, `inbox.channels.update` |
+| TINB2 | TINB2S08b | Attachments in the conversation view: images inline, other files to download, the not-stored note in the body | `inbox.leads.timeline`, `inbox.messages.list`, `files.info`, `files.download` |
+| TINB2 | TINB2S18 | The website chat on a tenant's site (embed script and bubble, TINB2S09's service): start or resume with the start form, greeting, poll the conversation, send text, send a file (upload start, `PUT` to the signed link, send `fileId`), show `429` with `retry-after` | `POST /api/inbox/widget/session`, `POST` and `GET /api/inbox/widget/messages?after=` |
+| TINB2 | TINB2S14 | Replying to a lead with a website chat: the server does not pick the chat by itself (`inbox_no_channel`), so the view lets the member choose the conversation | `inbox.messages.send` (`conversationId`), `inbox.leads.timeline` |
+
+### Track TWEM (website chat client), added by TWEMS08
+
+The row of "Screens for later" in `autobuild/SPEC.md` of track TWEM (owner rule of 9 December 2026, builder rule 16). The client is built and tested without a real browser.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TWEM | the screen's own step | The widget on the customer's website: bubble, panel, start form (before `start`), messages with retry and discard of a failed one, input, upload (`uploadStart` and `fileId` are still missing in the client), greeting, built on `@erp/inbox-widget-client`; the route that serves the script (`dist/widget.js` of `pnpm build:widget`), with its embed snippet and a version in its address. First check of that step, because no real browser ran in TWEM: the built script on a second origin in a real browser (start, send, reply, expired token, `429`) | widget routes of TINB2 |
+
+### Part 47 (each user's own app), added by its design
+
+No editor is built before the mock-ups (`docs/design/part-47.md`, section 13). Until then a user changes their app by asking the assistant (TAS6). `@dnd-kit/sortable` 10 (MIT) fits the `@dnd-kit/core` the board already uses; every move must also work by keyboard.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TUP1 | the screen's own step | "Arrange" on the menu and on a page: move among neighbours, hide, show what is hidden, undo, back to the company's; what must stay is shown as fixed | `config.resolved` (`personal`), `personal.layout.change`, `.undo`, `.reset` |
+| TUP1 | the screen's own step | On a member's page, for an admin: put back this person's arrangement, without showing whether there is one | `personal.admin.reset` |
+| TUP2 | the screen's own step | "Add a field only I see": label, type, options, the plain line that the company's full export contains it; own fields: order, rename, remove, put back within 30 days; entering a value on a record | `personal.fields.*`, `personal.values.set` |
+| TUP6 | the screen's own step | Choosing own columns in a list | `personal.layout.change` |
+| TUP3 | the screen's own step | Own pages: build by hand from the eight blocks, rename, order, remove | `personal.pages.*` |
+| TUP4 | the screen's own step | (Only after C47-6 is answered.) "Show to…" with people, groups and teams, who sees it, take back; "shown to me", with "keep a copy" and the line that a copy stays when the page is taken back | `personal.pages.share`, `.unshare`, `.shares`, `personal.shared.*` |
+| TUP5 | the screen's own step | Staff: the stop for all with its reason. The tenant's own switches stand in the generic settings page; choosing `keepVisible` by pointing at a block belongs to the builder | `personalSwitch.get`, `.set`; `settings.module.set` |
+
+### Track TAB1 (the test engine), added by TAB1S13
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAB1 | TAB1S13 | Tests: the list and one test (versions, stages, goals, events); create, start, new shares, stop with a reason | `experiments.list`, `experiments.get`, `experiments.events`, `experiments.create`, `experiments.start`, `experiments.setShares`, `experiments.stop` |
+| TAB1 | TAB1S13 | Off switch: testing off for all, one kind or one tenant, with a reason | `experiments.switch` |
+
+### Track TKNW2 (knowledge in AI answers, playbooks), added by TKNW2S10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW2 (owner rule of 9 December 2026, builder rule 16), with the lines of the step reports. The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TKNW2 | TKNW2S10 | Staff, playbooks by segment: list the segments with their published version; start a generation and see it run or fail with its code; compare the versions of a segment (issues, completeness, difference to the published one, research pages); edit a document into a new draft; publish a draft. Source titles come from web pages and are shown as plain text. A list of versions without their documents may be needed first (TKNW2-06-1) | `staff.playbooks.list`, `staff.playbooks.generate`, `staff.playbooks.edit`, `staff.playbooks.publish` (`staff.playbooks.*`) |
+| TKNW2 | TKNW2S10 | Tenant, the playbook of its segment by section (published or built-in placeholder, own sections marked, a stored section that is no longer valid shown as such); replace or reset a section; the segment chosen through the AI settings' trade (`inbox.ai.settings.*` needs the feature `inbox.ai.reply`; without it a workspace stays on the general placeholder). Needs catalog texts for the refusal codes `schema`, `money_outside_price_norms`, `instruction_text`, `duplicate`, `playbook_not_storable` | `knowledge.playbook.get`, `knowledge.playbook.override`, `knowledge.playbook.reset` (`knowledge.playbook.*`), `inbox.ai.settings.get`, `inbox.ai.settings.set` |
+
+### Track TAS9 (files given to the assistant), added by TAS9S09
+
+The procedures are built and tested; `loadAssistantFiles()` of `@erp/runtime` prepares and sends a file (owner rule of 9 December 2026, builder rule 16). Track TAS7 builds the plain form.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS9 | TAS9S09 | Attach a file in the assistant: drop it, take a photo or choose it; show "checking" while it waits, then ready or why it cannot be read and what was left out (texts for these codes are still to be written); remove it | `files.*`, `assistantFiles.*` |
+
+### Track TAS10 (screens made of blocks), added at its closing merge
+
+`AnswerScreen` (`packages/runtime/src/render/AnswerScreen.tsx`) draws a screen; nothing in the app shows it yet.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS10 | TAS10S05 | The look of a made screen, its title and its actions (keep, share) | `screens.check` |
+| TAS10 | TAS10S06 | The place where the app shows a made screen: it asks `screens.check` first and draws the answer with `<AnswerScreen>` inside a `Suspense`; it also says when something was removed (`removed`) or nothing is left (`screen: null`) | `screens.check` |
+| TAS10 | TAS10S06 | The actions "Keep" and "Share" beside a screen; their procedures do not exist yet | none yet |
+
+### Track TSCH2 (booking from the inbox AI, calendars), added by TSCH2S10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSCH2 | TSCH2S06 | Connect a Google or Microsoft calendar, choose the calendar, disconnect | `schedule.calendars.list`, `schedule.calendars.connect`, `schedule.calendars.choose`, `schedule.calendars.disconnect`, `connections.*` |
+| TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
+The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).
+
+### Track TIMPV1 (reading from a connected platform), added by TIMPV1S10a
+
+The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8). No procedure of these exists yet.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TIMPV1 | TIMPV1S10a | Platform picker: the platforms whose feature is on, and which way each is connected | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
+| TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |
+
+### Track TAS8 (the assistant acts), added at its merge of main
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
 | TAS8 | TAS8S09r | Staff: show and change the mode with a reason | assistantSwitch.get, assistantSwitch.set |

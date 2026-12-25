@@ -118,7 +118,8 @@
         "channels": {
           "list": "List message channels",
           "remove": "Remove a message channel",
-          "test": "Test a message channel"
+          "test": "Test a message channel",
+          "verify": "Verify a mailbox"
         },
         "conversations": {
           "list": "List conversations",
@@ -142,6 +143,15 @@
         },
         "test": {
           "receive": "Receive a test message"
+        },
+        "whatsapp": {
+          "templates": {
+            "list": "List WhatsApp templates",
+            "sync": "Refresh the WhatsApp templates"
+          }
+        },
+        "widget": {
+          "rotateKey": "Give the website chat a new secret"
         }
       },
       "knowledge": {
@@ -158,7 +168,12 @@
           "archive": "Archive or restore a knowledge fact",
           "pin": "Pin or unpin a knowledge fact"
         },
-        "search": "Search the knowledge base"
+        "search": "Search the knowledge base",
+        "playbook": {
+          "get": "Show the trade playbook",
+          "override": "Replace a section of the trade playbook",
+          "reset": "Restore a section of the trade playbook"
+        }
       },
       "limits": {
         "status": "Show the fair-use limits"
@@ -191,6 +206,16 @@
           "table": "Show the exchange rates of a day",
           "remove": "Delete an exchange rate",
           "set": "Set an exchange rate"
+        },
+        "numbering": {
+          "list": "List number counters",
+          "setNext": "Set the next number of a counter"
+        },
+        "packs": {
+          "list": "List country packs",
+          "status": "Show the country pack of a legal entity",
+          "defaults": "Show what a country pack proposes",
+          "apply": "Apply a country pack"
         }
       },
       "notifications": {
@@ -272,6 +297,10 @@
         "calendly": {
           "connect": "Connect Calendly",
           "disconnect": "Disconnect Calendly"
+        },
+        "calendars": {
+          "list": "Show the connected calendar",
+          "disconnect": "Disconnect the calendar"
         }
       },
       "settings": {
@@ -287,6 +316,31 @@
       "workflowHooks": {
         "list": "List workflow webhooks",
         "remove": "Remove a workflow webhook"
+      },
+      "access": {
+        "explain": "Explain why a member can see something"
+      },
+      "audit": {
+        "list": "Show the audit log"
+      },
+      "dataSources": {
+        "rows": "Get the rows of a data source"
+      },
+      "importSchedules": {
+        "list": "List scheduled imports",
+        "pause": "Pause a scheduled import",
+        "remove": "Delete a scheduled import"
+      },
+      "screens": {
+        "check": "Check a screen"
+      },
+      "webhooks": {
+        "events": "List the events of outgoing webhooks",
+        "deliveries": "List the deliveries of an outgoing webhook",
+        "redeliver": "Send an event again",
+        "remove": "Delete an outgoing webhook",
+        "resume": "Start an outgoing webhook again",
+        "test": "Test an outgoing webhook"
       }
     },
     "card": {
@@ -348,7 +402,8 @@
         "role": "Role",
         "theme": "Theme",
         "workflow": "Workflow",
-        "view": "View"
+        "view": "View",
+        "data_source": "Data source"
       },
       "address": "Address",
       "city": "City",
@@ -448,7 +503,18 @@
       "sunday": "Sunday",
       "open": "Opens",
       "close": "Closes",
-      "kinds": "Kinds of notification"
+      "kinds": "Kinds of notification",
+      "importSchedule": "Scheduled import",
+      "dataSource": "Data source",
+      "counter": "Counter",
+      "endpoint": "Outgoing webhook",
+      "delivery": "Event",
+      "scope": "Counter now at",
+      "next": "Next number",
+      "section": "Section",
+      "params": "Parameters",
+      "template": "Template",
+      "language": "Language"
     },
     "statement": {
       "create": "To be created: {{what}}.",

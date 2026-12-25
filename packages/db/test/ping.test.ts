@@ -118,7 +118,7 @@ async function relay(): Promise<{
 
 // The assistant asks for this word at every action, on the pool every request uses (TAS8S11r).
 describe('assistant_mode', () => {
-  it('F-38: a read that takes too long is cancelled and gives its connection back', async () => {
+  it('F-46: a read that takes too long is cancelled and gives its connection back', async () => {
     const proxy = await relay();
     const api = platformApi('client', envFor(proxy.url));
     const word = await api.assistant_mode();

@@ -9,7 +9,7 @@
 // - A fresh `ctx`: the features, the roles and the session are those of the request it came from.
 // - The limits a request is charged for (request rate, the cap on database work set per request).
 import { contract, contractToJson, type JsonValue, type ProcedureMeta } from '@erp/api-contract';
-import { TenantBusyError } from '@erp/db';
+import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import {
   type AnyProcedure,
   call,
@@ -22,8 +22,10 @@ import {
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../context.ts';
 import { neutral } from '../knowledge/model.ts';
 import type { RequestContext, TenantContext } from '../middleware/context.ts';
-import { reportable, tenantBusyError } from '../middleware/errors.ts';
+import { serviceUnavailableError, tenantBusyError } from '../middleware/errors.ts';
 import { type GateDeps, type GateRefusal, gateProcedure } from '../middleware/gate.ts';
+import { hostingRefusal, logDatabaseMismatch } from '../middleware/hosting.ts';
+import { reportable } from '../middleware/procedure-errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 // Read inside the functions only: a procedure may call this file, which makes the import a circle.
 import { procedures } from '../procedures/index.ts';
@@ -154,13 +156,20 @@ export class GateRefusedError extends Error {
   }
 }
 
-/** The answer for what the gate or the handler threw, as the interceptor of `rpcStage` has it. */
+/** The answer for what the gate or the handler threw, as `procedureErrors` has it for a request. */
 function failure(thrown: unknown, requestId: string, report: ErrorReporter): ActionResult {
   if (thrown instanceof GateRefusedError) return refusal(thrown.refusal.code, thrown.refusal.data);
+  const moving = hostingRefusal(thrown);
+  if (moving) return refusal('TENANT_MOVING', moving);
+  logDatabaseMismatch(thrown);
   const error =
     thrown instanceof TenantBusyError ? tenantBusyError(thrown.retryAfterSeconds) : thrown;
   if (error instanceof ORPCError && !reportable(error)) return refusal(error.code, issuesOf(error));
   reported(error, requestId, report);
+  if (isDbUnavailable(error)) {
+    const lost = serviceUnavailableError();
+    return refusal(lost.code, lost.data);
+  }
   return refusal('INTERNAL');
 }
 

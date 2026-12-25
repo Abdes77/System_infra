@@ -339,10 +339,14 @@ describe('the gate with the access of real members', () => {
       expect(tenantProcedures.length).toBeGreaterThan(100);
       const wrong: string[] = [];
       const passed: Record<string, number> = {};
+      let limited = false;
       for (const role of ROLE_NAMES) {
         const member = members[role];
         const runtime = member.runtime as TenantState;
-        for (const key of QUOTA_KEYS) expect(quotaLimit(runtime.limits, key)).toBeNull();
+        // A key with a default of its own has a limit in every tenant, far above the usage here.
+        const limitOf = (key: string) => quotaLimit(runtime.limits, key);
+        for (const key of QUOTA_KEYS) expect(limitOf(key) ?? 20_000, key).toBeGreaterThan(USED);
+        limited ||= tenantProcedures.some(({ meta }) => meta.quota && limitOf(meta.quota) !== null);
         for (const stage of ['ok', 'restricted', 'shut'] as const) {
           for (const on of [true, false]) {
             for (const { name, meta: asked } of tenantProcedures) {
@@ -380,8 +384,8 @@ describe('the gate with the access of real members', () => {
         expect(of(`${role} shut on`)).toBeGreaterThan(0);
         expect(of(`${role} ok off`)).toBe(0);
       }
-      // Nothing asked the usage: no quota is set.
-      expect(reads).toEqual([]);
+      // Only a quota with a limit asks the usage.
+      expect([...new Set(reads)]).toEqual(limited ? [ws.tenantId] : []);
     },
     CASE_MS,
   );

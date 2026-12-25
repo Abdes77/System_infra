@@ -47,8 +47,7 @@ export function SupportBanner({
             size="sm"
             variant="outline"
             onClick={async () => {
-              await signOut();
-              onEnded();
+              if (await signOut()) onEnded();
             }}
           >
             {t('support.end')}

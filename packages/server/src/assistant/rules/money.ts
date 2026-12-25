@@ -35,6 +35,31 @@ defineRules('money', {
     words: ['currency', 'fx', 'convert'],
     grounds: 'none',
   },
+  // A counter can be kept per record: its scope then holds the id of one, without its type.
+  'numbering.list': {
+    class: 'read',
+    about: 'Lists the number counters, such as invoice numbers, with the next number of each.',
+    words: ['invoice number', 'sequence', 'series'],
+    grounds: 'overflow',
+  },
+  'packs.defaults': {
+    class: 'read',
+    about: 'Gives what a country pack proposes for a new legal entity: currency, time zone, year.',
+    words: ['country', 'localisation'],
+    grounds: 'none',
+  },
+  'packs.list': {
+    class: 'read',
+    about: 'Lists the country packs with their countries, version and tax rules.',
+    words: ['country', 'localisation', 'vat', 'tax'],
+    grounds: 'none',
+  },
+  'packs.status': {
+    class: 'read',
+    about: 'Tells whether a legal entity has the pack of its country, and if a newer one exists.',
+    words: ['country', 'localisation', 'update'],
+    grounds: 'none',
+  },
   'currencies.set': {
     class: 'always',
     about: 'Replaces the list of currencies the workspace uses.',
@@ -67,6 +92,21 @@ defineRules('money', {
     words: ['business', 'edit', 'address', 'vat'],
     repeat: 'safe',
     ids: { id: 'entity' },
+  },
+  'numbering.setNext': {
+    class: 'always',
+    about: 'Moves a number counter forward to a chosen next number; it never goes back.',
+    words: ['invoice number', 'sequence', 'series', 'start'],
+    repeat: 'safe',
+    ids: { fieldId: 'field', scope: 'counter' },
+  },
+  // Up to date already: nothing is written.
+  'packs.apply': {
+    class: 'always',
+    about: 'Applies the pack of its country to a legal entity, or its newer version.',
+    words: ['country', 'localisation', 'vat', 'tax'],
+    repeat: 'safe',
+    ids: { legalEntityId: 'entity' },
   },
   'rates.remove': {
     class: 'always',

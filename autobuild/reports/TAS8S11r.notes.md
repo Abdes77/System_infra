@@ -5,7 +5,7 @@ State: all repairs are in the working tree, uncommitted. No process of mine runs
 ## Findings (all closed by TAS8S11r in findings.json and the lock; BUILD_REPORT rewritten)
 | Id | Severity | Repair in | Case in |
 | --- | --- | --- | --- |
-| F-38 mode reads that hang hold the platform pool | medium | `packages/db/src/platform-api.ts` (`readWithin`, cancels after 4 s) | `packages/db/test/ping.test.ts` |
+| F-46 mode reads that hang hold the platform pool | medium | `packages/db/src/platform-api.ts` (`readWithin`, cancels after 4 s) | `packages/db/test/ping.test.ts` |
 | F-39 an open workflow run was no reaction | medium | `packages/server/src/jobs/workflows-trigger.ts` | `packages/server/test/assistant/reactions.test.ts` |
 | F-40 an unasked update could change who may read | medium | `packages/server/src/assistant/access.ts` (new), `reactions.ts` (optional 4th argument `fieldIds`) | the same |
 | F-41 "Acme" taken out of "Acme Nordic" | medium | `packages/server/src/assistant/permit.ts` | `packages/server/test/assistant/permit.test.ts` |
@@ -20,7 +20,7 @@ No finding: `forModel` keeps both of two keys that become equal; a card of a rea
 1. Gate against the old `rpcStage`: read line by line, same checks, order and answers. No finding.
 2. Rows: I read all rule files. Handlers: many read rows opened, others only grepped for writes, not every one to the end. No class changed. `me.get` records a first-open metric. `inbox.leads.markRead` is for everybody with no way back; kept `write` (design D4), always asked as it has no `covers`.
 3. Permit: F-41 to F-44. 4. Reactions: F-39, F-40, the check. 5. `runAction`: F-45, `forModel`.
-6. Mode and switch: F-38; only the user's own row, support and preview refused. When reads fail the last mode holds up to 5 minutes, then `off` (design 4.1).
+6. Mode and switch: F-46; only the user's own row, support and preview refused. When reads fail the last mode holds up to 5 minutes, then `off` (design 4.1).
 7. Cards: the read-only field. 8. Walls 1, 2, 4: attack cases; wall 8: 5 s cache plus 4 s read, only while reads work.
 
 Attack cases, line whose removal made the case fail (run): 1 the scope test in `offeredAction` (`run.ts`); 2 and 10 `rule.class === 'never'` there (10 also the class line of `decide`); 4 `passesGate` in `find.ts`, also the copy of `found`; 17 the equal-name filter and the "only one" test in `resolve.ts`. KAS1 fails without the refusal in `callAsUser`.

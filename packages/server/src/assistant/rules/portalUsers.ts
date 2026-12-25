@@ -36,7 +36,7 @@ defineRules('portalUsers', {
       'Invites a person outside the workspace to the customer portal and sends them the invitation.',
     words: ['add customer', 'client', 'access'],
     repeat: 'once',
-    ids: { 'record.typeId': 'type', 'record.id': 'record' },
+    ids: { 'record.typeId': 'type', 'record.id': 'record', roleIds: 'role' },
   },
   remove: {
     class: 'always',
@@ -59,11 +59,13 @@ defineRules('portalUsers', {
     repeat: 'once',
     ids: { id: 'portalUser' },
   },
+  // No version is checked: a second call could give back a role a colleague took away.
   update: {
     class: 'always',
-    about: 'Changes the name, email or linked record of a portal user; a new email signs them out.',
-    words: ['edit customer', 'access'],
-    repeat: 'safe',
-    ids: { id: 'portalUser', 'record.typeId': 'type', 'record.id': 'record' },
+    about:
+      'Changes the name, email, linked record or roles of a portal user; a new email signs them out.',
+    words: ['edit customer', 'access', 'roles'],
+    repeat: 'once',
+    ids: { id: 'portalUser', 'record.typeId': 'type', 'record.id': 'record', roleIds: 'role' },
   },
 });

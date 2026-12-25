@@ -3,6 +3,11 @@
 import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
+import {
+  advertisingManagersCheck,
+  advertisingManagersList,
+  advertisingManagersSetCredential,
+} from './advertising/managers.ts';
 import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -29,7 +34,25 @@ import {
 import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
+import {
+  experimentsCreate,
+  experimentsEvents,
+  experimentsGet,
+  experimentsList,
+  experimentsSetShares,
+  experimentsStart,
+  experimentsStop,
+  experimentsSwitch,
+} from './experiments.ts';
 import { tenantsExport } from './export.ts';
+import {
+  finderCatalogueActivate,
+  finderCatalogueList,
+  finderChangesList,
+  finderChangesUndo,
+  finderRemovalsAdd,
+  finderRemovalsList,
+} from './finder.ts';
 import {
   alertsAcknowledge,
   alertsList,
@@ -39,6 +62,17 @@ import {
   isolationRun,
 } from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
+import {
+  lifecycleArchiveLink,
+  lifecycleArchiveRuns,
+  lifecycleArchives,
+  lifecycleCancel,
+  lifecycleCertificate,
+  lifecycleExportLink,
+  lifecycleOperations,
+  lifecycleRetention,
+  lifecycleSetRetention,
+} from './lifecycle.ts';
 import { limitsReport } from './limits.ts';
 import {
   overridesGet,
@@ -49,6 +83,7 @@ import {
   overridesSetStage,
 } from './overrides.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
+import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
 import {
   rolloutsCancel,
@@ -103,6 +138,12 @@ import {
   tenantRestoreStart,
 } from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import {
+  totalsRollupsCreate,
+  totalsRollupsRebuild,
+  totalsRollupsSetEnabled,
+  totalsRollupsTenant,
+} from './totals-rollups.ts';
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
@@ -118,6 +159,12 @@ export const implemented: Tree = {
       set: settingPresetsSet,
       remove: settingPresetsRemove,
       assign: settingPresetsAssign,
+    },
+    playbooks: {
+      list: playbooksList,
+      generate: playbooksGenerate,
+      publish: playbooksPublish,
+      edit: playbooksEdit,
     },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
@@ -174,6 +221,12 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  totalsRollups: {
+    tenant: totalsRollupsTenant,
+    create: totalsRollupsCreate,
+    rebuild: totalsRollupsRebuild,
+    setEnabled: totalsRollupsSetEnabled,
+  },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,
@@ -222,6 +275,17 @@ export const implemented: Tree = {
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
   assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
+  lifecycle: {
+    retention: lifecycleRetention,
+    setRetention: lifecycleSetRetention,
+    exportLink: lifecycleExportLink,
+    operations: lifecycleOperations,
+    cancel: lifecycleCancel,
+    certificate: lifecycleCertificate,
+    archives: lifecycleArchives,
+    archiveLink: lifecycleArchiveLink,
+    archiveRuns: lifecycleArchiveRuns,
+  },
   rollouts: {
     create: rolloutsCreate,
     list: rolloutsList,
@@ -239,6 +303,26 @@ export const implemented: Tree = {
     get: changeSetsGet,
     preview: changeSetsPreview,
     apply: changeSetsApply,
+  },
+  finder: {
+    catalogue: { list: finderCatalogueList, activate: finderCatalogueActivate },
+    changes: { list: finderChangesList, undo: finderChangesUndo },
+    removals: { list: finderRemovalsList, add: finderRemovalsAdd },
+  },
+  experiments: {
+    list: experimentsList,
+    get: experimentsGet,
+    events: experimentsEvents,
+    create: experimentsCreate,
+    start: experimentsStart,
+    setShares: experimentsSetShares,
+    stop: experimentsStop,
+    switch: experimentsSwitch,
+  },
+  advertisingManagers: {
+    list: advertisingManagersList,
+    setCredential: advertisingManagersSetCredential,
+    check: advertisingManagersCheck,
   },
 };
 

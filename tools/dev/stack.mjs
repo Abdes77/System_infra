@@ -21,6 +21,7 @@ import {
   envFile,
   LOCAL_ADMIN_AUTH_SECRET,
   LOCAL_TENANT_SECRETS_KEYS,
+  NO_CLIENT_KEYS,
   PORTS,
   root,
   sleep,
@@ -72,6 +73,14 @@ const env = {
   // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
   PDF_RENDERER_URL: `http://127.0.0.1:${PORTS.pdfRenderer}`,
 };
+// The CSV export reads through the reporting copy (design part 32, 2.14): its local stand-in is
+// the client role's own tenant database under the application name `erp_reporting`, which
+// `reportingState` accepts as a copy that is caught up (not in recovery, lag 0).
+if (target === 'dev' || target === 'e2e') {
+  const standIn = new URL(env.CLIENT_TENANT_DATABASE_URL);
+  standIn.searchParams.set('application_name', 'erp_reporting');
+  env.REPORTING_TENANT_DATABASE_URL = standIn.toString();
+}
 
 function step(args) {
   const r = spawnSync('pnpm', args, { cwd: root, env, stdio: 'inherit' });
@@ -117,7 +126,8 @@ function stop(code = 0) {
     for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
     process.exit(code);
   }, STOP_GRACE_MS).unref();
-  Promise.all(
+  // Each of these only resolves, and the timer above ends the process in any case.
+  void Promise.all(
     children.map((c) => new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()))),
   ).then(() => process.exit(code));
 }
@@ -160,8 +170,9 @@ try {
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),
-    // The staff side cannot open a box (design 2.14): the admin API refuses to start with a key.
-    TENANT_SECRETS_KEYS: '',
+    // The staff side opens neither a box (design 2.14) nor a manager credential (Q41.410): the
+    // admin API refuses to start with a key of either.
+    ...NO_CLIENT_KEYS,
   });
   await ready(PORTS.adminApi, '/api/health');
   start(
@@ -182,12 +193,13 @@ try {
   );
   await Promise.all([ready(PORTS.clientApi, '/api/health'), ready(PORTS.portalApi, '/api/health')]);
   // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
-  const worker = (name, file) =>
+  const worker = (name, file, extra = {}) =>
     start(name, process.execPath, ['--import', 'tsx', file], {
       TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+      ...extra,
     });
   worker('worker', 'apps/worker/src/main.ts');
-  worker('staff worker', 'apps/admin/server/worker.ts');
+  worker('staff worker', 'apps/admin/server/worker.ts', NO_CLIENT_KEYS);
   start('admin app', 'node', [
     'tools/dev/vite-app.mjs',
     'admin',

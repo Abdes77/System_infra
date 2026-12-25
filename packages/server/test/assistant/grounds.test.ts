@@ -42,6 +42,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
   'formulas.check': { lists: ['issues'], why: 'the formula is right; an issue is a code' },
   'inbox.ai.settings.get': { lists: ['issues'], why: 'the stored settings are valid' },
   'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
+  'knowledge.playbook.get': {
+    lists: ['overriddenSections'],
+    why: 'no playbook of the trade is published here; the list holds names of sections',
+  },
   'print.preview': {
     lists: ['notices', 'strictProblems'],
     why: 'the template draws without a problem; the page is there, and the row is `overflow`',
@@ -230,6 +234,8 @@ async function seed(): Promise<void> {
     },
     maxRows: 100,
   });
+  await row('inbox_wa_templates', { channel_id: ids.inboxWaChannelId });
+  await call('knowledge.playbook.override');
   // A currency with the world's manual rate and one that has no rate anywhere.
   await call('money.currencies.set', { codes: ['SEK', 'KWD'] });
   await asTableOwner(

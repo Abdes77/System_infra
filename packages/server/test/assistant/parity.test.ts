@@ -89,6 +89,7 @@ function formOf(kind: string): unknown {
   if (kind.endsWith('Day')) return '2026-01-05';
   if (/(?:h|H)ost$/.test(kind)) return 'parity.erp.test';
   if (kind.endsWith('Email')) return 'parity@example.test';
+  if (kind.endsWith('Number')) return '15550100200';
   if (kind === 'pushEndpoint') return 'https://fcm.googleapis.com/fcm/send/parity';
   if (/^(?:subdomain|sessionToken|verificationIdentifier)$/.test(kind)) return 'parity';
   throw new Error(`parity: no form for the id kind ${kind}`);
@@ -107,7 +108,7 @@ const inputs = new Map<string, Input[]>();
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** `valid` with one member of a wrong type; null when no member of it can be wrong. */
+/** `valid` with one member of a wrong type, or one too many; null when neither can be wrong. */
 async function withWrongMember(schema: z.ZodType, valid: unknown): Promise<unknown> {
   // An input that may be left out has members too.
   const members = valid === undefined ? {} : valid;
@@ -119,7 +120,9 @@ async function withWrongMember(schema: z.ZodType, valid: unknown): Promise<unkno
       if (!(await schema.safeParseAsync(value)).success) return value;
     }
   }
-  return null;
+  // An input without members of its own: one it does not know.
+  const unknown = { ...members, wrongMember: true };
+  return (await schema.safeParseAsync(unknown)).success ? null : unknown;
 }
 
 /** The schema of a procedure's input; undefined without one. */

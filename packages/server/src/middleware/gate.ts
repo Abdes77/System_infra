@@ -1,9 +1,11 @@
 // The one place of the checks a procedure's `meta` asks for before it runs, in this order:
 // (1) the non-payment stage (`stageRefusal`), (2) the feature key, (3) the access of the member is
 // built when the caller gives a way to (`deps.access`), (4) the grant, (5) the quota it grows.
-// (1), (2) and (5) apply only with a tenant. The request path (`rpc.ts`) calls it for every
-// procedure of the client API; code that runs procedures inside the server (the assistant) calls
-// it with a context that already carries the access.
+// (1), (2) and (5) apply only with a tenant. The request path (`authorizeProcedure` in `rpc.ts`)
+// calls it for every procedure of the client API and for the signed-in routes beside it; code that
+// runs procedures inside the server (the assistant) calls it with a context that already carries
+// the access. A call with an API key passes the same checks in the order of its own path, with the
+// calls of the month between (2) and (3) (`../api-keys/stage.ts`).
 //
 // What the gate does NOT judge, so its callers must: the address (`meta.scope`: a procedure of
 // scope `app` or `public` passes on any context), lazy access (`meta.access`: such a procedure gets

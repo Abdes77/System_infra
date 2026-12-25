@@ -1,9 +1,13 @@
 // Every row of the assistant (docs/HOWTO.md, "Tell the assistant about a new procedure"). A group
 // file that is not imported here does not count: the check reports its procedures as without a row.
+import './access.ts';
 import './ai.ts';
 import './aiBuilder.ts';
+import './apiKeys.ts';
 import './approvals.ts';
 import './assistant.ts';
+import './assistantFiles.ts';
+import './audit.ts';
 import './billing.ts';
 import './branding.ts';
 import './builder.ts';
@@ -11,6 +15,7 @@ import './changes.ts';
 import './comments.ts';
 import './config.ts';
 import './connections.ts';
+import './dataSources.ts';
 import './design.ts';
 import './device.ts';
 import './domains.ts';
@@ -21,6 +26,7 @@ import './emailSettings.ts';
 import './emailSuppressions.ts';
 import './files.ts';
 import './formulas.ts';
+import './importSchedules.ts';
 import './inbox.ts';
 import './knowledge.ts';
 import './limits.ts';
@@ -35,15 +41,18 @@ import './portalDomains.ts';
 import './portalSettings.ts';
 import './portalUsers.ts';
 import './print.ts';
+import './publicApi.ts';
 import './push.ts';
 import './records.ts';
 import './reports.ts';
 import './schedule.ts';
+import './screens.ts';
 import './settings.ts';
 import './signin.ts';
 import './signup.ts';
 import './staffAccess.ts';
 import './tenants.ts';
+import './webhooks.ts';
 import './workflowHooks.ts';
 import './workflows.ts';
 

@@ -68,4 +68,8 @@ defineRules('offline', {
     why: 'It gives a device a key, so it is done on that device.',
     page: '/settings/device',
   },
+  check: {
+    class: 'never',
+    why: 'A device asks it about the records it keeps, thousands in one call.',
+  },
 });

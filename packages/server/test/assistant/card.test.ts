@@ -616,6 +616,31 @@ describe('what a card never leaves out', () => {
     expect(shownAt(edit, 'comment')).toBe(`${w.a.sentinel} comment for @Anna Berg`);
   });
 
+  it('an event sent outside, a scheduled import, a data source and a counter by their names', async () => {
+    const { ids, sentinel } = w.a;
+    const sent = await cardOf(owner, 'webhooks.redeliver', { deliveryId: ids.webhookDeliveryId });
+    expect(shownAt(sent, 'delivery')).toMatch(/^Record (created|updated|deleted)$/);
+    expect(shownAt(sent, 'endpoint')).toContain(ids.subdomain);
+    expect(rowOf(sent, 'assistant:card.record')).toBeDefined();
+    const id = ids.importScheduleId;
+    expect(shownAt(await cardOf(owner, 'importSchedules.pause', { id }), 'importSchedule')).toMatch(
+      /\S/,
+    );
+    const rows = await cardOf(owner, 'dataSources.rows', {
+      dataSourceId: ids.dataSourceId,
+      params: { customer: 'c-1' },
+    });
+    expect(shownAt(rows, 'dataSource')).toContain(sentinel);
+    expect(rowOf(rows, 'params.customer')?.value).toBe('c-1');
+    // The counter by its next number, and none for a scope that has no counter.
+    const next = { fieldId: ids.numberFieldId, scope: '', next: 9_000 };
+    const counter = await cardOf(owner, 'money.numbering.setNext', next);
+    expect(shownAt(counter, 'scope')).toMatch(/\d/);
+    expect(shownAt(counter, 'next')).toBe(9_000);
+    const other = { ...next, scope: `2027|${newId()}` };
+    expect(await cardOf(owner, 'money.numbering.setNext', other)).toEqual(HIDDEN);
+  });
+
   it('is hidden for names behind a grant the caller lacks', async () => {
     const { memberId, roleId, connectionId, workflowId } = w.a.ids;
     for (const [path, input] of [

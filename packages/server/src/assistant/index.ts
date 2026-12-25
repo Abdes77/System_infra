@@ -6,8 +6,15 @@
 import '../inbox/sweep.ts';
 import '../jobs/formula-recompute.ts';
 import '../jobs/record-jobs.ts';
+import '../jobs/totals-check.ts';
+import '../jobs/totals-sync.ts';
+import '../jobs/webhooks-fanout.ts';
 import '../jobs/workflows-trigger.ts';
+import '../schedule/calendars/sync.ts';
 import '../schedule/sweep.ts';
+import '../webhooks/events.ts';
+import '../webhooks/payload.ts';
+import '../webhooks/reaction.ts';
 import './access.ts';
 
 export { type ActionCard, cardOf, IDS_SHOWN, statementOf } from './card.ts';

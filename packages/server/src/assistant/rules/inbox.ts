@@ -62,6 +62,15 @@ defineRules('inbox', {
     repeat: 'once',
     ids: { id: 'channel' },
   },
+  // A second call can send another verification message, of which a day has few.
+  'channels.verify': {
+    class: 'always',
+    about:
+      'Looks for the proof that a mailbox belongs to the workspace, or sends a new verification message.',
+    words: ['mailbox', 'confirm', 'unverified', 'ownership'],
+    repeat: 'once',
+    ids: { id: 'channel' },
+  },
   'conversations.list': {
     class: 'read',
     about: 'Lists customer conversations with channel and state, with a filter and pages.',
@@ -166,6 +175,28 @@ defineRules('inbox', {
     words: ['seen', 'unread'],
     repeat: 'once',
     ids: { leadId: 'lead' },
+  },
+  'whatsapp.templates.list': {
+    class: 'read',
+    about: 'Lists the message templates of a WhatsApp channel with language and approval status.',
+    words: ['approved messages', 'meta'],
+    grounds: 'none',
+  },
+  'whatsapp.templates.sync': {
+    class: 'always',
+    about: 'Reads the message templates of a WhatsApp channel again from WhatsApp.',
+    words: ['refresh', 'approved messages', 'meta'],
+    repeat: 'once',
+    ids: { channelId: 'channel' },
+  },
+  // The new secret is not in the answer. The version makes a second call a conflict.
+  'widget.rotateKey': {
+    class: 'always',
+    about:
+      'Gives the website chat a new secret and ends every open chat session. Only when the user asks.',
+    words: ['website chat', 'key', 'security', 'visitors'],
+    repeat: 'safe',
+    ids: { id: 'channel' },
   },
   'test.receive': {
     class: 'always',

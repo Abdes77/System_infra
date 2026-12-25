@@ -222,6 +222,9 @@ export interface NumberFillOptions {
  * within the slice. Each number is one system write with the request id
  * `records.number.fill:<event id>`, committed with `commitChange(ctx.db, …)` for the reason given
  * at `applyLinkRules`. A second run of the same event finds nothing left to do.
+ *
+ * Records the pattern cannot number (no legal entity, or a day at the edge of the calendar) stay
+ * without a number: the last page counts them and one log line names the field and the count.
  */
 export async function fillNumberField(
   ctx: JobContext,
@@ -241,11 +244,14 @@ export async function fillNumberField(
     return commitChange(ctx.db, change);
   };
   for (;;) {
-    const { more } = await fillNumbers(
+    const { more, unnumbered = 0 } = await fillNumbers(
       { db: ctx.db, schema, commit, requestId: ctx.idempotencyKey },
       { fieldId, limit: page },
     );
-    if (!more) return;
+    if (!more) {
+      if (unnumbered > 0) console.info(NUMBER_FILL_JOB, { fieldId, unnumbered });
+      return;
+    }
     const now = clock();
     longestPage = Math.max(longestPage, now - pageStarted);
     pageStarted = now;

@@ -14,14 +14,17 @@ import { readableComment } from '../comments/store.ts';
 import { boundInbox, messageItemOf } from '../inbox/leads.ts';
 import { InboxBindingError } from '../inbox/records.ts';
 import type { TenantContext } from '../middleware/context.ts';
-import { reportable } from '../middleware/errors.ts';
 import { passesGate } from '../middleware/gate.ts';
+import { reportable } from '../middleware/procedure-errors.ts';
 import { listPeople } from '../notifications/people.ts';
 import { findTemplate } from '../print/template.ts';
 import { localeOf } from '../procedures/approvals.ts';
 import { callerOf } from '../procedures/comments.ts';
-import { startableButton } from '../procedures/workflows.ts';
+import { ButtonStartError, checkButtonStart } from '../procedures/workflows.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
+import { webhookEvent } from '../webhooks/events.ts';
+import { readDelivery } from '../webhooks/store.ts';
+import { webhookText } from '../webhooks/text.ts';
 import { listHooks } from '../workflows/hooks.ts';
 import { textIn } from '../workflows/render.ts';
 import type { CardRow, CardTools, CardType, CardValue, IdKind } from './rules/index.ts';
@@ -242,11 +245,14 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
   const labelRow = (record: unknown): CardRow[] =>
     rowOf('record', nameOf((record as { label?: unknown } | null)?.label));
   async function buttonOf(id: unknown) {
-    const body = typeof id === 'string' ? await startableButton(ctx, id.toLowerCase()) : null;
-    if (body?.trigger.kind !== 'button') return null;
-    const { roles } = body.trigger;
-    const held = !roles?.length || roles.some((role) => ctx.config.heldRoleIds.includes(role));
-    return held ? { name: body.name, typeId: body.trigger.typeId } : null;
+    if (typeof id !== 'string') return null;
+    try {
+      const { body, typeId } = await checkButtonStart(ctx, { workflowId: id.toLowerCase() });
+      return { name: body.name, typeId };
+    } catch (error) {
+      if (error instanceof ButtonStartError) return null;
+      throw error;
+    }
   }
   async function withMentions(body: string): Promise<string> {
     let shown = body;
@@ -376,6 +382,18 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
         row('rowsDone', Number(found.done)),
       ]);
     },
+    importSchedule: async (id) =>
+      nameOf(byId((await call<{ items: Listed[] }>('importSchedules.list')).items, id)?.name),
+    dataSource: async (id) => {
+      const found = ctx.config.dataSources?.find((source) => source.id === id);
+      return found ? nameOf(text(found.name)) : null;
+    },
+    // Known by the text its next number would have.
+    counter: async (scope, { fieldId }) => {
+      const { counters } = await call<{ counters: Members[] }>('money.numbering.list');
+      const found = counters.find((c) => c.scope === scope && c.fieldId === fieldId);
+      return nameOf(found?.sample);
+    },
     file: async (id, { typeId, recordId }) => {
       if (recordId !== undefined) {
         const { files } = await call<{ files: Listed[] }>('files.info', { typeId, recordId });
@@ -404,7 +422,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     },
     buttonRecord: async (id, beside) => {
       const typeId = (await buttonOf(beside.workflowId))?.typeId;
-      if (typeId === undefined) return null;
+      if (!typeId) return null;
       return recordName(typeId, id, [row('type', text(type(typeId).name))]);
     },
     run: async (id) => {
@@ -420,6 +438,20 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const { items } = await call<{ items: Listed[] }>('workflowHooks.list', { workflowId });
       const workflow = await kinds.workflow(workflowId, {});
       return nameOf(byId(items, id)?.url, rowOf('workflow', workflow));
+    },
+    endpoint: async (id) =>
+      nameOf(byId((await call<{ items: Listed[] }>('webhooks.list')).items, id)?.name),
+    delivery: async (id) => {
+      const found = passes('webhooks.deliveries') ? await readDelivery(ctx.db, id) : null;
+      const event = found && webhookEvent(found.topic);
+      if (!event) return null;
+      const { typeId, recordId } = found;
+      const rows = rowOf('endpoint', await kinds.endpoint(found.endpointId, {}));
+      if (typeId !== null && recordId !== null) {
+        const record = await recordName(typeId, recordId).catch(noName);
+        rows.push(row('record', record?.value ?? own('unknown')));
+      }
+      return nameOf(webhookText(event.labelKey, lang), rows);
     },
     approval: async (id) => {
       const found = await call<Members>('approvals.get', { id });

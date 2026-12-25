@@ -4,11 +4,10 @@
 // and runs unasked only with a permit; `always` is asked every time; `never` is not offered.
 // Files of this folder import types and pure helpers only, so the check `assistant-actions` loads
 // them without a server.
+import type { Grounds } from '../../ai/grounds.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 
-/** Record ids by record type id: the records an answer was made of. */
-// TAS1 joins this with the `Grounds` of `../../ai/grounds.ts` (track T13D), once that is in the tree.
-export type Grounds = Record<string, string[]>;
+export type { Grounds };
 
 export type CardValue =
   | string
@@ -67,6 +66,10 @@ export type IdKind =
   | 'printed'
   | 'output'
   | 'import'
+  | 'importSchedule'
+  | 'dataSource'
+  /** The number counter with this scope of the field in `fieldId` beside it. */
+  | 'counter'
   | 'file'
   | 'slot'
   | 'booking'
@@ -76,6 +79,9 @@ export type IdKind =
   | 'buttonRecord'
   | 'run'
   | 'webhook'
+  /** An address outside the workspace that its events are sent to, and one event sent there. */
+  | 'endpoint'
+  | 'delivery'
   | 'approval'
   /** An object of the open draft, or a person or connection one refers to. */
   | 'draft'
