@@ -141,8 +141,12 @@ export function createCaller(wire: PostWire, network: Pick<SmallGoogle, 'handle'
     return isFree === true;
   }
 
-  /** The tries of one sending, and the looks where one of them may have made the post. */
-  function deliver(): void {
+  /**
+   * The tries of one sending, and the looks where one of them may have made the post. `isAgain`: a sending
+   * before this one may have made it too, and nobody knows. Then what this one is told says nothing about
+   * that one: the target never ends as refused or as waiting, and each try begins with a look.
+   */
+  function deliver(isAgain: boolean): void {
     const sentAt = kept.sentAt ?? instant();
     kept.sentAt = sentAt;
     // A person who sends again later has the tries of a sending again; `sentAt` stays.
@@ -164,7 +168,7 @@ export function createCaller(wire: PostWire, network: Pick<SmallGoogle, 'handle'
       }
       const error = said?.error;
       if (error?.class === 'refused') {
-        kept.state = 'refused';
+        kept.state = isAgain ? 'unsure' : 'refused';
         return;
       }
       // Only these two say that nothing was done.
@@ -172,11 +176,15 @@ export function createCaller(wire: PostWire, network: Pick<SmallGoogle, 'handle'
       const next = now + (error.retryAfterMs ?? MINUTE);
       const { since, times } = kept.again;
       if (times >= AGAIN_AT_MOST || next - Date.parse(since) > AGAIN_WITHIN) {
-        kept.state = 'waiting';
+        kept.state = isAgain ? 'unsure' : 'waiting';
         return;
       }
       now = next;
       kept.again.times += 1;
+      if (isAgain) {
+        kept.state = 'unsure';
+        if (!look(sentAt) || kept.state !== 'unsure') return;
+      }
     }
     kept.state = 'unsure';
     const ended = now;
@@ -188,11 +196,11 @@ export function createCaller(wire: PostWire, network: Pick<SmallGoogle, 'handle'
   }
 
   return {
-    send: deliver,
+    send: (): void => deliver(false),
     /** A person presses *send it again*: one more look first. */
     sendAgain(): void {
       if (kept.state !== 'unsure' || kept.sentAt === null) return;
-      if (look(kept.sentAt) && kept.state === 'unsure') deliver();
+      if (look(kept.sentAt) && kept.state === 'unsure') deliver(true);
     },
     offersSendAgain: (): boolean =>
       kept.state === 'unsure' && kept.externalId === null && !kept.isWorking,

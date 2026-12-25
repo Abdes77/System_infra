@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Every way to lose a post: a caller that goes by section 6 of docs/design/part-58.md
 // (`pretended/caller.ts`) sends through the wire to the small Google, whatever is lost, repeated or late.
-// Six wrong wires show that these histories would notice. The words in square brackets are looked for by
+// Seven wrong wires show that these histories would notice. The words in square brackets are looked for by
 // `autobuild/steps/tpo12-checks.mjs`.
 import {
   type LookAnswer,
@@ -184,13 +184,14 @@ function judge({ net, caller, posts, stood }: World, byHand: readonly string[] =
     return ours.length === 0 ? null : `${kept.state}, and the post stands`;
   }
   if (kept.state !== 'unsure') return `ends ${kept.state}`;
-  const fourth = kept.looks[3];
-  if (fourth === undefined) return 'unsure before the fourth look';
-  if (!fourth.isRead) return null;
-  const there = net.standing(fourth.at, PLACE).filter(({ id }) => !stood.has(id));
-  // One of ours that was public and alone had to be found; beside one by hand nobody can say.
-  const isGivenUp = there.length === 1 && !byHand.includes(there[0]?.id ?? '');
-  return isGivenUp ? 'given up: it was public at the fourth look' : null;
+  if (kept.looks.length < 4) return 'unsure before the fourth look';
+  // The fourth, and every one that a person's *send it again* added.
+  const isGivenUp = kept.looks.slice(3).some(({ at, isRead }) => {
+    const there = net.standing(at, PLACE).filter(({ id }) => !stood.has(id));
+    // One of ours that was public and alone had to be found; beside one by hand nobody can say.
+    return isRead && there.length === 1 && !byHand.includes(there[0]?.id ?? '');
+  });
+  return isGivenUp ? 'given up: it was public at the fourth look or a later one' : null;
 }
 
 type Fault = Parameters<SmallGoogle['fault']>[0];
@@ -454,6 +455,48 @@ function twoThatFit(wire: PostWire): Wrong {
   return null;
 }
 
+/** What a page of a look can come to without being read. */
+const UNREAD: readonly Fault[] = [
+  { kind: 'lost_before' },
+  { kind: 'late', ms: 130 * SECOND },
+  { kind: 'rate' },
+  { kind: 'sign_in' },
+  { kind: 'server_before' },
+  { kind: 'unreadable_after' },
+];
+
+/** The post stands, no look saw it, and the one before *send it again* breaks off at a page. */
+function unreadLook(wire: PostWire, fault: Fault): Wrong {
+  // The oldest first: ours stands on the third page, and a list cut off before it looks empty of it.
+  for (const page of [0, 1, 2]) {
+    const w = world(wire, 'words', { isOldestFirst: true });
+    w.net.fault({ kind: 'lost_after', op: 'publish' });
+    w.net.fault({ kind: 'server_before', op: 'look', times: 4 });
+    w.net.fault({ ...fault, op: 'look', skip: 4 + page });
+    w.caller.send();
+    w.caller.sendAgain();
+    const where = `${fault.kind} at page ${page}`;
+    const kept = w.caller.kept();
+    const atFifth = firstWrong(where, {
+      unsure: kept.state === 'unsure',
+      'nothing sent': w.sends() === 1,
+      'one post': w.posts().length === 1,
+      'five looks, none of them read':
+        kept.looks.length === 5 && kept.looks.every(({ isRead }) => !isRead),
+    });
+    w.caller.sendAgain();
+    const wrong =
+      atFifth ??
+      firstWrong(`${where}, asked again`, {
+        published: w.caller.kept().state === 'published',
+        'one sending': w.sends() === 1,
+      }) ??
+      judge(w);
+    if (wrong !== null) return wrong;
+  }
+  return null;
+}
+
 /** Every history there is for a wrong wire to fall in, by the words of its tests. */
 const HISTORIES: Record<string, (wire: PostWire) => Wrong> = {
   ...Object.fromEntries(
@@ -467,6 +510,8 @@ const HISTORIES: Record<string, (wire: PostWire) => Wrong> = {
   rejected,
   'same words last week': sameWordsLastWeek,
   'two that fit': twoThatFit,
+  'unread look': (wire) =>
+    UNREAD.map((fault) => unreadLook(wire, fault)).find((wrong) => wrong !== null) ?? null,
 };
 
 describe('the caller sends through the wire, whatever is lost', () => {
@@ -561,33 +606,49 @@ describe('a person presses send it again', () => {
     },
   );
 
-  const UNREAD: readonly Fault[] = [
-    { kind: 'lost_before' },
-    { kind: 'late', ms: 130 * SECOND },
-    { kind: 'rate' },
-    { kind: 'sign_in' },
-    { kind: 'server_before' },
-    { kind: 'unreadable_after' },
-  ];
   it.each(UNREAD)('[send again] sends nothing when a page of its look is $kind', (fault) => {
-    // The oldest first: ours stands on the third page, and a list cut off before it looks empty of it.
-    for (const page of [0, 1, 2]) {
-      const w = world(google, 'words', { isOldestFirst: true });
-      w.net.fault({ kind: 'lost_after', op: 'publish' });
-      // The four looks see nothing, and the fifth, of the person, breaks off at this page.
-      w.net.fault({ kind: 'server_before', op: 'look', times: 4 });
-      w.net.fault({ ...fault, op: 'look', skip: 4 + page });
-      w.caller.send();
+    expect(unreadLook(google, fault)).toBeNull();
+  });
+
+  it.each(['rate', 'sign_in'] as const)(
+    '[send again] looks before each try after %s, and finds a first post that came meanwhile',
+    (kind) => {
+      for (const name of ['words', 'link'] as const) {
+        for (const { more } of SETTINGS) {
+          // The first act takes place at 61.5 minutes; the person presses at 60.
+          const w = sent(google, name, [actsLate(61.5 * MINUTE), { kind, times: 3 }], more);
+          expect(w.caller.offersSendAgain()).toBe(true);
+          w.caller.sendAgain();
+          expect(w.posts()).toHaveLength(1);
+          expect(judge(w)).toBeNull();
+          // Where Google still works on it, it is not sent either.
+          const isDone = more.worksForMs === undefined;
+          expect(w.caller.kept().state).toBe(isDone ? 'published' : 'unsure');
+          expect(w.caller.offersSendAgain()).toBe(false);
+        }
+      }
+    },
+  );
+  it('[send again] stays unsure when its own tries do nothing, for the first may still have', () => {
+    const refusing: PostWire = {
+      ...google,
+      readPublish: (r, t, done) => {
+        const said = google.readPublish(r, t, done);
+        if (said.ok || said.error.class !== 'sign_in') return said;
+        return { ok: false, error: { class: 'refused', code: 'no_right', retryAfterMs: null } };
+      },
+    };
+    for (const [wire, kind, sends] of [
+      [google, 'rate', 7],
+      [google, 'sign_in', 7],
+      [refusing, 'sign_in', 2],
+    ] as const) {
+      const w = sent(wire, 'words', [actsLate(70 * MINUTE), { kind, times: 100 }]);
       w.caller.sendAgain();
-      expect([page, w.caller.kept().state, w.sends(), w.posts().length]).toEqual([
-        page,
-        'unsure',
-        1,
-        1,
-      ]);
-      expect(w.caller.kept().looks.map(({ isRead }) => isRead)).toEqual(Array(5).fill(false));
+      expect([w.caller.kept().state, w.sends(), judge(w)]).toEqual(['unsure', sends, null]);
+      w.caller.passTo(after(75 * MINUTE));
       w.caller.sendAgain();
-      expect([w.caller.kept().state, w.sends()]).toEqual(['published', 1]);
+      expect([w.caller.kept().state, w.sends(), judge(w)]).toEqual(['published', sends, null]);
     }
   });
 });
@@ -673,6 +734,19 @@ const WRONG_WIRES: [string, PostWire, readonly string[]][] = [
     ['caller no words', 'late 90 minutes', 'late answer', 'same words last week', 'two that fit'],
   ],
   ['broken link', wrongPosts((post) => ({ ...post, link: null })), [...WITH_A_LINK, 'rejected']],
+  // Beyond the six of the plan: a list that could not be read told as one with nothing in it.
+  [
+    'broken errors',
+    {
+      ...google,
+      readLook(r, t, done, step) {
+        const said = google.readLook(r, t, done, step);
+        if (said.ok || t.externalId !== null) return said;
+        return { ok: true, value: { state: 'candidates', posts: [], next: null } };
+      },
+    },
+    ['unread look'],
+  ],
 ];
 
 describe('the net proves itself', () => {
