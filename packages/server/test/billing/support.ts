@@ -45,6 +45,7 @@ export async function ensureStandardPlan(): Promise<void> {
     // `experiments.core` of part 43 too.
     // `assistant.screens` (screens the assistant makes) is granted by override too.
     // `totals.rollups` (stored totals, part 32) is granted by override.
+    // `advertising.text` (ad texts, part 41) is granted by override.
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -92,6 +93,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'ai.route_eu' &&
         k !== 'money.entities' &&
         k !== 'money.currencies' &&
+        k !== 'advertising.text' &&
         k !== 'money.numbering' &&
         k !== 'ai.builder' &&
         k !== 'audit.log' &&

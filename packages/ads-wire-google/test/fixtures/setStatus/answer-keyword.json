@@ -1,0 +1,33 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The answer names the changed object; the id is that of the input.",
+  "context": {},
+  "input": {
+    "kind": "keyword",
+    "id": "222~555",
+    "parentId": "222",
+    "status": "paused"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00183"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "adGroupCriterionResult": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~555"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "222~555"
+    }
+  }
+}

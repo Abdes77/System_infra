@@ -1,0 +1,86 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/partial-failures",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The second of three failed. The page describes the shape in words, the definition gives the names; no page shows the JSON.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "texts": ["jobs", "free!", "second hand"]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00173"
+  },
+  "body": {
+    "partialFailureError": {
+      "code": 3,
+      "message": "Request contains an invalid argument.",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "criterionError": "KEYWORD_HAS_INVALID_CHARS"
+              },
+              "message": "Keyword text has invalid characters or symbols.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "keyword"
+                  },
+                  {
+                    "fieldName": "text"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00173"
+        }
+      ]
+    },
+    "results": [
+      {
+        "resourceName": "customers/1234567890/campaignCriteria/111~901"
+      },
+      {},
+      {
+        "resourceName": "customers/1234567890/campaignCriteria/111~903"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "text": "jobs",
+        "error": null
+      },
+      {
+        "text": "free!",
+        "error": {
+          "class": "invalid",
+          "code": "criterionError.KEYWORD_HAS_INVALID_CHARS",
+          "message": "Keyword text has invalid characters or symbols.",
+          "retryAfterMs": null,
+          "field": "operations[1].create.keyword.text",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "second hand",
+        "error": null
+      }
+    ]
+  }
+}
