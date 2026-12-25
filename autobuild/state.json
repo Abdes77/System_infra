@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYkCG2fnqMmAm5M3G65",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "TS6BS13a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e873f83219a3a0e6b4fe884c61ba6ff1e5509aa9",
+    "issued": false,
+    "issued_at": "2026-12-25T02:18:36Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -152,6 +161,22 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TS6BS13a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TS6BS13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS6BS14a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS6BS14b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -179,8 +204,7 @@
     "TS6BS15",
     "TS6BS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_019Ns34vZF1jbAgWZ46YsX8Z",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "reason": "stop B: merge T11F's final head, plan the join with TS7B, security review",
   "taken_over_at": "2026-12-24T23:14:53Z"
 }

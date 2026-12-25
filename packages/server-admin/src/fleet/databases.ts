@@ -5,7 +5,13 @@
 // nor keep an alert open.
 import { type AuthDb, authDb } from '@erp/db';
 
-/** The ids of `platform.databases` in state `active` or `draining`, by id, read as `erp_admin`. */
+/**
+ * The ids of `platform.databases` in state `active` or `draining`, by id, read as `erp_admin`.
+ *
+ * "Served" is the state alone: this list knows no region and names the databases of every one, as
+ * staff code may. It is not `servedDatabaseRegions` (packages/db/src/regions.ts), the regions whose
+ * databases one deployment serves; client code walks `localDatabaseIds` and `localDispatchIds`.
+ */
 export async function servedDatabaseIds(db: AuthDb = authDb('admin')): Promise<string[]> {
   const rows = await db.query<{ id: string }>(
     `select id from platform.databases where state in ('active', 'draining') order by id`,

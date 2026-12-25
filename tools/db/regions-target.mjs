@@ -7,9 +7,10 @@
 //   tsx tools/db/regions-target.mjs [--target regions]
 //
 // The pieces the scratch fixture of the tests shares (packages/db/test/regions/two-regions.ts) are
-// exported: `localUrl`, `regionVars`, `registerRegionDatabase`, `openRegion`. Every URL made here
-// is one of `localDbEnv`, so it names `localhost` and a local password, whatever the environment
-// of the process holds.
+// exported: `localUrl`, `regionVars`, `registerRegionDatabase` and its two halves
+// (`sealRegionDatabase`, `activateRegionDatabase`), `openRegion`. Every URL made here is one of
+// `localDbEnv`, so it names `localhost` and a local password, whatever the environment of the
+// process holds.
 import { fileURLToPath } from 'node:url';
 import { DbEnvError, loadDbEnv, localDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect, migrate, withAdvisoryLock } from '../../packages/db/src/migrate.ts';
@@ -82,14 +83,13 @@ export function regionVars(region, names, keys) {
 }
 
 /**
- * Registers the migrated local database `name` as the shared tenant database `id` of `region`, with
- * the functions of `pnpm db:databases`: its row, the sealed credentials of the client, the admin
- * and the migrator, then active and accepting (which checks its own id and its migrations through
- * the sealed credential). `sql` is the migrator's connection to the platform database, `vars` an
- * environment that does not name `id`. Safe to run again; a row of another region, kind or host is
- * refused, because a database's region is fixed.
+ * Registers the local database `name` as the shared tenant database `id` of `region`: its row, not
+ * yet in use, and the sealed credentials of the client, the admin and the migrator. The database
+ * need not be migrated; with the credentials it can be (`migrate` with `databaseId`). `sql` is the
+ * migrator's connection to the platform database. Safe to run again; a row of another region, kind
+ * or host is refused, because a database's region is fixed.
  */
-export async function registerRegionDatabase(sql, { id, region, name, vars, keys }) {
+export async function sealRegionDatabase(sql, { id, region, name, keys }) {
   const row = (await listDatabaseRows(sql)).find((r) => r.id === id);
   if (!row) {
     await addDatabase(sql, { id, region, kind: 'shared', host: 'local' });
@@ -101,7 +101,21 @@ export async function registerRegionDatabase(sql, { id, region, name, vars, keys
   for (const role of SEALED_ROLES) {
     await setCredential(sql, { id, role }, checkCredentialUrl(localUrl(role, name), role), keys);
   }
+}
+
+/**
+ * Makes the registered database `id` active and accepting, which checks its own id, its migrations
+ * and its two app roles through the sealed credentials: `vars` is an environment that does not name
+ * `id`.
+ */
+export async function activateRegionDatabase(sql, { id, vars, keys }) {
   await setDatabase(sql, { id, state: 'active', acceptsNew: true }, { vars, keys, secrets: [] });
+}
+
+/** Both halves for a database that is migrated already (the fixture of the tests). */
+export async function registerRegionDatabase(sql, { id, region, name, vars, keys }) {
+  await sealRegionDatabase(sql, { id, region, name, keys });
+  await activateRegionDatabase(sql, { id, vars, keys });
 }
 
 /** Opens `region` for new workspaces in the platform database of `sql`. */
@@ -121,22 +135,43 @@ export function regionsTargetEnv(region) {
   return regionVars(region, targetNames(), LOCAL_DATABASE_SECRET_KEYS);
 }
 
-/** Migrates the three databases, registers `na1` and opens `na`; one run at a time. */
+const missingDatabase = () =>
+  new DbEnvError(`a database of target ${TARGET} does not exist; run pnpm db:setup`);
+
+/**
+ * Migrates `na1` as a release does, through its sealed credential alone. `migrate` resolves when the
+ * one database it was asked for fails, so its answer is read.
+ */
+async function migrateSealed(id, env, log) {
+  const { failed } = await migrate({ env, databaseId: id, log });
+  const [failure] = failed;
+  if (!failure) return;
+  if (failure.message.endsWith(` (${NO_SUCH_DATABASE})`)) throw missingDatabase();
+  throw new DbEnvError(`database ${id} of target ${TARGET} failed: ${failure.message}`);
+}
+
+/**
+ * Migrates the platform and `main`, registers `na1`, migrates it through its credential, makes it
+ * active and opens `na`; one run at a time. Nothing is opened after a failure.
+ */
 async function prepareTarget(vars, keys, log) {
+  const sealed = { ...vars, DATABASE_SECRET_KEYS: LOCAL_DATABASE_SECRET_KEYS };
   try {
-    // One run for the three databases; each tenant database gets its own id. The registry is in the
-    // platform database, so `na1` is registered after it.
-    await migrate({
-      env: { ...vars, MIGRATOR_TENANT_DATABASE_URL_NA1: localUrl('migrator', NA_DATABASE) },
-      log,
-    });
+    // The registry is in the platform database, so `na1` comes after it. The phase of the generated
+    // tables visits the registry's databases too: it waits until `na1` has its files.
+    await migrate({ env: vars, generated: 'skip', log });
   } catch (error) {
     if (error?.code !== NO_SUCH_DATABASE) throw error;
-    throw new DbEnvError(`a database of target ${TARGET} does not exist; run pnpm db:setup`);
+    throw missingDatabase();
   }
   const sql = connect(loadDbEnv('migrator', vars).platformUrl);
   try {
-    await registerRegionDatabase(sql, { id: 'na1', region: 'na', name: NA_DATABASE, vars, keys });
+    await sealRegionDatabase(sql, { id: 'na1', region: 'na', name: NA_DATABASE, keys });
+    // `migrate` calls a database it reaches by a credential by its id only.
+    log(`regions-target: the sealed credentials of na1 lead to ${NA_DATABASE}`);
+    await migrateSealed('na1', sealed, log);
+    await migrate({ env: sealed, generated: 'only', log });
+    await activateRegionDatabase(sql, { id: 'na1', vars, keys });
     await openRegion(sql, 'na');
   } finally {
     await sql.end({ timeout: 5 });
