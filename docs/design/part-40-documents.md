@@ -6,24 +6,26 @@ Section 11 lists what in `part-40.md` should be read differently because of it; 
 not changed here. Reviewed and repaired on 21 December 2026: `part-40-documents-review.md` holds
 each finding with its evidence. Where this file and `part-40-core.md` (the intake core, tracks
 TIMPS1, TIMPS2 and TIMPS) disagree about the core, that file wins. The specs are
-`autobuild/specs/TIMPU1/`, `TIMPU2/`, `TIMPU3/` and `TIMPU/`.
+`autobuild/archive/TIMPU1/SPEC.md` (built) and `autobuild/specs/` with `TIMPU2/`, `TIMPU3/` and `TIMPU/`.
 
 **Correction of 24 December 2026** (board orders 212 and 220): where D14, section 4 and 10.1 below give the
 reader "its own process" on the server, that process is weaker than they say: "no writing", "makes no
 network call" and "writes nothing to disk" hold for what our readers do, not for a process that a document
-has taken over: that one may read the server's files and keys through a native add-on and send them out, and
-probably write or delete files (not tried). The 512 MB of D14 and 10.1 is what the process is meant to stay
-under, not a bound that holds: it can pass it, before and after the step named next. Step TIMPU1S15 has
-narrowed it since, not in `main` and not closed: The reading process is ended when it reaches a mark of 471
-MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw (631 MB in the reviewer's own
-runs, with the server held for 50 thousandths of a second at a time; 473 to 492 MB with an idle server).
-This is measured, not guaranteed. If the server is killed, an endless loop ends by itself about a second
-after the time for a page. In some rare cases it does not, and the process stays until something ends it.
-The server's files and keys are closed to it in JavaScript only. Whoever gets around that has the rights of
-the server. It can still send out what it has: in the trial, on our test machine, a made-up secret arrived
-by UDP and inside a DNS question. A further attack step on this (S17) has not run yet, so none of it is to
-be read as closed. It is used for no customer. Documents are read outside the server or not at all:
-`part-40.md`, section 15, which wins over this file about where a document is read.
+has taken over: before step TIMPU1S15 that one could read the server's files and keys through a native add-on
+and write a picture over a file through the canvas (both tried with made-up ones, and both worked); to write or
+delete a file, or to start a program, through an add-on was not tried. The 512 MB of D14 and 10.1 is what the
+process is meant to stay under, not a bound that holds: it can pass it, before and after that step. Step
+TIMPU1S15 has narrowed it since; that version is in `main`, and nothing in a running server uses it: The
+reading process is ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB
+was the most we saw, with the server held for 50 thousandths of a second at a time (up to 631 MB in the
+reviewers' own runs of that kind; 468 to 492 MB with a server that nothing held up on purpose). This is
+measured, not guaranteed. If the server is killed, an endless loop ends by itself about a second after the time
+for a page. In the two kinds of cases that D14 names it does not. The server's files and keys, and the writing
+over files, are closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can
+still send out what it has: in the trial, on our test machine, a made-up secret arrived by UDP and inside a DNS
+question. What was tried against it since, and what was not, stands under D14. It is used for no customer.
+Documents are read outside the server or not at all: `part-40.md`, section 15, which wins over this file about
+where a document is read.
 
 Words used below:
 
@@ -138,13 +140,44 @@ the notice `cards_too_many`.
 **D8. Text a person cannot see is not read.** White or near-white text on white, text under 2
 points, outside the page, drawn invisibly (PDF render mode 3) on a page without a picture under it,
 HTML hidden by `hidden`, `display:none`, `visibility:hidden` or size 0, written on the element or in
-a `<style>` rule whose selector is one tag, class or id; and Word text that is marked hidden, white
-on no shading, or under 2 points (directly or by its style), Word comments, and HTML embedded in a
-Word file (`altChunk`). It reaches neither the tables nor the model; the notice `hidden_text` says
-how much and where. Hidden text is how a document speaks to a model behind the customer's back. A
-scan with an invisible text layer (made by a scanner's own recognition) is a picture page: that
-layer is often wrong and cannot be told from a planted one. *Limit:* text covered by a drawn shape,
-and HTML hidden by a combined selector, is not detected.
+a `<style>` rule; and Word text that is marked hidden, white on no shading, or under 2 points
+(directly or by its style), Word comments, and HTML embedded in a Word file (`altChunk`). It reaches
+neither the tables nor the model; the notice `hidden_text` says how much and where. Hidden text is
+how a document speaks to a model behind the customer's back. A scan with an invisible text layer
+(made by a scanner's own recognition) is a picture page: that layer is often wrong and cannot be
+told from a planted one.
+
+*Rules of a style sheet* (corrected by TIMPU1S16) count for the elements their selector meets: tag,
+class, id, `*`, attribute (all seven forms, and `i`), several of them together, ` `, `>`, `+`, `~`,
+lists and nested rules, with weight, order, `!important` and `@layer` as in a browser, so a rule can
+also show again what another hides. `var()` is worked out where its value is set once, on `:root` or
+`html`. A state no element is in when a page opens (`:hover`, `:active`, `:checked` of an empty box,
+`:focus` on a page without `autofocus`), a pseudo-element and a rule for print hide nothing. A style
+sheet written in an address (`data:`) may hide all that follows it. Text under `aria-hidden` is seen
+by a person and given like any other.
+
+*Only what is hidden for certain is left out.* Text of which the reader cannot tell it is given, but
+marked: `maybeHidden` on its line, the notice `hidden_unsure`, and no table with such text in a cell
+or in its header (its rows are lines, `table_uncertain`). It is never given as ordinary text. In
+HTML that is what a rule may meet whose selector is not resolved (`:nth-child`, `:not`, `:has`,
+`:is`, one that cannot be parsed), judged by the part that is understood and by everything where
+none is; a hiding value that is not worked out; what a later value or rule shows again that a browser
+may not take as valid (it then keeps the one before: `left: -9999px; left: nowhere`); a page that
+forbids its own styles; an HTML page inside of a drawing; text of no stated colour on black; a
+property that has no effect where it stands; white text with an outline or a shadow; and all text of a page whose
+rules are more work than the reader does (30 million comparisons, 50,000 selectors). In Word: white
+letters with an outline, a shadow or a glow, text in an element Word does not know whose contents
+stay (`ProcessContent`), a note under a mark that is not seen. In a PDF: a glyph with more letters
+than it seems to have room for, letters too small in the drawing to be looked at, white or covered
+text of a page that cannot be drawn, and all text not hidden for certain on a page so dense that
+telling it takes more than 0.3 of the page's time (`detail`: `page too dense to check for hidden
+text`).
+
+*Limits.* HTML is not drawn: text under another element, pushed out of a small box or over a picture
+of its own colour is given, and so is what only a linked style sheet hides. Text that is hidden but
+for some widths of a screen counts as TIMPU1S12 decided. A font of a PDF can draw other letters than
+its text says, and much larger letters can lie over a text, or under it in its own colour; telling either
+needs the drawn page (track TIMPU).
 
 **D9. The answer is structured output, with no tool at all.** `askModel`'s `output` takes the
 schema. A forced tool does not work (section 11, point 6), and a tool would suggest an effect where
@@ -188,7 +221,7 @@ leave the workspace, and that does not depend on its length.
 | Pasted text | 1,000,000 characters | more is a file |
 | Unpacked size of a Word file | 100 MB, 2,000 entries | zip bombs |
 | XML or HTML elements of a document | 300,000 | a 14 kB Word file of 1.5 million empty paragraphs is only 9 MB unpacked, but took 14 s and 2.6 GB |
-| Time and memory of the reader | its own process, killed at 5 s a page (5 s for a file without pages) or 512 MB | a PDF of 102 kB held the event loop for 8.7 s, one of 778 kB took 1.7 GB |
+| Time and memory of the reader | its own process, killed at 5 s a page (5 s for a file without pages) or near 512 MB. The caller counts the time, and the process itself does too, so it ends when its caller is killed (native code that does not return excepted). The memory is looked at from outside: ended at 471 MB, it can pass 512 MB while the caller is busy (below) | a PDF of 102 kB held the event loop for 8.7 s, one of 778 kB took 1.7 GB |
 | Pages read exactly | 500 | about a minute over a few runs |
 | Pages read by the model in one document | 50 | bounds the cost; the rest is noticed (`pages_over_limit`) |
 | Picture given | 50 megapixels, checked from its header before decoding | memory |
@@ -200,6 +233,49 @@ leave the workspace, and that does not depend on its length.
 | Tokens for one document | twice the estimate, then it stops and asks again | the customer agreed to a size |
 
 The page limit is the limit key `intake.document_pages` (default 50), so staff can raise it.
+
+What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Node 22, tried in
+`test/host.test.ts` and `test/process.test.ts`):
+
+| | What | By |
+| --- | --- | --- |
+| Refused by the runtime | writing to files; reading other files than the package's own and its dependencies'; starting a process or a worker; `process.binding`; `node:sqlite` and new flags for V8, which write files that the permission model does not see; `eval` and `new Function`. All this for JavaScript, not for native code | `--permission`, `--no-experimental-sqlite`, `--freeze-flags-after-init` (a new flag ends the process) and `--disallow-code-generation-from-strings`. Node says that its permission model gives no guarantee against malicious code |
+| Closed in JavaScript only | connecting by `net`, `tls`, `http`, `https`, `http2`, a raw or a unix socket, `fetch`, `WebSocket`, `EventSource`; signals to the caller, and opening its debugger; the functions of the canvas that open a file by its path (`savePng`, `registerFromPath`, `loadFontsFromDir`, `loadSystemFonts`, `Image.src` with a string, its class for Lottie films); loading native code other than the canvas (`process.dlopen`) | functions that throw, set by `entry.ts` before a parser loads, those of the canvas when it loads. The runtime refuses none of it: without them files were read and written by path, and a compiler that lay on the disk quoted a made-up key out of the environment of the caller. Code that gets around this JavaScript has the rights of the user of the server, its files and keys included |
+| Open | native code (`--allow-addons`, for the canvas): a document that takes over the canvas itself has the rights of the user of the server, its files and keys included (not tried; no such fault is known here); UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), which reach the database of the server and every server that this machine reaches; the priority of the caller; code from a string by `node:vm`; a link in a folder that may be read is followed wherever it leads (JavaScript cannot make one) | closing UDP, DNS questions and listening needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed, and would be JavaScript too. A guarantee needs the reader outside the server: its own machine or user, no keys, no network |
+
+- What was tried against the row "Closed in JavaScript only": none of the 38 attacks of TIMPU1S17 gets through
+  now (they went at the loading of native code, the paths of the canvas, the clocks and the check of a page's
+  picture; forged pictures with a foreign block did reach the decoder of the caller, until that step added
+  `oneBaselineJpeg`, 10.1), nor did the runs of the reviewer of TIMPU1S18 with `require.cache`, `import` with a type and
+  `node:async_hooks` (`test/doors.test.ts`, 43 answers). That holds in JavaScript only and proves no more than
+  what was tried. Not tried: `module.register`, other events of `node:async_hooks` than `init` and `before`,
+  `node:diagnostics_channel`, and making the closing of the canvas fail half-way. The hosted machine was not
+  looked at.
+- The smallest example of the gap, for code that already runs in the process:
+  `(await import('node:dgram')).createSocket('udp4').send('x', 9, '127.0.0.1')`. No reader does this
+  with any document of the tests; a parser taken over by a document could.
+- Memory: `--max-old-space-size` bounds the heap of JavaScript only, not buffers, typed arrays or the
+  canvas. For these the caller looks at the memory of the process (`/proc/<pid>/status`) and ends it at
+  a mark under `maxMemory`, 471 of 512 MB; it looks every 25 ms and sooner near the mark. That is
+  measured and no guarantee: for each millisecond that the caller is held and does not look, the
+  process can take about 4 MB more. Highest seen (TIMPU1S15): 492 MB while nothing held the caller on
+  purpose, 566 MB while it was held for 20 ms at a time, 645 MB for 50 ms. Nobody looks when the caller
+  is gone. Nothing in Node 22 was found that bounds it from inside.
+- The end of the caller: when it exits, it kills the process. When it is killed, the process sees its
+  input close and ends itself; one that is busy sees nothing, but it counts the clocks itself
+  (`src/process/clock.ts`: the `timeout` of `node:vm`, which Node counts beside the busy thread) and
+  ends a second after the clock of its caller would have. Two cases stay: a call into native code, for
+  as long as it takes, and a loop in the first part of a callback that Node calls. Code that has
+  taken the process over can choose either, or get around these clocks (`clock.ts`; not tried as an attack).
+  A caller that is there ends both. A job worker stopped with `SIGTERM` exits and takes its processes along. What a
+  hosted function does with one that stays is untested.
+- The clocks, in the caller's words (TIMPU1S17): 5 s without a finished page, 12 s in all, for a
+  call; not when the caller itself is killed, then as TIMPU1S15 measured; a program that a taken-over
+  process started is not ended with it. The caller refuses what no honest reader sends — a page given
+  twice, one past the pages it promised, a stream of parts that would restart the page clock without a
+  finished page — but it cannot stop a reader finishing many tiny pages, which the 12 s bound.
+- Whether a hosted function may start a process at all is untested; `intake.documents` stays off, and the trial
+  of `part-40.md`, 15.8, has taken the place of that check.
 
 **D15. Cost and allowance.** At $4 and $20 per million tokens in and out, a picture page of 3 bands
 is about 9,000 tokens in and 3,000 to 6,000 out: **about $0.10 to $0.16**. A full page of text for
@@ -457,7 +533,8 @@ interface Box { x0: number; y0: number; x1: number; y1: number }
 interface Place { page: number; line?: number; from?: number; to?: number; box?: Box;
   cell?: { table: number; row: number; column: number } }
 interface DocLine { line: number; page: number; text: string; box?: Box;
-  role: 'text' | 'heading' | 'item' }            // only lines outside found tables
+  role: 'text' | 'heading' | 'item';             // only lines outside found tables
+  maybeHidden?: true }                           // perhaps nobody sees it, or a part of it (D8)
 /** `number`: 1 to n through the document. `continues`: more rows of the table of that number. */
 interface FoundTable { number: number; continues?: true; table: SourceTable;
   places: (Place | null)[][]; page: number }
@@ -471,7 +548,8 @@ type DocResult = { ok: true; document: ReadDocument; resume: DocResume | null }
   | { ok: false; code: DocErrorCode; detail?: string };
 type DocErrorCode = 'too_large' | 'unknown_format' | 'heic' | 'encrypted' | 'corrupt' | 'empty'
   | 'unpacked_too_large' | 'too_many_pages' | 'picture_too_large' | 'time';
-type DocNoticeCode = 'hidden_text' | 'pictures_skipped' | 'attachment_skipped'
+type DocNoticeCode = 'hidden_text' | 'hidden_unsure' | 'bodies_differ'
+  | 'pictures_skipped' | 'attachment_skipped'
   | 'table_uncertain' | 'header_renamed' | 'merged_cells' | 'encoding_guessed' | 'text_cut'
   | 'page_unread';
 interface DocNotice { code: DocNoticeCode; page?: number; count?: number; detail?: string }
@@ -501,12 +579,17 @@ then returns the pages read, with `resume`; other formats answer `time`).
   pages would; the rest of an open table comes as a `FoundTable` with the same `number` and
   `continues`. A table once given stays one: a page that breaks its rules ends it.
 - **Its own process**: `readDocument` and `drawPage` do their work in a child process of Node with a
-  heap limit, an empty environment and, where Node's permission model allows it, no writing and no
-  further processes (`packages/script-sandbox/src/local.ts` is the pattern). The parent kills it at
-  `maxPageMs`, `maxMs`, `maxMemory` or `signal`. A PDF page killed for time or memory is given as
-  `empty` with the notice `page_unread` and reading goes on after it, after three such pages the
-  answer is `time`; for other formats `time` or `unpacked_too_large`. A `worker_threads` worker does
-  not do: ended at 5 s while drawing, it stopped after 16.8 s, and its memory is the host's.
+  heap limit and an empty environment, which a `ReaderRunner` starts: `processRunner` of
+  `@erp/intake-docs/process`, on Linux only. What it is refused and what stays open is under D14.
+  Every call, also a later one of the same document (`resume`) and that of each drawn page, starts a
+  process of its own, which is gone before the call answers, so one document cannot change how the
+  next is read (`packages/intake-docs/test/fresh.test.ts`).
+  The parent kills it at `maxPageMs`, `maxMs`, near `maxMemory` or at `signal`; the process counts
+  both clocks itself too, for a parent that was killed (D14: what neither holds). A PDF page killed for time or
+  memory is given as `empty` with the notice `page_unread` and reading goes on after it, after three
+  such pages the answer is `time`; for other formats `time` or `unpacked_too_large`. A
+  `worker_threads` worker does not do: ended at 5 s while drawing, it stopped after 16.8 s, and its
+  memory is the host's.
 - **Kind**: from the bytes (`file-type`) for PDF, Word and pictures; the hint chooses among e-mail,
   HTML and text. HEIC answers `heic`, so the customer can be told to save it as JPEG.
 - **PDF lines**: items with the same baseline (within 0.3 of the text height) and a gap under 1.5
@@ -522,10 +605,30 @@ then returns the pages read, with `resume`; other formats answer `time`).
   merged cell gives its text to its first cell, `null` to the rest, notice `merged_cells`; a table
   used for layout (a cell over 500 characters) becomes lines. Word has no pages: everything is page
   1.
+- **Text perhaps hidden** (`hidden_unsure`, D8): `count` is its characters without white space, on
+  `page`. A line with any of it has `maybeHidden: true`; no other line has the member.
+- **The two bodies of an e-mail** (`bodies_differ`, once a message, no `detail`): a plain and an HTML
+  body of one place are compared as words, numbers and signs of money, in small letters and without
+  quote marks and punctuation. Each word that is seen in one must stand in the other among the same
+  words: four in a row, or the whole line where it is shorter; a short line with a number together
+  with the word before or after it; a row of a table also as `Item: Hose, Price: 40`. Not compared:
+  the signs and numbers of lists, table rulings, addresses of links to a site the other body names
+  too, the texts of pictures, lines of the foot (at most 12 words, no number, about a browser or
+  leaving the list), and text perhaps hidden. Over 50,000 words the order is not compared. The
+  notice does not say which body is true; which one is read stays as it is (Q40.406).
 - **Text**: tab, `;`, `|` separated lines, at least 3 with the same number of parts, are a table; a
   comma only when every part count agrees and there is no space after any comma.
 - Never throws for bad input; never runs code of a document (proven under Node's
-  `--disallow-code-generation-from-strings`); makes no network call; writes nothing to disk.
+  `--disallow-code-generation-from-strings`); writes nothing to disk. No
+  reader goes to the network (tested with every format and every attack); the process could (D14).
+- The page a reading process gives is decoded in the caller (`cutBands`, `wholeImage`, `cropPlace`,
+  with the native canvas), so `checkImage` holds its JPEG against what our own encoder writes before
+  the decoder sees it (TIMPU1S17): the start, the size of the header against the frame, the pixel
+  limit, the bytes bounded, then `oneBaselineJpeg` — one whole baseline JPEG with only the markers
+  the encoder writes (no EXIF, Adobe, comment, thumbnail, second profile, progressive frame or byte
+  after its end), the entropy stuffed; a stranger's picture, which the decoder would take, is
+  `corrupt`. A decoder fault inside that shape stays possible as long as the server decodes; `part-40.md`,
+  15.1, point 3, would take the decoding out of it.
 
 ### 10.2 The task (TIMPU2, TIMPU3)
 
