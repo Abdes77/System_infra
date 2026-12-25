@@ -23,10 +23,8 @@
 //    `records_copying` when the tenant's records are being moved, and `changed_since:
 //    storage_state` when the layout after the rows were replaced is not the one before (the
 //    check phase's guard could not see a change made after it). For the same reason every `guard`
-//    table is compared with the snapshot again under the lock (`guardsChanged`), and must hold the
-//    same rows after the swap as before it (`guardTableRewound`: a writer that takes no records
-//    lock), else the run is refused `changed_since:<table>`: an invoice posted after the check is
-//    never lost.
+//    table must still hold the snapshot's rows, and the same rows after the swap as before it, else
+//    the run is refused `changed_since:<table>`: an invoice posted after the check is never lost;
 //    Records that stay deleted (deleted.ts) are deleted again before anything counts them;
 // 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
 //    a version a client can hold gets one above all the tenant ever had, so a save based on what

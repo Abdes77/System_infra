@@ -491,3 +491,9 @@ The `UI deferred:` lines of the track's reports. No procedure lists payments or 
 | TWS9 | TWS9S07 | A payment's page with "Refund": the whole or a part, a confirmation, a new sign-in on `SIGNIN_REQUIRED` reason `fresh`; one `commandId` for one confirmation, also when the call is repeated; say "being made" while the answer does not count it yet | `payments.refund` |
 | TWS9 | TWS9S13 | A list of the payments that need the tenant (state `differs`, `dispute` `open`) with the last day to answer and the way to Stripe; the three notices link to it | none lists payments yet; `payments.refund` |
 | TWS9 | TWS9S14 | At a payment: our refunds with their state (`asked`, `done`, `failed`, and `account_closed` as "look in Stripe") and the total given back; accepting a sum that differs; the notice `payments.refund_failed` links to it | `payments.refund`; accepting is `acceptPayment`, to be offered by `sites.orders.accept` (TWS10) |
+
+### Track TAS8 (the assistant acts), added at its merge of main
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS8 | TAS8S09r | Staff: show and change the mode with a reason | assistantSwitch.get, assistantSwitch.set |

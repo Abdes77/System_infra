@@ -2,10 +2,14 @@
 // system writes of `@erp/records/system` emit nothing and audit nothing: their caller does, in the
 // form of the store's own writes, or the stored rollups and the workflows never hear of the rows,
 // and `audit.list` cannot cut the values its reader may not see. For the job, the posting, credits
-// and payments. Pure.
+// and payments. Pure but for the reaction it registers.
 import { isDeepStrictEqual } from 'node:util';
 import type { JsonObject, OutboxEvent } from '@erp/db';
 import type { RecordRow } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
+import { invoicingReact } from './reaction.ts';
+
+registerRecordReaction('invoicing.recalc', invoicingReact);
 
 /** One `record.*` event for each row that differs between two readings of rows of one type. */
 export function rowEvents(

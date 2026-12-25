@@ -31,6 +31,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id name role_id last4 status expires_at audited_until version created_at created_by revoked_at revoked_by',
   assistant_files:
     'tenant_id file_id user_id kind state code sha256 pages lines notices created_at expires_at',
+  assistant_settings: 'tenant_id user_id ask_before_saving speak_answers updated_at',
   audit_log:
     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
   audit_log_v2:

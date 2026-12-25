@@ -3473,65 +3473,6 @@ export const totalsRollupMembers = tenantSchema.table(
   ],
 );
 
-/**
- * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
- * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days
- * after it was made.
- */
-export const voiceRecordings = tenantSchema.table(
-  'voice_recordings',
-  {
-    tenantId: uuid('tenant_id').notNull(),
-    id: uuid('id').notNull(),
-    userId: uuid('user_id').notNull(),
-    fileId: uuid('file_id').notNull(),
-    seconds: integer('seconds').notNull(),
-    language: text('language').notNull(),
-    createdAt: at('created_at').notNull().defaultNow(),
-    expiresAt: at('expires_at').notNull().default(sql`now() + interval '30 days'`),
-  },
-  (t) => [
-    primaryKey({ columns: [t.tenantId, t.id] }),
-    check('voice_recordings_seconds_check', sql`${t.seconds} between 0 and 600`),
-    check('voice_recordings_language_len', sql`char_length(${t.language}) <= 35`),
-    index('voice_recordings_user_idx').on(t.tenantId, t.userId, t.createdAt.desc(), t.id),
-    index('voice_recordings_expiry_idx').on(t.tenantId, t.expiresAt),
-  ],
-);
-
-/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
-export const experimentTotals = tenantSchema.table(
-  'experiment_totals',
-  {
-    tenantId: uuid('tenant_id').notNull(),
-    testId: uuid('test_id').notNull(),
-    goal: text('goal').notNull(),
-    stage: integer('stage').notNull(),
-    version: text('version').notNull(),
-    source: text('source').notNull(),
-    n: bigint('n', { mode: 'number' }).notNull(),
-    sum: numeric('sum').notNull(),
-    squares: numeric('squares').notNull(),
-    hits: bigint('hits', { mode: 'number' }).notNull(),
-    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
-    updatedAt: at('updated_at').notNull().defaultNow(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.tenantId, t.testId, t.goal, t.stage, t.version, t.source] }),
-    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
-    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
-    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
-    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
-    check('experiment_totals_n_check', sql`${t.n} >= 0`),
-    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
-    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
-    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
-    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
-    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
-    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
-  ],
-);
-
 // The closed periods of each legal entity (part 15, migration 1511_period_locks); the guards of
 // posted documents read them.
 export const periodLocks = tenantSchema.table(
@@ -3888,4 +3829,79 @@ export const invoicingPayments = tenantSchema.table(
     ),
     index('invoicing_payments_document_idx').on(t.tenantId, t.documentId),
   ],
+);
+
+/**
+ * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
+ * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days
+ * after it was made.
+ */
+export const voiceRecordings = tenantSchema.table(
+  'voice_recordings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    fileId: uuid('file_id').notNull(),
+    seconds: integer('seconds').notNull(),
+    language: text('language').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull().default(sql`now() + interval '30 days'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('voice_recordings_seconds_check', sql`${t.seconds} between 0 and 600`),
+    check('voice_recordings_language_len', sql`char_length(${t.language}) <= 35`),
+    index('voice_recordings_user_idx').on(t.tenantId, t.userId, t.createdAt.desc(), t.id),
+    index('voice_recordings_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
+/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
+export const experimentTotals = tenantSchema.table(
+  'experiment_totals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    testId: uuid('test_id').notNull(),
+    goal: text('goal').notNull(),
+    stage: integer('stage').notNull(),
+    version: text('version').notNull(),
+    source: text('source').notNull(),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    sum: numeric('sum').notNull(),
+    squares: numeric('squares').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.testId, t.goal, t.stage, t.version, t.source] }),
+    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
+    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
+    check('experiment_totals_n_check', sql`${t.n} >= 0`),
+    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
+    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
+    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
+    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
+    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
+    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
+  ],
+);
+
+/**
+ * A user's own settings of the assistant (track TAS8, migration 4600); no row means the defaults
+ * (ask before saving, do not speak).
+ */
+export const assistantSettings = tenantSchema.table(
+  'assistant_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    askBeforeSaving: boolean('ask_before_saving').notNull().default(true),
+    speakAnswers: boolean('speak_answers').notNull().default(false),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId] })],
 );

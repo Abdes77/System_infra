@@ -12,7 +12,7 @@ import {
   must,
   newEntity,
 } from '../../../db/test/documents/support.ts';
-import { countPostedDocuments, documentStatus } from '../../src/index.ts';
+import { anyPostedDocuments, countPostedDocuments, documentStatus } from '../../src/index.ts';
 import {
   columnKindOf,
   documentTypeOf,
@@ -462,7 +462,26 @@ describe('documentStatus', () => {
     }
   });
 
-  describe('countPostedDocuments', () => {
+  describe('countPostedDocuments and anyPostedDocuments', () => {
+    it('registry count: whether there is one asks the same tables, and takes only a clear answer', async () => {
+      const texts: string[] = [];
+      const answering = (rows: unknown[]) => ({
+        tenantId: newId(),
+        query: async (text: string) => {
+          texts.push(text);
+          return rows;
+        },
+      });
+      expect(await anyPostedDocuments(answering([{ found: true }]) as never)).toBe(true);
+      expect(await anyPostedDocuments(answering([{ found: false }]) as never)).toBe(false);
+      const asked = [...(texts[0] ?? '').matchAll(/from tenant\."(\w+)" where tenant_id = \$1/g)];
+      const tables = TYPED_TABLES.filter((t) => t.document).map((t) => t.table);
+      expect(asked.map((m) => m[1])).toEqual(tables);
+      for (const rows of [[], [{ found: null }], [{ found: 0 }]]) {
+        await expect(anyPostedDocuments(answering(rows) as never)).rejects.toThrow('no answer');
+      }
+    });
+
     it('registry count: asks every document table of the registry and adds them up', async () => {
       const texts: string[] = [];
       const query = async (text: string) => {
@@ -480,7 +499,10 @@ describe('documentStatus', () => {
     const countOf = async (tenant: TestTenant): Promise<number> => {
       const counts = [];
       for (const role of ['client', 'admin'] as const) {
-        counts.push(await getTenantDb(tenant.tenantId, role).read(countPostedDocuments));
+        const db = getTenantDb(tenant.tenantId, role);
+        const count = await db.read(countPostedDocuments);
+        expect(await db.read(anyPostedDocuments)).toBe(count > 0);
+        counts.push(count);
       }
       expect(counts[0]).toBe(counts[1]);
       return counts[0] as number;

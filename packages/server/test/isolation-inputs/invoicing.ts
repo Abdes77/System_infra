@@ -12,7 +12,7 @@ import type { ProcedureInputs } from './types.ts';
 /** The version of A's settings as `prepare` read it; 0 while A has none saved. */
 let version = 0;
 /** The draft `prepare` made for the next posting, in place of A's invoice `of`: a posting uses it up. */
-let draft = { of: '', id: '', version: 1 };
+let draft = { of: '', id: '', version: 1, total: { amount: 100, currency: 'SEK' } };
 
 export const procedures: ProcedureInputs = {
   'invoicing.documents.calculate': {
@@ -25,6 +25,7 @@ export const procedures: ProcedureInputs = {
       id: t.invoiceId === draft.of ? draft.id : t.invoiceId,
       expectedVersion: draft.version,
       commandId: newId(),
+      expectedTotal: draft.total,
     }),
     swap: { invoiceId: 'invoiceId' },
     prepare: async (call, t) => {
@@ -51,7 +52,17 @@ export const procedures: ProcedureInputs = {
         quantity: 1,
         unit_price: { amount: 100, currency },
       });
-      draft = { of: t.invoiceId, id: invoice.id, version: invoice.version };
+      const figures = (await call('invoicing.documents.calculate', { id: invoice.id })) as {
+        status: number;
+        data?: { total: number | null; currency: string };
+      };
+      if (figures.status !== 200 || typeof figures.data?.total !== 'number') {
+        throw new Error(
+          `invoicing.documents.calculate answered ${figures.status} while preparing the posting`,
+        );
+      }
+      const total = { amount: figures.data.total, currency: figures.data.currency };
+      draft = { of: t.invoiceId, id: invoice.id, version: invoice.version, total };
     },
   },
   'invoicing.settings.get': {

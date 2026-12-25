@@ -303,6 +303,8 @@ describe('feature keys', () => {
       'advertising.managed',
       'advertising.text',
       'finance.tax',
+      'assistant.core',
+      'assistant.autosave',
       'lifecycle.auto_delete',
       'finance.periods',
       'invoicing.core',
