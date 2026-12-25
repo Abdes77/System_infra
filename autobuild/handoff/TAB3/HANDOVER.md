@@ -1,5 +1,7 @@
 # TAB3: hand-over at the park of 25 December 2026
 
+**Taken over by chain F on 25 December, 18:04 UTC, on the copy `claude/final-build-tab3-e-f`.** Check-in trig_01Lu8qZNnid1SddqDMDCKQqW; reports go to session_016RdqYhGuzd8qWTWriut11c. What chain F does differently is at the end of `autobuild/steps/TAB3-notes.md` and wins over the lines below.
+
 Branch `claude/final-build-tab3-e`, chain E. Written by the track session session_01LiNewyYEAuadggz98x8ksH for itself or for a stranger. The account is parked until the chain session writes after the weekly reset, Thursday 31 December, 21:10 UTC. If the board gives the track to another chain before that, this branch is not pushed any more: continue on a copy (COORDINATION.md section 2).
 
 **20 of 26 steps done. Next: TAB3S12.** Nothing is unfinished, no patch is waiting.

@@ -49,3 +49,15 @@ FROM CHAIN E (24 Dec, 23:48 UTC; orders 470, 477):
 - The board tool is repaired in main (9d38f8b310).
 - 25 December, 10:31 UTC, orders 871 and 872: the account's Fable usage is 79 %, so no Fable agent until the reset (Thursday 31 December 21:00 UTC). TAB3S14a and S14b run on Opus until then: `tab3-checks.mjs fable skip <step> <usage>`, the reviewer writes the line in FABLE_OWED.md, and the review is done again on Fable after the reset. The park comes at 95 % of all models, about 13:00 UTC; no full verify starts after 12:15 that cannot be used.
 - 25 December, 11:20 UTC, orders 878 and 888: the chain session of chain E is now session_01LiNex3EWvEKm6pVDSwp3dq; every report goes there. (TAB3-session.md and the hand-over name the old one, session_01LiNex1M42LrVkP4TRdz6q8.)
+
+# Notes of the track session in chain F (from 25 December 2026, 18:04 UTC)
+
+- Chain F has the track (board orders 943, 944) on the copy claude/final-build-tab3-e-f of 0acfb78ef0. Never push to claude/final-build-tab3-e. **Reports go only to session_016RdqYhGuzd8qWTWriut11c**; the ids of chain E above and in the hand-over are old. Rules: autobuild/CHAIN_F.md on claude/compassionate-lovelace-r7jxjf.
+- S12 first. Then one pause for everything that brings code, before S14a: `main` (4cdcc83448 on 25 December; with bundle 2, pull request 265, if it is in by then) and TAB2's closing (claude/final-build-tab2-e, e4b56738c). Never build TAB2's own steps.
+- At that merge: every job names its account (packages/jobs/src/account.ts: waits, drops or records); every new tenant table or column has a line in packages/server-admin/src/lifecycle/export-columns.ts.
+- Fable, for this account: exactly one required review of the guard. S14a and S14b count as that one review if the material allows; otherwise S14b runs on Opus with its line in FABLE_OWED.md. Only while the account's Fable usage of the week is under 70 % (49 % at 17:03 UTC). This replaces the figure of order 871, which was chain E's account.
+- After S14b is reviewed, before S15: branch and full head to the chain session at once (TAB4 and four other tracks wait).
+- The end: green head pushed, a draft pull request, "ready" with head and `Deploy:` line. This session does not merge.
+- The account's weekly limit is reached at about 22:00 UTC on 25 December and starts again on 31 December, 13:00 UTC: push every finished step at once.
+- At most two to three reading agents beside the builder.
+- The board: `node autobuild/coord.mjs` of this branch is broken until main is merged; read it from a worktree of origin/main.
