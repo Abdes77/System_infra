@@ -11,7 +11,7 @@
 // `jobs.failures`; the handover notification is TINB3S07's).
 // TINB3S07: the turn's check asks `leadPaused` (a hold on any thread of the lead, `../../handoff/
 // locks.ts`) and whether the identity opted out; every handover notifies `inbox.handoff`
-// (`handoff.ts`, recipients worked out before the change), and so does the daily AI limit, once a
+// (`handoff.ts`, recipients worked out before the change), and so does the AI limit (day or month), once a
 // day; the turn row's `created_at` is `clock_timestamp()` after the thread's row lock (KINB7
 // orders it against a member's hold).
 //
@@ -155,7 +155,7 @@ export interface CommittedTurn {
 /**
  * Step 7: commits `decision` for `claim` in one transaction (through `queueOutbound`'s `within`
  * when there is a text). Throws `TurnLost` when the check fails (nothing written). `notice`: who
- * hears of a handover or of the daily AI limit (`inbox.handoff`), worked out before. `turnId`: the
+ * hears of a handover or of the AI limit (`inbox.handoff`), worked out before. `turnId`: the
  * turn row's id, the caller's (`newId()`) so a failed commit can repair its own turn only.
  */
 export async function commitTurn(
@@ -224,7 +224,7 @@ export async function commitTurn(
         }),
       );
     } else if (decision.outcome === 'limit' && notice) {
-      // The tenant's daily AI limit: the members hear of it once a UTC day.
+      // The tenant's AI limit (the day's or the month's): the members hear of it once a UTC day.
       await notifyHandoff(tx, notice, conversationId, aiLimitDedupeKey(replyHooks.now()));
     }
     events.push({
