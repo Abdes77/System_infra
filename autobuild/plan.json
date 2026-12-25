@@ -2371,7 +2371,7 @@
         "node autobuild/steps/t15i-checks.mjs report T15IS09 --owed 'K1 seconds:'",
         "node autobuild/steps/t15i-checks.mjs balance",
         {
-          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/api-contract/",
+          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/server/test/assistant packages/api-contract/",
           "timeout_s": 3600
         },
         {
@@ -2393,7 +2393,6 @@
         "packages/permissions/src",
         "packages/blocks",
         "packages/runtime",
-        "packages/i18n",
         "packages/db/migrations",
         "packages/db/src",
         "packages/blocks/test/contract",
@@ -2507,7 +2506,7 @@
         "node autobuild/steps/t15i-checks.mjs contract T15IS10 packages/permissions/test/contract/system-importers.allow.json",
         "node autobuild/steps/t15i-checks.mjs balance",
         {
-          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/api-contract/ ++ pnpm test:contract packages/permissions/test/contract",
+          "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing packages/server/test/assistant packages/api-contract/ ++ pnpm test:contract packages/permissions/test/contract",
           "timeout_s": 3600
         },
         {
@@ -2529,7 +2528,6 @@
         "packages/permissions/src",
         "packages/blocks",
         "packages/runtime",
-        "packages/i18n",
         "packages/db/migrations",
         "packages/db/src",
         "packages/blocks/test/contract",
