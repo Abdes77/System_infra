@@ -7769,9 +7769,14 @@ Not verified:
 - **Nothing was checked against monday.com.** No request, account or token. Everything is proven against a made-up
   vendor built from the public documentation. monday.com's terms wait for a lawyer (`docs/HUMAN_TODO.md`, 12.TIMPVD-1);
   the facts to check are 12.TIMPVD-4.
-- `pnpm test:e2e` and `pnpm test:a11y` were not run by any step of this track. It adds no screen.
+- `pnpm test:a11y` was not run. This track adds no screen.
 - Open points of other tracks (F8, F9 of TIMPVDS04), and two sister changes that are not in `main` today (TIMPVG's
   `call.ts`, TIMPVH's `sources`), are in `docs/ARCHITECTURE.md`, "Known limits", and `docs/HUMAN_TODO.md`, 12.TIMPVD-5.
+
+Closing runs, 25 December 2026, on `9dd9e79d0` (`main` 1a94b9df1 merged; it covers the repairs of the last reviews):
+`pnpm verify` exit 0 in 4,267 s, 2,696 test files and 116,396 tests passed, 35 files and 64 tests skipped, none failed;
+`pnpm test:e2e` exit 0, 216 passed; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; K6 navigation p95
+82.3 ms, shell 326.90 kB gzip, where that `main` itself has 326.88 kB: 0.02 kB more, so SPEC's "not worse" is missed by that.
 
 Screens owed (for TIMPVW, orders 471 and 507; this track builds none, `docs/DECISIONS.md`, TIMPVDS01a):
 
