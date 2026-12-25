@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016RdqYjSk8pGBf5cNjvpq4C",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS01c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "37626a07f9c5a18e964f29b96eda5b5fbc067ef3",
+    "issued": false,
+    "issued_at": "2026-12-25T07:38:09Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -125,6 +134,10 @@
     "T12HS15c": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12HS01c": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -158,6 +171,5 @@
     "T12HS19"
   ],
   "watchdog": "trig_01ASCpkdMoH1kVLoAZGyJw7S",
-  "runner_started_at": "2026-12-25T01:57:29Z",
-  "reason": "plan change: T12HS01c and corrected briefs, merge of main"
+  "runner_started_at": "2026-12-25T01:57:29Z"
 }

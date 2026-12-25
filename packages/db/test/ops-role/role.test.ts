@@ -3,12 +3,16 @@
 // addresses of the environment (`assertSafeDbRole`) and over an open connection (`unsafeRoleReason`).
 //
 // The unsafe roles are roles of this file (never `erp_*`, whose list other files read), and what they
-// own or hold lies in a scratch database of this file, never in the shared test databases.
+// own or hold lies in a scratch database of this file, never in the shared test databases. They go
+// through the named form: under the `OPS_` names a connection of any role but erp_ops is `wrong-role`.
+// What makes erp_ops itself unsafe is tried on a private cluster, because roles belong to a cluster.
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkCredentialUrl, setCredential } from '../../../../tools/db/databases.mjs';
 import { roles as setupRoles } from '../../../../tools/db/lib.mjs';
+import { envOf, startCluster } from '../../../../tools/standby/pg-local.mjs';
 import { type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
 import {
   assertSafeDbRole,
@@ -54,6 +58,8 @@ const madeBy = (maker: string, role: string, attrs = '', selfGrant = ''): string
   'reset createrole_self_grant',
   'reset session authorization',
 ];
+
+type Kind = 'client' | 'admin' | 'ops';
 
 interface Case {
   word: string;
@@ -147,6 +153,77 @@ const CASES: (Case & { reason: string })[] = [
     ],
     reason: 'owns-table',
   },
+  // Anything else it owns: each kind of object, and what is no object of a schema.
+  {
+    word: 'ownsschema',
+    plant: (r) => [`create schema ops_owned_schema authorization ${r}`],
+    reason: 'owns-object',
+  },
+  {
+    word: 'ownsfunction',
+    plant: (r) => [
+      `create function public.ops_owned_fn() returns int language sql as 'select 1'`,
+      `alter function public.ops_owned_fn() owner to ${r}`,
+    ],
+    reason: 'owns-object',
+  },
+  {
+    word: 'ownssequence',
+    plant: (r) => [
+      'create sequence public.ops_owned_seq',
+      `alter sequence public.ops_owned_seq owner to ${r}`,
+    ],
+    reason: 'owns-object',
+  },
+  {
+    word: 'ownstype',
+    plant: (r) => [
+      `create type public.ops_owned_type as enum ('a')`,
+      `alter type public.ops_owned_type owner to ${r}`,
+    ],
+    reason: 'owns-object',
+  },
+  {
+    word: 'ownsdefault',
+    plant: (r) => [`alter default privileges for role ${r} grant select on tables to public`],
+    reason: 'owns-object',
+  },
+  {
+    word: 'setall',
+    plant: (r) => [`alter role ${r} set statement_timeout = '1min'`],
+    reason: 'has-setting',
+  },
+  {
+    word: 'setone',
+    plant: (r) => [`alter role ${r} in database ${scratch} set statement_timeout = '1min'`],
+    reason: 'has-setting',
+  },
+  // For a database that is not the one asked.
+  {
+    word: 'setother',
+    plant: (r) => [`alter role ${r} in database postgres set statement_timeout = '1min'`],
+    reason: 'has-setting',
+  },
+  {
+    word: 'mayschema',
+    plant: (r) => [`grant create on schema tenant to ${r}`],
+    reason: 'may-create',
+  },
+  {
+    word: 'maypublic',
+    plant: (r) => [`grant create on schema public to ${r}`],
+    reason: 'may-create',
+  },
+  {
+    word: 'maydatabase',
+    plant: (r) => [`grant create on database ${scratch} to ${r}`],
+    reason: 'may-create',
+  },
+  {
+    word: 'maytemp',
+    plant: (r) => [`grant temporary on database ${scratch} to ${r}`],
+    reason: 'may-create',
+  },
   {
     word: 'staff',
     plant: (r) => [`create table staff.ops_t (a int)`, `grant select on staff.ops_t to ${r}`],
@@ -174,6 +251,20 @@ const CASES: (Case & { reason: string })[] = [
  */
 const SAFE: (Case & { administrators: string[] })[] = [
   { word: 'bare', administrators: [] },
+  // Rights are no ownership and no right to create: usage, a table, a sequence, a function.
+  {
+    word: 'granted',
+    plant: (r) => [
+      `grant usage on schema tenant to ${r}`,
+      'create table tenant.ops_granted (a int)',
+      `grant select, insert, update, delete on tenant.ops_granted to ${r}`,
+      'create sequence tenant.ops_granted_seq',
+      `grant usage on sequence tenant.ops_granted_seq to ${r}`,
+      `create function tenant.ops_granted_fn() returns int language sql as 'select 1'`,
+      `grant execute on function tenant.ops_granted_fn() to ${r}`,
+    ],
+    administrators: [],
+  },
   // Made as a host's owner role makes it: by SQL, as a role with CREATEROLE.
   { word: 'made', make: (r) => madeBy(name('maker'), r), administrators: ['maker'] },
   // The role that made it was itself made by such a role.
@@ -208,8 +299,29 @@ const opsAs = (role: string): Record<string, string> => {
 const stub = (env: Record<string, string>) => {
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
 };
+/** The addresses of `kind`, both at the scratch database: signed in as `as`, acting as `actAs`. */
+const addressesOf = (
+  kind: Kind,
+  as: { name: string; password: string },
+  actAs?: string,
+): Record<string, string> => {
+  const to = platformUrlFor('migrator', scratch, as);
+  if (actAs) to.searchParams.set('role', actAs);
+  const url = to.toString();
+  return { ...dbUrlEnv('platform', { url }, kind), ...dbUrlEnv('tenant', { url }, kind) };
+};
+/** The named check of kind ops, asked by the role itself over its own connection. */
+const askedByItself = async (role: string) => {
+  const url = platformUrlFor('ops', scratch, { name: role, password: PASSWORD }).toString();
+  const sql = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
+  try {
+    return await unsafeRoleReason(sql, role, 'ops');
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+};
 /** What `assertSafeDbRole(kind)` says: `safe`, its reason, or the error it was not meant to give. */
-const answer = (kind: 'admin' | 'ops'): Promise<string> =>
+const answer = (kind: Kind): Promise<string> =>
   assertSafeDbRole(kind).then(
     () => 'safe',
     (e: unknown) => (e instanceof UnsafeDbRoleError ? e.reason : `other: ${String(e)}`),
@@ -376,21 +488,29 @@ describe('the safety check of kind ops', () => {
     expect(await unsafeRoleReason(superuser(), 'erp_ops', 'ops')).toBeNull();
   });
 
-  it.each(CASES)('refuses a role: $word ($reason), in both forms', async ({ word, reason }) => {
-    expect(await unsafeRoleReason(superuser(), name(word), 'ops')).toBe(reason);
-    stub(opsAs(name(word)));
-    expect(await answer('ops')).toBe(reason);
-  });
+  it.each(CASES)(
+    'refuses a role: $word ($reason), asked by a superuser and by itself',
+    async ({ word, reason }) => {
+      expect(await unsafeRoleReason(superuser(), name(word), 'ops')).toBe(reason);
+      expect(await askedByItself(name(word))).toBe(reason);
+      // Under the addresses of erp_ops only what sees everything outranks the wrong role.
+      stub(opsAs(name(word)));
+      expect(await answer('ops')).toBe(
+        ['superuser', 'bypassrls'].includes(reason) ? reason : 'wrong-role',
+      );
+    },
+  );
 
   it.each(SAFE)(
-    'passes a role: $word, in both forms, and names who manages it',
+    'passes a role: $word, asked by a superuser and by itself, and names who manages it',
     async ({ word, administrators }) => {
       expect(await unsafeRoleReason(superuser(), name(word), 'ops')).toBeNull();
       expect(await roleAdministrators(superuser(), name(word))).toEqual(
         administrators.map(name).sort(),
       );
+      expect(await askedByItself(name(word))).toBeNull();
       stub(opsAs(name(word)));
-      expect(await answer('ops')).toBe('safe');
+      expect(await answer('ops')).toBe('wrong-role');
     },
   );
 
@@ -523,22 +643,49 @@ describe('the safety check of kind ops', () => {
     expect(await unsafeRoleReason(superuser(), role, 'ops')).toBeNull();
   });
 
-  it('refuses the addresses of erp_admin, erp_migrator and a superuser under the OPS_ names', async () => {
-    const as = (role: 'admin' | 'migrator') => ({
-      ...dbUrlEnv('platform', { url: platformUrlFor(role, scratch).toString() }, 'ops'),
-      ...dbUrlEnv('tenant', { url: platformUrlFor(role, scratch).toString() }, 'ops'),
-    });
-    stub(as('admin'));
-    expect(await answer('ops')).toBe('platform-privilege');
-    stub(as('migrator'));
-    expect(await answer('ops')).toBe('owns-table');
+  it.each(Object.entries(setupRoles).filter(([role]) => role !== 'erp_ops'))(
+    'refuses the login of %s under the OPS_ names, whatever that role holds',
+    async (role, password) => {
+      stub(addressesOf('ops', { name: role, password }));
+      expect(await answer('ops')).toBe('wrong-role');
+    },
+  );
+
+  it.each(['client', 'admin'] as const)(
+    'refuses erp_ops under the names of kind %s, which its own role passes',
+    async (kind) => {
+      stub(addressesOf(kind, { name: 'erp_ops', password: setupRoles.erp_ops }));
+      expect(await answer(kind)).toBe('wrong-role');
+      stub(addressesOf(kind, { name: `erp_${kind}`, password: setupRoles[`erp_${kind}`] }));
+      expect(await answer(kind)).toBe('safe');
+    },
+  );
+
+  it('refuses whoever signed in as another role and acts as erp_ops, for every kind', async () => {
+    for (const kind of ['ops', 'client', 'admin'] as const) {
+      stub(addressesOf(kind, LOCAL_SUPERUSER, 'erp_ops'));
+      expect(await answer(kind), kind).toBe('wrong-role');
+    }
+  });
+
+  it('a named check does not ask it: its caller names the role', async () => {
+    expect(await unsafeRoleReason(superuser(), 'erp_ops', 'client')).toBeNull();
+    expect(await unsafeRoleReason(superuser(), 'erp_ops', 'admin')).toBeNull();
+    expect(await unsafeRoleReason(superuser(), 'erp_client', 'ops')).toBeNull();
+    expect(await unsafeRoleReason(superuser(), 'erp_admin', 'ops')).toBe('platform-privilege');
+    expect(await unsafeRoleReason(superuser(), 'erp_migrator', 'ops')).toBe('owns-table');
+  });
+
+  it('a superuser and a role that does not exist read as superuser', async () => {
+    stub(addressesOf('ops', LOCAL_SUPERUSER));
+    expect(await answer('ops')).toBe('superuser');
     expect(await unsafeRoleReason(superuser(), LOCAL_SUPERUSER.name, 'ops')).toBe('superuser');
     expect(await unsafeRoleReason(superuser(), name('nobody'), 'ops')).toBe('superuser');
   });
 
   it('checks every tenant address, not only the first', async () => {
     stub({ OPS_TENANT_DATABASE_URL_ZZ: opsAs(name('owner')).OPS_TENANT_DATABASE_URL ?? '' });
-    expect(await answer('ops')).toBe('owns-table');
+    expect(await answer('ops')).toBe('wrong-role');
   });
 
   it('is rejected with the name of a missing address, before anything is opened', async () => {
@@ -555,8 +702,13 @@ describe('the safety check of kind ops', () => {
       'haslogin',
       'hasadmin',
       'owner',
+      'ownsschema',
+      'setall',
+      'maytemp',
+      'mayschema',
     ]) {
       expect(await unsafeRoleReason(superuser(), name(word), 'admin'), word).toBeNull();
+      expect(await unsafeRoleReason(superuser(), name(word), 'client'), word).toBeNull();
     }
     const url = platformUrlFor('admin', scratch, { name: name('createdb'), password: PASSWORD });
     stub({
@@ -564,6 +716,240 @@ describe('the safety check of kind ops', () => {
       ...dbUrlEnv('tenant', { url: url.toString() }, 'admin'),
     });
     expect(await answer('admin')).toBe('safe');
+  });
+});
+
+/**
+ * What makes erp_ops itself unsafe, and what takes it back. `erp` is the database asked, `other` one
+ * that nobody asks, on the same private cluster.
+ */
+const OWN_CASES: {
+  title: string;
+  make: string[];
+  undo: string[];
+  reason: string;
+  /** Where the statements run (default `erp`). */
+  db?: string;
+}[] = [
+  // The rules of T12HS01 over the addresses of the environment.
+  {
+    title: 'BYPASSRLS',
+    make: ['alter role erp_ops bypassrls'],
+    undo: ['alter role erp_ops nobypassrls'],
+    reason: 'bypassrls',
+  },
+  {
+    title: 'CREATEDB',
+    make: ['alter role erp_ops createdb'],
+    undo: ['alter role erp_ops nocreatedb'],
+    reason: 'createdb',
+  },
+  {
+    title: 'a member of a group',
+    make: ['grant plain_group to erp_ops'],
+    undo: ['revoke plain_group from erp_ops'],
+    reason: 'member-of-role',
+  },
+  {
+    title: 'a member of its own',
+    make: ['grant erp_ops to plain_group'],
+    undo: ['revoke erp_ops from plain_group'],
+    reason: 'has-member',
+  },
+  {
+    title: 'the owner of a table',
+    make: ['create table public.t (a int)', 'alter table public.t owner to erp_ops'],
+    undo: ['drop table public.t'],
+    reason: 'owns-table',
+  },
+  // Ownership of every kind, in every database.
+  {
+    title: 'the owner of a table in another database',
+    make: ['create table public.t (a int)', 'alter table public.t owner to erp_ops'],
+    undo: ['drop table public.t'],
+    reason: 'owns-object',
+    db: 'other',
+  },
+  {
+    title: 'the owner of another database',
+    make: ['alter database other owner to erp_ops'],
+    undo: ['alter database other owner to erp_migrator'],
+    reason: 'owns-object',
+  },
+  {
+    title: 'the owner of this database',
+    make: ['alter database erp owner to erp_ops'],
+    undo: ['alter database erp owner to erp_migrator'],
+    reason: 'owns-object',
+  },
+  {
+    title: 'the owner of a schema',
+    make: ['create schema s authorization erp_ops'],
+    undo: ['drop schema s'],
+    reason: 'owns-object',
+  },
+  {
+    title: 'the owner of a function',
+    make: [
+      `create function public.f() returns int language sql as 'select 1'`,
+      'alter function public.f() owner to erp_ops',
+    ],
+    undo: ['drop function public.f()'],
+    reason: 'owns-object',
+  },
+  {
+    title: 'the owner of a sequence',
+    make: ['create sequence public.q', 'alter sequence public.q owner to erp_ops'],
+    undo: ['drop sequence public.q'],
+    reason: 'owns-object',
+  },
+  // Settings, and replica mode.
+  {
+    title: 'a setting in every database',
+    make: [`alter role erp_ops set work_mem = '8MB'`],
+    undo: ['alter role erp_ops reset all'],
+    reason: 'has-setting',
+  },
+  {
+    title: 'a setting in this database',
+    make: [`alter role erp_ops in database erp set work_mem = '8MB'`],
+    undo: ['alter role erp_ops in database erp reset all'],
+    reason: 'has-setting',
+  },
+  {
+    title: 'a setting in another database',
+    make: [`alter role erp_ops in database other set work_mem = '8MB'`],
+    undo: ['alter role erp_ops in database other reset all'],
+    reason: 'has-setting',
+  },
+  {
+    title: 'a search_path that puts an empty catalog first',
+    make: [
+      'create schema blind',
+      'create table blind.pg_db_role_setting (setrole oid)',
+      'grant usage on schema blind to erp_ops',
+      'grant select on blind.pg_db_role_setting to erp_ops',
+      'alter role erp_ops set search_path = blind, pg_catalog',
+    ],
+    undo: ['alter role erp_ops reset all', 'drop schema blind cascade'],
+    reason: 'has-setting',
+  },
+  {
+    title: 'SET on session_replication_role',
+    make: ['grant set on parameter session_replication_role to erp_ops'],
+    undo: ['revoke set on parameter session_replication_role from erp_ops'],
+    reason: 'replica-mode',
+  },
+  {
+    title: 'SET on session_replication_role through PUBLIC',
+    make: ['grant set on parameter session_replication_role to public'],
+    undo: ['revoke set on parameter session_replication_role from public'],
+    reason: 'replica-mode',
+  },
+  {
+    title: 'ALTER SYSTEM on session_replication_role',
+    make: ['grant alter system on parameter session_replication_role to erp_ops'],
+    undo: ['revoke alter system on parameter session_replication_role from erp_ops'],
+    reason: 'replica-mode',
+  },
+  // Creating.
+  {
+    title: 'CREATE on a schema',
+    make: ['create schema s', 'grant create on schema s to erp_ops'],
+    undo: ['drop schema s'],
+    reason: 'may-create',
+  },
+  {
+    title: 'CREATE on schema public through PUBLIC, as before PostgreSQL 15',
+    make: ['grant create on schema public to public'],
+    undo: ['revoke create on schema public from public'],
+    reason: 'may-create',
+  },
+  {
+    title: 'CREATE on the database',
+    make: ['grant create on database erp to erp_ops'],
+    undo: ['revoke create on database erp from erp_ops'],
+    reason: 'may-create',
+  },
+  {
+    title: 'TEMP on the database',
+    make: ['grant temporary on database erp to erp_ops'],
+    undo: ['revoke temporary on database erp from erp_ops'],
+    reason: 'may-create',
+  },
+];
+
+describe('the safety check of erp_ops itself, on a cluster of its own', () => {
+  let cluster: Awaited<ReturnType<typeof startCluster>> | undefined;
+  const own = () => {
+    if (!cluster) throw new Error('the cluster has not started');
+    return cluster;
+  };
+  const run = async (statements: string[], db = 'erp') => {
+    for (const statement of statements) await own().query(db, statement);
+  };
+  /** What takes TEMP from PUBLIC: the migration itself, which runs as erp_migrator. */
+  const revokeTemp = async (db: string) => {
+    const file = new URL(
+      '../../migrations/platform/0095_revoke_temp_from_public.sql',
+      import.meta.url,
+    );
+    await run([`set role erp_migrator; ${readFileSync(file, 'utf8')}`], db);
+  };
+  /** Both forms of the check of kind ops, as erp_ops: over its addresses, and of the named role. */
+  const both = async (db = 'erp') => {
+    stub(envOf(own(), db));
+    const sql = postgres(own().url(db, 'ops'), { max: 1, onnotice: () => {}, types: JSON_TYPES });
+    try {
+      return [await answer('ops'), (await unsafeRoleReason(sql, 'erp_ops', 'ops')) ?? 'safe'];
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  };
+
+  beforeAll(async () => {
+    cluster = await startCluster();
+    for (const db of ['erp', 'other']) await cluster.createDatabase(db);
+    await revokeTemp('erp');
+    await run(['create role plain_group nologin']);
+  }, SCRATCH_TIMEOUT_MS);
+  afterAll(async () => {
+    await cluster?.stop();
+  }, SCRATCH_TIMEOUT_MS);
+
+  it('passes for the role as it is made, in a database after migration 0095 and not before', async () => {
+    // PostgreSQL gives TEMP on a new database to PUBLIC, so to erp_ops.
+    expect(await both('other')).toEqual(['may-create', 'may-create']);
+    await revokeTemp('other');
+    expect(await both('other')).toEqual(['safe', 'safe']);
+    expect(await both()).toEqual(['safe', 'safe']);
+  });
+
+  it.each(OWN_CASES)(
+    'refuses $title ($reason), and passes without it',
+    async ({ make, undo, reason, db }) => {
+      await run(make, db);
+      try {
+        expect(await both()).toEqual([reason, reason]);
+      } finally {
+        await run(undo, db);
+      }
+      expect(await both()).toEqual(['safe', 'safe']);
+    },
+  );
+
+  it('refuses a login of erp_ops that acts as another role, for every kind', async () => {
+    await run(['grant plain_group to erp_ops', 'alter role erp_ops set role = plain_group']);
+    try {
+      for (const kind of ['ops', 'client', 'admin'] as const) {
+        const url = own().url('erp', 'ops');
+        stub({ ...dbUrlEnv('platform', { url }, kind), ...dbUrlEnv('tenant', { url }, kind) });
+        expect(await answer(kind), kind).toBe('wrong-role');
+      }
+    } finally {
+      await run(['alter role erp_ops reset all', 'revoke plain_group from erp_ops']);
+    }
+    expect(await both()).toEqual(['safe', 'safe']);
   });
 });
 
@@ -595,7 +981,14 @@ describe('plainRoleProblem', () => {
 
   it('finds each flag and a membership, and nothing else', async () => {
     // Who is a member of the role, and what it owns or holds, is not the matter of this function.
-    const OTHER = ['has-member', 'owns-table', 'platform-privilege'];
+    const OTHER = [
+      'has-member',
+      'owns-table',
+      'owns-object',
+      'platform-privilege',
+      'has-setting',
+      'may-create',
+    ];
     const plain = CASES.filter((c) => !OTHER.includes(c.reason));
     expect(plain.map((c) => c.word)).toEqual([
       'super',

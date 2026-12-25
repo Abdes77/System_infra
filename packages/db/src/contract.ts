@@ -1480,12 +1480,15 @@ export class PlatformApiError extends Error {
   }
 }
 /**
- * Why `assertSafeDbRole` refuses a role (tenancy.md §4.3). `createrole`, `createdb`, `replication`,
- * `member-of-role`, `has-member` and `owns-table` are asked of `erp_ops` only.
+ * Why `assertSafeDbRole` refuses a role (tenancy.md §4.3). `wrong-role`, asked of a connection only:
+ * one of kind `ops` that is not `erp_ops`, or one of another kind that is. `createrole`, `createdb`,
+ * `replication`, `member-of-role`, `has-member`, `owns-table`, `owns-object`, `replica-mode`,
+ * `has-setting` and `may-create` are asked of `erp_ops` only.
  */
 export type UnsafeDbRoleReason =
   | 'superuser'
   | 'bypassrls'
+  | 'wrong-role'
   | 'createrole'
   | 'createdb'
   | 'replication'
@@ -1493,7 +1496,11 @@ export type UnsafeDbRoleReason =
   | 'has-member'
   | 'owns-tenant-table'
   | 'owns-table'
-  | 'platform-privilege';
+  | 'owns-object'
+  | 'platform-privilege'
+  | 'replica-mode'
+  | 'has-setting'
+  | 'may-create';
 export class UnsafeDbRoleError extends Error {
   readonly code = 'UNSAFE_DB_ROLE';
   constructor(readonly reason: UnsafeDbRoleReason) {

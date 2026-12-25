@@ -539,6 +539,9 @@ and `/api/health` answers `503`. The reason says what to change:
 - `platform-privilege` (client only): the client role holds privileges on platform tables.
   `REVOKE ALL ON ALL TABLES IN SCHEMA platform, staff FROM erp_client` and run `pnpm db:migrate`
   again; check that the client project uses the `erp_client` URL and not the admin one.
+- `wrong-role`: the project signs in as `erp_ops`, the role of the staff side's background work. Give
+  it the URL of its own role; `erp_ops` belongs in the `OPS_*_DATABASE_URL` names of the staff
+  project only.
 
 After the change, redeploy or call `/api/health` again; it answers `200` when the role is safe.
 

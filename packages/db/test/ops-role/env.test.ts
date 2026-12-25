@@ -123,6 +123,30 @@ describe('the addresses of erp_ops', () => {
     expect(() => loadDbEnv('admin', commandEnv(undefined, OPS))).toThrow(DbEnvError);
   });
 
+  it('the local dev target steps in only where none of the five names that count is set', () => {
+    const counting = [
+      'MIGRATOR_PLATFORM_DATABASE_URL',
+      'PLATFORM_DATABASE_URL',
+      'DISPATCH_TENANT_DATABASE_URL',
+      PLATFORM,
+      TENANT,
+    ];
+    for (const key of counting) {
+      expect(commandEnv(undefined, { [key]: url('x') })[key], key).toBe(url('x'));
+      const lone = { [key]: url('x') };
+      expect(() => loadDbEnv('ops', commandEnv(undefined, lone)), key).toThrow(/is not set/);
+    }
+    const dev = loadDbEnv('ops', localDbEnv('dev'));
+    const { ADMIN_PLATFORM_DATABASE_URL, ADMIN_TENANT_DATABASE_URL } = STAFF;
+    for (const env of [
+      Object.fromEntries(counting.map((key) => [key, ''])),
+      { ADMIN_PLATFORM_DATABASE_URL, ADMIN_TENANT_DATABASE_URL },
+      { TENANT_DATABASE_URL: url('plain_main'), [`${TENANT}_B`]: url('ops_b') },
+    ]) {
+      expect(loadDbEnv('ops', commandEnv(undefined, env))).toEqual(dev);
+    }
+  });
+
   it('every local target has them, on the databases of the migrator', () => {
     for (const target of dbTargets) {
       const ops = loadDbEnv('ops', localDbEnv(target));

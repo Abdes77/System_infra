@@ -596,11 +596,11 @@ describe('the role checks of the opening', () => {
     const answer = async (text: string, params: unknown[]) => {
       if (text.includes('from standby.state')) return [{ role: 'standby', pair: 'main' }];
       if (text.includes('current_database() as db')) return [{ db: 'st' }];
-      if (text.includes('has_database_privilege')) return roles.map((rolname) => ({ rolname }));
       if (text.includes('select 1 from pg_catalog.pg_roles')) {
         return roles.includes(String(params[0])) ? [{}] : [];
       }
       if (text.includes('with recursive members')) return [ops];
+      if (text.includes('has_database_privilege')) return roles.map((rolname) => ({ rolname }));
       if (/rolsuper/.test(text)) return [params[0] === 'erp_ops' ? ops : {}];
       return [];
     };
@@ -643,7 +643,12 @@ describe('the role checks of the opening', () => {
       [{ rolbypassrls: true }, 'bypassrls'],
       [{ member: true }, 'member-of-role'],
       [{ has_member: true }, 'has-member'],
+      [{ owns_table: true, owns_object: true }, 'owns-table'],
+      [{ owns_object: true }, 'owns-object'],
       [{ platform_privilege: true }, 'platform-privilege'],
+      [{ replica_mode: true }, 'replica-mode'],
+      [{ has_setting: true }, 'has-setting'],
+      [{ may_create: true }, 'may-create'],
     ] as const) {
       expect(await opening(all, says)).toBe(
         `erp_ops is not a safe ops role at the standby of "main" (${reason}); it was not opened`,
