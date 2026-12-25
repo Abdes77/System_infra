@@ -10,9 +10,13 @@
 // (`readKnowledgeInForce`, the hook's step `before`), under the lock of the swap: they are the
 // outcome of the changes in the order they committed. The times and ids of the audit rows do not
 // say that order, nor whether a change that began before the point is in the snapshot
-// (docs/DECISIONS.md KR3-9, KR3-11). Of a fact only the id is read. The replay hook
-// `knowledge.audience` of `@erp/server-admin` runs both steps inside the swap's transaction.
-import type { TenantWriteTx } from '@erp/db';
+// (docs/DECISIONS.md KR3-9, KR3-11). A fact an earlier restore took away has no live row, and a
+// later one to another point brings it back: such a fact is internal when any entry of the audit
+// log, which no restore rewinds, says it once was. No order is read from the entries, so one that
+// was made public again before it went comes back internal too. Of a fact only the id is read. The
+// replay hook `knowledge.audience` of `@erp/server-admin` runs both steps inside the swap's
+// transaction.
+import { AUDIT_LOG_SOURCE, type TenantWriteTx } from '@erp/db';
 import { aiSendsOf } from './may-leave.ts';
 import { AI_SENDS, type AiSends, KNOWLEDGE_MODULE } from './settings.ts';
 
@@ -21,7 +25,7 @@ const LEAVES: Readonly<Record<AiSends, number>> = { off: 0, public: 1, all: 2 };
 
 /** What was in force before the rows were replaced. */
 export interface KnowledgeInForce {
-  /** The ids of the facts that were internal. */
+  /** The ids of the facts that were internal, and of those no longer there that once were. */
   internal: readonly string[];
   sends: AiSends;
   /** The version and the last writer of the setting's row; 0 and null without one. */
@@ -54,7 +58,13 @@ async function settingRow(tx: TenantWriteTx) {
 export async function readKnowledgeInForce(tx: TenantWriteTx): Promise<KnowledgeInForce> {
   const facts = await tx.query<{ id: string }>(
     `select id::text as id from tenant.knowledge_items
-      where tenant_id = $1::uuid and audience = 'internal'`,
+      where tenant_id = $1::uuid and audience = 'internal'
+     union
+     select a.object_id from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.object_kind = 'knowledge_item'
+        and a.detail ->> 'audience' = 'internal'
+        and not exists (select 1 from tenant.knowledge_items i
+                         where i.tenant_id = $1::uuid and i.id::text = a.object_id)`,
     [tx.tenantId],
   );
   return { internal: facts.map((f) => f.id), ...(await settingRow(tx)) };

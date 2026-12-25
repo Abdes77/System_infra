@@ -7,8 +7,10 @@
 // - H: `public`/`all` and `internal`/`off` commit in the reverse of the order they began in;
 // - I: the same, in the order they began in (the control);
 // - J: the change to `internal`/`off` begins before the capture and commits after it;
-// - P: the last to commit made both looser: the snapshot is as loose, so nothing is kept.
-// One capture (tag `admin-restore-knowledge-order`), dropped in `afterAll`.
+// - P: the last to commit made both looser: the snapshot is as loose, so nothing is kept;
+// - R: a restore to a time before the fact takes the internal fact away, and a second one, to a point
+//   where it was public, brings it back: no live row says any more that it was internal.
+// Two captures (tag `admin-restore-knowledge-order`), dropped in `afterAll`.
 import {
   type Actor,
   AUDIT_LOG_SOURCE,
@@ -51,8 +53,13 @@ let h: RestoreTestTenant;
 let i: RestoreTestTenant;
 let j: RestoreTestTenant;
 let p: RestoreTestTenant;
+let r: RestoreTestTenant;
 /** The restore point: the moment of the capture. */
 let at: Date;
+/** The moment of a capture before any fact was made. */
+let empty: Date;
+/** A second fact of R, never internal. */
+const always = newId();
 /** The one fact of each tenant. */
 const facts = new Map<RestoreTestTenant, string>();
 const factOf = (t: RestoreTestTenant) => facts.get(t) as string;
@@ -204,10 +211,10 @@ async function runToEnd(runId: string): Promise<RestoreRun> {
   return run;
 }
 
-async function restore(t: RestoreTestTenant): Promise<void> {
+async function restore(t: RestoreTestTenant, to: Date = at): Promise<void> {
   const opts = () => ({ source: kit.source, now: later() });
   const dry = await requestRun(
-    { tenantId: t.tenantId, at: at.toISOString(), reason: 'knowledge order test' },
+    { tenantId: t.tenantId, at: to.toISOString(), reason: 'knowledge order test' },
     staff.actor(),
     opts(),
   );
@@ -225,29 +232,37 @@ async function restore(t: RestoreTestTenant): Promise<void> {
 
 beforeAll(async () => {
   await kit.cleanUp();
-  [staff, h, i, j, p] = await Promise.all([
+  [staff, h, i, j, p, r] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('qh'),
     seedRestoreTenant('qi'),
     seedRestoreTenant('qj'),
     seedRestoreTenant('qp'),
+    seedRestoreTenant('qr'),
   ]);
-  for (const t of [h, i, j, p]) {
-    const id = newId();
-    facts.set(t, id);
-    await onTenant(t.tenantId, async (q) => {
-      await q(
+  empty = new Date();
+  await kit.capture(empty);
+  const putFact = (t: RestoreTestTenant, id: string) =>
+    onTenant(t.tenantId, (q) =>
+      q(
         `insert into tenant.knowledge_items
            (tenant_id, id, origin, category, title, content, audience)
          values ($1::uuid, $2::uuid, 'manual', 'services', 'A fact', 'Its text.', 'public')`,
         [t.tenantId, id],
-      );
-      await q(
+      ),
+    );
+  await putFact(r, always);
+  for (const t of [h, i, j, p, r]) {
+    const id = newId();
+    facts.set(t, id);
+    await putFact(t, id);
+    await onTenant(t.tenantId, (q) =>
+      q(
         `insert into tenant.module_settings (tenant_id, module, key, value)
          values ($1::uuid, 'knowledge', 'ai.sends', '"all"'::jsonb)`,
         [t.tenantId],
-      );
-    });
+      ),
+    );
   }
 
   // J's change stays open for a whole capture (copies of the databases), which under load takes
@@ -263,6 +278,9 @@ beforeAll(async () => {
   await overlap(h, ['strict', 'open'], 0);
   await overlap(i, ['open', 'strict'], 1);
   await overlap(p, ['open', 'strict'], 0);
+  const strict = setMode(r, 'strict');
+  await strict.began;
+  await strict.commit();
 }, HOOK_MS);
 
 afterAll(async () => {
@@ -325,5 +343,27 @@ describe('what was in force before a restore, of changes that overlap', () => {
       expect(await stateOf(p)).toEqual(OPEN);
     },
     RUN_CASE_MS,
+  );
+
+  it(
+    'taken away by one restore and brought back by the next: it stays strict',
+    async () => {
+      const audiences = () =>
+        onTenant(r.tenantId, async (q) => {
+          const rows = await q(
+            `select id::text as id, audience from tenant.knowledge_items
+              where tenant_id = $1::uuid`,
+            [r.tenantId],
+          );
+          return Object.fromEntries(rows.map((row) => [row.id, row.audience]));
+        });
+      expect(await stateOf(r)).toEqual(STRICT);
+      await restore(r, empty);
+      expect(await audiences()).toEqual({});
+      await restore(r);
+      expect(await audiences()).toEqual({ [factOf(r)]: 'internal', [always]: 'public' });
+      expect(await stateOf(r)).toEqual(STRICT);
+    },
+    2 * RUN_CASE_MS,
   );
 });

@@ -284,8 +284,8 @@ beforeAll(async () => {
   aAtPoint = await factsOf(a);
   await kit.capture(takenAt);
 
-  // Since the point, through the store. The entries of the audit log are not read: this one says
-  // internal of a fact that is public.
+  // Since the point, through the store. The entries of a fact that is there are not read: this one
+  // says internal of a fact that is public.
   await onTenant(a.tenantId, (q) =>
     q(
       `insert into tenant.audit_log (tenant_id, id, at, action, object_kind, object_id, detail)
@@ -501,11 +501,44 @@ describe('the facts without a run', () => {
     },
   );
 
+  /** Takes the fact away, as a restore to a time before it does. */
+  const takeAway = (id: string): Promise<void> =>
+    onTenant(d.tenantId, async (q) => {
+      await q('delete from tenant.knowledge_items where tenant_id = $1::uuid and id = $2::uuid', [
+        d.tenantId,
+        id,
+      ]);
+    });
+
+  it.each([
+    ['internal when it went', ['internal'], 'legacy', 'internal', 4],
+    ['internal when it went, in the new log table', ['internal'], 'v2', 'internal', 4],
+    // The entries do not say which of two came last, so the stricter counts.
+    ['internal once, public when it went', ['internal', 'public'], 'legacy', 'internal', 4],
+    ['never internal', ['public'], 'legacy', 'public', 3],
+  ] as const)(
+    'a fact an earlier restore took away comes back: %s',
+    async (_name, since, log, audience, version) => {
+      const id = newId();
+      await putFact(d, id, 'public');
+      useTestLogFlag(log);
+      for (const to of since) await change(d, id, { audience: to });
+      useTestLogFlag(null);
+      await takeAway(id);
+      await restoreBy(d, async () => {
+        await putFact(d, id, 'public');
+      });
+      expect((await factsOf(d))[id]).toMatchObject({ audience, version });
+    },
+  );
+
   it('a repair of one tenant reads and writes no other tenant', async () => {
     // B's rows would match by id: its fact of this id is internal, its setting `public`.
-    await putFact(d, F.untouched, 'public');
+    // D's comes only with the restore: B's entry that made its own internal is not D's.
     await putSetting(d, { value: 'all', version: 1 });
-    await restoreBy(d, async () => {});
+    await restoreBy(d, async () => {
+      await putFact(d, F.untouched, 'public');
+    });
     expect((await factsOf(d))[F.untouched]).toMatchObject({ audience: 'public', version: 3 });
     expect(await settingOf(d)).toMatchObject({ value: 'all', version: 1 });
     expect(await tenantState(b.tenantId)).toEqual(bBefore);
