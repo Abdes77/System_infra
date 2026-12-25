@@ -2592,8 +2592,8 @@
       "title": "The source jobber, first half: plain lists, users, fields, failures, waits",
       "milestone": "M3",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
+      "model": "opus",
+      "effort": "high",
       "depends_on": [
         "TIMPVJS05b"
       ],
@@ -2602,7 +2602,7 @@
         "Q40.238",
         "Q40.240"
       ],
-      "why": "A written spec in one package with every rule and test named, after the pattern of Pipedrive: Sonnet medium. The Opus review at high looks for rows lost at a page end.",
+      "why": "The cursor, the signs of lost rows, empty answers and the ends of two questions act on each other, and the two next steps build on them; a reader found two silent losses in this logic: Opus high. The Opus review at high looks for rows lost at a page end.",
       "review": {
         "model": "opus",
         "effort": "high"

@@ -11,3 +11,4 @@ Kept by the track session; the state itself is `autobuild/state.json`.
 
 ## Notes
 - 25 December 2026, second reading of the connector (Fable, 06fd992c8): no high. Medium in main's `connectors/call.ts:188,662`: the secret search is built anew for every text of an answer, 23 to 59 s of blocked thread for a hostile 4 MiB answer, about 0.16 s for an honest page; for the keeper, together with TIMPVGS10a. Low, this track, for TIMPVJS08: rows of an answer not bounded by what was asked; `import_account` id and label unbounded; a 302 with a JSON body counts as an answer; three tests that prove less than they say (token echoed only in plain form, depth case, wait of `import_fields`).
+- TIMPVJS05b done and reviewed. TIMPVJS06 runs on opus/high (rounds seven and eight of `PLAN_REVIEW.md`: two silent losses of rows found by a trial source, closed in the briefs before the build).

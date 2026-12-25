@@ -296,10 +296,18 @@ function harden() {
     }
     want(own || found.length > 0, `${id} has no describe and points to no test (\`<file>.test.ts > <full name>\`)`);
   }
+  const repairs = section(r, '## Repairs').map(cellsOf);
+  for (const id of ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7']) {
+    const row = repairs.find((cells) => cells[0] === id) ?? [];
+    const [, name] = /`jobber-connector\.test\.ts > ([^`]+)`/.exec(row[2] ?? '') ?? [];
+    const shown = name !== undefined && inFile(j, `${T}jobber-connector.test.ts`).some((a) => a.status === 'passed' && a.fullName.includes(name.trim()));
+    want(shown, `${id} under ## Repairs names no passing test of jobber-connector.test.ts in its third cell`);
+    want((row[3] ?? '') !== '', `${id} under ## Repairs does not say how its test was seen red`);
+  }
   const shared = section(r, '## Shared code').map(cellsOf);
   const open = /^Open at high in shared code: (.+)$/m.exec(r)?.[1];
   want(open !== undefined, 'the report has no line Open at high in shared code: <rows, or none>');
-  for (const id of ['P1', 'P3', 'P4', 'P5', 'P6', 'P8', 'P14']) {
+  for (const id of ['P1', 'P3', 'P4', 'P5', 'P6', 'P8', 'P14', 'P15']) {
     const said = shared.find((cells) => cells[0] === id)?.[2] ?? '';
     const may = id === 'P3' || id === 'P8' ? /^(proved, (high|medium|low)|refuted|not tried: .+)/ : /^(proved, (high|medium|low)|refuted)\b/;
     want(may.test(said), `no row ${id} that begins with "proved, <high, medium or low>" or "refuted" in its third cell under ## Shared code`);

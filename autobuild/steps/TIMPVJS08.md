@@ -37,11 +37,11 @@ Someone with a Jobber account and with names, notes, ids and cursors of their ow
 
 - docs/design/part-40-sources-review.md section 1 (V1 to V11); docs/design/part-40-sources.md sections 4, 5, 10; docs/THREAT_MODEL.md "Data from a connected platform (track TIMPV1)" and the rows on connectors and OAuth
 - connectors/types/jobber.ts, intake/sources/jobber-fields.ts, jobber.ts and run.ts; the Jobber tests and fakes; packages/server/test/intake/sources/harden.test.ts (the pattern; what it shows of the runner is not shown again)
-- autobuild/steps/TIMPVJS04.md to TIMPVJS07b.md (TIMPVJS05b among them); autobuild/reports/TIMPVJS01.md "Not confirmed"
+- autobuild/reports/TIMPVJS05.md and TIMPVJS05.review.md; autobuild/steps/TIMPVJS04.md to TIMPVJS07b.md (TIMPVJS05b among them); autobuild/reports/TIMPVJS01.md "Not confirmed"
 
 ## Owns
 
-- packages/server/test/intake/sources/jobber-harden.test.ts (new); repairs with a test each in the three Jobber files of src, the two fake files and the Jobber tests
+- packages/server/test/intake/sources/jobber-harden.test.ts (new); repairs with a test each in the three Jobber files of src (connectors/types/jobber.ts, intake/sources/jobber-fields.ts and jobber.ts), the two fake files and the Jobber tests (jobber-connector.test.ts among them)
 - one line in autobuild/FABLE_OWED.md: `| TIMPVJ | TIMPVJS08 (review) | independent review of the sign-in entry of jobber (review runs on Opus at high) | |`, its last cell for the reviewer's verdict and the orchestrator's commits. **This is the named exception to builder rule 11**
 - `- TIMPVJS08:` lines in docs/DECISIONS.md
 
@@ -61,7 +61,7 @@ Look at each row, try it, and give the report a table `| J1 | what was tried | w
 - J3 errors in a good answer: rows beside an error, an empty list of errors, errors that are no list, a code in another case, a customer's own text with "hidden due to permissions" in it (must not stop a read), an error on a later page
 - J4 answers of the wrong kind at every member that is read: missing, null, number for text, list for object, 1e308, deep, empty; 204 and 304 in the middle of every kind of read
 - J5 reads that never end: new cursors for ever, `hasNextPage` for ever in one nested list, a parent whose list grows, two cursors in turn: each ends with a code or by the runner's limits, the questions `fields` and `users` by the source's own; how many calls it took
-- J6 rows lost without a word: a row deleted, added or changed between any two calls of each kind of read, with ordinary cursors and with `shift()`; what is missed then, with or without `rows_fewer`, is said in `Known limits:`
+- J6 rows lost without a word: a row deleted, added or changed between any two calls of each kind of read, with ordinary cursors and with `shift()`; one joins and one leaves in two gaps, and in one; what is missed then, with or without `rows_fewer` or `rows_moved`, is said in `Known limits:`. Neither notice on unchanged data, a line given twice included
 - J7 what changed: many jobs with one time over three pages; the vendor's order not by time; a time in the future; `since` in another zone
 - J8 limits: numbers of the pool that are 0, negative, texts, missing, huge; throttled at every page; a wait of a day; a document dearer than the pool at size 1
 - J9 sign-in: rotation with two refreshes at once, 503 at the token address, a refresh refused once (the stored token stays), an answer without a new refresh token, a lost answer after a rotation (sign in again: a known limit), scopes that write (nothing here can use them); no `scope` is sent
@@ -77,6 +77,18 @@ Look at each row, try it, and give the report a table `| J1 | what was tried | w
 
 J13 to J16 confirm what TIMPVJS04, 06 and 07a built: name their tests first and write a describe only for what they leave open.
 
+**Named repairs, R1 to R7.** A second security review of the connector saw each of these in a run or by reading. Repair them first. The report has `## Repairs`, a table `| R1 | what changed | the test | how it was seen red |`, the test named in the form above and, unlike there, in jobber-connector.test.ts. Refused answers go the way of `odd()`: `bad_answer`, and `invalid_answer` for the test of a connection.
+- R1 `rowsOf` takes any number of rows (5,000 came through). More than `MAX_FIRST` (100) in any list, a nested one too, is refused; 100 pass
+- R2 `accountIn` takes an id and a label of any length (3,000,000 characters). The id has to fit `ID`, the label at most 500 characters; a name with accents, emoji or a line break still passes
+- R3 any status below 400 with a readable body counts as an answer (302 with rows). In `reading` a status other than 200 is refused; the empty 204 and 304 of the row operations stay as they are
+- R4, test: "no token in an answer" shows the plain form only, since the made-up tokens have no letter that is ever written another way. Store a **refresh** token with `/`, `+` and `"` through `storeTokens` and let Jobber send it back percent-encoded, with `\/` and with `\u`: found nowhere.
+  Not with the access token: its `\u` form is the known gap of TIMPVGS10a, and no test expects a leak
+- R5, test: the deep answer is refused at any depth, because its `data` is a list. Put the levels inside a row (`faults.deep(jobberFake, <object>)`), and show that a row a few levels deep passes
+- R6, test: "granted to nobody" looks at the description only. Also: no plan that tools/seed/platform.mjs exports holds `intake.jobber`
+- R7, test: the wait of `import_fields` is only ever looked at where there is none. Add a pool with less left than the page asks for, and the number of milliseconds reckoned by hand
+
+What was looked at and stays as it was built: the value of a LINK is not asked for, only counted; the numbers of rows asked for (100, 50, 20, 10) and the halving after `too_large`; `total` below the number of rows is no error of the connector.
+
 **`## Shared code` in the report.** Suspicions about main's own code, from reading only. Prove or refute each with throwaway tests in packages/server/test/connectors/jobber-throwaway.test.ts, deleted before the full run. Repair nothing there, commit no test that expects a defect. A table
 `| P1 | what was tried | proved, high: <what came out> | file and line, proposal |`; the third cell begins with `proved, high`, `proved, medium`, `proved, low`, `refuted` or `not tried: <why>`, the last for P3 and P8 only. `proved` always means: the fault exists. `refuted`: main behaves safely:
 - P1 `oauth/refresh.ts`: every answer of the token address but 429 and 5xx marks a code-flow connection as failed until a person signs in. Try 403 and 200 with HTML, an empty 404, 401 `invalid_client` (our own wrong secret), 400 `temporarily_unavailable`, then a good answer: does the next call work without a new sign-in?
@@ -86,14 +98,17 @@ J13 to J16 confirm what TIMPVJS04, 06 and 07a built: name their tests first and 
 - P6 the same: 101 scopes in a refresh answer throw after the old token is dead. Is the connection signed out at the next refresh?
 - P8 `call.ts`: a token refreshed between reading the box and sending: is a 401 `signed_out` though a good token is stored?
 - P14 `oauth/revoke.ts`, `store.ts`: the audit row of a removal says `none` for a grant that lives on at Jobber. Also remove the connection while a page, and while a refresh, is being answered: an error thrown, or a row, box or token left, is a second fault, named in the same row
+- P15 `call.ts` (the output of `read` through `cleanJson`): for a connection that signs in, the search for secrets is built anew for every text, on the one thread. **Measured already, medium**: 100 clients (0.17 MiB) 153 to 175 ms, 4 MiB of small texts 23 to 59 s, 0.13 s with the search built once; the review of TIMPVJS05 has 107 to 125 ms for 50 clients.
+  These figures may be quoted; one throwaway run of your own through `callConnector` is enough. Owner TIMPVG, in one piece with TIMPVGS10a: cleaning the access token's `\u` form in the same place would make it slower still. J12 points here
 
-`Known limits:` also names: another Jobber account signed in on the same connection in the middle of a read is not noticed by the source (owner TIMPVW, Q40.339: it compares `account` before each slice); two custom fields whose names are exchanged, or a second one of a name made, between `fields` and `read` put a value into the other's column without a word (F31; owner TIMPVW: it asks `fields` anew at the start of every run, one of changes too);
+`Known limits:` also names: a NUMERIC definition whose id ends in `_length` or `_width` makes no field, and a lone value of it falls into the column of another NUMERIC definition of the same name and unit without a word (TIMPVJS05b.review.md; Jobber's ids are thought to be base64, which has no `_`, not confirmed); another Jobber account signed in on the same connection in the middle of a read is not noticed by the source (owner TIMPVW, Q40.339: it compares `account` before each slice); two custom fields whose names are exchanged, or a second one of a name made, between `fields` and `read` put a value into the other's column without a word (F31; owner TIMPVW: it asks `fields` anew at the start of every run, one of changes too);
   `custom_value_unsure` counts what may stand wrong where the list of fields was cut at 500;
 an unknown error after a used cursor starts the object anew, so a vendor that repeats it can make a read start again without end; TIMPVW must bound the restarts. An empty `assignedUsers` may be a missing scope. Removing a connection leaves the grant at Jobber.
+One row or nested object the app may not read makes its whole page `not_allowed`, without a next place: that object's read stops there for good and nothing says which row it was. `parent_gone` may be a parent that is hidden, not deleted.
 
 ## Done when
 
-- the report has `## Looked at` with rows J1 to J16, `## Shared code` with P1, P3, P4, P5, P6, P8 and P14, `## Findings` (severity, repair, test), `Known limits:`, `Open at high: 0`, which counts this track's own files only, and the next line `Open at high in shared code: <the P rows proved at high, or none>`
+- the report has `## Looked at` with rows J1 to J16, `## Shared code` with P1, P3, P4, P5, P6, P8, P14 and P15, `## Repairs` with R1 to R7, `## Findings` (severity, repair, test), `Known limits:`, `Open at high: 0`, which counts this track's own files only, and the next line `Open at high in shared code: <the P rows proved at high, or none>`
 - each row has its describe or names a test that passes; every test of the two folders passes; the figures stay at 0
 - autobuild/FABLE_OWED.md has the line; `vi.setConfig({ testTimeout: 60_000 })` is allowed in the new file only
 - the type check, the phases; last, the full run

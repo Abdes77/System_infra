@@ -128,6 +128,26 @@ An adversarial reader ran the module and mutated it. The rules of TIMPVJS05b wer
 | 3 definition without an id | TIMPVJS06: the page is `bad_answer`, as for a row without an id; the two wrong sentences in TIMPVJS05b |
 | 4 to 8 and the test gaps | TIMPVJS05b. For 4 the text of a wrong parent stays in columns of text, which an existing test wants; money and numbers stay empty and count `value_not_read` |
 
+## Seventh round: two reviews of the connector
+
+No high finding. The step's own reviewer changed nothing; the second reader's eight points were compared with the code.
+
+| No. | Result |
+| --- | --- |
+| 1 medium, main's `call.ts` | P15 of `## Shared code` in TIMPVJS08, measured by both readers; owner TIMPVG, together with TIMPVGS10a |
+| 2, 3, 4 low, the connector | R1 to R3 in TIMPVJS08: at most 100 rows a list, an account id and label of bounded length, status 200 only |
+| 5, 6, 7 low, tests | R4 to R7 there. `harden` wants a passing test for each. R4 uses the refresh token only: the access token's `\u` form stays the known gap |
+| 8 note for the source | The same `next` in one read was in TIMPVJS06, now with its tests, and for `import_rest` in 07a; waits of pages without rows; a hidden row ends the object (known limit); `gone` never means deleted (07a) |
+
+## Eighth round: a source built from the briefs
+
+A reader built a throwaway source from briefs 06, 07a and 07b over the real connector and the fake. Its seven findings were checked against that source and applied: 1 and 2 (high), 3, 4 and 7 in TIMPVJS06, 1 to 3 also in 07a, 1, 3, 5 and 6 in 07b, 5 in all three.
+
+- **`rows_moved` on an unchanged account:** tried in that source with every object, whole and since a time, with ordinary cursors and `shift()`, `repeatLine` twice, page sizes 1 to 100: 280 reads, no `rows_moved` and no `rows_fewer`. It compares rows of the lists only, never lines or notes, which Jobber may give twice. So the kit's exact comparison of notices keeps its present list. `seen` counts a repeated row, as the fake's quote 1 shows: its sum counts the line twice. The fake could add no row to a list; TIMPVJS06 brings `insertRow`, tried there.
+- **A smaller total is a sign at once,** so a deletion before our place gives `rows_fewer` though nothing was passed over: the sentence of the notice says "may".
+- **TIMPVJS06 goes to Opus high.** Its rules now act on each other (three signs in one cursor, an empty answer by our cursor and not Jobber's, the ends of two questions the runner does not end), and 07a and 07b build on them; both high findings were in this logic. Splitting would not help, since the runner takes a source only with `fields`, `users` and `read` together.
+  TIMPVJS07a stays on Sonnet medium: one mechanism, every case written out, on code that was reviewed, and this round changes one rule in it and adds a few cases.
+
 ## One reading of a decision, for the coordinator
 
 "Earlier steps run every test file of the packages they touch": packages/server has 875 test files, more than a third of the suite. TIMPVJS05, which changes shared lists, runs them all once, plus

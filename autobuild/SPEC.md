@@ -77,7 +77,7 @@ house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates
 | TIMPVJS04 | Fields and cells | build | The columns, cells and notices of each object | sonnet, medium | opus, high | Q40.237 |
 | TIMPVJS05 | The connector | build | The connector file, feature, labels, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.236, Q40.240 |
 | TIMPVJS05b | Fields and cells, repairs | build | What an adversarial reading and mutations of the built module found: wrong shapes, `null` lists, two definitions of one name, whole rows typed by hand | sonnet, medium | opus, high | Q40.237 |
-| TIMPVJS06 | The source, first half | build | Plain lists, users, fields, failures, waits | sonnet, medium | opus, high | Q40.237, Q40.238, Q40.240 |
+| TIMPVJS06 | The source, first half | build | Plain lists, users, fields, failures, waits | opus, high | opus, high | Q40.237, Q40.238, Q40.240 |
 | TIMPVJS07a | The source, quote lines and client notes | build | The queue of long lists, a parent too big for one answer, lines passed over | sonnet, medium | opus, high | Q40.237, Q40.238 |
 | TIMPVJS07b | The source, what changed, and the kit | build | What changed, the kit; KIMP20 to KIMP22 pass; the first full `pnpm verify`, for TIMPVJS01 to TIMPVJS07b | sonnet, medium | opus, high | Q40.238, Q40.239, Q40.241 |
 | TIMPVJS08 | Harden | harden | The review reads connector and source as an attacker with a vendor account (hosts, paths, cursors, scopes, endless reads, secrets); repairs with a test each; a full `pnpm verify` | opus, high | opus, high, independent | Q40.235 to Q40.241 |
