@@ -1,6 +1,7 @@
 // The tables of a document in the shape every file has (TIMPU2, design part 40, D1 and 14.1): the
 // tables found by code and the rows read by the model, in one bundle. `toBundle` and `placesOf` read
 // one walk, so a value and its place cannot come apart. No value is changed.
+import type { Cell } from '@erp/intake';
 import { comparable } from './names.ts';
 import type {
   ExtractedRow,
@@ -11,7 +12,6 @@ import type {
   SourceBundle,
 } from './types.ts';
 
-type Cell = string | null;
 interface Row {
   cells: Cell[];
   places: (Place | null)[];
