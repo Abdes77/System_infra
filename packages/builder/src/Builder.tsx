@@ -7,6 +7,8 @@ import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
+import type { AssistTexts } from './assist/AssistPanel.tsx';
+import { useAssist } from './assist/entry.tsx';
 import { BuilderProvider } from './context.tsx';
 import { FormulaToolsProvider } from './formulas/tools.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
@@ -33,6 +35,8 @@ export interface BuilderProps {
   sections?: readonly BuilderSection[];
   /** One line shown with the saved views; the caller words it. */
   viewsNote?: string;
+  /** Texts of the AI help an app words for itself. */
+  assistTexts?: Partial<AssistTexts>;
 }
 
 export function Builder({
@@ -43,11 +47,13 @@ export function Builder({
   previewApiFor,
   sections = defaultSections,
   viewsNote,
+  assistTexts,
 }: BuilderProps) {
   const { t } = useTranslation('builder');
-  const own = useMemo(() => source ?? tenantSource(api), [source, api]);
-  const store = useDraftStore(own);
   const [features, setFeatures] = useState<readonly string[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const own = useMemo(() => source ?? tenantSource(api, { features }), [source, api, features]);
+  const store = useDraftStore(own);
   const [pageId, setPageId] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState('');
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
@@ -61,7 +67,11 @@ export function Builder({
     let current = true;
     api.me
       .get()
-      .then((me) => current && setFeatures(me.features))
+      .then((me) => {
+        if (!current) return;
+        setFeatures(me.features);
+        setUserId(me.user?.id ?? null);
+      })
       .catch(() => undefined);
     return () => {
       current = false;
@@ -91,6 +101,16 @@ export function Builder({
   const blocked = store.invalid.size > 0;
   const canPublish =
     state?.open === true && !store.saving && !blocked && (state?.issues.length ?? 0) === 0;
+  const assist = useAssist({
+    api,
+    source: own,
+    state,
+    features,
+    userId,
+    saving: store.saving,
+    openPageId: section?.key === 'pages' ? pageId : null,
+    texts: assistTexts,
+  });
 
   if (store.status === 'loading') {
     return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
@@ -117,6 +137,7 @@ export function Builder({
         setNewBlockType,
         keyPrefix: own.keyPrefix,
         viewsNote,
+        previewApi,
       }}
     >
       <FormulaToolsProvider>
@@ -130,6 +151,7 @@ export function Builder({
                   ? t('stateOpen')
                   : t('stateClean')}
             </span>
+            {assist.button}
             {previewApi ? (
               <Button
                 type="button"
@@ -217,6 +239,7 @@ export function Builder({
           ) : section ? (
             <section.Component />
           ) : null}
+          {assist.drawer}
         </div>
       </FormulaToolsProvider>
     </BuilderProvider>

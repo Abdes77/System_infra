@@ -3,6 +3,7 @@
 import type { BlockRegistry } from '@erp/blocks';
 import { TENANT_KEY_PREFIX } from '@erp/config';
 import { createContext, useContext } from 'react';
+import type { PreviewApi } from './preview/Preview.tsx';
 import type { BuilderApi, DraftSource } from './source.ts';
 import type { DraftStore } from './store.ts';
 
@@ -28,6 +29,8 @@ export interface BuilderContextValue {
   keyPrefix?: string | undefined;
   /** A line under the view pickers, when the source has one to say (`BuilderProps.viewsNote`). */
   viewsNote?: string | undefined;
+  /** The client whose requests are a preview's (`BuilderProps.previewApi`); undefined: none. */
+  previewApi?: PreviewApi | undefined;
 }
 
 const Context = createContext<BuilderContextValue | null>(null);

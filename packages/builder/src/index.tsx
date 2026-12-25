@@ -2,6 +2,8 @@
 // app loads `Builder` lazily, for `/builder`, when the user holds one of the five `config.*`
 // grants and the tenant has the feature `builder`.
 export { allGrants, canPublish, holdsAny, noGrants } from './access.ts';
+// Types only: the drawer itself stays in its own chunk.
+export type { AssistTexts } from './assist/AssistPanel.tsx';
 export { Builder, type BuilderProps } from './Builder.tsx';
 export { type BuilderContextValue, useBuilder } from './context.tsx';
 export * from './forms/index.ts';
