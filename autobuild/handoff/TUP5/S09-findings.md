@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:02 UTC. Eighth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:05 UTC. Tenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -12,7 +12,10 @@ packages/server/test/personal/attacks.test.ts 'attack 14=1' 'attack 16=2' 'attac
 ("6 cases … passed"). The leaver and the two companies use real membership rows (`auth.member`), not the seam `memberOf`;
 (d) two lines `- TUP5S09:` at the end of docs/DECISIONS.md. autobuild/FINDINGS.md has four new lines TUP5-F3 to TUP5-F6 (not in
 the patch, which leaves autobuild/ out).
-Green on the patch: `pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files, and
+Green on the patch (21:04): `node autobuild/steps/tup5-checks.mjs surface` ("221 path(s) … none it must not touch"); the step's
+own command `pnpm test packages/server/test/personal packages/db/test/personal.test.ts packages/db/test/logs
+packages/server-admin/test/logs tools/checks/test/personal-tables.test.ts` (25 files, 297 tests);
+`pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files, and
 `node tools/verify.mjs --only typecheck` (exit 0; it ran before attacks.test.ts was written). Not run: `pnpm check` whole,
 lint whole, the full verify.
 
@@ -50,9 +53,26 @@ session: "matrix support session: changes nothing" red; the count of `forget` sk
 "forget: a count that differs throws, names nobody and rolls the batch back" and "sweep: a part that cannot forget one leaver stops
 neither the others nor the stamp" red; `hiddenFromTenant` answering false: see 17 above.
 
-**Not planted yet:** the condition on `ownerOf` dropped and `followOwner` not called (apps/client/src/api.ts), the three faults of the
-company's page (the page calling `api` instead of `work.api`; `ownWork()` taken at the click; `endOwnWork` not called at
-`unauthenticated`), `shellOf` judging by `ctx.features`.
+The faults of the merges and of the two screens, planted 21:01 to 21:03 the same way (the tree equals the patch after it):
+
+- the condition on `ownerOf` dropped (apps/client/src/api.ts `readMe`, `if (ownerOf(queryClient) || true)`): 10 cases of
+  apps/client/test/shell-personal.test.tsx red, among them "shell personal: a configuration held for nobody known, or for another
+  workspace, is dropped" and "shell personal: without the feed nothing is read in 10 minutes without a cause"; none of
+  api-personal.test.ts and another-user.test.ts.
+- `followOwner` not called (api.ts): 12 red, among them another-user.test.ts "loses what was read for the one before in the same
+  tick; the branding stays", "keeps no save of the one before, whose variables are theirs", and shell-personal.test.tsx "shell
+  personal: when me names another user nothing of the first one's layer is drawn or kept".
+- the page calling `api` instead of `work.api` (apps/client/src/views/settings/personal.tsx `useSave`): 5 cases
+  "personal settings page: left open by A, …" of apps/client/test/personal-settings.test.tsx red.
+- `ownWork()` taken at the click (`ownWork().api.settings.module.set` in the `mutationFn`): 4 of those cases red.
+- `endOwnWork` not called at `unauthenticated` (api.ts): "personal settings page: left open by A, after a refused session: a press
+  then sends nothing in the name of B" and another-user.test.ts "by a refused session: the same" red.
+- `shellOf` judging by `ctx.features` (packages/server/src/shell/answer.ts): 7 red of 125 in packages/server/test/shell and
+  me.test.ts, among them "personal entry: layout stopped by staff takes it from a company with no other part".
+
+So every fault the brief names has a case that goes red. Not attacked yet (the brief's "then try what they do not hold"): the two
+readings after a save, "Try again" of a failed list, `leaveAllTo`, two tabs, the second-factor page, the staff's page
+(`sameSession`, `isMine`).
 
 **To whoever goes on:** the tree is good only as far as it equals `HEAD` plus this patch. From 20:57 on the brief's faults are
 planted one at a time by a script that copies each file back; if the run was cut in the middle, a planted fault may stand in one
