@@ -43,7 +43,7 @@ The run that measures the KPI TPO11-K1 and judges every reader of the package fr
 ## Done when
 
 - `test/recorded/run.test.ts` proves the run on made-up keys: it passes when all is right, for one with a body, one of `STATUS_ONLY` with 204, `video.finish` and a notice, each with at least the numbers above; and it fails for each of the faults it looks for, one test per fault. Among them: a reader that takes a 401, 404 or 429 with an empty body for "not sent"; a good answer recorded with 503; an empty `needs`; a missing id read as a good answer; a `video.finish` that believes half a body, and one that refuses `{}`; an unreadable `remove`.
-- The gate's commands exit 0, and the report has its line `Verify: exit 0`; `kpi` prints `0 of 30`.
+- The gate's commands exit 0, and the report has its line `Verify: open, the session runs it on the final commit`; `kpi` prints `0 of 30`.
 
 ## Out of scope
 

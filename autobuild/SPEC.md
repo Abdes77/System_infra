@@ -21,7 +21,7 @@ Needs: TPO9.
 - Staff-only code only in `server-admin` and `api-contract-admin`.
 - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
 - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
-- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides runs one full `pnpm verify` of its work to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log; so does a review that changed code or tests. It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
+- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides needs one full green verify and its review. TPO11S02a and TPO11S13 run `pnpm verify` on this machine, to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log. For the steps between them the session that runs the build runs it once on the step's final commit, after the review, in a worktree of its own (`tpo11-checks.mjs prove`); the gate of the next step asks for it (`closed`), and TPO11S13 lists every such run with its commit. Orders 675 and 684; `autobuild/PLAN_REVIEW.md`, V2. It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
 
 ## Requirements
 
@@ -71,7 +71,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO11S02a | The packages, requests and reading | build | `linkedin-restli`, advertising's suite unchanged | Opus, high | Opus, high | Q58.1101, Q58.1108 |
 | TPO11S02b | The run over recorded answers | build | the judge of the KPI | Opus, high | Opus, high | Q58.1101, Q58.1108 |
 | TPO11S03 | Errors | build | classes, the closed list of codes | Sonnet, medium | Opus, high | Q58.1108 |
-| TPO11S14 | Accounts and figures, and whose account a request names | build | organisations, roles, statistics, `accountOf` | Sonnet, medium | Opus, high | Q58.1102, Q58.1107, Q58.1108 |
+| TPO11S14 | Accounts and figures, and whose account a request names | build | organisations, roles, statistics, `accountOf` | Opus, high | Opus, high | Q58.1102, Q58.1107, Q58.1108 |
 | TPO11S05 | Words, an article with our own picture, pictures | build | escaping, 2,000 hostile texts, nothing of a post lost | Sonnet, medium | Opus, high | Q58.1103 |
 | TPO11S06 | Video, in parts | build | parts and state | Sonnet, medium | Opus, high | Q58.1103, Q58.1108 |
 | TPO11S07 | Look, change, delete; the wire exists | build | `readLook`, the entry `linkedin` | Opus, high | Opus, high | Q58.1104, Q58.1105 |
@@ -79,5 +79,6 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO11S10 | The whole wire | integrate | foreign ids, hostile answers, closed codes | Opus, high | Opus, high | Q58.1103, Q58.1106, Q58.1108 |
 | TPO11S12a | A small LinkedIn before the pretended network, and the shared cases | integrate | the contract every wire passes | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
 | TPO11S12b | Histories: faults, kills, refusals nobody can read | integrate | 0 doubled posts | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
-| TPO11S11 | The live tool, written and not run | build | `tools/posts/live-linkedin.mjs` | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
-| TPO11S13 | Documents and acceptance | accept | documents, KPI, the full verify | Sonnet, medium | Opus, high | all |
+| TPO11S11a | The live tool: nothing stays on the page | build | `tools/posts/live-linkedin.mjs`, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
+| TPO11S11b | The live tool: every form and the open questions | build | 42 questions in two parts, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
+| TPO11S13 | Documents and acceptance | accept | documents, KPI, the closing runs, the full verify | Sonnet, medium | Opus, high | all |

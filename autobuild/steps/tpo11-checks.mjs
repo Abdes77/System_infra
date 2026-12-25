@@ -11,13 +11,21 @@
 //   verified <id>  a full `pnpm verify` of exactly this work ran to its end with exit 0: after the build
 //                  .tmp/tpo11-verify.log and the step's report say so; after a review that changed code or
 //                  tests, .tmp/tpo11-verify-review.log and the review's report
+//                  (TPO11S02a and TPO11S13; the steps between them are closed by `closed`)
+//   prove <id>     runs the full `pnpm verify` of a finished step on its final commit, in a git worktree of its own
+//                  outside the repository; takes over an hour, ends with verify's code; log .tmp/prove/<id>.log
+//   closed <id>    that run ended with exit 0 on exactly that commit; prints the line for
+//                  autobuild/handoff/TPO11/runs.md. Reads only and waits for nothing
 //   kpi [--record] the KPI TPO11-K1: every request against a recorded answer; with --record it writes
 //                  autobuild/kpi.json
-//   live           tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests
+//   live [id]      tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests;
+//                  with TPO11S11a the tool and its own tests alone, for the questions come with TPO11S11b
 //   docs           the sections and lines of TPO11S13 and the record of the KPI are there, and the step deleted
-//                  no line of a document
+//                  no line of a document; the closing runs stand in runs.md and in the report
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -48,10 +56,10 @@ const TESTS = {
   TPO11S14: { 'accounts.test.ts': 25, 'account-of.test.ts': 30, 'figures.test.ts': 15 },
   TPO11S05: { 'little.test.ts': 20, 'post.test.ts': 25, 'carried.test.ts': 10 },
   TPO11S06: { 'video.test.ts': 25 },
-  TPO11S07: { 'look.test.ts': 30, 'change.test.ts': 12 },
+  TPO11S07: { 'look.test.ts': 45, 'change.test.ts': 12 },
   TPO11S15: { 'notices.test.ts': 25, 'comments.test.ts': 30, 'names.test.ts': 12 },
   TPO11S10: { 'whole.test.ts': 30, 'broken.test.ts': 10 },
-  TPO11S12a: { 'contract.test.ts': 80 },
+  TPO11S12a: { 'contract.test.ts': 218 },
   TPO11S12b: { 'pretended.test.ts': 40 },
 };
 const ORDER = Object.keys(TESTS);
@@ -122,6 +130,51 @@ const changedSince = (base) => [
 /** Neither code nor test: `check` in the gate reads it. */
 const isText = (f) => f.startsWith('autobuild/') || (f.startsWith('docs/') && f.endsWith('.md'));
 const PHASES = ['pnpm typecheck', 'pnpm lint', 'pnpm check', 'pnpm test'];
+
+/** The commit a finished step ended with. `state.json` holds no commit of it, but ab.mjs writes `done` there in
+ *  this very commit, with the subject `<id>: review`, or `<id>: <title>` for a step without a review. */
+function finalCommit(id) {
+  const step = JSON.parse(read('autobuild/state.json') || '{}').steps?.[id];
+  if (step?.status !== 'done') return void errors.push(`${id} is not finished: autobuild/state.json calls it ${step?.status ?? 'nothing'}`);
+  const title = JSON.parse(read('autobuild/plan.json') || '{}').steps?.find((s) => s.id === id)?.title;
+  const subject = `${id}: ${step.review === 'none' ? title : 'review'}`;
+  for (const line of run('git', ['log', '--format=%H %s', '--fixed-strings', `--grep=${subject}`]).stdout.split('\n')) {
+    if (line.slice(41) !== subject) continue;
+    const then = JSON.parse(run('git', ['show', `${line.slice(0, 40)}:autobuild/state.json`]).stdout || '{}');
+    if (then.steps?.[id]?.status === 'done') return line.slice(0, 40);
+  }
+  errors.push(`no commit "${subject}" with ${id} as done in its autobuild/state.json`);
+}
+/** The commits right after a step's last one that bring `main` in or touch `autobuild/` alone, newest first. */
+function mergedAfter(sha) {
+  const out = [];
+  for (const line of run('git', ['rev-list', '--first-parent', '--reverse', '--parents', `${sha}..HEAD`]).stdout.split('\n').filter(Boolean)) {
+    const [commit, first, second] = line.split(' ');
+    const isMain = second && run('git', ['merge-base', '--is-ancestor', second, 'origin/main']).status === 0;
+    const files = run('git', ['diff', '--name-only', first, commit]).stdout.split('\n').filter(Boolean);
+    if (!isMain && (second || files.some((f) => !f.startsWith('autobuild/')))) break;
+    out.unshift(commit);
+  }
+  return out;
+}
+const LOGS = '.tmp/prove';
+const LOCK = join(root, LOGS, 'lock');
+/** Outside the repository: below it, Node would find a package that the commit forgot in the node_modules above. */
+const TREE = join(tmpdir(), `tpo11-prove-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`);
+/** The step whose run is going, or null. */
+function going() {
+  const [pid, id] = (existsSync(LOCK) ? readFileSync(LOCK, 'utf8') : '').split(' ');
+  const command = `/proc/${pid}/cmdline`;
+  return pid && existsSync(command) && readFileSync(command, 'utf8').includes('tpo11-checks.mjs') ? id : null;
+}
+/** A log of `prove`: the commit at its start, and what its last line says; null when there is no log. */
+function logOf(file) {
+  const text = read(file).replace(/\u001b\[[0-9;]*m/g, '');
+  const start = /^TPO11-START (\d+) ([0-9a-f]{40})\n/.exec(text);
+  if (!start) return null;
+  const end = /\nTPO11-EXIT (\d+) ([0-9a-f]{40}) (\d+)\s*$/.exec(text);
+  return { text, at: start[1], sha: start[2], exit: end && Number(end[1]), last: end?.[2], changed: end && Number(end[3]) };
+}
 
 /** The steps the run gave up: later ones are not judged by them. */
 const leftOut = () => {
@@ -208,14 +261,17 @@ const modes = {
       if (named.length === 0 || named.some((k) => !keys.has(k.replace(/`/g, '')))) errors.push(`### ${key}: "Confirmed: no" without a line "- Live check: <key>, <key>" that names questions of "For the live check"`);
     }
   },
-  async live() {
+  async live(id) {
+    const isWhole = id !== 'TPO11S11a';
     const wanted = questions().filter((q) => q.by === 'live tool').map((q) => q.key);
     if (wanted.length === 0) errors.push('the research page has no question for the live tool');
     if (!existsSync(join(root, 'tools/posts/live-linkedin.mjs'))) return errors.push('tools/posts/live-linkedin.mjs is missing');
-    const { QUESTIONS } = await import(pathToFileURL(join(root, 'tools/posts/live-linkedin.mjs')).href);
-    if (JSON.stringify(QUESTIONS) !== JSON.stringify(wanted)) errors.push(`QUESTIONS is [${QUESTIONS}], the research page asks [${wanted}]`);
-    const own = (tests('tools/posts/test/live-linkedin.test.ts', 'tools/posts').get('live-linkedin.test.ts') ?? []).filter((t) => t.status === 'passed').length;
-    if (own < 12) errors.push(`tools/posts/test/live-linkedin.test.ts: ${own} passing tests, at least 12 expected`);
+    const { QUESTIONS } = isWhole ? await import(pathToFileURL(join(root, 'tools/posts/live-linkedin.mjs')).href) : {};
+    if (isWhole && JSON.stringify(QUESTIONS) !== JSON.stringify(wanted)) errors.push(`QUESTIONS is [${QUESTIONS}], the research page asks [${wanted}]`);
+    for (const [file, least] of Object.entries({ 'live-linkedin.test.ts': 22, ...(isWhole ? { 'live-linkedin-questions.test.ts': 14 } : {}) })) {
+      const own = (tests(`tools/posts/test/${file}`, 'tools/posts').get(file) ?? []).filter((t) => t.status === 'passed').length;
+      if (own < least) errors.push(`tools/posts/test/${file}: ${own} passing tests, at least ${least} expected`);
+    }
   },
   step(id) {
     if (!ORDER.includes(id)) return errors.push(`no such step: ${id} (one of ${ORDER.join(', ')})`);
@@ -250,6 +306,70 @@ const modes = {
     if (built && !isReview) return;
     for (const f of isReview ? repaired : changedSince(base).filter((x) => !x.startsWith('autobuild/'))) if (existsSync(join(root, f)) && lstatSync(join(root, f)).mtimeMs > start * 1000 + 999) errors.push(`${f} was changed after the full verify began`);
   },
+  prove(id) {
+    const final = finalCommit(id);
+    if (!final) return;
+    // When `main` was merged in right after the step, the next one is built on that merge: it is what has to be green.
+    const sha = mergedAfter(final).find((c) => run('git', ['rev-parse', '--verify', '--quiet', `${c}^2`]).status === 0) ?? final;
+    if (going()) return errors.push(`the run of ${going()} is still going; nothing was started`);
+    if (run('ps', ['-eo', 'args=']).stdout.split('\n').some((l) => /\bnode tools\/verify\.mjs$/.test(l.trim()))) return errors.push('another full verify is running on this machine; nothing was started');
+    const log = `${LOGS}/${id}.log`;
+    const first = `${LOGS}/${id}.first.log`;
+    const move = (from, to) => existsSync(join(root, from)) && renameSync(join(root, from), join(root, to));
+    const [before, older] = [logOf(log), logOf(first)];
+    const isGood = before?.exit === 0 && before.last === before.sha && before.changed === 0;
+    const isRed = before?.sha === sha && before.exit !== null && !isGood;
+    if (before?.sha === sha && isGood) return errors.push(`${log} already ended with exit 0 on ${sha}; nothing was started (ask \`closed ${id}\`)`);
+    if (isRed && older?.sha === sha) return errors.push(`${sha} was red twice (${first}, ${log}); there is no third run, this goes to the chain session`);
+    if (older && older.sha !== sha) move(first, `${LOGS}/${id}.${older.at}.log`);
+    // Only a run that came to its end counts as the first one.
+    move(log, isRed ? first : `${LOGS}/${id}.${before?.at ?? Date.now()}.log`);
+    mkdirSync(join(root, LOGS), { recursive: true });
+    rmSync(LOCK, { force: true });
+    writeFileSync(LOCK, `${process.pid} ${id}`, { flag: 'wx' });
+    let code = 1;
+    try {
+      const inTree = (...args) => run('git', ['-C', TREE, ...args]);
+      const isOurs = run('git', ['worktree', 'list', '--porcelain']).stdout.split('\n').includes(`worktree ${TREE}`);
+      const made = isOurs && existsSync(TREE) ? inTree('checkout', '--quiet', '--force', '--detach', sha) : run('git', ['worktree', 'add', '--quiet', '--force', '--detach', TREE, sha]);
+      if (made.status !== 0) return errors.push(`no worktree at ${TREE}: ${made.stderr.trim()}`);
+      // What the lock file and the hashes of turbo vouch for may stay; everything else an earlier run left goes.
+      inTree('clean', '-ffdxq', '-e', 'node_modules', '-e', '.turbo');
+      const state = () => `${inTree('rev-parse', 'HEAD').stdout.trim()} ${inTree('status', '--porcelain', '--untracked-files=no').stdout.split('\n').filter(Boolean).length}`;
+      if (state() !== `${sha} 0`) return errors.push(`${TREE} is not a clean tree of ${sha}: ${state()}`);
+      writeFileSync(join(root, log), `TPO11-START ${Math.floor(Date.now() / 1000)} ${sha}\n`);
+      const out = openSync(join(root, log), 'a');
+      const pnpm = (...args) => spawnSync('pnpm', args, { cwd: TREE, stdio: ['ignore', out, out] }).status ?? 1;
+      code = pnpm('install', '--frozen-lockfile') || pnpm('verify');
+      closeSync(out);
+      appendFileSync(join(root, log), `\nTPO11-EXIT ${code} ${state()}\n`);
+      console.log(`${id}: the full verify of ${sha} ended with ${code}, ${log}`);
+    } finally {
+      rmSync(LOCK, { force: true });
+    }
+    if (code !== 0) process.exit(code);
+  },
+  closed(id) {
+    const final = finalCommit(id);
+    if (!final) return;
+    const file = `${LOGS}/${id}.log`;
+    const log = logOf(file);
+    if (going() === id) return errors.push(`${id}: the full verify is still going`);
+    if (!log) return errors.push(`${id}: there is no run (${file} is missing); start \`prove ${id}\``);
+    if (log.exit === null) return errors.push(`${id}: the run was cut before its end (${file}); start \`prove ${id}\` again`);
+    if (![...mergedAfter(final), final].includes(log.sha)) return errors.push(`${id}: ${file} is of commit ${log.sha}, not of ${final}, the final commit of the step, or a merge of main right after it`);
+    if (log.exit !== 0) {
+      const red = [...new Set([...log.text.matchAll(/^ ?FAIL .*?([\w@./-]+\.test\.tsx?)/gm)].map((m) => m[1]))];
+      return errors.push(`${id}: red, the full verify of ${log.sha} ended with ${log.exit} (${[...log.text.matchAll(/^verify: FAILED at "(.*)"$/gm)].map((m) => m[1]).join(', ') || 'before its first phase'}${red.length > 0 ? `: ${red.join(', ')}` : ''}); see ${file}`);
+    }
+    if (log.last !== log.sha || log.changed !== 0) errors.push(`${id}: the tree did not stay as it was: ${log.last} at the end, ${log.changed} tracked files changed`);
+    const seconds = /^verify: ok in ([\d.]+) s$/m.exec(log.text)?.[1];
+    if (!seconds) errors.push(`${file} does not say that verify was ok`);
+    for (const p of PHASES) if (!log.text.includes(`\nverify: ${p} ok in `)) errors.push(`${file} does not say that ${p} was ok: it is no full run`);
+    const count = [...log.text.matchAll(/^ *Tests +(\d+) passed\b/gm)].at(-1)?.[1];
+    if (!count) errors.push(`${file} does not say how many tests passed`);
+    if (errors.length === 0) console.log(`${id}: commit ${log.sha}, ${Math.round(Number(seconds))} s, ${count} tests, exit 0`);
+  },
   kpi(flag) {
     const files = tests(`${PKG}/test/recorded.test.ts`);
     const open = JSON.parse(read(`${PKG}/test/recorded/open.json`) || JSON.stringify(ALL));
@@ -281,6 +401,21 @@ const modes = {
     if (!read('docs/HUMAN_TODO.md').includes('node tools/posts/live-linkedin.mjs')) errors.push('docs/HUMAN_TODO.md, 12.TPO-8, does not name `node tools/posts/live-linkedin.mjs`');
     const report = read('autobuild/reports/TPO11S13.md').split('\n');
     for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'Facts:', 'For TPO1:', 'For TPO2:', 'For TPO6:', 'For TPO7:', 'For TPO9:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
+    // Every step between TPO11S02a and this one, with the line of its run: in the kept list and in the report.
+    const kept = read('autobuild/handoff/TPO11/runs.md').split('\n');
+    const at = report.findIndex((x) => x.startsWith('Closing runs:'));
+    if (at < 0) errors.push('the report has no line "Closing runs:"');
+    const states = JSON.parse(read('autobuild/state.json') || '{}').steps ?? {};
+    for (const id of Object.keys(states).filter((s) => states[s].status === 'done' && !['TPO11S01a', 'TPO11S01b', 'TPO11S02a', 'TPO11S13'].includes(s))) {
+      const final = finalCommit(id);
+      if (!final) continue;
+      const shas = [...mergedAfter(final), final].join('|');
+      const green = new RegExp(`^${id}: commit (?:${shas}), \\d+ s, \\d+ tests, exit 0$`);
+      const red = new RegExp(`^${id}: commit (?:${shas}), red, closed by (\\S+)$`);
+      const line = kept.find((x) => green.test(x)) ?? kept.find((x) => states[red.exec(x)?.[1]]?.status === 'done');
+      if (!line) errors.push(`autobuild/handoff/TPO11/runs.md has no closing line of ${id} for commit ${final}`);
+      else if (at >= 0 && !report.slice(at).some((x) => x.replace(/^- /, '') === line)) errors.push(`"Closing runs:" of the report does not have the line "${line}"`);
+    }
     const kpi = JSON.parse(read('autobuild/kpi.json') || '{}')['TPO11-K1'];
     if (kpi?.pass !== true || kpi.value !== 100) errors.push('autobuild/kpi.json does not hold TPO11-K1 with 100 % (`kpi --record`)');
     // From the commit this step began at: what `main` brought before is not its work.
@@ -298,4 +433,5 @@ if (errors.length > 0) {
   console.error(`tpo11 ${mode} ${arg ?? ''} failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
   process.exit(1);
 }
-console.log(`tpo11 ${mode} ${arg ?? ''}: ok`);
+// `closed` prints the one line that is kept, `prove` its own.
+if (!['closed', 'prove'].includes(mode)) console.log(`tpo11 ${mode} ${arg ?? ''}: ok`);

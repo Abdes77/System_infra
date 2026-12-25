@@ -34,6 +34,7 @@ which part no page shows, or which part was put together.
 | limits | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits | last updated 2025-08-20 | 2026-12-24 | nothing |
 | paging | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/pagination | last updated 2023-05-08 | 2026-12-24 | nothing |
 | protocol | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/protocol-version | last updated 2023-05-08 | 2026-12-24 | nothing |
+| methods | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/methods | last updated 2023-05-08 | 2026-12-24 | nothing |
 | marketing-errors | https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2025-10-16 | 2026-12-24 | nothing |
 | versioning | https://learn.microsoft.com/en-us/linkedin/marketing/versioning?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-11-16 | 2026-12-24 | nothing |
 | overview | https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-05-15 | 2026-12-24 | nothing |
@@ -864,7 +865,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 
 ## Requests
 
-`<urn>` is a URN written percent-encoded in a path or query. Each request carries the common headers.
+`<urn>` is a URN written percent-encoded in a path or query. Each request carries the common headers, but `names.people`, below `/v2/`, goes without `Linkedin-Version`: its page names the protocol header alone.
 
 ### accounts.list
 
@@ -1163,7 +1164,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 ### edit
 
 - Method and path: `POST https://api.linkedin.com/rest/posts/<urn>` with `X-RestLi-Method: PARTIAL_UPDATE`
-- Fields: body `patch.$set.commentary` (little text). "Only the following posts fields are available to update through the Posts API.": `commentary`, `contentCallToActionLabel`, `contentLandingPage`, `lifecycleState`, `adContext` (`dscName`, `dscStatus`).
+- Fields: body `patch.$set.commentary` (little text). "Only the following posts fields are available to update through the Posts API.": `commentary`, `contentCallToActionLabel`, `contentLandingPage`, `lifecycleState`, `adContext` (`dscName`, `dscStatus`). Of the method (`methods`): it updates "only specific portions of an existing entity rather than overwriting the entire definition of the entity"; no page calls an edit idempotent, as `posts` calls a delete.
 - Answer: "A successful response returns a 204 code."
 
 ```json
@@ -1292,7 +1293,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
   "created": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "lastModified": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "message": { "attributes": [], "text": "Example comment" } } ] }
 ```
 
-- Must be there: `elements`, in each `id`, `actor`, `message.text`, `created.time`, `object` or `commentUrn`.
+- Must be there: `elements`, in each `id`, `actor`, `created.time`, `object` or `commentUrn`. `message.text` stands in every sample; no page says what a comment without words (a picture alone in `content`) looks like when it is read, so it can be missing.
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
 - Read: 2026-12-24
 - Confirmed: no
@@ -1311,7 +1312,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
   "created": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "lastModified": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "message": { "attributes": [], "text": "Example comment" }, "parentComment": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000005)" } ] }
 ```
 
-- Must be there: `elements`, in each `id`, `actor`, `message.text`, `created.time`.
+- Must be there: `elements`, in each `id`, `actor`, `created.time`; `message.text` as in `comments.list`.
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
 - Read: 2026-12-24
 - Confirmed: no
@@ -1330,12 +1331,12 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
   "created": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "lastModified": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "message": { "attributes": [], "text": "Example comment" } }
 ```
 
-- Must be there: `id`, `actor`, `message.text`, `created.time`, `object`.
+- Must be there: `id`, `actor`, `created.time`, `object`; `message.text` as in `comments.list`.
 - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
 - Read: 2026-12-24
 - Confirmed: no
 - Not confirmed: that the address takes an `urn:li:activity:` thread.
-- Careful behaviour: a readable 404 is "gone"; any other failure is an error, and the comment can be found in `comments.list` of the post by its id.
+- Careful behaviour: a readable 404 is "gone", but under an `activity` it proves nothing until `comment_one_activity` is answered with "yes": the list of comments is asked first; any other failure is an error, and the comment can be found in `comments.list` of the post by its id.
 - Live check: comment_one_activity
 
 ### comments.answer
@@ -1371,7 +1372,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
 - Page: https://learn.microsoft.com/en-us/linkedin/shared/integrations/people/profile-api
 - Read: 2026-12-24
 - Confirmed: no
-- Not confirmed: the whole batch answer (the key form under `results`), whether `/v2` takes the `Linkedin-Version` header, and which permission gives other members' names to this application.
+- Not confirmed: the whole batch answer (the key form under `results`), whether `/v2` answers without the `Linkedin-Version` header, which its page does not name and we do not send, and which permission gives other members' names to this application.
 - Careful behaviour: a read only. A person that cannot be read with certainty has no name (nothing is made up); names are not stored.
 - Live check: names_people, names_people_key, names_hidden_person
 
@@ -1399,6 +1400,8 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
 
 - **The states of a post on the way.** `schema`: `DRAFT`, `PUBLISHED`, `PUBLISH_REQUESTED`, `PUBLISH_FAILED`. `posts`, at "Get Posts": "such as: PUBLISHED , DRAFT or PROCESSING". Built: `PUBLISH_REQUESTED` and `PROCESSING` both mean "still at work"; a state nobody named is `unclear`.
 - **States of the older page only.** `ugc` names `PROCESSING_FAILED` ("a processing failure caused the publish to fail"), `PUBLISHED_EDITED` ("was published and later edited"), `ARCHIVED` ("published, then later archived ... only retrievable by the author") and `DELETED`; `schema` leaves all four out and has `lifecycleStateInfo.isEditedByAuthor` instead. Built: `PUBLISHED_EDITED` as `PUBLISHED`, `PROCESSING_FAILED` as `PUBLISH_FAILED`; `ARCHIVED` and `DELETED` prove neither that a post stands there nor that it never did: `unclear`.
+- **A version that failed after another one stood.** `posts`: `viewContext=AUTHOR` gives "the latest version of a post, which has not yet been published", `READER` the one "that has been published". `schema`: `publishedAt` is "The time at which the content was published", `isEditedByAuthor` is "Applicable for ... PUBLISHED only". No page says what a public post shows its author once a later change of it has failed. Built: `PUBLISH_FAILED` with a `publishedAt`, or with `isEditedByAuthor` true, is `unclear`, never `refused`: an earlier version may stand in public. Question `failed_edit_published_at`.
+- **An edit can publish.** `schema` and `posts` say of `PUBLISH_FAILED`: "An edit is required in order to re-attempt publishing." `methods` says that `PARTIAL_UPDATE` updates "only specific portions of an existing entity", so the same edit sent twice makes no second post. Built: the wire says at `edit` that only a post a look called `published` is changed; else a post that was given up, and sent anew, could appear beside the new one.
 - **`PUBLISHED_FAILED`.** `schema` writes it once, at `reviewStatus`, and `PUBLISH_FAILED` everywhere else. Built: a slip of the page; as an unknown state it would be `unclear`.
 - **201 and the state after it.** `posts` promises a 201 with the id; `schema` says that a post can still be `PUBLISH_REQUESTED` and fail, and limits that to no form. Built: every 201 is `accepted`, and the look by the id decides. Questions `state_after_201_*`.
 - **The duplicate.** `ugc`: 422, "Content is a duplicate of {share or UGC URN}", "Wait 10 minutes for the duplicate restriction to expire or modify the content." `posts` does not name a duplicate at all; its 422 speaks of "semantic errors". Built: every 422 to a new post is `unclear`, `maybe_there`; nobody relies on LinkedIn to stop a second post. Question `same_words_again`.
@@ -1415,7 +1418,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
 - **The template of a hashtag.** `little` writes it in three ways: in its table `{hashtag\|#\|mytag}`; in the string of its sample, once JSON is undone, `{hashtag|\#|MyTestTag}`; in its grammar `'{hashtag|' ( # | ＃) '|' Text}'`, which is `{hashtag|#|…}`. `posts` gives a hashtag back as `{hashtag|\#|coding}`. Built: `{hashtag|\#|…}` is sent, for two pages show it in a real request or answer; both forms are read. Question `hashtag_template`.
 - **A hashtag as sent and as read.** `posts` sends `#coding` and reads the template: "The commentary field hashtag data is returned with a template." Built: a look compares the text only after templates and escapes are undone. Question `text_as_sent`.
 - **How long a text may be.** L8 and `ugc`: 3,000 characters; `posts` and `schema` name no number, and no page says whether escaping signs count. Built: 3,000 counted before escaping. Question `escapes_not_counted`.
-- **Lengths beside a post.** `article`: the title "must be less than 400 characters", the alternative text of the thumbnail "less than 4,086". `images` and `multiimage`: "Maximum length is 4,086 characters". Built: sent as it is and never cut in silence; the rule file needs the numbers (report of TPO11S01b, `For TPO9:`).
+- **Lengths beside a post.** `article`: the title "must be less than 400 characters", the alternative text of the thumbnail "less than 4,086". `images` and `multiimage`: "Maximum length is 4,086 characters". Built: sent as it is and never cut in silence; the rule file has 399 for the title and 4,085 for every alternative text (TPO9S09d).
 - **Several pictures.** `multiimage`: "minimum of 2 images and maximum of 20 images". `posts` names no number. Built: at most 10, a limit of our own.
 
 ### Pictures and videos
@@ -1434,7 +1437,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
 - **The name of the role.** `acl`: `CONTENT_ADMINISTRATOR`. `posts` and `multiimage`: `CONTENT_ADMIN`. Built: both names are taken for the same role.
 - **Who may post.** `posts`, `multiimage`: `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `CONTENT_ADMIN`. `ugc`: the first two and `RECRUITING_POSTER`, no content administrator. `videos`: "company admin, DSC poster, or content admin", and further down "needs to have ADMIN or DSC permissions". `images`: "must have ADMIN or DSC permissions", **no content administrator**. `comments`, `actions`: `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `RECRUITING_POSTER`. Notices and figures: `ADMINISTRATOR` alone. Built: an administrator and a content administrator may post, nobody else; a 403 of LinkedIn's is `no_right`, never a lost sign-in. Questions `content_admin_*`.
 - **`organizationTarget` or `organization`.** `acl` shows a role row with the one in most samples and the other in some. Built: either.
-- **`urn:li:company:`.** `images` reads back the `author` of a post as `urn:li:company:5515715`; `posts` writes `urn:li:organization:` both times. Built: the `author` read back is not compared; the request already names the organisation.
+- **`urn:li:company:`.** `images` reads back the `author` of a post as `urn:li:company:5515715`; `posts` writes `urn:li:organization:` both times. Built: in `look.list` the author is not compared, for the request names the organisation; in `look.one`, whose request names only the post, the number in either form must be the account's, else `unclear`.
 - **The person in a subscription's key.** `notices`: `urn:li:user:` in the plain sample, `urn:li:person:` in the curl and the table; the finder's sample writes the member's name `member` for `user` in some rows. Not built here; see "Subscription to notices".
 
 ### Comments and names
@@ -1455,7 +1458,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
 
 ## For the live check
 
-What no page answers. `(live tool)`: asked by `tools/posts/live-linkedin.mjs` (TPO11S11), in this order, when LinkedIn has approved our
+What no page answers. `(live tool)`: asked by `tools/posts/live-linkedin.mjs` (TPO11S11a, TPO11S11b), in this order, when LinkedIn has approved our
 application; `(by hand)`: needs a second person, a public webhook or weeks of waiting. "yes" is the answer that lets what is built stand
 as it is, unless the lines at the head of a group say otherwise. After a "no": `docs/HOWTO.md` (TPO11S13) says how a fact is corrected.
 
@@ -1496,6 +1499,7 @@ Posts. The states: "no" at any of them proves that `accepted` is needed for that
 - same_words_again: Is a second post of the same words within ten minutes refused with 422? (live tool)
 - delete_again_204: Does deleting a post that is already deleted answer 204 again? (live tool)
 - deleted_look_404: Does a look by its id at a deleted post answer 404? (live tool)
+- failed_edit_published_at: Does a public post still show its author a `publishedAt` after a later change of it has failed? (by hand)
 - share_view_address: Does the address `https://www.linkedin.com/feed/update/<urn>/` open a post whose URN is a `urn:li:share:`? (by hand)
 
 Comments. `no_answers_404` with "yes" means a change: a 404 below a comment is `unclear` today, so every comment without answers would read as
@@ -1527,7 +1531,7 @@ Organisations and persons. For the first question the tool takes a number far ab
 
 - lookup_unknown_404: Does `organizationsLookup` tell a number that belongs to no organisation by an entry with status 404 in `errors`? (live tool)
 - lookup_inactive_404: Does it tell an inactive organisation in the same way? (by hand)
-- names_people: Does `/v2/people?ids=List(…)`, sent with our version header, give our application the name of a person? (live tool)
+- names_people: Does `/v2/people?ids=List(…)`, sent without a version header, give our application the name of a person? (live tool)
 - names_people_key: Does each entry of that answer hold the person's `id`, equal to the one asked for? (live tool)
 - names_hidden_person: Is a person who limits his visibility outside LinkedIn simply missing from that answer, or named in its `errors`, while the others come? (by hand)
 
