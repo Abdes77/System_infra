@@ -7203,7 +7203,7 @@ no screen.
   flood is refused before the host stage and any database read. The address comes from `clientIp`
   of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
   right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The sign-in
-  limits of both instances and `clientAddressHash` count by `countedAddress` (`network.ts`: the same
+  limits of both instances count by `countedAddress` (`network.ts`: the same
   settings, no `x-real-ip`), which `withClientAddress` (`auth/rate-limit.ts`) hands to the library;
   without a usable address they share one count. The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
   webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets

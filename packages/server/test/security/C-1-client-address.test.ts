@@ -3,18 +3,11 @@
 // client wrote, and a request without a usable address meets a limit too; a request that mails no
 // code uses up none of a person's codes. Client addresses are 198.18.<random>.<random>, fresh per
 // run, so counts left by an earlier run do not interfere.
-import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyUuid } from '../../src/auth/adapter.ts';
-import {
-  AUTH_BASE_PATH,
-  authRouter,
-  clientAddressHash,
-  createAuth,
-  findOrCreateUser,
-} from '../../src/auth/index.ts';
-import { authSecret } from '../../src/auth/instance.ts';
+import { AUTH_BASE_PATH, authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { rateLimitStorage } from '../../src/auth/rate-limit.ts';
+import { addressKey } from '../../src/middleware/route-limiter.ts';
 import { countedAddress } from '../../src/network.ts';
 import { sql, unique } from '../auth/support.ts';
 
@@ -124,7 +117,7 @@ describe('C-1: the limits per client address behind proxies that append', () => 
     const without: Record<string, string>[] = [
       {},
       { 'x-forwarded-for': 'unknown' },
-      { 'x-forwarded-for': `${fresh()}, ` },
+      { 'x-forwarded-for': ', ,' },
       { 'x-real-ip': fresh() },
       { 'x-forwarded-for': 'not an address, at all' },
       {},
@@ -167,40 +160,62 @@ describe('C-1: the limits per client address behind proxies that append', () => 
     expect(await both()).toEqual(counted);
   });
 
-  it('countedAddress: the trusted entry, else the nearest one, never what the client wrote', () => {
-    const at = (headers: Record<string, string>) =>
-      countedAddress({ headers: new Headers(headers) });
-    const xff = (value: string) => at({ 'x-forwarded-for': value });
-    expect(xff('6.6.6.6, 203.0.113.5')).toBe('203.0.113.5');
-    expect(xff('203.0.113.5:4711')).toBe('203.0.113.5');
-    expect(xff('::ffff:203.0.113.5')).toBe('203.0.113.5');
-    // Nothing is guessed from an entry that is blank or no address.
-    expect(xff('6.6.6.6, ')).toBeNull();
-    expect(xff('6.6.6.6, unknown')).toBeNull();
-    expect(at({ 'x-real-ip': '6.6.6.6' })).toBeNull();
-    expect(at({})).toBeNull();
-    // Fewer entries than hops: the request came past the CDN, the nearest proxy wrote the last.
-    vi.stubEnv('TRUSTED_PROXY_HOPS', '3');
-    expect(xff('6.6.6.6, 203.0.113.5')).toBe('203.0.113.5');
-    expect(xff('6.6.6.6, 203.0.113.5, 10.0.0.1')).toBe('6.6.6.6');
-    // The edge's own header alone counts when one is named, with exactly one entry.
-    vi.stubEnv('CLIENT_IP_HEADER', 'cf-connecting-ip');
-    expect(at({ 'cf-connecting-ip': '192.0.2.44', 'x-forwarded-for': '6.6.6.6' })).toBe(
-      '192.0.2.44',
-    );
-    expect(at({ 'cf-connecting-ip': '6.6.6.6, 192.0.2.44' })).toBeNull();
-    expect(at({ 'x-forwarded-for': '6.6.6.6' })).toBeNull();
+  // The 26 header cases the review of track TUI08 ran against its `clientAddressHash`
+  // (autobuild/handoff/reviews/tui08-signin/addr-cases.mts.txt), with the answers of that function
+  // (an IPv6 address by its /64) except where a comment says otherwise.
+  const edge = { CLIENT_IP_HEADER: 'cf-connecting-ip' };
+  const hops = (count: string) => ({ TRUSTED_PROXY_HOPS: count });
+  const xff = (value: string) => ({ 'x-forwarded-for': value });
+  const twoLines = new Headers(xff('1.2.3.4'));
+  twoLines.append('x-forwarded-for', '203.0.113.7');
+  it.each<[string, HeadersInit, Record<string, string>, string | null]>([
+    ['no header at all', {}, {}, null],
+    ['one entry', xff('203.0.113.7'), {}, '203.0.113.7'],
+    ['the caller wrote 1.2.3.4', xff('1.2.3.4, 203.0.113.7'), {}, '203.0.113.7'],
+    ['the caller wrote 9.9.9.9', xff('9.9.9.9, 203.0.113.7'), {}, '203.0.113.7'],
+    ['three entries, hops 2', xff('1.2.3.4, 203.0.113.7, 10.0.0.1'), hops('2'), '203.0.113.7'],
+    ['one entry, hops 2', xff('1.2.3.4'), hops('2'), '1.2.3.4'],
+    ['hops out of range', xff('1.2.3.4, 203.0.113.7'), hops('9'), '203.0.113.7'],
+    // TUI08 takes `x-real-ip` here; its review asks for none, because the caller chooses it.
+    ['x-real-ip alone', { 'x-real-ip': '1.2.3.4' }, {}, null],
+    ['another x-real-ip alone', { 'x-real-ip': '9.9.9.9' }, {}, null],
+    ['blank entries and x-real-ip', { ...xff(', ,'), 'x-real-ip': '9.9.9.9' }, {}, null],
+    ['a trailing blank', xff('203.0.113.7, '), {}, '203.0.113.7'],
+    ['edge header named, not sent', xff('1.2.3.4, 203.0.113.7'), edge, '203.0.113.7'],
+    [
+      'edge header named and sent',
+      { 'cf-connecting-ip': '198.51.100.2', ...xff('1.2.3.4') },
+      edge,
+      '198.51.100.2',
+    ],
+    ['IPv6', xff('2001:db8:1:2::5'), {}, '2001:db8:1:2::/64'],
+    ['IPv6, same /64', xff('2001:DB8:1:2:ffff::9'), {}, '2001:db8:1:2::/64'],
+    ['IPv6, other /64', xff('2001:db8:1:3::5'), {}, '2001:db8:1:3::/64'],
+    ['IPv6 with a zone', xff('[2001:db8:1:2::5%eth0]'), {}, '2001:db8:1:2::/64'],
+    ['IPv4-mapped', xff('::ffff:203.0.113.7'), {}, '203.0.113.7'],
+    ['IPv4-mapped, hexadecimal', xff('::ffff:cb00:7107'), {}, '203.0.113.7'],
+    // TUI08 counts by address and port, so every connection would have a count of its own.
+    ['IPv4 with a port', xff('203.0.113.7:4711'), {}, '203.0.113.7'],
+    // TUI08 counts these three by their text; here they share the count of no address.
+    ['IPv4 with leading zeros', xff('203.0.113.007'), {}, null],
+    ['the word unknown', xff('unknown'), {}, null],
+    ['200 characters', xff('a'.repeat(200)), {}, null],
+    ['spaces around', xff('  203.0.113.7  '), {}, '203.0.113.7'],
+    ['one entry again', xff('1.2.3.4'), {}, '1.2.3.4'],
+    ['two header lines', twoLines, {}, '203.0.113.7'],
+  ])('countedAddress: %s', (_name, headers, env, expected) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const address = countedAddress({ headers: new Headers(headers) });
+    expect(address === null ? null : addressKey(address)).toBe(expected);
   });
 
-  it('the trial count per network takes the same address, an IPv6 one by its /64', () => {
-    const hash = (value: string) => clientAddressHash(new Headers({ 'x-forwarded-for': value }));
-    expect(hash('6.6.6.6, 203.0.113.7')).toBe(hash('7.7.7.7, 203.0.113.7'));
-    expect(hash('203.0.113.7')).toBe(
-      createHmac('sha256', authSecret()).update('203.0.113.7').digest('hex'),
+  it('countedAddress: a list in the edge header proves nothing; the forwarding chain counts', () => {
+    vi.stubEnv('CLIENT_IP_HEADER', 'cf-connecting-ip');
+    const headers = { 'cf-connecting-ip': '6.6.6.6, 192.0.2.44' };
+    expect(countedAddress({ headers: new Headers(headers) })).toBeNull();
+    expect(countedAddress({ headers: new Headers({ ...headers, ...xff('192.0.2.9') }) })).toBe(
+      '192.0.2.9',
     );
-    expect(hash('203.0.113.7')).not.toBe(hash('203.0.113.8'));
-    expect(hash('2001:db8:1:2::1')).toBe(hash('2001:DB8:1:2:ffff::9'));
-    expect(hash('2001:db8:1:2::1')).not.toBe(hash('2001:db8:1:3::1'));
   });
 
   it('the session row keeps the client address behind the proxies', async () => {

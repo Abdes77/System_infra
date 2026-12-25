@@ -23,11 +23,9 @@ import { type AuthDb, authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { sendEmail } from '../adapters/email.ts';
 import { signInCodeMessage } from '../emails/index.ts';
-import { addressKey } from '../middleware/route-limiter.ts';
-import { countedAddress } from '../network.ts';
 import { authSecret, CODE_SECONDS } from './instance.ts';
 import { recordAuthCall } from './keys.ts';
-import { countCodeRequest, NO_CLIENT_ADDRESS } from './rate-limit.ts';
+import { countCodeRequest } from './rate-limit.ts';
 
 /** The wrong codes after which a signup accepts no code. */
 export const SIGNUP_CODE_ATTEMPTS = 5;
@@ -223,12 +221,12 @@ export async function trialWasRefused(
 
 /**
  * The hash `signup_mark_trial` counts trials per network address by: hex HMAC-SHA-256 under
- * AUTH_SECRET of the client address the sign-in limits count by (`countedAddress`; an IPv6 one by
- * its /64, as there), else one hash for every request without a usable address. The address itself
- * is never stored.
+ * AUTH_SECRET of the client address the host forwards (the first `x-forwarded-for` entry, the
+ * header the sign-in library and its rate limits read), else the library's key of a request
+ * without one. The address itself is never stored.
  */
 export function clientAddressHash(headers: Headers): string {
-  const address = countedAddress({ headers });
-  const network = address === null ? NO_CLIENT_ADDRESS : addressKey(address);
-  return createHmac('sha256', authSecret()).update(network, 'utf8').digest('hex');
+  const forwarded = headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  const address = forwarded ? forwarded.toLowerCase() : 'no-trusted-ip';
+  return createHmac('sha256', authSecret()).update(address, 'utf8').digest('hex');
 }

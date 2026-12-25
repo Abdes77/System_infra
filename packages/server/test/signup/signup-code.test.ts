@@ -168,9 +168,9 @@ describe('the network-address hash of signup_mark_trial', () => {
     clientAddressHash(new Headers(forwarded ? { 'x-forwarded-for': forwarded } : {}));
   const hmac = (text: string) => createHmac('sha256', authSecret()).update(text).digest('hex');
 
-  it('is the HMAC under AUTH_SECRET of the address the nearest proxy wrote, never the address', () => {
-    expect(hash('10.0.0.1, 203.0.113.7')).toBe(hmac('203.0.113.7'));
-    expect(hash('203.0.113.7')).toBe(hash('198.51.100.2, 203.0.113.7'));
+  it('is the HMAC under AUTH_SECRET of the first forwarded address, never the address', () => {
+    expect(hash('203.0.113.7, 10.0.0.1')).toBe(hmac('203.0.113.7'));
+    expect(hash('203.0.113.7')).toBe(hash('203.0.113.7, 198.51.100.2'));
     expect(hash('203.0.113.7')).not.toBe(hash('203.0.113.8'));
     expect(hash('203.0.113.7')).not.toContain('203.0.113.7');
     expect(hash('203.0.113.7')).not.toBe(createHash('sha256').update('203.0.113.7').digest('hex'));

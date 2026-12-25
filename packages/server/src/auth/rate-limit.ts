@@ -53,7 +53,7 @@ export const CODES_PER_ADDRESS: RateLimitRule = { window: 3600, max: 5 };
 export const PASSWORD_TRIES_PER_ADDRESS: RateLimitRule = { window: 3600, max: 10 };
 
 /** What a request without a usable client address is counted by: one count for all of them. */
-export const NO_CLIENT_ADDRESS = 'no-trusted-ip';
+const NO_CLIENT_ADDRESS = 'no-trusted-ip';
 /** The library's keys of a request it was given no address for: development and test, else. */
 const UNADDRESSED: ReadonlySet<string> = new Set(['127.0.0.1', NO_CLIENT_ADDRESS]);
 
