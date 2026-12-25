@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T13:36:01.651Z",
+   "beat": "2026-12-25T13:36:04.603Z",
    "slots": 26,
    "read": 904
   },
@@ -459,8 +459,8 @@
   "TUP5": {
    "chain": "e",
    "at": "2026-12-25T13:35:21.412Z",
-   "branch": "claude/final-build-tup5-e",
-   "from": "d"
+   "session": "session_01LiNex21BxDDRGS9jHoxzaX",
+   "branch": "claude/final-build-tup5-e"
   },
   "TLFK": {
    "chain": "e",
