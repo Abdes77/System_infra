@@ -1,6 +1,12 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 25 December 2026, 04:50 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+## THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for chain D's own session `01Mqro99hSRPHaixRZornZFd`
+At the first wake after any stop of more than two hours, before any work:
+1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
+2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
+3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (8bd90d915 or later) between two steps, so before S06b is issued.
+
+Written 25 December 2026, 05:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
 - Done, reviewed, pushed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b. Last review commit 7730c4efd. **No step is open, no agent runs.**
