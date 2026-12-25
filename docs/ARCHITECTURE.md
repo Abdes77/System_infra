@@ -4695,7 +4695,11 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    is neither `restricted` nor `shut` (`accountOpen`); for one that is not, the job does what
    its `account` says: `records` goes on, `drops` is recorded done without running, `waits`
    (the default) is queued again after 3,600 seconds on the other of two keys, neither done nor
-   failed, and `runSchedules` queues only `records` jobs for that tenant. A job names its
+   failed, and `runSchedules` queues only `records` jobs for that tenant. A job that is
+   dropped can end what waits for its event: its `dropped(ctx)` (at `defineJob`, or by name in
+   `nameJobDropped`) runs before the event is recorded done; `inbox.send` ends its queued
+   message `failed`, `account_not_active` (`inbox/send/unsent.ts`), so nothing sends it after
+   the payment. A job names its
    account at `defineJob`, or by name in `nameJobAccounts` (the server's
    `jobs/accounts.ts` lists every job defined before the rule); the check `job-account` and
    `packages/server/test/jobs/accounts.test.ts` hold both complete. The handler gets a

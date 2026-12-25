@@ -31,6 +31,21 @@ See the end of this file's commit log and the coordinator's report: typecheck of
 the test files were run one at a time under the shared lock. The whole `pnpm verify` was not run
 here: it runs on GitHub.
 
+## Review R5 of repairs 5 (`autobuild/reviews/chain-f/R5-repairs-5.md`), repaired on this branch
+
+- MUST 1: `experiments.tenant-tick` `records` (`packages/server/src/jobs/accounts.ts`).
+- MUST 2: `dropped` in `@erp/jobs` (`registry.ts`, `run.ts`), `endUnsent`
+  (`packages/server/src/inbox/send/unsent.ts`); `account_waited` for a sending workflow step
+  whose run was paused longer than 24 hours (`packages/server/src/jobs/workflows-step.ts`,
+  `workflows/codes.ts`, the catalog).
+- MUST 3: commit d3a0ddfcfd (repairs 5); the handlers by name are in docs/DECISIONS.md.
+- SHOULD 1 (`packages/jobs/src/schedules.ts`), SHOULD 2 (the list), SHOULD 3 (tests in
+  `packages/jobs/test/account.test.ts`, `packages/jobs/test/schedules-outage.test.ts`,
+  `packages/server/test/jobs/accounts.test.ts`, `packages/server/test/workflows/steps.test.ts`),
+  SHOULD 4 (`tools/checks/job-account.mjs`, three fixtures).
+- Not built: an end for waiting, or a place outside the outbox (SHOULD 2, second half); the
+  review's notes 2 to 7.
+
 ## Open
 
 - No red run of the new test files on the branch: the red evidence is review G's probes on main.
