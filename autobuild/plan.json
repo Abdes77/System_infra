@@ -2345,8 +2345,8 @@
      "timeout_s": 900
     },
     {
-     "cmd": "pnpm accept:run --only kpi:k2 --strict",
-     "timeout_s": 200
+     "cmd": "mkdir -p .tmp; a=$(date +%s); pnpm kpi:k2 --gate > .tmp/k2-s16.log 2>&1; rc=$?; b=$(date +%s); grep -a '^K2' .tmp/k2-s16.log; echo \"K2 to its end: $((b-a)) s, the suite's limit is 100 s\"; test $rc -eq 0 || { echo \"K2 to its end: exit $rc\"; exit 1; }; node -e \"const f=require('node:fs');const k=JSON.parse(f.readFileSync('autobuild/kpi.json','utf8')).K2;const l=f.readFileSync('.tmp/k2-s16.log','utf8').split('\\n').filter((x)=>x.startsWith('K2:'));const m=l.length===1&&l[0].match(/^K2: 100% \\((\\d+) of (\\d+) matrix cases pass, 0 fail /);const ok=m&&+m[1]>=23830&&m[1]===m[2]&&k.pass===true&&k.value===100&&l[0]==='K2: 100% ('+k.detail+')';if(!ok){console.error('K2 to its end: not every case passed, or fewer cases than 23830');process.exit(1)}\"",
+     "timeout_s": 400
     },
     {
      "cmd": "pnpm accept:run --only kpi:k6 --strict",

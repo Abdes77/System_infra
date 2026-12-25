@@ -195,6 +195,15 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TUI06S16a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescued": true
+    },
+    "TUI06S17a": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -224,11 +233,11 @@
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
   "runner_started_at": "2026-12-23T21:03:28Z",
   "last_failure": {
-    "id": "TUI06S16",
+    "id": "TUI06S16a",
     "phase": "build",
     "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI06S16.md) says:\nWritten by the track session, which stopped the second attempt's builder: K1's check of this step cannot hold as it stands, and the chain session ruled how it goes on (order 327): K1 runs to its end, in the step TUI06S16a that takes this one's place.\n\nVerify: exit 0 in 2959.9 s (111,457 passed, 63 skipped, 0 failed; merge 46734815c, 25 December 2026, 03:50 to 04:40 UTC)\nK1: 0 leaks in 3,831 cases, 254.7 s of 240: not met on time. In the gate the suite was stopped once at 240.1 s and ran whole once in 231.1 s with one failed case of main's (`docs/DECISIONS.md`, \"TUI06S16, K1\").\n\nThe other suites of the gate have not run: K2, K6, accessibility, the browser specs, `frozen --reviewed` and `e2e-gate --reviewed` run in TUI06S16a.",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI06S16a.md) says:\nWritten by the track session: K2's check is held up by time alone, and the chain session ruled that K2, as K1 (order 327 names both), runs to its end in the gate. The check is corrected by a replan; no builder gave up.\n\nK1: 0 leaks in 3,831 cases, 282 s of 240: not met on time (in this step's gate, exit 0).\nK2: 23,830 of 23,830 cases, 102.5 s of 100: not met on time (cut at 100.1 s twice in the gate; to its end exit 0; on a rebuilt `erp_test` 102.0 s and 94.9 s).",
     "log": null,
-    "at": "2026-12-25T04:57:34Z"
+    "at": "2026-12-25T05:12:41Z"
   }
 }

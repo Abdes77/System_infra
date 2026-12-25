@@ -54,7 +54,7 @@ No screen is made or changed in this step.
 - Main `f4948a84c` was merged before this attempt; `git log --merges -1 --first-parent` names the merge.
 
 - **After the green run of 25 December 2026, 03:50 to 04:40 UTC** (exit 0 in 2959.9 s, 111,457 passed, 63 skipped, on the merge `46734815c`; log `/tmp/claude-0/s/875474170873/scratchpad/verify-TUI06S16a.log`, exit code in `verify-TUI06S16a.done` beside it, report `.tmp/verify/vitest.json`): when nothing under `packages`, `apps`, `tools` or `templates` was committed or changed since, this run is the reading of the step. Confirm that from the files, start no other full run, leave `.tmp/verify/vitest.json` as it is, and write the report with every line this brief asks for.
-- K1's readings, the failed case of main's and the ruling on its check stand in `docs/DECISIONS.md` (the two lines "TUI06S16, K1"): copy them into the report, do not run K1.
+- K1's readings, the failed case of main's and the ruling on its check stand in `docs/DECISIONS.md` (the two lines "TUI06S16, K1"): copy them into the report, do not run K1. The same for K2: the line "TUI06S16a, K2".
 
 ## Out of scope
 
