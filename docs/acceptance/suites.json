@@ -790,9 +790,9 @@
     "command": "node tools/kpi/payments.mjs --only KWS20 --gate",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 213.8,
-    "at": "2026-12-24T07:49:28.843Z",
+    "seconds": 225.4,
+    "at": "2026-12-25T01:16:16.918Z",
     "kpi": "KWS20",
-    "tail": "     33 refund of what came back\n     35 a look overtaken by a later one\n     27 a look from before a refund stored after it\n      8 a look that failed between two others\n   1464 event in order\n     99 event swapped\n    466 event repeated\n    313 event late\n   1253 event lost\n    152 event of this payment with another tenant's account\n    136 event of this account with another tenant's payment\n     45 payment on another tenant's account that names ours\n     64 refund of another tenant's payment\n     54 opened after the feature was switched off\n      1 access taken away with a page open\n      1 access taken away while money is on its way\n      1 access taken away with a refund under way\nnever met: nothing\nKWS20: {\"paidWithoutEffect\":0,\"effectWithoutPayment\":0,\"foreignAccount\":0,\"refundedBeyond\":0,\"wrongState\":0}\nkpi:payments: recorded (213.7 s)"
+    "tail": "     21 refund of what came back\n     40 a look overtaken by a later one\n     30 a look from before a refund stored after it\n      8 a look that failed between two others\n   1448 event in order\n    105 event swapped\n    455 event repeated\n    355 event late\n   1295 event lost\n    150 event of this payment with another tenant's account\n    171 event of this account with another tenant's payment\n     36 payment on another tenant's account that names ours\n     79 refund of another tenant's payment\n     55 opened after the feature was switched off\n      1 access taken away with a page open\n      1 access taken away while money is on its way\n      1 access taken away with a refund under way\nnever met: nothing\nKWS20: {\"paidWithoutEffect\":0,\"effectWithoutPayment\":0,\"foreignAccount\":0,\"refundedBeyond\":0,\"wrongState\":0}\nkpi:payments: recorded (225.3 s)"
   }
 ]
