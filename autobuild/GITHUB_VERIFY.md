@@ -1,11 +1,16 @@
-# GitHub's full verify, per step
+# The full verify, per step
 
-By the chain session's ruling of 25 December 2026 (order 629): this container cannot end a full
-`pnpm verify` green, because KINB9 misses its 8,000 ms by up to 4 % here on main alone. GitHub's
-job `verify` runs the same program on the pull request's head joined with `main`. A step closes
-when it is green on exactly the step's commit; a red or cancelled run closes nothing. The next step may be
-built meanwhile, but its gate stays shut until that run is green. The track itself closes only
-with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
+A step closes when the full verify is green on exactly the step's commit. Two proofs count:
+
+- **GitHub's job `verify`** on that commit (column "Run id": the number of the run).
+- **A local full `pnpm verify` with exit 0** on that commit in a clean tree (column "Run id": `local`;
+  the log's last lines go into the step's report). This is the rule since 25 December 2026, 02:45 UTC
+  (board orders 675 and 684: GitHub is clogged). It ended order 629, by which only GitHub's run counted
+  because KINB9 misses its 8,000 ms here on main alone.
+
+A red or cancelled run closes nothing, for whatever reason it is red. The next step may be built
+meanwhile, but its gate stays shut until the line of every earlier step is here. The track itself
+closes only with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
 
 | Step | Commit | Run id | verify | Closed | Base (main) |
 | --- | --- | --- | --- | --- | --- |

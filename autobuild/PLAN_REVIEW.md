@@ -1,6 +1,70 @@
 # Review of the T12H plan (24 and 25 December 2026)
 
-Round 2 stands first; where it changed an answer of round 1, round 2 counts.
+The newest round stands first; where it changed an earlier answer, the newer one counts. Rounds 1 and 2 speak of S02 as one step: it is S02a and S02b now.
+
+# Round 4
+
+A second critic (G) read S02a to S04b, S07a and S16a against the code; three facts came from the build of S01. The planner checked G1 to G10 in the code: each held, all are applied. The plan has 27 steps.
+
+**New steps,** each with its own gate, and in the lists of green GitHub runs: **S01b** (tables and functions, out of S02a), **S04c** (claims per database), **S15b** (start check, out of S16a), **S15c** (standby). S01's brief is unchanged; its "S02" means S01b, S02a and S02b.
+
+| Point | Result |
+| --- | --- |
+| G1 The flip takes `meta` from `erp_admin` where platform and tenant share a database | Applied as proposed: it keeps the bookkeeping schema there; flip, `--check`, start check and KS6 leave it out there only. S16b's KS6 text names the schemas counted, `tenant`, `tenant_fn` and `lifecycle` always (S02a, S02b, S15b, S16b) |
+| G2 One slot for all databases, taken by a host that reaches only some | Applied (S04c): claims per id for isolation check, the two rules that read tenant databases, archive runs, page walks (health, experiments); alerts reconciled only for the claimed id. Platform-only work keeps its one claim. "Nobody reaches this database" is its own alert, from the platform's rows (S04b). Added: `partsTick` ran in the cron route only; the worker runs it too |
+| G3 A run that stops before the pass leaves `erp_ops` with less | Applied: equalised in each file's transaction, the pass is all or nothing, the reach says `admin`, `incomplete` while anything differs (S02a, S03) |
+| G4 `alter policy` against running writes: deadlock, queue | Applied: tables locked first in one `nowait` statement, retried as a whole (S02a, S02b) |
+| G5 A staff job of an `off` database uses up its attempts | Applied: not fetched, no heartbeat there, `again` like `TenantBusyError` (S03) |
+| G6 A standby made after the flip is in state A | Applied: both sides read, `standby:init` and a planned switch refuse, a disaster switch goes on and says so (S15c) |
+| G7 "Leaves the ticks to the other host" cannot be decided well | The rule is gone: with claims per database nobody has to step back. Round 3's row S04b below counts no longer |
+| G8 Waiting for the lock inside a statement | Applied: `pg_try_advisory_xact_lock` in a loop, before `lock_timeout`; no counted retry (S02a) |
+| G9 A host without `OPS_*` blocks the revoke for good, unnamed | Applied: the order stands in S16a, S17 and S19; refusal and `--dry-run` name the host, from what each look keeps in `platform.job_cursors` (S04b). No new column |
+| G10 An `OPS_*` address of another database; a kept `off` | Applied: a pool that says it is another database is never used, `off` is never kept (S03). In state A the answer is `admin` with that reason, not `off`, so a wrong address stops no work that ran before |
+| S01-1 The creator of a role stays its admin-only member | Applied: a membership in `erp_ops` counts with inherit or set; the creator's admin-only one is named; one of `erp_admin` is refused in every kind. S02b and S16a call S01's function; cases for both kinds. S17: make the role with SQL, not in a console |
+| S01-2 `targets.json` leaves `OPS_*` at the old primary | Applied: S15c, with tests. None given: a planned switch refuses unless told that the host has none; a disaster switch goes on and names them |
+| S01-3 `tenancy.md` section 9 lacks `ops` | Applied: S02a, in its record line |
+
+# Round 3
+
+One critic (E) read S01 to S03 and S16a against the code; the planner then read S04a to S12 for the same five kinds of fault. The plan has 23 steps: S02 became S02a (record, rights in state A, the one lock) and S02b (state B, flip, way back). S01 was already being built and its brief is unchanged; where it says "S02", S02a and S02b are meant.
+
+## The ten points
+
+Each was checked in the code at the paths it names, and each held. All are applied; two in another form.
+
+| Point | Result |
+| --- | --- |
+| E1 Rights through a membership survive the flip (MUST) | Applied. The flip refuses an `erp_admin` that is not plain, reads its effective rights again before it commits (S02b); `tenant-privilege`, `--check` and KS6 measure effective rights (S02a, S16a, S16b) |
+| E2 The reach cannot use `assertSafeDbRole` (MUST) | Applied: `unsafeRoleReason` on the pool about to be used (S03) |
+| E3 Several writers, no common lock (MUST) | Applied: fixed lock `erp:staff-reach` and the record row `for update` (S02a). Added: each migration file takes it too, and the flip also takes the runner's lock; otherwise a table made by a file or the generated phase that commits just after the flip keeps the default rights of `erp_admin` |
+| E4 A failed run undoes a narrowing (MUST) | Applied: the list changes inside each file's transaction; rights are given again only to a role with another oid (S02b); no `erp:no-transaction` file may name a role (S05) |
+| E5 `1230` comes too late on a fresh database (MUST) | Applied: `tenant/0000_staff_reach.sql`, `staff_reach.staff_role()`. A migrated database gets it late, by the runner's own rule; the file needs nothing of a later one |
+| E6 A database drops out of probe and parts (SHOULD) | Applied, as one function `staffDatabaseIds` for every background list (S03) |
+| E7 `--generated` never reaches `migrateDatabase` (SHOULD) | Applied: the pass also runs at the end of the generated phase and of the replay; the way back reads the catalog, not the stored list (S02a, S02b) |
+| E8 Schemas and policies listed by hand (SHOULD) | Applied: read from the catalog (S02a) |
+| E9 Three instructions of S03 (SHOULD) | Applied |
+| E10 The state report cannot know its tenant (SHOULD) | Applied in another form. The critic's rule would let a client's lower version replace a client's higher one, which breaks two reports out of order. Here a client report replaces only a lower version, a staff report always replaces, and the health refresh reports every 15 minutes, so a wrong report of an active tenant does not last (S02a, S06; S14's case follows) |
+
+## The same faults in S04a to S12
+
+| Step | Found | Now |
+| --- | --- | --- |
+| S04a | An operation of a database that is `off` stands at the head of the queue and stops the others, because one pass claims one row | The claim leaves it out; the summary names it |
+| S04b | A staff API without `OPS_*` beside a worker with them (the aim of the track) takes the leases and hour slots of the ticks and does nothing with them; the reach alert opens and closes in turn | It leaves the ticks to the other host; the alert is decided by the platform's rows |
+| S04b | An address that leads to another database writes evidence for the wrong one | Evidence only when the database says it is this id |
+| S06 | A crash between an upgrade and its report, or a database the online step cannot open, leaves an old or missing row without a word | Health refresh reports too; the step names what it left out |
+| S07a, S09, S10 | `background_off` asked this process's reach: with `OPS_*` on the worker only, every staff task, export and deletion would be refused in state B. The question would also have broken S12's guard | `backgroundRuns`: this process or any host in the last 10 minutes; asked outside the request's scope. A runner takes only what its host reaches |
+| S07b | Nothing said what holds when the pass dies between the tenant's change and the failure row | It stays open, the repeat closes it; a case |
+| S09, S13 | "Written once" rested on a cursor in the other database | The row is looked up in the tenant's own log in the same transaction, as the restore already does; the restore's entry is written under the run's lease |
+| S10 | A tenant whose rollback expired could be missing in the answer | One entry for every tenant |
+| S12 | The recorder could not tell a request from the pass it started | By the async scope |
+| S05, S08, S11 | S05: rule for files without a transaction. S08: one log row for a link, no task for a deleted tenant. S11: nothing | Applied |
+
+S17's end-to-end run with the staff worker now has no `OPS_*` in the staff API.
+
+## The verify on GitHub
+
+S18 takes `verify` from GitHub: the report has run id and commit, and the gate compares both with `autobuild/GITHUB_VERIFY.md` and the commit of T12HS17. `verify` is gone from its `accept:run`, from the local record check and from the time-miss form; K1, K2 and K4 stay local, and a red suite is never written as passed. S15 no longer asks for a local `pnpm verify`; S19 quotes GitHub's run.
 
 # Round 2
 
@@ -27,8 +91,8 @@ Two critics: R (the reach of the role) and T (step design). The coordinator drop
 | T5 `grants.test.ts` turns red (MUST) | Applied (S01, S02) |
 | T6 K4 does not prove the flip (MUST) | Applied: all ten targets; the rehearsal throws unless it is in state B and the gate looks for its line (S16b) |
 | T7 S16 is too large (SHOULD) | Applied: S16a is the command, its evidence and the start check; S16b turns the local targets |
-| T8 Deletions after the verify (SHOULD) | Applied: the log names a hash of the tree taken **before** the run, so an edit during the run counts too |
-| T9 Is `verify` green on the base (SHOULD) | Under "Open": the session runs it before S01 |
+| T8 Deletions after the verify (SHOULD) | Gone with the local log: GitHub verifies the commit itself |
+| T9 Is `verify` green on the base (SHOULD) | Answered: not on this container (KINB9), so GitHub decides |
 | T10 The fixed list breaks on a merge (SHOULD) | Applied (S05) |
 | T11 Gaps in "Owns" and gates (SHOULD) | Applied (S07b, S09, S11, S13, S15) |
 | T12 S02 reads a design that contradicts it (SHOULD) | Applied |
@@ -66,10 +130,10 @@ the other numbers stayed. "Applied" names the step that carries it.
 | S3 Removing procedures fails `pnpm check` (MUST) | Applied. S11 keeps seven stubs with one fixed refusal; their removal is finding T12H-F5 |
 | S4 Whole `test:split` is red on main (MUST) | Applied. Named paths in S02, S03, S04a, S07a, S12, S14, S17; one whole run in S16b |
 | S5 File names missing in the brief (MUST) | Applied. Every migration has its full name in its brief |
-| S6 The `Verify:` line (MUST) | Applied: the gate reads a log whose last line is `VERIFY-END exit 0` for exactly this tree (T8), and asks the reviewer's own line when the review ran it again |
+| S6 The `Verify:` line (MUST) | Applied, changed after round 2: `Verify: open, GitHub decides on this commit`, closed by the step's line in `autobuild/GITHUB_VERIFY.md` |
 | S7 Repairs of migrations (MUST) | Applied. The folder is open in S02, S07a, S10 and S17 only; each gate compares with the last commit, so an earlier file may not change; the briefs say how to rebuild local databases |
 | S8 Missing test files pass (SHOULD) | Applied. `test -f` for each named new file |
-| S9 Narrow gates, polluted databases, planned blocking (SHOULD) | Applied in another form. Two shards of `verify --only test` in the gates of S15 and S16b would repeat what the verify log already proves for the same tree (up to 30 minutes a gate), so the log stands for them. S15's gate proves that the four local test targets are back in state A. S14 repairs a leak itself; S15 reports a gap and does not end blocked |
+| S9 Narrow gates, polluted databases, planned blocking (SHOULD) | Applied in another form. Two shards of `verify --only test` in the gates of S15 and S16b would repeat what the full verify proves for the same commit, so that stands for them. S15's gate proves that the four local test targets are back in state A. S14 repairs a leak itself; S15 reports a gap and does not end blocked |
 | S10 S04 and S07 too large (SHOULD) | Applied. S04a, S04b, S07a, S07b |
 | S11 Tests that pin source text (SHOULD) | Applied. `logged.test.ts` in S04a, S06, S07a to S11; `isolation/staff.test.ts` in S08; `exports.test.ts` in S01, S02, S12 by name and in S03 through its folder |
 | S12 The rehearsal's call (SHOULD) | Applied. The tenant's own `audit.list`, proven by `pnpm rehearse:archive`; `packages/i18n` is in the gate |
@@ -94,12 +158,12 @@ the other numbers stayed. "Applied" names the step that carries it.
 | C11 Harnesses edited, never run (SHOULD) | Applied. S04a and S18 |
 | C12 Suites run twice (SHOULD) | Applied. No K4 in S11; no second isolation run in S14; the `K1 time:` line in both |
 | C13 Effort of S06 and S08 (SHOULD) | S06: applied, opus at high. S08: **not applied**, it stays opus at high (coordinator's decision 10): the permission and access word of each kind, and which words of a tenant may stay on the platform, are judgements across the permission model, not a move after a pattern |
-| C14 Long briefs (SHOULD) | Applied in the main: SPEC reading of S01 cut to Q12.89, S17 searches instead of reading every report, `kpi:k1:selftest` left out of S18. The working notes lost the two repeated rules but hold the recipe of the verify log, because the gate depends on its exact form |
+| C14 Long briefs (SHOULD) | Applied in the main: SPEC reading of S01 cut to Q12.89, S17 searches instead of reading every report, `kpi:k1:selftest` left out of S18. |
 
 ## Departures from the spec (each gets a DECISIONS line in its step)
 
-- Q12.90 and design 3.1, 3.2: no `1202_ops.sql` and no `1230_ops_reach.sql`; the rights are given after each migrate run (S02).
-- Q12.97, Q12.101: the revoke is a command of the operator, not `1231_admin_revoke.sql` (S16a says why).
+- Q12.90 and design 3.1, 3.2: no `1202_ops.sql` and no `1230_ops_reach.sql`; the rights are given after each migrate run (S02a).
+- Q12.97, Q12.101: the revoke is a command of the operator, not `1231_admin_revoke.sql` (S16a says why). `tenant/0000_staff_reach.sql` stands outside this track's block of numbers (S02a says why).
 - Q12.93: the staff task beside the three ways (S07a); `upgrades.plan` and the two rollbacks as tasks (S10).
 - Q12.95: stubs instead of removal (S11). Q12.99: named split paths and one whole run against main's list (S16b).
 - Q12.98 is TUI20's; Q12.102: `docs/plan` is not edited, its lines stand in ARCHITECTURE and DECISIONS (S19).
@@ -108,16 +172,13 @@ the other numbers stayed. "Applied" names the step that carries it.
 
 - **No step of kind `harden`.** S17 hardens and integrates in one step, as the spec's own outline does; the milestone needs the kind `integrate`, and a step has one kind. Its brief holds the attacks and the order of release.
 - **The last step is not `accept`.** The spec puts the documents after the acceptance, because they quote its readings. S19 may change no code, so no reading grows old.
-- **`protect` names a path that does not exist** (`autobuild/SPLIT_BASELINE.md`), until the session has committed it before S01. No step may write it.
 
 ## Open
 
-- **Before S01,** by the session: `autobuild/SPLIT_BASELINE.md`, one failing test per line, `- <file> > <describe> > <test>`, exactly as vitest prints it after `FAIL |project|`, without colours; and one complete `pnpm verify` on the unchanged base that
-  ends with exit 0. If it is red, it is repaired on `main` first: 20 gates need a green run.
-- T12I's planned migrations `tenant/1240` and `1241` name `erp_admin` or `erp_ops` (`docs/design/part-12.md` 3.2). After S05 the migration check refuses that; they must use `tenant_fn.staff_role()`. S19 writes it into `docs/HOWTO.md`; T12I's spec was not touched.
+- T12I's planned migrations `tenant/1240` and `1241` name `erp_admin` or `erp_ops` (`docs/design/part-12.md` 3.2). After S05 the migration check refuses that; they must use `staff_reach.staff_role()`. S19 writes it into `docs/HOWTO.md`; T12I's spec was not touched.
 - After S05, a session that merges `main` adds a tenant migration that names either role to the check's list, with a DECISIONS line.
 - The hosted revoke is the operator's: the `Deploy:` line of S17 and `docs/HUMAN_TODO.md` hold the commands; T12H-F6 stays open until `--check` exits 0 there.
-- Nothing of this plan was run against a database. The gate commands were checked for syntax, and the shell and node gates (verify log, split list, acceptance record, migration names) with made-up inputs.
+- Nothing of this plan was run against a database. The gate commands were checked for syntax, and the shell and node gates (split list, acceptance record with GitHub's line, migration names) with made-up inputs.
 
 ## Session's change after round 2
 
