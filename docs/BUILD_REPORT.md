@@ -7305,7 +7305,7 @@ migration, no procedure, no job, no screen. No file was copied and no dependency
 | TIMPVMS11 | Texts for the eight notices and the two objects; one sign-in of the registered connector from start to finish | done | not run; the same, and the tests of `packages/i18n` |
 | TIMPVMS12 | These documents after the outside reading, and the feature's description | done | not run; check, typecheck and the tests of `packages/config` and `packages/api-contract` |
 | TIMPVMS13 | Nobody who answers is named as deleted once folders were left out | done | not run; check, typecheck, lint and the tests of the sources and connectors |
-| closing | Main f4948a84 merged in; head 57fbfe145 | done | exit 0, 3123 s: 111,175 passed, 0 failed, 64 skipped |
+| closing | Main f4948a84 merged in; head 57fbfe145 | done | exit 0, 3123 s: 111,175 passed, 0 failed, 64 skipped; `pnpm test:e2e` 209 passed; K1 red once on a preparation (TIMPVM-F4), then 0 leaks; K6 57.8 ms, 320.9 kB (0.08 kB from this track) |
 
 The review of TIMPVMS11 found that a person in a folder left out by `too_many_folders` was named deleted although
 alive. TIMPVMS13 repaired it: `autobuild/archive/TIMPVM/reports/TIMPVMS13.md`.

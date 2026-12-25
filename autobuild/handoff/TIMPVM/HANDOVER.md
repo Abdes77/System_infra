@@ -8,7 +8,7 @@
 3. Only when the track is still chain D's and the branch is as you left it: go on from this file, and first merge main (8bd90d915 or
    later) between two steps.
 
-State of 25 December 2026, 05:20 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
+State of 25 December 2026, 05:30 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -29,14 +29,13 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
 
 ## Half done
 
-- The closing: the full verify is done (below), the KPI gates and the browser suite are under way.
+Nothing. "Ready" was reported to the chain session at about 05:30 UTC.
 
 ## Next three things
 
-1. What of point 2 has no result at the end of this file.
-2. `pnpm test:e2e`; `pnpm kpi:k1 --gate`; `K6_STEP=TIMPVM pnpm kpi:k6 --gate` with the growth of the shell split between this track
-   and main (build both). None was run since the merges of main. `frozen --reviewed`, `e2e-gate --reviewed`, the list of deleted files.
-3. Then "ready" to the chain session; no merge or push after it until "at the head, merge main".
+1. Wait for "at the head, merge main" of the chain session; no merge or push before it.
+2. Then merge main (8bd90d915 or later) with a real merge commit, both sides kept; check the lines removed from main's side.
+3. Prune or rebuild `erp_test`; the checks the chain session names, K1 `--gate` among them; push; report the head.
 
 Owed: a second look, on the stronger model if there is one, at the repair the review of TIMPVMS13 made itself (`held`, `release` in
 `microsoft-contacts-parts.ts` and `microsoft_contacts.ts`): the orchestrator read it, no independent agent did.
@@ -88,6 +87,7 @@ The screens to connect, choose and start. The caller keeps the account's id besi
   64 skipped (2,495 files passed, 35 skipped).
 - `pnpm kpi:k1 --gate`: FIRST run exit 1 (one case of 3,831, `isolation/lifecycle.test.ts` line 1097, a preparation that did not start: TIMPVM-F4
   in `autobuild/FINDINGS.md`, not our code); second run on the same database exit 0, 0 leaks; the file alone three times green.
-- `pnpm kpi:k6 --gate` exit 0: navigation p95 57.8 ms, shell 320.9 kB gzip (main's last reading in KPI_LOG: 320.77 kB). The split
-  between this track and main is not measured by building both.
-- `pnpm test:e2e`: started at about 04:52 UTC; no line below means no result.
+- `pnpm kpi:k6 --gate` exit 0: navigation p95 57.8 ms, shell 320.9 kB gzip (main's last reading in KPI_LOG: 320.77 kB). Both built:
+  main f4948a84 320.81 kB, this branch 320.89 kB, so this track adds 0.08 kB.
+- `pnpm test:e2e` exit 0 in 2,065 s: 209 passed.
+- `frozen --reviewed` ok (54 files), `e2e-gate --reviewed` ok; deleted files against main f4948a84: none.
