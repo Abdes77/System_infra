@@ -10,3 +10,5 @@
       verify: ok in 2641.0 s
 - e2e: exit 0, 2180 s, on 69c5398a6, ended 09:36 UTC
       pass       2179.7 s  test:e2e
+- a11y: exit 0, 382 s, on 71918d492, ended 09:43 UTC
+      pass        381.8 s  test:a11y
