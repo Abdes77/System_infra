@@ -189,6 +189,7 @@ describe('what was hidden from the publisher stays judged', () => {
       ok(await back(editor, KEPT_BACK, 'x_kept_back'));
     });
     it('a field that no role hid is brought back by whoever sees the record type now', async () => {
+      await roles(ws.mover, []);
       ok(await desk.publishAs(admin, [remove(OPEN)]));
       await roles(ws.mover, [VIEWER]);
       ok(await back(ws.mover, OPEN, 'x_open'));

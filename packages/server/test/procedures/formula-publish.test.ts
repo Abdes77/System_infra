@@ -345,6 +345,33 @@ describe('formulaPublishIssues', () => {
     expect(filled(layered({}, [own]), layered({}))).toEqual(said);
   });
 
+  it('fieldsFilled: a new field of the template alone is not judged, one of the workspace is', () => {
+    const FRESH = id(28);
+    const fresh = field(FRESH, 'x_fresh', { unique: true });
+    const holder = {
+      ...role,
+      body: {
+        ...(role.body as Obj),
+        rules: { [TICKET]: { read: { allow: true }, fields: { [FRESH]: 'hidden' } } },
+      },
+    };
+    const next = schemaOf(stack([holder, ticket(), fresh]));
+    const prev = schemaOf(stack([holder, ticket()]));
+    const filled = (template: SchemaView) =>
+      fieldsFilled({
+        prev,
+        next,
+        policy: rightsOf(stack([holder, ticket()]))(prev),
+        after: rightsOf(stack([holder, ticket(), fresh]))(next),
+        below: () => ({ prev, next: template }),
+      }).map((i) => i.path);
+    expect(filled(next)).toEqual([]);
+    expect(filled(prev)).toEqual([`objects.${FRESH}`]);
+    expect(filled(schemaOf(stack([ticket(), field(FRESH, 'x_fresh')])))).toEqual([
+      `objects.${FRESH}`,
+    ]);
+  });
+
   it('fieldsFilled: every member that fills or answers, and for whom', () => {
     const LINKED = id(27);
     const only = (allowed: string, more: Obj = {}): Obj => ({

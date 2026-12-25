@@ -3,7 +3,7 @@
 // already, so what the check asks of the roles the write leaves is seen here with that rule silent:
 // the second line must hold by itself.
 import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
-import type { PublishCheckInput } from '@erp/config/server';
+import type { PublishCheckInput, PublishCheckTx } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import { describe, expect, it, vi } from 'vitest';
@@ -59,14 +59,27 @@ const NONE = Object.fromEntries(
 );
 
 /** The issues of a write, as `path message`, and which reads of the past the check asked for. */
-async function judged(before: ConfigStack, after: ConfigStack, held?: ConfigStack) {
+async function judged(
+  before: ConfigStack,
+  after: ConfigStack,
+  held?: ConfigStack,
+  /** Whether the log reaches back to the end of `held`; absent: that is not to be asked. */
+  known?: boolean,
+) {
   const asked: string[] = [];
   const input: PublishCheckInput = {
     before,
     after,
     roleIdsOf: async () => [ROLE],
-    inTransaction: async () => {
-      throw new Error('no transaction here');
+    inTransaction: async (run) => {
+      if (known === undefined) throw new Error('no transaction here');
+      const query = async (sql: string) =>
+        sql.includes('as known')
+          ? [{ known }]
+          : sql.includes('audit_log')
+            ? []
+            : [{ role_id: ROLE }];
+      return run({ tenantId: id(9), query } as unknown as PublishCheckTx);
     },
     neverHeld: async (ids) => {
       asked.push('neverHeld');
@@ -74,7 +87,11 @@ async function judged(before: ConfigStack, after: ConfigStack, held?: ConfigStac
     },
     lastFields: async () => {
       asked.push('lastFields');
-      return new Map(held === undefined ? [] : [[SECRET, [{ ...held, endedBy: null }]]]);
+      return new Map(
+        held === undefined
+          ? []
+          : [[SECRET, [{ ...held, endedBy: known === undefined ? null : 2 }]]],
+      );
     },
   };
   const check = publishCheck({ userId: USER, staffId: null }, {}, {} as TenantDb);
@@ -117,6 +134,17 @@ describe('publishCheck', () => {
     const byTag = role({}, { tagRules: { secret: 'hidden' } });
     const then = stack(field(SECRET, 'x_secret', { tags: ['secret'] }), role({}));
     expect((await judged(stack(byTag), stack(byTag, back), then)).issues).toEqual([gone]);
+  });
+
+  it('a field some role hid does not come back when the log cannot tell who held which role', async () => {
+    const other = { ...role({ [SECRET]: 'hidden' }), id: id(7), key: 'x_other' };
+    const gone = stack(role({}));
+    const back = stack(role({}), field(SECRET, 'x_secret'));
+    const then = stack(field(SECRET, 'x_secret'), role({}), other);
+    expect((await judged(gone, back, then, true)).issues).toEqual([]);
+    expect((await judged(gone, back, then, false)).issues).toEqual([
+      `objects.${SECRET} field_shown`,
+    ]);
   });
 
   it('a field of the past was for everybody unless a role that works with its type hid it', () => {
