@@ -11,6 +11,7 @@ import {
   fieldsFilled,
   fieldsShown,
   formulaPublishIssues,
+  heldBy,
 } from '../../src/procedures/formula-publish.ts';
 import { publishedHolder } from '../../src/workflows/publish-check.ts';
 
@@ -85,7 +86,7 @@ const shown = (before: ConfigStack, after: ConfigStack, earlier?: [string, Confi
     ...(earlier
       ? {
           earlier: new Map(
-            earlier.map(([f, s]) => [f, [{ schema: schemaOf(s), rights: rightsOf(s) }]]),
+            earlier.map(([f, s]) => [f, [heldBy(schemaOf(s), [rightsOf(s), rightsOf(before)])]]),
           ),
         }
       : {}),
@@ -192,6 +193,27 @@ describe('formulaPublishIssues', () => {
       base: { layer: id(1), rev: 1 },
     };
     expect(judged(old, stack([role, own], templated('subject')))).toEqual([invalid(F.start)]);
+
+    // What the workspace took out of the template's is not the template's to bring back.
+    const plain = { ...field(F.start, 'start'), base: { layer: id(1), rev: 1 } };
+    const without = stack([role, plain], templated('secret'));
+    expect(judged(without, next)).toEqual([invalid(F.start)]);
+    const rule = { id: RULE, check: 'ISBLANK(secret)', message: { en: 'No' } };
+    const ruled = [type(TICKET, 'ticket', [rule]), ...templated('subject').slice(1)];
+    const unruled = { ...type(TICKET, 'ticket'), base: { layer: id(1), rev: 1 } };
+    expect(judged(stack([role, unruled], ruled), stack([role], ruled))).toEqual([invalid(TICKET)]);
+    // Nor what a field it reads means there.
+    const over = (formula: string): Obj[] => [
+      ...templated('calc'),
+      field(F.calc, 'calc', { computed: { formula } }),
+    ];
+    const ownCalc = {
+      ...field(F.calc, 'calc', { computed: { formula: 'subject' } }),
+      base: { layer: id(1), rev: 1 },
+    };
+    expect(judged(stack([role, ownCalc], over('secret')), stack([role], over('secret')))).toEqual([
+      invalid(F.start),
+    ]);
   });
 
   it('refuses all of it to nobody, and a formula that reads nothing to no one', () => {
@@ -267,7 +289,7 @@ describe('formulaPublishIssues', () => {
         ...more,
         prev: schemaOf(before),
         next: schemaOf(after),
-        rights: rightsOf(before),
+        policy: rightsOf(before)(schemaOf(before)),
         below: () => ({
           prev: schemaOf(stack([], before.layers[0]?.doc.objects as Obj[] | undefined)),
           next: schemaOf(stack([], after.layers[0]?.doc.objects as Obj[] | undefined)),
@@ -309,7 +331,7 @@ describe('formulaPublishIssues', () => {
     // What was hidden in the version that held it, and comes back hidden or not.
     const gone = stack([...rest, ticket()]);
     const held = at({ tags: ['pii'] });
-    const earlier = new Map([[F.secret, [{ schema: schemaOf(held), rights: rightsOf(held) }]]]);
+    const earlier = new Map([[F.secret, [heldBy(schemaOf(held), [rightsOf(held)])]]]);
     expect(filled(gone, at({ unique: true }))).toEqual([]);
     expect(filled(gone, at({ unique: true }), { earlier })).toEqual(said);
     expect(filled(gone, at(), { earlier })).toEqual([]);
@@ -341,7 +363,7 @@ describe('formulaPublishIssues', () => {
       const [prev, next] = [schemaOf(before), schemaOf(after)];
       const none = { types: [] };
       const below = () => ({ prev: none, next: none });
-      return fieldsFilled({ prev, next, rights: rightsOf(before), below }).length;
+      return fieldsFilled({ prev, next, policy: rightsOf(before)(prev), below }).length;
     };
     const day = { defaultValue: { formula: '"a"' } };
     // Any of the three rights on the type gets an answer of what fills it.

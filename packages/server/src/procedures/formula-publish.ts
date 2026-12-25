@@ -64,17 +64,29 @@ const hiddenIn = (policy: AccessPolicy, schema: SchemaView): Seen =>
 const homesOf = (schema: SchemaView): Map<string, string> =>
   new Map(schema.types.flatMap((t) => t.fields.map((f) => [f.id, t.id] as const)));
 
+const fieldsOf = (schema: SchemaView): Map<string, FieldDef> =>
+  new Map(schema.types.flatMap((t) => t.fields.map((f) => [f.id, f] as const)));
+
 /**
- * Whether a field was hidden from the publisher in a version of the past: by the roles they hold
- * today as that version had them, or by those roles as published. Who removes a field takes it out
- * of the roles as well, so today's roles alone no longer say that it was hidden; and a role that
- * version had not shows nothing of it.
+ * A version of the past, for the publisher. `rights` gives what the roles they hold today allow
+ * them in a schema, once for each configuration the roles are read from: that version and the
+ * published one. A field was hidden when either hides it: who removes a field takes it out of the
+ * roles as well, so today's roles alone no longer say that it was hidden; and a role that version
+ * had not shows nothing of it.
  */
-function hiddenThen(held: HeldField, id: string, today: HeldField['rights']): boolean {
-  const { schema } = held;
-  const typeId = homesOf(schema).get(id);
-  if (typeId === undefined) return false;
-  return [held.rights, today].some((rights) => hiddenIn(rights(schema), schema)(typeId, id));
+export function heldBy(
+  schema: SchemaView,
+  rights: readonly ((schema: SchemaView) => AccessPolicy)[],
+): HeldField {
+  const home = homesOf(schema);
+  const hidden = rights.map((policy) => hiddenIn(policy(schema), schema));
+  return {
+    fields: fieldsOf(schema),
+    hid: (id) => {
+      const typeId = home.get(id);
+      return typeId !== undefined && hidden.some((hides) => hides(typeId, id));
+    },
+  };
 }
 
 export interface FieldsShownInput {
@@ -90,17 +102,17 @@ export interface FieldsShownInput {
   /** The versions that judge each field `next` has and `prev` has not (`HeldField`). */
   earlier?: ReadonlyMap<string, readonly HeldField[]>;
 }
-/** A version of the past that held a field, with the rights its own roles give the publisher. */
+/** A version of the past that held a field, as it judges the publisher (`heldBy`). */
 export interface HeldField {
-  schema: SchemaView;
-  /** The roles the publisher holds today, as that version had them. */
-  rights: (schema: SchemaView) => AccessPolicy;
+  fields: ReadonlyMap<string, FieldDef>;
+  /** Whether it hid the field with this id from them; false for one it had not. */
+  hid: (fieldId: string) => boolean;
 }
 
 /**
  * `exceeds_own_rights` (`field_shown`) at each field that was hidden from the publisher and that
  * they see once the write is live: in the published version, or, for a field the write brings back
- * under its id, in a version that held it (`hiddenThen`). The whole of both definitions is
+ * under its id, in a version that held it (`heldBy`). The whole of both definitions is
  * compared, so it does not matter what opens the field: its own formula, default or number
  * pattern, those of a field it reads, a tag or a role. The values stored in it stay, and so does
  * their history.
@@ -120,9 +132,7 @@ export function fieldsShown({ prev, next, rights, earlier }: FieldsShownInput): 
     for (const { id } of type.fields) {
       const was = home.get(id);
       const hidden =
-        was === undefined
-          ? (earlier?.get(id) ?? []).some((held) => hiddenThen(held, id, rights.was))
-          : before(was, id);
+        was === undefined ? (earlier?.get(id) ?? []).some((held) => held.hid(id)) : before(was, id);
       if (!hidden) continue;
       if (after.every((stillHidden) => stillHidden(type.id, id))) continue;
       issues.push(refusal(id, 'field_shown'));
@@ -159,8 +169,8 @@ const filling = (field: FieldDef | undefined): string =>
 export interface FieldsFilledInput {
   prev: SchemaView;
   next: SchemaView;
-  /** The rights of the publisher by the published roles, in a schema. */
-  rights: (schema: SchemaView) => AccessPolicy;
+  /** The published rights of the publisher. */
+  policy: AccessPolicy;
   /** As `fieldsShown` takes them. */
   earlier?: FieldsShownInput['earlier'];
   /** The schemas of the template layers alone, below each side; asked only when a field changed. */
@@ -181,11 +191,8 @@ export interface FieldsFilledInput {
  * both sides, is staff's.
  */
 export function fieldsFilled(input: FieldsFilledInput): ValidationIssue[] {
-  const { prev, next, rights, earlier } = input;
-  const policy = rights(prev);
+  const { prev, next, policy, earlier } = input;
   const hidden = hiddenIn(policy, prev);
-  const fieldsOf = (schema: SchemaView) =>
-    new Map(schema.types.flatMap((t) => t.fields.map((f) => [f.id, f] as const)));
   const published = fieldsOf(prev);
   let templates: { was: Map<string, FieldDef>; now: Map<string, FieldDef> } | undefined;
   const same = (a: FieldDef, b: FieldDef): boolean =>
@@ -212,8 +219,8 @@ export function fieldsFilled(input: FieldsFilledInput): ValidationIssue[] {
         was !== undefined
           ? differs(was, field) && hidden(type.id, field.id) && !isTemplates(was, field)
           : (earlier?.get(field.id) ?? []).some((held) => {
-              const old = fieldsOf(held.schema).get(field.id);
-              return old !== undefined && differs(old, field) && hiddenThen(held, field.id, rights);
+              const old = held.fields.get(field.id);
+              return old !== undefined && differs(old, field) && held.hid(field.id);
             });
       if (refused) issues.push(refusal(field.id, 'field_hidden'));
     }
@@ -251,6 +258,12 @@ const placeOf = ({ typeId, place, id }: Placed): { object: string; path: string 
     ? { object: typeId, path: `rules.${id}` }
     : { object: id, path: place === 'default' ? 'defaultValue' : 'showWhen' };
 
+/** The schema of the template layers of a stack alone. */
+export const templatesOf = ({ layers }: ConfigStack): SchemaView =>
+  toSchemaView(
+    effectiveConfig({ layers, doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] } }),
+  );
+
 /**
  * The issues of a publish or a rollback from `before` to `after`, by path:
  *
@@ -258,8 +271,8 @@ const placeOf = ({ typeId, place, id }: Placed): { object: string; path: string 
  *   and rule of `after` that reads something hidden from the holder and that the write changes
  *   (`changedFormulas`: the formula itself, or what a field it reads means). The message is the
  *   JSON of the places in the body, each `unknown_name`, as `formulas.check` answers a name the
- *   caller cannot see. One that says the same in the template layers of `after` alone is staff's
- *   work and is not judged, as a template's workflow is not.
+ *   caller cannot see. One that says the same in the template layers alone, on both sides,
+ *   is staff's work and is not judged, as a template's workflow is not.
  *
  * What is hidden is judged by `draftPolicy` over the published rights and `after`'s schema, so
  * a field the published configuration hides stays hidden wherever `after` has it.
@@ -290,19 +303,18 @@ export function formulaPublishIssues(input: FormulaPublishInput): ValidationIssu
     );
     const readsHidden = formulaReadsHidden(effectivePolicy({ ...drafted, types }, next), next);
     const changed = changedFormulas(prev, next);
-    let staffs: ReturnType<typeof changedFormulas> | undefined;
-    /** Whether the formula differs from the template's own. */
+    let staffs: ReturnType<typeof changedFormulas>[] | undefined;
+    /**
+     * Whether the formula is the workspace's work: it differs from the template's own after the
+     * write, or did before it, so a template's formula that the workspace changed or took out is
+     * judged when it comes back.
+     */
     const byTenant = (at: Placed): boolean => {
-      staffs ??= changedFormulas(
-        toSchemaView(
-          effectiveConfig({
-            layers: after.layers,
-            doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
-          }),
-        ),
-        next,
-      );
-      return staffs(at.typeId, at.place, at.id);
+      staffs ??= [
+        changedFormulas(templatesOf(after), next),
+        changedFormulas(templatesOf(before), prev),
+      ];
+      return staffs.some((differs) => differs(at.typeId, at.place, at.id));
     };
     const refused = new Map<string, { path: string; code: 'unknown_name' }[]>();
     for (const at of placed) {

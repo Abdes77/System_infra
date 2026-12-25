@@ -98,5 +98,6 @@ describe('publishCheck', () => {
     const more = stack(field(SECRET, 'x_secret'), hides, field(id(6), 'x_more'));
     expect(await judged(before, more)).toEqual({ issues: [], asked: ['lastFields'] });
     expect(await judged(more, before)).toEqual({ issues: [], asked: [] });
+    expect(await judged(more, more)).toEqual({ issues: [], asked: [] });
   });
 });

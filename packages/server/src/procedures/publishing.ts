@@ -5,7 +5,6 @@
 // `last_admin`). The draft and its edits stand in `builder.ts`.
 import {
   addedTypeIds,
-  CONFIG_SCHEMA_VERSION,
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
@@ -14,7 +13,13 @@ import {
   rolesOf,
   toSchemaView,
 } from '@erp/config';
-import { holderAttributes, type PublishCheck, publish, rollback } from '@erp/config/server';
+import {
+  holderAttributes,
+  type PublishCheck,
+  type PublishCheckInput,
+  publish,
+  rollback,
+} from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
 import { buildAccessPolicy, grantsOf, type RoleDef } from '@erp/permissions';
 import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
@@ -29,7 +34,15 @@ import {
 } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 import { mapped } from './builder.ts';
-import { fieldsAdded, fieldsFilled, fieldsShown, formulaPublishIssues } from './formula-publish.ts';
+import {
+  fieldsAdded,
+  fieldsFilled,
+  fieldsShown,
+  formulaPublishIssues,
+  type HeldField,
+  heldBy,
+  templatesOf,
+} from './formula-publish.ts';
 
 /** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
 const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
@@ -48,6 +61,85 @@ function managersOf(effective: EffectiveConfig): string[] {
     )
     .map((o) => o.id)
     .sort();
+}
+
+/** The members of a configuration that say what a field is and who sees it. */
+const fieldsAndRoles = (side: EffectiveConfig): string =>
+  JSON.stringify(
+    side.objects.filter((o) => o.kind === 'record_type' || o.kind === 'field' || o.kind === 'role'),
+  );
+
+/**
+ * What a write does to the fields hidden from its publisher: none of them may be one they see once
+ * it is live (`fieldsShown`), and what fills such a field, or answers for its values, stays as it
+ * is (`fieldsFilled`).
+ */
+async function hiddenFieldIssues(
+  input: Pick<PublishCheckInput, 'inTransaction' | 'lastFields'> & {
+    stacks: { before: ConfigStack; after: ConfigStack };
+    was: EffectiveConfig;
+    now: EffectiveConfig;
+    userId: string | null;
+    heldRoleIds: readonly string[];
+    /** The paths refused already. */
+    refused: ReadonlySet<string>;
+  },
+): Promise<ValidationIssue[]> {
+  const { was, now, userId, heldRoleIds } = input;
+  // Most publishes change neither a record type nor a role.
+  if (fieldsAndRoles(was) === fieldsAndRoles(now)) return [];
+  const [prev, next] = [toSchemaView(was), toSchemaView(now)];
+  const rightsIn = (side: EffectiveConfig) => (schema: SchemaView) =>
+    buildAccessPolicy(
+      rolesOf(side, heldRoleIds, () => schema),
+      { id: userId ?? '' },
+    );
+  // A role that is refused already is not looked through as well: it is why a field would be seen.
+  const refused = now.objects.some(
+    (o) => o.kind === 'role' && input.refused.has(`objects.${o.id}`),
+  );
+  const rights = { was: rightsIn(was), ...(refused ? {} : { now: rightsIn(now) }) };
+  // A field that comes back under its id shows what is stored under it: judged by the versions
+  // that held it as a field, with the roles of each. Read only when the write adds a field.
+  const back = fieldsAdded(prev, next);
+  const versions = new Map<ConfigStack, HeldField>();
+  const heldIn = (stack: ConfigStack): HeldField => {
+    let held = versions.get(stack);
+    if (held === undefined) {
+      const effective = effectiveConfig(stack);
+      held = heldBy(toSchemaView(effective), [rightsIn(effective), rights.was]);
+      versions.set(stack, held);
+    }
+    return held;
+  };
+  const found = back.length > 0 ? await input.lastFields(back) : [];
+  const earlier = new Map([...found].map(([id, stacks]) => [id, stacks.map(heldIn)]));
+  const opened = fieldsShown({ prev, next, rights, earlier });
+
+  const filling = {
+    prev,
+    next,
+    policy: rights.was(prev),
+    earlier,
+    below: () => ({
+      prev: templatesOf(input.stacks.before),
+      next: templatesOf(input.stacks.after),
+    }),
+  };
+  let filled = fieldsFilled(filling);
+  if (filled.length > 0 && userId !== null) {
+    // A type somebody made and gave to no role yet is hidden from its maker too: judged once more
+    // with the types that hold nothing of anybody else.
+    const at = new Set(filled.map((i) => i.path));
+    const asked = next.types
+      .filter((t) => t.fields.some((f) => at.has(`objects.${f.id}`)))
+      .map((t) => t.id);
+    const others = await input.inTransaction((tx) => typesWrittenByOthers(tx, asked, userId));
+    const ownTypeIds = new Set(asked.filter((id) => !others.includes(id)));
+    if (ownTypeIds.size > 0) filled = fieldsFilled({ ...filling, ownTypeIds });
+  }
+  const said = new Set(opened.map((i) => i.path));
+  return [...opened, ...filled.filter((i) => !said.has(i.path))];
 }
 
 /**
@@ -135,58 +227,18 @@ export function publishCheck(
         const newTypeIds = fresh.filter((id) => !others.has(id));
         exceeding = judged(newTypeIds);
       }
-      // Nothing the write does may show this member a field that was hidden from them. A role that
-      // is refused already is not looked through as well: it is why the field would be seen.
-      const [prev, next] = [toSchemaView(was), toSchemaView(now)];
-      const rightsIn = (side: EffectiveConfig) => (schema: SchemaView) =>
-        buildAccessPolicy(
-          rolesOf(side, heldRoleIds ?? [], () => schema),
-          { id: userId ?? '' },
-        );
-      const roles = new Set(
-        now.objects.flatMap((o) => (o.kind === 'role' ? [`objects.${o.id}`] : [])),
+      exceeding.push(
+        ...(await hiddenFieldIssues({
+          stacks: { before, after },
+          was,
+          now,
+          userId,
+          heldRoleIds: heldRoleIds ?? [],
+          refused: new Set(exceeding.map((i) => i.path)),
+          inTransaction,
+          lastFields,
+        })),
       );
-      const refused = exceeding.some((i) => roles.has(i.path));
-      const rights = { was: rightsIn(was), ...(refused ? {} : { now: rightsIn(now) }) };
-      // A field that comes back under its id shows what is stored under it: judged by the versions
-      // that held it as a field, with the roles of each. Read only when the write adds a field.
-      const back = fieldsAdded(prev, next);
-      const earlier = new Map(
-        [...(back.length > 0 ? await lastFields(back) : [])].map(([id, stacks]) => [
-          id,
-          stacks.map((stack) => {
-            const held = effectiveConfig(stack);
-            return { schema: toSchemaView(held), rights: rightsIn(held) };
-          }),
-        ]),
-      );
-      const opened = fieldsShown({ prev, next, rights, earlier });
-      const said = new Set(opened.map((i) => i.path));
-      // Nor may they change what fills a field they do not see, or what answers for its values.
-      const alone = ({ layers }: ConfigStack) =>
-        toSchemaView(
-          effectiveConfig({ layers, doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] } }),
-        );
-      const filling = {
-        prev,
-        next,
-        rights: rights.was,
-        earlier,
-        below: () => ({ prev: alone(before), next: alone(after) }),
-      };
-      let filled = fieldsFilled(filling);
-      if (filled.length > 0 && userId !== null) {
-        // A type somebody made and gave to no role yet is hidden from its maker too: judged once
-        // more with the types that hold nothing of anybody else.
-        const at = new Set(filled.map((i) => i.path));
-        const asked = next.types
-          .filter((t) => t.fields.some((f) => at.has(`objects.${f.id}`)))
-          .map((t) => t.id);
-        const others = await inTransaction((tx) => typesWrittenByOthers(tx, asked, userId));
-        const ownTypeIds = new Set(asked.filter((id) => !others.includes(id)));
-        if (ownTypeIds.size > 0) filled = fieldsFilled({ ...filling, ownTypeIds });
-      }
-      exceeding.push(...opened, ...filled.filter((i) => !said.has(i.path)));
       issues.push(...exceeding);
     }
     if (memberIds !== undefined) {
