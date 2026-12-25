@@ -459,6 +459,15 @@ export const FEATURES = [
     description:
       "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
   },
+  {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
+  {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

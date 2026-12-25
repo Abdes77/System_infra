@@ -15,7 +15,7 @@
 // many conversations wait, brought up to date for an hour, and each one held back stays a row with no
 // channel on, which is what is counted. The caps never touch the `inbox.handoff` of a
 // handover, which is also how staff hear at once of an emergency the model named before its call broke
-// off (`tellEmergency` of `commit.ts`). Past the daily limit no model runs, so nothing can tell an
+// off (`tellEmergency` of `commit.ts`). Past the AI limit (day or month) no model runs, so nothing can tell an
 // emergency among those held back: the closing notice and the writer's safety notice cover them.
 // The notice of cause `marked` has a cap of its own of the same size: a forged From costs its sender
 // nothing and may name anybody, so without a cap one flood of them would be one email to staff each; and

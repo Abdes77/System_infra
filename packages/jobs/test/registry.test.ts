@@ -86,6 +86,18 @@ describe('defineSchedule', () => {
     expect(registeredSchedules()).toEqual([{ name: 'a.every', job: j, everySeconds: 60 }]);
   });
 
+  it('may-wait: kept when it is true, absent otherwise', () => {
+    const j = job('a');
+    defineSchedule({ name: 'a.waits', job: j, everySeconds: 60, mayWait: true });
+    defineSchedule({ name: 'a.wakes', job: j, everySeconds: 60, mayWait: false });
+    defineSchedule({ name: 'a.unsaid', job: j, everySeconds: 60 });
+    expect(registeredSchedules()).toStrictEqual([
+      { name: 'a.waits', job: j, everySeconds: 60, mayWait: true },
+      { name: 'a.wakes', job: j, everySeconds: 60 },
+      { name: 'a.unsaid', job: j, everySeconds: 60 },
+    ]);
+  });
+
   it('refuses under 60 seconds', () => {
     const j = job('a');
     expect(() => defineSchedule({ name: 'a.s', job: j, everySeconds: 59 })).toThrow(

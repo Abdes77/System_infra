@@ -89,7 +89,7 @@ export interface DeliveryState {
 }
 
 /** What is known of a message beside its record. */
-export interface MessageState {
+interface MessageState {
   delivery: DeliveryState;
   /**
    * Of an incoming email that is stored: `inbox_messages.sender_proven`, null where the proof of its
@@ -148,8 +148,8 @@ export async function threadStates(
   return out;
 }
 
-/** The delivery state and the sender's proof of each message id (ids the store returned). */
-export async function deliveryStates(
+/** What is known of each message id (ids the store returned) beside its record. */
+async function messageFacts(
   db: TenantDb,
   typeId: string,
   messageIds: readonly string[],
@@ -232,6 +232,10 @@ export interface MessageItem {
   conversationId: string;
   channel: ChannelKind | null;
   deliveryState: DeliveryState | null;
+  /**
+   * Of an incoming email that is stored: whether its sender is proven; null where nothing is known,
+   * and for a caller from whom the text of messages is hidden.
+   */
   senderProven: boolean | null;
 }
 
@@ -264,27 +268,56 @@ export async function conversationItems(
 }
 
 /**
+ * Whether the text of messages is hidden from the caller of `store`, judged by the message `row` it
+ * returned without one: a question about a hidden field the store refuses.
+ */
+async function hidesText(store: RecordStore, b: InboxBindings, row: RecordRow): Promise<boolean> {
+  const { typeId, fields } = b.inbox_message;
+  const filter = expr({
+    op: 'and',
+    args: [
+      eq(fields.conversation, String(row.values[fields.conversation] ?? '')),
+      { op: 'empty', arg: { field: fields.body } },
+    ],
+  });
+  try {
+    await store.list({ typeId, filter, limit: 1 });
+    return false;
+  } catch (error) {
+    if (error instanceof ForbiddenError || error instanceof ValidationError) return true;
+    throw error;
+  }
+}
+
+/**
  * Message rows the store returned, each with its conversation, that conversation's channel kind
  * (from `channels`, the threads of conversations the store returned), its delivery state and
- * whether its sender is proven.
+ * whether its sender is proven. What is known of the sender goes with the text: a caller from whom it
+ * is hidden does not learn it. A row without a text may be an e-mail without one, so the store is asked
+ * then.
  */
 async function messageItems(
   db: TenantDb,
+  store: RecordStore,
   b: InboxBindings,
   rows: readonly RecordRow[],
   channels: ReadonlyMap<string, ThreadState>,
 ): Promise<MessageItem[]> {
-  const states = await deliveryStates(db, b.inbox_message.typeId, idsOf(rows));
-  const field = b.inbox_message.fields.conversation;
+  const states = await messageFacts(db, b.inbox_message.typeId, idsOf(rows));
+  const { conversation: field, body } = b.inbox_message.fields;
+  const judged = rows.find((row) => (states.get(row.id)?.senderProven ?? null) !== null);
+  const tellsSender =
+    judged !== undefined &&
+    (rows.some((row) => row.values[body] !== undefined) || !(await hidesText(store, b, judged)));
   return rows.map((row) => {
     const conversationId = String(row.values[field] ?? '');
-    const state = states.get(row.id);
+    const known = states.get(row.id);
     return {
       row,
       conversationId,
       channel: channels.get(conversationId)?.channelKind ?? null,
-      deliveryState: state?.delivery ?? null,
-      senderProven: state?.senderProven ?? null,
+      deliveryState: known?.delivery ?? null,
+      senderProven: tellsSender ? (known?.senderProven ?? null) : null,
     };
   });
 }
@@ -370,7 +403,7 @@ export async function conversationMessages(
   const rows = page.rows.filter(
     (r) => r.values[b.inbox_message.fields.conversation] === conversation.id,
   );
-  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+  return { items: await messageItems(db, store, b, rows, threads), nextCursor: page.nextCursor };
 }
 
 /** The message rows of `ids` the caller may read, as items (after a send). */
@@ -391,7 +424,7 @@ export async function messageItemOf(
   const threads = conversation
     ? await threadStates(db, b.inbox_conversation.typeId, [conversation.id])
     : new Map<string, ThreadState>();
-  const [item] = await messageItems(db, b, [row], threads);
+  const [item] = await messageItems(db, store, b, [row], threads);
   return item as MessageItem;
 }
 
@@ -863,7 +896,7 @@ export async function leadTimeline(
   const allowed = new Set(ids);
   const rows = page.rows.filter((r) => allowed.has(String(r.values[m.conversation])));
   const threads = await threadStates(db, b.inbox_conversation.typeId, ids);
-  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+  return { items: await messageItems(db, store, b, rows, threads), nextCursor: page.nextCursor };
 }
 
 /**

@@ -1,0 +1,179 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/applyofflineconversions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The first reason in the order of Q41.820 counts. Nothing is left to send, and Microsoft refuses an empty list (5600). That changes nothing. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "lost",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a01"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-2",
+        "kind": "lost",
+        "at": "yesterday",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a02"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-3",
+        "kind": "won",
+        "at": "2026-10-06T14:59:59Z",
+        "valueMinor": -1,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a03"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-4",
+        "kind": "won",
+        "at": "2027-01-04T15:00:01Z",
+        "valueMinor": -1,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a04"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-5",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": -1,
+        "currency": "EUR",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a05"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-6",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "EUR",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFaultDetail",
+      "BatchErrors": [],
+      "OperationErrors": [
+        {
+          "Code": 5600,
+          "Details": null,
+          "ErrorCode": "OfflineConversionsNullOrEmpty",
+          "Message": "The list of offline conversions cannot be null or empty."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-1",
+        "error": {
+          "class": "invalid",
+          "code": "no_consent",
+          "retryAfterMs": null,
+          "field": "consent",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-2",
+        "error": {
+          "class": "invalid",
+          "code": "not_supported",
+          "retryAfterMs": null,
+          "field": "kind",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-3",
+        "error": {
+          "class": "invalid",
+          "code": "too_old",
+          "retryAfterMs": null,
+          "field": "at",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-4",
+        "error": {
+          "class": "invalid",
+          "code": "in_future",
+          "retryAfterMs": null,
+          "field": "at",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-5",
+        "error": {
+          "class": "invalid",
+          "code": "bad_value",
+          "retryAfterMs": null,
+          "field": "valueMinor",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-6",
+        "error": {
+          "class": "invalid",
+          "code": "currency_mismatch",
+          "retryAfterMs": null,
+          "field": "currency",
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

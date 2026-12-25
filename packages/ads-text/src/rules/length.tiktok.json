@@ -1,0 +1,36 @@
+[
+  {
+    "id": "tiktok.feed.primary_texts",
+    "kind": "length",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "field": "primaryTexts",
+    "min": 1,
+    "max": 5,
+    "chars": 100,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://business-api.tiktok.com/gateway/api/doc/client/node/get/?doc_id=1739953377508354",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "tiktok.feed.business_name",
+    "kind": "length",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "field": "businessName",
+    "min": 1,
+    "max": 1,
+    "chars": 40,
+    "advisedChars": null,
+    "count": "double_width",
+    "source": {
+      "page": "https://business-api.tiktok.com/gateway/api/doc/client/node/get/?doc_id=1739953377508354",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  }
+]

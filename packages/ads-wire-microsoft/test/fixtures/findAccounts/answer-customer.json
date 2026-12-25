@@ -1,0 +1,78 @@
+{
+  "operation": "findAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/searchaccounts?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page does not say whether a search by our CustomerId also returns the accounts of the customers under us.",
+  "ctx": {
+    "accountId": "9000000201",
+    "managerId": null
+  },
+  "input": {
+    "cursor": null,
+    "marker": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Accounts": [
+        {
+          "Id": "9000000102",
+          "ParentCustomerId": "9000000202",
+          "Name": "Example Plumbing [AB12CD34EF56]",
+          "Number": "X000EX02",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Active",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        },
+        {
+          "Id": "9000000105",
+          "ParentCustomerId": "9000000201",
+          "Name": "Example 05",
+          "Number": "X000EX05",
+          "CurrencyCode": "USD",
+          "TimeZone": "EasternTimeUSCanada",
+          "AccountLifeCycleStatus": "Active",
+          "AccountFinancialStatus": "ClearFinancialStatus",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "9000000102",
+          "managerId": "9000000202",
+          "name": "Example Plumbing [AB12CD34EF56]",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": true,
+          "payable": true,
+          "cap": null
+        },
+        {
+          "accountId": "9000000105",
+          "managerId": "9000000201",
+          "name": "Example 05",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": true,
+          "payable": true,
+          "cap": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}
