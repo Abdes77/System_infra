@@ -38,12 +38,13 @@ export const ownedBy = (field: string, i: number): Draft['values'] => {
   return { [field]: user, ownerId: user };
 };
 
-/** The rows named get no cell in `header`, so none of the values `keys` either. */
+/** The rows named get no cell in `header`, so no value and no issue of `keys` either. */
 export function blank(rows: Draft[], at: number[], header: string, ...keys: string[]): void {
   for (const n of at) {
     const row = rowAt(rows, n);
     row.cells[header] = null;
     for (const key of keys) row.values[key] = undefined;
+    row.issues = row.issues.filter(({ to }) => !keys.includes(to));
   }
 }
 
@@ -62,6 +63,23 @@ export function unreadable(
     row.values[key] = undefined;
     row.issues.push({ to: key, code });
   }
+}
+
+/**
+ * What the status word of a lead gives: `status` the option of the template that means it, or the
+ * issue of a word that no option means, for the inbox works with these options and an import adds
+ * none; `old_status` always the word itself.
+ */
+export function leadStatus(
+  options: Record<string, string>,
+  word: string,
+): { value: (field: string) => IntakeValue; issues: Record<string, RowIssue['code']> } {
+  const optionId = options[word];
+  return {
+    value: (field) =>
+      field === 'status' && optionId !== undefined ? option(optionId) : newOption(word),
+    issues: optionId === undefined ? { status: 'unknown_option' } : {},
+  };
 }
 
 export function rowAt(rows: Draft[], at: number): Draft {

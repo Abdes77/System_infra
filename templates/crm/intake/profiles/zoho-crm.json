@@ -1303,10 +1303,52 @@
           },
           {
             "to": {
+              "fieldKey": "status"
+            },
+            "from": {
+              "column": "lead status"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {
+                "New": {
+                  "optionId": "new"
+                },
+                "Qualified": {
+                  "optionId": "qualified"
+                },
+                "Not a fit": {
+                  "optionId": "not_a_fit"
+                },
+                "Won": {
+                  "optionId": "won"
+                },
+                "Lost": {
+                  "optionId": "lost"
+                },
+                "Not Contacted": {
+                  "optionId": "new"
+                },
+                "Not Qualified": {
+                  "optionId": "not_a_fit"
+                },
+                "Junk Lead": {
+                  "optionId": "not_a_fit"
+                },
+                "Lost Lead": {
+                  "optionId": "lost"
+                }
+              },
+              "other": "error"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
               "newField": {
-                "key": "status",
+                "key": "old_status",
                 "type": "choice",
-                "label": "Status"
+                "label": "Status in the old system"
               }
             },
             "from": {
@@ -1460,18 +1502,15 @@
           },
           {
             "to": {
-              "newField": {
-                "key": "address",
-                "type": "longText",
-                "label": "Address"
-              }
+              "fieldKey": "address"
             },
             "from": {
               "columns": ["street", "city", "state", "zip code", "country"],
               "join": ", "
             },
             "transform": {
-              "kind": "text"
+              "kind": "text",
+              "maxLength": 500
             },
             "onError": "skip_value"
           },
