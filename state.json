@@ -52,7 +52,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T09:25:44.750Z",
+   "beat": "2026-12-25T09:25:49.766Z",
    "slots": 27,
    "read": 849
   }
@@ -412,9 +412,10 @@
    "order": 808
   },
   "TUI18": {
-   "chain": "c",
-   "at": "2026-12-23T19:39:06.370Z",
-   "session": "session_01Mqro96RYMy5BxbNMWA2ouj"
+   "chain": "f",
+   "at": "2026-12-25T09:25:49.766Z",
+   "branch": "claude/final-build-tui18-f",
+   "from": "c"
   },
   "TUI02": {
    "chain": "e",
