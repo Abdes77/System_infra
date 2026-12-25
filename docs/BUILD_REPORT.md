@@ -7681,7 +7681,7 @@ What a user notices:
 - A module that is sold apart and missing is shown with a lock, with a page that says what it does, what the plans with it cost and whom to ask. No module of the menu is locked yet: the only one sold apart today is the custom domain, in Settings.
 - The main button of a page stands at the title on a desktop and above the bottom edge on a phone. "Ask" in the header opens the assistant over the page (with `ai.chat`).
 
-Rollout of Today: a new workspace has it at once. An existing workspace gets it when staff upgrade its template (`pnpm seed:templates` publishes the new version of `crm`); until then the member lands on the first page of the menu. The index of `task.assignee` and `deal.owner` is filled by the job `record-index-fill`.
+Rollout of Today: `pnpm seed:templates` publishes the new version of `crm`; from then on a new workspace has Today at once. An existing workspace gets it when staff upgrade its template; until then the member lands on the first page of the menu. The index of `task.assignee` and `deal.owner` is filled by the job `record-index-fill`.
 
 Readings (TUI01S08, 25 December 2026, on main 0f415bde3 merged; `docs/KPI_LOG.md`):
 

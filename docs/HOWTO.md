@@ -3133,7 +3133,7 @@ registerShellEntries({
 ```
 
 - `key` is unique among all entries. A key that is taken is refused when the module loads.
-- `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`.
+- `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`; the user menu draws the label alone, without an icon or a lock.
 - `labelKey` is a key of the catalog with its namespace, from any namespace, also a new one: the client loads it (`useShellTexts`). Add the text to `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
 - `feature` is a feature key, or a list of which one is enough. A new key starts off ("Add a feature key").
 - `right` is one of: nothing (every member); a grant (`'customize'`); a list of grants, of which one is enough; `{ type: '<record type key>', action: 'read' }` (also `create`, `update`, `delete`); `'billingUser'`.
@@ -3168,7 +3168,7 @@ export function Pending() {
 ```
 
 - `default` is the page.
-- `loadData` (optional, `PageDataLoader` of `apps/client/src/page-chunk.tsx`) reads what the page draws first. It checks for itself that the member may read it, and never throws an API error.
+- `loadData` (optional, `PageDataLoader` of `apps/client/src/page-chunk.tsx`) reads what the page draws first. It checks for itself that the member may read it, and never throws an API error. It is not given the parameter of the address, so what depends on one is read by the page itself.
 - `entry` (`export const entry = '<entry key>'`) names the entry whose right the screen follows. It is needed for a page under another one (a detail page) and for a module sold apart, whose locked entry leads elsewhere.
 - `access` (`export const access = 'member'`) opens the page to every signed-in member (his own account).
 - Without `entry` and `access` the screen follows the entry whose address is this one. A file with neither, at an address no entry has, opens for nobody.
@@ -3177,7 +3177,7 @@ export function Pending() {
 
 ### 4. A small number at an entry
 
-`number` of an entry. 0 shows none, more than 100 counts as 100, and a number above 99 is drawn "99+".
+`number` of an entry with the place `menu`: Settings and the user menu draw no number, though it would be counted. 0 shows none, more than 100 counts as 100, and a number above 99 is drawn "99+".
 
 ```ts
 number: {
@@ -3216,7 +3216,7 @@ A lock is shown when all of this holds (`packages/server/src/shell/locks.ts`):
 - the member holds the right, or is the billing user (who sees every lock); where the app lacks the record type of the right, holders of `customize`;
 - the setting `shell.modules.locked` is `show` (the default; staff set it for a preset, `hide` turns every lock off).
 
-The reason is `trial` when the plan in force has the module and the free trial leaves it out, else `plan`. A plan in force that already has it, and staff switched it off, shows nothing. The entry leads to `/module/<key>`, and so does the page of a `page` entry.
+The reason is `trial` when the plan in force has the module and the free trial leaves it out, else `plan`. A public plan in force that already has it, and staff switched it off, shows nothing. What a plan that is not public contains is not known here: on such a plan the reason is always `plan`, also where the plan has the module. The entry leads to `/module/<key>`, and so does the page of a `page` entry.
 
 The text of `aboutKey` says what the module does. It names no record, no count of anything of the workspace and no price (the page reads the prices itself), and with a list of features it must be true with any one of them.
 
@@ -3269,10 +3269,11 @@ A member lands (`landingPageOf`, `packages/runtime/src/nav/landing.ts`) on the h
 
 ### 9. Pictures for the owner's page
 
-`pnpm test:pictures` runs the files `e2e/pictures/<track>.shots.ts` and writes to `.tmp/pictures/<track>/`, which is not committed. Take `pictureFolder`, `picture` (desktop or phone) and `drawMockups` from `e2e/pictures/pictures.ts`; `e2e/pictures/tui01a.shots.ts` is the example. It is not part of `pnpm verify`.
+`pnpm test:pictures` runs the files `e2e/pictures/<track>.shots.ts` and writes to `.tmp/pictures/<track>/`, which is not committed. Take `pictureFolder`, `SIZES`, `picture` (desktop or phone; it fails while the window has another size) and `drawMockups` from `e2e/pictures/pictures.ts`; `e2e/pictures/tui01a.shots.ts` is the example. It is not part of `pnpm verify`.
 
 ```ts
 folder = pictureFolder('TUI01A');
+await page.setViewportSize(SIZES.desktop);
 await picture(page, folder, '01-today', 'desktop');
 ```
 
