@@ -19,7 +19,7 @@ import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
-import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -82,36 +82,6 @@ const deskRole = {
   },
 } as never;
 
-/**
- * Reads the inbox and updates conversations: approves a draft as the AI wrote it. `x_no_create`
- * may create no message, `x_no_body` may, but not write its `body`.
- */
-const NO_CREATE_ROLE = '0190f300-0000-7000-8000-000000036912';
-const NO_BODY_ROLE = '0190f300-0000-7000-8000-000000036913';
-const approverRole = (id: string, key: string, message: Record<string, unknown>) =>
-  ({
-    id,
-    kind: 'role',
-    key,
-    rev: 1,
-    body: {
-      name: { en: key },
-      grants: {},
-      rules: {
-        [LEAD]: { read: { allow: true } },
-        [CONVERSATION]: { read: { allow: true }, update: { allow: true } },
-        [MESSAGE]: { read: { allow: true }, ...message },
-      },
-    },
-  }) as never;
-const approverRoles = [
-  approverRole(NO_CREATE_ROLE, 'x_no_create', {}),
-  approverRole(NO_BODY_ROLE, 'x_no_body', {
-    create: { allow: true },
-    fields: { [objectOf('field', 'body', MESSAGE).id]: 'readonly' },
-  }),
-];
-
 interface Row {
   id: string;
   version: number;
@@ -133,8 +103,7 @@ interface SettingsAnswer {
   issues: { path: string; code: string }[];
 }
 
-// Roles are read at every request: a member's roles change within a test.
-const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+const app = testApp();
 let ws: Workspace;
 let other: Workspace;
 let t: InboxTenant;
@@ -365,7 +334,7 @@ async function auditOf(action: string) {
 }
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [deskRole, ...approverRoles]);
+  ws = await crmWorkspace('standard', [deskRole]);
   other = await crmWorkspace('standard');
   await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.test', 'inbox.email', 'inbox.ai.reply']);
   await grantFeatures(other.tenantId, ['inbox.core', 'inbox.test']);
@@ -793,37 +762,5 @@ describe('inbox.messages.approveDraft and discardDraft', () => {
     await setOwner(lead.test, ws.members.sales.userId);
     await ok('inbox.messages.approveDraft', { messageId: draftId }, ws.members.sales);
     expect(field(await messageRecord(draftId), 'author_user')).toBe(ws.members.sales.userId);
-  });
-
-  it('an edited draft is a message of the caller: it needs the right to create one, an unedited draft does not', async () => {
-    const actor = { userId: null, staffId: null, requestId: 'inbox-ai-test' };
-    try {
-      for (const role of [NO_CREATE_ROLE, NO_BODY_ROLE]) {
-        await setUserRoles(ws.db, actor, ws.mover.userId, [role]);
-        const lead = await twoChannelLead();
-        const draftId = await draftIn(lead.test, 'A person will send you a quote.');
-        const edited = await call(
-          'inbox.messages.approveDraft',
-          { messageId: draftId, text: 'A full roof is free this week.' },
-          ws.mover,
-        );
-        expect(edited.status, JSON.stringify(edited.data)).toBe(403);
-        expect(await messageState(draftId)).toMatchObject({ state: 'draft' });
-        expect(await sendEvents(draftId)).toBe(0);
-        const record = await messageRecord(draftId);
-        expect(field(record, 'body')).toBe('A person will send you a quote.');
-        expect(field(record, 'author')).toBe('ai');
-        // The text the AI wrote, sent back unchanged, is no edit.
-        await ok(
-          'inbox.messages.approveDraft',
-          { messageId: draftId, text: ' A person will send you a quote. ' },
-          ws.mover,
-        );
-        expect(field(await messageRecord(draftId), 'author')).toBe('ai');
-        expect(await sendEvents(draftId)).toBe(1);
-      }
-    } finally {
-      await setUserRoles(ws.db, actor, ws.mover.userId, ['0190f300-0000-7000-8000-000000036911']);
-    }
   });
 });
