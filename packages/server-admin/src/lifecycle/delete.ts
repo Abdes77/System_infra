@@ -53,6 +53,7 @@ import { cancelSubscription, createStripeClient } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import {
   type ClaimedOperation,
   LifecycleError,
@@ -170,6 +171,9 @@ export async function deleteTenant(
   await objectStore()?.removeTenant(tenantId.toLowerCase());
   await purgeTenantData(tenantId);
   return authDb('admin').transaction(async (tx) => {
+    // The tenant's row before anything that names it (tenant-lock.ts): a staff change of the tenant
+    // that is under way ends first, and one that comes now finds no tenant.
+    await lockTenant(tx, tenantId);
     // Signups of the tenant go first: they name its users, and funnel events name them.
     await tx.query(
       `delete from platform.funnel_events
@@ -209,9 +213,9 @@ export async function deleteTenant(
       tenantId,
     ]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
-    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. After
-    // the tenant's own row, whose deletion waits for an `experiment_index_put` that is under way and
-    // refuses every later one: an index row written in the meantime is seen here and goes too.
+    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. The
+    // lock above waited for an `experiment_index_put` that was under way and holds off every later
+    // one, which then finds no tenant: an index row written in the meantime is seen here and goes too.
     for (const table of ['experiment_index', 'experiment_switches']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
