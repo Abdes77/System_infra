@@ -470,6 +470,29 @@ describe('the time of a call', () => {
     expect(tokens).toBe(120);
     expect(await now(turn.row.id)).toMatchObject({ steps: 1, toolCalls: 1, cutSteps: 0 });
   });
+
+  it('cuts a step between two of its tools: the read that ended is kept, the next one is not run', async () => {
+    const turn = await start();
+    let ran = 0;
+    body = async () => {
+      ran += 1;
+      pass(21_000);
+      return read();
+    };
+    const { outcome, asked } = await work(turn, [probes(2)]);
+    expect(outcome).toEqual({ kind: 'working', why: 'slow' });
+    expect([asked, ran]).toEqual([1, 1]);
+    const row = await now(turn.row.id);
+    expect(row).toMatchObject({
+      steps: 0,
+      toolCalls: 1,
+      tokens: firstEstimate(),
+      cutSteps: 1,
+      leaseId: null,
+    });
+    expect(row.calls.map(({ outcome: of }) => of)).toEqual(['read']);
+    expect(row.grounds[TYPE]).toHaveLength(1);
+  });
 });
 
 // ---------- tokens of a step without an end ----------
