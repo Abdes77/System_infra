@@ -5,4 +5,4 @@
 - Before TIMPVDS05a: the merge of `main`, by `autobuild/MERGE_NOTES.md`, section 3, with findings 1 to 3; then write `.tmp/mo-shell-main.json` (`{"commit","shellKb"}`, main's own shell at the merge base).
 - Before anyone gets the key `intake.monday`: the terms (12.TIMPVD-1), TIMPVG's change of `call.ts`, TIMPVH's `sources`.
 - Check-in: `trig_01JcC1wA4X3VL8hvNGxs1o2y`. Report only to chain F's session.
-- 25 December 2026, 05:47 UTC: 01a to 03c are done and reviewed; TIMPVDS03d is begun. If its agent was cut off, its work is in the working tree: start the same step's agent again (`node autobuild/ab.mjs next`). Give 05b two notes for TIMPVW from `reports/TIMPVDS03b.review.md` ("For later steps").
+- 25 December 2026, 08:15 UTC: 01a to 03d are done and reviewed; TIMPVDS04 is begun. If its agent was cut off, its work is in the working tree: start the same step's agent again (`node autobuild/ab.mjs next`). Give 05b two notes for TIMPVW from `reports/TIMPVDS03b.review.md` ("For later steps").
