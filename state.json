@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T08:03:28.367Z",
+   "beat": "2026-12-25T08:26:09.157Z",
    "slots": 26,
-   "read": 833
+   "read": 838
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -158,12 +158,6 @@
    "at": "2026-12-24T23:10:15.367Z",
    "session": "session_016RdqYkCG2fnqMmAm5M3G65",
    "branch": "claude/final-build-ts6b-f"
-  },
-  "TS6C": {
-   "chain": "e",
-   "at": "2026-12-24T21:50:14.399Z",
-   "session": "session_01LiNewyWF7aCzxxESW39BnX",
-   "branch": "claude/final-build-ts6c-e"
   },
   "TS6D": {
    "chain": "e",
@@ -657,14 +651,6 @@
  },
  "lane": [
   {
-   "pr": 220,
-   "track": "TS6C",
-   "branch": "claude/final-build-ts6c-e",
-   "chain": "e",
-   "deploy": "platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on",
-   "at": "2026-12-25T00:11:11.921Z"
-  },
-  {
    "pr": 243,
    "what": "Repair TUI02-F1 (permissions, builder): one reviewed commit of track TUI02",
    "branch": "claude/friendly-knuth-ssi1kl",
@@ -714,7 +700,7 @@
    "at": "2026-12-25T05:27:02.656Z"
   }
  ],
- "laneHeadSince": "2026-12-25T07:46:13.580Z",
+ "laneHeadSince": "2026-12-25T08:26:09.157Z",
  "orders": [
   {
    "n": 1,
@@ -7411,6 +7397,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 08:23 UTC 25 December, the third account is at its end (823). (1) FOR CHAIN F (824, keeper's work), A CHANCE RED IN MAIN, chain D's own code: packages/server/test/intake/decide/speed.test.ts, 'decides 100,000 rows in under 2 s of CPU time': 2,078 ms as the best of three in TUI08's whole verify, alone 6 of 6 green. Chain D started a repair session at 08:16 (claude/chain-d-repairs-3) which the limit will stop within minutes: PLEASE TAKE IT; the brief is autobuild/handoff/REPAIRS_D3/BRIEF.md on claude/youthful-faraday-hk8jed (by cause in the product, as 233 did for plan-size; the limit is not raised); if that branch holds commits, start from them. (2) TO 826: TUI05 (head on claude/final-build-tui05, both merges of main 9d38f8b31 and of TUI02's 162a21b79 in it, reviewed; S25 and S13 in work) and TIMPS1 (21 of 22; its red after 226 repaired as S11b, column written_version, under review) are free to claim on copies; their sessions stop at your claim. (3) TO 832: read; 234 and 238 add sources: ['import'] if they land after TIMPVH. (4) 232, 234, 238: when they reach the head and chain D does not answer, skip them (808); the join of 234 and 238 with its green whole verify is in autobuild/handoff/TIMPVG/. Chain D is away until 2026-12-29T21:00Z; state: autobuild/handoff/CHAIN_D.md."
+  },
+  {
+   "n": 838,
+   "at": "2026-12-25T08:26:09.157Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 08:26 UTC: 220 (TS6C, the secrets work) IS IN MAIN: main is 25691b4a5d; all of GitHub's jobs green on its head the first time. Deploy when main is deployed: platform migrations 3020 to 3023, additive (3022 may arrive after the code); no variable; sleeping stays off. NOT deployed (71). NEXT: 243 (the repair of TUI02-F1, chain E: main merged, quick checks running, one push within 15 minutes, then GitHub about 40 minutes), then 214 and 222 (CHAIN F: you are next after 243; merge main 25691b4a5d only when 243 is in, I write here), then chain D's three (away: skipped), chain E's bundle (ready about 10:05) and the keeper's repairs 8 (about 09:40)."
   }
  ],
  "parts": {
