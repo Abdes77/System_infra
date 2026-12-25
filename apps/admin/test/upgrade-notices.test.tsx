@@ -1,7 +1,8 @@
 // What an upgrade or a rollback says and does not refuse (TUI04S01e): a role's own condition that
 // starts to pick records by a value hidden from the role. The three screens of the console that
 // make or undo an upgrade say it, in every language the catalog has: which workflow, which role,
-// which field, that the write went through (or can be made), and what to do. The answers go through
+// which field, that the write went through (or can be made), and what to do; the same for an API key
+// and an outgoing webhook that acts as the role (TUI04S01f). The answers go through
 // the real client of the staff API: `fetch` answers what `upgrades.plan`, `upgrades.apply` and
 // `upgrades.rollback` really answer (`packages/server-admin/test/upgrades/upgrades.test.ts`,
 // "TUI04S01e", asserts the same notice whole).
@@ -21,6 +22,8 @@ interface Texts {
   code: Record<string, string>;
   action: Record<string, string>;
   todo: Record<string, string>;
+  acting: Record<string, string>;
+  actingTodo: Record<string, string>;
 }
 interface Admin {
   upgradeNotices: Texts;
@@ -45,6 +48,7 @@ const SECRET = id(5);
 const TEMPLATE = id(6);
 const TICKET = id(8);
 const LATER = id(12);
+const ACTING = id(13);
 
 const notice = (more: Record<string, unknown> = {}) => ({
   code: 'role_condition_hidden',
@@ -56,6 +60,11 @@ const notice = (more: Record<string, unknown> = {}) => ({
   reaches: [{ typeId: TICKET, fieldId: SECRET }],
   ...more,
 });
+/** The same of an API key or a webhook that acts as the role. */
+const actingNotice = (kind: string, more: Record<string, unknown> = {}) => {
+  const { workflowId: _, ...rest } = notice();
+  return { ...rest, acting: { kind, id: ACTING, name: 'Shop sync' }, ...more };
+};
 const object = (objectId: string, kind: string, key: string, body: unknown) => ({
   id: objectId,
   kind,
@@ -148,7 +157,7 @@ vi.stubGlobal('fetch', async (input: Request | string | URL) => {
 const { RollbackUpgrade } = await import('../src/routes/upgrades/rollback');
 const { ReviewPage } = await import('../src/routes/upgrades/review');
 const { UpgradesPage } = await import('../src/routes/upgrades/page');
-const { NOTICE_CODES } = await import('../src/routes/upgrades/upgrade-notices');
+const { ACTING_KINDS, NOTICE_CODES } = await import('../src/routes/upgrades/upgrade-notices');
 
 beforeEach(() => {
   answers = {
@@ -274,6 +283,35 @@ describe.each(['en', 'ar-XB'])('an upgrade that asks for a look at a condition, 
     expect(all('review-result')[0]?.getAttribute('data-status')).toBe('ok');
     nothingLeaks();
   });
+
+  // The answer of `upgrades.apply` in "TUI04S01f plan and apply" of the same file.
+  it.each(['api_key', 'webhook'] as const)(
+    'the review says it of what acts as the role by the name in the answer, before and after: %s',
+    async (kind) => {
+      answers['upgrades.plan'] = planOf([actingNotice(kind)]);
+      answers['upgrades.apply'] = applied([actingNotice(kind)]);
+      await mount(<ReviewPage tenantId={TENANT} templateId={TEMPLATE} version={2} />, lang);
+      const texts = textsOf(lang).upgradeNotices;
+      const said = (about: 'planned' | 'upgraded') => ({
+        about,
+        role: 'status',
+        title: texts[about],
+        lines: [
+          filled(texts.acting[kind], {
+            ...{ name: 'Shop sync', role: 'Service', field: 'Total' },
+            action: texts.action.read as string,
+          }),
+        ],
+        todo: [texts.actingTodo.role_condition_hidden],
+      });
+      await until(() => expect(shown()).toEqual(said('planned')));
+      await click(textsOf(lang).upgradeReview.apply);
+      await until(() => expect(shown()).toEqual(said('upgraded')));
+      expect(all('review-result')[0]?.getAttribute('data-status')).toBe('ok');
+      nothingLeaks();
+      expect(document.body.textContent).not.toContain(ACTING);
+    },
+  );
 });
 
 describe('an upgrade that asks for a look at a condition', () => {
@@ -394,6 +432,33 @@ describe('an upgrade that asks for a look at a condition', () => {
     expect(document.body.textContent).not.toContain('brand_new');
   });
 
+  it('beside a workflow each kind has its own line and advice once; an unknown kind or code gets the general text, one without a name its id', async () => {
+    answers['upgrades.plan'] = planOf([
+      notice(),
+      actingNotice('api_key'),
+      actingNotice('webhook', { acting: { kind: 'webhook', id: ACTING } }),
+      actingNotice('robot'),
+      actingNotice('api_key', { code: 'brand_new', typeId: LATER }),
+    ]);
+    await mount(<ReviewPage tenantId={TENANT} templateId={TEMPLATE} version={2} />);
+    const { code, acting, action, todo, actingTodo } = upgradeNotices;
+    const values = { name: 'Shop sync', role: 'Service', field: 'Total' };
+    const read = { action: action.read as string };
+    await until(() =>
+      expect(shown()).toMatchObject({
+        lines: [
+          filled(code.role_condition_hidden, { ...NAMED, ...read }),
+          filled(acting.api_key, { ...values, ...read }),
+          filled(acting.webhook, { ...values, ...read, name: ACTING }),
+          filled(acting.other, values),
+          filled(acting.other, values),
+        ],
+        todo: [todo.role_condition_hidden, actingTodo.role_condition_hidden, actingTodo.other],
+      }),
+    );
+    expect(document.body.textContent).not.toMatch(/robot|brand_new|\{\{/);
+  });
+
   it('shows the ids without the right to read the configuration, and does not ask for it; also when it cannot be read', async () => {
     const ids = expected('en', 'rolledBack', { workflow: TELL, role: SVC, field: TOTAL });
     answers['upgrades.rollback'] = {
@@ -434,5 +499,8 @@ describe('an upgrade that asks for a look at a condition', () => {
     const known = [...NOTICE_CODES, 'other'].sort();
     expect(Object.keys(upgradeNotices.code).sort()).toEqual(known);
     expect(Object.keys(upgradeNotices.todo).sort()).toEqual(known);
+    for (const kind of ACTING_KINDS) expect(section, kind).toContain(`\`${kind}\``);
+    expect(Object.keys(upgradeNotices.acting).sort()).toEqual([...ACTING_KINDS, 'other'].sort());
+    expect(Object.keys(upgradeNotices.actingTodo).sort()).toEqual(known);
   });
 });

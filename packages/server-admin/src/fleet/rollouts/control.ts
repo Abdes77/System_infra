@@ -28,6 +28,7 @@ import {
   RolloutNotFoundError,
   rolloutConflict,
   rolloutOf,
+  storedNotices,
   summaryWithNotices,
 } from './plan.ts';
 import { releaseRollout } from './tick.ts';
@@ -226,7 +227,7 @@ export interface RollbackRolloutResult {
   refused: RollbackRefusal[];
   /** Applied targets matching the filter that this call did not take (more than the maximum). */
   left: number;
-  /** Only when a tenant has some; each stands on its target too. */
+  /** Only when a tenant has some; each stands on its target too, there without names. */
   notices?: RollbackNotice[];
 }
 
@@ -336,7 +337,7 @@ export async function rollbackRollout(
         `update platform.rollout_targets set state = 'rolled_back',
                summary = ${summaryWithNotices('$3')}
           where rollout_id = $1::uuid and tenant_id = $2::uuid and state = 'applied'`,
-        [rolloutId, tenantId, JSON.stringify(notices)],
+        [rolloutId, tenantId, JSON.stringify(storedNotices(notices))],
       );
       return { tenantId, notices };
     });

@@ -371,11 +371,20 @@ export interface RolloutTargetSummary {
 
 /**
  * What `rollout_targets.summary` holds: the counts and, only when the upgrade or the rollback
- * written last has some, its notices (`roleConditionNotices`, TUI04S01e).
+ * written last has some, its notices (`roleConditionNotices`, TUI04S01e), without names.
  */
 export type StoredTargetSummary = Partial<RolloutTargetSummary> & {
   notices?: RoleConditionNotice[];
 };
+
+/**
+ * The notices as a target keeps them: an API key or a webhook by its kind and id. Its name is a
+ * member's own words, and the row outlives the tenant (migration 1115), so it stays out.
+ */
+export const storedNotices = (notices: readonly RoleConditionNotice[]): RoleConditionNotice[] =>
+  notices.map((n) =>
+    n.acting === undefined ? n : { ...n, acting: { kind: n.acting.kind, id: n.acting.id } },
+  );
 
 /**
  * The SQL of `summary` with the notices of the parameter `param` (JSON text) in place of those it
@@ -475,7 +484,7 @@ async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Out
     if (issues.length > 0) return row(tenantId, 'blocked', { from_version: from, issues });
     return row(tenantId, 'planned', {
       from_version: from,
-      summary: { ...summaryOf(planned.plan.items), ...withNotices(planned.notices) },
+      summary: { ...summaryOf(planned.plan.items), ...withNotices(storedNotices(planned.notices)) },
       wave: runtime.features.includes(STAFF_FEATURE) ? 0 : null,
     });
   } catch (error) {

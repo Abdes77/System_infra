@@ -6,10 +6,9 @@
 // under the store's lock by `workflowUpgradeIssues` (T08ES18b, F-21: the restored workflows run as
 // no more than they did in the upgraded version); the rule is `rollbackUpgrade` of
 // `config/upgrade.ts`, shared with the rollback of a rollout. Each answers `notices` when the write
-// makes a service role's own condition pick records by a value hidden from the role (TUI04S01e,
-// `roleConditionNotices`): nothing is refused for it. All need `upgrades.run`; `apply` and
-// `rollback` are
-// audited by the app (target `tenants:<ids>`/`tenant:<id>`).
+// makes a role's own condition pick records by a value hidden from the role, for each workflow, API
+// key and outgoing webhook that acts as it (TUI04S01e, TUI04S01f, `roleConditionNotices`): nothing is
+// refused for it. All need `upgrades.run`; `apply` and `rollback` are audited by the app (target `tenants:<ids>`/`tenant:<id>`).
 import {
   ConfigConflictError,
   ConfigFormatError,

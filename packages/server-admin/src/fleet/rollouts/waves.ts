@@ -36,6 +36,7 @@ import {
   type RolloutCursor,
   type RolloutState,
   rolloutOf,
+  storedNotices,
   summaryWithNotices,
 } from './plan.ts';
 
@@ -232,7 +233,7 @@ async function markApplied(
     version,
     ctx.now.toISOString(),
     dayOf(ctx.now),
-    notices === undefined ? null : JSON.stringify(notices),
+    notices === undefined ? null : JSON.stringify(storedNotices(notices)),
   ]);
   return rows.length > 0;
 }

@@ -442,13 +442,17 @@ const upgradeFailure = z.object({
 });
 /**
  * What an upgrade or a rollback says and does not refuse (configuration.md §10.7, TUI04S01e):
- * `role_condition_hidden`, a workflow's service role whose own condition for `action` on `typeId`
- * names `fieldId`, which the write makes hidden from that role. Ids only; `reaches` are the hidden
- * fields it reads. A result has `notices` only when there are some.
+ * `role_condition_hidden`, a role whose own condition for `action` on `typeId` names `fieldId`,
+ * which the write makes hidden from that role, and what acts as the role: a workflow (`workflowId`),
+ * or an API key or an outgoing webhook (`acting`, TUI04S01f: `kind` `api_key` or `webhook`, its id,
+ * and its name, which the targets of a rollout leave out). Never both, and nothing else of a key or
+ * a webhook. `reaches` are the hidden fields the condition's field reads. A result has `notices`
+ * only when there are some.
  */
 export const upgradeNoticeSchema = z.object({
   code: z.string(),
-  workflowId: z.string(),
+  workflowId: z.string().optional(),
+  acting: z.object({ kind: z.string(), id: z.string(), name: z.string().optional() }).optional(),
   roleId: z.string(),
   typeId: z.string(),
   action: z.string(),

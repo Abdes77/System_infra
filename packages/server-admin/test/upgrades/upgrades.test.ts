@@ -17,6 +17,7 @@
 // switched off (TUI04S01c).
 // TUI04S01e: one after which a service role's own condition reaches what is hidden from the role is
 // written, and `plan`, `apply` and `rollback` say so (`notices`).
+// TUI04S01f: they say it for the API keys and the outgoing webhooks that act as such a role too.
 // TUI04S01d: an upgrade or a rollback that changes only the schema is refused for what it gives a
 // workflow it leaves unchanged; a tenant without such a workflow is upgraded and rolled back.
 import { effectiveConfig, planUpgrade } from '@erp/config';
@@ -29,11 +30,13 @@ import {
   listVersions,
   publish,
 } from '@erp/config/server';
-import { getTenantDb } from '@erp/db';
+import { commitChange, getTenantDb, platformApi, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { applyUpgrade, upgradeCurrentOf } from '../../src/config/index.ts';
+import { mintApiKey } from '../../../server/src/api-keys/format.ts';
+import { createApiKey } from '../../../server/src/api-keys/store.ts';
+import { applyUpgrade, planTenantUpgrade, upgradeCurrentOf } from '../../src/config/index.ts';
 import { createRollout, planRolloutPage, runRolloutTick } from '../../src/fleet/rollouts/index.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
@@ -1447,6 +1450,315 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
         await platform('delete from platform.rollout_targets where rollout_id = $1::uuid', of);
         await platform('delete from platform.rollouts where id = $1::uuid', of);
         await platform('delete from platform.job_cursors where name like $1', ['tui04s01e_%']);
+      }
+    }
+  });
+
+  // TUI04S01f. An API key and an outgoing webhook act as the role the same way a workflow does.
+  /** One change of a tenant, as the product writes its rows. */
+  const inTenant = (db: TenantDb, apply: (tx: TenantWriteTx) => Promise<unknown>) =>
+    commitChange(db, {
+      actor: userActor,
+      action: 'upgradestest.write',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply,
+      audit: () => ({}),
+      events: () => [{ topic: 'upgradestest.noise', payload: {} }],
+    });
+  /** A tenant whose only workflow is switched off, so none acts as the role. */
+  const tenantQuiet = (templateId: string) =>
+    tenantWith(templateId, [[newId(), workflowBody('Off', { enabled: false })]]);
+  /** What no answer may hold of the keys and webhooks made here. */
+  const secrets: string[] = [];
+  const nothingSecret = (...answers: unknown[]) => {
+    const text = JSON.stringify(answers);
+    expect(secrets.length).toBeGreaterThan(0);
+    for (const secret of secrets) expect(text.includes(secret)).toBe(false);
+  };
+  /** Writes a key that acts as the role; `more` is what makes it dead. */
+  const addKey = async (
+    db: TenantDb,
+    name: string,
+    more: { status?: string; expires?: string } = {},
+  ): Promise<string> => {
+    const id = newId();
+    const { key, secretHash, last4 } = mintApiKey(db.tenantId, id);
+    secrets.push(key, secretHash);
+    await inTenant(db, (tx) =>
+      tx.query(
+        `insert into tenant.api_keys
+           (tenant_id, id, name, role_id, secret_hash, last4, status, expires_at, created_by)
+         values ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, now() + $8::interval, $9::uuid)`,
+        [
+          ...[tx.tenantId, id, name, T.svc, secretHash, last4],
+          ...[more.status ?? 'active', more.expires ?? null, userActor.userId],
+        ],
+      ),
+    );
+    return id;
+  };
+  /** Writes an outgoing webhook that acts as the role. */
+  const addWebhook = async (db: TenantDb, name: string, status = 'active'): Promise<string> => {
+    const id = newId();
+    const url = `https://hooks.example.test/in/${unique('token')}`;
+    const sealed = unique('sealed');
+    secrets.push(url, sealed);
+    await inTenant(db, (tx) =>
+      tx.query(
+        `insert into tenant.webhook_endpoints
+           (tenant_id, id, name, url, host, events, role_id, secret_box, status)
+         values ($1::uuid, $2::uuid, $3, $4, 'hooks.example.test', '{record.created}', $5::uuid,
+           $6::jsonb, $7)`,
+        [tx.tenantId, id, name, url, T.svc, JSON.stringify({ sealed }), status],
+      ),
+    );
+    return id;
+  };
+  /** The notice of a key or a webhook: that of a workflow with `acting` in place of its id. */
+  const actingNotice = (kind: 'api_key' | 'webhook', id: string, name: string, fieldId: string) => {
+    const { workflowId: _, ...notice } = picksByHidden('', fieldId);
+    return { ...notice, acting: { kind, id, name } };
+  };
+
+  it.each(['api_key', 'webhook'] as const)(
+    'TUI04S01f plan and apply: an upgrade that makes the condition of a role reach what is hidden from it is written and says so for what acts as the role (%s)',
+    async (kind) => {
+      const { templateId, totalId } = await totalMoves('name', 'secret');
+      const { tenantId, db } = await tenantQuiet(templateId);
+      const id = await (kind === 'api_key' ? addKey : addWebhook)(db, 'Shop sync');
+      const notices = [actingNotice(kind, id, 'Shop sync', totalId)];
+      const target = { templateId, version: 2 };
+      const planned = await staffCall('upgrades.plan', { tenantIds: [tenantId], target });
+      expect(planned.status, JSON.stringify(planned.data)).toBe(200);
+      expect((planned.data as { results: { notices?: unknown }[] }).results[0]?.notices).toEqual(
+        notices,
+      );
+      const [result] = await apply(templateId, [tenantId]);
+      expect(result).toMatchObject({ tenantId, ok: true, version: 3 });
+      expect(result?.notices).toEqual(notices);
+      expect(await getPublished(db)).toMatchObject({ version: 3, pins: [target] });
+      nothingSecret(planned.data, result);
+    },
+  );
+
+  it('TUI04S01f apply: a key a member made, accepted when it was made, is told of when the upgrade changes what its role’s condition reads', async () => {
+    const total = totalOver('name');
+    const totalId = total.object.id;
+    const boss = newId();
+    const templateId = await template([
+      withRole(
+        pickingRole(totalId),
+        total,
+        add(boss, 'role', 'boss', {
+          ...roleBody('Boss', { [T.type]: { read: all, create: all, update: all } }),
+          grants: { manageMembers: true },
+        }),
+      ),
+      [{ op: 'update', id: totalId, body: totalBody('secret') }],
+    ]);
+    const { tenantId, db } = await tenantQuiet(templateId);
+    await inTenant(db, (tx) =>
+      tx.query(
+        `insert into tenant.user_roles (tenant_id, user_id, role_id)
+         values ($1::uuid, $2::uuid, $3::uuid)`,
+        [tx.tenantId, userActor.userId, boss],
+      ),
+    );
+    const id = newId();
+    const { key } = await createApiKey(db, userActor, {
+      ...{ id, name: 'Reports', roleId: T.svc, limit: 5 },
+    });
+    secrets.push(key);
+    const [result] = await apply(templateId, [tenantId]);
+    expect(result).toMatchObject({ tenantId, ok: true, version: 3 });
+    expect(result?.notices).toEqual([actingNotice('api_key', id, 'Reports', totalId)]);
+    nothingSecret(result);
+  });
+
+  it('TUI04S01f rollback: the way back is written and says so for a workflow, a key and a webhook of the role, in that order', async () => {
+    const { templateId, totalId } = await totalMoves('secret', 'name');
+    const flow = newId();
+    const { tenantId, db } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+    const hook = await addWebhook(db, 'Stock');
+    const key = await addKey(db, 'Shop sync');
+    const [upgraded] = await apply(templateId, [tenantId]);
+    expect(upgraded).toMatchObject({ ok: true, version: 3 });
+    expect(Object.hasOwn(upgraded ?? {}, 'notices')).toBe(false);
+
+    const back = await staffCall('upgrades.rollback', { tenantId });
+    expect(back.status, JSON.stringify(back.data)).toBe(200);
+    const pins = [{ templateId, version: 1 }];
+    expect(back.data).toEqual({
+      tenantId,
+      version: 4,
+      pins,
+      notices: [
+        picksByHidden(flow, totalId),
+        actingNotice('api_key', key, 'Shop sync', totalId),
+        actingNotice('webhook', hook, 'Stock', totalId),
+      ],
+    });
+    expect(await getPublished(db)).toMatchObject({ version: 4, pins });
+    nothingSecret(back.data);
+  });
+
+  it('TUI04S01f: a revoked or expired key, a webhook that is off, another role’s and another tenant’s say nothing; a key with an end to come and a paused webhook do', async () => {
+    const { templateId, totalId } = await totalMoves('name', 'secret');
+    const other = await tenantQuiet(templateId);
+    const { tenantId, db } = await tenantQuiet(templateId);
+    await addKey(other.db, 'Of another tenant');
+    await addWebhook(other.db, 'Of another tenant');
+    await addKey(db, 'Revoked', { status: 'revoked' });
+    await addKey(db, 'Expired', { expires: '-1 second' });
+    await addWebhook(db, 'Off', 'disabled');
+    const ofMember = await addKey(db, 'Of the member role');
+    await inTenant(db, (tx) =>
+      tx.query(
+        `update tenant.api_keys set role_id = $3::uuid
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, ofMember, T.member],
+      ),
+    );
+    const target = { templateId, version: 2 };
+    const planned = async () => {
+      const found = await staffCall('upgrades.plan', { tenantIds: [tenantId], target });
+      expect(found.status, JSON.stringify(found.data)).toBe(200);
+      return (found.data as { results: Record<string, unknown>[] }).results[0] ?? {};
+    };
+    const quiet = await planned();
+    expect(quiet).toMatchObject({ ok: true });
+    expect(Object.hasOwn(quiet, 'notices')).toBe(false);
+
+    const key = await addKey(db, 'Until tomorrow', { expires: '1 day' });
+    const paused = await addWebhook(db, 'Paused', 'paused');
+    const notices = [
+      actingNotice('api_key', key, 'Until tomorrow', totalId),
+      actingNotice('webhook', paused, 'Paused', totalId),
+    ];
+    expect((await planned()).notices).toEqual(notices);
+    const [result] = await apply(templateId, [tenantId]);
+    expect(result).toMatchObject({ ok: true, version: 3 });
+    expect(result?.notices).toEqual(notices);
+  });
+
+  it('TUI04S01f: a condition that keeps its meaning gives no notice and asks for no key and no webhook; one that changes asks once', async () => {
+    for (const [formula, asked] of [
+      ['name & "!"', 0],
+      ['secret', 1],
+    ] as const) {
+      const { templateId, totalId } = await totalMoves('name', formula);
+      const { tenantId, db } = await tenantQuiet(templateId);
+      const id = await addKey(db, 'Shop sync');
+      const reads: { text: string; params: unknown[] }[] = [];
+      const seen: TenantDb = {
+        tenantId,
+        read: (fn) =>
+          db.read((tx) =>
+            fn({
+              ...tx,
+              tenantId,
+              query: (text: string, params?: unknown[]) => {
+                reads.push({ text, params: params ?? [] });
+                return tx.query(text, params);
+              },
+            } as typeof tx),
+          ),
+      };
+      const target = { templateId, version: 2 };
+      const layer = await platformApi().template_version(templateId, 2);
+      const { doc } = layer as NonNullable<typeof layer>;
+      const { notices } = await planTenantUpgrade(
+        tenantId,
+        { ...target, doc },
+        { open: () => seen },
+      );
+      expect(notices).toEqual(
+        asked === 0 ? [] : [actingNotice('api_key', id, 'Shop sync', totalId)],
+      );
+      expect(reads.length).toBeGreaterThan(0);
+      const ofActing = reads.filter(({ text }) => /api_keys|webhook_endpoints/.test(text));
+      expect(ofActing).toHaveLength(asked);
+      for (const { text, params } of ofActing) {
+        // Both tables by the tenant's id, beside the row policy; nothing secret is selected.
+        expect(params).toEqual([tenantId, [T.svc]]);
+        expect(text.match(/tenant_id = \$1::uuid/g)).toHaveLength(2);
+        expect(text).not.toMatch(/secret|last4|url|host|\*/);
+      }
+    }
+  });
+
+  it('TUI04S01f rollout: the target says so by kind and id when planned, applied and rolled back, and the platform keeps no name of it; the rollback answers the name', async () => {
+    const platform = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    for (const [was, now] of [
+      ['name', 'secret'],
+      ['secret', 'name'],
+    ] as const) {
+      const { templateId, totalId } = await totalMoves(was, now);
+      const { tenantId, db } = await tenantQuiet(templateId);
+      const named = [
+        actingNotice('api_key', await addKey(db, 'Shop sync'), 'Shop sync', totalId),
+        actingNotice('webhook', await addWebhook(db, 'Stock'), 'Stock', totalId),
+      ];
+      const nameless = named.map(({ acting: { kind, id }, ...n }) => ({
+        ...n,
+        acting: { kind, id },
+      }));
+      const made = await staffCall('rollouts.create', {
+        templateId,
+        version: 2,
+        selector: { tenantIds: [tenantId] },
+        observeMinutes: 0,
+      });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      const rolloutId = (made.data as { id: string }).id;
+      const tick = async () => {
+        const summary = await runRolloutTick({
+          budgetMs: 60_000,
+          clock: () => 0,
+          cursorPrefix: 'tui04s01f_',
+          rolloutIds: [rolloutId],
+          deps: { alert: { env: {} }, queueOf: null },
+        });
+        expect(summary.errors).toEqual([]);
+      };
+      const target = async (state: string) => {
+        const found = await staffCall('rollouts.targets', { rolloutId });
+        expect(found.status, JSON.stringify(found.data)).toBe(200);
+        const [item] = (found.data as { items: Record<string, unknown>[] }).items;
+        expect(item).toMatchObject({ state });
+        const rows = await platform(
+          'select summary::text as summary from platform.rollout_targets where rollout_id = $1::uuid',
+          [rolloutId],
+        );
+        expect(JSON.stringify(rows)).not.toMatch(/Shop sync|Stock/);
+        nothingSecret(found.data, rows);
+        return item?.notices;
+      };
+      try {
+        await tick();
+        expect(await target('planned')).toEqual(now === 'secret' ? nameless : undefined);
+        const started = await staffCall('rollouts.start', { rolloutId });
+        expect(started.status, JSON.stringify(started.data)).toBe(200);
+        await tick();
+        expect(await target('applied')).toEqual(now === 'secret' ? nameless : undefined);
+        const back = await staffCall('rollouts.rollback', { rolloutId });
+        expect(back.status, JSON.stringify(back.data)).toBe(200);
+        expect(back.data).toEqual({
+          rolledBack: 1,
+          refused: [],
+          left: 0,
+          ...(was === 'secret' ? { notices: [{ tenantId, notices: named }] } : {}),
+        });
+        nothingSecret(back.data);
+        expect(await target('rolled_back')).toEqual(was === 'secret' ? nameless : undefined);
+      } finally {
+        const of = [rolloutId];
+        await platform('delete from platform.rollout_targets where rollout_id = $1::uuid', of);
+        await platform('delete from platform.rollouts where id = $1::uuid', of);
+        await platform('delete from platform.job_cursors where name like $1', ['tui04s01f_%']);
       }
     }
   });

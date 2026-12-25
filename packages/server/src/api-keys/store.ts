@@ -102,7 +102,7 @@ export async function readApiKey(db: TenantDb, keyId: string): Promise<ApiKeyRow
 }
 
 /** A key that still opens `/api/v1`: active and not past its end. */
-const USABLE = `status = 'active' and (expires_at is null or expires_at > now())`;
+export const USABLE = `status = 'active' and (expires_at is null or expires_at > now())`;
 
 /**
  * The tenant's keys without their hashes, at most `API_KEYS_LIST_MAX`: those that still work first,

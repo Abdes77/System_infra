@@ -11,6 +11,7 @@ export {
   proposeDraftOps,
 } from './ai/builder-help.ts';
 export { countDailyKey } from './ai-limit.ts';
+export { type ActingAsRole, actingAsRoles } from './api-keys/acting.ts';
 export { type AppDeps, createApp } from './app.ts';
 export {
   DEFAULT_GRACE_DAYS,

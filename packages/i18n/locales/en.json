@@ -1906,6 +1906,11 @@
         "role_condition_hidden": "The workflow \"{{workflow}}\" runs as the role \"{{role}}\". A condition of this role ({{action}}) uses the field \"{{field}}\", and with this version that field shows something the role may not see. The workflow then picks records by a hidden value.",
         "other": "The workflow \"{{workflow}}\", which runs as the role \"{{role}}\", needs a look (field \"{{field}}\")."
       },
+      "acting": {
+        "api_key": "The API key \"{{name}}\" acts as the role \"{{role}}\". A condition of this role ({{action}}) uses the field \"{{field}}\", and with this version that field shows something the role may not see. The key then picks records by a hidden value.",
+        "webhook": "The outgoing webhook \"{{name}}\" acts as the role \"{{role}}\". A condition of this role ({{action}}) uses the field \"{{field}}\", and with this version that field shows something the role may not see. The webhook then picks records by a hidden value.",
+        "other": "\"{{name}}\", which acts as the role \"{{role}}\", needs a look (field \"{{field}}\")."
+      },
       "action": {
         "read": "which records it sees",
         "create": "which records it may create",
@@ -1916,6 +1921,10 @@
       "todo": {
         "role_condition_hidden": "What to do: change the condition of the role, or let the role see what the field shows. Until then the workflow stays on.",
         "other": "What to do: open the workflow and its role and check them. Until then the workflow stays on."
+      },
+      "actingTodo": {
+        "role_condition_hidden": "What to do about a key or a webhook: change the condition of the role or what the role may see, or give it another role: the customer makes a new one with that role and takes the old one away. Until then it stays on.",
+        "other": "What to do: check the role and what acts as it. Until then it stays on."
       }
     },
     "configTab": {

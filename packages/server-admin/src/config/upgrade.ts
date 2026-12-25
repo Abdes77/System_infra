@@ -7,7 +7,8 @@
 // by `workflowUpgradeIssues` (T08ES18b, F-21): a tenant-held workflow the upgrade changes runs as
 // no more than it did, and no more workflows are live than the tenant's `workflows.active`.
 // Beside the outcome, never among its issues, stand the `notices` (`roleConditionNotices`, TUI04S01e):
-// a service role whose own condition the write makes pick records by a value the role cannot see.
+// a role whose own condition the write makes pick records by a value the role cannot see, and which
+// workflow, API key or outgoing webhook acts as it (TUI04S01f).
 // `rollbackUpgrade` undoes the newest upgrade of one tenant (shared by `upgrades.rollback` and the
 // rollback of a rollout, T11ES02b).
 import {
@@ -33,8 +34,9 @@ import {
   type VersionInfo,
 } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
-import { workflowsActiveOf } from '@erp/server';
+import { type ActingAsRole, actingAsRoles, workflowsActiveOf } from '@erp/server';
 import {
+  changedRoleConditions,
   type RoleConditionNotice,
   roleConditionNotices,
   type WorkflowUpgradeInput,
@@ -170,6 +172,21 @@ export interface TenantUpgradePlan {
 export const withNotices = (notices: RoleConditionNotice[]): { notices?: RoleConditionNotice[] } =>
   notices.length > 0 ? { notices } : {};
 
+/**
+ * `roleConditionNotices` of a write nothing refuses. `read` gives the live API keys and webhooks
+ * that act as the roles it is asked for (`actingAsRoles`, on the tenant's own database): asked
+ * once, only for the roles whose condition changed its meaning, and not at all without one.
+ */
+async function noticesOf(
+  input: WorkflowUpgradeInput,
+  issues: readonly ConfigIssue[],
+  read: (roleIds: string[]) => Promise<ActingAsRole[]>,
+): Promise<RoleConditionNotice[]> {
+  const changed = changedRoleConditions(input);
+  if (changed.size === 0) return [];
+  return roleConditionNotices(input, issues, await read([...changed.keys()]), changed);
+}
+
 /** What `planTenantUpgrade` may be given beside the tenant and the target. */
 export interface PlanTenantUpgradeOptions {
   /** Staff's choices on merged patch overrides for this tenant (design part 4, 3.4). */
@@ -207,7 +224,10 @@ export async function planTenantUpgrade(
   };
   const workflowIssues = workflowUpgradeIssues(input);
   // An upgrade the checks refuse is not made, so there is nothing to say of it.
-  const notices = workflowIssues.length > 0 ? [] : roleConditionNotices(input, workflowIssues);
+  const notices =
+    workflowIssues.length > 0
+      ? []
+      : await noticesOf(input, workflowIssues, (ids) => db.read((tx) => actingAsRoles(tx, ids)));
   return { current, version, hasDraft, plan, workflowIssues, notices };
 }
 
@@ -310,11 +330,11 @@ function upgradeRollbackCheck(
   activeLimit: number,
   tell: (notices: RoleConditionNotice[]) => void,
 ): PublishCheck {
-  return async ({ before, after }) => {
+  return async ({ before, after, inTransaction }) => {
     const input: WorkflowUpgradeInput = { before, after, activeLimit };
     const issues = workflowUpgradeIssues(input);
     if (issues.length > 0) throw new UpgradeRollbackIssuesError(issues);
-    tell(roleConditionNotices(input, issues));
+    tell(await noticesOf(input, issues, (ids) => inTransaction((tx) => actingAsRoles(tx, ids))));
   };
 }
 
@@ -332,7 +352,8 @@ export interface RollbackUpgradeOptions {
  * nothing was written after it: a newest version that is no upgrade, or not `expectVersion` when
  * given, is refused `not_upgraded` (a later publish or rollback would be lost with it); a tenant
  * without configuration is `not_provisioned`. The answer has `notices` when the way back makes a
- * service role's own condition reach what is hidden from it (`roleConditionNotices`). Shared by `upgrades.rollback` and `rollbackRollout`.
+ * role's own condition reach what is hidden from it and something acts as that role
+ * (`roleConditionNotices`). Shared by `upgrades.rollback` and `rollbackRollout`.
  */
 export async function rollbackUpgrade(
   tenantId: string,

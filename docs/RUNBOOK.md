@@ -2403,27 +2403,36 @@ again gives the same answer. Instead:
    issues name.
 
 **An upgrade that asks for a look at a role's condition.** The upgrade or the rollback went through
-(or, in a plan, can go through), nothing was switched off and nothing is refused, but one workflow
-of that customer now picks its records by a value its own role may not see. It happens when the
+(or, in a plan, can go through), nothing was switched off and nothing is refused, but a workflow, an
+API key or an outgoing webhook of that customer now picks its records by a value its own role may not
+see. It happens when the
 condition of the role ("reads the tickets whose total is x") uses a computed field or a number, and
 the version makes that field read a field that is hidden from the role, or gives the role such a
-condition. Who sees what the workflow does can then learn the hidden value. The console says it
+condition. Who sees what the workflow does, holds the key or receives the webhook's calls can then
+learn the hidden value. The console says it
 under the change list, under the result of the upgrade and under "Roll back the last upgrade";
 `upgrades.plan`, `upgrades.apply`, `upgrades.rollback`, `rollouts.targets` and `rollouts.rollback`
 answer it as `notices`. Rollouts have no screen yet, so read their `notices` in the answer.
 
-1. Read the notice, code `role_condition_hidden`: `workflowId`, `roleId`, and the condition by
+1. Read the notice, code `role_condition_hidden`: what acts as the role, `roleId`, and the condition by
    record type (`typeId`), `action` and field (`fieldId`). `reaches` holds the ids of the hidden
    fields that field reads. The console shows names, or ids when your role may not read the
-   configuration.
+   configuration. What acts as the role is a workflow (`workflowId`), or `acting` with its `kind`
+   (`api_key` or `webhook`), its id and the name the customer gave it. `rollouts.targets` leaves that
+   name out; the answer of `rollouts.rollback` has it. Only live ones are named: not a revoked or
+   expired key, nor a webhook that is off; a paused webhook is.
 2. Decide which of the two is right:
    - The role should not depend on the hidden value: change the condition of the role to a field it
      may see. When the template holds the role, publish a new version of the template and upgrade
      the customer; when the customer holds it, agree it with their admin.
    - The role may know the value: let the role see the hidden field.
+   - Only the key or the webhook should not: give it another role. The role of a key or a webhook
+     cannot be changed, so ask the customer's admin to make a new one with that role and then revoke
+     the old key or remove the old webhook. Nothing stops it before that.
 3. Was the new formula of the field the mistake? Publish a new version of the template that takes it
    back, then upgrade the customer to it.
-4. The notice is given once, by the write that causes it: a later upgrade does not repeat it. In a
+4. A key or a webhook is not judged again when it is used, so the notice is all that says it. The
+   notice is given once, by the write that causes it: a later upgrade does not repeat it. In a
    rollout it stays on the customer's target (`rollouts.targets`). The workflow editor does not say
    it either.
 

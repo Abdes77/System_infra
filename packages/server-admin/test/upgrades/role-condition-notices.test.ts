@@ -3,9 +3,15 @@
 // condition names a field that is hidden from it in the schema after the write (a computed or
 // numbered field that came to read a hidden one, at any depth), and did not before. Such a write goes
 // through: `workflowUpgradeIssues` refuses nothing here, whoever wrote the workflow and the role.
+// TUI04S01f: the same for an API key and an outgoing webhook that acts as the role.
 import type { ConfigStack } from '@erp/config';
+import type { ActingAsRole } from '@erp/server';
 import { describe, expect, it } from 'vitest';
-import { roleConditionNotices, workflowUpgradeIssues } from '../../src/config/index.ts';
+import {
+  changedRoleConditions,
+  roleConditionNotices,
+  workflowUpgradeIssues,
+} from '../../src/config/index.ts';
 
 const id = (n: number): string => `0190f901-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const TEMPLATE = id(1);
@@ -245,6 +251,66 @@ describe('roleConditionNotices: what an upgrade says and does not refuse (TUI04S
         ),
       ).toEqual([]);
       expect(moved(role({ read: all }), 'subject', 'secret')).toEqual([]);
+    });
+  });
+
+  describe('for API keys and webhooks that act as the role (TUI04S01f)', () => {
+    const KEY = id(60);
+    const HOOK = id(61);
+    const key: ActingAsRole = { kind: 'api_key', id: KEY, name: 'Shop sync', roleId: SVC };
+    const hook: ActingAsRole = { kind: 'webhook', id: HOOK, name: 'Stock', roleId: SVC };
+    const of = ({ kind, id: actingId, name }: ActingAsRole, more: Obj = {}) => {
+      const { workflowId: _, ...rest } = notice(TOTAL, more);
+      return { ...rest, acting: { kind, id: actingId, name } };
+    };
+    const written = (was: string, now: string, svc: Obj = byTotal, flows = [flow()]) => ({
+      before: stack([svc, total(was)], flows),
+      after: stack([svc, total(now)], flows),
+      activeLimit: 50,
+    });
+
+    it('a workflow, a key and a webhook of one role: one notice each and action, the workflow’s as it was', () => {
+      const both = role({ read: picks(TOTAL), delete: picks(TOTAL) });
+      const input = written('subject', 'secret', both);
+      const actions = ['read', 'delete'];
+      const ofFlow = actions.map((action) => notice(TOTAL, { action }));
+      expect(roleConditionNotices(input, [])).toEqual(ofFlow);
+      const told = roleConditionNotices(input, [], [key, hook]);
+      expect(told).toEqual([
+        ...ofFlow,
+        ...actions.map((action) => of(key, { action })),
+        ...actions.map((action) => of(hook, { action })),
+      ]);
+      // The entry of a workflow has the members and their order it had before.
+      expect(JSON.stringify(told.slice(0, 2))).toBe(
+        JSON.stringify(roleConditionNotices(input, [])),
+      );
+      expect(Object.keys(told[0] ?? {})[0]).toBe('workflowId');
+    });
+
+    it('without any workflow, and no refusal comes of it', () => {
+      const input = written('subject', 'secret', byTotal, []);
+      expect(workflowUpgradeIssues(input)).toEqual([]);
+      expect(roleConditionNotices(input, [], [key])).toEqual([of(key)]);
+      expect([...changedRoleConditions(input).keys()]).toEqual([SVC]);
+    });
+
+    it('says nothing for another role, and names no role to ask for when no condition changed its meaning', () => {
+      const other = { ...key, roleId: id(31) };
+      expect(roleConditionNotices(written('subject', 'secret'), [], [other])).toEqual([
+        notice(TOTAL),
+      ]);
+      for (const [was, now, svc] of [
+        ['subject', 'subject & "!"', byTotal],
+        ['secret', 'secret & "!"', byTotal],
+        ['secret', 'subject', byTotal],
+        ['subject', 'secret', role({ read: all })],
+        ['subject', 'secret', role({ read: picks(TOTAL) }, {})],
+      ] as const) {
+        const input = written(was, now, svc);
+        expect(changedRoleConditions(input).size).toBe(0);
+        expect(roleConditionNotices(input, [], [key, hook])).toEqual([]);
+      }
     });
   });
 
