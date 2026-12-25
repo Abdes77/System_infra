@@ -17,6 +17,7 @@ import type {
   TenantStorage,
 } from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 import { databaseIdOf, type Sql } from './tenant-db.ts';
 import { snapshotPlacements } from './type-placements.ts';
 import { scrubUrlError as scrubbed } from './url-scrub.ts';
@@ -53,8 +54,6 @@ const POOL_SIZE = 2;
 const APPLICATION_NAME = 'erp_snapshot';
 const STATEMENT_TIMEOUT_MS = 30_000;
 const IDLE_IN_TRANSACTION_MS = 60_000;
-
-const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
 
 const hostSuffixes = new Set<string>();
 
@@ -173,10 +172,7 @@ function poolFor(override: SnapshotOverride, url: string): Sql {
       onnotice: () => {},
       // Every transaction of the session is read only, whatever the statement.
       connection: { application_name: APPLICATION_NAME, default_transaction_read_only: true },
-      types: {
-        json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-        jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-      },
+      types: JSON_TYPES,
     });
     byUrl.set(url, sql);
   }

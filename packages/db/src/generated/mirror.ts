@@ -194,7 +194,7 @@ export async function writeMirror(
       report.ddlPending,
       report.copied,
       report.total,
-      // An object or null: the driver serialises a jsonb parameter itself.
+      // An object or null: the connection encodes a jsonb parameter once (json-types.ts).
       report.lastError,
       report.windowMs,
       report.movedAt,

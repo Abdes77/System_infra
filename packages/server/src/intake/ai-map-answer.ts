@@ -537,6 +537,35 @@ const spread = <T>(items: readonly T[], max: number): readonly T[] =>
 /** So many different cells are read with both signs and with the two swapped: no more, or the time grows with the rows. */
 const MAX_SIGNED = 10_000;
 
+/** Whether a cell reads differently with other signs. */
+const hasSign = (text: string) => /[.,]/.test(text);
+type SignedCell = [text: string, code: string];
+
+/**
+ * Of the different cells that hold a sign, how many there are and `MAX_SIGNED` of them, evenly
+ * spread, each with its row's currency cell. Without a currency column they are among the column's
+ * own different texts, which are known by now: no second index of every row is made.
+ */
+function signedCells(
+  source: Source,
+  column: Column,
+  currencyAt: number | undefined,
+): { count: number; read: readonly SignedCell[] } {
+  if (currencyAt === undefined) {
+    const texts: string[] = [];
+    for (const text of source.cells(column).values) if (hasSign(text)) texts.push(text);
+    return { count: texts.length, read: spread(texts, MAX_SIGNED).map((text) => [text, '']) };
+  }
+  const cells = new Map<string, SignedCell>();
+  for (const row of source.table.rows) {
+    const text = textAt(row, column.position);
+    if (!hasSign(text)) continue;
+    const code = textAt(row, currencyAt);
+    cells.set(`${code}\n${text}`, [text, code]);
+  }
+  return { count: cells.size, read: spread([...cells.values()], MAX_SIGNED) };
+}
+
 /**
  * What the cells say of the signs of a number: they prove them, contradict them or leave them open.
  * It asks `applyPlan` itself, with the chosen signs and with the two swapped, for the different
@@ -577,17 +606,11 @@ function provenSigns(
   const names = ['number', 'currency'];
   const { defaultCurrency } = hints;
   const options = defaultCurrency === undefined ? {} : { defaultCurrency };
-  const cells = new Map<string, [string, string]>();
-  for (const row of source.table.rows) {
-    const text = textAt(row, column.position);
-    if (!/[.,]/.test(text)) continue;
-    const code = currencyAt === undefined ? '' : textAt(row, currencyAt);
-    cells.set(`${code}\n${text}`, [text, code]);
-  }
+  const { count, read } = signedCells(source, column, currencyAt);
   let chosenReads = 0;
   let swappedReads = 0;
   let differ = false;
-  for (const [text, code] of spread([...cells.values()], MAX_SIGNED)) {
+  for (const [text, code] of read) {
     const { values } = applyPlan(object, names, [text, code], options);
     const [one, two] = [amountOf(values.chosen), amountOf(values.swapped)];
     if (one !== undefined) chosenReads += 1;
@@ -596,7 +619,7 @@ function provenSigns(
   }
   if (swappedReads > chosenReads) return 'contradicted';
   // That no cell read differs proves nothing about those that were not read.
-  const isSame = !differ && cells.size <= MAX_SIGNED;
+  const isSame = !differ && count <= MAX_SIGNED;
   return isSame || chosenReads > swappedReads ? 'proven' : 'open';
 }
 

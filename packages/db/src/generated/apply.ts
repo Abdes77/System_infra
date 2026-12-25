@@ -723,7 +723,7 @@ async function keepError(tx: Tx, typeId: string, error: ItemError): Promise<void
   await tx.unsafe(
     `update tenant.record_type_placements set last_error = $2::jsonb
       where type_id = $1 and last_error is distinct from $2::jsonb`,
-    // An object: the driver serialises a jsonb parameter itself.
+    // An object: the connection encodes a jsonb parameter once (json-types.ts).
     [typeId, { ...error }],
   );
 }
@@ -1094,7 +1094,7 @@ async function indexFailed(
     if (failed) {
       await tx.unsafe(
         'update tenant.record_type_placements set last_error = $2::jsonb where type_id = $1',
-        // An object: the driver serialises a jsonb parameter itself.
+        // An object: the connection encodes a jsonb parameter once (json-types.ts).
         [row.typeId, { code: 'index_failed', fieldId }],
       );
     }
