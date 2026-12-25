@@ -29,7 +29,10 @@ export interface DatabaseRole {
 
 const APP_ROLE = { ownsDatabase: false, bypassRls: false, memberOf: [], required: true } as const;
 
-/** Every login role a tenant database needs; a later role is one more line here. */
+/**
+ * Every login role a tenant database needs; a later role is one more line here. Not
+ * `erp_finder_import`, which has nothing on a tenant database (docs/contracts/tenancy.md §1.10).
+ */
 export const DATABASE_ROLES: readonly DatabaseRole[] = [
   {
     ...APP_ROLE,

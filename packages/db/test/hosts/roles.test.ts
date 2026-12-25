@@ -45,10 +45,13 @@ const urlsOf = (kind: 'client' | 'admin' | 'migrator'): string[] => {
 };
 
 describe('DATABASE_ROLES', () => {
-  it('is the roles of pnpm db:setup and the backup role, each with its credential name', () => {
-    expect(DATABASE_ROLES.map((r) => r.name).sort()).toEqual(
-      [...Object.keys(localRoles), 'erp_backup'].sort(),
-    );
+  it('is the roles of pnpm db:setup but one and the backup role, each with its credential name', () => {
+    // The import of the place catalogue has nothing on a tenant database (tenancy.md §1.10).
+    const { erp_finder_import: platformOnly, ...tenantRoles } = localRoles;
+    expect(platformOnly).toBeDefined();
+    const names = DATABASE_ROLES.map((r) => r.name);
+    expect(names).not.toContain('erp_finder_import');
+    expect(names.sort()).toEqual([...Object.keys(tenantRoles), 'erp_backup'].sort());
     for (const { name, credential } of DATABASE_ROLES) {
       expect(credential).toMatch(/^[a-z]{2,16}$/);
       // `platform_api` finds the credential by the login name after `erp_`.

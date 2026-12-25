@@ -189,8 +189,12 @@ async function refusal(
 }
 
 describe('ensureDatabaseRoles', { timeout: 60_000 }, () => {
-  it('the list holds every role of pnpm db:setup, with the attributes it has there', async () => {
-    for (const name of Object.keys(localRoles)) {
+  it('the list holds every role of pnpm db:setup but one, with the attributes it has there', async () => {
+    // The import of the place catalogue has nothing on a tenant database (tenancy.md §1.10).
+    const { erp_finder_import: platformOnly, ...tenantRoles } = localRoles;
+    expect(platformOnly).toBeDefined();
+    expect(DATABASE_ROLES.map((r) => r.name)).not.toContain('erp_finder_import');
+    for (const name of Object.keys(tenantRoles)) {
       const role = DATABASE_ROLES.find((r) => r.name === name);
       expect(role, name).toBeDefined();
       if (!role) continue;

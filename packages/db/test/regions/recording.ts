@@ -13,7 +13,7 @@ export interface RecordedClient {
   login: string;
   /** The PostgreSQL name of the database. */
   database: string;
-  /** A tenant pool of tenant-db.ts (it alone sets `types`), not a platform or a check's client. */
+  /** A tenant pool of tenant-db.ts (`madeByTenantDb`), not a platform or a check's client. */
   tenant: boolean;
 }
 
@@ -34,6 +34,13 @@ export function resetRecorded(): void {
 
 type Fn = (...args: unknown[]) => unknown;
 
+/**
+ * Whether the client being made now is a tenant pool: `newPool` of tenant-db.ts asked for it. By
+ * the caller, because the options tell nothing: every connection sets `types` (json-types.ts).
+ */
+export const madeByTenantDb = (): boolean =>
+  /\bnewPool\b.*[\\/]tenant-db\.ts/.test(new Error().stack ?? '');
+
 export function recordPostgres<T extends { default: unknown }>(actual: T): T {
   const real = actual.default as Fn;
   const recording = (...args: unknown[]): unknown => {
@@ -43,7 +50,7 @@ export function recordPostgres<T extends { default: unknown }>(actual: T): T {
     const client: RecordedClient = {
       login: url.username,
       database: url.pathname.slice(1),
-      tenant: Boolean((args[1] as { types?: unknown } | undefined)?.types),
+      tenant: madeByTenantDb(),
     };
     recorded.made.push(client);
     for (const name of ['unsafe', 'begin', 'reserve'] as const) {
