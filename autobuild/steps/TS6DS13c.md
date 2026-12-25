@@ -27,6 +27,8 @@ command and a reading of their own (Q30.63, Q30.64), and the closing report name
   `packages/server/test/isolation/hosting.test.ts` and the shares of `bulk.test.ts` do: the slices together are checked
   to be the whole list, every assertion stays, no limit is raised and no work moves into a hook to hide its time.
 - One line in `docs/DECISIONS.md`: the suites, their command, why they are outside the run, what the owner's answer decides.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). Two cases of `tools/db/test/move.test.ts` are close to their 5 s in a full verify: "keeps both windows"
+  (4,004 ms) and the rounds of a `ready` move (3,873 ms). They belong to the cases to split; that file is under "Owns" for it.
 
 ## Read
 

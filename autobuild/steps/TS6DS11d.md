@@ -24,6 +24,8 @@ rows after the run was `copied`.
 - A run that already ended `failed` for this reason is not repaired here: the runbook of T11F says how it is run
   again.
 - The preflight's `archived_month` stays.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). The wait of a cleaning for an archive run answers `at` (as `later` does) with a code that is not in
+  `NEEDS_PERSON` of `tools/db/move-watch.mjs`, or the watch leaves that move alone.
 
 ## Read
 

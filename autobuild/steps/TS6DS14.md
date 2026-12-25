@@ -49,6 +49,8 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
   waiting job per interval of a window. Measure how many runs of the mail poll follow a window of 5 minutes, and whether a
   repeated run does harm; repair only what does. `import-schedules/fire.ts` line 249 lets only `TenantBusyError` through on
   a job's last attempt, not a hosting refusal.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). Open: a new time given while the runner opens the window comes too late (the repair belongs in the
+  engine). Reproduce it first; repair it if a window can open at a time nobody asked for any more.
 
 ## Read
 

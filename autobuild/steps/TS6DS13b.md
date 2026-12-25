@@ -15,6 +15,8 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
   or `updatedAt` is no proof until the keeper has repaired the record store's paging (T20B-F17).
 - `estimateWindow` against the real window: off by more than a factor of two, repair
   `packages/db/src/copy/plan.ts`.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). A change of the check (`copy/verify.ts`) has two forms to look at: whole (window) and in ranges
+  (online pass).
 
 ## Read
 

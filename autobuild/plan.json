@@ -53,7 +53,8 @@
     "Until TS6DS13c has split them, a case of packages/db/test/copy can pass its 5 s in a loaded full verify (runner.test.ts, 'copies a tenant with rows in every table while it writes': 4,373 ms on 24 December 2026). No limit is raised: the step that meets it splits that case by tables, as TS6DS13c's brief says, and names it in its report.",
     "A full verify takes about 2,300 s since the merge (2,284 and 2,360 s). Independent checks (typecheck, lint, check) are run at the same time in one call when run on their own; two vitest processes never run at once, the orchestrator's gate included.",
     "Screens: this track builds none. Its rows TS6DS11 and TS6DS13 of autobuild/UI_DEFERRED.md were put off before the owner's word of 23 December 2026 and belong to part 59, tracks TUI24 (the banner) and TUI20 (/databases/moves); no new row.",
-    "Order 764 (25 December 2026): the acceptance core is full; the suites of this track run by `pnpm accept:moves` and are read from docs/acceptance/moves.json (TS6DS13c, TS6DS15). The review of TS6DS09 ran on fable, not on opus as the plan said: the chain's order names moves between regions and their hooks as isolation work."
+    "Order 764 (25 December 2026): the acceptance core is full; the suites of this track run by `pnpm accept:moves` and are read from docs/acceptance/moves.json (TS6DS13c, TS6DS15). The review of TS6DS09 ran on fable, not on opus as the plan said: the chain's order names moves between regions and their hooks as isolation work.",
+    "25 December 2026, 08:14 UTC: Fable usage of the account 71 %: the reviews of TS6DS10b and TS6DS10c run on opus high and are owed in autobuild/FABLE_OWED.md (line with the commits after each review). The week resets on 31 December, 21:00 UTC: read the usage again before TS6DS11a, 11b, 11d and 14. The review of TS6DS08b ran on fable, because the step changed copy/switch.ts and copy/verify.ts."
   ],
   "requirements": {
     "Q30.50": "Move rows: platform migration 3030 with platform.tenant_moves and three client functions; pnpm db:online refuses during a move; tenancy §3 and §8",
@@ -1332,7 +1333,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
@@ -1378,7 +1379,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true

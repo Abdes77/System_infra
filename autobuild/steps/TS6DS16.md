@@ -64,6 +64,9 @@ wrote is rewritten.
   copy while the tenant has an open move.
 - Runbook, for operators (finding TS6C-L2-1, order 615): until the repair is in main nobody seals a `dispatch` credential
   (`set-credential`) for a hosted database, because one key ring opens every role's credential.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). Read `tools/db/move-watch.mjs` too. The runbook names the codes the watch leaves alone, that `run --id` or
+  a new time ends that, `--lead-hours`, the 48 hours of a drain, and that a given-up move is ended without the client and
+  admin URLs.
 
 ## Read
 

@@ -44,6 +44,11 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
   running runner would end each of its turns at once.
 - From the review of TS6DS09: the staff API cannot import `@erp/db/copy`, so it does not see a `crossRegion` hook that TS7B may register:
   it refuses a move to another region (safe), and the report names this for TS7B. Never pass a copy of the hook list.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). `scheduleTenantMove` (`packages/db/src/move-schedule.ts`): `hasFiles` is a boolean asked before
+  the call, the staff member goes in as `staffId`. `moves.reschedule` maps `too_soon` to `VALIDATION` and `not_reschedulable` to
+  `CONFLICT`; the command has no reschedule, so this is the only way to a new time. Two tenants scheduled to one target at the
+  same moment can both pass `target_full` and `target_not_empty`: lock the target's row in `platform.databases` before
+  `scheduleTenantMove` is called, for the command too, with a test of two at once.
 
 ## Read
 

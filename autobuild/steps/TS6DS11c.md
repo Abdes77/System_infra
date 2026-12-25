@@ -22,6 +22,8 @@ by itself: a person has to look at where the tenant is served. These two, and `v
 list, and an `error` may hold several codes, split by `, `: the first one known is shown.
 A cleaning stopped by a code of `MoveSafetyError` is an open move with an `error`: its text says that nothing was
 deleted and that a person has to look.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). The closed list of codes also needs `window_missed` and `notice_missing`; their text says that the
+  move needs a new time.
 
 ## Read
 

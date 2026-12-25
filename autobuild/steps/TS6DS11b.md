@@ -40,6 +40,9 @@ the old database, and a restore never reaches back across a move (Q30.57).
 - From the review of the merge (autobuild/reports/TS6D-merge-main.review.md): `packages/server-admin/src/lifecycle/auto.ts`
   lines 82 to 92 cancel a `queued` automatic deletion of a reopened tenant without looking at `DELETION_BEGUN_SQL`. A deletion
   that has begun and waits `queued` for a move must not be cancelled there: repair it with a test (the file is under "Owns").
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). The restore and deletion check of the preflight and of `scheduleTenantMove` is one function,
+  `openOperations` in `packages/db/src/move-schedule.ts`; the lock on the tenant's row belongs before `moveProblems` in
+  `scheduleTenantMove`.
 
 ## Read
 
