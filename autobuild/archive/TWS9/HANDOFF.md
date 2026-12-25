@@ -41,3 +41,10 @@ Things that cost time already:
 - For TWS10: `acceptPayment` claims its `commandId` in the command log (the same id used by `sites.orders.accept` gives `key_reused`); the procedure that offers it needs `assertMoneyActor` and the grant `customize`; lock the payment before the order.
 - For the keeper: `kpi:k1:selftest` takes 774 to 858 s against its limit of 300 s; `records:slow` has 40 s in `main` and once needed 73.1 s; `kpi:payments` took 161 to 219 s of 280; core suites stand at exactly 12,600 s, so the next core suite needs new room; `rehearse:split` missed KS1 once (1 of 10,995 requests).
 - The branch holds TWS18's report `TWS18S09.review.md` in `autobuild/archive/TWS18/reports/`, because the contract record of `countDoor` names it.
+
+## Added by chain E, 25 December 2026
+
+- The run is closed on `claude/final-build-tws9-e`: 22 of 22 steps. The sections above are the state of 24 December.
+- `TWS18S09.review.md` now lies in this archive's `reports/`: a folder `autobuild/archive/TWS18/` in `main` would make the board count TWS18 as merged, and it is not.
+- Order 684 (a job says what it does in an account that does not pay), wanted values once the form is in `main`: `payments.look`, `payments.daily`, `payments.refund.send` and `payments.tell`: `records`. They record money that already moved, give it back or tell of it, and none starts a new payment (Q45.909).
+- For TWS10: wherever one change touches both, lock the payment before the order.

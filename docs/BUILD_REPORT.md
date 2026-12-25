@@ -6270,9 +6270,9 @@ Stripe**: there is no account and no key.
 | TWS9S09 | Independent attacks on the whole track | done, reviewed; no attack got through |
 | TWS9S11 to S15 | Changes by the repaired spec: account and tax, pay address, states, refunds and accepting, KWS20 | done, reviewed |
 | TWS9S16, S17 | Strangers at the pay address counted over all processes; an older refund list never wins | done, reviewed |
-| TWS9S18 | The track on the `main` of 24 December (`d156b873f`) | done, reviewed; its checks were run by the track session (`autobuild/reports/TWS9S18.gate.md`) |
+| TWS9S18 | The track on the `main` of 24 December (`d156b873f`) | done, reviewed; its checks were run by the track session (`autobuild/archive/TWS9/reports/TWS9S18.gate.md`) |
 | TWS9S10 | The full runs and readings | done; no reviewer of its own |
-| TWS9S10b | These documents | this section; `autobuild/reports/TWS9S10b.md` |
+| TWS9S10b | These documents | this section; `autobuild/archive/TWS9/reports/TWS9S10b.md` |
 
 Readings of TWS9S10 (25 December 2026, the tree with `main` at `d156b873f`):
 
