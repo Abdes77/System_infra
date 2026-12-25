@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T04:45:37.682Z",
+   "beat": "2026-12-25T04:48:03.028Z",
    "slots": 26,
    "read": 771
   },
@@ -683,6 +683,15 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-25T03:27:00.926Z",
+   "repair": true
+  },
+  {
+   "pr": 237,
+   "what": "Board tool repair: coord.mjs reads and writes a board over 1 MiB (two files: autobuild/coord.mjs, tools/autobuild/coord.test.ts)",
+   "branch": "claude/coord-maxbuffer-e",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T04:48:03.028Z",
    "repair": true
   },
   {

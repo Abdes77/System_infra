@@ -794,20 +794,21 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
 2. Pull request 233, Chain D repairs 2: packages/intake's plan-size time test (red by chance on GitHub in 189 and 228) and its cause; packages/intake only, chain d. Deploy: nothing
-3. Pull request 138, T20C, chain e. Deploy: nothing
-4. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
-5. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
-6. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
-7. Pull request 224, Part 41: catalog entries and specs of the advertising screens (TADU1 to TADU5); documents and catalog only, no code, chain e. Deploy: Nothing
-8. Pull request 226, TUI17: the inbox and meetings, screens (part 59); reading ahead on hover, chain c. Deploy: nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy
-9. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
-10. Pull request 228, TADG follow-up: the Google binding's repairs after the isolation and money reviews (packages/ads-wire-google and documents only; imported by no app), chain e. Deploy: nothing
-11. Pull request 231, TADB follow-up: the Microsoft binding's repairs after its three reviews (packages/ads-wire-microsoft, one server test and documents; imported by no app), chain e. Deploy: nothing
-12. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-13. Pull request 234, TIMPVG, chain d. Deploy: nothing
-14. Pull request 235, TPO9, chain e. Deploy: nothing (no migration, variable, procedure, page or job; no app imports the package)
-15. Pull request 212, T06D, chain e. Deploy: platform migration 0670 only, additive (one table, functions, triggers on platform.tenants, plans, tenant_overrides, tenant_billing, auth.subscription); no variable; nothing billed until staff set ai.overage = 1
-16. Pull request 236, TAS3, chain e. Deploy: Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.
+3. Pull request 237, Board tool repair: coord.mjs reads and writes a board over 1 MiB (two files: autobuild/coord.mjs, tools/autobuild/coord.test.ts), chain e. Deploy: nothing
+4. Pull request 138, T20C, chain e. Deploy: nothing
+5. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
+6. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
+7. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
+8. Pull request 224, Part 41: catalog entries and specs of the advertising screens (TADU1 to TADU5); documents and catalog only, no code, chain e. Deploy: Nothing
+9. Pull request 226, TUI17: the inbox and meetings, screens (part 59); reading ahead on hover, chain c. Deploy: nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy
+10. Pull request 222, Chain F repairs 2: seats, amounts, CSV formulas, script answers; reviewed, GitHub green on main fccd63fb6, chain f. Deploy: no migration; the script dispatch Worker is deployed again when script steps go online
+11. Pull request 228, TADG follow-up: the Google binding's repairs after the isolation and money reviews (packages/ads-wire-google and documents only; imported by no app), chain e. Deploy: nothing
+12. Pull request 231, TADB follow-up: the Microsoft binding's repairs after its three reviews (packages/ads-wire-microsoft, one server test and documents; imported by no app), chain e. Deploy: nothing
+13. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+14. Pull request 234, TIMPVG, chain d. Deploy: nothing
+15. Pull request 235, TPO9, chain e. Deploy: nothing (no migration, variable, procedure, page or job; no app imports the package)
+16. Pull request 212, T06D, chain e. Deploy: platform migration 0670 only, additive (one table, functions, triggers on platform.tenants, plans, tenant_overrides, tenant_billing, auth.subscription); no variable; nothing billed until staff set ai.overage = 1
+17. Pull request 236, TAS3, chain e. Deploy: Tenant migration 4620_voice_recordings (one new table). Client app headers change (microphone=(self), media-src 'self' blob:). No new variable needed to start; without AZURE_SPEECH_KEY and AZURE_SPEECH_REGION speech answers not available. Feature assistant.voice starts off, in no plan.
 
 ## Who builds what
 
@@ -906,7 +907,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 772; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T04:27Z, orders read 760 of 772; 12 places
 - d: last heard from 2026-12-25T04:45Z, orders read 772 of 772; 15 places
-- e: last heard from 2026-12-25T04:45Z, orders read 771 of 772; 26 places
+- e: last heard from 2026-12-25T04:48Z, orders read 771 of 772; 26 places
 - f: last heard from 2026-12-25T04:41Z, orders read 770 of 772; 27 places
 
 ## Held by the owner
