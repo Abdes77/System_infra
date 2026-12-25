@@ -76,7 +76,7 @@ const PAGE_CHARS = 64_000_000;
 
 const BAD = { ok: false, code: 'bad_answer' } as const;
 
-const isObject = (value: Json | undefined): value is JsonObject =>
+export const isObject = (value: Json | undefined): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** An id of the vendor. A number no double holds exactly is not one: two would become one. */
@@ -170,6 +170,21 @@ function settingsIn(raw: Json | undefined): JsonObject | null {
   }
 }
 
+/** The boards a column points to, each once; `null`: they cannot be read. */
+function boardIdsIn(boards: Json | undefined): string[] | null {
+  if (!Array.isArray(boards) || boards.length > DESCRIBED) return null;
+  const ids = boards.map(idText);
+  return ids.includes(null) ? null : [...new Set(ids as string[])];
+}
+
+/**
+ * The boards the subitems of a board stand on, from the settings of its column of subitems. `null`:
+ * the settings do not say, which is never "none".
+ */
+export function childBoardsIn(settings: Json | undefined): string[] | null {
+  return boardIdsIn(settingsIn(settings)?.boardIds);
+}
+
 /**
  * The options of a status or dropdown column: a list of labels with their ids, or in the older form
  * a map from id to label. `null`: they cannot be read.
@@ -240,12 +255,9 @@ function settled(type: string, raw: Json | undefined) {
       notices.push({ code: 'number_unit', count: 1 });
     }
   } else if (settings !== null) {
-    const boards = settings.boardIds ?? [];
-    const ids =
-      Array.isArray(boards) && boards.length <= DESCRIBED ? boards.map((id) => idText(id)) : null;
-    if (ids === null || ids.includes(null)) readable = false;
+    const targets = boardIdsIn(settings.boardIds ?? []);
+    if (targets === null) readable = false;
     else {
-      const targets = [...new Set(ids as string[])];
       if (targets.length === 1) more.refersTo = targets[0] as string;
       if (targets.length > 1) {
         notices.push({ code: 'links_to_several_boards', count: targets.length });
@@ -349,6 +361,38 @@ export function boardFields(object: string, board: Json): Outcome<Paged<SourceFi
 /** The `columns` to ask the vendor for: the ids of the saved columns, each once. */
 export function askedColumns(fields: readonly SourceField[]): string[] {
   return [...new Set(fields.filter((f) => !f.key.includes('.')).map((f) => f.key))];
+}
+
+/**
+ * The vendor's types of the saved columns as a page has them, in the order of `askedColumns`.
+ * `cursor_expired`: one is gone, archived or no longer of the type that was saved, so fields and rows
+ * are read anew. A saved field keeps our type only, and several of the vendor's become one of ours:
+ * a change between two of those shows only when these types are compared from page to page.
+ */
+export function savedTypes(
+  fields: readonly SourceField[],
+  columns: Json | undefined,
+): Outcome<string[]> {
+  if (!Array.isArray(columns) || columns.length > DESCRIBED) return BAD;
+  const now = new Map<string, JsonObject>();
+  for (const column of columns) {
+    if (!isObject(column) || typeof column.id !== 'string') return BAD;
+    now.set(column.id, column);
+  }
+  const saved = new Map(fields.map((field) => [field.key, field.type]));
+  const types: string[] = [];
+  for (const id of askedColumns(fields)) {
+    const { type, archived } = now.get(id) ?? {};
+    const same =
+      typeof type === 'string' &&
+      archived !== true &&
+      type !== 'name' &&
+      !LEFT_OUT.has(type) &&
+      (TYPES.get(type) ?? 'text') === saved.get(id);
+    if (!same) return { ok: false, code: 'cursor_expired' };
+    types.push(type);
+  }
+  return { ok: true, value: types };
 }
 
 // ---------- the cells ----------
