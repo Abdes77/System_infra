@@ -16,6 +16,7 @@ import { type OwnWork, ownWork } from '../../own-api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
+import { useBottomBarHeight } from './parts/bottom-bar';
 import { Calendly, CONNECTIONS_KEY, connectionsQuery } from './scheduling/Calendly';
 import { mayListConnections } from './scheduling/calendly-model';
 import { fieldId, Section } from './scheduling/fields';
@@ -140,22 +141,6 @@ type Notice =
   | { kind: 'conflict' }
   | { kind: 'error'; key: string; loadNew?: boolean }
   | null;
-
-/** The height of the app's bottom bar, so the phone's "Save" stands above it. */
-function useBottomBarHeight(): number {
-  const [height, setHeight] = useState(0);
-  const measure = useRef(() =>
-    setHeight(
-      document.querySelector<HTMLElement>('[data-slot="bottom-nav-area"]')?.offsetHeight ?? 0,
-    ),
-  ).current;
-  useEffect(() => measure());
-  useEffect(() => {
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [measure]);
-  return height;
-}
 
 /** Keeps the cached settings no older than what was just read. */
 const keep = ({ cache }: OwnWork, read: Settings) => cache.setQueryData<Settings>(KEY, read);

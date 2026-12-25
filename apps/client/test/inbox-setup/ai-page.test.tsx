@@ -941,6 +941,31 @@ describe('who may do what', () => {
   });
 });
 
+describe('the bar with "Save" on a phone', () => {
+  const bar = () => one<HTMLElement>('[data-slot="save-bar"]');
+
+  it('stands above the bottom bar of the app', async () => {
+    const nav = document.createElement('div');
+    nav.setAttribute('data-slot', 'bottom-nav-area');
+    Object.defineProperty(nav, 'offsetHeight', { value: 57 });
+    document.body.append(nav);
+    try {
+      await open();
+      expect(bar().style.bottom).toBe('57px');
+      expect(bar().contains(save())).toBe(true);
+      expect(bar().className).not.toContain('safe-area');
+    } finally {
+      nav.remove();
+    }
+  });
+
+  it('keeps the safe area free where the app has none', async () => {
+    await open();
+    expect(bar().style.bottom).toBe('0px');
+    expect(bar().className).toContain('env(safe-area-inset-bottom,0px)');
+  });
+});
+
 describe('leaving with unsaved changes', () => {
   const dialog = () => document.querySelector('[role="dialog"]');
   const at = () => router.state.location.pathname;

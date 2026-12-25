@@ -1,7 +1,9 @@
-// The table of the inbox's setup pages (TUI18S02, QU18.17): the one place that names them, drawn
-// by the app's real router with the real shell, its data loaded before the page shows, and closed
-// to everyone the page does not let in.
-import { readdirSync, readFileSync } from 'node:fs';
+// The inbox's setup pages (TUI18S02, QU18.17) as screens of the shell: their table, which has the
+// addresses of the files in `screens/` and is the one place of the app that writes them; drawn by
+// the app's real router with the real shell, their data loaded before the page shows, listed in
+// Settings, and closed to everyone the shell's answer or the page does not let in. That the
+// server's entries are the table's: `packages/server/test/shell/setup-pages.test.ts`.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
@@ -34,15 +36,18 @@ vi.stubGlobal(
 );
 const { queryClient } = await import('../../src/api');
 const { router } = await import('../../src/router');
-const table = await import('../../src/views/settings/inbox-setup/routes');
-const { SETUP_PAGES, SetupPending } = table;
-const { Loading } = await import('../../src/views/settings/inbox-setup/parts/loading');
+const { SETUP_PAGES } = await import('../../src/views/settings/inbox-setup/routes');
 const { mayOpen } = await import('../../src/views/settings/inbox-setup/parts/access');
-// Compiled here once, so that no case waits for it.
-for (const { page, ...entry } of SETUP_PAGES) await page.load(entry);
+/** The files of the shell's that draw the pages, in the table's order; compiled here once. */
+const SCREENS = [
+  await import('../../src/screens/settings.channels'),
+  await import('../../src/screens/settings.ai-replies'),
+  await import('../../src/screens/settings.knowledge'),
+];
+await import('../../src/views/settings/index');
 
 const SRC = 'apps/client/src';
-const TABLE = 'views/settings/inbox-setup/routes.tsx';
+const TABLE = 'views/settings/inbox-setup/routes.ts';
 const label = (key: string): string =>
   key
     .replace(':', '.')
@@ -111,7 +116,7 @@ afterAll(() => {
 
 describe('the table', () => {
   it('names the pages with their label, feature and right', () => {
-    expect(SETUP_PAGES.map(({ page: _, ...entry }) => entry)).toEqual([
+    expect(SETUP_PAGES).toEqual([
       {
         path: '/settings/channels',
         labelKey: 'channels:menu.channels',
@@ -134,13 +139,30 @@ describe('the table', () => {
     for (const { labelKey } of SETUP_PAGES) expect(typeof label(labelKey)).toBe('string');
   });
 
-  it('is the only file of the app that names their addresses', () => {
+  it('has a file of the shell for each address, with a page, its data and a loading state', () => {
+    for (const [at, { path }] of SETUP_PAGES.entries()) {
+      const file = `${path.slice(1).replaceAll('/', '.')}.tsx`;
+      expect(existsSync(join(SRC, 'screens', file)), file).toBe(true);
+      expect(Object.keys(SCREENS[at] as object).sort(), file).toEqual([
+        'Pending',
+        'default',
+        'loadData',
+      ]);
+    }
+  });
+
+  it('is the only file of the app that writes their addresses', () => {
     const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) =>
       /\.tsx?$/.test(f),
     );
     expect(files.length).toBeGreaterThan(40);
     for (const { path } of SETUP_PAGES) {
-      const naming = files.filter((f) => readFileSync(join(SRC, f), 'utf8').includes(path));
+      // The head of `router.tsx` lists every address in a comment.
+      const naming = files.filter((f) =>
+        readFileSync(join(SRC, f), 'utf8')
+          .replace(/^ *\/\/.*$/gm, '')
+          .includes(path),
+      );
       expect(naming.map((f) => relative('.', f))).toEqual([TABLE]);
     }
   });
@@ -157,12 +179,12 @@ describe('the table', () => {
 });
 
 describe('the router', () => {
-  it('shows the same loading state before a page as inside it', async () => {
-    const { host } = await mount(<SetupPending />);
-    const before = host.innerHTML;
-    expect(host.querySelector('[role="status"]')?.textContent).toBe(en.channels.loading);
-    await unmount();
-    expect((await mount(<Loading />)).host.innerHTML).toBe(before);
+  it('says that a page loads while its data is slow', async () => {
+    for (const { Pending } of SCREENS) {
+      const { host } = await mount(<Pending />);
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(en.channels.loading);
+      await unmount();
+    }
   });
 
   it('draws each entry in the shell, with its label as the title', async () => {
@@ -181,11 +203,36 @@ describe('the router', () => {
     expect(callsOf('inbox.settings.get')).toHaveLength(1);
   });
 
+  it('lists in Settings the pages this member may open, each of which opens from there', async () => {
+    const listed = (host: HTMLElement) =>
+      [...host.querySelectorAll('a[data-setting]')].map((a) => a.getAttribute('data-setting'));
+    const host = await visit('/settings');
+    expect(listed(host)).toEqual(['channels', 'ai-replies', 'knowledge']);
+    await act(async () =>
+      host.querySelector<HTMLAnchorElement>('a[data-setting="ai-replies"]')?.click(),
+    );
+    await vi.waitFor(async () => {
+      await settle();
+      expect(host.querySelector('h1')?.textContent).toBe(en.channels.menu.ai);
+    });
+    expect(router.state.location.pathname).toBe('/settings/ai-replies');
+    await leave();
+    const without = meOf({ features: FEATURES.filter((f) => f !== 'inbox.ai.reply') });
+    expect(listed(await visit('/settings', without))).toEqual(['channels', 'knowledge']);
+  });
+
   it('shows the not-found page, and calls nothing, without the feature, the grant or on the app host', async () => {
     for (const { path, feature } of SETUP_PAGES) {
+      const off = meOf({ features: FEATURES.filter((f) => f !== feature) });
+      const none = meOf({ grants: { customize: false } });
+      const { shell } = meOf();
       for (const [why, me, app] of [
-        ['feature', meOf({ features: FEATURES.filter((f) => f !== feature) }), false],
-        ['grant', meOf({ grants: { customize: false } }), false],
+        ['feature', off, false],
+        ['grant', none, false],
+        // The page itself holds, also where the shell's answer still has the entry.
+        ['feature, by the page', { ...off, shell }, false],
+        ['grant, by the page', { ...none, shell }, false],
+        ['entry', meOf({ shell: { ...shell, settings: [] } }), false],
         ['app host', meOf(), true],
       ] as const) {
         onHost.app = app;

@@ -14,7 +14,7 @@ import {
   removeCustomers,
   WORKER_MS,
 } from './channel-cleanup';
-import { unique } from './helpers';
+import { openSettings, unique } from './helpers';
 import { ACME, expect, test } from './inbox-session';
 
 const SITE = 'https://www.shop.example';
@@ -59,7 +59,8 @@ test('an administrator sets up the channels, the AI and the knowledge', async ({
   const ai = (await as('inbox.ai.settings.get')).settings;
   before = ai;
 
-  await page.goto(`http://${ACME}/settings/channels`);
+  await openSettings(page, ACME, 'Channels');
+  await expect(page).toHaveURL(`http://${ACME}/settings/channels`);
   await expect(page.getByRole('heading', { name: 'Channels', level: 1 })).toBeVisible();
   const ready = page.getByRole('region', { name: 'Is the inbox ready?' });
   await expect(ready.locator('[data-slot="readiness-state"]')).toHaveText('Ready');

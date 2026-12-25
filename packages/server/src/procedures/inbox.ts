@@ -86,8 +86,33 @@ import { stageInbound } from '../inbox/stage.ts';
 import { rotateWidgetKey } from '../inbox/widget/connection.ts';
 import { takeHourlySlot } from '../limits/hourly-slots.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { mapped as storeMapped } from './records.ts';
+
+// The pages check the same (`apps/client/src/views/settings/inbox-setup/routes.ts`).
+registerShellEntries(
+  {
+    key: 'channels',
+    place: 'settings',
+    labelKey: 'channels:menu.channels',
+    icon: 'messages-square',
+    opens: { route: '/settings/channels' },
+    feature: 'inbox.core',
+    right: 'customize',
+    order: 92,
+  },
+  {
+    key: 'ai-replies',
+    place: 'settings',
+    labelKey: 'channels:menu.ai',
+    icon: 'bot',
+    opens: { route: '/settings/ai-replies' },
+    feature: 'inbox.ai.reply',
+    right: 'customize',
+    order: 94,
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

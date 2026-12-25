@@ -1,6 +1,5 @@
 // What stands in a page's place while it loads: grey bars, and a sentence for screen readers.
-// The routes' pending view (`SetupPending` in `../routes.tsx`) is drawn alike but stands apart: one
-// component for both would be a chunk of its own in the app's first load (K6).
+// Also what the shell draws while a page's data is slow (`Pending` of the files in `screens/`).
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
 

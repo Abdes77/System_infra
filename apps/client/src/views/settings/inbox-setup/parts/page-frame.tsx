@@ -27,7 +27,12 @@ export function PageFrame({
   if (!me) return null;
   if (!mayOpen(me, entry)) return <NotFound />;
   return (
-    <section className="flex max-w-6xl flex-col gap-6" aria-labelledby={titleId}>
+    // Its width never follows what stands in it: a wide table scrolls in its box and does not widen
+    // the window.
+    <section
+      className="flex w-full max-w-6xl min-w-0 flex-col gap-6 [contain:inline-size]"
+      aria-labelledby={titleId}
+    >
       <div className="flex flex-col gap-0.5">
         <h1
           id={titleId}

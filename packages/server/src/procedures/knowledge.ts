@@ -57,7 +57,20 @@ import {
   requestCrawl,
 } from '../knowledge/sources.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+// The page checks the same (`apps/client/src/views/settings/inbox-setup/routes.ts`).
+registerShellEntries({
+  key: 'knowledge',
+  place: 'settings',
+  labelKey: 'channels:menu.knowledge',
+  icon: 'book-open',
+  opens: { route: '/settings/knowledge' },
+  feature: 'knowledge.core',
+  right: 'customize',
+  order: 96,
+});
 
 /** The crawls of one site a tenant may ask for in one UTC day (the first crawl of `add` counts). */
 export const CRAWLS_PER_DAY = 3;

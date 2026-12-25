@@ -33,8 +33,11 @@ const SETTINGS = [
     'connectors.core',
     'config.edit.workflows',
   ],
+  ['channels', 'channels:menu.channels', '/settings/channels', 'inbox.core', 'customize'],
   ['imports', 'imports:menu', '/settings/imports', 'imports.scheduled', 'config.edit.workflows'],
+  ['ai-replies', 'channels:menu.ai', '/settings/ai-replies', 'inbox.ai.reply', 'customize'],
   ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
+  ['knowledge', 'channels:menu.knowledge', '/settings/knowledge', 'knowledge.core', 'customize'],
   ['voice', 'assistant:voice.page.menu', '/settings/voice', 'assistant.voice', null],
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
 ] as const;
