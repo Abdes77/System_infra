@@ -4588,6 +4588,12 @@ passed, 48 skipped; `pnpm test:e2e` passed; K1, K2, K7, KB1 to KB3 and KM1-T06D 
 slower readings above were the machine's. **K4 missed:** 1 of 5,105 requests failed (`autobuild/FINDINGS.md`, T06D-F4); a second
 reading on 24 December, same product code, lost 0 of 5,114. Both stay in `docs/KPI_LOG.md`; it is read again at the head of the lane.
 
+Second closing run after the repairs T06DR01 to T06DR03 (head e5022667, 25 December 2026, main 869ea4c4): `pnpm verify` exit 0 in
+1,553 s, 62,635 tests passed, 48 skipped; `pnpm test:e2e` passed in 2,065 s; K1 0 leaks in 2,529 cases; K2 100 %; K4 0 failed of
+5,104; KB1 to KB3 and KM1-T06D at target. The repairs came from the independent reviews on Fable
+(`autobuild/archive/T06D/reports/*.second.md`, `T06DR0*.review.md`): a tenant pays only for use beyond the allowance it had when it made
+the use, noted at the moment its limits change.
+
 Open: the suite `kpi:k1:selftest` no longer fits its 300 s (`autobuild/FINDINGS.md`, T06D-F3; not
 caused by this track).
 

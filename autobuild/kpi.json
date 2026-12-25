@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2523 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
+    "detail": "2529 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5114 requests (60/s over 85 s; A 978, B 4136; latency p50 49 ms, p95 2399 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 58 open request(s) in 489 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/0670_billing_meter.sql (release before: main at 869ea4c4d817)"
+    "detail": "0 failed of 5104 requests (60/s over 85 s; A 869, B 4235; latency p50 48 ms, p95 2227 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 116 open request(s) in 898 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/0670_billing_meter.sql (release before: main at 869ea4c4d817)"
   },
   "K5": {
     "value": 6.38,
@@ -157,10 +157,10 @@
     "detail": "19 of 19 quality cases pass; at least 10 required"
   },
   "KB1": {
-    "value": 30.75,
+    "value": 30.73,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.75 s, customer.subscription.updated -> features 30.7 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.73 s, customer.subscription.updated -> features 30.72 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
@@ -180,7 +180,7 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 3282 (9 sent, 3 open), 3383 (12 sent, 8 open), 3426 (16 sent, 4 open), 3473 (4 sent, 4 open), 3515 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.16 s (signup.start, code, signup.verify, hand-off), provisioning 0.11 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 27490 (4 sent, 4 open), 27544 (12 sent, 4 open), 27591 (8 sent, 4 open), 27629 (20 sent, 4 open), 27673 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.19 s (signup.start, code, signup.verify, hand-off), provisioning 0.14 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
   "KF3": {
     "value": 0,
@@ -202,6 +202,6 @@
     },
     "target": "100 tenants over their allowance, 45 of them with a changed one, 10 newly billed, 30 changes and back around use between two runs or over one, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer",
     "pass": true,
-    "detail": "100 tenants over their allowance (10 also with use of the previous month, 10 newly billed) and 15 controls, 25 allowances raised and 25 lowered between runs (5 of these raised back), 10 raised and lowered, 10 without overage for a while, with use before, between and after and no run between, 10 without overage for one run, 20 runs, use grown before 18; 5 kills with SIGKILL (send, then a day later; claim, then a day later; store; middle; between); 3 runs of two processes; 1056 events kept, 78 repeats dropped, 0 not countable; 4678791 units at Stripe, 4678791 beyond the allowances; 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer"
+    "detail": "100 tenants over their allowance (10 also with use of the previous month, 10 newly billed) and 15 controls, 25 allowances raised and 25 lowered between runs (5 of these raised back), 10 raised and lowered, 10 without overage for a while, with use before, between and after and no run between, 10 without overage for one run, 20 runs, use grown before 18; 5 kills with SIGKILL (send, then a day later; claim, then a day later; store; middle; between); 3 runs of two processes; 1058 events kept, 149 repeats dropped, 0 not countable; 4783133 units at Stripe, 4783133 beyond the allowances; 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer"
   }
 }
