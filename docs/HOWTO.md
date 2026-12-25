@@ -3039,3 +3039,16 @@ The first history of each property is made smaller first (`isShrunk: true`); of 
 
 A failure of the independent proof is played again with
 `node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
+
+## Show a module's settings
+
+The pages `/settings/modules` and `/settings/modules/<module>` draw every registered module from its declarations. A new module needs no screen.
+
+1. Declare the settings ("Declare a module setting", above) and add the module to `MODULE_SETTINGS`. A setting with the scope `tenant` and `tenantEditable: true` can be changed on the page.
+2. Catalog, in `packages/i18n/locales/en.json` (then `pnpm i18n:test-language`):
+   - `shell:moduleSettings.modules.<module>.title` and `.about`: the module's name and one sentence about it. Without them the list shows the module's key and no sentence;
+   - each setting's `labelKey` and `helpKey`, and the label of every option and property of its field.
+3. The field itself is drawn by `SettingField` of `@erp/ui/setting-field` from the description of the field (`f` of `@erp/settings-registry`). A list of choices or an object needs no form of its own. A new kind of field needs its place in `packages/ui/src/components/setting-field/`; `isKnownField` there says which kinds it draws.
+4. Who sees it: the pages need the grant `customize`; the procedures `settings.module.list`, `get`, `set` and `reset` need the feature `settings.module` too. Without the feature the page says what module settings do and whom to ask.
+5. Staff set presets for the same declarations on `/setting-presets` of the admin app.
+6. Tests: the component tests in `apps/client/test/`, and `pnpm test packages/server/test/isolation/settings-module.test.ts`.

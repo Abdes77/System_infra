@@ -7279,3 +7279,61 @@ Not verified:
   (`packages/server/test/isolation/access-scopes.test.ts`, set-up), TADK-F2
   (`packages/server-admin/test/plans/billing-policies.test.ts`), TADK-F3 (`tools/db/prune-test-tenants.test.ts`,
   120 s time-out on a grown test database).
+
+## Final build, track TUI08
+
+Track TUI08 built the screens for plans, trials, billing, limits and module settings, and repaired the server code that charges money. **This part describes what stands on the branch, not a closed track**: the steps S01 to S05 passed their gates; S06 to S16 and the later work are written and reviewed (`autobuild/reports/TUI08*.review.md`) and their gates have not run. S16c (pictures) and S17 (acceptance run) have not been done. S16b changed nothing: main has no `registerShellEntries`. The newest state is `autobuild/handoff/TUI08/HANDOVER.md`.
+
+### Screens
+
+Feature keys as the contracts name them. All staff pages are of the feature `admin.core`; the right named is the staff permission. There are no pictures yet.
+
+| Route | App | Who sees it | Feature |
+| --- | --- | --- | --- |
+| `/plans`, `/plans/$planKey` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/billing-policies` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/trials` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/limits` | admin | `usage.read` | `admin.core` |
+| `/setting-presets` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/tenants/$tenantId?tab=plan` (plan, features, limits, preset) | admin | staff with the customer page; changes `plans.write` | `admin.core` |
+| `/tenants/$tenantId?tab=billing` (stage, rules, extend a trial) | admin | staff with the customer page; changes `billing.override` | `admin.core` |
+| `/billing` | client | every member; paying and changing only the billing user; the trial also for `manageMembers` | `core`; plan and seat change `billing.self_service` |
+| `/settings/usage` | client | `manageMembers` | `core` |
+| `/settings/modules`, `/settings/modules/$module` | client | `customize` | `settings.module` |
+| `/signup`, `/signup/done` | client, `app.` host | anybody who signs up | `core` |
+
+Also: `tenants.reopen` on the customer's page opens a closed workspace again (`tenants.write`), and the list of workspaces shows a member his closed ones. New or extended procedures: `settings.module.list`, the plan's name in `billing.status`, `staff.settingPresets.modules`, `settingPreset` in `overrides.get`, an `expectedVersion` on `plans.save` and `trials.offers.save` (without it a save still overwrites), and `alerts.resolve` (`alerts.manage`; its page is TUI19's). The three entries for the shell are in `apps/client/src/views/plan-pages/entries.ts`.
+
+### Server repairs
+
+Platform migrations 5980 to 5989, additive. The release order is in `docs/RUNBOOK.md`, "The whole release of track TUI08 in its order".
+
+- Payments are applied once: one Checkout session per workspace (5980) and per signup (5981), an event is recorded only after it was applied, a second subscription is cancelled with an alert, and a payment that matches no signup makes no workspace (5987).
+- Order of events: a state from Stripe is never written over a newer one (5983); `billing.change` saves only over the state it read.
+- Also: an alert closed by a person stays closed (5982); limits and descriptions stored as a JSON string (5984, `pnpm db:repair-5984`); fixed lock and shut dates end with the debt (5985); plans that are not public, at signup and for their own workspace (5986, 5988); closed workspaces of a person (5989).
+
+### Deviations
+
+- A customer cannot stop a subscription in our app: no procedure does it. It is asked of us.
+- A customer whose plan lacks `billing.self_service` changes his seats only in Stripe's billing portal, within the bounds set there per product (`docs/HUMAN_TODO.md` item 5.3, "Billing portal"). Our checks and the audit log do not see that change.
+- A locked module page says what module settings do and whom to ask, not what they cost. The cost is not proven until the entries are in the shell's registry (S16b).
+
+### Not verified
+
+- The whole browser suite, `pnpm test:a11y`, the slow tests (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
+- A green `pnpm verify` on the final head is not recorded here.
+- K2 and K6, the first load (`pnpm bundle:report`; `autobuild/specs/TUI08/first-load.json` holds the bound), `pnpm kpi:billing`. K1 was last read after an earlier merge of main (0 leaks in 3,831 cases, commit dd9cb94e99), not on the final head.
+- The browser specs `e2e/plan-and-settings.spec.ts` and `e2e/admin/plans-billing.spec.ts` took longer than the 30 s each that their gates allow, on a loaded machine.
+- Nothing was run against the real Stripe. Do check 9.TUI08-1 of `docs/HUMAN_TODO.md` before the release.
+
+### Known and open
+
+- A cancellation to a day other than the period's end still reads as paid (needs a migration).
+- Bank debit at Stripe stays off (`docs/HUMAN_TODO.md` 1.TUI08-2); no yearly plan beside a monthly one (1.TUI08-5).
+- `signup.start`'s first payment page stays payable after a signup was started again, and two people can take the last place of an offer (1.TUI08-6, 1.TUI08-7).
+- Some states of the alerts `billing_duplicate`, `billing_duplicate_late` and `billing_unprovisioned` cannot be closed by hand and stay open (review of S12d).
+- Amounts in RSD are rounded on the screen by Chromium (review of S13).
+- The server answers `custom` for several refusals of a setting, so the page says only "This value is not allowed" (reviews of S09 and S15). Leaving a module's page drops unsaved changes without a question.
+- A session that ends during signup leads to the list of workspaces, which shows none until the workspace is made.
+- The staff overview calls every closed workspace "payment is overdue", also one whose trial ended (review of reopening).
+- The findings with a home are in `autobuild/FINDINGS.md`.

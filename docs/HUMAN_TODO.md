@@ -381,7 +381,7 @@ explains each one in one line. Make each secret fresh, for example with
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans off. Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (a customer who wants to stop asks us). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For

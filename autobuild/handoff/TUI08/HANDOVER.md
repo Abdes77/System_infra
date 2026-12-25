@@ -8,8 +8,8 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
   run is PAUSED (plan: 5 of 28). By the chain session's ruling the branch lands AS ONE pull request; its text is `PR_BODY.md` beside this file.
 - Reviews in `autobuild/reports`: S06 `S06-review-report.md` here and `TUI08-trial-limits.review.md`; S07a `TUI08S07a.review.md`; S07b `TUI08S07b.review.md`; S08 `TUI08S08.review.md`; S09 `TUI08S09.review.md`; S10 `TUI08S10.review.md`; S11 `TUI08S11.review.md`; S12a `TUI08S12a.review.md`; S12c `TUI08S12c.review.md`; S12d `TUI08S12d.review.md`; S12 `TUI08S12.review.md`; S14 `TUI08S14.review.md`; S12b `TUI08S12b.review.md`; S13a `TUI08S13a.review.md`; S13b `TUI08S13b.review.md`; S13c `TUI08S13c.review.md`; S13 `TUI08S13.review.md`; S15 `TUI08S15.review.md`; S16 `TUI08S16.review.md`.
   Later repairs: `TUI08-{chain-f-money,debt-settled,fixed-dates,signup-plan,second-reading-*,signin-repairs,ended,reopen,merge}.review.md`.
-- **Four steps are NOT done:** S16b (main has no shell registry: nothing to change, three lines for the shell are owed), S16c (pictures of every screen), S17 (acceptance:
-  only the verify and K1 below), S18 (documents: being written, come as a commit). Commit e6aefe5a1 says "S06 to S16c"; right is S06 to S16.
+- **Not done:** S16b (main has no shell registry: nothing to change; the three lines for it are in `shell-lines.md` beside this file), S16c (pictures of every screen), S17 (acceptance:
+  only the verify and K1 below). S18 (documents) is written; its gate has not run. Commit e6aefe5a1 says "S06 to S16c"; right is S06 to S16.
 - The full verify runs since 03:23 on 33c48b7f0 (code). Its result comes in the next commit of this folder; no line here means: not known to be green.
 
 ## Owed
@@ -32,8 +32,8 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - S13a: `always_invoice` for every change of interval; hosted check 9.TUI08-1 and 1.TUI08-5 in `docs/HUMAN_TODO.md` stay until done.
 - Never raise a time limit, never loosen a test. The dialog, the shell and `MoneyControl` belong to other tracks (no page here uses it).
 - The two payment signatures and permissions are unchanged; that must stay so.
-- Owed by the chain session, on the stronger model, BEFORE the pull request lands: reading S12a, S12c, S12d, S13a, S13b, S13c (send it
-  the commit range when they are closed). `autobuild/FABLE_OWED.md` has the lines.
+- The reading of S12a to S13c on the stronger model is done by the chain session: `autobuild/handoff/reviews/tui08-fable-server.md` on `claude/youthful-faraday-hk8jed`
+  (verdict B; its MUST-1 is repaired here). The repairs made after it were not read on the stronger model.
 
 ## Owed to others
 - TUI19 (alerts page): `alerts-resolve-contract.md`; tell it any change. Platform migrations 5980 to 5989 are TUI08's.
