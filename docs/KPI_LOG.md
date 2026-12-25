@@ -2758,6 +2758,19 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | KEEPER7 (before: main fccd63fb6) | K6 | navigation p95 80.4 ms; shell 320.82 kB gzip | target met; visited p95 80.4 ms, hovered p95 58 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 63.6 ms; shell 321.96 kB gzip | target met; visited p95 63.6 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 83.5 ms; shell 321.96 kB gzip | target met; visited p95 83.5 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TUI06S15b | K6 | navigation p95 75 ms; shell 323.89 kB gzip | target met; visited p95 75 ms, hovered p95 40.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 62 ms; shell 323.88 kB gzip | target met; visited p95 62 ms, hovered p95 38 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 58.2 ms; shell 323.89 kB gzip | target met; visited p95 58.2 ms, hovered p95 38.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 54.5 ms; shell 323.89 kB gzip | target met; visited p95 54.5 ms, hovered p95 29.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI06S15c | K6 | navigation p95 62.4 ms; shell 320.17 kB gzip | target met; visited p95 62.4 ms, hovered p95 43.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 72.1 ms; shell 320.17 kB gzip | target met; visited p95 69.1 ms, hovered p95 72.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 90.4 ms; shell 320.17 kB gzip | target met; visited p95 90.4 ms, hovered p95 56.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 74.7 ms; shell 321.21 kB gzip | target met; visited p95 74.7 ms, hovered p95 55.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 63.7 ms; shell 321.2 kB gzip | target met; visited p95 63.7 ms, hovered p95 56.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 80.3 ms; shell 321.21 kB gzip | target met; visited p95 80.3 ms, hovered p95 51.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 64.5 ms; shell 321.2 kB gzip | target met; visited p95 64.5 ms, hovered p95 63.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 97.3 ms; shell 321.21 kB gzip | target met; visited p95 97.3 ms, hovered p95 54.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 56.6 ms; shell 325.57 kB gzip | target met; visited p95 56.6 ms, hovered p95 30.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIP14S05b | K5 | signup 4.9 s; provisioning 1.03 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-25 | TIP14S05b | K6 | navigation p95 44.1 ms; shell 325.96 kB gzip | target met; visited p95 44.1 ms, hovered p95 34 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIP14S05b | KTIP14A | 0 | target 0 met: no code or data of a panel before its tab is opened; loader calls and requests counted by module-panels.test.tsx (in pnpm verify, exit 0) and the browser test of e2e/a11y/client.spec.ts (passed). Exception: the service worker (sw.ts) fetches every file of the build after installing, lazy chunks too, so a panel's code reaches the device in the background; the page did not ask for it |

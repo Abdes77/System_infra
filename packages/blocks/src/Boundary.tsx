@@ -13,6 +13,7 @@ import {
   Suspense,
   useContext,
   useMemo,
+  useRef,
 } from 'react';
 import type { AnyBlockDefinition, BlockNode, BlockProps, EventPayload } from './contract.ts';
 import { useBlockRuntime, usePageScope } from './hooks.ts';
@@ -224,6 +225,24 @@ function AskedBlock(props: BlockBoundaryProps & { def: AnyBlockDefinition }) {
   return shown ? <KnownBlock {...props} /> : null;
 }
 
+/**
+ * The component of a definition for one mounted block. A block drawn first through the lazy
+ * component keeps it: the loaded component in its place would be another element type, so the next
+ * drawing would mount the block anew, lose its state and ask for its data a second time. A lazy
+ * component whose load failed is forgotten (`load`) and replaced.
+ */
+function useBlockComponent(def: AnyBlockDefinition): LazyBlock | BlockComponent {
+  const held = useRef<{ def: AnyBlockDefinition; Block: LazyBlock | BlockComponent }>(null);
+  const loaded = loadedComponents.get(def);
+  const now = held.current;
+  if (now?.def === def && (now.Block === loaded || now.Block === lazyComponents.get(def))) {
+    return now.Block;
+  }
+  const Block = loaded ?? lazyComponent(def);
+  held.current = { def, Block };
+  return Block;
+}
+
 function KnownBlock({
   def,
   node,
@@ -240,6 +259,7 @@ function KnownBlock({
       return { ok: false as const, error };
     }
   }, [def, node]);
+  const Block = useBlockComponent(def);
   if (!migrated.ok) {
     // The error names members and keys of the settings; those of a made screen are its writer's text.
     const { error } = migrated;
@@ -247,7 +267,6 @@ function KnownBlock({
     console.warn(showOnly ? `block "${def.type}": its settings were refused (${reason})` : error);
     return <BlockPlaceholder reason="migrate" type={def.type} />;
   }
-  const Block = loadedComponents.get(def) ?? lazyComponent(def);
   return (
     <BlockErrorBoundary type={def.type} node={node}>
       <Suspense
