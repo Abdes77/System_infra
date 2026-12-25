@@ -17,18 +17,13 @@ import { UPLOAD_HOST } from '../constants.ts';
 import { failed, readAnswer } from '../errors.ts';
 import { at, idOf, objectIdOf } from '../read.ts';
 import { get, post } from '../request.ts';
+import { pageOfPlan } from './post.ts';
 
 const TOKEN = 'OAuth {{secret:oauthAccessToken}}';
 /** Meta names no rhythm for a Reel; Instagram's is taken. */
 const WAIT: WireWait = Object.freeze({ kind: 'wait', ms: 60_000, most: 5 });
 /** Visible ASCII only, and no user info: the host stands right before the path. */
 const UPLOAD_PATH = /^\/[\x21-\x7e]*$/;
-
-function pageOfPlan(t: SendPlan): string {
-  const page = idOf(t.account.externalId);
-  if (page === null) throw new TypeError('the account must be 1 to 20 digits');
-  return page;
-}
 
 /** The one video of a Reel; what no caller may give is refused. */
 function videoOf(t: SendPlan): SendMedia & { url: string } {
@@ -139,6 +134,11 @@ export function reelState(json: unknown): ReelState {
   if (!VIDEO_STATUS.has(video)) return null;
   if (!PHASES.every((name) => isNamed(phase(name, 'status'), PHASE_STATUS))) return null;
   if (!isNamed(published, PUBLISH_STATUS)) return null;
+  // `gone` and `failed` let the caller begin anew, so neither is said of a Reel that is on its way to the
+  // Page, or whose publishing is done without a word on how it ended: it may stand there.
+  const publishing = phase('publishing_phase', 'status');
+  if (publishing === 'in_progress') return is('working');
+  if (isComplete(publishing) && published === undefined) return null;
   if (video === 'expired') return is('gone');
   const hasFailed = PHASES.some(
     (name) =>
@@ -149,10 +149,9 @@ export function reelState(json: unknown): ReelState {
   if (video === 'error' || video === 'upload_failed' || hasFailed || published === 'error') {
     return is('failed');
   }
-  if (phase('publishing_phase', 'status') === 'in_progress') return is('working');
   if (published === 'draft' || published === 'scheduled') return is('unseen');
   if (phase('processing_phase', 'status') === 'in_progress') return is('working');
-  if (phase('publishing_phase', 'status') === 'not_started') return is('unseen');
+  if (publishing === 'not_started') return is('unseen');
   return null;
 }
 

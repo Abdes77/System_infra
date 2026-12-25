@@ -8,7 +8,7 @@
     "headers": {},
     "body": {
       "video_id": "8001",
-      "upload_url": "https://rupload.facebook.com/video-upload/v27.0/8001"
+      "upload_url": "https://rupload.facebook.com/video-upload/8001"
     }
   },
   "value": {
@@ -16,7 +16,7 @@
     "values": {},
     "draftId": "8001",
     "addresses": {
-      "reel": "https://rupload.facebook.com/video-upload/v27.0/8001"
+      "reel": "https://rupload.facebook.com/video-upload/8001"
     },
     "keptUntil": null
   }

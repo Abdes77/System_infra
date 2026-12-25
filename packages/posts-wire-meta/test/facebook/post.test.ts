@@ -254,6 +254,8 @@ describe('what no caller may give', () => {
 
   it.each<[string, Partial<SendPlan>]>([
     ['a picture without an address', { media: [picture(1, { url: null })] }],
+    ['a picture with an empty address', { media: [picture(1, { url: '' })] }],
+    ['a video said to be a JPEG', { media: [picture(1, { kind: 'video' })] }],
     ['a PNG', { media: [picture(1, { format: 'png' })] }],
     ['a video', { media: [picture(1, { kind: 'video', format: 'mp4' })] }],
     ['a picture and a link', { media: pictures(1), link: { url: 'https://e.x', title: null } }],
@@ -265,7 +267,9 @@ describe('what no caller may give', () => {
   ])('%s', (_name, more) => {
     const bad = plan(more);
     expect(() => preparePost(bad, NOTHING_PREPARED)).toThrow(TypeError);
-    expect(() => publishPost(bad, NOTHING_PREPARED)).toThrow(TypeError);
+    // With every picture uploaded, so that nothing but the input itself is refused.
+    const all = two(Object.fromEntries(bad.media.map((_, i) => [`photo.${i}`, String(7001 + i)])));
+    expect(() => publishPost(bad, all)).toThrow(TypeError);
   });
 
   it.each(['1,2', 'x', '3002/feed', '', '3001_1'])('a picture id %j out of done', (id) => {
@@ -284,6 +288,7 @@ describe('what no caller may give', () => {
     expect(() => preparePost(t, two({ 'photo.1': '7002' }))).toThrow(TypeError);
     const many = two({ 'photo.0': '1', 'photo.1': '2', 'photo.2': '3' });
     expect(() => publishPost(t, many)).toThrow(TypeError);
+    expect(() => preparePost(t, many)).toThrow(TypeError);
     expect(() => publishPost(t, two({ 'photo.0': '7001' }))).toThrow(TypeError);
   });
 });

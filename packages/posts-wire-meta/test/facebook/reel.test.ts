@@ -149,11 +149,15 @@ describe('from the plan to accepted', () => {
       ok: true,
       value: { state: 'accepted', externalId: '8001', otherIds: ['9001'] },
     });
-    const bad = json(200, { success: true, post_id: 'x' });
-    expect(readPublishReel(bad, READY)).toStrictEqual({
-      ok: true,
-      value: { state: 'accepted', externalId: '8001' },
-    });
+    // One that cannot be read, and one that is the video itself, name nothing further.
+    for (const post_id of ['x', '8001']) {
+      expect(readPublishReel(json(200, { success: true, post_id }), READY)).toStrictEqual({
+        ok: true,
+        value: { state: 'accepted', externalId: '8001' },
+      });
+    }
+    // Without the video's id a look could not ask about it.
+    expect(readPublishReel(answer, NOTHING_PREPARED)).toStrictEqual(UNCLEAR);
   });
 
   it.each([[{}], [{ success: false }], [{ video_id: '8001' }]])(
@@ -206,6 +210,9 @@ describe('the begin', () => {
     ['user info', { video_id: '8001', upload_url: 'https://a@rupload.facebook.com/x' }],
     ['a placeholder', { video_id: '8001', upload_url: `${ADDRESS}?x={{secret:oauthAccessToken}}` }],
     ['a space', { video_id: '8001', upload_url: `${ADDRESS} x` }],
+    ['a port', { video_id: '8001', upload_url: 'https://rupload.facebook.com:444/x' }],
+    ['a fragment', { video_id: '8001', upload_url: `${ADDRESS}#x` }],
+    ['a backslash', { video_id: '8001', upload_url: `${ADDRESS}\\x` }],
   ])('with %s is unclear', (_name, body) => {
     expect(readPrepareReel(json(200, body), plan(), NOTHING_PREPARED)).toStrictEqual(UNCLEAR);
     expect(NOTHING_PREPARED.draftId).toBeNull();
@@ -297,9 +304,40 @@ const ROWS: [string, Seen, State, Then][] = [
     null,
     'unclear',
   ],
+  // With `not_started` these would else be `unseen`, and a look would allow a second finish.
+  [
+    'a publish_status nobody named, not started',
+    ['ready', 'complete', 'complete', 'not_started', 'live'],
+    null,
+    'unclear',
+  ],
+  [
+    'an uploading status nobody named, not started',
+    ['ready', 'done', 'complete', 'not_started'],
+    null,
+    'unclear',
+  ],
   ['expired', ['expired', 'complete'], 'gone', 'gone'],
   ['error', ['error', 'complete'], 'failed', 'media'],
   ['upload_failed', ['upload_failed', 'error'], 'failed', 'media'],
+  [
+    'upload_failed alone',
+    ['upload_failed', 'in_progress', 'not_started', 'not_started'],
+    'failed',
+    'media',
+  ],
+  [
+    'an error of a phase as a text',
+    ['ready', 'complete', 'complete', 'not_started', undefined, { error: 'x' }],
+    'failed',
+    'media',
+  ],
+  [
+    'an empty text as an error',
+    ['ready', 'complete', 'complete', 'not_started', undefined, { error: '' }],
+    'unseen',
+    'ready',
+  ],
   ['a phase in error', ['processing', 'complete', 'error', 'not_started'], 'failed', 'media'],
   [
     'publish_status error',
@@ -339,6 +377,57 @@ const ROWS: [string, Seen, State, Then][] = [
     'working',
     'unclear',
   ],
+  // What may stand on the Page, or is on its way there, is never begun anew.
+  [
+    'publishing, though expired',
+    ['expired', 'complete', 'complete', 'in_progress'],
+    'working',
+    'unclear',
+  ],
+  [
+    'publishing, though in error',
+    ['error', 'complete', 'complete', 'in_progress'],
+    'working',
+    'unclear',
+  ],
+  [
+    'publishing, though a phase failed',
+    ['processing', 'complete', 'error', 'in_progress'],
+    'working',
+    'unclear',
+  ],
+  [
+    'publishing, though publish_status error',
+    ['ready', 'complete', 'complete', 'in_progress', 'error'],
+    'working',
+    'unclear',
+  ],
+  [
+    'publishing done, though expired',
+    ['expired', 'complete', 'complete', 'complete'],
+    null,
+    'unclear',
+  ],
+  [
+    'publishing done, though in error',
+    ['error', 'complete', 'complete', 'completed'],
+    null,
+    'unclear',
+  ],
+  [
+    'publishing done, though a phase failed',
+    ['ready', 'complete', 'error', 'complete'],
+    null,
+    'unclear',
+  ],
+  [
+    'publishing done with an error',
+    ['ready', 'complete', 'complete', 'complete', 'error'],
+    'failed',
+    'media',
+  ],
+  ['publishing failed', ['ready', 'complete', 'complete', 'error'], 'failed', 'media'],
+  ['expired before the finish', ['expired', 'complete', 'complete', 'not_started'], 'gone', 'gone'],
   ['a draft', ['ready', 'complete', 'complete', 'completed', 'draft'], 'unseen', 'ready'],
   [
     'a draft still uploading',
@@ -424,6 +513,8 @@ describe('what no caller may give', () => {
     ['no file', { media: [] }],
     ['two files', { media: [video(), video()] }],
     ['a picture', { media: [mediaOf()] }],
+    ['a picture said to be mp4', { media: [video({ kind: 'picture' })] }],
+    ['an empty address', { media: [video({ url: '' })] }],
     ['a mov', { media: [video({ format: 'mov' })] }],
     ['no address', { media: [video({ url: null })] }],
     ['a link', { link: { url: 'https://example.com', title: null } }],

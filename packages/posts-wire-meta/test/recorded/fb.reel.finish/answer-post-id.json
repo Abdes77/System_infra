@@ -1,8 +1,8 @@
 {
   "page": "https://developers.facebook.com/docs/graph-api/reference/page/video_reels",
   "read": "2026-12-24",
-  "confirmed": true,
-  "note": "",
+  "confirmed": false,
+  "note": "The page names post_id among the members of its Return Type; no sample of a finish shows it (live list: fb_reel_post_id).",
   "answer": {
     "status": 200,
     "headers": {},

@@ -19,7 +19,8 @@ import { instantOf, msOf } from '../time.ts';
 /** How long Meta keeps a picture that is not published. */
 const KEPT_MS = 24 * 60 * 60 * 1000;
 
-function pageOfPlan(t: SendPlan): string {
+/** The Page a plan is for; a TypeError for what is no id. */
+export function pageOfPlan(t: SendPlan): string {
   const page = idOf(t.account.externalId);
   if (page === null) throw new TypeError('the account must be 1 to 20 digits');
   return page;
