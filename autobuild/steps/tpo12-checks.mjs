@@ -397,7 +397,11 @@ const modes = {
     for (const id of ['TPO12S07', 'TPO12S08']) if (!new RegExp(`^- ${id}:`, 'm').test(read('docs/DECISIONS.md'))) errors.push(`docs/DECISIONS.md has no line "- ${id}: ..."`);
     const report = read('autobuild/reports/TPO12S08.md').split('\n');
     for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'For TPO1:', 'For TPO2:', 'For TPO9:', 'For chain E:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
-    const base = run('git', ['log', '-1', '--format=%H', '--grep=^TPO12S06']).stdout.trim() || 'HEAD';
+    // What this step itself deletes: against the commit before its build, or HEAD while it is not committed.
+    // A line the session reworded between two steps, or a merge brought, is not this step's.
+    const subject = `${ITS_OWN}: ${JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === ITS_OWN)?.title}`;
+    const built = run('git', ['log', '--format=%H%x09%s']).stdout.split('\n').map((l) => l.split('\t')).filter(([, title]) => title === subject).at(-1)?.[0];
+    const base = built ? `${built}^` : 'HEAD';
     for (const l of run('git', ['diff', '--numstat', base, '--', 'docs', `:!${RESEARCH}`]).stdout.split('\n').filter(Boolean)) if (l.split('\t')[1] !== '0') errors.push(`lines deleted: ${l}`);
   },
 };
