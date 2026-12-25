@@ -113,9 +113,10 @@ const slice = () => ({
   deadline: new Date(Date.now() + 60_000),
   left: () => 60_000,
   checkpoint: async () => {},
+  databaseNow: async () => new Date(),
 });
-const start = (preview: string) =>
-  requestRun({ previewRunId: preview, confirmSubdomain: t.subdomain }, staff.actor(), { source });
+const start = (preview: string, of: RestoreTestTenant = t) =>
+  requestRun({ previewRunId: preview, confirmSubdomain: of.subdomain }, staff.actor(), { source });
 
 beforeAll(async () => {
   stubStores();
@@ -139,14 +140,16 @@ describe('the start of a restore', () => {
   it.each(['export', 'delete'] as const)(
     'is refused while an operation "%s" of the tenant is open',
     async (kind) => {
-      const preview = await insertRun(t.tenantId, { state: 'done' });
-      const operation = await createOperation(t.tenantId, kind, { notBefore: new Date(0) });
+      // Only a closed tenant can have a deletion.
+      const of = kind === 'delete' ? closed : t;
+      const preview = await insertRun(of.tenantId, { state: 'done' });
+      const operation = await createOperation(of.tenantId, kind, { notBefore: new Date(0) });
       for (const state of ['queued', 'running']) {
         await sql('update platform.tenant_operations set state = $2 where id = $1::uuid', [
           operation.id,
           state,
         ]);
-        await expect(start(preview)).rejects.toMatchObject({
+        await expect(start(preview, of)).rejects.toMatchObject({
           kind: 'CONFLICT',
           code: 'lifecycle_operation_open',
         });
@@ -154,7 +157,7 @@ describe('the start of a restore', () => {
       await sql(`update platform.tenant_operations set state = 'cancelled' where id = $1::uuid`, [
         operation.id,
       ]);
-      const { runId } = await start(preview);
+      const { runId } = await start(preview, of);
       await cancelRun(runId, staff.actor(), { source });
     },
     CASE_MS,
@@ -296,24 +299,35 @@ describe('while a restore is being started', () => {
     'a deletion does not begin',
     async () => {
       const preview = await insertRun(closed.tenantId, { state: 'done' });
-      const runner = createDeleteRunner({ cancelSubscriptions: false });
-      const operation = {
-        id: newId(),
-        tenantId: closed.tenantId,
+      const entered: string[] = [];
+      const runner = createDeleteRunner({
+        cancelSubscriptions: false,
+        // The look under the lock comes before the first phase; the later ones would refuse as well.
+        afterPhase: (next) => {
+          entered.push(next);
+          throw new Error(`the deletion went on to ${next}`);
+        },
+      });
+      const operation = await createOperation(closed.tenantId, 'delete', {
+        notBefore: new Date(0),
         requestedBy: staff.staffId,
-        cursor: {},
-        progress: null,
-      };
+      });
       const read = await askedDuringStart(closed.tenantId, preview, () =>
-        runner.run(operation as never, slice() as never),
+        runner
+          .run({ ...operation, cursor: {} } as never, slice() as never)
+          .catch((error: Error) => error.message),
       );
       expect([read.first, read.answer]).toEqual(['waits', { failed: 'restore_open' }]);
+      expect(entered).toEqual([]);
       const [left] = await authDb('admin').query(
         'select status from platform.tenants where id = $1::uuid',
         [closed.tenantId],
       );
       expect(left).toEqual({ status: 'closed' });
       await cancelRun(read.runId, staff.actor(), { source });
+      await sql(`update platform.tenant_operations set state = 'cancelled' where id = $1::uuid`, [
+        operation.id,
+      ]);
     },
     CASE_MS,
   );

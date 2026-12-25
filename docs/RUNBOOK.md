@@ -1867,7 +1867,10 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
    deleted; an export of it waits for the end of a real run (`tenants.export` answers
    `restore_open`). A restore does not start while an export or a deletion of the tenant is queued
-   or running (`lifecycle_operation_open`): wait until the export has ended, or cancel it.
+   or running (`lifecycle_operation_open`): wait until the export has ended, or cancel it. For a
+   closed workspace it can be the automatic deletion that waits its 7 days: do not cancel that one
+   (a cancelled one is never made again until the workspace is closed anew), but give the workspace
+   more time with `lifecycle.setRetention`, a day more than 7 days away, which ends it without that.
 6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
    `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
    `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does
