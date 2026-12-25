@@ -37,6 +37,7 @@ import { writeCommandRow } from '../../src/procedures/csv-import.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { casesEnded, it } from '../isolation/cases.ts';
 import {
+  AMOUNT,
   answer,
   crmWorkspace,
   DEAL,
@@ -383,6 +384,50 @@ describe("records.import: the importer's present rights", () => {
     expect(await stateOf(id)).toMatchObject({ status: 'failed', failed: 1, chunks: 0 });
     expect((await stateOf(id))?.errors).toEqual(report.errors);
     expect(await dealCount('Hid')).toBe(0);
+  });
+
+  it('a field hidden from the importer since is not named by importStatus, whatever named it', async () => {
+    await roleOf(ws.mover, ROLE_IDS.admin);
+    const id = await start(ws.mover, 'name,stage,amount\r\nCut 1,lead,abc\r\n,lead,\r\n');
+    expect(await runAll()).toEqual(['done']);
+    const [amount, name] = [
+      { row: 2, field: 'amount' },
+      { row: 3, field: 'name' },
+    ];
+    const errorsNow = async () => {
+      const res = await call(ws.mover, 'records.importStatus', { importId: id });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as State).errors;
+    };
+    expect(await errorsNow()).toMatchObject([amount, name]);
+    const [first, second] = await errorsNow();
+    // The other ways a stored row error names a field: its id, a path into it, its second column.
+    await withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      await c.query('update tenant.imports set errors = $2::jsonb where id = $1::uuid', [
+        id,
+        JSON.stringify([
+          first,
+          second,
+          ...[AMOUNT, `${AMOUNT}.value`, 'amount_currency', 'amounts', null].map((field) => ({
+            row: 4,
+            field,
+            message: 'x',
+          })),
+        ]),
+      ]);
+      await c.query('commit');
+    });
+    await roleOf(ws.mover, LIMITED_ROLE);
+    expect(await errorsNow()).toEqual([
+      { ...first, field: null },
+      second,
+      ...[null, null, null, 'amounts', null].map((field) => ({ row: 4, field, message: 'x' })),
+    ]);
+    // The importer who sees the field again reads its name again: nothing stored was changed.
+    await roleOf(ws.mover, ROLE_IDS.admin);
+    expect((await errorsNow())[0]).toEqual(first);
   });
 
   it('a read-only column is handled as importCsv handles it', async () => {
