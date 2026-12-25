@@ -282,6 +282,25 @@ describe('refusals', () => {
     ]);
   });
 
+  it('hides a list the document gives another name, under the name Jobber knows', () => {
+    const aliased = list('quote_ids: quotes', 'id');
+    const world = jobberWorld();
+    const [first] = ask(world, aliased, { first: 1 }).data.quote_ids.nodes;
+    expect(first).toEqual({ id: 'Z2lkOi8vSm9iYmVyL1F1b3RlLzE=' });
+    world.hide('Quote', 'nulls');
+    const nulls = ask(world, aliased, { first: 2 });
+    expect(nulls.data.quote_ids.nodes).toEqual([null, null]);
+    expect(nulls.errors).toEqual([
+      { message: 'An object of type Quote was hidden due to permissions' },
+    ]);
+    world.hide('Quote', 'nothing');
+    const nothing = ask(world, aliased, { first: 2 });
+    expect('data' in nothing).toBe(false);
+    expect(nothing.errors).toEqual([
+      { message: 'The field quotes on an object of type Query was hidden due to permissions' },
+    ]);
+  });
+
   it('can say nothing about hidden users', () => {
     const world = jobberWorld();
     world.hide('User', 'silent');
@@ -645,6 +664,14 @@ describe('edit', () => {
     expect(rest.quote.lineItems.pageInfo.endCursor).toBe('n2');
     const notes = edited(NOTES, { first: 2 }, { row: mark }).data.clients.nodes;
     expect(notes[1].notes.nodes[0].mark).toBe(true);
+  });
+
+  it('writes into a list the document gives another name', () => {
+    const aliased = list('quote_lines: quotes', 'id lineItems(first: 2) { nodes { id } }');
+    const { quote_lines } = edited(aliased, { first: 2 }, { row: mark, next: 'n3' }).data;
+    expect(quote_lines.nodes[0].mark).toBeUndefined();
+    expect(quote_lines.nodes[0].lineItems.nodes[0].mark).toBe(true);
+    expect(quote_lines.nodes[1].lineItems.pageInfo.endCursor).toBe('n3');
   });
 
   it('leaves what is no page of rows', () => {

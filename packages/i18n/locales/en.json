@@ -2636,6 +2636,37 @@
         }
       }
     },
+    "jobber": {
+      "name": "Jobber",
+      "operations": {
+        "import_page": {
+          "label": "Read a page of a list"
+        },
+        "import_rest": {
+          "label": "Read the lines of a quote or the notes of a client"
+        },
+        "import_fields": {
+          "label": "Read the custom fields of a list"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_account": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "list": "List",
+          "id": "Quote or client id",
+          "object": "Fields of",
+          "kind": "Kind of field",
+          "first": "Rows per page",
+          "cursor": "Next page mark",
+          "updated_since": "Changed since",
+          "newest_first": "Last changed first",
+          "ids_only": "Only ids"
+        }
+      }
+    },
     "google_ads": {
       "name": "Google Ads"
     },

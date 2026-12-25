@@ -934,8 +934,12 @@ export function jobberWorld(): JobberWorld {
     const [error] = result.errors ?? [];
     if (error !== undefined) return failed(error.message, requested);
     const errors = new Set<string>();
-    const rootKey = rootField(document)?.name.value ?? '';
-    const made = finish(JSON.parse(JSON.stringify(result.data)), errors, rootKey);
+    const top = rootField(document);
+    const rootKey = top?.name.value ?? '';
+    const shown = top === undefined ? rootKey : nameInAnswer(top);
+    // What is hidden is told by the vendor's own name of a list, whatever the document calls it.
+    const data = renamed(JSON.parse(JSON.stringify(result.data)), shown, rootKey);
+    const made = renamed(finish(data, errors, rootKey) as Row, rootKey, shown);
     const nothing = [...errors].some((message) => message.startsWith('The field'));
     return reply(200, {
       ...(!nothing && { data: made }),
@@ -1058,6 +1062,12 @@ function rootField(document: DocumentNode): FieldNode | undefined {
     : undefined;
 }
 
+/** The name a field has in the answer: its alias, when the document gives one. */
+const nameInAnswer = (field: FieldNode): string => field.alias?.value ?? field.name.value;
+
+const renamed = (row: Row, from: string, to: string): Row =>
+  Object.fromEntries(Object.entries(row).map(([key, value]) => [key === from ? to : key, value]));
+
 /** The root field of a request's document, and the list of lines or notes that holds its rows. */
 function rowsOf(req: RecordedRequest): { root: FieldNode; nested: string | null } | null {
   const sent = sentOf(req);
@@ -1107,7 +1117,7 @@ function edit(req: RecordedRequest, body: JsonObject, change: AnswerChange): Jso
   const found = rowsOf(req);
   const out = JSON.parse(JSON.stringify(body)) as JsonObject;
   if (found === null || !isObject(out.data)) return out;
-  const top = (out.data as Row)[found.root.name.value];
+  const top = (out.data as Row)[nameInAnswer(found.root)];
   if (!isObject(top)) return out;
   const parents = Array.isArray(top.nodes) ? (top.nodes as Row[]) : [top];
   const connections = (
