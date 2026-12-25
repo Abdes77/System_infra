@@ -7322,7 +7322,7 @@ Platform migrations 5980 to 5989, additive. The release order is in `docs/RUNBOO
 
 - The whole browser suite, `pnpm test:a11y`, the slow tests (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
 - A green `pnpm verify` on the final head is not recorded here.
-- K2 and K6, the first load (`pnpm bundle:report`; `autobuild/specs/TUI08/first-load.json` holds the bound), `pnpm kpi:billing`. K1 was last read after an earlier merge of main (0 leaks in 3,831 cases, commit dd9cb94e99), not on the final head.
+- K2 and K6, the first load (`pnpm bundle:report`; `autobuild/specs/TUI08/first-load.json` holds the bound), `pnpm kpi:billing`. K1 is read: 0 leaks in 3,920 cases on 33c48b7f0.
 - The browser specs `e2e/plan-and-settings.spec.ts` and `e2e/admin/plans-billing.spec.ts` took longer than the 30 s each that their gates allow, on a loaded machine.
 - Nothing was run against the real Stripe. Do check 9.TUI08-1 of `docs/HUMAN_TODO.md` before the release.
 

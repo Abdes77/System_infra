@@ -1,5 +1,7 @@
 <!-- Title: Final build, TUI08: plans, trials, billing, limits and module settings (part 59) -->
-Branch `claude/final-build-tui08`. Verify and K1: **VERIFY_LINE**
+Branch `claude/final-build-tui08`. **NOT READY TO LAND: the acceptance runs below are owed.**
+K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 3,920 cases, tables 130 of 130, procedures 307 of 307, jobs 69 of 69.
+`pnpm verify` on the same commit: VERIFY_LINE (while this word stands here the run has not ended: not known to be green)
 
 ## What it is
 **For staff:** pages for plans (content, price key, limits), billing policies, trial offers, a workspace's plan and billing tabs, extending a trial with a reason, the limits report, presets of module settings; opening a closed workspace again; closing a payment alert with a note (procedures; its page is TUI19's).
@@ -33,7 +35,7 @@ Branch `claude/final-build-tui08`. Verify and K1: **VERIFY_LINE**
 docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59-1 (a plan that is not public), C59-2 (a customer who owes money and buys again), C59-3 (opening a closed workspace again). Also C6-1 (access after a subscription ended), which stands in chain F's pull request 214.
 
 ## Not verified
-- The whole browser suite and `test:a11y` did not run on this tree: GitHub's `e2e` on this pull request is that run. New journeys: `e2e/admin/plans-billing.spec.ts`, `plans-offers.spec.ts`, `e2e/plan-and-settings.spec.ts`; alone, on a busy machine, they took 22 to 36 s against their 30 s.
+- The whole browser suite and `test:a11y` did NOT run on this tree, neither here nor at GitHub (its runs were cancelled, board order 675). Both must be green before this lands. New journeys: `e2e/admin/plans-billing.spec.ts`, `plans-offers.spec.ts`, `e2e/plan-and-settings.spec.ts`; alone, on a busy machine, they took 22 to 36 s against their 30 s.
 - K2, K6, the first load, `kpi:billing` and the slow tests did not run on this tree. `packages/server-admin/test/lifecycle/stack.slow.test.ts:478` is red on plain main too.
 - Nothing was checked against the real Stripe, only against its written pages and `tools/stripe-mock`.
 - No set of pictures of the screens yet (step S16c).

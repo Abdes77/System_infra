@@ -13,9 +13,12 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - The full verify runs since 03:23 on 33c48b7f0 (code). Its result comes in the next commit of this folder; no line here means: not known to be green.
 
 ## Owed
-1. A green `pnpm verify`, then `pnpm kpi:k1 --gate`, each alone on a quiet machine; then K1 on the chain's machine and the pull request.
-2. Not run on this tree: the whole browser suite and `test:a11y` (GitHub's `e2e` on the pull request is that run), slow tests (`stack.slow.test.ts` "drops the old
+1. A green `pnpm verify` on 33c48b7f0 or later (log `.tmp/TUI08-shared-verifyF2.log`, only on this session's machine). K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 3,920 cases, tables 130 of 130, procedures 307 of 307, jobs 69 of 69.
+2. Not run on this tree: the whole browser suite and `test:a11y` (neither here nor at GitHub: its runs on pull request 232 were cancelled, order 675), slow tests (`stack.slow.test.ts` "drops the old
    month" is red on plain main too), K2, K6, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`. Nothing was checked against the real Stripe.
+   Commands, each alone: `pnpm test:e2e --shard=1/3`, `2/3`, `3/3`; `pnpm accept:run --only test:a11y --strict`; `pnpm kpi:billing`;
+   `K6_STEP=TUI08S17 pnpm accept:run --only kpi:k2,kpi:k6 --strict`; `pnpm bundle:report`. Then S16c by its brief.
+   Chain F reads pull request 232 independently (order 726): take its findings from the board.
 3. Known, not repaired: a cancellation to a day other than the period's end still reads as paid (needs a migration); in `reopen.ts`
    `removalBegun` is to be replaced by the one of chain F's lifecycle branch; a deadlock is possible between `billing_subscription_save` and a
    deletion (one of the two fails and is repeated; by reading only).
