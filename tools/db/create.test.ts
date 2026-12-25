@@ -70,6 +70,14 @@ describe('the command line', () => {
       confirm: 'acme',
       target: 'test',
     });
+    const gone = ['--remove', 'acme', '--confirm', 'acme', '--project-gone', 'cool-salad-123456'];
+    expect(parseCreateArgs(gone)).toMatchObject({ projectGone: 'cool-salad-123456' });
+    expect(refusal([...CREATE, '--project-gone', 'x'])).toMatch(
+      /^--project-gone belongs to --remove/,
+    );
+    const odd = refusal([...gone.slice(0, 5), 'Not An Id']);
+    expect(odd).toMatch(/^--project-gone must be the id of the project/);
+    expect(odd).not.toContain('Not An Id');
   });
 
   it('refuses a missing option or value with the usage', () => {

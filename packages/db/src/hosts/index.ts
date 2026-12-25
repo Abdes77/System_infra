@@ -45,14 +45,23 @@ export interface HostAdapter {
   create(input: CreateInput): Promise<HostDatabase>;
   /**
    * The database `remove` would drop, by the stored reference or its exact name, once its owner can
-   * connect; null when there is none. Makes and changes nothing. A host that removes nothing has none.
+   * connect; null when the host shows none. Host `neon` shows a key of another account no project
+   * either, so null for a stored `projectId` is no proof that it is gone. Makes and changes nothing.
+   * A host that removes nothing has none.
    */
   find?(input: {
     id: string;
     providerRef: ProviderRef;
   }): Promise<Omit<HostDatabase, 'poolerHost'> | null>;
-  /** A database that is gone already counts as removed. */
-  remove(input: { id: string; providerRef: ProviderRef }): Promise<void>;
+  /**
+   * A database that is gone already counts as removed, so the caller asks `find` first. Host `neon`
+   * awaits `beforeDelete` with the project's id directly before it asks for the deletion.
+   */
+  remove(input: {
+    id: string;
+    providerRef: ProviderRef;
+    beforeDelete?: (projectId: string) => Promise<void>;
+  }): Promise<void>;
 }
 
 export type HostErrorCode =

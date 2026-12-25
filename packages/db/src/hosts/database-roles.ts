@@ -38,7 +38,9 @@ export const DATABASE_ROLES: readonly DatabaseRole[] = [
   { ...APP_ROLE, name: 'erp_client', credential: 'client', connection: 'pooled' },
   { ...APP_ROLE, name: 'erp_admin', credential: 'admin', connection: 'pooled' },
   // Direct, not pooled: the job workers get their direct address (docs/RUNBOOK.md, "Run the job
-  // workers"), and only they read this credential.
+  // workers"). Not only they can read its stored credential: `platform_api.dispatch_endpoint` (3023)
+  // hands it to every client and staff process, and it is sealed under the key ring they all hold.
+  // So `createDatabase` stores none for a hosted server until the queue has a key ring of its own.
   { ...APP_ROLE, name: 'erp_dispatch', credential: 'dispatch', connection: 'direct' },
   // The nightly copy (docs/RUNBOOK.md, "Restore a backup or a point in time").
   {

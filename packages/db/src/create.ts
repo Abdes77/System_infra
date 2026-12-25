@@ -90,6 +90,8 @@ export interface CreateDatabaseDeps {
   roles?: readonly DatabaseRole[];
   /** Tests only: replaced only together with `roles` of scratch names (refused otherwise). */
   isLoopback?(host: string): boolean;
+  /** Tests only: as for `removeDatabase`. */
+  inProject?(database: string): boolean;
 }
 
 export interface CreateDatabaseResult {
@@ -119,6 +121,8 @@ const REGISTRY_FAILED = 'the registry of the platform database could not be read
 
 /** The advisory lock of every run that creates or removes the database `id`. */
 const lockOf = (id: string): string => `erp:db-create:${id}`;
+/** The advisory lock of a creation that makes the roles of the server `<host>:<port>`. */
+const serverLockOf = (server: string | null): string => `erp:db-create-server:${server}`;
 
 /** Whether a variable of any role names the URL of `id`: it would win over a stored credential. */
 function namedByEnvironment(id: string, env: Env): boolean {
@@ -133,25 +137,31 @@ interface RegistryRow {
   host: HostKind;
   state: string;
   providerRef: ProviderRef;
+  /** What a finished removal left (migration 3016): the reference of what it removed. */
+  removedRef: ProviderRef | null;
 }
 
 async function readRow(sql: postgres.Sql, id: string): Promise<RegistryRow | null> {
   const [row] = await sql.unsafe(
-    `select kind, region, host, state, provider_ref as "providerRef"
+    `select kind, region, host, state, provider_ref as "providerRef", removed_ref as "removedRef"
        from platform.databases where id = $1`,
     [id],
   );
   return row ? (row as unknown as RegistryRow) : null;
 }
 
-/** Migration 3010 brings the table; the stage `migrated` writes to it. */
-async function requireVersionsTable(sql: postgres.Sql): Promise<void> {
-  const [table] = await sql.unsafe(
-    `select pg_catalog.to_regclass('platform.database_versions') is not null as present`,
+/** Migration 3010 brings the table the stage `migrated` writes to, 3016 the note of a removal. */
+async function requirePlatform(sql: postgres.Sql): Promise<void> {
+  const [has] = await sql.unsafe(
+    `select pg_catalog.to_regclass('platform.database_versions') is not null as versions,
+            exists (select 1 from pg_catalog.pg_attribute
+                     where attrelid = pg_catalog.to_regclass('platform.databases')
+                       and attname = 'removed_ref') as removals`,
   );
-  if (table?.present) return;
+  const lacks = !has?.versions ? '3010' : !has.removals ? '3016' : null;
+  if (lacks === null) return;
   throw new CreateDatabaseError(
-    'the platform database lacks migration 3010; run pnpm db:migrate first',
+    `the platform database lacks migration ${lacks}; run pnpm db:migrate first`,
   );
 }
 
@@ -233,6 +243,25 @@ async function refuseUsedServer(
   }
 }
 
+/**
+ * Whether the role is made on a hosted server without a stored credential. Every client process can
+ * read that of `dispatch` and holds the key ring it would be sealed with, so none is stored until the
+ * queue has a key ring of its own (finding F29).
+ */
+const isUnstored = (role: DatabaseRole): boolean => role.credential === 'dispatch';
+
+/** What the operator does about it. */
+const unstoredLine = (id: string, role: DatabaseRole): string =>
+  `role ${role.name} was made, its password shown to nobody; no ${role.credential} credential is ` +
+  'stored, and none is to be stored until the queue has a key ring of its own. For background ' +
+  'work until then: as the owner, ' +
+  `alter role ${role.name} password '...', and put its URL into the environment as ` +
+  `DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}, in the staff project and at the workers, and in ` +
+  'the client project while its cron stands in for them, before the database is opened to tenants ' +
+  '(docs/RUNBOOK.md, "Run the job workers"). An active database without a usable dispatch access ' +
+  'raises the critical alert worker_down, so that alert can stand from the end of this creation ' +
+  'until the variable is deployed';
+
 /** The passwords of the local server's roles by role name, as `pnpm db:setup` set them. */
 function localPasswords(): Map<string, string> {
   const urls = Object.values(localDbEnv('dev')).map((url) => new URL(url ?? ''));
@@ -247,6 +276,10 @@ function localPasswords(): Map<string, string> {
  * The host `neon` finds a project by its name, and that can be one of another platform with the
  * same id, whose database has the same name and owner (no `server_in_use`). A run migrates only
  * after its credentials are stored, so a migrated database without one is not this registry's.
+ *
+ * Whether the server serves already is told by its address and by what the migrator owns there; both
+ * miss a server under another name whose database belongs to the host's owner role. So before a role
+ * that exists gets a new password, the server's other databases are looked into (finding F9).
  */
 async function makeRoles(
   id: string,
@@ -255,6 +288,7 @@ async function makeRoles(
   stored: ReadonlyMap<string, string | null>,
   local: boolean,
   ready: () => Promise<void>,
+  inProject: CreateDatabaseDeps['inProject'],
 ): Promise<Map<string, string>> {
   const owner = connect(ownerUrl);
   try {
@@ -278,13 +312,25 @@ async function makeRoles(
       for (const role of roles) {
         const url = stored.get(role.credential);
         if (url && existing.has(role.name)) continue;
+        // Its password is stored nowhere; the owner may have given it one since.
+        if (isUnstored(role) && existing.has(role.name)) continue;
         // A role that is gone gets the password its credential holds.
         passwords.set(role.name, (url && passwordsOf(url).at(-1)) || newRolePassword());
       }
     }
+    const database = decodeURIComponent(new URL(ownerUrl).pathname.slice(1));
+    if ([...passwords.keys()].some((name) => existing.has(name))) {
+      const inUse = await databasesInUse(owner, ownerUrl, inProject);
+      if (inUse.some((name) => name !== database)) {
+        throw new CreateDatabaseError(
+          `the server of database ${id} already holds another database in use, whose logins new ` +
+            'passwords would lock out; each database needs a server of its own',
+        );
+      }
+    }
     await ready();
     const result = await ensureDatabaseRoles(owner, {
-      database: decodeURIComponent(new URL(ownerUrl).pathname.slice(1)),
+      database,
       roles,
       password: (role) => passwords.get(role.name) ?? null,
     });
@@ -450,7 +496,7 @@ export async function createDatabase(
     const { sql, holdsLock } = run;
     const done = (stage: CreateStage) => run.ends(() => deps.onStage?.(stage));
 
-    await requireVersionsTable(sql);
+    await requirePlatform(sql);
     const row = await readRow(sql, id);
     checkRow(row, opts, warn);
     if (row?.state === 'active') return { id, already: true, skippedRoles: [] };
@@ -471,20 +517,45 @@ export async function createDatabase(
     const stored = await readStored(sql, id, roles, keys);
     // Stages 2 to 4 repeat without harm, and they need the owner. Of a database made by hand only
     // the operator has its URL; once the credentials are stored the run goes on without it.
+    const known = stored.get('migrator');
+    const storedAway = typeof known === 'string' && !isLocal(known);
     const stands = roles.every((role) =>
-      stored.has(role.credential) ? stored.get(role.credential) !== null : !role.required,
+      stored.has(role.credential)
+        ? stored.get(role.credential) !== null
+        : !role.required || (storedAway && isUnstored(role)),
     );
     const withoutOwner = host === 'postgres' && !opts.ownerUrl && stands;
-    const refuseUsed = async (url: string) => {
-      if (!isLocal(url)) await refuseUsedServer(sql, id, url, env, keys);
+    // From this look until the credentials are stored nobody else makes roles on that server: the
+    // next look finds it by the stored credential. Refused, not made to wait: it is taken by then.
+    const servers = new Set<string>();
+    const claimServer = async (url: string) => {
+      if (isLocal(url)) return;
+      const lock = serverLockOf(serverOf(url));
+      if (!servers.has(lock)) {
+        const [held] = await sql.unsafe(
+          'select pg_catalog.pg_try_advisory_lock(pg_catalog.hashtextextended($1, 0)) as ok',
+          [lock],
+        );
+        if (held?.ok !== true) {
+          throw new CreateDatabaseError(
+            `another creation is under way on the server of database ${id}; each database needs a ` +
+              'server of its own, and no password was changed',
+          );
+        }
+        servers.add(lock);
+      }
+      await refuseUsedServer(sql, id, url, env, keys);
     };
-    if (host === 'postgres' && !withoutOwner) await refuseUsed(parseOwnerUrl(opts.ownerUrl).href);
+    if (host === 'postgres' && !withoutOwner) {
+      await claimServer(parseOwnerUrl(opts.ownerUrl).href);
+    }
     if (await isStandbyPrimary(sql)) warn(STANDBY_WARNING);
 
     if (!row) await addDatabase(sql, { id, kind, region, host, note: opts.note });
     await done('registered');
 
     const credentials = new Set([...stored].flatMap(([role, url]) => (url === null ? [] : [role])));
+    let away = storedAway;
     if (withoutOwner) {
       await done('host');
       await done('roles');
@@ -503,9 +574,18 @@ export async function createDatabase(
       await done('host');
 
       run.doing = `the server of database ${id} could not be prepared`;
-      await refuseUsed(made.ownerUrl);
+      await claimServer(made.ownerUrl);
       const local = isLocal(made.ownerUrl);
-      const passwords = await makeRoles(id, made.ownerUrl, roles, stored, local, holdsLock);
+      away = !local;
+      const passwords = await makeRoles(
+        id,
+        made.ownerUrl,
+        roles,
+        stored,
+        local,
+        holdsLock,
+        deps.inProject,
+      );
       await done('roles');
 
       run.doing = `the credentials of database ${id} could not be stored`;
@@ -513,14 +593,25 @@ export async function createDatabase(
       await sql.begin(async (tx) => {
         for (const role of roles) {
           const password = passwords.get(role.name);
-          if (password === undefined) continue;
+          if (password === undefined || (away && isUnstored(role))) continue;
           const url = credentialUrl(made, role, password);
           await setCredential(tx, { id, role: role.credential }, url, keys);
           credentials.add(role.credential);
         }
       });
       forgetCredentials(id, env);
+      for (const lock of servers) {
+        await sql.unsafe(
+          'select pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended($1, 0))',
+          [lock],
+        );
+      }
     }
+    // Made, and without a stored credential: not a role this database does without.
+    const unstored = roles.filter(
+      (role) => away && isUnstored(role) && !credentials.has(role.credential),
+    );
+    for (const role of unstored) warn(unstoredLine(id, role));
     await done('credentials');
 
     run.doing = `database ${id} could not be migrated`;
@@ -545,7 +636,9 @@ export async function createDatabase(
     await holdsLock();
     await setDatabase(sql, { id, state: 'active' }, gate, 'preparing');
     await done('active');
-    const skipped = roles.filter((role) => !credentials.has(role.credential));
+    const skipped = roles.filter(
+      (role) => !credentials.has(role.credential) && !unstored.includes(role),
+    );
     return { id, already: false, skippedRoles: skipped.map((role) => role.name) };
   });
 }
@@ -554,6 +647,11 @@ export interface RemoveDatabaseOptions {
   id: string;
   /** The id once more. */
   confirm: string;
+  /**
+   * The operator's word that the project of this id was deleted at the host by hand: the id of the
+   * project as `provider_ref` holds it. Believed only when the host shows no such project.
+   */
+  projectGone?: string;
   /** As for `createDatabase`. */
   env?: Env;
 }
@@ -572,11 +670,20 @@ export interface RemoveDatabaseDeps {
 export interface RemoveDatabaseResult {
   id: string;
   /**
-   * False: nothing was dropped, because the host holds none (any more), or because it was made by
-   * hand (host `postgres`) and is removed by hand there.
+   * False: nothing was dropped, because the host holds none (any more), because it was made by hand
+   * (host `postgres`) and is removed by hand there, or because it was removed by an earlier run.
    */
   hostRemoved: boolean;
 }
+
+/**
+ * A refusal after a look that was made: what the host holds is not to be dropped. Any other error
+ * of a look says that it could not be made.
+ */
+class NotToBeDropped extends CreateDatabaseError {}
+
+const isCertain = (error: unknown): boolean =>
+  error instanceof NotToBeDropped || (error instanceof HostError && error.code === 'mismatch');
 
 /** The schemas of a database in use: a tenant's data, who is served, the platform's own data. */
 const SCHEMAS_IN_USE = ['tenant', 'hosting', 'platform'];
@@ -622,10 +729,12 @@ class RolledBack extends Error {}
 /**
  * Throws unless every row of `hosting.tenants` in the database behind `tenantSql` lets it go:
  * `moved`; `restored` in a restored copy; `active` for a deleted customer, whose row the deletion
- * keeps: no row in `platform.tenants` and none left in schema `tenant` there.
+ * keeps: no row in `platform.tenants` and none left in schema `tenant` there. A tenant with rows in
+ * schema `tenant` and none in `hosting.tenants` does not let it go either. What is left there of a
+ * tenant that moved away goes with the database.
  *
- * The forced policy of that table binds its owner too, who would see no row and count none, so it
- * is read in a transaction that lifts the force and is always rolled back.
+ * The forced policies of these tables bind their owner too, who would see no row and count none, so
+ * they are read in a transaction that lifts the force and is always rolled back.
  */
 async function requireNoTenants(
   sql: postgres.Sql,
@@ -637,20 +746,26 @@ async function requireNoTenants(
   const keep = (what: string) => kept.set(what, (kept.get(what) ?? 0) + 1);
   const look = async (tx: postgres.TransactionSql): Promise<never> => {
     await tx.unsafe(`set local lock_timeout = '10s'`);
-    await tx.unsafe('alter table hosting.tenants no force row level security');
-    // A policy that hid a row all the same would now be an error.
-    await tx.unsafe('set local row_security = off');
-    const tenants = await tx.unsafe('select tenant_id::text as id, state from hosting.tenants');
-    await tx.unsafe('set local row_security = on');
     const tables = await tx.unsafe(
       `select relname::text as name from pg_catalog.pg_class
         where relnamespace = pg_catalog.to_regnamespace('tenant')
           and relkind in ('r', 'p') and not relispartition order by 1`,
     );
-    const anyRow = tables.map(
-      ({ name }) => `exists (select 1 from tenant.${quoteIdent(name)} where tenant_id = $1::uuid)`,
+    const names = tables.map(({ name }) => `tenant.${quoteIdent(name)}`);
+    await tx.unsafe(
+      ['hosting.tenants', ...names]
+        .map((name) => `alter table ${name} no force row level security;`)
+        .join('\n'),
     );
+    // A policy that hid a row all the same would now be an error.
+    await tx.unsafe('set local row_security = off');
+    const tenants = await tx.unsafe('select tenant_id::text as id, state from hosting.tenants');
+    const holders = new Set<string>();
+    for (const name of names) {
+      for (const { id: holder } of await tx.unsafe(tenantsIn(name))) holders.add(String(holder));
+    }
     for (const { id: tenantId, state } of tenants) {
+      const leaves = holders.delete(tenantId);
       if (state === 'moved' || (state === 'restored' && kind === 'restore')) continue;
       if (state !== 'active') {
         keep(state);
@@ -659,17 +774,10 @@ async function requireNoTenants(
       const [customer] = await sql.unsafe('select 1 from platform.tenants where id = $1::uuid', [
         tenantId,
       ]);
-      if (customer) {
-        keep(state);
-        continue;
-      }
-      await tx.unsafe(`select pg_catalog.set_config('app.tenant_id', $1, true)`, [tenantId]);
-      const [left] = await tx.unsafe(
-        `select $1::uuid is null or ${anyRow.join(' or ') || 'false'} as held`,
-        [tenantId],
-      );
-      if (left?.held !== false) keep('active (deleted, with rows left)');
+      if (customer) keep(state);
+      else if (leaves) keep('active (deleted, with rows left)');
     }
+    if (holders.size > 0) kept.set('without a row in hosting.tenants', holders.size);
     throw new RolledBack();
   };
   await tenantSql.begin(look).catch((error: unknown) => {
@@ -677,10 +785,32 @@ async function requireNoTenants(
   });
   if (kept.size === 0) return;
   const states = [...kept].map(([state, count]) => `${count} ${state}`).join(', ');
-  throw new CreateDatabaseError(
-    `database ${id} still holds tenants (${states}); nothing was dropped`,
-  );
+  throw new NotToBeDropped(`database ${id} still holds tenants (${states}); nothing was dropped`);
 }
+
+/**
+ * The tenants with a row in `table`, each once. One step per tenant along the index of the primary
+ * key, which starts with `tenant_id`: a tenant that moved away can have left millions of rows.
+ */
+const tenantsIn = (table: string): string =>
+  `with recursive found (id) as (
+     (select tenant_id from ${table} order by tenant_id limit 1)
+     union all
+     select (select t.tenant_id from ${table} t where t.tenant_id > f.id order by t.tenant_id limit 1)
+       from found f where f.id is not null
+   )
+   select id::text as id from found where id is not null`;
+
+/**
+ * The host shows no project of the stored id. A key of another account may be answered the same, so
+ * that alone ends nothing (finding F23).
+ */
+const unseen = (id: string, host: string, projectId: string, answer = ''): CreateDatabaseError =>
+  new CreateDatabaseError(
+    `the host ${host} shows no project ${projectId} for database ${id}, which it may also answer a ` +
+      `key of another account${answer}; nothing was changed. Run this with the key of the account that ` +
+      `holds the project or, when it was deleted by hand, with --project-gone ${projectId}`,
+  );
 
 /**
  * The reference of what the host is to drop, once it is proven to be the database behind
@@ -718,13 +848,16 @@ async function requireSameAtHost(
       await owner.end({ timeout: 5 });
     }
   }
+  if (!found && row.providerRef.projectId !== undefined) {
+    throw unseen(id, row.host, row.providerRef.projectId);
+  }
   if (!found || same === undefined) {
-    throw new CreateDatabaseError(
+    throw new NotToBeDropped(
       `the database reached for ${id} is not the one the host ${row.host} would drop; nothing was dropped`,
     );
   }
   if (others.some((name) => name !== same)) {
-    throw new CreateDatabaseError(
+    throw new NotToBeDropped(
       `the host ${row.host} would drop another database in use together with ${id}; nothing was dropped`,
     );
   }
@@ -746,8 +879,8 @@ async function requireUnused(
   // Without a reference the host `local` made nothing, or refused another owner's database.
   if (host === 'local' && providerRef.database === undefined) return {};
   if (!adapter.find) return providerRef;
-  const refusal = (why: string) =>
-    new CreateDatabaseError(
+  const refusal = (why: string, Refusal = CreateDatabaseError) =>
+    new Refusal(
       `what the host ${host} holds for database ${id} ${why}: this may be another platform's ` +
         `database; nothing was dropped, remove it at the host ${host} by hand if it is not`,
     );
@@ -755,7 +888,10 @@ async function requireUnused(
   let found: Awaited<ReturnType<NonNullable<HostAdapter['find']>>>;
   try {
     found = await adapter.find({ id, providerRef });
-    if (!found) return {};
+    if (!found) {
+      if (providerRef.projectId !== undefined) throw unseen(id, host, providerRef.projectId);
+      return {};
+    }
     const owner = connect(found.ownerUrl);
     try {
       inUse = await databasesInUse(owner, found.ownerUrl, inProject);
@@ -770,11 +906,14 @@ async function requireUnused(
     const code = status === undefined ? codeSuffix(error) : ` (HTTP status ${status})`;
     throw refusal(`cannot be looked into${code}`);
   }
-  if (inUse.length > 0) throw refusal('is in use');
+  if (inUse.length > 0) throw refusal('is in use', NotToBeDropped);
   return found.providerRef;
 }
 
-/** Every look before a drop. Answers the reference of what the host is to drop; empty: nothing. */
+/**
+ * Every look before a drop. Answers the reference of what the host is to drop; empty: nothing.
+ * `marked`: an earlier run made them, and the host still shows what it was about to drop.
+ */
 async function lookBeforeDrop(
   sql: postgres.Sql,
   row: RegistryRow,
@@ -782,38 +921,64 @@ async function lookBeforeDrop(
   env: Env,
   adapter: HostAdapter,
   inProject: RemoveDatabaseDeps['inProject'],
+  marked: boolean,
 ): Promise<ProviderRef> {
   const [version] = await sql.unsafe(
     'select 1 from platform.database_versions where database_id = $1',
     [id],
   );
   const neverMigrated = !version && !namedByEnvironment(id, env);
-  // Not `databaseUrl`, which answers an opened credential from a cache.
-  const url =
-    environmentUrl(id, 'migrator', env) ??
-    (await openCredential(sql, { id, role: 'migrator' }, loadSecretKeys(env)));
+  /** Of a marked row: it cannot be looked into by its credential. Both ways on are named. */
+  const unreachable = (why: string): CreateDatabaseError => {
+    const { projectId } = row.providerRef;
+    const [what, again] = projectId
+      ? [`project ${projectId}`, ` with --project-gone ${projectId}`]
+      : ['database', ''];
+    return new CreateDatabaseError(
+      `the migrator credential of database ${id} ${why}, and the host ${row.host} still holds it; ` +
+        'nothing was dropped. Store the credential again with pnpm db:databases set-credential, or ' +
+        `remove the ${what} at its host by hand, and run this again${again}`,
+    );
+  };
+  let url: string | null;
+  try {
+    // Not `databaseUrl`, which answers an opened credential from a cache.
+    url =
+      environmentUrl(id, 'migrator', env) ??
+      (await openCredential(sql, { id, role: 'migrator' }, loadSecretKeys(env)));
+  } catch (error) {
+    if (!marked || !(error instanceof DatabasesError) || !env.DATABASE_SECRET_KEYS) throw error;
+    throw unreachable('does not open with the keys');
+  }
   if (url === null) {
     if (neverMigrated) return await requireUnused(row, id, adapter, inProject);
+    if (marked) throw unreachable('is missing');
     throw new CreateDatabaseError(
       `database ${id} has no migrator credential, so it cannot be looked at; nothing was dropped`,
     );
   }
   const tenantSql = connect(url);
   try {
-    const { databaseId } = await readDatabaseIdentity(tenantSql);
+    const { databaseId } = await readDatabaseIdentity(tenantSql).catch(async (error: unknown) => {
+      if (!marked) throw error;
+      // Another platform that adopted the project of a creation that broke off gave its roles new
+      // passwords: then its owner sees that it is in use, for certain.
+      if (neverMigrated) await requireUnused(row, id, adapter, inProject);
+      throw unreachable(`does not reach it${codeSuffix(error)}`);
+    });
     if (databaseId === null && neverMigrated) {
       if (await holdsSchema(tenantSql, SCHEMAS_IN_USE)) {
-        throw new CreateDatabaseError(
+        throw new NotToBeDropped(
           `the creation of database ${id} stopped during its migrations; finish it first`,
         );
       }
     } else if (databaseId !== id) {
-      throw new CreateDatabaseError(
+      throw new NotToBeDropped(
         `the database reached for ${id} ${databaseId === null ? 'holds no id of its own' : 'says it is another one'}; nothing was dropped`,
       );
     } else {
       if (await holdsSchema(tenantSql, ['platform'])) {
-        throw new CreateDatabaseError(
+        throw new NotToBeDropped(
           `the database reached for ${id} is a platform database too; nothing was dropped`,
         );
       }
@@ -825,15 +990,81 @@ async function lookBeforeDrop(
   }
 }
 
+/** What a login to `url` ends with: `open`, or the code of its error, '' for one without. */
+async function loginAnswer(url: string): Promise<string> {
+  let sql: postgres.Sql | undefined;
+  try {
+    sql = connect(url);
+    await sql.unsafe('select 1');
+    return 'open';
+  } catch (error) {
+    return codeSuffix(error).replace(/[ ()]/g, '');
+  } finally {
+    await sql?.end({ timeout: 5 });
+  }
+}
+
+/** The server knows no database of that name; of all answers the one a living database never gives. */
+const NO_SUCH_DATABASE = '3D000';
+
+/**
+ * Throws unless the project of `row`, which the host does not show, is believed to be gone:
+ *  * an earlier run of this removal asked for its deletion after its looks (`asked`), and every
+ *    migrator URL of the database, where there is one, is answered `3D000`. No key of another
+ *    account can bring that about. `28P01` comes from a server that is alive, and no answer at all
+ *    can be the operator's own network. A creation without a credential rests on the note alone: no
+ *    data of a tenant is in its project, and the project's id stays in `removed_ref`;
+ *  * or the operator says so (`word`), and no migrator URL opens a database.
+ * Answers which of the two it was.
+ */
+async function requireGone(
+  sql: postgres.Sql,
+  row: RegistryRow,
+  projectId: string,
+  id: string,
+  env: Env,
+  asked: boolean,
+  word: boolean,
+): Promise<'asked' | 'word'> {
+  if (!asked && !word) throw unseen(id, row.host, projectId);
+  // The environment's URL and the stored one: either can lead to a database that still lives.
+  const answers: string[] = [];
+  const named = environmentUrl(id, 'migrator', env);
+  if (named) answers.push(await loginAnswer(named));
+  try {
+    const stored = await openCredential(sql, { id, role: 'migrator' }, loadSecretKeys(env));
+    if (stored !== null) answers.push(await loginAnswer(stored));
+  } catch (error) {
+    if (!(error instanceof DatabasesError) || !env.DATABASE_SECRET_KEYS) throw error;
+    answers.push('unopened');
+  }
+  if (asked && answers.every((answer) => answer === NO_SUCH_DATABASE)) return 'asked';
+  const open = answers.includes('open');
+  if (word && !open) return 'word';
+  if (word) {
+    throw new CreateDatabaseError(
+      `the migrator credential of database ${id} still opens a database, so its project is not taken as gone; nothing was changed`,
+    );
+  }
+  const other = answers.find((answer) => answer !== NO_SUCH_DATABASE);
+  const said = open
+    ? 'still opens a database'
+    : other === 'unopened'
+      ? 'does not open with the keys'
+      : `is answered ${other || 'nothing'}, not ${NO_SUCH_DATABASE}`;
+  throw unseen(id, row.host, projectId, `; its migrator credential ${said}`);
+}
+
 /** Whether the host dropped what `providerRef` names; an empty reference names nothing. */
 async function dropAtHost(
   adapter: HostAdapter,
   id: string,
   providerRef: ProviderRef,
+  beforeDelete: (projectId: string) => Promise<void>,
 ): Promise<boolean> {
   if (Object.keys(providerRef).length === 0) return false;
   try {
-    await adapter.remove({ id, providerRef });
+    await adapter.remove({ id, providerRef, beforeDelete });
     return true;
   } catch (error) {
     if (error instanceof HostError && error.code === 'not_removable') return false;
@@ -844,15 +1075,26 @@ async function dropAtHost(
 /**
  * Drops the `retired` database `opts.id` at its host and deletes its credentials and its versions
  * row; its registry row stays `retired`, because an id is never used twice. Refused while it can
- * serve anybody. The mark `removing` is stored between the looks and the drop: a run that finds it
- * goes on with the drop, since a database that is gone cannot be looked at again. `setDatabase`
- * refuses a marked row every other state, host and reference, so the looks still hold for it.
+ * serve anybody. What is dropped was looked at in the same run, whatever an earlier one did:
+ *
+ *  * after the looks the mark `removing` is stored, and with it the reference of what the host is to
+ *    drop. It lets a later run believe that a host which holds nothing any more dropped it, and no
+ *    more: while the host still shows something, all looks are made again. In between another
+ *    platform can have taken the project of a creation that broke off into use;
+ *  * directly before a project is deleted, its id is stored as `deletionAsked` (`requireGone`);
+ *  * a run that finds for certain that a marked row's database is not to be dropped takes both out,
+ *    so that the row can be changed again. One that could not look leaves them;
+ *  * the last transaction leaves the reference in `removed_ref`. A run that finds it asks the host for
+ *    nothing: the name of the project may be another platform's by now. A removal that found
+ *    nothing at all leaves none.
+ *
+ * The host `postgres` drops nothing, so a marked row there goes on without a look.
  */
 export async function removeDatabase(
   opts: RemoveDatabaseOptions,
   deps: RemoveDatabaseDeps = {},
 ): Promise<RemoveDatabaseResult> {
-  const { id } = opts;
+  const { id, projectGone } = opts;
   checkDatabaseId(id);
   if (opts.confirm !== id) {
     throw new CreateDatabaseError(`the confirmation is not the id ${id}; nothing was dropped`);
@@ -862,7 +1104,7 @@ export async function removeDatabase(
 
   return await exclusively(id, env, waiting, async (run) => {
     const { sql, holdsLock } = run;
-    await requireVersionsTable(sql);
+    await requirePlatform(sql);
     const row = await readRow(sql, id);
     if (!row) throw new CreateDatabaseError(`no database ${id} in the registry`);
     if (row.state !== 'retired') {
@@ -877,40 +1119,113 @@ export async function removeDatabase(
     if (tenant) {
       throw new CreateDatabaseError(`database ${id} still serves tenants; nothing was dropped`);
     }
+    if (row.removedRef !== null) return { id, hostRemoved: false };
+
+    const read = row.providerRef;
+    const { removing, deletionAsked, ...providerRef } = read;
+    const marked = removing === 'true';
+    const { projectId } = providerRef;
+    if (projectGone !== undefined && projectGone !== projectId) {
+      throw new CreateDatabaseError(
+        `the project given is not the one stored for database ${id}; nothing was changed`,
+      );
+    }
     const adapter = (deps.hostFor ?? hostFor)(row.host, { env, beforeCall: holdsLock });
 
-    let { removing, ...toDrop } = row.providerRef;
-    if (removing !== 'true') {
-      run.doing = `database ${id} could not be looked at, so nothing was dropped`;
-      toDrop = await lookBeforeDrop(sql, row, id, env, adapter, deps.inProject);
-      run.doing = REGISTRY_FAILED;
+    /** Changes the reference as this run read it; false when somebody changed the row since. */
+    const writeRef = async (next: ProviderRef): Promise<boolean> => {
       await holdsLock();
-      const marked = await sql.unsafe(
+      const written = await sql.unsafe(
         `update platform.databases set provider_ref = $2::jsonb, updated_at = now()
-          where id = $1 and state = 'retired' and host = $3
+          where id = $1 and state = 'retired' and host = $3 and provider_ref = $4::jsonb
             and not exists (select 1 from platform.tenants where database_id = $1)
           returning id`,
-        [id, { ...toDrop, removing: 'true' }, row.host],
+        [id, next, row.host, read],
       );
-      if (marked.length === 0) {
-        throw new CreateDatabaseError(
-          `the row of database ${id} was changed during the run; nothing was dropped`,
-        );
+      return written.length > 0;
+    };
+
+    /** What the host is to drop, or that it holds nothing any more. */
+    const look = async (): Promise<{ toDrop: ProviderRef; gone?: 'asked' | 'word' | 'host' }> => {
+      if (adapter.find && (marked || projectGone !== undefined)) {
+        if (!(await adapter.find({ id, providerRef }))) {
+          if (projectId === undefined) return { toDrop: providerRef, gone: 'host' };
+          const asked = marked && deletionAsked === projectId;
+          const word = projectGone !== undefined;
+          const gone = await requireGone(sql, row, projectId, id, env, asked, word);
+          return { toDrop: providerRef, gone };
+        }
+        if (projectGone !== undefined) {
+          throw new CreateDatabaseError(
+            `the project ${projectId} of database ${id} is still at the host ${row.host}; run this without --project-gone`,
+          );
+        }
+      } else if (marked) return { toDrop: providerRef };
+      const looked = { ...row, providerRef };
+      return {
+        toDrop: await lookBeforeDrop(sql, looked, id, env, adapter, deps.inProject, marked),
+      };
+    };
+
+    run.doing = `database ${id} could not be looked at, so nothing was dropped`;
+    const { toDrop, gone } = await look().catch(async (error: unknown) => {
+      if (marked && isCertain(error)) {
+        run.doing = REGISTRY_FAILED;
+        await writeRef(providerRef);
       }
+      throw error;
+    });
+    if (gone === 'word') {
+      deps.log?.(
+        `project ${projectId} is taken as gone on the word of the operator (--project-gone)`,
+      );
+    }
+    run.doing = REGISTRY_FAILED;
+    const marks: ProviderRef = { removing: 'true' };
+    if (deletionAsked !== undefined && deletionAsked === toDrop.projectId) {
+      marks.deletionAsked = deletionAsked;
+    }
+    if (!(await writeRef({ ...toDrop, ...marks }))) {
+      throw new CreateDatabaseError(
+        `the row of database ${id} was changed during the run; nothing was dropped`,
+      );
     }
 
     run.doing = `database ${id} could not be removed at its host`;
-    await holdsLock();
-    const hostRemoved = await dropAtHost(adapter, id, toDrop);
+    // Gone by an earlier run of this removal; a mark without a reference stands for nothing found.
+    let hostRemoved = gone !== 'word' && Object.keys(providerRef).length > 0;
+    if (gone === undefined) {
+      await holdsLock();
+      hostRemoved = await dropAtHost(adapter, id, toDrop, async (asked) => {
+        await holdsLock();
+        await sql.unsafe(
+          `update platform.databases
+              set provider_ref = provider_ref || pg_catalog.jsonb_build_object('deletionAsked', $2::text)
+            where id = $1`,
+          [id, asked],
+        );
+      });
+    }
 
     run.doing = `the rows of database ${id} could not be deleted`;
     await holdsLock();
     await sql.begin(async (tx) => {
-      await tx.unsafe('delete from platform.database_credentials where database_id = $1', [id]);
-      await tx.unsafe('delete from platform.database_versions where database_id = $1', [id]);
-      await tx.unsafe(
-        `update platform.databases set provider_ref = '{}'::jsonb, updated_at = now() where id = $1`,
+      const credentials = await tx.unsafe(
+        'delete from platform.database_credentials where database_id = $1 returning role',
         [id],
+      );
+      const versions = await tx.unsafe(
+        'delete from platform.database_versions where database_id = $1 returning applied',
+        [id],
+      );
+      const removedRef = { ...providerRef, ...toDrop };
+      const wasThere =
+        Object.keys(removedRef).length > 0 || credentials.length > 0 || versions.length > 0;
+      await tx.unsafe(
+        `update platform.databases
+            set provider_ref = '{}'::jsonb, removed_ref = $2::jsonb, updated_at = now()
+          where id = $1`,
+        [id, wasThere ? removedRef : null],
       );
     });
     forgetCredentials(id, env);

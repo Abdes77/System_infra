@@ -48,7 +48,8 @@ export function parseOwnerUrl(given: string | undefined): OwnerTarget {
     throw refused('is not a valid URL');
   }
   if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
-    throw refused('must start with postgres:// or postgresql://');
+    // Without the slashes: the command takes a text with them for a URL and hides it.
+    throw refused('must start with "postgres:" or "postgresql:"');
   }
   const user = decoded(url.username);
   if (!user) throw refused('names no user');

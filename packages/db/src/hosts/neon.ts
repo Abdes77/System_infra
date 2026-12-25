@@ -149,7 +149,7 @@ function neonProjects(options: HostOptions) {
   return {
     local: client.local,
 
-    /** The project of a stored id; null when it is gone. */
+    /** The project of a stored id; null when Neon answers this key that there is none. */
     async byId(projectId: string): Promise<Project | null> {
       if (!isId(projectId)) {
         throw new HostError('mismatch', 'the stored reference of this id names no Neon project');
@@ -402,11 +402,13 @@ export function neonHost(options: HostOptions): HostAdapter {
       const { ownerUrl } = ownerUrlOf(await neon.connectionUri(ref), neon.local);
       return { ownerUrl, providerRef: ref };
     },
-    async remove({ id, providerRef }) {
+    async remove({ id, providerRef, beforeDelete }) {
       checkDatabaseId(id);
       const neon = neonProjects(options);
       const project = await existing(neon, id, providerRef);
-      if (project) await neon.remove(project.id);
+      if (!project) return;
+      await beforeDelete?.(project.id);
+      await neon.remove(project.id);
     },
   };
 }

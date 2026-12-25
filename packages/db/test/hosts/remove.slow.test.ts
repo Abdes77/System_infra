@@ -10,7 +10,7 @@ import { type HostAdapter, HostError, hostFor } from '../../src/hosts/index.ts';
 import { DatabasesError, setCredential, setDatabase } from '../../src/registry-write.ts';
 import { migratorUrlOf, wrongUrlOf } from '../migrate/databases.ts';
 import { superuserSql } from '../registry/scratch.ts';
-import { databasesLike, on, openScene, type Scene, superuserUrl } from './support.ts';
+import { databasesLike, login, on, openScene, type Scene, superuserUrl } from './support.ts';
 
 const CASE_MS = 120_000;
 const localName = (id: string) => `erp_db_${id}`;
@@ -231,6 +231,30 @@ describe('refused, with nothing dropped', { timeout: CASE_MS }, () => {
     }
   });
 
+  it('a row in schema tenant of a tenant without a row in hosting.tenants', async () => {
+    const database = localName(kept);
+    const row = (tenantId: string) =>
+      `insert into tenant.workflow_usage (tenant_id, day) values ('${tenantId}', '2026-01-05')`;
+    // What stands beside a tenant that moved away goes with the database.
+    const moved = await hosted(database, 'moved');
+    for (const tenantId of [moved, randomUUID(), randomUUID()]) {
+      await inside(database, `${row(tenantId)}; ${row(tenantId).replace('-05', '-06')}`);
+    }
+    try {
+      await expectKept(kept, database, holds('2 without a row in hosting.tenants'));
+      const [left] = await inside(
+        database,
+        `select (select count(*)::int from tenant.workflow_usage) as rows,
+                (select count(*)::int from pg_class
+                  where relnamespace = 'tenant'::regnamespace and relkind in ('r', 'p')
+                    and not relispartition and not relforcerowsecurity) as unforced`,
+      );
+      expect(left).toMatchObject({ rows: 6, unforced: 0 });
+    } finally {
+      await inside(database, 'delete from tenant.workflow_usage');
+    }
+  });
+
   it('a database that cannot be reached, or a credential that does not open', async () => {
     const mine = migratorUrlOf(localName(kept));
     const role = { id: kept, role: 'migrator' };
@@ -389,14 +413,98 @@ describe('the host local', { timeout: CASE_MS }, () => {
     await expectGone(id, database);
   });
 
-  it('the mark cannot be written by hand, on a row of any state', async () => {
-    const sentence = 'the mark removing is set only by the removal of a database';
+  it('the mark and the note cannot be written by hand, on a row of any state', async () => {
     const active = s.id();
     await s.create({ id: active });
     for (const id of [active, kept]) {
-      const providerRef = { database: localName(id), removing: 'true' };
-      await expectKept(id, localName(id), sentence, () => setDatabase(s.sql, { id, providerRef }));
+      for (const [mark, value] of [
+        ['removing', 'true'],
+        ['deletionAsked', 'a-project'],
+      ] as const) {
+        const providerRef = { database: localName(id), [mark]: value };
+        const sentence = `the mark ${mark} is set only by the removal of a database`;
+        await expectKept(id, localName(id), sentence, () =>
+          setDatabase(s.sql, { id, providerRef }),
+        );
+      }
     }
+  });
+
+  it('a removed database never comes back: no other state, host or reference, and no creation', async () => {
+    const id = s.id();
+    await s.create({ id });
+    await s.retire(id);
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    const removed = `database ${id} was removed, so its row stays as it is; an id is never used for a second database`;
+    const before = await rowsOf(id);
+    const states = ['preparing', 'active', 'draining', 'disabled'] as const;
+    for (const change of [
+      ...states.map((state) => ({ state })),
+      { host: 'neon' as const },
+      { providerRef: {} },
+    ]) {
+      const ctx = { vars: s.env, keys: s.keys, secrets: [] };
+      expect((await refusal(setDatabase(s.sql, { id, ...change }, ctx))).message).toBe(removed);
+    }
+    // Nor by SQL typed by hand as the migrator, also together with the note.
+    for (const more of ['', ', removed_ref = null']) {
+      const text = `update platform.databases set state = 'preparing'${more} where id = '${id}'`;
+      await expect(s.sql.unsafe(text)).rejects.toMatchObject({ message: 'DATABASE_REMOVED' });
+    }
+    expect((await refusal(s.create({ id }))).message).toBe(
+      `database ${id} is retired; an id is never used for a second database`,
+    );
+    expect(await rowsOf(id)).toEqual(before);
+    expect(exists(localName(id))).toBe(false);
+  });
+
+  it('a removal that goes on looks again: another owner’s database of the name stays', async () => {
+    const id = s.id();
+    await stopped(id, 'host', 'local');
+    const stop = removing(() => Promise.reject(new Error('stopped')));
+    await refusal(s.remove({ id }, { hostFor: stop }));
+    expect(await s.row(id)).toMatchObject({ provider_ref: { removing: 'true' } });
+    superuserSql(`alter database "${localName(id)}" owner to local_superuser`);
+    expect(await refusal(s.remove({ id }))).toMatchObject({ code: 'mismatch' });
+    expect(exists(localName(id))).toBe(true);
+    expect((await s.row(id))?.provider_ref).toEqual({ database: localName(id) });
+  });
+
+  it('a removal that goes on looks again: a tenant that came meanwhile stays, and the mark goes', async () => {
+    const id = s.id();
+    const database = localName(id);
+    await s.create({ id });
+    await s.retire(id);
+    const stop = removing(() => Promise.reject(new Error('stopped')));
+    await refusal(s.remove({ id }, { hostFor: stop }));
+    await hosted(database, 'incoming');
+    expect((await refusal(s.remove({ id }))).message).toBe(
+      `database ${id} still holds tenants (1 incoming); nothing was dropped`,
+    );
+    expect(exists(database)).toBe(true);
+    expect((await s.row(id))?.provider_ref).toEqual({ database });
+    expect(Object.keys(await s.urls(id))).toHaveLength(4);
+  });
+
+  it('a removal that goes on and cannot look keeps the mark, and names both ways on', async () => {
+    const id = s.id();
+    const database = localName(id);
+    await s.create({ id });
+    await s.retire(id);
+    const stop = removing(() => Promise.reject(new Error('stopped')));
+    await refusal(s.remove({ id }, { hostFor: stop }));
+    const role = { id, role: 'migrator' };
+    await setCredential(s.sql, role, wrongUrlOf(database), s.keys);
+    await expectKept(
+      id,
+      database,
+      `the migrator credential of database ${id} does not reach it (28P01), and the host local still holds it; ` +
+        'nothing was dropped. Store the credential again with pnpm db:databases set-credential, or ' +
+        'remove the database at its host by hand, and run this again',
+    );
+    await setCredential(s.sql, role, migratorUrlOf(database), s.keys);
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    await expectGone(id, database);
   });
 
   it('a change of state that waits for the mark is refused once it is there', async () => {
@@ -544,6 +652,20 @@ describe('the host postgres', { timeout: CASE_MS }, () => {
       expect([credentials, versions]).toEqual([[], []]);
       expect(exists(database)).toBe(true);
     }
+  });
+});
+
+describe('a marked row of the host postgres', { timeout: CASE_MS }, () => {
+  it('goes on without a look, because nothing is dropped there', async () => {
+    const id = s.id();
+    const database = s.empty();
+    await s.create({ id, host: 'postgres', region: 'ca', ownerUrl: superuserUrl(database) });
+    await s.retire(id);
+    const [before] = await s.sql`select provider_ref from platform.databases where id = ${id}`;
+    await writeRef(id, { ...before?.provider_ref, removing: 'true' });
+    superuserSql(`drop database "${database}" with (force)`);
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: false });
+    await expectGone(id, database);
   });
 });
 
@@ -759,6 +881,221 @@ describe('the host neon, against the stand-in', { timeout: CASE_MS }, () => {
     expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
     await expectGone(id, project.database);
     expect(s.neon.projects().map((p) => p.id)).toEqual([later.id]);
+  });
+
+  /** The stand-in as a key of another account sees it: no project by its id, none in the list. */
+  const foreignKey = answering((path) =>
+    /\/projects\/[^/?]+/.test(path)
+      ? new Response('{}', { status: 404 })
+      : Response.json({ projects: [], pagination: {} }),
+  );
+  const unseen = (id: string, projectId: string, answer = '') =>
+    `the host neon shows no project ${projectId} for database ${id}, which it may also answer a key of ` +
+    `another account${answer}; nothing was changed. Run this with the key of the account that holds ` +
+    `the project or, when it was deleted by hand, with --project-gone ${projectId}`;
+  /** A first removal that stops at the host: before it asks for the deletion, or without its answer. */
+  const failsAt = (when: 'before' | 'after') =>
+    removing(async (input, real) => {
+      if (when === 'after') await real.remove(input);
+      throw new Error('stopped');
+    });
+
+  it('looks again when it goes on: a project that came into use meanwhile stays, and the mark goes', async () => {
+    const id = s.id();
+    await stopped(id, 'registered', 'neon');
+    const project = await foreign(`erp-${id}`);
+    await refusal(s.remove({ id }, { hostFor: failsAt('before') }));
+    expect(await s.row(id)).toMatchObject({
+      provider_ref: { projectId: project.id, removing: 'true' },
+    });
+    await inside(project.database, 'create schema tenant');
+    const refused = await refusal(s.remove({ id }));
+    expect(refused.message).toBe(anotherPlatforms('neon', id, 'is in use'));
+    expect(methods('DELETE')).toEqual([]);
+    expect(await statusOf(project.id)).toBe(200);
+    // The refused removal has ended: the row is as before its first run.
+    const row = await s.row(id);
+    expect(row).toMatchObject({ state: 'retired', provider_ref: { projectId: project.id } });
+    expect(Object.keys(row?.provider_ref as object).sort()).toEqual(
+      ['branchId', 'database', 'endpointId', 'projectId', 'role'].sort(),
+    );
+    await expectKept(id, project.database, anotherPlatforms('neon', id, 'is in use'));
+    await setDatabase(s.sql, { id, providerRef: {} });
+  });
+
+  it.each([
+    ['before its credentials were stored', 'host'],
+    ['after its credentials were stored', 'credentials'],
+  ] as const)(
+    'never deletes the live database of a second platform that took the project of a creation stopped %s',
+    async (_, stage) => {
+      const second = await openScene('erp_ts6a_removeb_');
+      try {
+        const id = s.id();
+        await stopped(id, stage, 'neon');
+        const project = theProject();
+        await refusal(s.remove({ id }, { hostFor: failsAt('before') }));
+        expect(await s.row(id)).toMatchObject({ provider_ref: { removing: 'true' } });
+        const env = { ...second.env, NEON_API_URL: s.neon.apiUrl };
+        expect(await second.create({ id, host: 'neon', env })).toMatchObject({ already: false });
+        if (stage === 'credentials') {
+          // At a hosted server the second creation gave the roles new passwords; here all share theirs.
+          const url = wrongUrlOf(project.database);
+          await setCredential(s.sql, { id, role: 'migrator' }, url, s.keys);
+        }
+        await hosted(project.database, 'active');
+
+        const refused = await refusal(s.remove({ id }));
+        expect(refused.message).toBe(anotherPlatforms('neon', id, 'is in use'));
+        expect(methods('DELETE')).toEqual([]);
+        expect(s.neon.projects().map((p) => p.id)).toEqual([project.id]);
+        expect(await login((await second.urls(id)).client ?? '')).toBe(
+          `erp_client@${project.database}`,
+        );
+        expect((await s.row(id))?.provider_ref).not.toHaveProperty('removing');
+      } finally {
+        await second.close();
+      }
+    },
+  );
+
+  it('a finished removal asks the host for nothing, and leaves a later project of the name', async () => {
+    const id = s.id();
+    await s.create({ id, host: 'neon' });
+    const project = theProject();
+    await s.retire(id);
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    const later = await foreign(`erp-${id}`);
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: false });
+    expect(s.neon.projects().map((p) => p.id)).toEqual([later.id]);
+    expect(s.neon.requests).toEqual([]);
+    const [note] = await s.sql`select removed_ref from platform.databases where id = ${id}`;
+    expect(note?.removed_ref).toMatchObject({ projectId: project.id });
+  });
+
+  it('a key that sees no project ends no removal of a creation that broke off', async () => {
+    const id = s.id();
+    await stopped(id, 'host', 'neon');
+    const project = theProject();
+    const run = () => s.remove({ id }, { hostFor: foreignKey });
+    await expectKept(id, project.database, unseen(id, project.id), run);
+    // Nor over the mark of a run that never asked for the deletion.
+    await refusal(s.remove({ id }, { hostFor: failsAt('before') }));
+    await expectKept(id, project.database, unseen(id, project.id), run);
+    expect(await s.row(id)).toMatchObject({
+      provider_ref: { projectId: project.id, removing: 'true' },
+    });
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    await expectGone(id, project.database);
+  });
+
+  it('a key that sees no project ends no removal of a migrated database, whatever an earlier run asked', async () => {
+    const id = s.id();
+    await s.create({ id, host: 'neon' });
+    const project = theProject();
+    await s.retire(id);
+    const run = () => s.remove({ id }, { hostFor: foreignKey });
+    const unmarked = (await s.row(id))?.provider_ref as Record<string, string>;
+    await refusal(s.remove({ id }, { hostFor: failsAt('before') }));
+    await expectKept(id, project.database, unseen(id, project.id), run);
+    // The deletion was asked for and refused: the note is there, and so is the database.
+    // The stand-in must not see the call, or it would delete.
+    const refusing: typeof hostFor = (host, options) =>
+      hostFor(host, {
+        ...options,
+        readyTimeoutMs: 0,
+        fetch: async (input, init) =>
+          init?.method === 'DELETE'
+            ? new Response('{}', { status: 423 })
+            : await fetch(input, init),
+      });
+    await refusal(s.remove({ id }, { hostFor: refusing }));
+    expect(await s.row(id)).toMatchObject({
+      provider_ref: { projectId: project.id, removing: 'true', deletionAsked: project.id },
+    });
+    const opens = '; its migrator credential still opens a database';
+    await expectKept(id, project.database, unseen(id, project.id, opens), run);
+    // An answer of a living server, or none at all, does not count either.
+    const role = { id, role: 'migrator' };
+    const closed = new URL(migratorUrlOf(project.database));
+    closed.port = '1';
+    for (const [url, code] of [
+      [wrongUrlOf(project.database), '28P01'],
+      [closed.href, 'ECONNREFUSED'],
+    ] as const) {
+      await setCredential(s.sql, role, url, s.keys);
+      const answer = `; its migrator credential is answered ${code}, not 3D000`;
+      await expectKept(id, project.database, unseen(id, project.id, answer), run);
+    }
+    await setCredential(s.sql, role, migratorUrlOf(project.database), s.keys);
+    // A first run, without any mark.
+    await writeRef(id, unmarked);
+    await expectKept(id, project.database, unseen(id, project.id), run);
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    await expectGone(id, project.database);
+  });
+
+  it('goes on when the answer to the deletion of a migrated database was lost', async () => {
+    const id = s.id();
+    await s.create({ id, host: 'neon' });
+    const project = theProject();
+    await s.retire(id);
+    await refusal(s.remove({ id }, { hostFor: failsAt('after') }));
+    expect(s.neon.projects()).toEqual([]);
+    expect(Object.keys(await s.urls(id))).toHaveLength(4);
+    expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
+    await expectGone(id, project.database);
+  });
+
+  it('ends on the operator’s word when the project was deleted by hand, and for that project only', async () => {
+    const byHand = async (projectId: string) => {
+      await fetch(`${s.neon.apiUrl}/projects/${projectId}`, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${s.env.NEON_API_KEY}` },
+      });
+      s.neon.requests.length = 0;
+    };
+    for (const stage of ['host', 'credentials', 'marked'] as const) {
+      const id = s.id();
+      await stopped(id, stage === 'marked' ? 'credentials' : stage, 'neon');
+      const project = theProject();
+      if (stage === 'marked') await refusal(s.remove({ id }, { hostFor: failsAt('before') }));
+      const word = (projectGone: string) => () => s.remove({ id, projectGone });
+      await expectKept(
+        id,
+        project.database,
+        `the project given is not the one stored for database ${id}; nothing was changed`,
+        word('another-project'),
+      );
+      await expectKept(
+        id,
+        project.database,
+        `the project ${project.id} of database ${id} is still at the host neon; run this without --project-gone`,
+        word(project.id),
+      );
+      // The word does not stand against a database that answers.
+      if (stage !== 'host') {
+        await expectKept(
+          id,
+          project.database,
+          `the migrator credential of database ${id} still opens a database, so its project is not taken as gone; nothing was changed`,
+          () => s.remove({ id, projectGone: project.id }, { hostFor: foreignKey }),
+        );
+      }
+      await byHand(project.id);
+      const lines: string[] = [];
+      const log = (line: string) => void lines.push(line);
+      expect(await s.remove({ id, projectGone: project.id }, { log })).toEqual({
+        id,
+        hostRemoved: false,
+      });
+      expect(lines).toEqual([
+        `project ${project.id} is taken as gone on the word of the operator (--project-gone)`,
+      ]);
+      await expectGone(id, project.database);
+      const [note] = await s.sql`select removed_ref from platform.databases where id = ${id}`;
+      expect(note?.removed_ref).toMatchObject({ projectId: project.id });
+    }
   });
 
   it('deletes nothing once the connection that holds the lock is gone', async () => {

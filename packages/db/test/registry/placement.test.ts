@@ -498,6 +498,45 @@ describe('platform.databases_state_guard (migrations 3002 and 3012)', () => {
   );
 });
 
+describe('the note of a finished removal (migration 3016)', () => {
+  it(
+    'DATABASE_REMOVED for every state but retired, typed by hand, and 42501 for each write of erp_admin',
+    async () => {
+      const db = id('rm');
+      await addDatabases([{ id: db, region: db, state: 'retired', acceptsNew: false }]);
+      await owner().unsafe(
+        `update platform.databases set removed_ref = '{"projectId": "p"}' where id = $1`,
+        [db],
+      );
+      for (const state of ['active', 'draining', 'disabled', 'preparing']) {
+        expect(await refusal(setState(owner(), db, state)), state).toBe('DATABASE_REMOVED');
+        // Not in one statement with the note either.
+        const both = owner().unsafe(
+          'update platform.databases set state = $2, removed_ref = null where id = $1',
+          [db, state],
+        );
+        expect(await refusal(both), state).toBe('DATABASE_REMOVED');
+      }
+      expect(await refusal(setState(owner(), db, 'retired'))).toBe('accepted');
+      const admin = postgres(platformUrlFor('admin', scratch).toString(), { max: 1 });
+      opened.push(admin);
+      for (const text of [
+        `update platform.databases set removed_ref = null where id = '${db}'`,
+        `update platform.databases set removed_ref = '{}' where id = '${id('rx')}'`,
+        `insert into platform.databases (id, region, state, removed_ref) values ('${id('rx')}', 'eu', 'retired', '{}')`,
+      ]) {
+        expect((await refusal(admin.unsafe(text))).split(' ')[0], text).toBe('42501');
+      }
+      const list = owner().unsafe(
+        `update platform.databases set removed_ref = '[]' where id = $1`,
+        [db],
+      );
+      expect(await refusal(list)).toMatch(/^23514/);
+    },
+    CASE_TIMEOUT_MS,
+  );
+});
+
 describe('what erp_admin may do with platform.databases (migrations 3011 to 3014)', () => {
   const admin = (() => {
     let sql: Sql | undefined;

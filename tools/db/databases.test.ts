@@ -668,10 +668,48 @@ describe('set-credential', () => {
   });
 });
 
+describe('set-credential --role dispatch', () => {
+  const HOST = 'ep-made-up-a1b2c3d4.eu-central-1.aws.neon.tech';
+  const PASSWORD = 'hidden-dispatch-SECRET';
+  const hosted = `postgres://erp_dispatch:${PASSWORD}@${HOST}/erp?sslmode=verify-full`;
+
+  it('refuses a server that is not this machine, before anything is stored, and takes a loopback one', async () => {
+    const D = id('disp');
+    const argv = ['set-credential', '--id', D, '--role', 'dispatch'];
+    await cmd(['add', '--id', D, '--kind', 'dedicated', '--region', 'eu', '--host', 'neon']);
+    for (const state of ['preparing', 'disabled', 'active']) {
+      await sql()`update platform.databases set state = ${state} where id = ${D}`;
+      const ran = await cmd(argv, hosted);
+      expect(ran).toEqual({
+        code: 1,
+        out: [],
+        err: [
+          'db:databases: no dispatch credential is stored for a hosted server until the queue has a ' +
+            `key ring of its own; set DISPATCH_TENANT_DATABASE_URL_${D.toUpperCase()} instead`,
+        ],
+      });
+      expect(ran.err.join()).not.toContain(HOST);
+      expect(ran.err.join()).not.toContain(PASSWORD);
+      expect(await sealedOf(D, 'dispatch')).toBeUndefined();
+    }
+    await sql()`update platform.databases set state = 'preparing' where id = ${D}`;
+    const local = new URL(platformUrlFor('client', scratch));
+    local.username = 'erp_dispatch';
+    expect(await cmd(argv, local.href)).toMatchObject({ code: 0, err: [] });
+    expect(await sealedOf(D, 'dispatch')).toMatchObject({ key_id: 'k1' });
+  });
+});
+
 describe('reseal', () => {
   const X = id('x');
   const Y = id('y');
   const both = `${K2},${K1}`;
+  const preparingLine = async (): Promise<string> => {
+    const rows =
+      await sql()`select id from platform.databases where state = 'preparing' order by id`;
+    const ids = rows.map((r) => String(r.id)).join(', ');
+    return `still being created: ${ids}; a creation that is running stores its credentials under the key it began with, so run reseal again before the old key goes out`;
+  };
 
   it('re-encrypts with the first key, counts by key id and leaves the rest alone', async () => {
     for (const db of [X, Y]) {
@@ -690,11 +728,13 @@ describe('reseal', () => {
     const old = kids.filter((k) => k === 'k1').length;
     const current = kids.filter((k) => k === 'k2').length;
     expect(old).toBeGreaterThanOrEqual(2);
+    const underWay = await preparingLine();
     const r = await cmd(['reseal'], '', both);
     expect(r.code).toBe(0);
     expect(r.out).toEqual([
       `resealed from key k1: ${old} row(s)`,
       `already under key k2: ${current} row(s)`,
+      underWay,
     ]);
     const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: K2 });
     for (const [db, role] of [
@@ -708,8 +748,28 @@ describe('reseal', () => {
     }
     // A second run changes nothing.
     const again = await cmd(['reseal'], '', both);
-    expect(again.out).toEqual([`already under key k2: ${old + current} row(s)`]);
+    expect(again.out).toEqual([`already under key k2: ${old + current} row(s)`, underWay]);
     expect(again.err).toEqual([]);
+  });
+
+  it('names the databases whose creation is under way, and says to run it again', async () => {
+    const line = await preparingLine();
+    expect(line).toMatch(new RegExp(`\\b${X}, ${Y}\\b`));
+    expect((await cmd(['reseal'], '', both)).out.at(-1)).toBe(line);
+    // Without one there is nothing to say.
+    const preparing = await sql()`select id from platform.databases where state = 'preparing'`;
+    await sql()`update platform.databases set state = 'disabled' where state = 'preparing'`;
+    try {
+      const { code, out } = await cmd(['reseal'], '', both);
+      expect([code, out.length, out[0]?.startsWith('already under key k2: ')]).toEqual([
+        0,
+        1,
+        true,
+      ]);
+    } finally {
+      await sql()`update platform.databases set state = 'preparing'
+                   where id = any(${preparing.map((r) => String(r.id))})`;
+    }
   });
 
   it('is all or nothing: a value that does not open stops it with every row as it was', async () => {

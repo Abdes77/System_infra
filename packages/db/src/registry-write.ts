@@ -467,10 +467,18 @@ function comesIntoService(state: string, changes: DatabaseChanges): boolean {
   return changes.state === 'draining' && !inUse(state);
 }
 
+/**
+ * What a removal under way notes in `provider_ref` (`removeDatabase`, create.ts): that its looks
+ * passed, and the id of the project whose deletion it asked for. Nothing else writes them.
+ */
+export const REMOVAL_MARKS = ['removing', 'deletionAsked'] as const;
+
 /** What the gate judges of the registry: the row's state and its credentials, sealed. */
 interface Subject {
   state: string;
   removing: boolean;
+  /** A removal of this database was finished (migration 3016). */
+  removed: boolean;
   credentials: string;
 }
 
@@ -481,7 +489,7 @@ async function readSubject(sql: Queryable, id: string, lock = false): Promise<Su
     await sql.unsafe('select 1 from platform.databases where id = $1 for no key update', [id]);
   }
   const [row] = await sql.unsafe(
-    `select d.state, d.provider_ref ? 'removing' as removing,
+    `select d.state, d.provider_ref ? 'removing' as removing, d.removed_ref is not null as removed,
             coalesce((select string_agg(c.role || ' ' || c.sealed, ',' order by c.role)
                         from platform.database_credentials c where c.database_id = d.id), '')
               as credentials
@@ -500,6 +508,10 @@ const unknownDatabase = (id: string): DatabasesError =>
   new DatabasesError(`no database ${id} in the registry`);
 const stateChanged = (id: string): DatabasesError =>
   new DatabasesError(`the state of database ${id} was changed during the run`);
+const wasRemoved = (id: string): DatabasesError =>
+  new DatabasesError(
+    `database ${id} was removed, so its row stays as it is; an id is never used for a second database`,
+  );
 const credentialChanged = (id: string): DatabasesError =>
   new DatabasesError(`a credential of database ${id} was changed during the run`);
 
@@ -515,9 +527,10 @@ const credentialChanged = (id: string): DatabasesError =>
  * state and the same credentials. In its transaction it leaves in `platform.database_checks` that the
  * gate was passed, which is what lets staff open the database again.
  *
- * The mark `removing` in `provider_ref` lets `removeDatabase` (create.ts) drop the database without
- * looking into it again, so it holds only for the row it was set on: it is never written here, and
- * a row that has it takes no other state, host or reference.
+ * A row whose removal has begun or was finished takes no other state, host or reference: the marks of
+ * a removal (`REMOVAL_MARKS`) hold only for the row they were set on and are never written here, and
+ * a database that was removed never comes back. A removal that finds that the database is not to be
+ * dropped takes its marks out itself, and then the row can be changed again.
  */
 export async function setDatabase(
   sql: Queryable,
@@ -528,9 +541,17 @@ export async function setDatabase(
   const { id } = args;
   const before = await readSubject(sql, id);
   if (!before) throw unknownDatabase(id);
-  if (args.providerRef && Object.hasOwn(args.providerRef, 'removing')) {
-    throw new DatabasesError('the mark removing is set only by the removal of a database');
+  for (const mark of REMOVAL_MARKS) {
+    if (args.providerRef && Object.hasOwn(args.providerRef, mark)) {
+      throw new DatabasesError(`the mark ${mark} is set only by the removal of a database`);
+    }
   }
+  const keepsRow =
+    (args.state === undefined || args.state === 'retired') &&
+    args.host === undefined &&
+    args.providerRef === undefined;
+  // Before the gate, which would say that it lacks a credential.
+  if (before.removed && !keepsRow) throw wasRemoved(id);
   if (expected !== undefined && before.state !== expected) throw stateChanged(id);
   const looked = comesIntoService(before.state, args);
   if (looked) {
@@ -553,16 +574,13 @@ export async function setDatabase(
     put('provider_ref', args.providerRef as postgres.JSONValue, '::jsonb');
   }
   sets.push('updated_at = now()');
-  const keepsMark =
-    (args.state === undefined || args.state === 'retired') &&
-    args.host === undefined &&
-    args.providerRef === undefined;
 
   try {
     await within(sql, async (tx) => {
       const now = await readSubject(tx, id, true);
       if (!now) throw unknownDatabase(id);
-      if (now.removing && !keepsMark) {
+      if (now.removed && !keepsRow) throw wasRemoved(id);
+      if (now.removing && !keepsRow) {
         throw new DatabasesError(
           `the removal of database ${id} has begun, so its state, host and reference stay; finish the removal`,
         );
@@ -636,6 +654,9 @@ export async function setCredential(
  * before it is stored: from then on processes log in with it, and no gate follows. The migrator's
  * must reach a database that says it is `id`; every other one what the migrator reaches. So of a
  * database that moved to another server the migrator's is replaced first.
+ *
+ * Refuses `dispatch` for a server that is not this machine, in any state: every client process can
+ * read that credential and holds the key it is sealed with (finding F29 of the security review).
  */
 export async function replaceCredential(
   sql: Queryable,
@@ -644,6 +665,12 @@ export async function replaceCredential(
   ctx: GateContext,
 ): Promise<string> {
   const { id, role } = ref;
+  if (role === 'dispatch' && !(URL.canParse(url) && LOOPBACK_HOSTS.has(plainHost(new URL(url))))) {
+    throw new DatabasesError(
+      'no dispatch credential is stored for a hosted server until the queue has a key ring of its ' +
+        `own; set DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()} instead`,
+    );
+  }
   const before = await readSubject(sql, id);
   if (!before) throw unknownDatabase(id);
   const looked = inUse(before.state);
@@ -701,13 +728,16 @@ export interface ResealResult {
   first: string;
   changed: Record<string, number>;
   unchanged: number;
+  /** The databases in `preparing`: a creation that runs stores under the first key it read. */
+  preparing: string[];
 }
 
 /**
  * Re-encrypts every credential not sealed under the first key with the first key, in one
  * transaction: a value that opens with no key of the list stops the whole run with nothing
- * changed. Returns `{ first, changed: { <key id>: n }, unchanged }` (`changed` counts by the key
- * the value was sealed with before).
+ * changed. Returns `{ first, changed: { <key id>: n }, unchanged, preparing }` (`changed` counts by
+ * the key the value was sealed with before). A creation under way does not hold it up: a rotation
+ * after a leak may not wait for one that broke off.
  */
 export async function resealCredentials(sql: postgres.Sql, keys: RingKey[]): Promise<ResealResult> {
   const first = keys[0];
@@ -717,7 +747,11 @@ export async function resealCredentials(sql: postgres.Sql, keys: RingKey[]): Pro
       `select database_id, role, sealed, key_id from platform.database_credentials
         order by database_id, role for update`,
     );
-    const result: ResealResult = { first: first.kid, changed: {}, unchanged: 0 };
+    const making = await tx.unsafe(
+      `select id from platform.databases where state = 'preparing' order by id`,
+    );
+    const preparing = making.map((row) => String(row.id));
+    const result: ResealResult = { first: first.kid, changed: {}, unchanged: 0, preparing };
     for (const row of rows) {
       const id = String(row.database_id);
       const role = String(row.role);

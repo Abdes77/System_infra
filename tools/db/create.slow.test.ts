@@ -159,6 +159,15 @@ describe('the host local', { timeout: CASE_MS }, () => {
     });
     expect(databasesLike(new RegExp(`^erp_db_${id}$`))).toEqual([]);
     expect(await s.urls(id)).toEqual({});
+    // A finished removal is not made twice.
+    expect(await cmd(removeArgs(id))).toEqual({
+      code: 0,
+      out: [
+        `${id}: was removed before; its host was asked for nothing`,
+        `${id}: its row stays retired; the id is not used again`,
+      ],
+      err: [],
+    });
   });
 });
 
@@ -180,6 +189,18 @@ describe('the host postgres', { timeout: CASE_MS }, () => {
       `${id}: its credentials and its version record are deleted; the database itself is to be removed at its host, where it was made`,
     );
     expect(databasesLike(new RegExp(`^${name}$`))).toEqual([name]);
+  });
+
+  it('names the two schemes an owner URL may start with', async () => {
+    const id = s.id();
+    const argv = [...createArgs(id, 'postgres', 'ca'), '--owner-url-stdin'];
+    const ran = await cmd(argv, s.env, 'mysql://owner:made-up@db.example/erp');
+    expect(ran).toEqual({
+      code: 1,
+      out: [],
+      err: ['db:create: the owner URL must start with "postgres:" or "postgresql:"'],
+    });
+    expect(await s.row(id)).toBeUndefined();
   });
 
   it('needs the URL at first, and resumes without it once the credentials are stored', async () => {
@@ -248,6 +269,34 @@ describe('the host neon, against the stand-in', { timeout: CASE_MS }, () => {
       `${id}: the database at neon is removed; its credentials and its version record are deleted`,
     );
     expect(s.neon.projects()).toEqual([]);
+  });
+
+  it('takes --project-gone as the word that a project was deleted by hand', async () => {
+    const id = s.id();
+    class Stop extends Error {}
+    const onStage = (stage: CreateStage) => {
+      if (stage === 'host') throw new Stop();
+    };
+    await expect(s.create({ id, host: 'neon' }, { onStage })).rejects.toBeInstanceOf(Stop);
+    await s.retire(id);
+    const projectId = s.neon.projects()[0]?.id ?? '';
+    await fetch(`${s.neon.apiUrl}/projects/${projectId}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${s.env.NEON_API_KEY}` },
+    });
+    const refused = await cmd(removeArgs(id));
+    expect([refused.code, refused.out, refused.err.length]).toEqual([1, [], 1]);
+    expect(refused.err[0]).toMatch(new RegExp(` with --project-gone ${projectId}$`));
+    expect(await s.row(id)).toMatchObject({ provider_ref: { projectId } });
+    expect(await cmd([...removeArgs(id), '--project-gone', projectId])).toEqual({
+      code: 0,
+      out: [
+        `${id}: warning: project ${projectId} is taken as gone on the word of the operator (--project-gone)`,
+        `${id}: its credentials and its version record are deleted; neon holds no database of it`,
+        `${id}: its row stays retired; the id is not used again`,
+      ],
+      err: [],
+    });
   });
 
   it('refuses a wrong key with one line that says to run again', async () => {

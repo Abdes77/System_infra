@@ -515,6 +515,151 @@ describe('a server that is not this machine', { timeout: CASE_MS }, () => {
     expect(passwordsOf(roles)).toBe(before);
   });
 
+  it('refuses a served server under another name, whoever owns the database it serves', async () => {
+    const roles = scratchRoles();
+    const served = s.empty();
+    // Owned by the host's owner role, not by the migrator the new roles would name.
+    await on(superuserUrl(served), (sql) => sql.unsafe('create schema hosting'));
+    for (const role of roles) {
+      const options = role.bypassRls ? 'bypassrls' : 'nobypassrls';
+      superuserSql(`create role "${role.name}" login ${options} password '${newRolePassword()}'`);
+    }
+    const before = passwordsOf(roles);
+    // Every URL the platform knows says localhost; the owner URL says 127.0.0.1.
+    const database = s.empty();
+    const deps = {
+      ...away(roles, superuserUrl(database, ELSEWHERE)),
+      inProject: (name: string) => [served, database].includes(name),
+      ...stopAfter('roles'),
+    };
+    const id = s.id();
+    expect(await sentence(s.create({ id }, deps))).toBe(
+      `the server of database ${id} already holds another database in use, whose logins new ` +
+        'passwords would lock out; each database needs a server of its own',
+    );
+    expect(passwordsOf(roles)).toBe(before);
+    expect(await s.urls(id)).toEqual({});
+
+    // One that the owner may connect to and that cannot be opened is no answer either.
+    superuserSql(`create role "${ROLES}_owner" login createrole password 'owner-of-the-host'`);
+    superuserSql(`alter database "${database}" owner to "${ROLES}_owner"`);
+    superuserSql(`alter database "${served}" connection limit 0`);
+    const limited = new URL(superuserUrl(database, ELSEWHERE));
+    limited.username = `${ROLES}_owner`;
+    limited.password = 'owner-of-the-host';
+    expect(
+      await sentence(s.create({ id }, { ...deps, hostFor: hostAnswering(limited.href) })),
+    ).toBe(`the server of database ${id} could not be prepared (53300)`);
+    expect(passwordsOf(roles)).toBe(before);
+
+    // Without it the server is empty, and a run sets the passwords of the roles it finds.
+    await on(superuserUrl(served), (sql) => sql.unsafe('drop schema hosting'));
+    await expect(s.create({ id }, deps)).rejects.toBeInstanceOf(Stop);
+    expect(passwordsOf(roles)).not.toBe(before);
+    superuserSql(`alter database "${database}" owner to erp_migrator`);
+  });
+
+  it('refuses a second creation on the server while the first has not stored its credentials', async () => {
+    const roles = scratchRoles();
+    const ownerUrl = superuserUrl(s.empty(), ELSEWHERE);
+    const [first, second] = [s.id(), s.id()];
+    const deps = away(roles, ownerUrl);
+    const create = (id: string, more: object) =>
+      s.create({ id, host: 'postgres', ownerUrl }, { ...deps, ...more });
+    const told: string[] = [];
+    const run = create(first, {
+      onStage: async (stage: CreateStage) => {
+        if (stage === 'credentials') throw new Stop(stage);
+        if (stage !== 'roles') return;
+        const before = passwordsOf(roles);
+        told.push(
+          await sentence(create(second, stopAfter('credentials'))),
+          passwordsOf(roles) === before ? 'unchanged' : 'changed',
+        );
+      },
+    });
+    await expect(run).rejects.toBeInstanceOf(Stop);
+    expect(told).toEqual([
+      `another creation is under way on the server of database ${second}; each database needs a ` +
+        'server of its own, and no password was changed',
+      'unchanged',
+    ]);
+    expect(await s.row(second)).toBeUndefined();
+    // Every stored password of the first one opens.
+    for (const url of Object.values(await s.urls(first))) await login(url);
+    // Later the stored credential says that the server is taken.
+    expect(await sentence(create(second, {}))).toMatch(/ already serves another database, /);
+    await forget(first);
+  });
+
+  const withDispatch = (): DatabaseRole[] => {
+    const roles = scratchRoles();
+    const tag = roles[0]?.name.replace(/_migrator$/, '');
+    return [
+      ...roles,
+      ...DATABASE_ROLES.filter((r) => r.credential === 'dispatch').map((r) => ({
+        ...r,
+        name: `${tag}_dispatch`,
+      })),
+    ];
+  };
+
+  it('stores no dispatch credential there, and says how background work reaches the database', async () => {
+    const id = s.id();
+    const roles = withDispatch();
+    const lines: string[] = [];
+    const deps = {
+      ...away(roles, superuserUrl(s.empty(), ELSEWHERE)),
+      ...stopAfter('credentials'),
+      log: (line: string) => void lines.push(line),
+    };
+    await expect(s.create({ id }, deps)).rejects.toBeInstanceOf(Stop);
+    expect(Object.keys(await s.urls(id))).toEqual(['backup', 'client', 'migrator']);
+    const role = roles.at(-1)?.name;
+    expect(superuserSql(`select 1 from pg_roles where rolname = '${role}' and rolcanlogin`)).toBe(
+      '1',
+    );
+    expect(lines).toHaveLength(1);
+    const [line = ''] = lines;
+    expect(line).toContain(`DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}`);
+    expect(line).toContain(`alter role ${role} password`);
+    expect(line).toMatch(/no dispatch credential is stored.*key ring of its own/);
+    expect(line).toMatch(/staff project.*workers.*client project.*before .*opened to tenants/);
+    expect(line).toContain('worker_down');
+    expect(line).not.toContain('set-credential');
+    expect(line).not.toContain('\n');
+
+    // The owner gave the role a password since: a run that repeats the stage leaves it.
+    superuserSql(`alter role "${role}" password 'given-by-the-owner'`);
+    const given = passwordsOf(roles.slice(-1));
+    await expect(s.create({ id }, deps)).rejects.toBeInstanceOf(Stop);
+    expect(passwordsOf(roles.slice(-1))).toBe(given);
+    await forget(id);
+  });
+
+  it('goes on without the owner URL there, where the dispatch credential was left out', async () => {
+    const id = s.id();
+    const roles = withDispatch();
+    const ownerUrl = superuserUrl(s.empty(), ELSEWHERE);
+    const deps = away(roles, ownerUrl);
+    const options = { id, host: 'postgres', region: 'ca' } as const;
+    await expect(
+      s.create({ ...options, ownerUrl }, { ...deps, ...stopAfter('credentials') }),
+    ).rejects.toBeInstanceOf(Stop);
+    const reached: string[] = [];
+    const onStage = (stage: CreateStage) => void reached.push(stage);
+    // A run with scratch names ends at its migration.
+    expect(await sentence(s.create(options, { ...deps, onStage }))).toMatch(
+      / could not be migrated: .* \(42501\)$/,
+    );
+    expect(reached).toEqual(['registered', 'host', 'roles', 'credentials']);
+    // Any other credential that is missing still asks for the owner.
+    await s.sql`delete from platform.database_credentials
+                 where database_id = ${id} and role = 'client'`;
+    expect(await sentence(s.create(options, deps))).toBe('the owner URL is missing');
+    await forget(id);
+  });
+
   it('sets no password on a database that is in use under this id elsewhere', async () => {
     // A Neon project is found by its name: it can be that of another platform with the same id.
     const id = s.id();
@@ -604,6 +749,19 @@ describe('refused before the run leaves a trace', { timeout: CASE_MS }, () => {
       expect(await s.row(NEW)).toBeUndefined();
     } finally {
       await s.sql.unsafe('alter table platform.versions_away rename to database_versions');
+    }
+  });
+
+  it('a platform database without migration 3016', async () => {
+    await s.sql.unsafe('alter table platform.databases rename removed_ref to ref_away');
+    try {
+      for (const run of [() => s.create({ id: NEW }), () => s.remove({ id: NEW })]) {
+        expect(await sentence(run())).toBe(
+          'the platform database lacks migration 3016; run pnpm db:migrate first',
+        );
+      }
+    } finally {
+      await s.sql.unsafe('alter table platform.databases rename ref_away to removed_ref');
     }
   });
 

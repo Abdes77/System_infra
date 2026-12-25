@@ -393,7 +393,7 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
       expect((await creates(removeArgs(id))).join('\n')).toContain(
         `${id}: the database at ${host} is removed`,
       );
-      expect((await creates(removeArgs(id))).join('\n')).toContain('holds no database of it');
+      expect((await creates(removeArgs(id))).join('\n')).toContain('was removed before');
     },
   );
 

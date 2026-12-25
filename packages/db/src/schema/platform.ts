@@ -48,6 +48,8 @@ export const databases = platformSchema.table(
     maxTenants: integer('max_tenants').notNull().default(2000),
     maxBytes: bigint('max_bytes', { mode: 'number' }).notNull().default(1099511627776),
     providerRef: jsonb('provider_ref').notNull().default({}),
+    // What `provider_ref` said of a database that was removed (migration 3016); null for any other.
+    removedRef: jsonb('removed_ref'),
     sizeBytes: bigint('size_bytes', { mode: 'number' }),
     sizeMeasuredAt: at('size_measured_at'),
     touchedAt: at('touched_at'),
@@ -66,6 +68,7 @@ export const databases = platformSchema.table(
     check('databases_max_tenants_check', sql`${t.maxTenants} > 0`),
     check('databases_max_bytes_check', sql`${t.maxBytes} > 0`),
     check('databases_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+    check('databases_removed_ref_check', sql`jsonb_typeof(${t.removedRef}) = 'object'`),
   ],
 );
 

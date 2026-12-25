@@ -1,6 +1,6 @@
 // pnpm db:create --id <id> --kind dedicated|shared --region <region> --host neon|postgres|local
 //                [--owner-url-stdin] [--note <text>] [--target <t>]
-// pnpm db:create --remove <id> --confirm <id> [--target <t>]
+// pnpm db:create --remove <id> --confirm <id> [--project-gone <project id>] [--target <t>]
 // Creates, resumes and removes a tenant database (TS6BS11, docs/design/part-30.md 2.10). The
 // command line only: the stages and the removal are packages/db/src/create.ts. The URL of
 // `--owner-url-stdin` (host `postgres`) is read from standard input, never from an argument. No
@@ -17,6 +17,7 @@ import {
   LOOPBACK_HOSTS,
   plainHost,
 } from '../../packages/db/src/hosts/index.ts';
+import { NEON_ID } from '../../packages/db/src/hosts/neon-api.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
 import { loadSecretKeys } from '../../packages/db/src/seal.ts';
@@ -32,7 +33,7 @@ const REGION = /^[a-z][a-z0-9-]{1,15}$/;
 const KINDS = ['dedicated', 'shared'];
 const HOSTS = ['neon', 'postgres', 'local'];
 const USAGE =
-  'usage: pnpm db:create --id <id> --kind dedicated|shared --region <region> --host neon|postgres|local [--owner-url-stdin] [--note <text>] [--target <t>] | --remove <id> --confirm <id> [--target <t>]';
+  'usage: pnpm db:create --id <id> --kind dedicated|shared --region <region> --host neon|postgres|local [--owner-url-stdin] [--note <text>] [--target <t>] | --remove <id> --confirm <id> [--project-gone <project id>] [--target <t>]';
 
 const OPTIONS = {
   id: { type: 'string' },
@@ -44,6 +45,7 @@ const OPTIONS = {
   target: { type: 'string' },
   remove: { type: 'string' },
   confirm: { type: 'string' },
+  'project-gone': { type: 'string' },
 };
 
 /** A refusal of the command line: a fixed sentence that repeats nothing that was typed. */
@@ -69,8 +71,8 @@ function checkId(flag, value) {
 }
 
 /**
- * Reads the command line: `{ remove, confirm, target }` for a removal, else `{ id, kind, region,
- * host, ownerUrlStdin, note, target }`. Throws `CreateArgsError`.
+ * Reads the command line: `{ remove, confirm, projectGone, target }` for a removal, else `{ id,
+ * kind, region, host, ownerUrlStdin, note, target }`. Throws `CreateArgsError`.
  */
 export function parseCreateArgs(argv) {
   if (argv.some((a) => /postgres(ql)?:\/\//i.test(a) || a.search(URL_CREDENTIALS) >= 0)) {
@@ -98,7 +100,7 @@ export function parseCreateArgs(argv) {
   if (holdsCredentials(values.note ?? '')) throw new CreateArgsError(URL_GIVEN);
   const removing = values.remove !== undefined;
   const allowed = removing
-    ? ['remove', 'confirm', 'target']
+    ? ['remove', 'confirm', 'project-gone', 'target']
     : ['id', 'kind', 'region', 'host', 'owner-url-stdin', 'note', 'target'];
   for (const name of seen) {
     if (!allowed.includes(name)) {
@@ -111,9 +113,14 @@ export function parseCreateArgs(argv) {
     if (values[name] === undefined) throw refused(`--${name} is missing`);
   }
   if (removing) {
+    const projectGone = values['project-gone'];
+    if (projectGone !== undefined && !NEON_ID.test(projectGone)) {
+      throw new CreateArgsError('--project-gone must be the id of the project at the host');
+    }
     return {
       remove: checkId('remove', values.remove),
       confirm: checkId('confirm', values.confirm),
+      projectGone,
       target,
     };
   }
@@ -223,7 +230,7 @@ async function remove(args, { env, say }) {
   const id = args.remove;
   let host;
   const { hostRemoved } = await removeDatabase(
-    { id, confirm: args.confirm, env },
+    { id, confirm: args.confirm, projectGone: args.projectGone, env },
     {
       hostFor: (which, options) => {
         host = which;
@@ -233,7 +240,9 @@ async function remove(args, { env, say }) {
     },
   );
   const rows = 'its credentials and its version record are deleted';
-  if (hostRemoved) say(`${id}: the database at ${host} is removed; ${rows}`);
+  // Of a removal that was finished before no adapter is made.
+  if (host === undefined) say(`${id}: was removed before; its host was asked for nothing`);
+  else if (hostRemoved) say(`${id}: the database at ${host} is removed; ${rows}`);
   else if (host === 'postgres') {
     say(`${id}: ${rows}; the database itself is to be removed at its host, where it was made`);
   } else say(`${id}: ${rows}; ${host} holds no database of it`);

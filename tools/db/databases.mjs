@@ -333,6 +333,11 @@ export function formatReseal(result) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([kid, n]) => `resealed from key ${kid || '(none)'}: ${n} row(s)`);
   lines.push(`already under key ${result.first}: ${result.unchanged} row(s)`);
+  if (result.preparing.length > 0) {
+    lines.push(
+      `still being created: ${result.preparing.join(', ')}; a creation that is running stores its credentials under the key it began with, so run reseal again before the old key goes out`,
+    );
+  }
   return lines;
 }
 
