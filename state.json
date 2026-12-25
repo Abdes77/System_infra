@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T06:52:58.342Z",
+   "beat": "2026-12-25T07:01:35.849Z",
    "slots": 26,
    "read": 819
   },
@@ -757,14 +757,6 @@
    "chain": "e",
    "deploy": "Platform migrations 4310, 4312, 4313 (index built concurrently, outside a transaction), 4314; tenant migration 4311; no variable; no start-up check. Staff worker reads Stripe events daily when STRIPE_SECRET_KEY is set.",
    "at": "2026-12-25T05:38:56.964Z"
-  },
-  {
-   "pr": 240,
-   "track": "TWS5",
-   "branch": "claude/final-build-tws5-e",
-   "chain": "e",
-   "deploy": "Tenant migrations 4540 to 4543, additive; no variable; no start-up check; workers before the web apps. Features knowledge.core and knowledge.crawl start off.",
-   "at": "2026-12-25T05:39:00.259Z"
   },
   {
    "pr": 242,
