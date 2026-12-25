@@ -1,0 +1,39 @@
+{
+  "operation": "addNegativeKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page says that null can stand in place of the list; msads 13.0.31 allows it. The ids decide.",
+  "input": {
+    "campaignId": "9000000301",
+    "texts": ["free", "jobs"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "NegativeKeywordIds": [
+        {
+          "Ids": ["9000000801", "9000000802"]
+        }
+      ],
+      "NestedPartialErrors": null
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "free",
+        "error": null
+      },
+      {
+        "text": "jobs",
+        "error": null
+      }
+    ]
+  }
+}

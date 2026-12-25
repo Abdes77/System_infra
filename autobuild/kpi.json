@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 139.4,
-      "shellKb": 319.4
+      "navP95Ms": 56,
+      "shellKb": 320.77
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 139.4 ms (visited 139.4 ms over 60, hovered 96.9 ms over 20, 7 pages); shell 319.4 kB gzip (production build)"
+    "detail": "navigation p95 56 ms (visited 56 ms over 60, hovered 37.2 ms over 20, 7 pages); shell 320.77 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -78,16 +78,16 @@
     "detail": "p95 1.07 s, p50 0.76 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1403 not yet started at the end)"
   },
   "KI1": {
-    "value": 385,
+    "value": 254.5,
     "target": "warm p95 <= 1000 ms and warm median <= 60% of cold median (15 runs each, a list page of 50 rows, production build)",
-    "pass": true,
-    "detail": "warm p95 385 ms, warm median 329.2 ms, cold median 661.7 ms, warm/cold median 0.5 (at most 0.6); cold p95 731.9 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
+    "pass": false,
+    "detail": "warm p95 254.5 ms, warm median 223.6 ms, cold median 257.6 ms, warm/cold median 0.87 (at most 0.6); cold p95 307.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
   },
   "KI2": {
-    "value": 103.6,
+    "value": 63.2,
     "target": "p95 <= 250 ms for 1,000 ids over 10 types (50 calls)",
     "pass": true,
-    "detail": "p95 103.6 ms, median 88.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
+    "detail": "p95 63.2 ms, median 52.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
   },
   "KDEP1": {
     "value": 2,
@@ -206,6 +206,12 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KAD9": {
+    "value": 95,
+    "target": "lengths 100 %; first try >= 95 %; texts with an error 0",
+    "pass": true,
+    "detail": "KAD9a 100 % (167 of 167 texts inside the limits); KAD9b 95 % (57 of 60 briefs right at the first try, recorded answers); KAD9c 0 of 167 texts with an error given out (31 of the texts in injection and canary cases); 121 of 121 cases passed; recorded answers; the prompt was tuned against these 60 briefs, so this may flatter it; the live run TADW-1 is the independent figure"
   },
   "KLF13": {
     "value": 412,
@@ -418,5 +424,11 @@
     "target": "for each system: 100 % of the tables recognised and 0 wrongly, 100 % of the rows end as values or a coded issue, at least 95 % of the columns right; every file read, every export with a profile",
     "pass": true,
     "detail": "hubspot: recognised 100 % (10 of 10), wrong 0, rows 100 % (387 of 387), columns 100 % (123 of 123), limits: ids-joined 4, missing required: 18 rows (last_name 6, name 6, stage 2, title 4); pipedrive: recognised 100 % (5 of 5), wrong 0, rows 100 % (220 of 220), columns 100 % (47 of 47), limits: none, missing required: 8 rows (last_name 2, name 3, title 2, body 1); salesforce: recognised 100 % (9 of 9), wrong 0, rows 100 % (259 of 259), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); zoho-crm: recognised 100 % (7 of 7), wrong 0, rows 100 % (256 of 256), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); jobber: recognised 100 % (1 of 1), wrong 0, rows 100 % (47 of 47), columns 100 % (30 of 30), limits: client-rows 2, missing required: 3 rows (last_name 3); google-contacts: recognised 100 % (2 of 2), wrong 0, rows 100 % (92 of 92), columns 100 % (106 of 106), limits: none, missing required: 8 rows (last_name 8); outlook-contacts: recognised 100 % (5 of 5), wrong 0, rows 100 % (230 of 230), columns 100 % (338 of 338), limits: none, missing required: 20 rows (last_name 20); vcard: recognised 100 % (1 of 1), wrong 0, rows 100 % (46 of 46), columns 100 % (20 of 20), limits: none, missing required: 3 rows (last_name 3); unread: none; no profile: none"
+  },
+  "KAD1": {
+    "value": 0,
+    "target": "0 violations of Q41.129 in 100,000 histories with the shares of Q41.130; guardChanges <= 5 ms at the median; at most 30 minutes",
+    "pass": true,
+    "detail": "100000 histories, seed 19: 0 violations (0 without the watchdog); 941729 months and 55716071 moments checked, 233839 guard calls asked again in another order; a raise allowed in 87345 (87.3 %), refused in 94311 (94.3 %), held back in two months in 18231 (18.2 %); an account month of 95 % of its limit in 8979 (9.0 %); rarest crash point after_recording 21459 (21.5 %), platform linkedin 28879 (28.9 %), reason not_lowering 1831 (1.8 %); 6018 months above the limit in force at their end (no_raise 955, limit_lowered 4986, account_joined 77, not_explained 0); with the watchdog 50306 (50.3 %), paused in 24144 (24.1 %), resumed in 36524 (36.5 %); without the watchdog 49694 (49.7 %); guardChanges 0.58 ms at the median, 0.62 ms at a month end; 746 s on 4 processors"
   }
 }

@@ -53,6 +53,9 @@ minutes; each slice at most 14 s; the cursor is written with the work. The tenan
 
 **Q39.405 Finding.** Stock wanted: five days' worth. Searches in the plan's order; pages of the catalogue with the plan's salt. A place becomes a prospect once
 per tenant: none of its `key_hashes` may be in another prospect or in `finder_approach_keys`. A prospect that is `silent` or whose letters came to nothing, 12 months after its last approach, goes back to `found` and is read anew. Dropped without a row: excluded by the plan, no website and channel e-mail, no telephone and channel call.
+From TLFC as built (`packages/server/src/finder/catalogue/reader.ts`): **a page can be empty and still have a `next`**; the walk ends only at `next: null`. A missing file comes as `catalogue_missing` or as an `ObjectStoreError` `store_failed`: both end the day with a reason and are tried again, neither is an empty answer. After a new release a cursor starts again from the front.
+`atLeastPlaces(searches, wanted)` in `run/enough.ts`, for TLFP and TLFM: pages until it holds `wanted` distinct ids or the pages end, and answers how many it holds. The catalogue's `count` is only an upper limit and never decides.
+**A business staff took out of the catalogue** (`finder.removals`, `packages/server-admin/src/finder/removals.ts`) is not found any more, but a prospect found before stays one: only a stop ends its letters. Who asks to be removed gets both (TLFG, Q39.307).
 
 **Q39.406 Known in the CRM.** `knownInCrm(db, prospect, exceptRecord?)` (a call entry this approach made is not `known`; normalised with `normalizeEmailKey` and `normalizePhoneKey` of `inbox/leads-resolve.ts`) asks by domain of `website`, by `email` and by `phone` on the bound types (`lead`, and optional the
 types for people, organisations and sales, from `templates/crm/finder/known.json`), as the role `run_role_id`. Slow or not answerable: the
@@ -137,7 +140,7 @@ database, on concurrency, or after one failure. Reviews: Opus high. Fable: S17 o
 | TLFSS04 | Plans and versions | build | `plans/*` | Sonnet medium | Opus high | Q39.403 |
 | TLFSS05 | Ports and stand-ins | build | `core/ports.ts`, `test/finder/standins.ts` | Sonnet medium | Opus high | Q39.407 |
 | TLFSS06 | The day: row, lease, cursor | build | `run/day.ts`; two workers, one day | Opus high | Opus high | Q39.404 |
-| TLFSS07 | Finding | build | `run/find.ts` with the invented catalogue | Opus high | Opus high | Q39.405 |
+| TLFSS07 | Finding | build | `run/find.ts`, `run/enough.ts` with the invented catalogue; empty pages in the middle | Opus high | Opus high | Q39.405 |
 | TLFSS08 | Known in the CRM | build | `run/known.ts`, `templates/crm/finder/known.json` | Opus high | Opus high | Q39.406 |
 | TLFSS09 | Fitting and choosing, modes | build | `run/choose.ts` | Opus high | Opus high | Q39.408 |
 | TLFSS10 | Journal and undo | build | `core/journal.ts` | Opus high | Opus high | Q39.409 |
