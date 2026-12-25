@@ -7,6 +7,7 @@
 // its queries hold what this device answered, so that nothing of it is shown once the offline
 // window has closed and the device copy never stores it as an answer of the server.
 import {
+  CancelledError,
   hashKey,
   onlineManager,
   type Query,
@@ -17,7 +18,7 @@ import {
 } from '@tanstack/react-query';
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
-import { errorCodeOf } from './errors.ts';
+import { errorCodeOf, isInvalidCursor } from './errors.ts';
 import { ME_KEY, sameSubject } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
@@ -282,6 +283,9 @@ const REFUSALS = new Set([
   'VALIDATION',
   'TENANT_LOCKED',
 ]);
+/** True when `error` says that the user may not have what was asked. */
+const refuses = (error: unknown): boolean =>
+  REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error);
 
 /** The query of `key` in `client`'s cache. */
 export const queryOf = (client: QueryClient, key: QueryKey): Query | undefined =>
@@ -303,7 +307,7 @@ export const refusedWithin = (query: Query, ms: number): boolean =>
 
 /** The server answered `query` with an error: after a refusal nothing kept may answer for it. */
 export function noteServerError(query: Query, error: unknown): void {
-  if (REFUSALS.has(errorCodeOf(error) ?? '')) refused.add(query);
+  if (refuses(error)) refused.add(query);
 }
 
 /** True when the server refused `query` and has not answered it since. */
@@ -365,7 +369,8 @@ function drop(query: Query, error: Error): void {
  * (`REFUSALS`) takes the query's data in that same tick: nothing shows it beside the refusal, and
  * no failure after it can bring it back, for it is not there. A failure that refuses nothing (no
  * network, a fault of the server) leaves the data as it is, unless something related was refused
- * and the server has not said since what is left (`followUp`).
+ * and the server has not said since what is left (`followUp`). A cursor the server does not take
+ * refuses no row: the list starts over (`startsOver`).
  * `me` is left alone: its refusal is the app's matter. Safe to call again.
  */
 export function followRefusals(client: QueryClient): void {
@@ -380,12 +385,14 @@ export function followRefusals(client: QueryClient): void {
       const error = lost.get(query);
       if (error && query.state.data === undefined) query.setState({ status: 'error', error });
     } else if (action.type === 'error') {
-      const code = errorCodeOf(action.error) ?? '';
-      if (REFUSALS.has(code)) {
+      if (refuses(action.error)) {
         refused.add(query);
         drop(query, action.error);
         // A refused filter says nothing of the other reads.
-        if (code !== 'VALIDATION') followUp(client, query);
+        if (errorCodeOf(action.error) !== 'VALIDATION') followUp(client, query);
+      } else if (isInvalidCursor(action.error) && startsOver(client, query)) {
+        // Read anew from the first page: no failure to show, unless that fails too.
+        query.setState({ status: 'success', error: null });
       } else if (doubted.has(query) || lost.has(query)) drop(query, action.error);
     } else if (action.type === 'success') answered(client, query, action);
   });
@@ -406,9 +413,12 @@ function answered(
     return;
   }
   if (!answeredByServer(query)) return;
+  if (!startingOver.has(query)) cursorRefused.delete(query);
   const early = doubted.get(query);
-  if (early !== undefined && early === query.promise) {
-    // Asked before the refusal: asked once more, when this fetch is over.
+  const onePage = query.state.fetchMeta?.fetchMore !== undefined;
+  if (doubted.has(query) && (onePage || early === query.promise)) {
+    // Asked before the refusal, or one more page, which says nothing of the pages before it: asked
+    // once more, when this fetch is over.
     doubted.set(query, undefined);
     queueMicrotask(() => {
       if (query.isActive()) void query.fetch().catch(() => undefined);
@@ -455,6 +465,58 @@ function followUp(client: QueryClient, query: Query): void {
   if (!names || !watch) return;
   watch.count += 1;
   for (const listener of [...watch.listeners]) listener();
+}
+
+// ---------- a list whose cursor the server does not take ----------
+
+/** Lists that are read anew from their first page after `invalid_cursor` (`startsOver`). */
+const startingOver = new WeakSet<Query>();
+/** Lists that started over and got `invalid_cursor` again, until the server answers them. */
+const cursorRefused = new WeakSet<Query>();
+
+/**
+ * "Load more" of `query` was answered `invalid_cursor`: once, its pages are read again, each with
+ * the cursor of the new page before it, and then the page that was asked for. The rows on screen
+ * stay until the new ones replace them, so none is there twice. False when it does not start over:
+ * a second `invalid_cursor` in a row is an error like any other.
+ */
+function startsOver(client: QueryClient, query: Query): boolean {
+  if (!query.state.fetchMeta?.fetchMore || query.state.data === undefined) return false;
+  if (startingOver.has(query) || cursorRefused.has(query)) {
+    cursorRefused.add(query);
+    return false;
+  }
+  startingOver.add(query);
+  // The list left the screen, or the cache of this user, meanwhile.
+  const wanted = () => queryOf(client, query.queryKey) === query && query.isActive();
+  const read = async () => {
+    try {
+      if (!wanted()) return;
+      await query.fetch().catch((error: unknown) => {
+        // Another read of the whole list took the place of this one: it does as well.
+        if (error instanceof CancelledError && wanted()) return query.fetch();
+        throw error;
+      });
+      if (wanted()) await query.fetch(undefined, { meta: { fetchMore: { direction: 'forward' } } });
+    } catch {
+      // The query holds its failure.
+    } finally {
+      startingOver.delete(query);
+    }
+  };
+  // When this fetch is over.
+  queueMicrotask(() => void read());
+  return true;
+}
+
+/** Asks for the next page of the list `key` with `fetchNextPage`, unless it is starting over. */
+export function nextPage(
+  client: QueryClient,
+  key: QueryKey,
+  fetchNextPage: () => Promise<unknown>,
+): void {
+  const query = queryOf(client, key);
+  if (!query || !startingOver.has(query)) void fetchNextPage();
 }
 
 // ---------- the own-write window ----------

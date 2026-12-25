@@ -635,6 +635,25 @@ describe('what the reads do beside the order', () => {
     },
   );
 
+  it('a cursor the server does not take refuses no row: the list starts over with them on screen', async () => {
+    const offline = fakeOffline();
+    const api = fakeApi();
+    const page = (id: string, nextCursor: string | null) => ({ rows: [row(id)], nextCursor });
+    api.list.mockResolvedValue(page('a', 'old'));
+    await mount(api, offline.runtime, <ListProbe />);
+    const first = deferred<ReturnType<typeof page>>();
+    api.list.mockImplementation(async (input) => {
+      if (input?.cursor === 'new') return page('b', null);
+      if (input?.cursor === undefined) return first.promise;
+      throw new FakeApiError('VALIDATION', { issues: [{ path: 'cursor', code: 'invalid_cursor' }] });
+    });
+    await did(() => seen.list.loadMore());
+    expect(seen.list).toMatchObject({ status: 'success', error: null, rows: [{ id: 'a' }] });
+    await did(() => first.resolve(page('a', 'new')));
+    await tick(1);
+    expect(seen.list).toMatchObject({ status: 'success', rows: [{ id: 'a' }, { id: 'b' }] });
+  });
+
   it('a read refused before offline use began is not answered by the device after', async () => {
     const offline = fakeOffline();
     offline.store(KEYS.record, row('a', { title: 'stored' }));

@@ -80,7 +80,7 @@ export function timelineState(
     error: unknown;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
-    fetchNextPage(): Promise<unknown>;
+    fetchNextPage(): void;
     refetch(): Promise<unknown>;
   },
   entries: TimelineEntry[],
@@ -93,7 +93,7 @@ export function timelineState(
     error: reading && q.error ? toDataError(q.error) : null,
     hasMore: reading && hasNextPage,
     loadMore: () => {
-      if (reading && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (reading && hasNextPage && !isFetchingNextPage) fetchNextPage();
     },
     refetch: () => {
       if (reading) void refetch();

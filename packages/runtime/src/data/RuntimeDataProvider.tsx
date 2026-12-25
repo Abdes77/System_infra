@@ -84,6 +84,7 @@ import {
   leaveTo,
   markFresh,
   namesForgotten,
+  nextPage,
   type OwnCache,
   onNamesForgotten,
   onOtherUser,
@@ -120,6 +121,7 @@ import {
   peopleSearchKey,
   personKey,
   recordKey,
+  timelineKey,
   totalsKey,
   typeKey,
 } from './keys.ts';
@@ -635,7 +637,9 @@ function useRecordsImpl(
     error: shown.error,
     hasMore: hasNextPage,
     loadMore: () => {
-      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (hasNextPage && !isFetchingNextPage) {
+        nextPage(client, listKey(tenantId, asked), fetchNextPage);
+      }
     },
     refetch: () => void refetch(),
   };
@@ -863,6 +867,7 @@ function useTimelineImpl(
   options?: TimelineOptions,
 ): TimelineState {
   const { api, tenantId } = useData();
+  const client = useQueryClient();
   const comments = api.comments;
   if (!comments) throw new Error('comments is not in the client given to RuntimeDataProvider');
   const limit = timelineLimit(options?.limit);
@@ -878,7 +883,16 @@ function useTimelineImpl(
   );
   const { status, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
   return timelineState(
-    { status, data, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch },
+    {
+      status,
+      data,
+      error,
+      hasNextPage,
+      isFetchingNextPage,
+      fetchNextPage: () =>
+        nextPage(client, timelineKey(tenantId, typeId, recordId, limit), fetchNextPage),
+      refetch,
+    },
     entries,
     reading,
   );
