@@ -1489,3 +1489,329 @@ index 6390a7b3c8..5e02871f98 100644
 -- 
 2.43.0
 
+From cbc2301745d14c05bc70b84cb56562ba8d60bee4 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 08:10:19 +0000
+Subject: [PATCH] local only: S13 review
+
+---
+ autobuild/reports/TUI05S13.review.md          | 66 +++++++++++++++++++
+ docs/DECISIONS.md                             |  1 +
+ packages/builder/src/forms/ExprEditor.tsx     |  2 +-
+ .../builder/src/views-editor/ViewFilter.tsx   | 21 +++++-
+ .../test/forms/amount-currency.test.tsx       |  2 +-
+ .../roles-editor/amount-currency.test.tsx     |  2 +-
+ .../test/roles-editor/read-fields.test.tsx    | 50 +++++++++++++-
+ .../test/views-editor/view-filter.test.tsx    | 23 +++++++
+ packages/i18n/locales/ar-XB.json              |  1 +
+ packages/i18n/locales/en.json                 |  1 +
+ 10 files changed, 162 insertions(+), 7 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S13.review.md
+
+diff --git a/autobuild/reports/TUI05S13.review.md b/autobuild/reports/TUI05S13.review.md
+new file mode 100644
+index 0000000000..29b932ba5c
+--- /dev/null
++++ b/autobuild/reports/TUI05S13.review.md
+@@ -0,0 +1,66 @@
++VERDICT: PASS after repair (2 faults repaired, 1 text made clear, 1 missing test added; none was in a stored condition)
++
++Verify: shared run, not run yet
++
++Reviewed: `aa71b65798` against `f908d32cab`. The review's changes are uncommitted.
++
++## Answers
++
++1. **Permissions.** Through the real `RolesEditor`, 90 random runs of 14 steps (1,260 steps: line, group, field, operator, value, remove, any/all, language, another role and back, a grant saved, JSON emptied, mode), the same seeds on old and new code. While both screens showed the same lines (1,163 steps) the stored condition was the same. The new code never changed the stored condition while its words stood (60 steps). On no step was new silently wider than old. Undo has no control in this editor and was not run; a stored value that comes from outside starts the lines again (read, `ExprEditor.tsx`).
++   - With words, new can be wider than old: a new amount without a currency leaves what was stored (none = every record), where old stored a guessed USD line. This is what the brief asks.
++   - Without words, new and old alike: a line of another type that is unfinished is left out, also when it was stored before or is filled wrongly ("100 E" in a number field, seen in 5 steps). See open points.
++   - `read` fields: a stored condition that names one is shown as text, and saving another part of the role sends it unchanged. The step had no test for this (its title said so); added.
++2. **Begun lines in `ViewFilter`.** 150 random runs of 14 steps: 128 `complete`, each with exactly as many comparisons as lines on screen; 773 `incomplete`, `open` above 0, no expression in it, stored value untouched; `empty` only with no line. No language change and no currency answer called `onChange` or lost a line.
++3. **Money.** The currency is settled by the answer or the first edit; late, failed, empty and changed answers do nothing more. The same runs saw only typed currencies and the first answer. EUR, SEK, JPY, CLP (0 decimals), KWD, BHD (3): eight amounts each, from 0 to 9007199254740991, come back equal; "1.5" JPY and "1.234" EUR are unfinished. `options` of a money field: read by `literalOf` for `money` only; the lines draw options for choice types only; the words take theirs from the type. No leak.
++4. **Table.** Read and run: all types of `FIELD_TYPES` (`legalEntity`, `orgUnit` too), operators, six system fields, variables; an unknown type is not offered and its line is kept.
++5. No file of `views-editor` imports `react-querybuilder` or `expr-rules`; nothing copied from `condition/`; no left/right; no em dash in added lines; `condition/**` unchanged. `ExprEditor.tsx` differs by the hold and its words alone; `omit` stands. `RolesEditor.tsx`: four lines and an import, for the one purpose; accepted.
++
++The three questions on forms: (1) opened and not touched, `ViewFilter` and the role editor send nothing; (2) so an untouched save changes nothing; (3) yes: a role's action without `when` means every record, which is why the hold matters. State kept on the client: component state only, nothing beyond the mounted editor.
++
++## Repaired (test red first)
++
++- `ViewFilter.tsx`: in the text view, writing a page parameter the pages do not have closed the text after its first letter, because each new name changed the variables and the editor started again. Names in a filter the editor itself handed on are no longer added.
++- `ViewFilter.tsx`: "Edit as text" pressed before the currency was known: the answer closed the text. That press now settles the currency.
++- `ExprEditor.tsx`, en and ar-XB: the words asked for a currency but did not say that nothing was stored. New text `forms.amountWaits`: "This change is not saved yet. Write the currency after each amount, for example 100.00 EUR."
++- `read-fields.test.tsx`: the missing case above. `docs/DECISIONS.md`: one line.
++
++## Faults planted (throw-away copy)
++
++| Fault | Red tests |
++| --- | --- |
++| guess `USD` again | 9 |
++| hold taken out | 3 |
++| emptied amount not held | 1 |
++| words taken out | 4 |
++| read field offered in a view / in a role | 2 / 2 |
++| `incomplete` handed on as `empty` | 9 |
++| begun line dropped in `condition/model.ts` | 178 |
++| first edit does not settle the currency | 1 |
++| variables "may be empty" | 3 |
++| a later report replaces the currency (`held ??`) | 0: nobody asks after the first, so nothing changes |
++
++## Open points
++
++- **Older than the step:** role and block conditions leave out unfinished lines of every type but money, without words (`packages/builder/src/forms/expr-rules.ts`, `ruleNode` and `groupNode`). A lone one means every record. It ends for roles when the role editor takes `ConditionEditor` (TUI02S07b).
++- **Older, read and not run:** `operatorsOf` in `expr-rules.ts` throws for a field type this build does not know. `ExprWithFormula` leaves such fields out, `RolesEditor` does not. My attempt to run it failed: the test source refuses such a field.
++- **Older:** `packages/blocks/src/blocks/list/filter.ts` still guesses `DEFAULT_CURRENCY` in the reader's filter.
++- Saving another part of a role removes a begun line and its words from the screen; screen and store agree afterwards.
++- Nothing blocks Publish while an amount waits: the condition stored before is what is published.
++- For S16: key `ViewFilter` by the view and remount it on Cancel. `ViewFilter` under the real `AppRuntime` and in a browser is not tested before S16.
++- `QU05.60` for filters the lines can show waits for TUI02's `textView` (L1).
++
++## Run
++
++All through `tui05-checks.mjs heavy bash tui05-iso.sh`, on the final code unless said.
++
++- `pnpm test packages/builder/test packages/i18n`: exit 0, 73 files, 2,603 tests.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test:e2e e2e/builder-roles.spec.ts e2e/builder-page.spec.ts e2e/a11y/formulas.spec.ts`: exit 0, 7 passed.
++- `tui05-checks.mjs asserts TUI05S13`: exit 0; `git grep fc.assert` in the builder's tests: no hit.
++- The new tests of `view-filter.test.tsx` against the step's own `ViewFilter.tsx`: exit 1, 2 red.
++- Random runs: role editor new and old, exit 0 each; `ViewFilter`, exit 0; currencies, 1 test green. They are not kept in the tree.
++- Not run: the full verify.
++
++## Read
++
++CLAUDE.md, the brief, ahead-rules.md, TUI02-CONDITION.md, SPEC B3.3 and QU05.33, .54 to .67 (sections 3, B4 and B5 only in part), the commit, the builder's report; `condition/{ConditionEditor,ConditionLines}.tsx`, `condition/model.ts`; `condition/values.tsx` (its uses of options and money); `forms/{ExprEditor,ExprWithFormula}.tsx`, `forms/expr-rules.ts`; `roles-editor/RolesEditor.tsx` and part of its model; `page-editor/lookups.ts`; parts of `store.ts`, `blocks/src/fields/format.ts`, `RuntimeDataProvider.tsx`; the step's six test files.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 2dc74dfbdf..00ff7fd7a4 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12935,3 +12935,4 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S13: the view's filter settles the currency once, by the answer of `money.context` or by the person's first edit before it: a later answer would make the shared editor start again and lose lines only begun. An edit before the answer therefore needs typed currencies until the filter is opened again.
+ - TUI05S13: the view's filter offers no field of a type this build has no operators for (its stored line is kept in words), and keeps every page parameter it has seen while it is open. No unit or people lookup (TUI02 brought none to the builder): an id is typed.
+ - TUI05S13: `ExprEditor` hands nothing on while an amount line that was begun cannot be read (no currency, or emptied), and says so: the condition stored before stays, never one without the line; other unfinished lines are still left out. Nothing blocks Publish: neither editor has a way for a field to do that.
++- TUI05S13, review: `ExprEditor` says "This change is not saved yet. Write the currency after each amount" (new text `forms.amountWaits`) while it hands nothing on; the words before asked for a currency and did not say that the stored condition stays. In the filter of a view the first press on "Edit as text" or "Replace" settles the currency as an edit does, and a page parameter first written into the text is offered in the lines only when the filter is opened again: either would otherwise close the text while the person writes.
+diff --git a/packages/builder/src/forms/ExprEditor.tsx b/packages/builder/src/forms/ExprEditor.tsx
+index 5672d51d8d..5862a08f5f 100644
+--- a/packages/builder/src/forms/ExprEditor.tsx
++++ b/packages/builder/src/forms/ExprEditor.tsx
+@@ -168,7 +168,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
+           />
+         </LineOptions.Provider>
+       )}
+-      <ErrorList errors={waits ? [...errors, t('forms.amountNeedsCurrency')] : errors} />
++      <ErrorList errors={waits ? [...errors, t('forms.amountWaits')] : errors} />
+     </fieldset>
+   );
+ }
+diff --git a/packages/builder/src/views-editor/ViewFilter.tsx b/packages/builder/src/views-editor/ViewFilter.tsx
+index 2b4a9766a0..ea4a3b34ee 100644
+--- a/packages/builder/src/views-editor/ViewFilter.tsx
++++ b/packages/builder/src/views-editor/ViewFilter.tsx
+@@ -52,7 +52,14 @@ export function ViewFilter({ typeId, value, onChange, errors }: ViewFilterProps)
+   for (const page of store.pages) {
+     for (const param of page.body.params) seen.current.add(param.name);
+   }
+-  for (const name of pageParamsIn(value)) seen.current.add(name);
++  // Not those of a filter this editor just handed on: a name being written into the text would
++  // close the text after its first letter.
++  const [shown] = useState(() => ({ key: '', own: '' }));
++  const key = JSON.stringify(value) ?? '';
++  if (key !== shown.key) {
++    if (key !== shown.own) for (const name of pageParamsIn(value)) seen.current.add(name);
++    shown.key = key;
++  }
+ 
+   // The currency of an amount typed without one: the workspace's base currency, never a guess.
+   // It is settled once, by the answer or by the first edit before it: a later change would make
+@@ -66,18 +73,26 @@ export function ViewFilter({ typeId, value, onChange, errors }: ViewFilterProps)
+   const currency = money?.currency;
+   const hasMoney = type.fields.some((f) => f.type === 'money' && f.mode !== 'read');
+ 
+-  const variables = viewFilterVariables([...seen.current], value, translate);
++  const variables = viewFilterVariables([...seen.current], undefined, translate);
+   const fields = viewFilterFields(type, translate, lang).map((field) =>
+     field.type === 'money' && currency ? { ...field, options: [{ id: currency }] } : field,
+   );
+ 
+   return (
+-    <div data-slot="view-filter" className="flex min-w-0 flex-col gap-2">
++    <div
++      data-slot="view-filter"
++      className="flex min-w-0 flex-col gap-2"
++      // "Edit as text" is an edit the editor does not tell of: an answer after it would close the text.
++      onClickCapture={(e) => {
++        if ((e.target as Element).closest('[data-slot="condition-kept"] button')) report(currency);
++      }}
++    >
+       {hasMoney && money === undefined && runtime?.useMoney ? <MoneyWatch report={report} /> : null}
+       <ConditionEditor
+         value={value}
+         onChange={(change) => {
+           report(currency);
++          if (change.status === 'complete') shown.own = JSON.stringify(change.value);
+           onChange(change);
+         }}
+         fields={fields}
+diff --git a/packages/builder/test/forms/amount-currency.test.tsx b/packages/builder/test/forms/amount-currency.test.tsx
+index 2b7ad0aa03..f6941007ae 100644
+--- a/packages/builder/test/forms/amount-currency.test.tsx
++++ b/packages/builder/test/forms/amount-currency.test.tsx
+@@ -131,7 +131,7 @@ describe('an amount without a currency in the condition of a block', () => {
+       host.querySelector('[data-slot="expr-editor"] input.rule-value') as HTMLInputElement;
+     const said = () =>
+       host.querySelector('[data-slot="expr-editor"] [role="alert"]')?.textContent ?? '';
+-    const words = String(i18n.t('builder:forms.amountNeedsCurrency'));
++    const words = String(i18n.t('builder:forms.amountWaits'));
+     expect(input().value).toBe('100.00 EUR');
+ 
+     await setValue(input(), '100');
+diff --git a/packages/builder/test/roles-editor/amount-currency.test.tsx b/packages/builder/test/roles-editor/amount-currency.test.tsx
+index 14618c7db5..1acb15d445 100644
+--- a/packages/builder/test/roles-editor/amount-currency.test.tsx
++++ b/packages/builder/test/roles-editor/amount-currency.test.tsx
+@@ -22,7 +22,7 @@ afterEach(() => {
+ });
+ 
+ const PRICE = newId();
+-const words = () => String(i18n.t('builder:forms.amountNeedsCurrency'));
++const words = () => String(i18n.t('builder:forms.amountWaits'));
+ 
+ async function open() {
+   const source = memorySource();
+diff --git a/packages/builder/test/roles-editor/read-fields.test.tsx b/packages/builder/test/roles-editor/read-fields.test.tsx
+index 6ebe5d3356..5db869b1ed 100644
+--- a/packages/builder/test/roles-editor/read-fields.test.tsx
++++ b/packages/builder/test/roles-editor/read-fields.test.tsx
+@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
+ import { click, type Mounted, setValue } from '../forms/helpers.tsx';
+ import {
+   COMPANY,
++  live,
+   memorySource,
+   NAME_FIELD,
+   openSection,
+   roleButton,
++  SALES,
+   select,
+   settle,
+ } from './helpers.tsx';
+@@ -16,7 +18,7 @@ let view: Mounted | undefined;
+ afterEach(() => view?.unmount());
+ 
+ describe('the fields of a role condition', () => {
+-  it('QU05.33 leaves out a field calculated when shown, and keeps a stored one', async () => {
++  it('QU05.33 leaves out a field calculated when shown, and offers one calculated when saved', async () => {
+     const source = memorySource();
+     const [shownNow, stored] = [newId(), newId()];
+     const add = (id: string, key: string, computed: { formula: string; stored?: boolean }) => ({
+@@ -47,4 +49,50 @@ describe('the fields of a role condition', () => {
+     expect(offered).toContain(stored);
+     expect(offered).not.toContain(shownNow);
+   });
++
++  it('QU05.33 a stored condition on such a field is kept as it is, as text', async () => {
++    const source = memorySource();
++    const shownNow = newId();
++    const when = {
++      v: 1,
++      root: { op: 'lt', left: { field: shownNow }, right: { value: '2026-01-01' } },
++    };
++    const role = () =>
++      live(source).find((o) => o.id === SALES)?.body as { rules: Record<string, unknown> };
++    await source.apply(await source.load(), [
++      {
++        op: 'add',
++        object: {
++          id: shownNow,
++          kind: 'field',
++          key: 'x_shown_now',
++          body: {
++            typeId: COMPANY,
++            type: 'date',
++            name: { en: 'Shown now' },
++            order: 50,
++            computed: { formula: 'TODAY()' },
++          },
++        },
++      },
++    ]);
++    await source.apply(await source.load(), [
++      {
++        op: 'update',
++        id: SALES,
++        body: { ...role(), rules: { [COMPANY]: { read: { allow: true, when } } } },
++      } as never,
++    ]);
++    const opened = await openSection('Roles', source);
++    view = opened.view;
++    await click(roleButton(opened.host, 'sales'));
++    const text = () =>
++      opened.host.querySelector<HTMLTextAreaElement>('[data-slot="expr-editor"] textarea');
++    expect(JSON.parse(text()?.value ?? 'null')).toEqual(when);
++    // Another part of the role is saved: the condition goes with it unchanged.
++    await click(opened.host.querySelector('[data-slot="role-grants"] input'));
++    await settle();
++    expect(role().rules[COMPANY]).toEqual({ read: { allow: true, when } });
++    expect(JSON.parse(text()?.value ?? 'null')).toEqual(when);
++  });
+ });
+diff --git a/packages/builder/test/views-editor/view-filter.test.tsx b/packages/builder/test/views-editor/view-filter.test.tsx
+index a073d8a020..b41f0098fa 100644
+--- a/packages/builder/test/views-editor/view-filter.test.tsx
++++ b/packages/builder/test/views-editor/view-filter.test.tsx
+@@ -254,6 +254,29 @@ describe('the filter of a view', () => {
+     expect(shown.stored()).toBeUndefined();
+   });
+ 
++  it('QU05.60 the text stays open while the person writes a page parameter into it', async () => {
++    const reading = (name: string): Expr => ({
++      v: 1,
++      root: { op: 'contains', left: { field: TITLE }, right: { var: `page.${name}` } },
++    });
++    const shown = await show({ value: reading('deal') });
++    await click(byRole(shown.host, 'button', t('condition.editText')));
++    for (const name of ['o', 'ow', 'owner']) {
++      const text = byRole<HTMLTextAreaElement>(shown.host, 'textbox', t('condition.text'));
++      await setValue(text, JSON.stringify(reading(name)));
++      expect(shown.stored(), name).toEqual(reading(name));
++    }
++    byRole(shown.host, 'textbox', t('condition.text'));
++  });
++
++  it('QU05.60 the text opened before the currency is known stays open when it is', async () => {
++    const shown = await show({ value: KEPT, money: money('loading') });
++    await click(byRole(shown.host, 'button', t('condition.editText')));
++    await shown.answer(money('ready', 'SEK'));
++    byRole(shown.host, 'textbox', t('condition.text'));
++    expect(shown.seen).toEqual([]);
++  });
++
+   it.each(['en', 'ar-XB'])('QU05.66 every state is found by role and name (%s)', async (lang) => {
+     const all = JSON.parse(readFileSync(`packages/i18n/locales/${lang}.json`, 'utf8'));
+     for (const [ns, texts] of Object.entries(all))
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 6a7e0e3e44..64421624d6 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1143,6 +1143,7 @@
+         "none": "⟦Ţĥéŕé íš ñö šáṽéð ṽíéŵ öƒ ţĥíš ŕéçöŕð ţýþé ýéţ.⟧",
+         "fromView": "⟦Çöɱéš ƒŕöɱ ţĥé ṽíéŵ⟧"
+       },
++      "amountWaits": "⟦Ţĥíš çĥáñĝé íš ñöţ šáṽéð ýéţ. Ŵŕíţé ţĥé çüŕŕéñçý áƒţéŕ éáçĥ áɱöüñţ, ƒöŕ éẋáɱþļé 100.00 ÉÛŔ.⟧",
+       "amountNeedsCurrency": "⟦Ŵŕíţé ţĥé çüŕŕéñçý áƒţéŕ éáçĥ áɱöüñţ, ƒöŕ éẋáɱþļé 100.00 ÉÛŔ.⟧",
+       "valueKind": {
+         "label": "⟦Ṽáļüé ķíñð⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 5e02871f98..11380a7f0a 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1143,6 +1143,7 @@
+         "none": "There is no saved view of this record type yet.",
+         "fromView": "Comes from the view"
+       },
++      "amountWaits": "This change is not saved yet. Write the currency after each amount, for example 100.00 EUR.",
+       "amountNeedsCurrency": "Write the currency after each amount, for example 100.00 EUR.",
+       "valueKind": {
+         "label": "Value kind",
+-- 
+2.43.0
+
