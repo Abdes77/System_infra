@@ -7340,7 +7340,7 @@ Not verified:
 - **No app is registered and Google was never called.** The connectors, the sources and the live test file are built from
   the types of two npm packages, the vendor notes and memory. The live test skips without its variables (both parts); its
   body was tried once against the made-up vendors through a temporary file, with the real gate replaced.
-- The open facts are the list "Not confirmed" of `autobuild/reports/TIMPVGS01.md`, among them: whether `check_access` of
+- The open facts are the list "Not confirmed" of `autobuild/archive/TIMPVG/reports/TIMPVGS01.md`, among them: whether `check_access` of
   Sheets gets a 404, what an answer leaves out, the signs and lengths of the tokens, the status of an expired sync token,
   the id of a deleted person, the limits and how a refusal for overuse looks. With them: whether a stretch of 64,000 blank
   rows is answered within 6 s and 4 MiB, and Google's terms (`docs/HUMAN_TODO.md`, 12.TIMPVG-3 to -8).

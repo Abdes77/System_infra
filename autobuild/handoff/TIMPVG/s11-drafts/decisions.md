@@ -1,2 +1,0 @@
-- TIMPVGS11: the time the cleaning of an answer holds the server's thread is listed in the open list of docs/BUILD_REPORT.md, section "Final build, track TIMPVG"; `autobuild/FINDINGS.md` is not among this step's files and gets no entry from it.
-- TIMPVGS11: docs/ARCHITECTURE.md names the failure codes and points to `autobuild/handoff/TIMPVG/NOTICES.md` and the catalog for the notices, instead of a second table of 28 texts that would go out of date.

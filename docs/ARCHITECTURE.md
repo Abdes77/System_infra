@@ -11539,7 +11539,7 @@ what hostile answers and tokens can do is in `docs/THREAT_MODEL.md`, "Data from 
 There is no migration, table, procedure, job or screen, and nothing in the app starts a read yet. **Nothing here was
 checked against Google:** no app is registered and no live answer was seen. What this section says about Google's own
 behaviour comes from the types of two npm packages, the vendor notes and memory; the facts to settle are under "Not
-confirmed" in `autobuild/reports/TIMPVGS01.md`.
+confirmed" in `autobuild/archive/TIMPVG/reports/TIMPVGS01.md`.
 
 ### Connectors and sources
 
