@@ -462,6 +462,9 @@ function goesOn(rest: string, lines: readonly string[]): boolean {
   );
 }
 
+/** The lines a person sees: one that is perhaps hidden is not sent, so no value comes from it. */
+const seenLines = (document: ReadDocument) => document.lines.filter((l) => !l.maybeHidden);
+
 /** Whether the value stands in the document and `place` points at it. */
 export function visibleAt(document: ReadDocument, value: string, place: Place): boolean {
   if (place.cell !== undefined || place.line === undefined) {
@@ -471,8 +474,9 @@ export function visibleAt(document: ReadDocument, value: string, place: Place): 
       ),
     );
   }
-  const index = document.lines.findIndex((l) => l.line === place.line);
-  const line = document.lines[index];
+  const lines = seenLines(document);
+  const index = lines.findIndex((l) => l.line === place.line);
+  const line = lines[index];
   const { from, to } = place;
   if (!line || from === undefined || to === undefined) return false;
   if (from < 0 || to > line.text.length || from >= to) return false;
@@ -483,7 +487,7 @@ export function visibleAt(document: ReadDocument, value: string, place: Place): 
   // value has not, and the rest begins the next lines.
   const end = line.text.trimEnd();
   if (to < end.length && !(to === end.length - 1 && HYPHEN.test(end))) return false;
-  const next = document.lines.slice(index + 1, index + LIMITS.linesPerRow).map((l) => l.text);
+  const next = lines.slice(index + 1, index + LIMITS.linesPerRow).map((l) => l.text);
   const part = joinSpaces(line.text.slice(from, end.length));
   return goesOn(wanted, [part, ...next]);
 }
@@ -491,7 +495,7 @@ export function visibleAt(document: ReadDocument, value: string, place: Place): 
 /** The document's visible text: its lines and found tables. */
 export function visibleText(document: ReadDocument): string {
   return [
-    ...document.lines.map((l) => l.text),
+    ...seenLines(document).map((l) => l.text),
     ...document.tables.flatMap(({ table }) => [table.name, ...table.columns, ...table.rows.flat()]),
   ]
     .filter((t) => t !== null)

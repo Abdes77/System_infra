@@ -392,6 +392,8 @@ describe('how a run ends', () => {
       state: before,
       rows: [],
       unused: [],
+      unread: [],
+      hidden: { pages: [] },
       usage: nothingUsed,
     });
     expect([made.asked, made.daily, made.written]).toEqual([[], [], []]);
@@ -595,7 +597,7 @@ describe('how a run ends', () => {
   it('ends: route_changed when the route is not the one the customer confirmed, with no request', async () => {
     const made = world();
     await endsUnsent('route_changed', made, { route: 'eu' });
-    made.tenant = tenantState({ features: ['intake.documents', 'ai.route_eu'] });
+    made.tenant = tenantState({ features: ['intake.documents', 'intake.ai', 'ai.route_eu'] });
     await endsUnsent('route_changed', made, { route: 'default' });
     const result = await read(dishes(20), openedState(), { route: 'eu' });
     expect(result.ended).toBe('done');
@@ -614,7 +616,7 @@ describe('how a run ends', () => {
     const late = { deadline: START };
     await endsUnsent('setting_none', made, { ...late, setting: 'none' });
     await endsUnsent('feature_off', made, late);
-    made.tenant.features.push('intake.documents');
+    made.tenant.features.push('intake.documents', 'intake.ai');
     await endsUnsent('paused', made, late);
     made.tenant.billing.stage = 'ok';
     await endsUnsent('route_changed', made, late);

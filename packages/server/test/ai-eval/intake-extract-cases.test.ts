@@ -151,6 +151,7 @@ function handMade(c: ExtractCase, document: ReadDocument): ExtractOutcome {
       tokens: 0,
       minutes: 0,
       over: 0,
+      hiddenLines: 0,
     },
     turnSeconds: [],
     logged: 'intake.extract turn 1 ok',

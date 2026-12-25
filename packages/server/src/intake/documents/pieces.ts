@@ -2,6 +2,7 @@
 // only: no clock and no chance, so that a later turn, and another run, cuts the document the same way.
 // `line` numbers have gaps (found tables are not lines): lines are counted, numbers never subtracted.
 import { type DocLine, LIMITS, type Limits, type LinePiece, type PiecePlan } from './types.ts';
+import { visibleLines } from './visible.ts';
 
 /** A piece ends before a heading once it holds this many lines: a section starts its own piece. */
 const LINES_BEFORE_HEADING = 10;
@@ -84,13 +85,14 @@ export function chosenLines(
   return split(lines, pages, { ...LIMITS, ...limits }).chosen;
 }
 
+/** `document`: as read, all its lines. The numbers of the pieces are the request's (visible.ts). */
 export function planPieces(
   document: { lines: readonly DocLine[] },
   pages: readonly number[],
   limits?: Partial<Limits>,
 ): PiecePlan {
   const all: Limits = { ...LIMITS, ...limits };
-  const { chosen, pastText, pastPages } = split(document.lines, pages, all);
+  const { chosen, pastText, pastPages } = split(visibleLines(document.lines).lines, pages, all);
   const over = (lines: DocLine[], why: 'pages' | 'text'): PiecePlan['over'] =>
     cutIntoPieces(lines, all).map((piece) => ({ piece, why }));
   return {

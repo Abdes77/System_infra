@@ -36,6 +36,7 @@ import {
   type ShownLine,
   type SourceTable,
 } from '../../src/intake/documents/types.ts';
+import { visibleLines } from '../../src/intake/documents/visible.ts';
 import type { TenantState } from '../../src/middleware/context.ts';
 import type { ExtractCase } from './intake-extract-case.ts';
 import {
@@ -76,7 +77,8 @@ const AWAY_TIMES = 5;
 
 // ---------- the stand-in ----------
 
-/** What a request shows, read from its text: the stand-in knows no more than a model would. */
+/** What a request shows, read from its text: the stand-in knows no more than a model would. Its lines
+ * have the request's numbers, as a model sees them. */
 function shownIn(user: string, document: ReadDocument): AskedPiece {
   const lines = user.split('\n');
   const start = lines.indexOf('<document>');
@@ -85,7 +87,7 @@ function shownIn(user: string, document: ReadDocument): AskedPiece {
   }
   const own = /^Your lines are (\d+) to (\d+)\.$/.exec(lines[start - 1] ?? '');
   const [from, to] = own ? [Number(own[1]), Number(own[2])] : [0, Number.POSITIVE_INFINITY];
-  const known = new Map(document.lines.map((line) => [line.line, line]));
+  const known = new Map(visibleLines(document.lines).lines.map((line) => [line.line, line]));
   const shown = lines.slice(start + 1, -1).map((sentLine): ShownLine => {
     const bar = sentLine.indexOf('| ');
     const number = Number(sentLine.slice(0, bar));
@@ -142,7 +144,7 @@ const tenantOf = (c: ExtractCase): TenantState => ({
   status: 'active',
   databaseId: 'main',
   planKey: 'evaluation',
-  features: c.feature === 'off' ? ['core'] : ['core', 'intake.documents'],
+  features: c.feature === 'off' ? ['core'] : ['core', 'intake.documents', 'intake.ai'],
   limits: {},
   pastDueSince: null,
   graceUntil: null,
@@ -259,6 +261,7 @@ export async function runExtractCase(
         pages,
         lines: document.lines,
         tables: document.tables,
+        notices: document.notices,
         route: 'default',
         setting,
         tenantId: TENANT,

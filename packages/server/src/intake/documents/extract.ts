@@ -4,17 +4,17 @@
 //
 // One run, in this order:
 //   1. What forbids it, with no request sent and the state unchanged: the setting, the tenant's own
-//      state (read by its id in every run, never taken from the caller, so switching the feature
-//      off stops a reading under way), the billing stage, the route the customer confirmed, the
-//      model, the month's quota, the time.
+//      state (read by its id in every run, never taken from the caller, so switching one of the two
+//      features off stops a reading under way), the billing stage, the route the customer confirmed,
+//      the model, the month's quota, the time.
 //   2. The opening turn, alone: which tables the document fills. Without known columns no piece is
 //      read, but where the opening found no table.
 //   3. The pieces, in waves of up to four side by side. The answers of a wave are applied in the
 //      order of the document, whatever came first, so the same answers always give the same rows.
 //
-// THE CALLER MUST CHECK the feature `intake.ai` in every run, beside `intake.documents` that is
-// checked here: the design wants both, and that key is track TIMPA's and not in this branch. Until
-// the two are merged nothing here looks at it.
+// Lines that perhaps no person sees are taken out before anything else (visible.ts), so nothing below
+// knows them. The lines that are left have the request's numbers here and in the state; rows, `unused`
+// and `unread` get the document's own as they leave.
 //
 // Money. A turn starts only when the tokens used, the worst cost of every turn already chosen for
 // the wave and its own worst cost fit the budget the customer agreed to. Two things the code cannot
@@ -25,6 +25,7 @@
 //
 // Errors of the provider, the SDK and zod carry the request or the answer, so words of the document.
 // They become codes here: none is rethrown, logged, or kept, not even as a `cause`.
+import type { DocNotice } from '@erp/intake-docs';
 import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError } from 'ai';
 import {
   type AiRoute,
@@ -55,20 +56,25 @@ import {
   type ExtractRequest,
   type ExtractState,
   type FoundTable,
+  type HiddenText,
   LIMITS,
   type Limits,
   type LinePiece,
   type Notices,
+  type Part,
   type Piece,
   type SendSetting,
 } from './types.ts';
+import { hiddenText, type VisibleLines, visibleLines } from './visible.ts';
 
 const TASK = 'intake.extract' as const;
-const FEATURE = 'intake.documents';
+/** Both must be on: reading documents, and AI in the intake at all. */
+const FEATURES = ['intake.documents', 'intake.ai'];
 
 /** Why a run ended, and what the caller does. */
 export type Ending =
   | 'done' // nothing is left: final
+  | 'hidden_only' // all text of the asked pages is perhaps hidden, so nothing was sent: final
   | 'more' // pieces are left, and no time or the run was ended: call again
   | 'away' // the provider is away: call again after 60 s
   | 'unavailable' // no model on the route, or it refuses our key or our account: stop
@@ -94,8 +100,11 @@ export interface ReadInput {
   state: ExtractState;
   /** The pages the customer agreed to; nothing of another page is sent. */
   pages: readonly number[];
+  /** All lines as read, the same in every run: those perhaps hidden are left out here. */
   lines: readonly DocLine[];
   tables: readonly FoundTable[];
+  /** Those of the document as read: `hidden` of the result tells of them. */
+  notices: readonly DocNotice[];
   route: AiRoute;
   setting: SendSetting;
   tenantId: string;
@@ -109,8 +118,14 @@ export interface ReadInput {
 export interface ReadResult {
   state: ExtractState;
   rows: ExtractedRow[];
-  /** The numbers of the lines the model was asked about and took nothing from. */
+  /** The numbers of the lines the model was asked about and took nothing from. These, the places of
+   * the rows and `unread` have the document's own numbers. */
   unused: number[];
+  /** What no run will ask any more, so far. Omitted lines between `from` and `to` are not told
+   * apart; `hidden` counts them. */
+  unread: Part[];
+  /** What was left out as perhaps hidden: the same in every run, also in one that sends nothing. */
+  hidden: HiddenText;
   usage: ReadUsage;
   ended: Ending;
 }
@@ -412,11 +427,14 @@ interface Chosen {
 }
 
 class Reading {
+  readonly hidden: HiddenText;
   readonly state: ExtractState;
   readonly rows: ExtractedRow[] = [];
   readonly unused: number[] = [];
   readonly usage: ReadUsage = { turns: 0, requests: 0, input: 0, output: 0, tokens: 0 };
   readonly counters = new UsageCounters();
+  private readonly visible: VisibleLines;
+  /** Its lines are the visible ones, by the request's numbers. */
   private readonly input: ReadInput;
   private readonly limits: Limits;
   private readonly time: () => number;
@@ -433,7 +451,9 @@ class Reading {
   private full = false;
 
   constructor(input: ReadInput) {
-    this.input = input;
+    this.visible = visibleLines(input.lines);
+    this.hidden = hiddenText(this.visible, input.pages, input.notices);
+    this.input = { ...input, lines: this.visible.lines };
     this.state = structuredClone(input.state);
     this.limits = { ...LIMITS, ...input.limits };
     this.time = steadyClock(intakeExtractHooks.now ?? Date.now);
@@ -443,6 +463,7 @@ class Reading {
     try {
       const refused = await this.refusal();
       if (refused !== null) return refused;
+      if (this.isHiddenOnly()) return 'hidden_only';
       this.plan();
       let ended: Ending | null = null;
       while (ended === null) ended = await this.next();
@@ -462,7 +483,7 @@ class Reading {
     );
     // A closed tenant is none, as on the request path.
     if (tenant === null || tenant.status === 'closed') return 'feature_off';
-    if (!tenant.features.includes(FEATURE)) return 'feature_off';
+    if (!FEATURES.every((key) => tenant.features.includes(key))) return 'feature_off';
     if (stageRefusal({ effect: 'spend' }, tenant.billing.stage) !== null) return 'paused';
     if (routeOf(tenant.features) !== route) return 'route_changed';
     if (!modelReady(route)) return 'unavailable';
@@ -472,6 +493,17 @@ class Reading {
     if (quota !== null) return 'quota';
     this.dailyLimit = tenant.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
     return this.mayGoOn() ? null : 'more';
+  }
+
+  /** Whether the asked pages hold nothing but lines that are perhaps hidden. */
+  private isHiddenOnly(): boolean {
+    const { lines, pages, tables } = this.input;
+    const asked = new Set(pages);
+    return (
+      this.hidden.pages.some((page) => page.lines > 0) &&
+      !lines.some((line) => asked.has(line.page) && hasText(line)) &&
+      !tables.some(({ page }) => asked.has(page))
+    );
   }
 
   private timeLeft(): number {
@@ -737,6 +769,33 @@ class Reading {
     else this.giveUp([entry]);
   }
 
+  /** What this run gives, by the document's own numbers. */
+  given(): Pick<ReadResult, 'rows' | 'unused' | 'unread'> {
+    const { numberInDocument } = this.visible;
+    return {
+      rows: this.rows.map((row) => ({
+        ...row,
+        places: Object.fromEntries(
+          Object.entries(row.places).map(([name, { place, ...how }]) => [
+            name,
+            {
+              place:
+                place.line === undefined ? place : { ...place, line: numberInDocument(place.line) },
+              ...how,
+            },
+          ]),
+        ),
+      })),
+      unused: this.unused.map(numberInDocument),
+      unread: this.state.unread.map((piece) => {
+        const { id: _, ...part } = piece;
+        return part.kind === 'lines'
+          ? { ...part, from: numberInDocument(part.from), to: numberInDocument(part.to) }
+          : part;
+      }),
+    };
+  }
+
   private giveUp(entries: readonly Entry[]): void {
     this.notice({ pieces_unread: entries.length });
     const ids = new Set(entries.map(({ piece }) => piece.id));
@@ -790,6 +849,6 @@ export async function readPieces(input: ReadInput): Promise<ReadResult> {
     const write = intakeExtractHooks.usage ?? defaultUsageWriter;
     noteLocalUsage(input.tenantId, await writeUsage(write, input.tenantId, counters));
   }
-  const { state, rows, unused, usage } = reading;
-  return { state, rows, unused, usage, ended };
+  const { state, usage, hidden } = reading;
+  return { state, ...reading.given(), hidden, usage, ended };
 }

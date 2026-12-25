@@ -8,12 +8,15 @@ export type { DocLine, FoundTable, Place, SourceBundle, SourceTable, Turn };
 
 /** How the rows of a document stand on its pages. */
 export type Layout = 'table' | 'list' | 'cards' | 'none';
-/** A part of a document asked in one turn. */
-export type Piece = { id: string; page: number } & (
+/** A part of a page. */
+export type Part = { page: number } & (
   | { kind: 'lines'; from: number; to: number } // line numbers, both included
   | { kind: 'band'; turn: Turn; y0: number; y1: number } // pictures: track TIMPU3
   | { kind: 'whole'; turn: Turn }
 );
+/** A part of a document asked in one turn. Its line numbers, also in its id, are the request's
+ * (visible.ts), not the document's own. */
+export type Piece = { id: string } & Part;
 export type LinePiece = Extract<Piece, { kind: 'lines' }>;
 /** `over`: past a limit, never asked. */
 export interface PiecePlan {
@@ -45,7 +48,27 @@ export type NoticeCode =
   | 'pieces_unread';
 /** How often each notice happened. */
 export type Notices = Partial<Record<NoticeCode, number>>;
-/** Plain JSON, at most `LIMITS.stateBytes`. */
+/** What was left out of a page because perhaps no person sees it (visible.ts): amounts, no text. */
+export interface HiddenPage {
+  page: number;
+  /** The lines left out, whole, and their characters without white space. */
+  lines: number;
+  characters: number;
+  /** The characters that the notice `hidden_unsure` counts: less, where only a part of a line is
+   * perhaps hidden. 0 without the notice. */
+  unsure: number;
+  /** The reader's own words in that notice. */
+  detail?: string;
+}
+/** Facts of the document, the same in every run. */
+export interface HiddenText {
+  /** Only asked pages with an omitted line or the notice, ascending. */
+  pages: HiddenPage[];
+  /** The plain and the HTML body of the e-mail do not say the same (`bodies_differ`). */
+  bodiesDiffer?: true;
+}
+/** Plain JSON, at most `LIMITS.stateBytes`. Every line number in it (`done`, `open`, `unread`) is a
+ * request's number (visible.ts): only this folder reads them. */
 export interface ExtractState {
   v: 1;
   tables: ExtractTable[];
@@ -103,6 +126,8 @@ export interface Estimate {
   tokens: number; // tokens = in + out
   minutes: number;
   over: number;
+  /** Lines of the asked pages that perhaps no person sees: not sent, and in no other figure. */
+  hiddenLines: number;
 }
 
 export const LIMITS = {

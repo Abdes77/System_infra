@@ -14,6 +14,7 @@ import {
   type LinePiece,
   type ShownLine,
 } from './types.ts';
+import { refuseMarked } from './visible.ts';
 
 /** How many of the known tables have their header line looked for. */
 const HEADER_TABLES = 5;
@@ -81,10 +82,12 @@ const eachOnce = (found: readonly FoundTable[]): FoundTable[] => {
   return found.filter(({ number }) => !seen.has(number) && seen.add(number));
 };
 
+/** `lines`: visible ones; one that is perhaps hidden throws. */
 export function buildOpeningRequest(input: {
   lines: readonly DocLine[];
   found: readonly FoundTable[];
 }): ExtractRequest {
+  refuseMarked(input.lines);
   const shown = markApart(input.lines.map((line) => show(line, true)));
   const found = eachOnce(input.found)
     .slice(0, FOUND_TABLES)
@@ -150,13 +153,15 @@ function contextOf(
   return context.filter((line): line is DocLine => line !== undefined && fitsContext(line));
 }
 
-/** `lines` are the chosen lines of the document; `piece` is one of theirs. */
+/** `lines` are the chosen lines of the document, visible ones: one that is perhaps hidden throws.
+ * `piece` is one of theirs. */
 export function buildExtractRequest(input: {
   piece: LinePiece;
   lines: readonly DocLine[];
   tables: readonly ExtractTable[];
 }): ExtractRequest {
   const { piece, lines, tables } = input;
+  refuseMarked(lines);
   const own = linesOf(piece, lines);
   const first = own[0];
   const last = own.at(-1);

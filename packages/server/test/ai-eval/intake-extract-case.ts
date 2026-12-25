@@ -87,6 +87,7 @@ const source = { format: z.enum(['text', 'html', 'eml']), source: text };
 
 const ENDINGS = [
   'done',
+  'hidden_only',
   'more',
   'away',
   'unavailable',

@@ -610,7 +610,7 @@ describe('another tenant, right or route', () => {
       get: async (id) => {
         asked.push(id);
         return tenantState({
-          features: id === TENANT ? ['intake.documents'] : [],
+          features: id === TENANT ? ['intake.documents', 'intake.ai'] : [],
           limits: { aiRequests: id === TENANT ? 7 : 1_000 },
         });
       },

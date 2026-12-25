@@ -414,8 +414,8 @@ describe('on the real database', () => {
       tenants.push(tenant);
     }
     const [a, b] = tenants as [SeededTenant, SeededTenant];
-    await grant(a.tenantId, { 'intake.documents': true });
-    await grant(b.tenantId, { 'intake.documents': true }, { aiRequests: 2 });
+    await grant(a.tenantId, { 'intake.documents': true, 'intake.ai': true });
+    await grant(b.tenantId, { 'intake.documents': true, 'intake.ai': true }, { aiRequests: 2 });
   });
 
   afterAll(async () => {

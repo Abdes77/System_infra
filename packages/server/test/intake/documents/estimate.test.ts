@@ -234,6 +234,7 @@ describe('estimate', () => {
       tokens: 0,
       minutes: 0,
       over: 0,
+      hiddenLines: 0,
     });
   });
 
@@ -242,7 +243,7 @@ describe('estimate', () => {
     const docPages = [page(1), page(2, 'picture')];
     const options = { pages: [1, 2], docPages };
     const nothing = estimate(lines, { ...options, setting: 'none' });
-    expect(Object.values(nothing).flat()).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Object.values(nothing).flat()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(nothing.pages).toEqual([]);
     expect(nothing.picturePages).toEqual([]);
     expect(estimate(lines, { ...options, setting: 'text' })).toEqual(estimate(lines, options));

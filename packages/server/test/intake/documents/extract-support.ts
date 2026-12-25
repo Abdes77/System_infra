@@ -52,6 +52,7 @@ export const estimateOf = (tokens: number): Estimate => ({
   tokens,
   minutes: 0,
   over: 0,
+  hiddenLines: 0,
 });
 
 /** A state with room for everything. */
@@ -130,7 +131,7 @@ export const tenantState = (more: Partial<TenantState> = {}): TenantState => ({
   status: 'active',
   databaseId: 'main',
   planKey: 'test',
-  features: ['core', 'intake.documents'],
+  features: ['core', 'intake.documents', 'intake.ai'],
   limits: {},
   pastDueSince: null,
   graceUntil: null,
@@ -218,6 +219,7 @@ export function read(
   return readPieces({
     pages: [...new Set(lines.map((line) => line.page))],
     tables: [],
+    notices: [],
     route: 'default',
     setting: 'text',
     tenantId: TENANT,

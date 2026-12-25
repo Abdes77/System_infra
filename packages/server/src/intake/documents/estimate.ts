@@ -17,6 +17,7 @@ import {
   type PiecePlan,
   type SendSetting,
 } from './types.ts';
+import { countLeftOut, visibleLines } from './visible.ts';
 
 /** Every factor of the estimate. Calculated, not measured. */
 export const ESTIMATE = {
@@ -91,6 +92,7 @@ export function requestTokens(request: ExtractRequest, kind: 'opening' | 'piece'
 
 interface Input {
   plan: PiecePlan;
+  /** As read, all its lines: those perhaps hidden are left out here. */
   document: {
     lines: readonly DocLine[];
     pages: readonly DocPage[];
@@ -149,6 +151,7 @@ const none = (): Estimate => ({
   tokens: 0,
   minutes: 0,
   over: 0,
+  hiddenLines: 0,
 });
 
 const ascending = (numbers: Iterable<number>): number[] =>
@@ -159,21 +162,24 @@ export function estimateReading(input: Input): Estimate {
   if (setting === 'none') return none();
   const asked = new Set(input.pages);
   const estimate = none();
+  const visible = visibleLines(document.lines);
+  const { lines } = visible;
+  estimate.hiddenLines = countLeftOut(visible, input.pages);
   estimate.picturePages = ascending(
     document.pages.filter((p) => p.kind === 'picture' && asked.has(p.page)).map((p) => p.page),
   );
   estimate.pages = ascending(plan.pieces.map((piece) => piece.page));
 
-  const all = positions(document.lines);
+  const all = positions(lines);
   const past = new Set<DocLine>();
   for (const { piece } of plan.over) {
-    for (const line of ownLines(piece, document.lines, all).own) past.add(line);
+    for (const line of ownLines(piece, lines, all).own) past.add(line);
   }
   estimate.over = past.size;
   if (plan.pieces.length === 0) return estimate;
 
   // The chosen lines, as the plan has them: whatever limits it was made with.
-  const chosen = document.lines.filter((line) => asked.has(line.page) && !past.has(line));
+  const chosen = lines.filter((line) => asked.has(line.page) && !past.has(line));
   const at = positions(chosen);
   const headingBefore: (DocLine | undefined)[] = [];
   let heading: DocLine | undefined;
