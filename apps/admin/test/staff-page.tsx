@@ -5,9 +5,11 @@
 // (`preventDefault`, as the focus trap of a dialog does at its edges) is left to the page.
 import { readFileSync } from 'node:fs';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { Mock } from 'vitest';
+import { followStaff } from '../src/staff-session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -196,6 +198,47 @@ export async function tabTo(el: HTMLElement): Promise<void> {
 /** An answer of the staff API that refuses, as the oRPC client throws it. */
 export const refusal = (code: string, data?: unknown): Error =>
   Object.assign(new Error(code), { code, data });
+
+/**
+ * `send` starts a save whose answer `call` holds back; another staff member signs in and the page reads
+ * what is theirs; then the answer comes. Everything that was in the cache under `key` from then on, as
+ * JSON.
+ */
+export async function answeredTooLate(o: {
+  client: QueryClient;
+  call: Mock;
+  answer: unknown;
+  send: () => Promise<void>;
+  key: QueryKey;
+}): Promise<string[]> {
+  const { client, call, answer, send, key } = o;
+  let late: (value: unknown) => void = () => {};
+  const before = call.mock.calls.length;
+  call.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        late = resolve;
+      }),
+  );
+  followStaff(client);
+  await send();
+  if (call.mock.calls.length !== before + 1) throw new Error('it was not sent');
+  await act(async () => {
+    const me = client.getQueryData<object>(['me']);
+    client.setQueryData(['me'], { ...me, staffId: 's1' });
+    client.setQueryData(['me'], { ...me, staffId: 's2' });
+  });
+  await settle();
+  await client.fetchQuery({ queryKey: key, staleTime: Number.POSITIVE_INFINITY });
+  const held: string[] = [];
+  const note = () => void held.push(JSON.stringify(client.getQueryData(key)));
+  note();
+  const stop = client.getQueryCache().subscribe(note);
+  await act(async () => late(answer));
+  await settle();
+  stop();
+  return held;
+}
 
 /** The text a screen reader takes from an element's content. */
 function spoken(node: Node): string {

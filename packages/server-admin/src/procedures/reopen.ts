@@ -8,18 +8,80 @@
 // tenant `until` is refused: what it owes or pays decides, as before the closing.
 //
 // `expectedClosedAt` is the closing the person saw. Under the lock of the tenant row the call answers
-// `CONFLICT` `stale` when it is open, or was opened and closed again since; `deletion_started` once
-// `tenants.delete` removes data (`removal_started_at`, migration 5989); `restore_open` while a restore
-// runs (a new one waits for the lock: its row references the tenant).
-import { authDb } from '@erp/db';
+// `CONFLICT` `stale` when it is open, or was opened and closed again since; `deletion_started` once a
+// deletion has begun to remove what belongs to it (`removalBegun`); `restore_open` while a restore runs
+// (a new one waits for the lock: its row references the tenant).
+//
+// A deletion that has removed nothing yet ends with the opening, in the same transaction
+// (`endDeletions`): the automatic one that waits for its day, and one that staff asked for. Its notice
+// to the customer is not taken back here (docs/RUNBOOK.md); a later closing makes a new one with a new
+// notice. The retention row and an export under way stay as they are.
+import { authDb, type SqlRunner } from '@erp/db';
 import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
+import { NOT_CLOSED } from '../lifecycle/auto.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 import { hasOpenRestoreRun } from './delete.ts';
 import { cleanReason, futureTime, reasonIssues } from './overrides.ts';
 import { conflict, type Issue, refuse } from './plans.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * True of an operation `o` of kind `delete` that has begun to remove (`lifecycle/delete.ts`): the
+ * uploaded files go first, in phase `objects`, once their count (`filesRemoved`) is in the cursor. A
+ * `running` one counts from the start of that phase: it may just have looked at the tenant for the last
+ * time. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
+ */
+const BEGUN = `(o.state = 'done' or o.cursor->>'phase' in ('purge', 'platform')
+  or (o.cursor->>'phase' = 'objects'
+      and (o.state = 'running' or o.cursor->>'filesRemoved' is not null)))`;
+
+/**
+ * Whether a deletion has begun to remove what belongs to the tenant: any of its deletions, also one that
+ * failed after that and has a newer one behind it, or a certificate (operations keep no foreign key and
+ * may be gone). To be replaced by the one of lifecycle/delete.ts (chain F). A deletion of before
+ * migration 1130 left no operation, so one that failed then is not known here (docs/RUNBOOK.md).
+ */
+export async function removalBegun(tx: SqlRunner, tenantId: string): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and o.kind = 'delete' and ${BEGUN}
+     union all
+     select 1 from platform.deletion_certificates where tenant_id = $1::uuid
+     limit 1`,
+    [tenantId],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Ends the open deletion that has removed nothing, as the lifecycle ends one whose tenant is no longer
+ * closed (`cancelled` `not_closed`: no hold, so a later closing is deleted like any other). Also one
+ * that staff asked for: it was confirmed for this closing, and the runner would carry it out on the next
+ * one. A `running` one keeps a lease, so that the tick cleans up after it, and its holder stops at its
+ * next checkpoint. The lock of the row makes that sure: the phase `objects` begins with a checkpoint,
+ * which waits for this transaction and then finds the operation ended.
+ *
+ * A deletion that has no row yet cannot be locked, and `tenants.delete` makes one without a lock on the
+ * tenant: until the commit it would read the tenant as closed and remove everything beside the opening.
+ * So the table takes no new row, and no other change, from here to the commit (some milliseconds). Who
+ * holds a row of it waits for no tenant (each takes the tenant first), so this is no ring.
+ */
+async function endDeletions(tx: SqlRunner, tenantId: string): Promise<string | null> {
+  await tx.query('lock table platform.tenant_operations in share row exclusive mode');
+  const [ended] = await tx.query<{ id: string }>(
+    `update platform.tenant_operations o
+        set state = 'cancelled', error_code = $2, finished_at = now(),
+            lease_until = case when o.state = 'running' then coalesce(o.lease_until, now()) end
+      where o.tenant_id = $1::uuid and o.kind = 'delete' and o.state in ('queued', 'running')
+        and not coalesce(${BEGUN}, false)
+     returning o.id::text as id`,
+    [tenantId, NOT_CLOSED],
+  );
+  return ended?.id ?? null;
+}
 
 /**
  * The events that waited when the tenant was closed: the queue skipped their jobs, so they are sent
@@ -49,31 +111,30 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
   const end = until instanceof Date ? until.toISOString() : null;
 
   const opened = await authDb('admin').transaction(async (tx) => {
-    // The order of the locks is that of `trials.extend`: overrides, tenant, billing.
-    await tx.query(
-      `insert into platform.tenant_overrides (tenant_id)
-       select id from platform.tenants where id = $1::uuid on conflict do nothing`,
-      [input.tenantId],
-    );
+    // The tenant's row before everything that names it (tenant-lock.ts).
+    if (!(await lockTenant(tx, input.tenantId))) throw errors.NOT_FOUND();
     const [tenant] = await tx.query<{
       name: string;
       subdomain: string;
       plan_key: string;
       status: string;
       closed_at: Date | null;
-      removal_started_at: Date | null;
     }>(
-      `select name, subdomain, plan_key, status, closed_at, removal_started_at
-         from platform.tenants where id = $1::uuid for update`,
+      `select name, subdomain, plan_key, status, closed_at from platform.tenants
+        where id = $1::uuid`,
       [input.tenantId],
     );
     if (!tenant) throw errors.NOT_FOUND();
     const closedAt = tenant.closed_at?.toISOString() ?? null;
     if (tenant.status !== 'closed' || closedAt !== input.expectedClosedAt)
       conflict(errors, 'stale');
-    if (tenant.removal_started_at !== null) conflict(errors, 'deletion_started');
+    if (await removalBegun(tx, input.tenantId)) conflict(errors, 'deletion_started');
     if (await hasOpenRestoreRun(input.tenantId, tx)) conflict(errors, 'restore_open');
 
+    await tx.query(
+      'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
+      [input.tenantId],
+    );
     const [billing] = await tx.query<{ trial: boolean; overdue: boolean }>(
       `select trial_ends_at is not null as trial, past_due_since is not null as overdue
          from platform.tenant_billing where tenant_id = $1::uuid for update`,
@@ -126,6 +187,10 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     // The database's clock decides: an end it takes for over, under a policy without read-only days,
     // would leave the workspace open in the table and closed for every call.
     if (stored?.state === 'closed') refuse(errors, [{ path: 'until', code: 'not_future' }]);
+    // Last, so that little of this transaction runs between it and the commit; then once more
+    // whether one has begun meanwhile: that one is not ended, and nothing of the opening stays.
+    const endedDeletion = await endDeletions(tx, input.tenantId);
+    if (await removalBegun(tx, input.tenantId)) conflict(errors, 'deletion_started');
     await context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,
       detail: {
@@ -133,6 +198,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
         closedAt,
         ...(end ? { until: end } : {}),
         ...(cleared ? { clearedShutUntil: cleared.toISOString() } : {}),
+        ...(endedDeletion ? { endedDeletion } : {}),
       },
     });
     return tenant;

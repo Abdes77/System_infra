@@ -19,7 +19,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   localInput,
   offerState,
@@ -29,6 +29,7 @@ import {
 } from '../src/routes/trials/queries';
 import {
   accessProblems,
+  answeredTooLate,
   button,
   buttonsIn,
   click,
@@ -1189,5 +1190,42 @@ describe('what is not sent', () => {
     await click(button(dialog(), label('end')));
     expect(dialog().textContent).toContain(tx('pageParts.issue.other_staff'));
     expect(fake.end).not.toHaveBeenCalled();
+  });
+});
+
+describe('an answer that comes after another staff member signed in stays out of their list', () => {
+  const late = async (call: Mock, send: () => Promise<void>, answer: unknown) => {
+    const held = await answeredTooLate({
+      client: page.client,
+      call,
+      answer,
+      send,
+      key: offersQuery({}).queryKey,
+    });
+    expect(held.join()).toContain('spring-24');
+    expect(held.join()).not.toContain('to-the-first');
+  };
+  const mine = offer({ code: 'to-the-first' });
+
+  it('of a save', async () => {
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '31');
+    await late(fake.save, save, mine);
+  });
+
+  it('of an end', async () => {
+    await draw();
+    await click(button(page.host, tx('trialsPage.endName', { who: 'spring-24' })));
+    const end = () => click(button(dialog(), label('end')));
+    await late(fake.end, end, mine);
+  });
+
+  it('of the newest offer, read after a save that was stale', async () => {
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '31');
+    fake.save.mockRejectedValueOnce(refusal('CONFLICT', { reason: 'stale' }));
+    await late(fake.list, save, { offers: [mine] });
   });
 });

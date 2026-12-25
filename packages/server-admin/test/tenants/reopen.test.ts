@@ -1,16 +1,20 @@
 // `tenants.reopen` (track TUI08, closed workspace): a closed workspace opens again until its data is
 // deleted, for its members too (the client app, their old sessions); a trial without a card with its
 // new end in the same act; only what the person saw is opened, never beside a deletion or a restore.
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commitChange, getTenantDb, platformApi } from '@erp/db';
+import { commitChange, getTenantDb, platformApi, type SqlRunner } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { type SeededTenant, seedTenant, signInAs, testApp } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
+import { createDeleteRunner, type DeletePhase } from '../../src/lifecycle/delete.ts';
+import { createOperation } from '../../src/lifecycle/operations.ts';
+import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { operationRow, stubStores } from '../lifecycle/delete-support.ts';
 import {
   addSubscription,
   DAY,
@@ -93,6 +97,21 @@ const reasonOf = (res: { status: number; data: unknown }) => {
   expect(res.status, JSON.stringify(res.data)).toBe(409);
   return (res.data as { data: { reason: string } }).data.reason;
 };
+/** Resolves once `n` connections wait for a lock that `c` holds, one behind the other counted too. */
+const blocked = (c: SqlRunner, n = 1) =>
+  vi.waitFor(
+    async () => {
+      const waiting = await c.query(
+        `with recursive w as (
+           select a.pid from pg_stat_activity a where pg_backend_pid() = any(pg_blocking_pids(a.pid))
+           union
+           select a.pid from pg_stat_activity a join w on w.pid = any(pg_blocking_pids(a.pid)))
+         select pid from w`,
+      );
+      expect(waiting.length).toBeGreaterThanOrEqual(n);
+    },
+    { timeout: 10_000, interval: 20 },
+  );
 const close = async (tenantId: string) =>
   expect((await call('tenants.close', { tenantId })).status).toBe(200);
 
@@ -347,6 +366,34 @@ describe('tenants.reopen opens only what the person saw', () => {
     expect(rows.filter((r) => r.action === 'tenants.reopen')).toHaveLength(1);
   });
 
+  it('waits for the tenant without holding a row that names it', async () => {
+    const t = await workspace();
+    await close(t.tenantId);
+    const res = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query('select 1 from platform.tenants where id = $1::uuid for update', [
+          t.tenantId,
+        ]);
+        const opening = reopen(t.tenantId);
+        await blocked(c);
+        // What every staff change of a tenant does after that lock: a row held by the other one would
+        // make the two wait for each other.
+        await c.query(`set local lock_timeout = '2s'`);
+        await c.query(
+          `insert into platform.tenant_overrides (tenant_id) values ($1::uuid)
+           on conflict (tenant_id) do update set features = '{}'`,
+          [t.tenantId],
+        );
+        await c.query('commit');
+        return await opening;
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  });
+
   it('a role that may not close may not open, and nothing is written', async () => {
     const t = await workspace();
     await close(t.tenantId);
@@ -372,10 +419,11 @@ describe('tenants.reopen opens only what the person saw', () => {
   });
 });
 
-describe('tenants.reopen and tenants.delete', () => {
+describe('tenants.reopen and the deletion', () => {
   /** A Stripe that knows no subscription (that counts as cancelled) and runs `during` when asked. */
   let stripe: Server;
   let during: () => Promise<void> = async () => {};
+  let files: string;
   beforeAll(async () => {
     stripe = createServer((_req, res) => {
       void during().then(() => {
@@ -385,41 +433,130 @@ describe('tenants.reopen and tenants.delete', () => {
       });
     });
     await new Promise<void>((done) => stripe.listen(0, '127.0.0.1', done));
+    files = stubStores().objectsDir;
     vi.stubEnv('STRIPE_SECRET_KEY', '');
     vi.stubEnv('STRIPE_MOCK_URL', `http://127.0.0.1:${(stripe.address() as AddressInfo).port}`);
-    vi.stubEnv('FILES_S3_BUCKET', '');
-    vi.stubEnv('FILES_DIR', mkdtempSync(join(tmpdir(), 'erp-reopen-')));
   });
   afterAll(async () => {
     vi.unstubAllEnvs();
+    stripe.closeAllConnections();
     await new Promise((done) => stripe.close(done));
   });
   const del = (t: Seeded) =>
     call('tenants.delete', { tenantId: t.tenantId, confirmSubdomain: t.subdomain });
+  const closed = async (): Promise<Seeded> => {
+    const t = await workspace();
+    await close(t.tenantId);
+    return t;
+  };
+  const started = async (tenantId: string) =>
+    (await detail(tenantId)).reopen?.deletionStarted ?? null;
+  /** One uploaded file of the tenant, as the object store keeps it. */
+  function upload(tenantId: string): string {
+    const dir = join(files, 't', tenantId);
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, 'a-file');
+    writeFileSync(file, 'x');
+    return file;
+  }
+  /** Runs the deletion `id`; `then` is called when `phase` begins. */
+  function runDeletion(id: string, phase: DeletePhase, then: () => Promise<unknown>) {
+    let called = false;
+    const runner = createDeleteRunner({
+      async afterPhase(next) {
+        if (next !== phase || called) return;
+        called = true;
+        await then();
+      },
+    });
+    return runOperationInline(id, 60_000, { seams: { runners: { delete: runner } } });
+  }
+  /** The hourly part of the automatic deletions for this one tenant, `days` from now. */
+  const hourly = (tenantId: string, days: number, sent: string[] = []) =>
+    createAutoDeletions({
+      send: async (message) => {
+        sent.push(JSON.stringify(message));
+        return { id: 'test' } as never;
+      },
+    })({
+      now: new Date(Date.now() + days * DAY),
+      left: () => 60_000,
+      cursorPrefix: 'reopen-test',
+      tenantIds: [tenantId],
+    });
+  const deletions = (tenantId: string) =>
+    sql<{ id: string; state: string; error_code: string | null; noticed: boolean }>(
+      `select id::text as id, state, error_code, notice_sent_at is not null as noticed
+         from platform.tenant_operations
+        where tenant_id = $1::uuid and kind = 'delete' order by created_at`,
+      [tenantId],
+    );
+  const ended = { state: 'cancelled', error_code: 'not_closed' };
 
-  it('opened while the deletion still cancels at Stripe: nothing is removed', async () => {
+  it('ends the automatic deletion that waits, without a hold: a later closing gets its own, with its own notice', async () => {
     const t = await workspace();
     await sql(
-      `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
-       values ($1::uuid, 'standard', $2::uuid, $3, 'active')`,
-      [crypto.randomUUID(), t.tenantId, unique('sub_')],
+      `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
+       on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
+      [t.tenantId, t.users[t.email]],
     );
     await close(t.tenantId);
-    let opened: number | undefined;
-    during = async () => {
-      opened ??= (await reopen(t.tenantId)).status;
-    };
-    const res = await del(t);
-    during = async () => {};
-    expect(opened).toBe(200);
-    expect(reasonOf(res)).toBe('reopened');
-    expect((await rowOf(t.tenantId)).status).toBe('active');
-    const session = await signInAs(t.email, t.host);
-    expect((await testApp().as(session, t.host).call('me.get')).status).toBe(200);
+    const retention = { tenantId: t.tenantId, closedKeepDays: 40, reason: 'x' };
+    expect((await call('lifecycle.setRetention', retention)).status).toBe(200);
+    const sent: string[] = [];
+    await hourly(t.tenantId, 34, sent);
+    expect(sent).toHaveLength(1);
+    const [waiting] = await deletions(t.tenantId);
+    expect(waiting).toMatchObject({ state: 'queued', noticed: true });
+    expect(await started(t.tenantId)).toBe(false);
+
+    expect((await reopen(t.tenantId)).status).toBe(200);
+    // At once, not with the next hour: a restore is refused while it waits.
+    expect(await deletions(t.tenantId)).toMatchObject([ended]);
+    const rows = await staffAuditRows(owner.staffId, `tenant:${t.tenantId}`);
+    const audit = rows.find((r) => r.action === 'tenants.reopen');
+    expect(JSON.parse(audit?.detail as string).endedDeletion).toBe(waiting?.id);
+    // The days staff set stay for the next closing.
+    const kept = (await call('lifecycle.retention', { tenantId: t.tenantId })).data;
+    expect(kept).toMatchObject({ closedKeepDays: 40, pending: null });
+
+    await close(t.tenantId);
+    await hourly(t.tenantId, 32, sent);
+    expect(await deletions(t.tenantId)).toHaveLength(1);
+    await hourly(t.tenantId, 34, sent);
+    expect(await deletions(t.tenantId)).toMatchObject([ended, { state: 'queued', noticed: true }]);
+    expect(sent).toHaveLength(2);
   });
 
-  /** A closed tenant with one subscription; `at` runs while its deletion cancels that at Stripe. */
-  async function deletedWhile(at: (t: Seeded) => Promise<unknown>) {
+  it('ends one that staff asked for and that waits for an export; the export stays', async () => {
+    const t = await closed();
+    const copy = await createOperation(t.tenantId, 'export', {});
+    await sql(
+      `update platform.tenant_operations set state = 'running', lease_until = now() + interval '1 hour'
+        where id = $1::uuid`,
+      [copy.id],
+    );
+    const res = await del(t);
+    expect(res.data).toMatchObject({ deleted: false });
+    const { operationId } = res.data as { operationId: string };
+    expect(await operationRow(operationId)).toMatchObject({
+      state: 'queued',
+      requested_by: owner.staffId,
+    });
+    expect((await reopen(t.tenantId)).status).toBe(200);
+    expect(await operationRow(operationId)).toMatchObject(ended);
+    expect((await operationRow(copy.id))?.state).toBe('running');
+    // Left waiting it would delete the next closing, which nobody confirmed.
+    await close(t.tenantId);
+    await sql('delete from platform.tenant_operations where id = $1::uuid', [copy.id]);
+    await runOperationInline(operationId, 20_000, { now: new Date(Date.now() + DAY) });
+    expect((await rowOf(t.tenantId)).status).toBe('closed');
+  });
+
+  it.each([
+    ['opened', false],
+    ['opened and closed anew', true],
+  ] as const)('%s while the deletion cancels at Stripe: nothing is removed', async (_, again) => {
     const t = await workspace();
     await sql(
       `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
@@ -427,118 +564,159 @@ describe('tenants.reopen and tenants.delete', () => {
       [crypto.randomUUID(), t.tenantId, unique('sub_')],
     );
     await close(t.tenantId);
+    const file = upload(t.tenantId);
     let ran: Promise<unknown> | undefined;
     during = async () => {
-      ran ??= at(t);
+      ran ??= (async () => {
+        expect((await reopen(t.tenantId)).status).toBe(200);
+        if (again) await close(t.tenantId);
+      })();
       await ran;
     };
     const res = await del(t);
     during = async () => {};
-    expect(ran).toBeDefined();
-    return { t, res };
-  }
-  const markOf = async (tenantId: string) =>
-    (
-      await sql<{ removal_started_at: Date | null }>(
-        'select removal_started_at from platform.tenants where id = $1::uuid',
-        [tenantId],
-      )
-    )[0]?.removal_started_at;
+    await ran;
+    expect(reasonOf(res)).toBe('not_closed');
+    expect((await rowOf(t.tenantId)).status).toBe(again ? 'closed' : 'active');
+    expect(existsSync(file)).toBe(true);
+    // Neither the opening nor a deletion that is confirmed anew is held.
+    if (again) {
+      expect((await del(t)).data).toMatchObject({ deleted: true });
+    } else {
+      const session = await signInAs(t.email, t.host);
+      expect((await testApp().as(session, t.host).call('me.get')).status).toBe(200);
+    }
+  });
 
-  it('opened and closed anew while the deletion cancels: that closing nobody confirmed, nothing is removed', async () => {
-    const { t, res } = await deletedWhile(async (x) => {
-      expect((await reopen(x.tenantId)).status).toBe(200);
-      await close(x.tenantId);
+  it('opened while the audit log is copied: the deletion stops before it removes anything', async () => {
+    const t = await closed();
+    const file = upload(t.tenantId);
+    const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
+    let status = 0;
+    const state = await runDeletion(op.id, 'retain', async () => {
+      expect(await started(t.tenantId)).toBe(false);
+      status = (await reopen(t.tenantId)).status;
+      // Also when it is closed anew before the deletion looks again.
+      await close(t.tenantId);
     });
-    expect(reasonOf(res)).toBe('reopened');
-    expect(await markOf(t.tenantId)).toBeNull();
-    // Confirmed anew it is deleted.
-    expect((await del(t)).status).toBe(200);
-    expect(await markOf(t.tenantId)).toBeUndefined();
+    expect(status).toBe(200);
+    expect(state).toBe('cancelled');
+    expect(await operationRow(op.id)).toMatchObject(ended);
+    expect(existsSync(file)).toBe(true);
+    expect((await rowOf(t.tenantId)).status).toBe('closed');
   });
 
-  it('a restore that began while the deletion cancels stops it, and leaves no mark', async () => {
-    const { t, res } = await deletedWhile((x) =>
-      sql(
-        `insert into platform.tenant_restore_runs (id, tenant_id, at, dry_run, reason, requested_by, via)
-         values ($1::uuid, $2::uuid, now(), true, 'reopen test', $3::uuid, 'api')`,
-        [crypto.randomUUID(), x.tenantId, owner.staffId],
-      ),
-    );
-    expect(reasonOf(res)).toBe('restore_open');
-    expect(await markOf(t.tenantId)).toBeNull();
+  it('a deletion whose holder died is ended too, and the tick cleans up after it', async () => {
+    const t = await closed();
+    const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
     await sql(
-      `update platform.tenant_restore_runs set state = 'cancelled', finished_at = now() where tenant_id = $1::uuid`,
-      [t.tenantId],
+      `update platform.tenant_operations set state = 'running', cursor = '{"phase": "retain"}'
+        where id = $1::uuid`,
+      [op.id],
     );
-    // Neither the deletion nor the opening is held for ever.
     expect((await reopen(t.tenantId)).status).toBe(200);
-    await close(t.tenantId);
-    expect((await del(t)).status).toBe(200);
+    const cleaned: string[] = [];
+    const cleanup = async (operation: { id: string }) => void cleaned.push(operation.id);
+    await runLifecycleTick({
+      budgetMs: 20_000,
+      now: new Date(Date.now() + 60_000),
+      seams: {
+        tenantIds: [t.tenantId],
+        runners: { delete: { run: async () => ({ more: true }), cleanup } },
+        hourly: {},
+        perTick: [],
+      },
+    });
+    expect(cleaned).toEqual([op.id]);
   });
 
-  it('a deletion that comes while staff are opening the tenant waits for them, and removes nothing', async () => {
-    const t = await workspace();
-    await close(t.tenantId);
-    const res = await withConn('migrator', 'platform', async (c) => {
+  it('a deletion that would begin to remove waits for the opening under way, and then stops', async () => {
+    const t = await closed();
+    const file = upload(t.tenantId);
+    const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
+    const { opening, state } = await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
       try {
-        await c.query(
-          `update platform.tenants set status = 'active', closed_at = null where id = $1::uuid`,
-          [t.tenantId],
-        );
-        const deleting = del(t);
-        await vi.waitFor(
-          async () => {
-            const waiting = await c.query(
-              'select pid from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))',
-            );
-            expect(waiting.length).toBeGreaterThan(0);
-          },
-          { timeout: 10_000, interval: 20 },
-        );
+        let opening: ReturnType<typeof reopen> | undefined;
+        const running = runDeletion(op.id, 'retain', async () => {
+          // Holds the opening where it ends the deletion: of all it has written nothing is seen yet.
+          await c.query('select 1 from platform.tenant_operations where id = $1::uuid for update', [
+            op.id,
+          ]);
+          opening = reopen(t.tenantId);
+          await blocked(c);
+        });
+        // The opening waits for this one, the deletion behind it.
+        await blocked(c, 2);
         await c.query('commit');
-        return await deleting;
+        return { opening: await opening, state: await running };
       } finally {
         await c.query('rollback');
       }
     });
-    expect(reasonOf(res)).toBe('reopened');
+    expect(opening?.status, JSON.stringify(opening?.data)).toBe(200);
+    expect(state).toBe('cancelled');
+    expect(existsSync(file)).toBe(true);
     expect((await rowOf(t.tenantId)).status).toBe('active');
-    expect(await markOf(t.tenantId)).toBeNull();
   });
 
-  it('of two deletions the slower one finds nothing, and does not say that it was opened', async () => {
-    const { t, res } = await deletedWhile(async (x) => {
-      await sql(`update auth.subscription set status = 'canceled' where reference_id = $1::uuid`, [
-        x.tenantId,
-      ]);
-      expect((await del(x)).status).toBe(200);
+  it('a deletion that staff ask for between the end of the old one and the commit waits, and removes nothing', async () => {
+    const t = await closed();
+    const file = upload(t.tenantId);
+    const { opening, deleting } = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        // Holds the opening at its last statement, the row of the log: the tenant still reads as closed.
+        await c.query('lock table platform.staff_audit in share mode');
+        const opening = reopen(t.tenantId);
+        await blocked(c);
+        const deleting = del(t);
+        await blocked(c, 2);
+        await c.query('commit');
+        return { opening: await opening, deleting: await deleting };
+      } finally {
+        await c.query('rollback');
+      }
     });
-    expect(res.status, JSON.stringify(res.data)).toBe(404);
-    const rows = await staffAuditRows(owner.staffId, `tenant:${t.tenantId}`);
-    expect(rows.filter((r) => r.action === 'tenants.delete')).toHaveLength(1);
+    expect(opening.status, JSON.stringify(opening.data)).toBe(200);
+    expect(reasonOf(deleting)).toBe('not_closed');
+    expect(existsSync(file)).toBe(true);
+    expect(await rowOf(t.tenantId)).toMatchObject({ status: 'active', closed_at: null });
   });
 
-  it('that begins while a deletion marks the tenant waits, and then refuses', async () => {
-    const t = await workspace();
+  it.each(['objects', 'purge', 'platform'] as const)(
+    'refuses from the first removal on: phase %s, and the deletion goes to its end',
+    async (phase) => {
+      const t = await closed();
+      const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
+      let refused: unknown;
+      const state = await runDeletion(op.id, phase, async () => {
+        expect(await started(t.tenantId)).toBe(true);
+        refused = reasonOf(await reopen(t.tenantId));
+      });
+      expect(refused).toBe('deletion_started');
+      expect(state).toBe('done');
+      expect((await call('tenants.get', { tenantId: t.tenantId })).status).toBe(404);
+    },
+  );
+
+  it('refuses when a deletion began to remove while the opening waited, and leaves nothing of it', async () => {
+    const t = await workspace(5);
     await close(t.tenantId);
+    const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
     const res = await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
       try {
         await c.query(
-          'update platform.tenants set removal_started_at = now() where id = $1::uuid',
+          'select 1 from platform.tenant_billing where tenant_id = $1::uuid for update',
           [t.tenantId],
         );
-        const opening = reopen(t.tenantId);
-        await vi.waitFor(
-          async () => {
-            const waiting = await c.query(
-              'select pid from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))',
-            );
-            expect(waiting.length).toBeGreaterThan(0);
-          },
-          { timeout: 10_000, interval: 20 },
+        const opening = reopen(t.tenantId, { until: future(5) });
+        await blocked(c);
+        await c.query(
+          `update platform.tenant_operations set state = 'running', cursor = '{"phase": "objects"}'
+            where id = $1::uuid`,
+          [op.id],
         );
         await c.query('commit');
         return await opening;
@@ -548,26 +726,66 @@ describe('tenants.reopen and tenants.delete', () => {
     });
     expect(reasonOf(res)).toBe('deletion_started');
     expect((await rowOf(t.tenantId)).status).toBe('closed');
+    expect((await operationRow(op.id))?.state).toBe('running');
   });
 
-  it('once a deletion has begun to remove data it is never opened, also when that failed', async () => {
-    const t = await workspace();
+  it('refuses also when that deletion failed, and a newer one waits behind it', async () => {
+    // A trial, opened without its new end: the deletion is what is said.
+    const t = await workspace(5);
     await close(t.tenantId);
-    const dir = process.env.FILES_DIR as string;
-    const file = join(dir, 'a-file');
-    writeFileSync(file, 'x');
+    const broken = join(files, 'no-folder');
+    writeFileSync(broken, 'x');
     // The files cannot be reached: the first thing that is removed fails.
-    vi.stubEnv('FILES_DIR', file);
-    expect((await del(t)).status).toBe(500);
-    vi.stubEnv('FILES_DIR', dir);
-    expect(await detail(t.tenantId)).toMatchObject({
-      status: 'closed',
-      reopen: { deletionStarted: true },
-    });
+    vi.stubEnv('FILES_DIR', broken);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await del(t);
+    vi.mocked(console.error).mockRestore();
+    vi.stubEnv('FILES_DIR', files);
+    const { operationId } = res.data as { operationId: string };
+    expect(await started(t.tenantId)).toBe(true);
     expect(reasonOf(await reopen(t.tenantId))).toBe('deletion_started');
-    expect((await rowOf(t.tenantId)).status).toBe('closed');
+    await sql(
+      `update platform.tenant_operations set state = 'failed', error_code = 'error', lease_until = null
+        where id = $1::uuid`,
+      [operationId],
+    );
+    expect(await started(t.tenantId)).toBe(true);
+    await createOperation(t.tenantId, 'delete', { reason: 'automatic' });
+    expect(reasonOf(await reopen(t.tenantId))).toBe('deletion_started');
+    expect(await rowOf(t.tenantId)).toMatchObject({ status: 'closed' });
+    expect(await deletions(t.tenantId)).toMatchObject([{ state: 'failed' }, { state: 'queued' }]);
     // The deletion itself goes on.
-    expect((await del(t)).status).toBe(200);
-    expect((await call('tenants.get', { tenantId: t.tenantId })).status).toBe(404);
+    expect((await del(t)).data).toMatchObject({ deleted: true });
+  });
+
+  it('opens after a deletion that failed before it removed anything, whatever its phase', async () => {
+    for (const cursor of [
+      { phase: 'check', stripeSubscriptionId: 'sub_x' },
+      { phase: 'retain' },
+      // The storage was gone when the phase began.
+      { phase: 'objects', filesRemoved: null },
+    ]) {
+      const t = await closed();
+      const op = await createOperation(t.tenantId, 'delete', {});
+      await sql(
+        `update platform.tenant_operations set state = 'failed', cursor = $2::text::jsonb where id = $1::uuid`,
+        [op.id, JSON.stringify(cursor)],
+      );
+      expect(await started(t.tenantId)).toBe(false);
+      expect((await reopen(t.tenantId)).status).toBe(200);
+      expect((await operationRow(op.id))?.state).toBe('failed');
+    }
+  });
+
+  it('refuses with a certificate alone, when the operation is gone', async () => {
+    const t = await closed();
+    await sql(
+      `insert into platform.deletion_certificates
+         (tenant_id, operation_id, name, subdomain, deleted_at, rows, files_removed, retained)
+       values ($1::uuid, $2::uuid, 'x', 'x', now(), '{}', 0, '[]')`,
+      [t.tenantId, crypto.randomUUID()],
+    );
+    expect(await started(t.tenantId)).toBe(true);
+    expect(reasonOf(await reopen(t.tenantId))).toBe('deletion_started');
   });
 });

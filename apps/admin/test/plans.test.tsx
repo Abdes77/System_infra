@@ -14,7 +14,7 @@ import {
   fairUseOf,
 } from '@erp/config';
 import { act, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   KNOWN_LIMIT_KEYS,
   limitDefault,
@@ -24,8 +24,10 @@ import {
   zeroMeaning,
   zeroValue,
 } from '../src/routes/plans/limit-names';
+import { planQuery } from '../src/routes/plans/queries';
 import {
   accessProblems,
+  answeredTooLate,
   button,
   buttonsIn,
   click,
@@ -1070,6 +1072,43 @@ describe('somebody else signed in since, in another tab', () => {
     await confirm();
     expect(alerts()).toEqual([other]);
     expect(fake.setFeature).not.toHaveBeenCalled();
+  });
+});
+
+describe('an answer that comes after another staff member signed in stays out of their cache', () => {
+  const late = async (call: Mock, send: () => Promise<void>) => {
+    const held = await answeredTooLate({
+      client: page.client,
+      call,
+      answer: plan({ key: 'quiet', name: 'Answered to the first' }),
+      send,
+      key: planQuery('quiet').queryKey,
+    });
+    expect(held.join()).toContain('"Quiet"');
+    expect(held.join()).not.toContain('Answered to the first');
+  };
+  const renamed = async () => {
+    await drawPlan('quiet');
+    await openContent();
+    await type(field(dialog(), label('name')), 'Quieter');
+  };
+
+  it('of a save', async () => {
+    await renamed();
+    await late(fake.save, save);
+  });
+
+  it('of the newest plan, read after a save that was stale', async () => {
+    await renamed();
+    fake.save.mockRejectedValueOnce(refusal('CONFLICT', { reason: 'stale' }));
+    await late(fake.get, save);
+  });
+
+  it('of a limit', async () => {
+    await drawPlan('quiet');
+    await type(field(page.host, label('value')), '5');
+    const add = () => click(button(page.host, label('addLimit')));
+    await late(fake.setLimit, add);
   });
 });
 

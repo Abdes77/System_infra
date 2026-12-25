@@ -86,19 +86,44 @@ nothing, so its members find everything as it was, and a session that has not ru
    shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
    customer subscribes again: agree on that with him first.
 
+**What happens to its deletion.** A closed tenant is deleted by itself ("Automatic deletion of closed tenants, and how to
+hold it" below). One that nobody paid for has this long, with the standard settings:
+
+| When | What |
+| --- | --- |
+| the trial ends | it can only be read, for the days of its billing policy (30) |
+| 30 days later | it closes |
+| 23 days after closing | its deletion is planned, and the person responsible for payment gets an email that names the day |
+| 30 days after closing, and never sooner than 7 days after that email | its data is deleted |
+
+So 60 days after the end of the trial at the earliest, and 30 days after closing for a tenant that staff closed; later when
+staff gave it more days (`lifecycle.setRetention`) or stopped the deletion (`lifecycle.cancel`). Without the storage
+`OPS_S3_BUCKET` nothing is planned, mailed or deleted.
+
+Opening the tenant ends a deletion that is planned, also one that staff asked for, and one that runs but has removed
+nothing yet. `lifecycle.operations { tenantId }` shows it as `cancelled` with `not_closed`. After a later closing the days
+count anew, with a new email. **Nobody writes to the customer that the day no longer holds: when an email went out, tell
+him.** It did when that list shows a deletion with the `reason` `automatic` that ended so, unless its `progress` says
+`notice: no_billing_user` (or it was planned within the hour and its email could not be sent yet). What stays as it is: the days staff set for this tenant, and an export
+under way.
+
 It is refused when somebody else opened or closed the tenant since the page was read; while its data is being
-restored; and once **Delete** has begun to remove data, also when that failed half-way: then only Delete, again,
-helps (a restore brings its rows back but not its files, so it does not make such a tenant open again). If staff open
-the tenant while Delete is still cancelling at Stripe, nothing is deleted, but the subscriptions may be cancelled
-already: look at the customer in Stripe.
+restored; and once a deletion has begun to remove data, also when that failed half-way: then only the deletion can go
+on, by itself or with **Delete** (a restore brings the rows back but not the files, so it does not make such a tenant open
+again). If a deletion was running when staff opened the tenant, or an earlier one had failed, its subscriptions may be cancelled
+already. The tab Billing does not say so: its state stays "Paid" for a customer whose subscription has ended. Look at the
+customer in Stripe.
 
 - A restore of a closed tenant does not go on by itself, because the job workers skip closed tenants. While it waits,
   neither opening nor deleting works. Finish it with `pnpm tenant:restore resume`, or end it with `cancel` (see the
   section on restoring one tenant).
-- A deletion that failed before migration `5989` is not marked, and a failed one leaves no row in the staff audit log.
-  Before you open a tenant that was closed before that release, export it and look into `manifest.json`. Its data is
-  gone already, and it can only be deleted, when nearly every count whose name begins with `tenant.` is 0, or when
-  `objects` (the uploaded files in the archive) is 0 although `tenant.file_objects` counts some.
+- A deletion is known by its row in `platform.tenant_operations` (migration `1130`). One that failed on an older version
+  left no row, and none in the staff audit log. Before you open a tenant that was closed before that migration, export it
+  and look into `manifest.json`. Its data is gone already, and it can only be deleted, when nearly every count whose name
+  begins with `tenant.` is 0, or when `objects` (the uploaded files in the archive) is 0 although `tenant.file_objects`
+  counts some.
+- Never open a tenant by hand in the database: a deletion that has looked at it for the last time would go on ("A tenant
+  reopened while it is being deleted" below). The button and `tenants.reopen` keep that from happening.
 
 "Extend the trial" and "Change the rules" do not open a closed tenant (the first is refused; the second is stored
 and opens nothing).
@@ -278,7 +303,7 @@ Before it, in Stripe's test mode: check 9.TUI08-1 (10) of `docs/HUMAN_TODO.md`. 
 be empty; were it not, nobody who pays would get a workspace.
 
 1. Apply the platform migrations 5980 to 5989 (`pnpm db:migrate`). First, because the new code calls their
-   functions; without 5989 **nobody gets from the list of workspaces into one**, and the staff page of a workspace fails (500); without 5986, for example, a signup that names a plan that is not public gets an error (500), and
+   functions; without 5989 **nobody gets from the list of workspaces into one** (500); without 5986, for example, a signup that names a plan that is not public gets an error (500), and
    without 5988 so do the list of plans on `/billing` and the payment of a workspace whose own plan is not public.
    - Without 5987 the new code still makes the workspace of a signup that paid its own page. A payment that belongs to no
      signup, and an event that would end an overdue debt, answer 500, change nothing and come again (Stripe tries for up
@@ -294,10 +319,18 @@ be empty; were it not, nobody who pays would get a workspace.
    From here until a day after step 4 change no price at Stripe: a payment page of the old code can be paid for 24 hours.
    When the price has moved to another product or lookup key meanwhile, a new customer who pays such a page gets no workspace
    but the alert `billing_unmatched`, and a workspace that buys another plan on it stays on the plan it had.
-   From here until step 4 is done, delete no workspace and open no closed one again: an old server that deletes sets no mark, so
-   a half deleted workspace could be opened. The same holds after going back to the old code.
+   Deleting a workspace and opening a closed one again are safe beside an old server that knows the data lifecycle (part 11):
+   its deletions are rows of `platform.tenant_operations`, which the new code reads. It is an older one when
+   `select to_regclass('platform.tenant_operations');` gave nothing before step 1. Then delete no workspace and open no
+   closed one from here until step 4 is done, nor after going back to that code: such a server leaves no row when it deletes, so
+   a half deleted workspace could be opened.
+   Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed accounts were looked through:
+   within the hour every account closed 23 days ago or longer gets its notice.
+   This goes before point 8 of the list above. Until then an export and **Delete** by staff answer that the storage is not set up
+   (`no_store`), and no closed workspace is deleted.
 4. Stop every server of the old version.
-   A deletion that failed before this release has no mark either. Before you open such a workspace again, export it and look whether its data is whole.
+   A deletion that failed on a version without `platform.tenant_operations` left no row either. Before you open such a workspace again, export
+   it and look whether its data is whole ("Open a closed tenant again").
 5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
 6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next
    day, run step 5 and these two once more, and the queries for "one day after the release".

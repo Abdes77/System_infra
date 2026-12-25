@@ -10,6 +10,7 @@ import { Button, Checkbox, Input } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
+import { sameSession } from '../../staff-session';
 import {
   ChoiceRow,
   changedFields,
@@ -89,8 +90,9 @@ export function OfferForm({
       await sameStaff();
       return api.trials.offers.save(input);
     },
-    onSuccess: (saved) => {
-      storeOffer(queryClient, saved);
+    onMutate: sameSession,
+    onSuccess: (saved, _input, isMine) => {
+      if (isMine()) storeOffer(queryClient, saved);
       onSaved(
         saved.code ?? saved.email ?? t('trialsPage.everyone', { plan: planName(saved.planKey) }),
       );

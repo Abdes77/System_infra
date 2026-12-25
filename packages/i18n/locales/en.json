@@ -1927,12 +1927,12 @@
       "failed": "The tenant was not closed."
     },
     "reopen": {
-      "kept": "Closed since {{when}}. Its data is kept until it is deleted, so it can be opened again.",
-      "deletionStarted": "Its deletion has begun, so it cannot be opened again. Delete it to finish.",
+      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. That happens by itself, 30 days after the closing at the earliest.",
+      "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
       "open": "Open tenant again",
       "title": "Open {{name}} again?",
-      "text": "Its members can use the workspace again, with everything as it was when it was closed.",
-      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed.",
+      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
+      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
       "until": "Trial runs until",
       "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
       "reason": "Reason",
@@ -1967,8 +1967,13 @@
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
       "failed": "The tenant was not deleted.",
-      "reopened": "The tenant was not deleted: someone else opened it again meanwhile. If it had subscriptions at Stripe, they are cancelled now.",
+      "unsure": "It is not certain what was deleted. Close this and look at the state of the tenant.",
       "refused": {
+        "not_closed": "The tenant was not deleted: someone opened it again. If it had subscriptions at Stripe, they may be cancelled by now: look there.",
+        "operation_open": "This tenant is being deleted already. That goes on by itself.",
+        "restore_open": "The tenant was not deleted: its data is being restored. Delete it when that is done.",
+        "stripe_cancel_failed": "Nothing was deleted: Stripe did not cancel the subscription {{subscription}}. Cancel it at Stripe, then delete the tenant again.",
+        "tenant_gone": "This tenant is deleted already.",
         "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again."
       }
     },

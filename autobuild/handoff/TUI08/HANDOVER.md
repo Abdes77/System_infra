@@ -3,26 +3,21 @@
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
 
-## Where it stands (25 December 2026, 02:15 UTC)
-- **ALL CODE IS ON THE BRANCH AS COMMITS; no patch file is needed any more.** S01 to S05 are closed by their gates. S06 to S16c are written,
-  reviewed one by one (reports in `autobuild/reports`), joined, and merged with main fccd63fb6, but their gates have not run: the plan
-  shows 5 of 28. The run is PAUSED (`ab.mjs pause`). Not written: S17, S18 (closing).
-- **Do not land the head before the full verify is green.** The last green one was on an older tree (6ca554416, 24 December: 85,818
-  passed); much is newer: migrations 5985 to 5989, signup and payment repairs, the sign-in on the server, the merge with main.
+## Where it stands (25 December 2026, 03:20 UTC)
+- **ALL CODE IS ON THE BRANCH, READ AND REVIEWED, merged with main fccd63fb6.** S01 to S05 are closed by their gates; S06 to S16c, the
+  sign-in repairs, the texts for a cancelled subscription, and opening a closed workspace again are written and reviewed (reports in
+  `autobuild/reports`, the last ones `TUI08-{signin-repairs,ended,reopen,merge}.review.md`), but their gates have not run: the plan
+  shows 5 of 28. The run is PAUSED. Not written: S17, S18 (closing).
+- The one full verify on this head starts at 03:20. Its result is in the newest commit of this folder; no line about it here means: not known to be green.
 
-## Owed before the pull request
-1. The full verify on the head (`pnpm verify`), then `pnpm kpi:k1 --gate`, each alone on a quiet machine.
-2. A reading, by somebody who did not build it, of: the merge with main (main's `lockTenant`, `sameSession`, `json-types`);
-   `closedBy` of `alerts.list`; the strict id in `ownSignup` (`procedures/signup.ts`); `billing_unmatched` for a deleted workspace.
-3. NOT ON THE BRANCH YET, each comes as a commit when reviewed: (a) sign-in page after the stronger reading (clears what another person
-   fetched, "Signed in as", only https addresses followed), its security review runs; (b) true texts for a cancelled or ended subscription, review runs;
-   (c) opening a closed workspace again, fitted to main's deletion (T11F), being built.
-4. If (c) is not ready: take it OUT of the pull request: `packages/server-admin/src/procedures/reopen.ts` and its test, `tenants.reopen` in
-   the contract and the snapshot, `apps/admin/src/views/tenants/reopen.tsx`, the list `closed` of `tenants.mine`, migration 5989, its
-   lines in RUNBOOK, ARCHITECTURE, THREAT_MODEL, C59-3. As it is on the branch it does NOT see main's running deletion: 6 tests are red.
-5. Then the steps through their gates in the plan's order, or the chain session's ruling to land the branch as one.
-6. Not run on the final tree: the whole browser suite, `test:a11y`, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`.
-   Nothing was ever checked against the real Stripe, only against its written pages and `tools/stripe-mock`.
+## Owed
+1. A green `pnpm verify`, then `pnpm kpi:k1 --gate`, each alone on a quiet machine; then K1 on the chain's machine and the pull request.
+2. The steps through their gates in the plan's order, or the chain session's ruling to land the branch as one.
+3. Not run on this tree: the whole browser suite, `test:a11y`, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`, slow tests
+   (`stack.slow.test.ts` "drops the old month" is red on plain main too). Nothing was checked against the real Stripe.
+4. Known, not repaired: a cancellation to a day other than the period's end still reads as paid (needs a migration); in `reopen.ts`
+   `removalBegun` is to be replaced by the one of chain F's lifecycle branch; a deadlock is possible between `billing_subscription_save` and a
+   deletion (one of the two fails and is repeated; by reading only).
 
 ## Rulings of the chain session, still to be kept
 - S12a, S12c, S12d in ONE pull request; S12 never reaches main without S12a.

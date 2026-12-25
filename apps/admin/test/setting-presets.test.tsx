@@ -10,10 +10,15 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { validatePresetsSearch } from '../src/routes/setting-presets/queries';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  type PresetData,
+  presetQuery,
+  validatePresetsSearch,
+} from '../src/routes/setting-presets/queries';
 import {
   accessProblems,
+  answeredTooLate,
   button,
   buttonsIn,
   click,
@@ -1370,5 +1375,35 @@ describe('somebody else signed in since, in another tab', () => {
     await click(button(dialog(), label('remove')));
     expect(alert()).toBe(other);
     expect(fake.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('an answer that comes after another staff member signed in stays out of their rows', () => {
+  const late = (call: Mock, send: () => Promise<void>) =>
+    answeredTooLate({
+      client: page.client,
+      call,
+      answer: {},
+      send,
+      key: presetQuery('plan:pro').queryKey,
+    });
+  /** The value of "rows" at each moment. */
+  const rows = (held: string[]) =>
+    held.map(
+      (text) => (JSON.parse(text) as PresetData).rows.find((r) => r.key === 'rows')?.value ?? null,
+    );
+
+  it('of a value that is set', async () => {
+    await draw();
+    await openRows();
+    await type(input(), '30');
+    expect(new Set(rows(await late(fake.set, save)))).toEqual(new Set([25]));
+  });
+
+  it('of a value that is removed', async () => {
+    await draw();
+    await click(button(page.host, named('removeName')));
+    const remove = () => click(button(dialog(), label('remove')));
+    expect(new Set(rows(await late(fake.remove, remove)))).toEqual(new Set([25]));
   });
 });

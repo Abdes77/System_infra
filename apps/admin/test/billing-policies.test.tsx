@@ -5,8 +5,10 @@
 import type { BillingPolicy, BillingPolicySaveInput } from '@erp/api-contract-admin';
 import { billingPolicySaveInputSchema } from '@erp/api-contract-admin';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { policiesQuery } from '../src/routes/billing-policies/queries';
 import {
   accessProblems,
+  answeredTooLate,
   button,
   buttonsIn,
   click,
@@ -669,4 +671,19 @@ describe('what is not sent', () => {
     await save();
     expect(fake.save).toHaveBeenCalledTimes(1);
   });
+});
+
+it('an answer that comes after another staff member signed in stays out of their list', async () => {
+  await draw();
+  await open('Patient');
+  await type(field(dialog(), label('graceDays')), '31');
+  const held = await answeredTooLate({
+    client: page.client,
+    call: fake.save,
+    answer: policy({ key: 'patient', name: 'Answered to the first' }),
+    send: save,
+    key: policiesQuery().queryKey,
+  });
+  expect(held.join()).toContain('"Patient"');
+  expect(held.join()).not.toContain('Answered to the first');
 });
