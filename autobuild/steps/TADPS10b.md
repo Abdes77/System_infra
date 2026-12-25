@@ -47,6 +47,8 @@ it, and old rows go away in small steps.
 
 ## Done when
 
+- the report says for each job of the track in which billing stages it runs (board order 652: in a restricted or shut account no
+  tenant job runs unless its name is on the explicit list of `runJob`; `advertising.decide` is not to be on it)
 - a child process killed with `SIGKILL` before step 2, between 3 and 4 and in the middle of 4 (started once in `beforeAll`): after
   the repeat each account day has one `_day` row and each change is in the journal once
 - a lost hint: decided at the latest 26 hours after the last run

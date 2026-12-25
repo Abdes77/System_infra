@@ -58,6 +58,8 @@ can be given the exact places in TADS's code its builder must read.
 
 ## Done when
 
+- it says whether the contract types of `policies.*` (TADPS12b) can be a small step of their own right after TADPS03b, because track
+  TADU4 builds the screen on them, and if so it writes that brief's outline
 - the report compares each point with the merged code and with the later briefs: `git show origin/main:autobuild/archive/TADK/reports/TADKS19.md`,
   "Ready message" (`watchSpend` asked once more with the raise in `inFlight` before a raise is sent; a guard that refuses every cut over
   a limit, then pause; a verdict older than 60 minutes is judged again; the 10 % margin of exchange rates; `largestMovableDaily` at

@@ -50,6 +50,9 @@ to understand it. The same day always gives the same bytes.
 
 ## Done when
 
+- a day on which `planBudgets` throws (`RangeError` `pace: wrong id`: an active campaign of ours without an item in `pace.items`;
+  `TypeError`: a budget above 10^12 units) gives `bad_input` for the budgets and leaves the day's other rules standing
+  (TADPS09.review.md, point 5); a test for each
 - `results_not_measured` stands at most once in a day, though both waste rules and `move_budget` can give it (TADPS07b.review.md); a test
 - the complete `expect.decisions` of all day cases holds
 - `canonicalJson(decideDay(x))` is equal for every case with rows, campaigns, groups, rules and entries in five other orders, and

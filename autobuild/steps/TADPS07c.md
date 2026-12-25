@@ -48,6 +48,7 @@ tenant or account.
 
 ## Done when
 
+- `readDay` gives `pace.items` every campaign of ours, so that `planBudgets` never meets one without an item (TADPS09.review.md); a test
 - `readDay` hands an object with an unfinished pause (sent, unknown or waiting to be sent) as `active: false`; else the last ad can be
   paused a day later (TADP-F3 of autobuild/FINDINGS.md, TADPS08a.review.md); a test over two days with the pause still in flight
 - US cents of a stored rule that are not whole do not stop the day: `usdToMinor` throws `RangeError` for them (TADPS07b.review.md); a test

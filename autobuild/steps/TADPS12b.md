@@ -41,7 +41,11 @@ change has its audit row.
   `commitChange`.
 - `clearPlatformRule` writes `meta_data_rule` (date, note, person); only then does the check accept `move_between_platforms`.
 - `switch` is one row, read at the start of each job and in each claim; nothing keeps it in memory.
-- No screen: one line for autobuild/UI_DEFERRED.md in the report ("Screens for later" of the spec).
+- No screen here: track TADU4 builds the staff's Rules screen on these procedures. No row goes into autobuild/UI_DEFERRED.md (the
+  spec's text there is out of date since 23 December 2026). The report has a section "For the screens": what each procedure gives.
+- One call gives what the screen shows: `get` returns each rule with its default, the tenant's override and who set it, **the staff
+  member's name beside the id**; the same for each numbered set. The name comes from the platform side, no join with a tenant schema.
+  Each procedure names its feature key.
 
 ## Done when
 
