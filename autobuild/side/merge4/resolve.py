@@ -205,6 +205,34 @@ title = sub(t1, 're-exported unchanged from @erp/config', own + 're-exported unc
 assert z.startswith("      'finance.periods',\n      'invoicing.core',\n"), f
 put(f, a + title + b + t2 + o2 + z, o1, t1)
 
+# permissions.md §6 (from T15IS08 on): 6.1 and 6.2 with the entry of recalc.ts are ours, main added 6.3 below them
+f = 'docs/contracts/permissions.md'
+if f in CONFLICTED:
+    a, (o, t), b = hunks(f, 1)
+    o, t, old = lines(o)[:-1], lines(t)[:-1], lines(show(BASES[0], f))
+    assert len(o) == 2 and len(t) == 3 and t[0] in old and t[1] in old and t[2].startswith('- **6.3**'), f'{f}: look at it'
+    assert '`packages/server/src/invoicing/recalc.ts`' in o[0] and 'exactly these ten entries' in o[1], f'{f}: look at it'
+    put(f, a + '\n'.join(o + t[2:]) + '\n' + b, '\n'.join(t[:2]))
+# the two measured inbox tests (from T15IS08 on): each side gave their workspaces one more feature key; both stay
+f = 'packages/server/test/inbox/kpi.test.ts'
+if f in CONFLICTED:
+    a, (o1, t1), m, (o2, t2), b = hunks(f, 2)
+    assert o1 == "  await grantFeatures(t.tenantId, [\n" and o2 == "    'invoicing.core',\n  ]);\n", f'{f}: look at it'
+    put(f, a + t1 + m + sub(t2, "    'totals.rollups',\n", "    'totals.rollups',\n    'invoicing.core',\n", f) + b, o1, '  ]);\n')
+f = 'packages/server/test/inbox/meta/kpi.test.ts'
+if f in CONFLICTED:
+    a, (o, t), b = hunks(f, 1)
+    call = "  await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core', "
+    note = [l for l in lines(t) if '`totals.rollups` too' in l]
+    assert len(note) == 1 and o.count(call + "'invoicing.core']);\n") == 1 and t.count(call + "'totals.rollups']);\n") == 1, f'{f}: look at it'
+    grant = """  await grantFeatures(t.tenantId, [
+    'inbox.ai.reply',
+    'webhooks.core',
+    'totals.rollups',
+    'invoicing.core',
+  ]);
+"""
+    put(f, a + sub(o, call + "'invoicing.core']);\n", note[0] + '\n' + grant, f) + b, o, t)
 def left_out(var, ours, theirs):
     strip = lambda s: [l.rstrip().removesuffix(',').removesuffix(' &&') for l in lines(s)[:-1]]
     o, t = strip(ours), strip(theirs)

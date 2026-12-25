@@ -6,7 +6,7 @@ Applies plainly after T15IS10. This part counts where it differs from what follo
 - `required`, `supply_required` and `tax_code_required` also fit a deleted or hidden customer or product (review of 04): they say what to enter and where, and for a product that it may be deleted or closed to the reader. The texts of `buyer_region_required` and `buyer_vat_required` already say so.
 - Not built: a hint on the screen that a row rule hides lines from the preview's total. Nothing in the answer of `calculate` says it; posting counts all lines.
 
-Results on this tree: <!--13-->not run yet.
+Results on this tree: typecheck 0; blocks, runtime and i18n tests 1433 of 1433. <!--13b-->`lint` and `check` were 0 before the last change, one name in the list `NO_CODES` of the catalog test (`service_place`, a column the template has no field on); on the last state not run yet.
 
 ---
 

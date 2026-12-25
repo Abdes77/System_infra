@@ -1,0 +1,1034 @@
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index f7d91e7f1..4dbf4eccb 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -512,6 +512,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
+ | T11F | T11FS14a (review) | independent review of the archive drop's new lock order: done on Opus, sufficient by the rule of 22 December 2026 | 20cb8bd3f, 62abd3b87 |
+ - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+ | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
++| T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+ | T15D | T15DS11 | second look at the whole track, whose reviews were done on Opus at high: the guards (T15DS01, migrations 1510 and 1515), the tables (T15DS02) with the restore change under `packages/server-admin/src/restore`, the registry and schema rule (T15DS04), the store writes (T15DS06, T15DS07), the system writes (T15DS08, T15DS08b), the isolation and permission cases (T15DS10), the dry run and the number rules of T15DS11 | 64456f2ec d6726c82e (S01), cfb0813d3 3b1fec3e1 (S02), ffc633ffa a5e93cce4 (S04), 89ce83e24 bdbe4e508 (S06), cccd4231d 406b51fac 49ef60310 (S07), ccdf08c2b add2dcb3b (S08), a300ef2d5 62a61e0a1 6694df5e0 (S08b), 66a44082b 81414c9e8 (S10), with the commits of T15DS11 |
+ 
+ ## Track TS9B: stored totals in the record store
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index a56c4b6f8..e6239e371 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -227,6 +227,8 @@ that touches the code named, which repairs the cause with a test and never loose
+ - 2026-12-23 (independent review of the second bundle, finding F3, for TS7C and TS9C): `pnpm standby:switch` knows nothing of `REPORTING_TENANT_DATABASE_URL` and `REPORTING_TENANT_DATABASE_URL_<ID>`. After a switch they still name a copy of the old primary, and the proof that a URL is a copy of its database (`identities`, packages/db/src/reporting.ts) is kept without an end for the life of the process. `docs/RUNBOOK.md`, "Switch to the standby (lost region)" step 7, says what to do by hand until the switch does it.
+ - 2026-12-23 (independent review of the second bundle, finding F6, for TS6D): since the merge more calls that look like reads also write in the tenant's database (the audit row of `records.exportCsv` and of the audit export, for example) and so answer `TENANT_MOVING` while a move holds the tenant read-only. A job whose transaction is refused by a move uses one of its attempts like any failure (`packages/jobs/src/run.ts` waits without an attempt only for `TenantBusyError`), so a long read-only window can use them all up.
+ - 2026-12-23 (bundle repair of review finding F5, outside its scope, older than the bundle): what an operation reads of a successful answer (`output`, `op.read` in packages/server/src/connectors/call.ts) is cleaned again only of the values its connector names (`cleanSecrets`), not of the secrets the request carried. A server that echoes the injected token in JSON escapes would show it in a declared output. The body (`data`) and the error detail are cleaned of both. Read, not run.
++- 2026-12-24 (second review of T15IS05a, track T15I, for the owner of `packages/tax`; chain C repairs the first in a session of its own): `packages/tax/src/determine.ts`, rule 4 (a consumer in another member state, seller registered for `oss`): it does not look at `supply`, so every service gets the buyer country's rate, while the general rule for services to consumers is the supplier's place (directive 2006/112/EC, Article 45; from memory, for the accountant check). A reduced rate is found by rate class and not by product (Swedish food at 6 % finds Finland's `reduced2`), without a warning. A `vat` registration in the buyer's country changes nothing (T15TS06, "in this version"), without a warning.
++- 2026-12-24 (the same review, for the owner of `packages/einvoice`): one invoice with goods and a service to a business outside the EU gets tax rows `G` and `O`; BR-O-11 (`packages/einvoice/src/rules.ts`) allows no row beside `O`, so that posted invoice cannot go out as an e-invoice. Better said on the draft.
+ - 2026-12-23 (review of track TIMPDW, S5): `storedObjects` of `packages/server/src/connectors/uses.ts` reads the configuration tables with SQL of its own, a looser copy of the readers of `@erp/config` for a configuration the loader refuses. It belongs in `@erp/config/server`, beside them; not moved in that track.
+ - 2026-12-23 (review of track TIMPDW, S6): the error of `layersOf` (`packages/config/src/server/tenant-store.ts`) for a missing template version names the template id and version, and `connectionUses` passes it on. It is for the log; a procedure that asks must not put the text into its answer.
+ - 2026-12-23 (track TIMPK; TIMPK-F1): tests outside the track that failed in a full `pnpm verify` of this track and passed alone, none of them changed here, no limit raised. TIMPKS01, 1 failed run: `packages/server/test/auth/signin-password.test.ts` (4 cases) and `packages/server/test/request-path/request-path.test.ts` (1), 5 s limit. TIMPKS02B, 3 failed runs, before `fsync` was off in the local PostgreSQL: `request-path.test.ts` (5 s), `packages/db/test/change-feed.test.ts` (deadlock detected), `packages/db/test/feed-roles.test.ts` (lock timeout), `packages/server/test/isolation/print.test.ts` (5 s limit, and in the next case "what of tenant B changed": read in the code, not reproduced, the timed-out case ends by running tenant B's own print job), `packages/server/test/connectors/call.test.ts` ("takes an exclusive lock…", deadlock `40P01`). TIMPKS09E, 1 failed run, the first with main dac7efae: `tools/db/prune-test-tenants.test.ts` case (d), 120 s, the known one above; `erp_test` held 1,508 MB. The next run took 1,138 s and ended with exit 0.
+@@ -380,6 +382,12 @@ that touches the code named, which repairs the cause with a test and never loose
+ - 2026-12-23 (repair of T15K-F4, chain C, branch claude/repair-shutdown-c): a stopping server lost requests that had arrived. Cause: Node calls a kept-alive connection idle until it has read a request on it, `server.close()` closes the idle ones inside the call, and the sweep every 100 ms ran in the timers phase, before the loop reads; a request waiting unread was reset. Two more losses of the same file, also present with T15K's candidate (two `setImmediate` rounds): connections waiting in the accept queue when the listener closes (20 of 20 lost; 19 of 20 with the candidate, since libuv accepts one per turn), and a finished answer a slow client is still reading (cut at 4 of 20 MB). Repaired in `packages/server/src/shutdown.ts`, test `packages/server/test/shutdown/shutdown.test.ts`, reproduction `autobuild/reports/shutdown-repair.repro.mjs`. Remains: HTTP's own race, a client that sends on an idle connection in the moment the server closes it, or after an answer that said `connection: close`. K4 with the repaired build stopping: 0 failed of 5,411 and 0 of 5,107; but main's file read 0 of 5,226 and 0 of 5,529 on the same machine, so K4 does not prove the repair, the tests do. Not touched: `apps/admin/server/index.ts` has no graceful stop at all.
+ - 2026-12-23 (independent review of the merge of claude/repair-shutdown-c, `autobuild/reports/shutdown-repair.merge-review.md`; older than that branch, for the chain that owns sign-in): two weaknesses of `packages/server/src/auth/after-answer.ts`. (1) The work begins in the microtask after `finish`, before Node ends the connection: a client that asks for `Connection: close` can time the end of the connection by the first synchronous part of the work (120 ms against 0.3 ms with an artificial 120 ms block; the real route was not measured, its mail is rendered ahead). Tried by the reviewer: `sentBy(outgoing).then(nextTurn)`. (2) An answer queued behind another on one connection (pipelining) says neither `finish` nor `close` when the client leaves: its work is never done, stays in memory, and every later stop then takes the full 10 s; listening on the socket's `close` repairs it, as `trackAnswers` does. Both taken up in main by pull request 188 (24 December 2026).
+ - 2026-12-24 (independent review of claude/repair-shutdown-c on main cc4631227, `autobuild/reports/shutdown-repair.main-188-review.md`; both older than that branch, for the chain that owns sign-in and the API servers): (1) `afterAnswerDone` (`packages/server/src/auth/after-answer.ts`) knows only work already given away: when the client leaves and the handler is still running at a stop, or at the 30 s cut, the process ends before the handler gives its mail away, and the mail is lost. Proposed, not tried: it also waits for the `given` promise of each handler. (2) A connection that never carried a request is not idle to Node and holds a stop for the full 30 s; `packages/server/src/api-server.ts` names such connections (a proxy opens them ahead) and says that a stop does not wait: at least the comment is wrong, and a host that kills after 30 s also cuts the wait for the mail.
++- 2026-12-24 (T15I, seen in T15IS01b's full verify; same failure as the rows of T13F and TADF): `packages/server/test/inbox/ai/kpi.test.ts`, KINB9, "expected [] to have a length of 10". Cause proven: the test asks for ten `again` answers, but `debounceSeconds` returns null once a message is older than `replyWaitSeconds` (5 s), so on a slow machine the first run answers at once (`done`). With 5.5 s of waiting put before `runJobsUntilIdle` all ten answer `done`, on a tree without our step; the unchanged test there had 4 of 10. The product does what it should; the test measures the machine. Given to: the owner of the inbox tests (repair by cause: the test fixes `replyHooks.now` for the first run).
++- 2026-12-24 (T15I, review of T15IS01b): `tools/rehearse/test/switch.test.ts`, "switch proxy sends later requests to the new build while open ones finish on the old one", red once in three full verifies of the same code (`expected +0 to be 3`, with three unhandled `ECONNRESET`), three times green alone. Read, not reproduced: the test waits a fixed 50 ms for three requests to arrive; main's 6e40145c0 leaves that wait as it is, so the failure can return. Repair by cause: wait until the old build has the three requests. Given to: the next repair batch.
++- 2026-12-24 (T15I, with T15D and the tax repair of pull request 201): the place of a service (`service_place`: supplier or customer) decides whose VAT a service to a consumer in another member state gets. T15D gave the invoice line the column (migration 1516); T15I maps it and adds it to the product (T15IS16b). A quote or order line that becomes an invoice line must carry it too, else an online service is taxed in the seller's country. Given to: the tracks that own quote and order lines (add the field, copy it on conversion, with a test).
++- 2026-12-24 (T15I, review of T15IS01b): the catalogs have no text for the schema issue `invalid_column`, and the issue names the type, not the field, when a tenant removes a field that a typed table needs. Nothing is lost: the publication is refused. Given to: the owner of the schema editor's texts.
++- 2026-12-24 (T15I, building T15IS04 and T15IS08; WRONG ANSWERS): a list of the record store sorted by `createdAt` or `updatedAt` repeats rows (oldest first) or leaves them out (newest first) between pages: the column holds microseconds, the cursor milliseconds (`utcText` in `packages/records/src/store/get.ts`, `afterSql` in `store/list.ts`). Worst after an import or another batch write. SQL that shows it: `autobuild/reports/record-store-list.finding.md`. Given to: the keeper's batch "repairs 5".
++- 2026-12-24 (T15I, same place; SPEED): `list` with a filter repeats its inner query for every row of the tenant while the table's statistics are older than that tenant's rows, so for every new workspace until the next ANALYZE, on a large database too: about 1.3 s for one row at 3,000 rows, 5 s at 6,000 (corrected; an earlier text said a table without statistics). Plans, SQL and what T15I's reads do meanwhile: `autobuild/reports/record-store-list.finding.md`. Given to: the keeper's batch "repairs 5".
+ - 2026-12-23 (track TIMPV1; TIMPV1-F1): tests outside the track that failed in full `pnpm verify` runs of 22 December on a slow 4-CPU container (1,740 to 2,000 s a run) and passed alone. Each failed at least once, nothing was changed for them. In TIMPV1S02: `tools/db/prune-test-tenants.test.ts`, `tools/kpi/test/kpi.test.ts`, `packages/server/test/workspace/host.test.ts`. In TIMPV1S04, three failing runs: `packages/server/test/isolation/oauth.test.ts` (TOAU attack 1), `packages/db/test/storage-state.test.ts`, `packages/server/test/connectors/leak.test.ts` (over 5 s), `packages/server/test/isolation/print.test.ts` (over 5 s, two runs), `tools/kpi/test/kpi.test.ts` (as a file, two runs). Load is the likely cause; it was not traced. The full runs of the later steps (TIMPV1S05a, S06, S08, S09a) ended with exit 0, on a small `erp_test` and on three CPUs (`taskset -c 0-2`).
+ - 2026-12-23 (track TIMPV1; TIMPV1-F2, medium, open; for the owner of `packages/server/src/connectors/call.ts`): a token that a vendor sends back written in JSON `\u` escapes (also in base64, or in pieces) reaches the output of a connector call, because the gate cleans the bytes before the JSON is read. Only the vendor can do it. Proposal: in `secretsOf` of `call.ts` clean the read output of every opened secret, for every connector, with a search built once per call and not once per text (once per text costs about 20 microseconds each). Evidence: `packages/server/test/intake/sources/harden.test.ts`, "A5, a known limit"; `autobuild/archive/TIMPV1/reports/TIMPV1S08.md`, finding 11.
+ - 2026-12-23 (track TIMPV1; TIMPV1-F3): `apps/admin/test/page-data.test.tsx`, "keeps the previous page visible until the next page's data has loaded" (the first test of the file), ran over its 5 s limit once in a run of five test folders after the merge of main b97228fc (1 of 2,662 tests), and passed alone three times in a row right after. Load is the likely cause; not traced. The same words as T12D-F3 for the client app.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 6b62df470..d3ab797bf 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1267,17 +1267,18 @@ arithmetic and EN 16931 rounding; section 4.1: the names). The package is not us
+ `"sideEffects": false`, one entry (`exports` has only `"."`, file `src/index.ts`) and no
+ dependency. All money is whole minor units of one currency; all arithmetic is in `BigInt`; VAT is
+ computed per category and rate on the sum of the lines' nets (EN 16931 rule BR-CO-17). `src/index.ts`
+-exports by name, never `export *`, seventeen values and ten types: the values are `EU_COUNTRIES`,
+-`EXEMPTION_CODES`, `STARTER_CHECKED_ON`, `TAX_CATEGORIES`, `TaxCalcError`, `calculateDocument`,
++exports by name, never `export *`, fifteen values and nine types: the values are `EU_COUNTRIES`,
++`EXEMPTION_CODES`, `TAX_CATEGORIES`, `TaxCalcError`, `calculateDocument`,
+ `categoryNeedsExemption`, `countryOfVatPrefix`, `determineTax`, `isEuCountry`, `lineNet`,
+-`normalizeVatNumber`, `starterCodes`, `swedishOrgNumberOk`, `toDecimalString`, `vatNumberShapeOk` and
++`normalizeVatNumber`, `swedishOrgNumberOk`, `toDecimalString`, `vatNumberShapeOk` and
+ `vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
+-`StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
++`TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
+ 
+ Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
+ `nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
+-`NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
+-exists (T15K removes it). The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
++`NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes eighteen values in all. The package
++holds no tax rates: the country packs are their one source (`packages/country-packs`, track T15K).
++The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
+ In track T15J `determine.ts` and `calculate.ts` were unchanged. The callers will be T15I
+ (invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
+ yet, so the app does not use the new code.
+@@ -1301,19 +1302,8 @@ yet, so the app does not use the new code.
+ - `categories.ts`: `TAX_CATEGORIES` (nine, in the order `S Z E AE K G O L M`), `EXEMPTION_CODES` (61
+   `VATEX-EU-...` identifiers of the EN 16931 list, written from memory, no text copied) and
+   `categoryNeedsExemption(category)` (true for `E AE K G O`).
+-- `starter.ts`: `StarterCode` (`code`, `name: LanguageMap`, `category`, `rateClass`, optional
+-  `exemptionCode` and `exemptionText`, `rates: { validFrom, rate }[]`), `STARTER_CHECKED_ON` (the day
+-  the rates were read) and `starterCodes(country)` (a new array of new objects on every call; `[]`
+-  for anything but a member state). Sweden has `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O` with
+-  Swedish and English names and legal texts; every other state has its standard rate (`S<rate>`, a
+-  point written `_`, so `S25_5`) and `AE`, `K`, `G`, `O`, with English names only. A rate unchanged
+-  since before 2000 starts on `2000-01-01`. Sources (`Sources:` of the T15TS09 report): Sweden's
+-  rates were read on skatteverket.se on 2026-12-08; every other state's rate and start day, the
+-  VAT-number shapes and the exemption identifiers are written from memory (the VIES page, the
+-  Commission's rates page and the CEF list could not be read), so `docs/HUMAN_TODO.md` items 9.16
+-  to 9.18 ask for a comparison. For T15K: starter code names repeat across states (`S21`, `AE`,
+-  `K`, `G`, `O`) while codes are unique per tenant, so installing a second state's set qualifies a
+-  taken code with the country (for example `DE_S19`).
++- Written from memory (the VIES page and the CEF list could not be read): the VAT-number shapes and
++  the exemption identifiers, so `docs/HUMAN_TODO.md` items 9.17 and 9.18 ask for a comparison.
+ - `determine.ts`: `TaxCodeInfo`, `DetermineInput`, `DetermineResult` (design 4.1) and
+   `determineTax(input)`, the rules of D11 in order: a chosen non-`S` code is kept (`AE` and `K`
+   need a buyer number that `vatValid` says is valid: `buyer_vat_required`, `vat_number_unchecked`,
+@@ -1375,7 +1365,7 @@ yet, so the app does not use the new code.
+   environments; `calc-table.test.ts` checks the table against the reference without importing the
+   code; `calc-generated.test.ts` runs 5,000 generated documents (seed 150401) against the slow
+   decimal-string reference `calc-reference.ts`; `determine.test.ts` runs the rule table
+-  `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `starter`, `edge` and
++  `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `edge` and
+   `imports` have their own test files.
+ 
+ ## 6d. E-invoice library (track T15X)
+@@ -2902,6 +2892,11 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `money` (feature `money.currencies`, grant `customize`) | `currencies.set`, `rates.list`, `rates.set`, `rates.remove` (`rates.list` reads, the others change; design part 14, 4.3) |
+ | `money` (feature `money.packs`) | `packs.list`, `packs.status`, `packs.defaults` (any member, read; design part 14, P10) |
+ | `money` (feature `money.packs`, grant `customize`) | `packs.apply` (change: applies the shipped version of the country's pack to a legal entity; design part 14, P10) |
++| `finance` (feature `finance.tax`) | `tax.codes.list`, `tax.settings.get`, `vat.check` (any member; the first two read, `vat.check` is a change, because it may ask VIES and stores the answer, so a read-only workspace is refused it; design part 15, R1 and D13) |
++| `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
++| `invoicing` (feature `invoicing.core`) | `documents.calculate` (`id`; any member who may read the invoice, read: the figures of a draft with every issue a posting would raise, or the stored figures of a posted document, through the caller's own store; `FORBIDDEN` when a figure or a value behind it is hidden from them; design part 15, 4.6) |
++| `invoicing` (feature `invoicing.core`) | `settings.get` (`legalEntityId`; any member, read: the invoicing settings of a legal entity, bank accounts included, the defaults at `version` 0 until the first save; design part 15, 4.6) |
++| `invoicing` (feature `invoicing.core`, grant `customize`) | `settings.set` (`legalEntityId`, `expectedVersion?`, `patch`; change: writes the members sent, `CONFLICT` `stale_version`; design part 15, 4.6) |
+ | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
+ | `finance` (feature `finance.periods`) | `periods.list`, `periods.lock`, `periods.reopen` (any member reads; the other two need the grant `customize` and change; design part 15, 4.4) |
+ | `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index e2bf17717..2993ede26 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -951,6 +951,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
+ - T10PS11: `docs/BUILD_REPORT.md` gives KP1 as 121 ms (the value in `.tmp/print-kpi/KP1.json`), not the 114 ms of the T10PS10 report: a later browser run rewrote the file; both pass.
+ - OWNER (8 December 2026): MIT-0 is added to the allowed licences (it is MIT without the notice requirement): `docs/SPEC.md` section 4, `CLAUDE.md` and `tools/checks/licences.mjs`. Needed by the email code to be ported from the owner's Customer-Support repository (nodemailer, postal-mime).
+ 
++
+ ## Final build, track T10C
+ 
+ - T10CS01: `form.defaults` is a list `{ field, from }[]`, not the record `Record<fieldId, Operand>` of design 4.4, because the builder's generated settings form (`widgetOf`) shows a record-shaped schema as the "unsupported schema" fallback and `packages/builder/src/**` is not changed in this track.
+@@ -4088,6 +4089,7 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
+ - T05 merge: `docs/acceptance/suites.json` and `autobuild/kpi.json` are main's (CHAIN rules 5 and 8); T05's four `signin:*` suites are run again after the merge.
+ - T05 merge: the `me` row of the procedure table in `docs/ARCHITECTURE.md` names `signIn` among the members of `me.get` (the merged `meSchema` has it; `contract.test.ts` "answers me.get with every member the table lists" reads the row word by word, so the row names members only).
+ 
++
+ ## Final build, track T11A
+ 
+ - T11A plan: the spec's step T11AS03 ("Writers and readers") is split in three, because the code now names `tenant.audit_log` or `tenant.outbox` in 17 files outside `packages/db` against the design's 6 (design 4.1 predates T02B, T03, T07, TINB and TRST1): T11AS03 the write path (`packages/db/src/logs.ts`, `write-path.ts`, `processOutbox`, the test databases' flag, tenancy §5 and the frozen `write-path.test.ts`), T11AS04 the job runner, `cancelJob`, the rebuild, `jobs.retry` and `audit.list`, T11AS05 the remaining readers. The other spec steps are renumbered: spec T11AS04 (switch) is T11AS07, T11AS05 (cron and sweep) is T11AS08, T11AS06 (check) stays T11AS06, T11AS07 (isolation) is T11AS09, T11AS08 (rehearsal and measurement) is T11AS10, T11AS09 (acceptance) is T11AS11, T11AS10 (documents) is T11AS12.
+@@ -5226,6 +5228,7 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
+ - T15JS08: the track's K6 reading (navigation p95 76.1 ms, shell 317.25 kB) is above main's (63.2 ms, 307.61 kB) and is written so in `docs/BUILD_REPORT.md`, not as "not worse"; both are inside the target, and no app imports `@erp/tax`.
+ - T15JS03: a US buyer without a region is `buyer_region_required`, decided before the state's flag is read; the flag is not checked when the region is `null`.
+ 
++
+ ## Final build, track T16V
+ 
+ - T16VS01: no package may import `@erp/stock` in this track (T16C adds `server` and `blocks` as importers on its own branch), so `.dependency-cruiser.cjs` needs no second edit here; `apps/client` and `apps/admin` get it from the existing loop.
+@@ -6064,7 +6067,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
+ - Preview repair for main (22 December 2026): the two record lines name the review `autobuild/reports/previewmain.review.md` and not `autobuild/merge-checks/preview-main.review.md` as the task said, because the check `frozen` takes only `autobuild/reports/<letters and digits>.review.md`; `frozen.mjs --reviewed` needs the review file under that name.
+ - Preview repair for main (review): `packages/server/test/permissions/preview-draft-schema.test.ts` added, an ordinary test and not a frozen one: a draft that changes a published field's default, number pattern, formula, type, options, `required` or `hidden` tag, a type's rules, or removes the previewer's own role gives the same reads, and with `live` the same writes, as no header (the frozen test covers roles and draft-only types and fields).
+ - Preview repair for main (review): case 6 of `packages/server/test/workflows/permissions.test.ts` has a control again that the preview is in effect: a page of the draft is given with `1` and `live` and not without the header.
+-
+ ## Final build, track T14E
+ 
+ - T14ES01: default taken from the spec: entities are a tenant table written through `commitChange`, not records or configuration (design D3); never deleted, archived instead.
+@@ -6512,7 +6514,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
+ - T12GS07: `docs/BUILD_REPORT.md` also got a `kpi:ai` row in the suites table: another track's suite had a reading and no row, so `node tools/checks/report.mjs --extras` exited 1.
+ - T12GS07: `docs/THREAT_MODEL.md` also names the second look's open finding (the filter of an offline working set) as open, since the code has no cut for it yet, and the lists of ids that stay under a read rule.
+ - T12GS07: the KPI table of `docs/BUILD_REPORT.md` reads the gate's strict run of T12GS06a, not of T12GS06 (blocked): those are the readings in `docs/acceptance/suites.json` and `autobuild/kpi.json`.
+-
+ ## Final build, track TADH
+ 
+ - TADHS01: LinkedIn's scopes are `rw_ads`, `r_ads`, `r_ads_reporting`, `rw_conversions`, `r_marketing_leadgen_automation`, `rw_organization_admin`, `w_organization_social`: leads need the Lead Sync scope, LinkedIn's conversions page names `r_ads`, and TADL sets a role on a Page, so the reading scope `r_organization_admin` is not enough.
+@@ -11713,3 +11714,163 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd | merge of: 8243824e29385518954024c1975d53424972c4a9f1d25579d78814bc438f9e11, 3c8c24172691bb183ed5a5e7354d30802d602b6a30e49ead4fb44f301479a45d
+ - T15D merge of main 2e056ed73, independent review (25 December 2026, `autobuild/reports/T15Dmerge4.review.md`): approved with one repair: `checkWrite` judges the state of a document before it looks at the form of the sent values, as `update` does.
+ - T15D (order 573, asked by the chain session): `countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table of the registry. Nothing calls it yet: the deletion of an account must ask it before its phase `objects`, and `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`) needs its entries before the first document is posted.
++
++## Final build, track T15K
++
++- T15K start (chain C, 2026-12-22): the track starts early (owner's order 15) on the head of T14K (ce7eb29e, its steps T14KS01 to T14KS06) with main 6befe96f merged in. Conflicts: shared documents keep both sides, main's text first; `autobuild/kpi.json` is main's; feature keys are main's list with `money.packs` last. T14K's run files (`plan.json`, `state.json`, `steps/`, `SPEC.md`, `PLAN_REVIEW.md`) are left out here, because this track's own run uses those paths; its reports stay, its branch keeps everything, and its archive arrives when T14K is merged.
++- T15KS01: the country packs are the one source of tax rates; `packages/tax/src/starter.ts` (Q15.37) and its exports `starterCodes`, `STARTER_CHECKED_ON` and `StarterCode` are removed, so `@erp/tax` exports eighteen values. Gone with it: `packages/tax/test/starter.test.ts`, the `describe('starterCodes')` of `edge.test.ts` and the two names in its export list, the entry `starter.ts` in `edge.node.test.ts` (those cases tested only the removed code). Its facts about rates are now literals: the nine Swedish sales codes (category, rate class, exemption code and text, rate on 2026-12-08) in `packages/country-packs/test/packs/se.test.ts`, the 27 standard rates in `eu.test.ts`, the Swedish rates against the layer in `cross.test.ts`. Q15.37 named one comparing test file (`se.test.ts`); there were three. `autobuild/plan.json` supersedes the step outline of the spec.
++- T15KS01: on the runs, T15KS01, 03, 04, 05 and 07 run no full `pnpm verify` of their own. The run of T15KS02 covers 01, that of T15KS06 covers 03, 04 and 05, that of T15KS08 covers 07; T15KS10 (documents) is covered by the closing run. Why: a full run takes 20 to 27 minutes here, and each piece ships only after the run that covers it.
++- T15KS02: `tenant.tax_entity_settings.known_codes` is an addition to design R1: the pack's codes the company's choice was made from. Without it a code the admin left out and a code new in the pack look the same, and Q15.35 (add the new codes, never undo a choice) cannot be met.
++- T15KS02: restore kinds: `tax_entity_settings` and `tax_registrations` are `restore`, because they describe legal entities and `legal_entities` is restored too; `tax_vat_checks` is `keep`, because a row records what was asked outside at a moment and is evidence, never rewound.
++- T15KS02: the three tax tables have no foreign key to `tenant.legal_entities`: the entity is checked in code, as for `country_pack_entities` (T14KS01), and entities are never deleted.
++- T15KS02: `pnpm install --offline` refuses to resolve on this machine (`ERR_PNPM_NO_OFFLINE_META`, a package of `packages/builder` outside this step), so the three lines of `@erp/tax` under `packages/server` were written into `pnpm-lock.yaml` by hand and proven by `pnpm install --offline --frozen-lockfile`; nothing else in the file changed.
++- CONTRACT 2026-12-22 | file: `docs/contracts/tenancy.md` | sha256: 595c22691cbd46ab662ba6cc65c90199a27b21906e6b61337acb48212cb0e965 | clause: tenancy.md §1.4 | reason: tenant.tax_vat_checks SELECT, INSERT only: a VAT check is evidence (docs/design/part-15.md R1; T15KS02) | review: autobuild/reports/T15KS02.review.md
++- T15KS03: offered codes are a choice for forms, never a filter for a calculation: `packCodesAt` (every code valid on the day) and `taxFind` ignore them; `taxCodesAt` filters by them. The effective defaults always count as offered, so an empty offered list is allowed.
++- T15KS03: a stored code or exemption the shipped pack does not have is left out of every answer and named in `dropped` (one list; codes are upper case, exemption ids lower case); so is a stored default whose code no longer applies to its side, which is then the pack's default. No read rewrites a row.
++- T15KS03: a default that was not chosen is stored as null and follows the pack's own default, also when a later pack version changes it. `exemption_options` has no pack default (the format has none): it starts empty, and a new exemption of the pack is not added by an apply.
++- T15KS03: `setSettings` writes only the sent members. When `offeredCodes` is sent, `known_codes` becomes the union of what it was and the pack's codes, and offered codes this pack version lacks stay in the list, so an older build during a roll-out drops nothing a newer one offered. The same holds for `exemptionOptions`, and for a list sent in place of "every code": the known codes this build lacks were offered by it and stay.
++- T15KS03: a set that changes nothing stored is answered and writes nothing (as `money.entities.update`), after `expectedVersion` was judged. The audit `changes` also holds `knownCodes` when a sent list made new codes known: it explains why the next apply does not offer them.
++- T15KS03: a settings row of another pack answers as none (`version: 0`); when it is replaced its version is counted on, not started at 1 (as `country_pack_entities` does), so a form opened before never meets its old number again.
++- T15KS03: limit: the audit row of an apply is `money.pack.applied`, which an applier cannot add to, so the codes that joined an offered list are named only in the event `finance.tax.changed` (`added`), not in the audit log.
++- T15KS03: the applier `tax` has `areas` invoicing and purchasing, so an entity whose pack was applied before it shipped answers `pack_not_applied` until `money.packs.apply` runs again. Nobody is affected: `money.packs` is in no plan.
++- T15KS03: one T14K assertion changed, in `packages/permissions/test/matrix/part-14.test.ts` ("a member refused on apply leaves no row, no audit row and no event"): the control's first apply by the admin now writes two events, `money.pack.applied` and the tax applier's `finance.tax.changed`, so it expects `before.events + 2` and names the two topics; the audit count stays `+ 1`. The assertions about the refused members are unchanged.
++- T15KS04: `updateRegistration` judges the sent VAT number and the days of the merged row, not the identity again (scheme, country, region cannot change): a registration whose scheme or state a later pack drops can still be ended. A patch that changes nothing writes nothing, after the version was judged, as `setSettings` does.
++- T15KS04: a `us_sales_tax` permit number is stored trimmed, counted in characters (code points), may be empty, and is refused `too_long` over 40 or `invalid_value` when a `text` column cannot hold it (or it is no text).
++- T15KS04: a registration's days are any calendar day of the years 0001 to 9999, with a check of its own: `isRateDay` of the money rates stops at 1990 and 2100, and a registration may be older.
++- T15KS04: the audit object of a registration change is `tax_registration` with the registration's id, the same id as in the event `finance.tax.changed`.
++- T15KS05: a departure from design 4.5 ("counted in `tax_vat_checks`"): the VIES calls of a day are counted by the event `finance.vat.asked`, written in a short transaction of its own before the call. Why: an `unavailable` answer has no row in `tax_vat_checks`, so those calls would be free, and calls that run at the same time would all read the same count. The outbox keeps its events at least 14 days, so a day's count is whole.
++- T15KS05: the count holds the tenant's lock, so it reads one day and not the 14 the outbox keeps: beside `created_at` it has a lower bound on `id` (this UTC day's start minus one hour, because an id is made by the API's clock and `created_at` by the database's). The bound is the expression of `tenant_fn.uuid7_floor` written out in the statement: only `erp_admin` may call that function, and a grant would change a frozen clause. It is compared only, never stored. An API clock more than an hour behind the database's just after midnight would leave its events of that hour out of the count; accepted.
++- T15KS05: a stored `invalid` answer is reused for at most one day, whatever `maxAgeDays` says, a `valid` one for `maxAgeDays`. Why: posting needs a valid check (D13), and a number registered yesterday must not be refused for a month. `storedVatCheck` answers an `invalid` one of any age it was asked for, so it can never hide behind an older `valid` one.
++- T15KS05: `storedVatCheck` takes an optional third argument like `checkVatNumber` (`{ adapter?, now? }`), so a caller that injects an adapter reads the evidence of the same source; without it the environment decides.
++- T15KS05: an entity without a VAT number that fits its country asks as nobody, so it may be answered from a check any requester of the tenant asked; only an entity with a number of its own is held to its own checks.
++- T15KS05: the number goes to the adapter with its prefix: the adapter takes one prefix off, and a French number may itself begin with `FR`, which would otherwise be cut from it.
++- T15KS06: contract and handlers of the nine `finance.*` procedures come in one step (the spec had handlers that answer `NOT_FOUND` until built): the generated isolation suite calls every procedure of the contract with a valid input and expects 200.
++- T15KS06: `finance.vat.check` has the effect `change` although every member may call it: it may ask VIES, counts against the day's cap and stores evidence. So a read-only workspace is refused it, also when stored evidence would have answered.
++- T15KS06: `CONFLICT` of `finance.tax.*` says `stale_version` (design part 15) or `registration_exists`; the `money.*` procedures say `version` for the same thing, which stays.
++- T15KS06: ids and VAT numbers hold at most 200 characters and codes, countries, schemes and days 40: a value within that is judged by the server (`NOT_FOUND` or `VALIDATION`), a longer one by the input schema (400). Statuses, schemes and tax categories are bounded strings, not lists of values: `@erp/api-contract` may not import `@erp/tax` or `@erp/country-packs`.
++- T15KS07: in `packages/server/test/finance/procedures.test.ts` the one case "an unknown and a malformed id are the same NOT_FOUND" (48 refused calls, 2.3 s alone) is now one case per procedure, with the same ids and assertions. Why: beside a cold typecheck it passed the 5 s limit of a test once; the limit stays.
++- T15KS07: the walk of `packages/server/test/finance/integration.test.ts` keeps the ended OSS registration (`DE`) and the valid one (`SE`) under two countries, because an entity has one row per country, region and scheme: a second row of the same key is `registration_exists`, and moving the days of the first would leave no ended row to ignore.
++- T15K merge: main 869ea4c4d merged; K1 in T14K: 235.4 s of 240, met in its closing run (its earlier runs took 211 to 247 s); K6 start reading T15KMAIN taken on that commit. T14K was not in `main` yet, so its finished head 491485be2 was merged first, as the chain session asked.
++- T15KS08: a clear VIES answer about the country asked is evidence even when its name, address or request identifier is hostile text: that text is stored as bounded plain text and shown as text. Only an unclear answer (a page, another country, an error, a redirect, no answer in time) leaves nothing. Refusing a valid number for its name would block a sale for a character in a register.
++- T15KS08: one member can use up the day's VAT checks of the tenant, because `finance.vat.check` needs no grant. This stays: it stops only new questions to VIES until midnight UTC, stored evidence and every other call go on, each call names the member in the audit log, and staff can raise `finance.vatChecksPerDay` for the tenant. A cap per member would be new behaviour.
++- T15KS08: `holdToCap` of `packages/server/src/finance/vat.ts` is exported, only so that a test can run the statement of the count and read its plan; no other module calls it.
++- T15KS08: in case 2 of `packages/server/test/isolation/part-15.test.ts` the create with the key of tenant B's own registration now sends a valid number and day. With `validFrom: 'x'` a leak would have shown as `VALIDATION` and never as the conflict its comment names; the assertion is the same.
++
++## Final build, track T15I
++
++- T15IS05a: a tax row is per category and rate (EN 16931), so `taxCode`, `exemptionCode` and `exemptionText` of a row are set only when every line of the row has the same value, each member judged on its own, else null; every line keeps its own code and the row's normalised rate text.
++- T15IS05a: a document with no lines answers the issue `empty` at no line (the code of `TaxCalcError`); a line has at most one issue, the tax code's before the arithmetic's, and no total exists while any line has one.
++- T15IS02a: migration `1521_invoicing_settings.sql` comes before `1520_invoicing_payments.sql`: the trigger of 1520 needs T15D's `period_guard` and `period_locks`, an applied migration is never edited, and 1521 names nothing of 1520; the migrator applies the numbers in any order. 1520 is T15IS02b.
++- T15IS02a: `tenant.invoicing_settings` has the restore kind `restore` (configuration, as `legal_entities`; the bank accounts in it are the tenant's own), so 54 tables are `restore`. The app roles keep the default grants, delete too, listed in `packages/db/test/client-role.extras.json`; no frozen clause changed.
++- T15IS02a: on the split target the four timed cases of the frozen `packages/db/test/contract/sql-isolation.test.ts` are at their 5 s limit with or without `invoicing_settings` (12 cases each way, alternating, limit raised on the command line only: 4.6 to 6.6 s, mean 5.3 s with it; 4.9 to 6.7 s, mean 5.8 s without it), so `pnpm test:split` can time out there; on the normal target they take 3.3 to 3.9 s. No limit was changed; splitting the cases or reusing connections is a frozen-file change for a step that names it.
++- T15IS02a: verify time only: `packages/server/test/request-path/request-path.test.ts` "a locked tenant answers 402 on every procedure except those marked lockExempt" (5,007 ms against 5 s in the full run; the file passed alone twice after it).
++- T15IS06a: the credit that uses up a tax row takes its remaining tax, so that row's tax can differ by a cent or more from taxable times rate (up to half a cent per earlier part); `BR-CO-17` and `BR-S-09` of `packages/einvoice/src/rules.ts` compare exactly, which T15S must settle before it sends such a credit note.
++- T15IS06a: `@erp/purchasing` is not imported (no package may before track T17O, `docs/ARCHITECTURE.md`, `.dependency-cruiser.cjs`); `invoicing/amounts.ts` keeps its codes and rounding in the few lines it needs.
++- T15IS06a: without OCR the payment reference is the invoice number itself, which the buyer quotes; with OCR it is `swedishOcr` of the number's digits, no length digit.
++- T15IS06a: an earlier part of a row converts its base amounts afresh, so after many tiny parts the last credit's remaining base amount can be a few minor units of the opposite sign; the sums still equal the invoice's exactly.
++- T15IS06a: (review) `creditAmounts` also refuses credits that together pass the invoice's total (`credit_exceeds` with `category` and `rate` null, the check design 4.6 gives the posting): with a discount at its own rate a tax row holds more than the invoice, and its credit alone would reclaim VAT never charged. T15IS04a places it, as `credit_not_positive`, on the header.
++- T15IS06a: verify time only: `packages/server/test/request-path/request-path.test.ts` "a locked tenant answers 402 on every procedure except those marked lockExempt" (over its 5 s limit in the reviewer's full run; the file passed alone after it, 25 of 25).
++- T15IS01a: the CRM `viewer` reads products without `unit_price`, as it sees no money field of a quote; `sales` reads products only; `admin` has all four actions.
++- T15IS01a: the company country rule accepts a blank or two characters that are upper case and differ from their lower case (the formula language has no pattern test); letters outside A to Z that pass are caught at posting (T15IS04).
++- T15IS01a: a tenant's own `x_country` or `x_vat_number` does not clash with the template's new company fields (tenant keys start with `x_`) and is not copied into them; `duplicate_key` arises only for a document holding the bare keys.
++- T15IS01a: `product.code` is the CRM template's first `unique` field, so a publish of the template builds its keys; `field-options.test.ts` and `publish-unique.test.ts` now expect that one field and its job.
++- T15IS01a: the CRM `company` type now holds a validation rule, so a tenant without `records.formulas` that removed the type from its draft cannot restore it (the existing rule of part 7, 4.6); `builder-grants.test.ts`, which removes and restores that type to judge grants only, turns the key on as it does `builder.theme`, `workflows.core` and `views.core`.
++- T15IS01a: (review) the seed gives a text field with the key `country` the value `SE`: its generic `country 1` broke the company country rule, so `pnpm seed` and with it every browser run stopped on a fresh database; `tools/seed/crm-seed.test.ts` now evaluates the rules of every CRM type on the seeded records.
++- T15IS04a: hidden is not empty: a hidden buyer country is `required` at `buyer_country`, a hidden VAT number of a buyer not in the seller's country is `buyer_vat_required`, and in the seller's country it counts as no number (with `vatValid` ignored); no hidden value is read, so the answer is the same with and without one.
++- T15IS04a: a readable product kind that disagrees with the line's `supply` is `supply_mismatch`; a line's code is its own, else the product's, else the default, and a line without one whose product code is hidden is `tax_code_required`.
++- T15IS04a: a credit note takes its tax from the credited invoice only, so no buyer issue, VAT question or supply check applies to it; its lines answer `reason` null.
++- T15IS04a: a document without lines is `no_lines` at `lines`; an engine that answers "waiting" is `tax_waiting` at `total`; over 1,000 lines the only answer is `too_many_lines`; a line with an issue has null net, category, rate and code, and the totals' own issues are said only when no line has one; a credit's issue about the whole document (no category and rate, `credit_exceeds` or `credit_not_positive`) is at `total` and said even then, so before a line is corrected it is judged on the other lines.
++- T15IS04a: without a usable buyer, lines keep their net and still say `unknown_tax_code`, `too_precise` and `out_of_range`, which are the same for every buyer; nothing else about their tax is said.
++- T15IS04a: verify time only: `packages/server/test/request-path/request-path.test.ts` "a locked tenant answers 402 on every procedure except those marked lockExempt"
++- T15IS11a: T15IS11 was split in two: this step has the feature key, the errors and the settings as functions, T15IS11b the procedures; a contract without handlers cannot stand alone, because the generated isolation suite calls every procedure and expects 200. `sender_id` is neither taken nor answered by the settings: T15S owns it.
++- T15IS11a: a page of the settings is checked against the effective published configuration (`loadConfigInput` with `effectiveConfig`), not the document of `getPublished`, which lacks the pages of the pinned template; it is read before `commitChange`, because it takes a connection of its own, so a page unpublished in between is stored and answered as any page that is no longer published.
++- T15IS11a: an unknown, malformed or other tenant's entity is `MoneyEntityNotFound` for reading and setting, before the patch is judged; a patch that changes nothing writes nothing (as `money.entity.update`), so an entity without a row stays at version 0; a named version other than 0 on an entity without a row is `stale_version`.
++- T15IS11a: issue paths name the place inside a member (`patch.accounts.<n>`, `patch.footer.<lang>`); a wrong type is `invalid_value`, a footer text over 1,000 characters `too_long`; a footer needs no `en` text (a Swedish company may write Swedish only) and blank texts are dropped; IBAN and BIC are stored in upper case; a BIC is checked for its ISO 9362 form with any kind of account; IBAN check digits 00, 01 and 99 are refused, the length per country is not checked.
++- T15IS11a: the IBAN check digits are computed in `settings.ts` (about ten lines, ISO 7064 modulo 97, as the brief states the rule); `ibantools` (MIT or MPL-2.0, maintained) was found on the npm registry and not added, because no brief or design names it and it would change `package.json` and the lockfile beside other chains. If the length per country or national check digits are ever wanted, take that package instead of growing this code.
++- T15IS11b: the contract of `invoicing.settings.set` bounds only the size of an input, above the limits of the rules (20 accounts, 4,000 characters per footer text, 100 per id), so a person's mistake is answered by the rules with its path and code (`too_many`, `too_long`) and not as a bare 400; a footer has at most 50 languages, a limit only the contract sets, because `setInvoicingSettings` leaves their number open.
++- T15IS11b: every member reads the invoicing settings, bank accounts included (design part 15, 4.6: they are printed on every invoice); setting them needs `customize`. The `reason` of `InvoicingNotFound` is not answered: `NOT_FOUND` of the contract carries no data.
++- T15IS16a: the walk `packages/server/test/invoicing/foundation.test.ts` sells the same three products to a Swedish and to a German company: a German business never pays the product's `S12` (goods become `K`, services `AE`), so the Swedish sale shows that the product's code decides and the credits to the last cent; the German one shows the VAT question. Registrations, the number, the exchange rate and the posted rows are plain values in the test, nothing is planted. The rate is 11.2485 SEK for one EUR, at which the credited parts, each converted for itself, miss the invoice's base amounts in every tax row, and the credits are compared row by row: in the totals two such misses cancel. Repairs: none.
++- T15IS16a: the plan against the needs: T15D adds the system column `posted_tax_code` (migration 1514, T15DS04) for the code a line was posted with; `tax_code` keeps the chosen one and is filled only when empty; credits read `posted_tax_code` (T15IS04, 06, 09); merge 2b takes T15D through T15DS09; the rest is under `## Plan changes needed` of the report.
++- T15I merge1: origin/claude/final-build-t15k daeda956e merged; T15KS02 to T15KS08, T14K.
++- T15I plan: a credited invoice becomes `reversed` when `creditAmounts` says complete, or when its `credited_amount` equals its total (an invoice of total 0 only by complete). With a discount row, partial credits can reach the total while rows are left that sum to 0. Their tax and base amounts are not corrected: each document's own tax rows are the truth for VAT and ledger, so whoever reports adds up documents and never infers zero from `reversed`.
++- T15I plan: T12D comes at merge 2b with main, through T15K's reviewed merge 24adf691b (or origin/main once T15K is in it), not from T12D's branch or 49bf32549.
++- T15I plan: a customer's VAT number without a country prefix is completed with the buyer's country and posted in full form; one typed on the invoice counts as it stands.
++- T15I plan: audit rows of posting, credit, payment and job have kind `record` with amounts only in `changes`, because main's `audit.list` masks only that form.
++- T15I plan: an invoice field hidden from the poster never blocks posting: the system computes from the stored rows, and a refusal that rests on them is the one issue `hidden_field`.
++- T15I plan: a credit note's buyer is the buyer as issued: empty buyer fields come from the credited invoice, and buyer country and VAT number must equal its own.
++- T15I plan: only the engine `pack` posts until T15U; a finished computation is not taken into the change unless it is bound to the locked rows.
++- T15I plan: the owner's board order 79 (23 December 2026) ends "no new UI until the mock-ups". This track still builds no screen: its four rows of `autobuild/UI_DEFERRED.md` (settings page, the three blocks, pages with navigation, browser suite) are steps 1 to 5 of track TUI12 (`docs/design/part-59-screens-first-cut.md`), and the order says that rows already there are built by the tracks of part 59. T15I adds no row and no step.
++- T15I plan: `main` is not merged earlier for the design of the screens; no step of this track reads `autobuild/designs/vanyre/`. It comes at merge 2b or 3 as planned.
++- T15I plan: the company forms of the CRM template list their fields one by one, so the seven invoicing fields of T15IS01a are on no form, and no row of `autobuild/UI_DEFERRED.md` named them. T15IS20 adds them to the text of the existing row of `invoicing_pages.json`, so that TUI12 builds them; until then they are filled by import or the API.
++- T15I plan: merge 2b takes one ref of T15D, reviewed through T15DS09 and holding T15D's change of `PERIOD_AREAS` (which T15D plans in T15DS11 unless it moves it: without it T15K's `finance/hardening.test.ts` fails on the merge). T12D, T14F and T14N come through it with main 7e4746361. This replaces the earlier line that took T12D through T15K's 24adf691b, and `main` with the new design comes at merge 3 only.
++- T15I plan: the posting computes with the exchange rate as it will be read back, `toDecimalString(Number(rate), 12)`, because `exchange_rate` is a number field and a long rate comes back changed. A credit note reads the same value, so both documents convert alike. A rate that is none after the conversion is `invalid_rate`.
++- T15I plan: `rt_invoice_tax.exemption_text` holds one text: in the language of the seller's country pack (`locale.language`) when the buyer's country is empty or the seller's own, else in English, else the first there is; a buyer abroad could not read the seller's language. Taken by judgement, the law was not checked. T15IS04 has the function; T15S prints the document in the same language (`documentLanguage`). A credit note repeats the stored text word for word, also after the pack changed.
++- T15I plan: a tenant may map an invoice's customer or a line's product with a field that points elsewhere or is no reference. Then there is no customer or product, or its missing fields count as empty (never as hidden, never as "invoicing is not installed"), and the value is never used as a record id. Fields are found by the template's key and type. A customer type without a country is taxed as a sale at home, as an empty country is. The credited document is always read by the type of `rt_invoice`.
++- T15I plan: with T15IS01b the CRM role `admin` may read the three invoice types, because a type no role names takes "reads all" away from an admin and `audit.list` then holds back counts; T15IS14 replaces these rules.
++- T15I plan: drafts of invoices can be made and changed through `records.*` while `invoicing.core` is off; accepted by default (no number, no posting, no payment without the key), to be judged by the reviewer of T15IS14.
++- T15IS05b: `taxContextFor` takes the codes from `packCodesAt` (the sales side) and not from the `taxCodesAt` the spec names: offered codes are a choice for forms, and a draft may hold a code the company no longer offers. The default code is `settingsOf(...).defaultSalesCode`.
++- T15IS05b: `buyerVatValid` has a third argument `deps` (adapter and clock) that goes on to `checkVatNumber` and `storedVatCheck`, and a draft names the seller as requester too, so that a draft and its posting go by the same stored checks.
++- T15IS05b: `checkVatNumber` and `storedVatCheck` refuse an archived company. The draft of one is still calculated, from any stored check of the number in the workspace; it cannot be posted (`archived`), so no posting can differ from it.
++- CONTRACT 2026-12-24 | file: `docs/contracts/tenancy.md` | sha256: 9e5e5e45db9551614d6091f7a919a4c4fa8ab0d78db93e5fe45d160b2a594223 | clause: tenancy.md §1.4 | reason: merge 2a of T15I: the exceptions of T15K and T15D joined in one sentence, their text unchanged; written first as a merge line of 595c22691cbd46ab662ba6cc65c90199a27b21906e6b61337acb48212cb0e965 and 9cc7425947bf3b577b6cec3d550d6dbb48239ea2c59bdbe7ba664a36dd961db9, made a change record at merge 2b because T15D's merge line f2178b628961b4b6a47b221388646a346df160e147819af341a9140736dc3af6 also names 9cc7425947bf3b577b6cec3d550d6dbb48239ea2c59bdbe7ba664a36dd961db9 as a parent and a hash can be a merge parent once | review: autobuild/reports/T15Imerge2a.review.md
++- T15I merge2a: origin/claude/final-build-t15d 3b1fec3e1 merged; T15DS01, T15DS02.
++- T15I: with the tables of T15D the four cases of the frozen `packages/db/test/contract/sql-isolation.test.ts` take 4.9 to 6.0 s here against their 5 s limit (106 tables; alone on the machine, on a compacted `erp_test` too), so every full verify would be red. Taken over unchanged from `origin/claude/final-build-sql-isolation-slices-d` (26041ed09, f0d00218c, cf58f5b19; pull request 174, not in main yet; reviewed twice, reports `autobuild/reports/sqlisolationslices.review.md` and `sqlisolationslicesfable.review.md`): the same checks in cases of 20 tables. When main brings it: keep one copy of the CONTRACT line; its two findings for `autobuild/FINDINGS.md` stay with that pull request.
++- T15IS02b: `invoicing_payment_change` refuses every update of a voided payment, also one that writes the same values again, so a second void is never taken for a success. Every column but the three `void*` ones is fixed, one added later and named nowhere included; rows are compared as text, as T15D's guards do (T15DS01).
++- T15IS02b: one addition to design 3.3: the check `invoicing_payments_void_check` also refuses `voided_by` without `voided_at`. Else the person of a void could be written on a payment that counts, which neither the trigger (it may change) nor the pair of time and reason would refuse. A void without a person stays possible: the system has none.
++- T15IS02b: the two triggers are named so that `invoicing_payments_change` runs before `invoicing_payments_period`: a forbidden change is `PAYMENT_CHANGE` on every day and waits for no lock of the legal entity; an insert and a void are judged by the period alone.
++- T15IS02b: `tenant.invoicing_payments` has the restore kind `guard`, as the invoices (T15DS02), with the same known limit: a payment added or voided after the restore point refuses the restore of the tenant. It has no foreign key to the invoice or the legal entity; T15IS10 checks the document, the guard finds the entity.
++- CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: 131bb976d307b95bad8938056d829394ee16f5789cedd726e46b516b116ec054 | clause: tenancy.md §1.4: `tenant.invoicing_payments` has `SELECT, INSERT, UPDATE` only | reason: a payment is voided, never deleted (docs/design/part-15.md 3.3, Q15.62; migration 1520, T15IS02b) | review: autobuild/reports/T15IS02b.review.md
++- T15I: T15IS02b's first full verify failed in tests of others only: `request-path.test.ts` "a locked tenant answers 402" (5.3 to 6.2 s against its 5 s also alone, 240 procedures), `apps/client/test/page-data-settings.test.tsx` (12 cases, one time-out and what followed) and the hook of `tools/kpi/test/kpi.test.ts`. main has repaired all three and `ai-eval/builder.test.ts` by cause (its lines of 23 December: slices, compile in a hook, no nested global setup); the four files and `tools/kpi/test/sample.vitest.config.mjs` are taken over unchanged from main d156b873f in a commit of their own, before main itself comes with merge 3. The old titles of the 402 case and of the ai-eval case are renamed as main says (`count.mjs --moves`).
++- T15I: T15IS02b's second full verify (2,176 s; 62,970 passed) failed in `packages/server-admin/test/fleet/alert-rules.test.ts` ("rulesPart evaluates the rules…", `credits_pending` missing) and in KINB9 by 20 ms (8,019.7 of 8,000 ms). The first is the race already in `autobuild/FINDINGS.md` (T11E, TADT): a credits test that changes the bands sets `computed_at = null` on every month not yet applied, the month this file planted in the shared `platform.uptime_months` included. Not repaired here: another track's staff test, which four open branches change; reported to the chain session. The verify is run again on the same code.
++- CONTRACT 2026-12-24 | file: `docs/contracts/tenancy.md` | sha256: b14bc0117df524b12577b9d70312f79cf21bd0140bb1e1ec69d4fc041d9f7fc2 | clause: tenancy.md §1.4 | reason: merge 2b of T15I: the exceptions of this track and T15D joined in one sentence, their text unchanged; written first as a merge line of 131bb976d307b95bad8938056d829394ee16f5789cedd726e46b516b116ec054 and f2178b628961b4b6a47b221388646a346df160e147819af341a9140736dc3af6, made a change record at merge 3 because T15D's merge line 8243824e29385518954024c1975d53424972c4a9f1d25579d78814bc438f9e11 also names f2178b628961b4b6a47b221388646a346df160e147819af341a9140736dc3af6 as a parent and a hash can be a merge parent once | review: autobuild/reports/T15Imerge2b.review.md
++- T15I: `packages/server-admin/test/fleet/alert-rules.test.ts` is taken over unchanged from main (64d4455fb): its credit months are planted and read under the lock of the credits tests, which ends the race that made the second full verify of T15IS02b red.
++- T15I: `packages/server/test/isolation/hosting.test.ts` came with merge 2b and is taken over unchanged as repaired in main (f262ad39f: the walks over every procedure in slices of 64, one case each, and a case that the slices are the whole list). On the merge five of its walks passed the 5 s limit; no limit is raised and no assertion dropped.
++- T15I merge2b repair: the finding of the merge review: `audit.list` and the audit export showed the rows of tax registrations and VAT number checks to a reader without `customize`, whom `finance.*` refuses. T15K's reviewed repair 3afc35b69 is taken over (`packages/server/src/procedures/audit.ts`, its test and its line in `docs/THREAT_MODEL.md`); the rules for `document_render` and counters stay. Three `T15D-start` lines that stood twice in `docs/KPI_LOG.md` stand once.
++- T15I merge2b: T15D 20fa276b6 merged; T12D, T14F, T14N and main 7e4746361 through it; line tax code: `packages/records/test/documents/system-writes.test.ts`, parent first: `packages/records/test/documents/store-writes.test.ts`, period lock: `packages/server/test/finance/periods.test.ts`.
++- T15IS01b: the CRM template has the types `invoice` (43 fields), `invoice_line` (15) and `invoice_tax` (10) on T15D's tables, one field for each declared column and none without a column. Field keys are the column names, but for `legal_entity`, `customer`, `credits`, `invoice` and `product`, whose columns end in `_id`. The brief says no role rule before T15IS14, but a type no role names takes "reads all" away from an admin and two tests of `packages/server/test/procedures/audit.test.ts` fail; so `admin` has `read` on the three types and nothing else, no other role names them, and T15IS14 replaces this by the full rules.
++- T15IS01b: labels say "Tax", not "VAT", for amounts and rates (the tables serve other tax systems too); a person's VAT number keeps its name. The system and operational fields carry no mark in the template: T15D's registry makes them so. `supply` has the default formula `"services"`, `issue_date` has `TODAY()`, the UTC day of the write; `due_date` has none.
++- T15IS01b: code finds these types by their table (`documentTypeOf`) and their fields by their column (`fieldOfColumn`), never by id or key: a tenant may map a column with a field of its own. A later template version never removes one of the three types or its fields.
++- T15IS01b: `crm-product-upgrade.test.ts` now judges the CRM document without the types that came after its step: an invoice line points at `product`, so the version "before products" cannot hold it. Every assertion of the file is as it was.
++- T15IS01b: the invoice number is in (T15DS09 is in the tree): `number` has `autoNumber` with `INV-{FY}-{seq:6}`, counted per `legal_entity`, dated by `issue_date`, `at: 'post'`, so a draft has no number.
++- T15IS01b: `pnpm seed` stops with `ForbiddenError` on `invoice` after this step, until T15IS05c: it fills every type as the admin, who may only read the invoice types. `tools/seed` is protected in this step; the repair is kept as the patch `t15i-side-T15IS05c-seed.patch` for T15IS05c.
++- T15IS01b: verify time only: `packages/server/test/isolation/offline.test.ts` ("T21B grants", time-out of 5 s) and `packages/server/test/inbox/ai/kpi.test.ts` (KINB9, a known test; not its time target but a count, `expected [] to have a length of 10`: `debounceSeconds` returns null once a message is older than 5 s, so on a slow machine the first runs answer `done` and not `again`; proven on a tree without this step, so not this step's). Both passed alone afterwards (10 of 10, p95 7,888 ms).
++- T15I: `autobuild/steps/t15i-checks.mjs` knows the message of a time-out as Vitest 5.1.2 writes it (`TestTimeoutError: Test timed out in <n>ms`); it knew only the older `Error: …`, so the rule of the gate notes ("Vitest's own timed out in message, and each file passes alone") accepted no test outside its list of names. The rule is as before: an assertion, a database error, a test of this track and a file that fails alone are refused.
++- CONTRACT 2026-12-24 | file: `docs/contracts/tenancy.md` | sha256: 6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce | clause: tenancy.md §1.4 | reason: merge 3 of T15I: this track's exceptions joined unchanged with T15D's file; written first as a merge line of b14bc0117df524b12577b9d70312f79cf21bd0140bb1e1ec69d4fc041d9f7fc2 and 8243824e29385518954024c1975d53424972c4a9f1d25579d78814bc438f9e11, made a change record at merge 4 because T15D's merge line f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd also names 8243824e29385518954024c1975d53424972c4a9f1d25579d78814bc438f9e11 as a parent and a hash can be a merge parent once | review: autobuild/reports/T15Imerge4.review.md
++- T15I: `verified` in `autobuild/steps/t15i-checks.mjs` never takes a red full verify as "time only" when its log counts errors outside a test (`Errors  <n> error`): the JSON report leaves them out (found by the review of T15IS01b; one real log of six has them).
++- T15IS05c: `TaxContext` has a `day`, set by `packContext` and `taxContextFor` from the day they look the codes up for. An engine that gets a document with another tax point throws a plain `Error`, not a `ValidationError`: no person can correct it on the invoice, and rates of a wrong day would look right.
++- T15IS05c: a code with `providerRated: true` is refused `regime_not_supported` by the pack engine, whether the line chose it or the rules found it: its rate `'0'` stands for "not known here", never for 0 %. No shipped pack leads there, because `taxEngineFor` gives such a pack to the provider's engine.
++- T15IS05c: `pnpm seed` makes no record of a document type, of its lines or of its rows (`seededTypes` in `tools/seed/index.mjs`, by `document` or `parent` of the table): a document takes a legal entity and is numbered and posted, and no role of the template may create its rows. A demo invoice goes through the draft and the posting, never through made-up values.
++- T15I: merge point 3 came between T15IS01b and T15IS05c, not after T15IS16: 86dcb299c brings T15D 6694df5e0 and main f1fd90d20, so that posting, credit notes and payments are built on `writeSystemRows`. Reviewed independently (`autobuild/reports/merge3.review.md`: approved). A last merge of main follows at the lane.
++- T15I: new step T15IS16b (the place of a service on product and invoice line). It needs pull request 201 (`servicePlace` in `packages/tax`); when that is not in main by then, its branch is merged into this track's branch only, with a review of its own, and the ready report says so.
++- T15IS14: a viewer reads invoices, lines, tax rows and products without any money field of them (17 hidden fields: 9 of `invoice`, 3 of `invoice_line`, 4 of `invoice_tax`, and `unit_price` of `product`), as the quote's rules do, though the design says only "read". So a viewer is refused what needs an amount, such as `invoicing.documents.calculate` and `invoicing.payments.list`.
++- T15IS14: the role `finance` (no grant) holds the four actions on `invoice`, `invoice_line` and `product`, `post` and `pay` on `invoice`, and reads `invoice_tax`, `company` and `contact`, else no customer could be chosen or copied. It reads nothing else of the CRM. `admin` covers it, so an admin may hand it out; `sales` and `viewer` may not.
++- T15IS14: `sales` changes and deletes an invoice only while its `status` is `draft`. The rule language names fields of the record itself only (`via` says "the linked record is readable", not "is a draft"), so a line's update and delete are allowed by the role and held by T15D's guard: `document_posted` on a line of a posted invoice.
++- T15IS14: the four roles stand in one template; a tenant gets `finance` with its next upgrade and nobody holds it until someone hands it out. The CRM's pages and navigation keep naming the three roles, so `finance` has the invoice types without a CRM page until the pages step.
++- T15IS14: verify time only: packages/records/test/documents/system-batch.test.ts ("batch refusals: a row that does not exist, a deleted one, one of another type, no id": timed out in 5000 ms; the file passes alone, 45 of 45).
++- T15IS04: a customer's VAT number without a country prefix is completed with the buyer's country (the invoice's own, else the customer's) when it is read, and counts in its full form, which the posting is to store; one with the prefix of another member state keeps it, and one typed on the invoice itself counts as it stands, so without a prefix it is not valid.
++- T15IS04: `loadInvoiceContext` gets the rows of the document from its caller and never reads as the system. Until T15IS09 reads the credited invoice, the draft of a credit note answers `required` at `credits`.
++- T15IS04: `documents.calculate` is `FORBIDDEN` when any column of the invoice, its lines or its tax rows that the answer reads or shows is hidden, or the line or tax type is not readable; so a viewer, whose role hides the amounts, gets no answer. Lines hidden by a row rule are not counted.
++- T15IS04: a customer or product the caller may not read, or one that is deleted, is hidden (`required`, `buyer_vat_required`, `tax_code_required`), whatever it holds. A field its type does not have, or has with another field type, is empty for everybody. `tax_code`, `kind`, `country` and `vat_number` are found by the template's key with the template's field type, since those types have no columns.
++- T15IS04: a `product` or `customer` field that is no reference, or whose target is not in the schema, means no product or no customer (`invoicingTypes` answers null for it), and its value is never looked up. `invoicing_not_installed` is only for a missing type of the three tables.
++- T15IS04: the exemption text is one text: `documentLanguage` (`invoicing/compute.ts`) is the language of the entity's country pack when the buyer has no country or the entity's own, else English; `exemptionTextOf` takes that language, else English, else the first there is, and repeats a stored text word for word. The law on the language was not checked. T15IS06, T15IS08 and T15IS09 use the same function.
++- T15IS04: an empty `supply` of a line is that of its product's kind, else `services`, the value the column starts with; when that kind is hidden from the reader, the line is `supply_required`, because `services` could give another tax than the posting of someone who sees it.
++- T15IS04: of the reasons of `InvoicingNotFound` the API tells only `invoicing_not_installed`.
++- T15IS04: the isolation world has a draft invoice with a line per tenant and its shared role the invoice types; the check of `records.index.fill` therefore counts, for a type on a table of its own, a row of that type in that table as a record too, because the index keeps the fields of both storage settings.
++- T15IS08: a draft with any issue (also a total below 0) has no tax rows and no totals; each line keeps what is known of it: the net without an issue of the line, the category and the rate only where the rules gave them. A refusal of `loadInvoiceContext` (no pack, another country, an engine that is not there) empties everything and ends the job: the next save starts it again.
++- T15IS08: which invoice a line belonged to comes from `tenant.record_versions` (the version the event names, and the last one that set the line's invoice), because `record.*` events hold ids only. A moved line counts for both invoices. A version that changed system columns alone starts no computation; that ends the loop of the job's own writes without a read of the invoice.
++- T15IS08: the change of a job also records its event as done, so the second invoice of a moved line goes on in `job.invoicing.recalc`, sent in the first one's change.
++- T15IS08: what is read before the change (tax rules, customer, products, stored VAT check) is held to the locked rows by `inputFor` of `loadInvoiceContext`: another company, buyer, tax point or an unread product starts the run again, five times at most, then the queue tries later.
++- T15IS08: with more than 1,000 lines the lines are left as they are and the totals and tax rows are emptied.
++- T15IS08: `rowsOf` moved from `calculate.ts` to `rows.ts`, where the posting and the job read too.
++- T15IS08: the draft of a credit note has no totals until T15IS09 gives `loadInvoiceContext` the credited invoice.
++- CONTRACT 2026-12-24 | file: `docs/contracts/permissions.md` | sha256: 5cc52fd32c438de5a7ebf764102119d72b8fedf7a410968f53180d89b1419358 | clause: permissions.md §6.1 and §6.2: `packages/server/src/invoicing/recalc.ts` joins the files that may use the system policy | reason: T15IS08, the job `invoicing.recalc` keeps the computed columns of a draft invoice, which no person may write (docs/design/part-15.md D15) | review: autobuild/reports/T15IS08.review.md
++- CONTRACT 2026-12-24 | file: `packages/permissions/test/contract/system-importers.allow.json` | sha256: 78f47ee11a03f16140c9d4dca494ac62f4ca9f7cae583a5b699d27fd6757d601 | clause: permissions.md §6.2, the list | reason: T15IS08, the entry of `packages/server/src/invoicing/recalc.ts` | review: autobuild/reports/T15IS08.review.md
++- CONTRACT 2026-12-24 | file: `packages/permissions/test/contract/system-importers.test.ts` | sha256: 492a34f3e287b4fa165e14a5e89ff6f0776a30725a45d51daf6670fc6c03cf6d | clause: permissions.md §6.2, the list the test expects | reason: T15IS08, the entry of `packages/server/src/invoicing/recalc.ts` | review: autobuild/reports/T15IS08.review.md
++- T15IS08: a draft's lines are written by one `writeSystemRows` call. A tax rate `numeric(7,4)` cannot hold is `out_of_range` on its line in the computation, before any write: our own engine never gives one, another engine might, and the database would refuse all lines without naming one.
++- T15IS08: a run reads the clock once, at its start, also when it computes again because the draft changed: the tax point and the age of a stored VAT check are of one moment.
++- T15IS08: `invoicing.recalc` runs on the queue `automation`, not on `interactive` as the brief and design part 15, 4.6 say. It is started by every record write of every tenant, and `interactive` runs two jobs of a tenant at a time, the AI replies and messages among them. KINB9 (`packages/server/test/inbox/ai/kpi.test.ts`) alone on the machine: on `interactive` 3 of 3 runs failed (replies past their wait: 1, 0 and 3 of 10 right), on `automation` 10 of 10 right in 3 of 3 runs, one of them 8,309 ms against 8,000; without the job 4 of 5 runs passed. The other jobs on `record.*` are on `automation` too, and nobody waits for this one (D15).
++- T15IS08: `packages/server/test/inbox/kpi.test.ts` and `packages/server/test/inbox/meta/kpi.test.ts` demand that every job run ends `done`; their tenants get the key `invoicing.core`, as they got `webhooks.core` from T09ES02, so the new job runs there and is timed. No assertion changed.
++- T15IS08: "every recorded source fixture" of `packages/server/test/inbox/meta/kpi.test.ts` posts its fixtures in parts of 10, not 20: with one job more for each record event a part of 20 needed more passes than the 200 of `runJobsUntilIdle`. The limit, the fixtures and the assertions are the same.
++- T15IS08: `packages/server/test/isolation/reports.test.ts` runs the jobs of world A's setup in its `beforeAll`, after B's fingerprint was taken. Case 3 ran them inside its 5 s: 3.7 s without the job `invoicing.recalc`, 4.4 to 4.8 s with it, and K1 was red twice by its time limit. No limit and no assertion changed.
++- T15IS08: "TAS9 attack 8" (`packages/server/test/assistant-files/attacks.test.ts`) runs the jobs left by its workspace's setup and by the earlier cases before its marker exists. With one job more for each record event they needed, together with the failing job under test, more than the 200 passes of `runJobsUntilIdle`. No limit and no assertion changed.
++- CONTRACT 2026-12-25 | file: `docs/contracts/permissions.md` | sha256: 9b5d089d7f99a4b00909fd3a9d1247623a38a73cf3d76530d9cf5bac4ec84d39 | merge of: 5cc52fd32c438de5a7ebf764102119d72b8fedf7a410968f53180d89b1419358, a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a
++- CONTRACT 2026-12-25 | file: `docs/contracts/tenancy.md` | sha256: d6e83e86ced645ce0e3a60b0c84a881916570acae92cc73752414a9eda83a671 | merge of: 6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce, f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd
+diff --git a/docs/OPEN_QUESTIONS.md b/docs/OPEN_QUESTIONS.md
+index 6c9324b21..8e4f52c4f 100644
+--- a/docs/OPEN_QUESTIONS.md
++++ b/docs/OPEN_QUESTIONS.md
+@@ -134,3 +134,7 @@ Nothing waits for these; the default is built (`docs/design/part-54.md`).
+ One question for the accountant. Nothing waits for it; the default is built.
+ 
+ - **C15T-1. Which kinds of service does a company that uses the app sell to private persons in other EU countries, and which of them are taxed in the customer's country?** By the EU's rules most services (consulting, for example) are taxed where the seller is, while telephone, broadcasting and online services are taxed where the customer lives. Some have a place of their own: work on a building, a hotel night, a visit to an event, a restaurant meal, a repair, hiring out a vehicle. Default: the seller's country, unless a service is marked as taxed at the customer. Please ask the accountant whether that default is right for the company's business, and which of its services need the mark. Please ask too about private persons outside the EU: online services and consulting to them seem to owe no EU VAT, while the app charges the seller's (not changed yet). Too little care here means VAT paid to the wrong country.
++
++## Added 24 December 2026 (part 15, invoicing)
++
++- **C15-1. In which language does an invoice to a customer abroad explain why it has no VAT?** (For example "reverse charge".) Default: customers in the seller's own country read it in the seller's language, everybody else in English. Whether English alone is enough in every country was not checked with an accountant or lawyer; ask one before the first invoice abroad.
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index a7d5b9189..b758d8818 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -655,7 +655,7 @@ running as `erp_client`.
+ | `platform_api.handoff_staff_allowed` (track T12G) | the client role, which may call this definer function, learns about staff or about another tenant's support sign-ins | it answers one boolean and never null, changes nothing and has no tenant argument: true only for a `support` hand-off whose staff member may sign in now; false alike for an unknown id, a tenant's or user's id, a `self` hand-off and a refused staff member. The caller must already know the hand-off's id, a version 7 UUID, mostly random. A tenant's own rows name only its own hand-offs; code running as `erp_client` that walks every tenant's members can also read the ids kept on stored sessions, with the staff member's id beside them (`auth_session_by_user`, accepted in tenancy.md §1.3). Either way the function adds one bit about that staff member, no name, tenant or user. The redeem asks only after it compared the hand-off's tenant with the host's | `packages/server/test/isolation/audit-log.test.ts`, `packages/server/test/support/redeem-staff-check.test.ts`, `packages/server/test/isolation/client-functions.test.ts` |
+ | Staff API to tenant database (track T12G) | a staff member exports a tenant, reads its configuration, log or storage, changes its configuration, upgrades it or handles its jobs, and the tenant never knows | `staffTenantDb` is the way a staff request opens a tenant database: it commits the row `staff_access.<access>` (the staff member's id and display name, never an email; the procedure) in the tenant's log, then hands the database out. Fail closed: without the row the call throws and nothing was read. One row per request and tenant. `tenantRestore.*` logs through its own change before it reads. A source guard fails on any other place that opens a tenant database | `packages/server-admin/test/tenant-access/logged.test.ts`, `packages/server/test/support/staff-access-flow.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
+ | Client role to the audit log (track T12G) | a request of tenant A reads B's rows, by a filter, a cursor of B or the export; code of the client app changes the log | `erp_client` holds `SELECT` and `INSERT` on both log tables and nothing more; forced row-level security binds each read to the tenant of the transaction, and the reader names the tenant too; staff names come from the tenant's own rows, never from staff tables | `packages/server/test/isolation/audit-log.test.ts`, `packages/db/test/logs/reader.test.ts`, `packages/db/test/contract/write-path.test.ts` (§5.3) |
+-| Record details in the log (track T12G) | an admin whose role hides a field, or who cannot read a record, finds its values in the log or the export | every row of a record, and of a booking's hold, passes the record store's re-check with the reader's access now: hidden fields are cut, a record or type they cannot read gives `{}`. A row of a legal entity or a manual rate shows a reader without `customize` only what every member reads of it: no tax number, address or note. `audit.list` and the export share the code | `packages/server/test/procedures/audit.test.ts`, `packages/server/test/procedures/audit-export.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
++| Record details in the log (track T12G) | an admin whose role hides a field, or who cannot read a record, finds its values in the log or the export | every row of a record, and of a booking's hold, passes the record store's re-check with the reader's access now: hidden fields are cut, a record or type they cannot read gives `{}`. A row of a legal entity or a manual rate shows a reader without `customize` only what every member reads of it: no tax number, address or note; a row of a tax registration or a VAT number check gives that reader the detail `{}` (track T15K). `audit.list` and the export share the code | `packages/server/test/procedures/audit.test.ts`, `packages/server/test/procedures/audit-export.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
+ | The export (track T12G) | the whole log leaves the workspace unseen; another site makes an admin's browser start exports in their name; a cell runs as a formula | the checks of `audit.list`; the row `audit.export` (who, window, format, filters) is committed before the first byte, and without it nothing is sent; at most 366 days; a request another hostname started is refused; a `HEAD` request reads and records nothing; cells are neutralised | `packages/server/test/procedures/audit-export.test.ts` |
+ 
+ Added with the repairs of T12GS06b (23 December 2026):
+@@ -1044,7 +1044,7 @@ Added by T14KS05 (design `docs/design/part-14.md`, P10 to P12). What is new: one
+ `money.packs.*` procedures (`apply` behind `customize`), the pack registry and the list of appliers
+ (both code, one per process) and two rules on `money.entities.update`. Actors: a member of tenant A
+ who wants anything of tenant B; a member without `customize`; an admin who sends many changes at
+-once; a broken or hostile applier (platform code of a later part, none exists yet). The cases are
++once; a broken or hostile applier (platform code of a later part; the tax applier of part 15 exists). The cases are
+ `part 14 case 14` to `part 14 case 17` of the isolation suite (`pnpm kpi:k1`) and the
+ `part 14 K2 packs:` cases (`pnpm kpi:k2`).
+ 
+@@ -1490,3 +1490,27 @@ What is **not** protected:
+ - **`tenant_fn.period_guard` is not ready for `DELETE`.** It reads `app.tenant_id`, which the statement itself could
+   have changed by the time a row is deleted, and row security does not check a deleted row again. No table attaches
+   it for `DELETE`. A table that wants to needs a rule for it in the function first, with an attack case.
++
++## Final build, track T15K: tax setup and VAT checks
++
++Added by T15KS08 (design `docs/design/part-15.md`, R1, D13 and 4.5). What is new: three tenant
++tables (`tenant.tax_entity_settings`, `tenant.tax_registrations`, `tenant.tax_vat_checks`), nine
++`finance.*` procedures behind the feature `finance.tax` (six of them behind `customize`), the pack
++applier `tax`, and one call to an outside service, VIES, from inside a member's request. Actors: a
++member of tenant A who wants anything of tenant B; a member without `customize`; an admin who sends
++many changes at once or careless input; a member who asks VIES without end; a VIES (or someone in
++its place) that hangs or lies. The cases are `part 15 case 1` to `part 15 case 4` of the isolation
++suite (`pnpm kpi:k1`) and the `part 15 K2 tax:` cases (`pnpm kpi:k2`).
++
++| Row | Threat | Control | Verdict | Proof |
++| --- | --- | --- | --- | --- |
++| TV-1 (T15K) | one of the **three tax tables reached by another tenant**: a member of tenant A reads, writes or guesses the tax settings, registrations or checked VAT numbers of tenant B | every key starts with `tenant_id`; `tenant_fn.protect` (row-level security forced, `USING` and `WITH CHECK` on `app.tenant_id`); every statement of `packages/server/src/finance` also names `tenant_id`, and runs through the caller's own `getTenantDb` handle or the transaction of its `commitChange`. No module of that folder keeps anything between two calls | closed | `packages/db/test/tenant/tax-tables.test.ts` ("lets two tenants hold the same entity id and the same ids, and neither sees the other"), `packages/server/test/isolation/tables.test.ts`, `packages/server/test/isolation/part-15-tax.test.ts` (case 1: the tables have row factories, so the table suite covers them), `packages/server/test/finance/hardening.test.ts` ("no module of src/finance keeps anything between two calls") |
++| TV-2 (T15K) | a **foreign entity or registration id** in one of the eight procedures that take one: B's id answers something, or answers differently from an id that does not exist | the id is looked up with the caller's tenant id before a version, a day or a duplicate is judged; an unknown, malformed or other tenant's id takes one path to one `NOT_FOUND`, so no `CONFLICT` or `VALIDATION` tells that B's row exists. `finance.vat.history` takes no id | closed | `packages/server/test/isolation/part-15-tax.test.ts` (case 2: the whole answer equals that of an unknown id, B's rows unchanged), `packages/server/test/finance/procedures.test.ts` ("an unknown and a malformed id are the same NOT_FOUND", a case per procedure), `packages/server/test/finance/registrations.test.ts` and `packages/server/test/finance/tax.test.ts` ("an unknown, malformed or other tenant id is the same NOT_FOUND, and the other is unchanged") |
++| TV-3 (T15K) | **VAT evidence changed or shared**: a stored check is edited or deleted, tenant A is answered from a check of tenant B, or an answer is shown as evidence that was never stored | the app roles hold `SELECT, INSERT` only on `tenant.tax_vat_checks` (`docs/contracts/tenancy.md` §1.4); there is no cache across tenants, so the same number is asked again for each; a `valid` or `invalid` answer is shown only after its row is committed, and a failure to store rejects the call. A restore of a tenant keeps the table as it is (kind `keep`) | closed; by design a check asked as one entity can answer an entity of the same tenant that has no VAT number of its own | `packages/db/test/tenant/tax-tables.test.ts` ("refuses update and delete of a VAT check for erp_client", and for `erp_admin`), `packages/server/test/isolation/part-15-tax.test.ts` (case 3), `packages/server/test/finance/vat.test.ts` ("never answers with the other's check and never counts the other's calls"; "rejects when the answer could not be stored, and never says valid") |
++| TV-4 (T15K) | the **cap passed**: more than `finance.vatChecksPerDay` calls to VIES in a UTC day, by many calls at once, by writing one number in many ways, by many members, by changing the entity that asks, or by numbers VIES does not answer | each call is counted before it is made, by the event `finance.vat.asked` written in a short change of its own under one lock per tenant, whoever asks and for whichever entity; an `unavailable` answer stays counted; a number is brought to its one normal form first, so its other spellings are answered from evidence. The count reads one day of the tenant's events, not the 14 days the outbox keeps | closed; the cost of a count grows with the events of the tenant on that day | `packages/server/test/finance/hardening.test.ts` ("is not passed by many spellings, members and requesters of one number at once"; "its count reads none of ten thousand older events of the tenant"), `packages/server/test/finance/vat.test.ts` ("lets three of ten calls at once through at cap 3 and refuses seven"; "answers unavailable, counted and never stored") |
++| TV-5 (T15K) | the **cap used up by one member**: `finance.vat.check` needs no grant, so any member can spend the tenant's checks of the day | admitted by design (a seller checks a customer without being an admin). What stops is only a new question to VIES (`VALIDATION`, `too_many`), until midnight UTC. Stored evidence still answers `finance.vat.check` and `storedVatCheck`, which accepts older evidence on request, and no other procedure is held. Each call is an audit row that names the member. Staff can raise the tenant's limit `finance.vatChecksPerDay` (200 unless set); other tenants have caps of their own | admitted, bounded to one tenant and one day | `packages/server/test/finance/hardening.test.ts` ("one member uses it up: new checks stop until the day ends, nothing else does, and staff can raise it"), `packages/server/test/finance/vat.test.ts` ("is a limit staff can set: its key has the form of a limit key"; "storedVatCheck finds an old valid check when VIES is down or the cap is reached, and writes nothing") |
++| TV-6 (T15K) | **VIES as a hostile answer**: it hangs and takes the connections of the process with it, answers an endless page, another country, an error page or a redirect, or puts markup or a megabyte of text in the name | the call runs outside any transaction and holds no lock, so while more checks hang than the pool has connections every other call goes on; the adapter bounds it (8 s, 1 MiB, no redirect). Only a clear answer about the country asked is `valid` or `invalid`; all else is `unavailable`, never stored, and says nothing of the URL, the error or the page. Name, address and request identifier are kept as plain text without NUL and half surrogate pairs, at most 500, 1,000 and 200 characters; text that is no string is left out | closed; trusted: that the host of `VIES_URL` (operator configuration, https) tells the truth in a clear answer | `packages/server/test/finance/hardening.test.ts` ("while more checks hang than the pool has connections, every other call goes on"; "a VIES that never answers ends the call at the time bound, counted and not stored"; the "is `unavailable` and leaves no evidence" cases; "a clear answer with a hostile name is evidence with the name as bounded plain text"), `packages/server/test/adapters/vies.test.ts` |
++| TV-7 (T15K) | **personal data in logs and events**: a VAT number can hold a personal number, and VIES answers names and addresses | the audit rows and events of `finance.*` hold ids, country, scheme, days, codes and status only; a changed number is `vatNumberChanged`. No file of the folder logs. An error of the database is the internal error without its text, and its report carries the message only, not the parameters. The number itself is in the tables, the answers to those who may read them, and the audit of `money.entities.*` for an entity's own number (part 14) | closed | `packages/server/test/finance/hardening.test.ts` ("no audit row, event, feed row or log line of the nine holds a number, a name or an address"; "an error of the database is a 500 that says nothing, and its report holds no number"), `packages/server/test/finance/vat.test.ts` ("puts no number, name or address in an audit row, an event or a log line") |
++| TV-8 (T15K) | the **tax applier writes outside the change**, undoes an admin's choice, or loses a change made at the same moment | it uses only the transaction it is given and imports neither the packs index nor a tenant handle; its row and event go with the apply or not at all. Every change of settings, registrations and entities takes the tenant's one entity lock first, so sets, creates, updates, archives and applies run one after another and each judges what the other left | closed; the changes of one tenant's entities wait for each other (row TK-4) | `packages/server/test/packs/hardening.test.ts` ("holds for every file under packages/*/src that registers an applier"), `packages/server/test/isolation/part-15-tax.test.ts` (case 4), `packages/server/test/finance/applier.test.ts` ("a later applier that throws leaves no row and no event"; "twenty pairs at once: every pair ends in one of the two ways"), `packages/server/test/finance/hardening.test.ts` ("sets, creates and applies beside update and setArchived: each real change once in the logs"; "three times as many calls as the pool has connections: all end, and another tenant is answered") |
++| TV-9 (T15K) | **members changing settings** or registrations, or using the procedures with the feature off or in a read-only workspace | six of the nine need `customize` (else `FORBIDDEN`, whatever the id); every member reads the codes and the settings and may check a number. With `finance.tax` off (it is in no plan) each is `NOT_FOUND`, for an admin too; in a restricted workspace the changes and `finance.vat.check` are `TENANT_READ_ONLY` | closed | `packages/permissions/test/matrix/part-15-tax.test.ts` (the `part 15 K2 tax:` cases), `packages/server/test/finance/procedures.test.ts` ("without `customize` a member gets the three open ones and FORBIDDEN for the six others"; "is NOT_FOUND with the feature off, for the admin too, and writes nothing"; "in a read-only workspace the reads answer, the changes and finance.vat.check are refused") |
++| TV-10 (T15K) | a **typed rate**: a member stores or sends a tax rate of their own, or a code no pack has | rates come from the country pack only (Q15.38): no table has a column for one, and no input has a member for one or takes an unknown member. A code, exemption, scheme, region or day outside the pack's is refused; one found in a row all the same is named in `dropped` and never offered | closed | `packages/db/test/tenant/tax-tables.test.ts` ("has no column named like a rate: rates stay in the country pack"), `packages/server/test/finance/procedures.test.ts` ("no input schema has a member `rate` at any depth, and every object refuses unknown members (Q15.38)"; "refuses a member `rate`, wherever it is added (Q15.38)"), `packages/server/test/finance/hardening.test.ts` (the "every member spoiled in turn is a 4xx and writes nothing" cases; "codes the pack never had are named in `dropped`, whatever they hold, and nothing fails") |
+diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
+index 0d4bc931b..242f25c15 100644
+--- a/docs/contracts/permissions.md
++++ b/docs/contracts/permissions.md
+@@ -98,8 +98,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+ 
+ ## 6. `systemPolicy()` and who may use it
+ 
+-- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
+-- **6.2** `system-importers.allow.json` holds exactly these nine entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader.
++- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/invoicing/recalc.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
++- **6.2** `system-importers.allow.json` holds exactly these ten entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own.
+ - **6.3** `@erp/records/rollup-maintenance` (`packages/records/src/store/rollup/index.ts`, the upkeep of the stored totals of §5.2) also reads records without a policy, and does not import `systemPolicy()`. It gives ids, states, positions and counts of its own work only, never a record value or a total. The check `rollup-importers` (`tools/checks/rollup-importers.json`) names who may import it.
+ 
+ ## 7. Role assignments and their cache (`@erp/permissions/server`)
+diff --git a/docs/contracts/tenancy.md b/docs/contracts/tenancy.md
+index e25ddac46..6f66595a3 100644
+--- a/docs/contracts/tenancy.md
++++ b/docs/contracts/tenancy.md
+@@ -36,7 +36,7 @@ Five login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema,
+   - with the functions of the sign-in methods (migration `0501`): end the sessions of a user id or tenant id it knows (a nuisance, not a leak; since migration `1206` also a tenant's SSO sessions, or, by email domain, count and end the sessions of a tenant's members, for a tenant id it knows, as it already can with `signin_sessions_end_in_tenant`), read the device descriptions (no token) of a known user id, and insert a passkey, an authenticator or a password hash for a known user id. The last is no new class of risk: the same role can already create a session for a known user id (above). `docs/THREAT_MODEL.md` row CF-10 gives the verdict.
+ 
+   What it can no longer do: read, insert, change or delete a row of any `auth` table directly; learn a session token it does not already hold; change a column outside a writable list (no key, tenant, owner or email column); extend a support session; delete a user, organization or subscription; take more than 200 rows or keys in one call. Limits on what remains: hashed codes, the allow-list of sign-in routes (§7) and the session-tenant rule (§6); tenant data still needs `app.tenant_id` set by that same code. The harden step T01AS23 reviewed the chain: `docs/THREAT_MODEL.md` rows CF-1 to CF-9 give each link its verdict (narrowed, admitted, or recommended for later) and `packages/server/test/isolation/client-functions.test.ts` pins what it reaches.
+-- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables, except `tenant.legal_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an entity is archived, never deleted), `tenant.country_pack_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an applied pack is never taken back), `tenant.period_locks`, `tenant.rt_invoice`, `tenant.rt_invoice_line` and `tenant.rt_invoice_tax`, which have `SELECT, INSERT, UPDATE` only, and `tenant.document_renders`, which has `SELECT, INSERT` only; `SELECT, INSERT` only on `audit_log` and `audit_log_v2` (the client serves them only through `audit.list` and the export, cut to visible fields, §5.3); `SELECT, INSERT` only on `config_versions` and `record_versions`; `SELECT` only on `storage_state` and `INSERT` only on `records_copy_dirty` (the storage state of §4.1 is written by `erp_migrator` alone, and the ids its guard notes are read by `erp_migrator` alone); no `DELETE` on `file_objects`; no privilege on `restore_stage` (its rows are copies of record data with hidden fields; only the owner functions reach them). `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff` and `branding_set`; `branding_set` is granted to `erp_admin` only. Schema `USAGE` on `jobs`, `platform_api`, `storage` and `tenant` (and the default on `public`); none on `auth` (§1.3). `jobs`: `INSERT` only on `jobs.due`, never for a topic `job.staff.*`. `storage`: `SELECT` only on `storage.defaults`. From part 11 on (T11A): `SELECT, INSERT` only on `audit_log_v2` (as above, since T12GS03a); schema `USAGE` on `lifecycle` and `SELECT` on `lifecycle.settings`. `hosting`: `USAGE` on the schema and `EXECUTE` on `hosting.enter` (S6). From migration `3200` on: `EXECUTE` on `tenant.totals_key`, `tenant.totals_add`, `tenant.totals_add_1` and `tenant.totals_sum` (§2.1).
++- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables, except `tenant.legal_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an entity is archived, never deleted), `tenant.country_pack_entities`, which has `SELECT, INSERT, UPDATE` only (no `DELETE`: an applied pack is never taken back), `tenant.tax_vat_checks`, which has `SELECT, INSERT` only (a VAT check is evidence, never changed or removed), `tenant.period_locks`, `tenant.rt_invoice`, `tenant.rt_invoice_line` and `tenant.rt_invoice_tax`, which have `SELECT, INSERT, UPDATE` only, `tenant.document_renders`, which has `SELECT, INSERT` only, and `tenant.invoicing_payments`, which has `SELECT, INSERT, UPDATE` only (a payment is voided, never deleted); `SELECT, INSERT` only on `audit_log` and `audit_log_v2` (the client serves them only through `audit.list` and the export, cut to visible fields, §5.3); `SELECT, INSERT` only on `config_versions` and `record_versions`; `SELECT` only on `storage_state` and `INSERT` only on `records_copy_dirty` (the storage state of §4.1 is written by `erp_migrator` alone, and the ids its guard notes are read by `erp_migrator` alone); no `DELETE` on `file_objects`; no privilege on `restore_stage` (its rows are copies of record data with hidden fields; only the owner functions reach them). `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff` and `branding_set`; `branding_set` is granted to `erp_admin` only. Schema `USAGE` on `jobs`, `platform_api`, `storage` and `tenant` (and the default on `public`); none on `auth` (§1.3). `jobs`: `INSERT` only on `jobs.due`, never for a topic `job.staff.*`. `storage`: `SELECT` only on `storage.defaults`. From part 11 on (T11A): `SELECT, INSERT` only on `audit_log_v2` (as above, since T12GS03a); schema `USAGE` on `lifecycle` and `SELECT` on `lifecycle.settings`. `hosting`: `USAGE` on the schema and `EXECUTE` on `hosting.enter` (S6). From migration `3200` on: `EXECUTE` on `tenant.totals_key`, `tenant.totals_add`, `tenant.totals_add_1` and `tenant.totals_sum` (§2.1).
+ - **1.5** Never, whatever the extras say: `TRUNCATE`, `REFERENCES`, `TRIGGER` or `CREATE` on anything; anything in `platform`, `staff`, `tenant_fn` or `meta`; `DELETE` on `auth.user`, `auth.organization`, `auth.subscription`; `UPDATE` or `DELETE` on `tenant.config_versions`; more than `SELECT, INSERT` on `tenant.audit_log`; more than `SELECT, INSERT` on `tenant.audit_log_v2`; anything in schema `tenant_time`; anything but `SELECT` on `lifecycle.settings`; a column-level grant.
+ - **1.6** `erp_client` is refused with SQLSTATE `42501` when it creates a table, schema, function or policy, disables or un-forces row-level security, drops the policy, truncates, runs `set role erp_migrator`, calls `tenant_fn.purge_tenant`, or reads a tenant table after `set row_security = off`.
+ - **1.7** `erp_admin`: table privileges on `staff`, `platform` and `auth`; `EXECUTE` on every `platform_api` function and on `tenant_fn.purge_tenant`, `tenant_fn.restore_stage_put`, `tenant_fn.restore_stage_clear` and `tenant_fn.restore_swap`; `tenant` as `erp_client` plus `SELECT` on `audit_log`; `USAGE` on schema `meta` and `SELECT` only on `meta.schema_migrations` and `meta.online_steps` of every database (granted by the migrator's `ensureMetaTables`; the tenant restore reads which migrations and online steps a database and its snapshot have, part 38 §2.11). No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log` and `platform.staff_audit`. From part 11 on (T11A): `SELECT, INSERT` on `audit_log_v2`; `EXECUTE` on `tenant_fn.dated_parts_status`, `tenant_fn.uuid7_floor` and `tenant_fn.uuid7_time`; schema `USAGE` on `lifecycle`, `SELECT` on `lifecycle.settings` and `lifecycle.dated_tables`, nothing in schema `tenant_time`. The parts in `tenant_time` are made, attached and dropped by `erp_migrator` only, as their owner, never through a function an app role may execute. No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log_v2`. From migration `3200` on: `EXECUTE` on `tenant.totals_key`, `tenant.totals_add`, `tenant.totals_add_1` and `tenant.totals_sum` (§2.1), as `erp_client`. From part 11 on (T11F): `EXECUTE` on `tenant_fn.purge_order` and `tenant_fn.purge_tenant_batch`. It reaches tenant data one tenant at a time through §4, like the client. `erp_admin` holds no privilege on `platform.database_credentials`; it reads its own credential through `platform_api.database_endpoint` like every role (S6).
+diff --git a/docs/design/part-40.md b/docs/design/part-40.md
+index e8783a7aa..00045fc11 100644
+--- a/docs/design/part-40.md
++++ b/docs/design/part-40.md
+@@ -797,7 +797,7 @@ interface TargetField {
+   key: string; labels: string[];           // every language's label
+   type: 'text' | 'longText' | 'number' | 'money' | 'date' | 'dateTime' | 'boolean' | 'choice'
+     | 'multiChoice' | 'reference' | 'user' | 'email' | 'phone' | 'url'
+-    | 'multiReference' | 'attachment' | 'orgUnit';
++    | 'multiReference' | 'attachment' | 'orgUnit' | 'legalEntity';
+   required: boolean; writable: boolean;     // false: computed, numbered or read-only for the caller
+   indexed: boolean;
+   options?: { id: string; labels: string[] }[];
+@@ -894,7 +894,7 @@ fill which field type: `text` and `name_part` fill `text` and `longText`; `email
+ and `text`; `phone` fills `phone` and `text`; `url` fills `url` and `text`; `number`, `money`,
+ `date`, `boolean`, `choice`, `multiChoice` fill the type of their name; `dateTime` fills
+ `dateTime`; `reference` fills `reference`; `user` fills `user` and `ownerId`. No transform fills
+-`multiReference`, `attachment` or `orgUnit` in version 1; files have a part of their own in the plan,
++`multiReference`, `attachment`, `orgUnit` or `legalEntity` in version 1; files have a part of their own in the plan,
+ the optional `files`, which TIMPF adds (settings design, 4.2). TIMPD2 adds two optional members,
+ `also` on a field match and `wins` on a field (changes design, D2 and D5); `version` stays 1. From
+ TIMPD2 on, the server ignores `match_field_not_indexed`; a browser may show it as a hint.
+diff --git a/packages/api-contract/test/contract.test.ts b/packages/api-contract/test/contract.test.ts
+index b06c3459b..5c4149bb6 100644
+--- a/packages/api-contract/test/contract.test.ts
++++ b/packages/api-contract/test/contract.test.ts
+@@ -203,7 +203,7 @@ describe('tenant contract', () => {
+ });
+ 
+ describe('feature keys', () => {
+-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import key intake.pipedrive, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, re-exported unchanged from @erp/config', () => {
++  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import key intake.pipedrive, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then finance.tax, then the period lock key finance.periods, then the invoicing key invoicing.core, re-exported unchanged from @erp/config', () => {
+     expect(FEATURES).toBe(CONFIG_FEATURES);
+     expect(FEATURES.map((f) => f.key)).toEqual([
+       'core',
+@@ -300,7 +300,9 @@ describe('feature keys', () => {
+       'advertising.linkedin',
+       'advertising.managed',
+       'advertising.text',
++      'finance.tax',
+       'finance.periods',
++      'invoicing.core',
+     ]);
+     for (const f of FEATURES) {
+       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
+diff --git a/packages/config/src/features.ts b/packages/config/src/features.ts
+index 4b26e60e3..629cabbda 100644
+--- a/packages/config/src/features.ts
++++ b/packages/config/src/features.ts
+@@ -459,11 +459,20 @@ export const FEATURES = [
+     description:
+       "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+   },
++  {
++    key: 'finance.tax',
++    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
++  },
+   {
+     key: 'finance.periods',
+     description:
+       'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
+   },
++  {
++    key: 'invoicing.core',
++    description:
++      'Invoices: drafts, posting with VAT and a gap-free number, credit notes and payments; off unless granted',
++  },
+ ] as const satisfies readonly FeatureInfo[];
+ 
+ export type FeatureKey = (typeof FEATURES)[number]['key'];
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index 2bfcdf782..51a95468f 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -3116,6 +3116,86 @@ export const totalsRollupMembers = tenantSchema.table(
+   ],
+ );
+ 
++export const taxEntitySettings = tenantSchema.table(
++  'tax_entity_settings',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    legalEntityId: uuid('legal_entity_id').notNull(),
++    packId: text('pack_id').notNull(),
++    offeredCodes: text('offered_codes').array(),
++    defaultSalesCode: text('default_sales_code'),
++    defaultPurchaseCode: text('default_purchase_code'),
++    exemptionOptions: text('exemption_options').array().notNull().default(sql`'{}'::text[]`),
++    knownCodes: text('known_codes').array().notNull().default(sql`'{}'::text[]`),
++    version: integer('version').notNull().default(1),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++    updatedBy: uuid('updated_by'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
++    check('tax_entity_settings_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
++  ],
++);
++
++export const taxRegistrations = tenantSchema.table(
++  'tax_registrations',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    legalEntityId: uuid('legal_entity_id').notNull(),
++    country: text('country').notNull(),
++    region: text('region'),
++    scheme: text('scheme').notNull(),
++    vatNumber: text('vat_number').notNull().default(''),
++    validFrom: date('valid_from').notNull(),
++    validTo: date('valid_to'),
++    version: integer('version').notNull().default(1),
++    createdAt: at('created_at').notNull().defaultNow(),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('tax_registrations_country_check', sql`${t.country} ~ '^[A-Z]{2}$'`),
++    check('tax_registrations_region_check', sql`${t.region} is null or ${t.region} ~ '^[A-Z]{2}$'`),
++    check('tax_registrations_scheme_check', sql`${t.scheme} in ('vat', 'oss', 'us_sales_tax')`),
++    check(
++      'tax_registrations_region_scheme_check',
++      sql`(${t.scheme} = 'us_sales_tax') = (${t.region} is not null)`,
++    ),
++    uniqueIndex('tax_registrations_key').on(
++      t.tenantId,
++      t.legalEntityId,
++      t.country,
++      sql`coalesce(${t.region}, '')`,
++      t.scheme,
++    ),
++  ],
++);
++
++export const taxVatChecks = tenantSchema.table(
++  'tax_vat_checks',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    country: text('country').notNull(),
++    number: text('number').notNull(),
++    status: text('status').notNull(),
++    name: text('name').notNull().default(''),
++    address: text('address').notNull().default(''),
++    requestIdentifier: text('request_identifier').notNull().default(''),
++    requester: text('requester').notNull().default(''),
++    source: text('source').notNull(),
++    checkedAt: at('checked_at').notNull(),
++    checkedBy: uuid('checked_by'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('tax_vat_checks_status_check', sql`${t.status} in ('valid', 'invalid')`),
++    check('tax_vat_checks_source_check', sql`${t.source} in ('vies', 'fixture')`),
++    index('tax_vat_checks_number_idx').on(t.tenantId, t.country, t.number, t.checkedAt.desc()),
++  ],
++);
++
+ // The closed periods of each legal entity (part 15, migration 1511_period_locks); the guards of
+ // posted documents read them.
+ export const periodLocks = tenantSchema.table(
+@@ -3403,3 +3483,73 @@ export const documentRenders = tenantSchema.table(
+     check('document_renders_bytes_check', sql`${t.bytes} >= 0`),
+   ],
+ );
++
++// Invoicing settings, one row per legal entity (part 15, design 3.3, migration
++// 1521_invoicing_settings). An entity without a row has the defaults.
++export const invoicingSettings = tenantSchema.table(
++  'invoicing_settings',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    legalEntityId: uuid('legal_entity_id').notNull(),
++    paymentTermsDays: smallint('payment_terms_days').notNull().default(30),
++    accounts: jsonb('accounts').notNull().default(sql`'[]'::jsonb`),
++    ocr: boolean('ocr').notNull().default(false),
++    peppolId: text('peppol_id').notNull().default(''),
++    printPageId: uuid('print_page_id'),
++    emailPageId: uuid('email_page_id'),
++    senderId: text('sender_id').notNull().default(''),
++    footer: jsonb('footer').notNull().default(sql`'{}'::jsonb`),
++    version: integer('version').notNull().default(1),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++    updatedBy: uuid('updated_by'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
++    check('invoicing_settings_terms_check', sql`${t.paymentTermsDays} between 0 and 365`),
++    check(
++      'invoicing_settings_accounts_check',
++      sql`case when jsonb_typeof(${t.accounts}) = 'array' then jsonb_array_length(${t.accounts}) <= 3 else false end`,
++    ),
++    check('invoicing_settings_peppol_length', sql`char_length(${t.peppolId}) <= 64`),
++    check('invoicing_settings_sender_length', sql`char_length(${t.senderId}) <= 200`),
++    check('invoicing_settings_footer_check', sql`jsonb_typeof(${t.footer}) = 'object'`),
++    check('invoicing_settings_version_check', sql`${t.version} >= 1`),
++  ],
++);
++
++// Payments of invoices (part 15, design 3.3, migration 1520_invoicing_payments). Triggers allow one
++// update of a row, its void, and no write on a day of a locked period; the app roles hold no DELETE.
++export const invoicingPayments = tenantSchema.table(
++  'invoicing_payments',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    documentId: uuid('document_id').notNull(),
++    legalEntityId: uuid('legal_entity_id').notNull(),
++    paidOn: date('paid_on').notNull(),
++    amount: bigint('amount', { mode: 'number' }).notNull(),
++    currency: text('currency').notNull(),
++    method: text('method').notNull(),
++    reference: text('reference').notNull().default(''),
++    note: text('note').notNull().default(''),
++    voidedAt: at('voided_at'),
++    voidedBy: uuid('voided_by'),
++    voidReason: text('void_reason').notNull().default(''),
++    createdBy: uuid('created_by'),
++    createdAt: at('created_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('invoicing_payments_amount_check', sql`${t.amount} <> 0`),
++    check('invoicing_payments_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
++    check('invoicing_payments_method_check', sql`${t.method} in ('bank', 'card', 'cash', 'other')`),
++    check('invoicing_payments_reference_length', sql`char_length(${t.reference}) <= 500`),
++    check('invoicing_payments_note_length', sql`char_length(${t.note}) <= 500`),
++    check('invoicing_payments_void_reason_length', sql`char_length(${t.voidReason}) <= 500`),
++    check(
++      'invoicing_payments_void_check',
++      sql`(${t.voidedAt} is null) = (${t.voidReason} = '') and (${t.voidedBy} is null or ${t.voidedAt} is not null)`,
++    ),
++    index('invoicing_payments_document_idx').on(t.tenantId, t.documentId),
++  ],
++);
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index a090e7f2b..548d19464 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -107,6 +107,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   exchange_rates: { restore: 'restore' },
+   // T14K: the country pack applied to each entity goes back with the entities it describes.
+   country_pack_entities: { restore: 'restore' },
++  // T15K: the tax setup and the tax registrations go back with the entities they describe.
++  tax_entity_settings: { restore: 'restore' },
++  tax_registrations: { restore: 'restore' },
++  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
++  // accounts in it are the tenant's own.
++  invoicing_settings: { restore: 'restore' },
+   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
+   // security settings.
+   audit_log: { restore: 'keep' },
+@@ -208,6 +214,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   webhook_deliveries: { restore: 'keep' },
+   // TS9B: the definitions of stored totals and their state; a decision of staff is not rewound.
+   totals_rollups: { restore: 'keep' },
++  // T15K: the VAT checks, a record of what was asked outside.
++  tax_vat_checks: { restore: 'keep' },
+   // T15D: the closed periods of each legal entity; a restore must never open one again.
+   period_locks: { restore: 'keep' },
+   imports: { restore: 'restore' },
+@@ -227,6 +235,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   rt_invoice_line: { restore: 'guard' },
+   rt_invoice_tax: { restore: 'guard' },
+   document_renders: { restore: 'guard' },
++  // T15I: the payments of invoices, voided but never changed or deleted.
++  invoicing_payments: { restore: 'guard' },
+   // transient: the run's own working rows, and working rows of another process that are no
+   // tenant content.
+   restore_stage: { restore: 'transient' },
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index 6a30775de..f9ab67fd5 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -207,9 +207,14 @@
+   "EXECUTE on tenant.totals_add",
+   "EXECUTE on tenant.totals_add_1",
+   "EXECUTE on tenant.totals_sum",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.tax_entity_settings",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.tax_registrations",
++  "SELECT, INSERT on tenant.tax_vat_checks",
+   "SELECT, INSERT, UPDATE on tenant.period_locks",
+   "SELECT, INSERT, UPDATE on tenant.rt_invoice",
+   "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
+   "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
+-  "SELECT, INSERT on tenant.document_renders"
++  "SELECT, INSERT on tenant.document_renders",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings",
++  "SELECT, INSERT, UPDATE on tenant.invoicing_payments"
+ ]
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index 92a4ab686..143eb6eee 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -119,23 +119,28 @@ describe('the kinds of design part 38, 2.4', () => {
+   // TAB1S03 adds the three tables of tests with real visitors or cases as `keep`: a test and who saw
+   // which version are a record of what happened outside.
+   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
++  // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
++  // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
+   // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
+   // T15DS02 adds the three invoice tables and `document_renders` as `guard`.
++  // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
++  // T15IS02b adds the payments of invoices, `invoicing_payments` (`guard`).
+   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
+   // guard, one transient.
+   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
+   // rows and members are `transient` (derived, rebuilt from the restored records).
+   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+-  it('keeps the change log and the feed epoch, 65 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15D)', () => {
++  it('keeps the change log and the feed epoch, 66 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, T15D)', () => {
+     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
+-    expect(of('keep')).toHaveLength(65);
++    expect(of('keep')).toHaveLength(66);
+   });
+ 
+-  it('has 56 restore, 63 keep, two counters, five transient and seven guard', () => {
+-    expect(of('restore')).toHaveLength(56);
++  it('has 59 restore, 64 keep, two counters, five transient and eight guard', () => {
++    expect(of('restore')).toHaveLength(59);
++    expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
+     // T06A's two tables are counted by the case before this one.
+-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(63);
++    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(64);
+     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
+     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
+     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
+@@ -182,6 +187,7 @@ describe('the kinds of design part 38, 2.4', () => {
+       'rt_invoice_line',
+       'rt_invoice_tax',
+       'document_renders',
++      'invoicing_payments',
+     ]);
+     expect(TENANT_TABLES.files?.pageRows).toBe(20);
+     expect(
+diff --git a/packages/intake/src/headers.ts b/packages/intake/src/headers.ts
+index c7a8045fa..63cd2c1e3 100644
+--- a/packages/intake/src/headers.ts
++++ b/packages/intake/src/headers.ts
+@@ -92,6 +92,7 @@ const KINDS: Record<FieldType, readonly ColumnKind[]> = {
+   multiReference: [],
+   attachment: [],
+   orgUnit: [],
++  legalEntity: [],
+ };
+ const MAX_CHOICES = 20;
+ 
+diff --git a/packages/intake/src/plan.ts b/packages/intake/src/plan.ts
+index 2f7129fc2..f1f5ab388 100644
+--- a/packages/intake/src/plan.ts
++++ b/packages/intake/src/plan.ts
+@@ -57,6 +57,7 @@ const fieldType = z.enum([
+   'multiReference',
+   'attachment',
+   'orgUnit',
++  'legalEntity',
+ ]);
+ 
+ const optionRef = z.union([
+diff --git a/packages/intake/src/types.ts b/packages/intake/src/types.ts
+index 5d041758b..5aead3cc8 100644
+--- a/packages/intake/src/types.ts
++++ b/packages/intake/src/types.ts
+@@ -26,7 +26,8 @@ export interface TargetField {
+     | 'url'
+     | 'multiReference'
+     | 'attachment'
+-    | 'orgUnit';
++    | 'orgUnit'
++    | 'legalEntity';
+   required: boolean;
+   writable: boolean; // false: computed, numbered or read-only for the caller
+   indexed: boolean;
+diff --git a/packages/intake/test/headers.test.ts b/packages/intake/test/headers.test.ts
+index d073979ed..2af6dd32e 100644
+--- a/packages/intake/test/headers.test.ts
++++ b/packages/intake/test/headers.test.ts
+@@ -151,6 +151,7 @@ describe('kinds', () => {
+     multiReference: [],
+     attachment: [],
+     orgUnit: [],
++    legalEntity: [],
+   };
+   const EACH = Object.entries(FITS) as [FieldType, ColumnKind[]][];
+ 
+diff --git a/packages/intake/test/plan.test.ts b/packages/intake/test/plan.test.ts
+index 0e3de2cd9..bc8111b61 100644
+--- a/packages/intake/test/plan.test.ts
++++ b/packages/intake/test/plan.test.ts
+@@ -647,6 +647,7 @@ const FIELD_TYPES = Object.keys({
+   multiReference: 0,
+   attachment: 0,
+   orgUnit: 0,
++  legalEntity: 0,
+ } satisfies Record<TargetField['type'], 0>) as TargetField['type'][];
+ 
+ const TRANSFORMS: Record<Transform['kind'], Transform> = {
+diff --git a/packages/server/src/testing.ts b/packages/server/src/testing.ts
+index ed41e1a21..4dfd242c7 100644
+--- a/packages/server/src/testing.ts
++++ b/packages/server/src/testing.ts
+@@ -86,13 +86,14 @@ export interface PortalTestApp {
+ /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
+ // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
+ // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
+-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*`, `access.rules` and `access.explain`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` and `ai.history` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities`, `money.currencies`, `money.packs` and `money.numbering` of part 14; `audit.log` of part 12, which a test grants by override; `datasources.core` and `imports.scheduled` of part 9, which a test grants by override; `webhooks.core` of part 9, which a test grants by override; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41, which a test grants by override).
++// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*`, `access.rules` and `access.explain`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` and `ai.history` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities`, `money.currencies`, `money.packs` and `money.numbering` of part 14; `audit.log` of part 12, which a test grants by override; `datasources.core` and `imports.scheduled` of part 9, which a test grants by override; `webhooks.core` of part 9, which a test grants by override; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41, which a test grants by override; `finance.tax` of part 15).
+ // `ai.builder` (builder help) and `ai.actions` (proposed actions) of part 13 are off unless granted: a test grants them by override.
+ // `experiments.core` of part 43 too.
+ // `assistant.screens` (screens the assistant makes) likewise.
+ // `totals.rollups` of part 32 (stored totals) is off unless granted: a test grants it by override.
+ // `advertising.text` of part 41 (ad texts) is off unless granted: a test grants it by override.
+ // `finance.periods` of part 15 (period locks) likewise.
++// `invoicing.core` of part 15 is in no plan: a test grants it by override.
+ const TENANT_FEATURES = FEATURE_KEYS.filter(
+   (key) =>
+     key !== 'admin.core' &&
+@@ -156,7 +157,9 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
+     key !== 'totals.rollups' &&
+     !key.startsWith('intake.') &&
+     !key.startsWith('advertising.') &&
+-    key !== 'finance.periods',
++    key !== 'finance.tax' &&
++    key !== 'finance.periods' &&
++    key !== 'invoicing.core',
+ );
+ 
+ /**
+diff --git a/packages/server/test/billing/support.ts b/packages/server/test/billing/support.ts
+index 586ffbbc0..a29a5bf91 100644
+--- a/packages/server/test/billing/support.ts
++++ b/packages/server/test/billing/support.ts
+@@ -37,13 +37,14 @@ export async function ensureStandardPlan(): Promise<void> {
+       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
+     );
+     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
+-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override).
++    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `webhooks.core` of part 9 and `finance.tax` are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override).
+     // `ai.builder` (builder help) and `ai.actions` (proposed actions), both part 13, are granted by override.
+     // `experiments.core` of part 43 too.
+     // `assistant.screens` (screens the assistant makes) is granted by override too.
+     // `totals.rollups` (stored totals, part 32) is granted by override.
+     // `advertising.text` (ad texts, part 41) is granted by override.
+     // `finance.periods` (period locks, part 15) likewise.
++    // `invoicing.core` (invoices, part 15) is granted by override.
+     for (const key of FEATURE_KEYS.filter(
+       (k) =>
+         k !== 'admin.core' &&
+@@ -107,7 +108,9 @@ export async function ensureStandardPlan(): Promise<void> {
+         k !== 'totals.rollups' &&
+         !k.startsWith('intake.') &&
+         !k.startsWith('advertising.') &&
+-        k !== 'finance.periods',
++        k !== 'finance.tax' &&
++        k !== 'finance.periods' &&
++        k !== 'invoicing.core',
+     )) {
+       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+         key,
+diff --git a/packages/server/test/inbox/kpi.test.ts b/packages/server/test/inbox/kpi.test.ts
+index b4361a700..c590b1fad 100644
+--- a/packages/server/test/inbox/kpi.test.ts
++++ b/packages/server/test/inbox/kpi.test.ts
+@@ -92,6 +92,7 @@ async function hookTenant(index: number): Promise<HookTenant> {
+     'inbox.ai.reply',
+     'webhooks.core',
+     'totals.rollups',
++    'invoicing.core',
+   ];
+   await grantFeatures(t.tenantId, features);
+   const mark = `kinb${index}x${newId().replaceAll('-', '').slice(-8)}`;
+diff --git a/packages/server/test/inbox/meta/kpi.test.ts b/packages/server/test/inbox/meta/kpi.test.ts
+index c8ca3b889..ce41ef6ce 100644
+--- a/packages/server/test/inbox/meta/kpi.test.ts
++++ b/packages/server/test/inbox/meta/kpi.test.ts
+@@ -62,10 +62,15 @@ const tenants: KpiTenant[] = [];
+ async function kpiTenant(index: number): Promise<KpiTenant> {
+   const t = await inboxTenant(`kinb4${index}`);
+   // Every job a stored message starts runs to its end: without the keys the runner skips
+-  // `inbox.reply` (the tenant's AI settings are off, so it answers nothing) and `webhooks.fanout`
+-  // (the tenant has no endpoint, so it queues nothing).
++  // `inbox.reply` (the tenant's AI settings are off, so it answers nothing), `webhooks.fanout`
++  // (the tenant has no endpoint, so it queues nothing) and `invoicing.recalc` (no invoices).
+   // `totals.rollups` too: without it the job `totals.plan` of the tenant's publish ends `skipped`.
+-  await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core', 'totals.rollups']);
++  await grantFeatures(t.tenantId, [
++    'inbox.ai.reply',
++    'webhooks.core',
++    'totals.rollups',
++    'invoicing.core',
++  ]);
+   const whatsapp = await metaChannel(t, 'whatsapp', { externalId: uniqueGraphId() });
+   const messenger = await metaChannel(t, 'messenger', { externalId: uniqueGraphId() });
+   const instagram = await metaChannel(t, 'instagram', { externalId: uniqueGraphId() });
+@@ -210,7 +215,7 @@ describe(`Meta webhook (${FULL ? 'KINB4, 300 webhooks' : 'short form, 30 webhook
+     // In parts, the jobs run after each: every message stored starts several jobs of one tenant
+     // (each event of its records has its own), and the harness takes a few of a tenant per pass,
+     // so all of them at once need more passes than `runJobsUntilIdle` allows before it says stuck.
+-    const PART = 20;
++    const PART = 10;
+     const want: NormalizedInbound[] = [];
+     for (let from = 0; from < bodies.length; from += PART) {
+       const posted: NormalizedInbound[] = [];
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 458f5e756..9c448b970 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1573,6 +1573,9 @@ importers:
+       '@erp/settings-registry':
+         specifier: workspace:*
+         version: link:../settings-registry
++      '@erp/tax':
++        specifier: workspace:*
++        version: link:../tax
+       '@erp/workflow':
+         specifier: workspace:*
+         version: link:../workflow
+@@ -1646,6 +1649,9 @@ importers:
+       '@erp/inbox-widget-client':
+         specifier: workspace:*
+         version: link:../inbox-widget-client
++      '@erp/ledger':
++        specifier: workspace:*
++        version: link:../ledger
+       '@hono/node-server':
+         specifier: 'catalog:'
+         version: 2.1.11(hono@4.13.23)
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index aef23546d..541a7f31a 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -3,9 +3,9 @@
+   "hash": "sha256",
+   "files": {
+     "docs/contracts/configuration.md": "f314899562d59c97158e1a18b216ade881922bef2a2071643f36eeb5e5e87098",
+-    "docs/contracts/permissions.md": "a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a",
++    "docs/contracts/permissions.md": "9b5d089d7f99a4b00909fd3a9d1247623a38a73cf3d76530d9cf5bac4ec84d39",
+     "docs/contracts/records.md": "dc06c123d6538b59d0c8c5b8b7c6e575f9988448430a2bda3b0eedb8fc1b4711",
+-    "docs/contracts/tenancy.md": "f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd",
++    "docs/contracts/tenancy.md": "d6e83e86ced645ce0e3a60b0c84a881916570acae92cc73752414a9eda83a671",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
+     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",
+@@ -35,8 +35,8 @@
+     "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",
+     "packages/permissions/test/contract/role-cache.test.ts": "98ce16ff10e5b28ac5d3529723093264dbf6f557894c36e87981ab2c6b2b80c0",
+     "packages/permissions/test/contract/support.ts": "a062f492ac3ba1c6d68f69185eb7f2f3c2bcf1d09e926aba64f552b7e20917a0",
+-    "packages/permissions/test/contract/system-importers.allow.json": "da24be97f60d303545781acff5aa0273b9ddc43806ef7666406b59cb39f9a249",
+-    "packages/permissions/test/contract/system-importers.test.ts": "e251e917cd2ed2948c90532f2736e3201a77de70034240ee598a7a48a11f254c",
++    "packages/permissions/test/contract/system-importers.allow.json": "78f47ee11a03f16140c9d4dca494ac62f4ca9f7cae583a5b699d27fd6757d601",
++    "packages/permissions/test/contract/system-importers.test.ts": "492a34f3e287b4fa165e14a5e89ff6f0776a30725a45d51daf6670fc6c03cf6d",
+     "packages/records/test/contract/expr-browser.test.ts": "c8acec1ab9fe2ecf0aa8108e2866e21fe67a56cd1519bf2248f27ce7779befac",
+     "packages/records/test/contract/expr-cases.json": "62606ce2d61e16bd32e9e87b8a26c1388d80fb5fdeeedbe3b69cba3419160515",
+     "packages/records/test/contract/expr-sql.test.ts": "a223bd18161a0f9ba463bc56b00c464d888531e34a08a4c26d048a6778940462",
+diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+index cdea8dfb9..faa51eccf 100644
+--- a/tools/seed/index.mjs
++++ b/tools/seed/index.mjs
+@@ -6,8 +6,9 @@
+ // stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
+ // the old form.
+ //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
+-//                 of that name, ten records per record type; acme also has sales2@acme.test
+-//                 (for tests that change roles) and branding (logo and two colours)
++//                 of that name, ten records per record type (none of a document table); acme
++//                 also has sales2@acme.test (for tests that change roles) and branding (logo and
++//                 two colours)
+ //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
+ //                 `core` and `org.units`, not public) without an override: the browser tests that
+ //                 need a workspace without a feature sign in here (e2e/README.md)
+@@ -29,6 +30,7 @@ import {
+   loadDbEnv as readDbEnv,
+   targetFromArgs,
+ } from '../../packages/db/src/env.ts';
++import { typedTable } from '../../packages/records/src/model/index.ts';
+ import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
+ import { errorText, standbyCleaner } from '../standby/secrets.mjs';
+ 
+@@ -128,11 +130,25 @@ export function seedOrder(types) {
+   return out;
+ }
+ 
++/**
++ * The record types the seed makes records of: all but documents, their lines and their rows. A
++ * document takes a legal entity and is numbered and posted, and its rows are the system's: made
++ * up values would be no invoice, and no role of the template may create one.
++ */
++export function seededTypes(types) {
++  return types.filter((t) => {
++    const table = t.storage === 'table' && t.table !== undefined ? typedTable(t.table) : null;
++    return !table?.document && !table?.parent;
++  });
++}
++
+ /** A value for a field of a seeded record; null where none is made. */
+ export function valueFor(field, type, i, ctx) {
+   const n = i + 1;
+   switch (field.type) {
+     case 'text':
++      // A country is its two-letter code: a type may have a rule that refuses anything else.
++      if (field.key.replace(/^x_/, '') === 'country') return 'SE';
+       return field.id === ctx.labelFieldId
+         ? `${cap(type.key.replace(/^x_/, ''))} ${n}`
+         : `${field.key.replace(/^x_/, '')} ${n}`;
+@@ -348,7 +364,7 @@ async function main({ storage, target }) {
+       actor: actorOf(adminId),
+     });
+     const created = new Map();
+-    const types = seedOrder(access.schema.types);
++    const types = seedOrder(seededTypes(access.schema.types));
+     for (const type of types) {
+       if (onlyTypeKey && type.key !== onlyTypeKey) continue;
+       const have = await store.list({ typeId: type.id, limit: 200 });
+diff --git a/tools/seed/template-intake.ts b/tools/seed/template-intake.ts
+index 29bb2b970..dfe7b99be 100644
+--- a/tools/seed/template-intake.ts
++++ b/tools/seed/template-intake.ts
+@@ -42,6 +42,7 @@ const TARGET_TYPES: Record<TargetField['type'], true> = {
+   multiReference: true,
+   attachment: true,
+   orgUnit: true,
++  legalEntity: true,
+ };
+ 
+ const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

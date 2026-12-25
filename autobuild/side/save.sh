@@ -3,7 +3,7 @@
 # uncommitted work of the running step as a patch. Commits autobuild/side and autobuild/handoff/T15I, nothing else.
 S=/tmp/claude-0/s/794011199913/scratchpad; cd /home/user/System_infra || exit 1
 D=autobuild/side; mkdir -p $D/merge3 $D/merge4
-cp $S/t15i-side-T15IS{06,07,08,09,10,12,13,15}.patch $S/side-*.lines $S/side-*.handback.md $S/gate.sh $S/save.sh $S/reset-db.sh $S/side-tools/port.cjs $D/
+cp $S/t15i-side-T15IS{06,07,09,10,12,13,15}.patch $S/side-*.lines $S/side-*.handback.md $S/gate.sh $S/save.sh $S/reset-db.sh $S/side-tools/port.cjs $D/
 cp $S/merge4/{repeat.sh,resolve.py,after.py,proof.py,proof2.py,try.sh,upgrade.sh,patches.sh,checks.sh,handback.md,review.md,results.txt,chain.sh,residual.txt} $S/merge4/*.patch $D/merge4/ 2>/dev/null
 [ -d $S/merge4/resolved ] && { rm -rf $D/merge4/resolved; cp -r $S/merge4/resolved $D/merge4/; }
 rm -f $D/wip-*.patch

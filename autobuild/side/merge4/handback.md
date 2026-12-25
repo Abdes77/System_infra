@@ -30,5 +30,9 @@ Suites: results.txt by HEAD line; what has no line there was not run.
 - On bcfc2a70 (without after.py): typecheck, lint, check, frozen, validate 0; records 4,167; api-contract, config, country packs, tax, intake 14,705; permissions 20,170; restore, crm-upgrade, fleet 254 passed.
 - tools on bcfc2a70: 38 red in 7 files: one real (after.py), the others name port 5432 in the test. Run again with the port changed: line `port` and `finder` in results.txt.
 - On the final tree b861d6bc (with after.py): typecheck, lint, check, frozen, validate 0. Import suites 5,503 passed, 7 red, all "timed out in 5000ms" (edge, profile-edge, xlsx) on a loaded machine: rerun alone is line `intake-red-alone`.
-- Still to come at 05:06 UTC, waiting for the lock: intake-red-alone, seed, port, finder, more (results.txt after "machine restarted"). chain.sh runs them.
 - After T15IS08 is in our head: resolve.py stops on permissions.md and system-importers if main's text of §6 clashes; T15IS08.on-merge4.patch shows the joined text (6.1 and 6.2 ours, 6.3 main's).
+- FINAL 05:50 UTC, on b861d6bc: 3 red import files alone 323 passed; tools/seed 393 passed; finder command 84 passed; more (server packs, money, permissions, webhooks, intake ...) 3,411 passed. Port swapped in tests that name 5432: 92 passed, 4 red that depend on the default port or on .env.test itself (files unchanged from T15D).
+
+## With T15IS08 (rehearsed 05:55 UTC on a detached snapshot of the main checkout's working files, f6dba419b)
+repeat.sh works there too; three more conflicts, each with a rule in resolve.py: permissions.md §6 (6.1, 6.2 ours, 6.3 main's; the tool writes merge line 9b5d089d), packages/server/test/inbox/kpi.test.ts and inbox/meta/kpi.test.ts (both feature keys). T15IS08.on-merge4.patch is then not needed.
+Checks on it: results.txt after "WITH T15IS08".

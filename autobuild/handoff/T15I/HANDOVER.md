@@ -1,19 +1,18 @@
 # Hand-over of track T15I (invoices), chain C
 
-Kept current with the pushed head: the account's usage may end at about 05:30 UTC on 25 December and comes back on Tuesday 29 December, 21:00 UTC. Another chain may go on from here. Last change: 25 December 2026, 05:15 UTC.
+Kept current with the pushed head: the account's usage may end at about 05:30 UTC on 25 December and comes back on Tuesday 29 December, 21:00 UTC. Another chain may go on from here. Last change: 25 December 2026, 06:00 UTC.
 Branch `claude/final-build-t15i`. The rules are `autobuild/CHAIN.md` (a track session), `autobuild/CHAIN_C.md`, `autobuild/COORDINATION.md`. `autobuild/state.json` is the truth about the steps; this file says what it does not.
 
 ## Where the track stands
 
 - Done and independently reviewed, 14 of 28: 05a, 02a, 06a, 01a, 04a, 11a, 11b, 16a, 05b, 02b, 01b, 05c, 14, 04.
-- In work: **T15IS08** (draft totals), build, attempt 1. No report yet, so not at its gate. Its uncommitted work is `autobuild/side/wip-T15IS08.patch`, against the branch head. Full verifies: the first exit 1 (3 failed of 86,621, two of them inbox KPI tests, recalc.test.ts passed); the second was cut off by a restart of the machine at 04:57; the third runs since 05:01.
-  The side agent renewed `t15i-side-T15IS08.patch` with a 30 s limit on two tests of recalc.test.ts that ran past 5 s under load on its cluster. That was NOT taken over: they passed in the full verify.
+- In work: **T15IS08** (draft totals): built, gate passed (9874eea6a; full verify exit 0, 86,559 passed; K1 0 leaks). Its independent review started at 05:58 UTC. If it has no finished `autobuild/reports/T15IS08.review.md`, run it again whole. It judges above all: the queue `automation` instead of `interactive`, one job per write of any record, four tests of other tracks changed in their set-up, and formulas computed on read.
 - Order after it: merge 4, 06, 07, 09, 10, 12, 13, 15, 16, 16b, 17, 18, 19, 20.
-- Reviews owed: T15IS08 (after its build), merge 4. Every review runs the step's tests and plants faults of its own; one that was cut off runs again whole.
+- Reviews owed: T15IS08, merge 4. Every review runs the step's tests and plants faults of its own; one that was cut off runs again whole.
 
 ## Prepared, not built and not reviewed
 
-In `autobuild/side/`: `t15i-side-<ID>.patch`, the lines for `docs/DECISIONS.md` in `side-<ID>.lines`, notes in `side-<ID>.handback.md`. They stack in this order: 08, 06, 07, 09, 10, 13, 15, and 12 after the merge. Tested by their author only.
+In `autobuild/side/`: `t15i-side-<ID>.patch`, the lines for `docs/DECISIONS.md` in `side-<ID>.lines`, notes in `side-<ID>.handback.md`. They stack in this order: 06, 07, 09, 10, 13, 15, and 12 after the merge. Tested by their author only.
 
 To use one: when `node autobuild/ab.mjs next` has issued the step as a build, `git apply --index --3way autobuild/side/t15i-side-<ID>.patch && git reset -q && cat autobuild/side/side-<ID>.lines >> docs/DECISIONS.md`, check that no file on the step's `protect` list changed, then start its builder: "read the draft line by line against the brief, repair, do not write anew". `gate.sh <next ID>` does the gate and this.
 `side-PLAN-NOTES.handback.md` holds the orchestrator's running notes: read the parts on a step before it is issued.
@@ -22,7 +21,7 @@ To use one: when `node autobuild/ab.mjs next` has issued the step as a build, `g
 
 **Merge 4, before T15IS06: T15D's e62ebe79c** (verified: 106,757 passed; it holds main 2e056ed73 with the VAT rule of pull request 201). Pause the loop before T15IS08's review gate (`ab.mjs pause`), gate, then merge.
 - `git merge --no-commit e62ebe79c`, resolved by `bash autobuild/side/merge4/repeat.sh <clean checkout> <our head> e62ebe79c` in a second worktree first. It stops on what it does not know, commits nothing, and its paths may need the folder of this clone. `merge4/handback.md` says how each of the 24 conflicts is resolved, `merge4/resolved-against-theirs.patch` holds the resolved files.
-- Rehearsed before T15IS08 was in our head. After it three more files conflict: `docs/contracts/permissions.md`, `packages/server/src/jobs/index.ts`, `tools/contract-frozen.json`; both sides stay (`merge4/T15IS08.on-merge4.patch` shows them on the merged tree).
+- Rehearsed before T15IS08 was in our head. Now it is, and three more files conflict: `docs/contracts/permissions.md`, `packages/server/src/jobs/index.ts`, `tools/contract-frozen.json`; both sides stay (`merge4/T15IS08.on-merge4.patch` shows them on the merged tree).
 - One repair of code is needed: main's import package did not know the field type `legalEntity` (`merge4/after.py`). Its last test run, packages/intake, was red with 7 failures before after.py had its tests; the run after that was cut off. Run `pnpm test packages/intake tools/seed`.
 - Results: `merge4/results.txt`. Then our own independent review, written to `autobuild/reports/T15Imerge4.review.md`, naming `docs/contracts/tenancy.md` by full path.
 - With it: the Needs of `autobuild/steps/T15IS16b.md` (201 comes through main, no branch of its own) and its line in `docs/DECISIONS.md`; point 4 of `autobuild/steps/T15IS17.md` (below).

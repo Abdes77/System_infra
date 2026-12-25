@@ -40,3 +40,11 @@ frozen exit 0 0s (with waiting) |
 validate exit 0 0s (with waiting) | 
 intake exit 1 317s (with waiting) |  Test Files 3 failed | 100 passed (103); Tests 7 failed | 5503 passed (5510);
 (machine restarted 04:57; same tree b861d6bc)
+intake-red-alone exit 0 2726s (with waiting) |  Test Files 3 passed (3); Tests 323 passed (323);
+seed exit 0 53s (with waiting) |  Test Files 12 passed (12); Tests 393 passed (393);
+port exit 1 23s (with waiting) |  Test Files 3 failed | 7 passed (10); Tests 4 failed | 92 passed (96);
+finder exit 0 21s (with waiting) |  Test Files 1 passed (1); Tests 84 passed (84);
+more exit 0 279s (with waiting) |  Test Files 135 passed (135); Tests 3411 passed | 1 skipped (3412);
+ M .env.test
+CHAIN END
+WITH T15IS08 (snapshot f6dba419b + e62ebe79c)

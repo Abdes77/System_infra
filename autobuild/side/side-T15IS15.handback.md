@@ -2,7 +2,7 @@
 
 Applies plainly after T15IS13; its content is the same.
 
-Results on this tree: <!--15-->not run yet.
+Results on this tree: typecheck, lint 0; the upgrade tests and `packages/config/test/templates` 36 of 36. <!--15b-->`check` not run yet.
 
 ---
 
