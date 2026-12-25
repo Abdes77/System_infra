@@ -58,6 +58,7 @@ export {
 } from './domain.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
+export { busySeconds } from './middleware/busy.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -72,6 +73,8 @@ export {
   SERVICE_RETRY_AFTER_SECONDS,
   serviceUnavailable,
   serviceUnavailableError,
+  tenantBusyError,
+  tenantBusyResponse,
 } from './middleware/errors.ts';
 export {
   hostingRefusal,

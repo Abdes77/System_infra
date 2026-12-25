@@ -9,7 +9,9 @@
 //    writes under way commit first and are rewound with the rest, later ones wait for the swap.
 //    Then it reads what is in force: the greatest live configuration version (and the draft's
 //    revision), the greatest version per table with one (versions.ts), and what each replay hook
-//    asks for in its step `before`;
+//    asks for in its step `before`. It also asks again what would give a right back (review.ts) and
+//    who would come back or be the owner (access.ts): anything the start did not confirm ends the
+//    run `access_review_required` (or `no_owner_after`) with nothing changed;
 // 3. locks the tenant's rows of every table the manifest marks `lockBeforeSwap` (the rows other
 //    writers of the tenant serialize on), so such a writer either committed before any row is
 //    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
@@ -21,6 +23,7 @@
 //    `records_copying` when the tenant's records are being moved, and `changed_since:
 //    storage_state` when the layout after the rows were replaced is not the one before (the
 //    check phase's guard could not see a change made after it);
+//    Records that stay deleted (deleted.ts) are deleted again before anything counts them;
 // 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
 //    a version a client can hold gets one above all the tenant ever had, so a save based on what
 //    was read before the swap is refused;
@@ -39,6 +42,9 @@
 // 5. sets aside the tenant's unprocessed outbox events made after the restore point (point.ts: also
 //    those of a change that began before it and committed after it), staff jobs
 //    (`job.staff.*`) excepted: they belong to the undone time and never go out;
+//    Then, for an undo, the events the undone restore had set aside wait again (outcomes.ts), and
+//    the built-in steps `notifications.sent.keep` and `inbox.takeover.keep` (outcomes.ts): what was
+//    sent stays sent, and a conversation a person took over stays with the person;
 // 6. runs every registered replay hook (none is needed for the built-in steps);
 // 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
 //    before the swap had the lock), the version each table got, with the event `tenant.restore.applied`.
@@ -72,23 +78,64 @@ import {
   type TenantWriteTx,
   TransactionTimeoutError,
 } from '@erp/db';
+import { jobEvent } from '@erp/jobs';
 import {
   lockTotals,
   rebuildRollups,
   storedRollups,
   TotalsBusy,
 } from '@erp/records/rollup-maintenance';
+import { checkAccessBeforeSwap, keepAccessPoint } from './access.ts';
 import { OUTBOX_IDS_MAX } from './count.ts';
+import {
+  cascadeFields,
+  checkFiles,
+  commentsToKeep,
+  DELETE_RULES_JOB,
+  deletedToKeep,
+  filesNotNamed,
+  type KnownDeletions,
+  keepComments,
+  keepDeleted,
+  knownDeletions,
+} from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
+import {
+  keepSent,
+  keepTakeovers,
+  liveOutcomes,
+  reopenEvents,
+  type SendsAtPoint,
+  sendsAtPoint,
+  setAsideSince,
+} from './outcomes.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
-import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
+import {
+  BUILT_IN_REPLAYS,
+  type GuardPrints,
+  guardPrints,
+  guardsChanged,
+  RECORDS_COPYING,
+  restoreReplays,
+} from './replay.ts';
+import {
+  accessReview,
+  type ConfirmedAccess,
+  confirmedAccess,
+  type ReviewPoint,
+  reviewPoint,
+  unconfirmed,
+} from './review.ts';
+import { publishedObjects } from './roles.ts';
 import { stagedTables } from './stage.ts';
 import {
   fixedKeys,
   LOCK_WRITERS,
+  type LoggedVersions,
   leaveEmptyForms,
   liveVersions,
+  loggedVersions,
   raiseVersions,
   versionedTables,
 } from './versions.ts';
@@ -432,18 +479,107 @@ interface SwapOutcome {
   detail: JsonObject;
   ids: string[];
   config: { version: number; from: number } | null;
+  /** The jobs of the delete rules of the records that stay deleted. */
+  rules: JsonObject[];
 }
 
+/** What the swap reads before its lock: the restore point never changes, the live rows do. */
+interface Prepared {
+  /** The pending events the snapshot holds (`eventsAtPoint`). */
+  known: readonly string[];
+  kept: Awaited<ReturnType<typeof keepAccessPoint>>;
+  review: ReviewPoint;
+  confirmed: ConfirmedAccess;
+  /** The snapshot's `guard` tables. */
+  guards: GuardPrints;
+  /** What the snapshot still had to send (outcomes.ts). */
+  sends: SendsAtPoint;
+  /** The events an earlier restore set aside that this one brings back. */
+  reopen: readonly string[];
+  /** The fields whose rule is `cascade`, now or at the restore point (deleted.ts). */
+  cascade: readonly string[];
+  /** The deletions since the point, read before the lock. */
+  deletions: KnownDeletions;
+  /** The versions the audit log names, read before the lock. */
+  logged: LoggedVersions;
+}
+
+/** The tables whose rows get a new version. */
+async function versionedNow(ctx: PhaseContext, q: Query, records: string): Promise<string[]> {
+  const tables = await stagedTables(q, ctx.manifest);
+  // A `guard` table is the snapshot's already, and a raised row would refuse the undo.
+  return versionedTables(
+    q,
+    tables.filter((t) => ctx.manifest[t]?.restore === 'restore'),
+    records,
+  );
+}
+
+async function prepare(ctx: PhaseContext): Promise<Prepared> {
+  const run = ctx.run;
+  const db = getTenantDb(run.tenantId, 'admin');
+  const snapshot = await ctx.snapshotTenant();
+  const kept = await keepAccessPoint(ctx);
+  const review = await reviewPoint(snapshot);
+  const confirmed = await confirmedAccess(run);
+  const cascade = cascadeFields([review.config, await publishedObjects(db)]);
+  // Saved before anything is replaced: the auth phase after the swap needs no snapshot.
+  await ctx.renew();
+  return {
+    known: await eventsAtPoint(db, snapshot, run.tenantId, run.at),
+    kept,
+    review,
+    cascade,
+    deletions: await knownDeletions(db, run, confirmed.preview, cascade),
+    confirmed,
+    guards: await guardPrints(snapshot, ctx.manifest),
+    sends: await sendsAtPoint(snapshot),
+    reopen: await setAsideSince(db, snapshot, run.at, {
+      outbox: OUTBOX_TABLES,
+      audit: AUDIT_LOG_SOURCE,
+      action: APPLIED_ACTION,
+      staffTopic: STAFF_TOPIC,
+    }),
+    logged: await db.read(async (tx) => {
+      const q = queryOf(tx);
+      return loggedVersions(q, run.tenantId, await versionedNow(ctx, q, tx.storage.records), {
+        kind: RUN_OBJECT,
+        action: APPLIED_ACTION,
+      });
+    }),
+  };
+}
+
+/** The transaction as a database handle, for what reads through one. */
+const within = (tx: TenantWriteTx): TenantDb => ({
+  tenantId: tx.tenantId,
+  read: (fn) => fn(tx),
+});
+
 /**
- * The swap's change; `known`: the pending events the snapshot holds (`eventsAtPoint`); `locked` is
- * called once the tenant's records lock is held.
+ * Only what the start confirmed comes back (docs/DECISIONS.md F12-1): asked once more with every
+ * write of the tenant held, so nothing can change between this answer and the swap. The run may
+ * have waited hours since it counted (`needs_command`).
  */
+async function checkReviewed(
+  ctx: PhaseContext,
+  tx: TenantWriteTx,
+  { review, confirmed, kept }: Prepared,
+): Promise<void> {
+  const now = await accessReview(within(tx), review);
+  const more = unconfirmed(now.review, confirmed.review);
+  if (more.length > 0) throw new RestoreRefusal('access_review_required', more);
+  await checkAccessBeforeSwap(ctx, kept, confirmed.giveBack);
+}
+
+/** The swap's change; `locked` is called once the tenant's records lock is held. */
 function swapChange(
   ctx: PhaseContext,
-  known: readonly string[],
+  prepared: Prepared,
   locked: () => void,
 ): Change<SwapOutcome> {
   const run = ctx.run;
+  const { known } = prepared;
   return {
     actor: { userId: null, staffId: run.requestedBy, requestId: run.id },
     action: APPLIED_ACTION,
@@ -471,6 +607,7 @@ function swapChange(
       // 1. The applied-row check: a swap that committed before a stop is never run again.
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);
+      if (ctx.refuseSwap !== undefined) throw new RestoreRefusal(ctx.refuseSwap);
       // 2. No write of the tenant from here on: one under way commits first and is rewound with
       // the rest. So what is read now is what was in force, and no version is given meanwhile.
       // While this waits, every later write of the tenant waits behind it, so it gives up soon and
@@ -487,6 +624,10 @@ function swapChange(
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
+      // A `guard` table is replaced below: a row written since the check phase would be lost.
+      const [guarded] = await guardsChanged(within(tx), prepared.guards);
+      if (guarded !== undefined) throw new RestoreRefusal(`changed_since:${guarded}`);
+      await checkReviewed(ctx, tx, prepared);
       // The locks first: the deletes below do not see a row a writer commits after they began.
       await lockBeforeSwap(q, tx.tenantId, ctx.manifest);
       const tables = await stagedTables(q, ctx.manifest);
@@ -496,16 +637,26 @@ function swapChange(
         const info = ctx.manifest[t];
         if (info?.restore === 'counter') merge[t] = [...(info.columns ?? [])];
       }
-      // A `guard` table is the snapshot's already, and a raised row would refuse the undo.
-      const versioned = await versionedTables(
+      const versioned = await versionedNow(ctx, q, tx.storage.records);
+      const held = await liveVersions(
         q,
-        replace.filter((t) => ctx.manifest[t]?.restore === 'restore'),
-        tx.storage.records,
+        tx.tenantId,
+        versioned,
+        { kind: RUN_OBJECT, action: APPLIED_ACTION },
+        prepared.logged,
       );
-      const held = await liveVersions(q, tx.tenantId, versioned, {
-        kind: RUN_OBJECT,
-        action: APPLIED_ACTION,
-      });
+      const records = tx.storage.records === 'split' ? 'records_v2' : 'records';
+      const deletions = await deletedToKeep(
+        tx,
+        run,
+        records,
+        prepared.confirmed.preview,
+        prepared.cascade,
+        prepared.deletions,
+      );
+      const files = await filesNotNamed(q, run, records, prepared.confirmed.preview);
+      const comments = await commentsToKeep(q, run, prepared.confirmed.preview);
+      const outcomes = await liveOutcomes(q, tx.tenantId, prepared.sends);
       const keys = await fixedKeys(q, tx.tenantId, versioned);
       const hooks = restoreReplays();
       const hookContext = () => ({ runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
@@ -530,6 +681,10 @@ function swapChange(
       if (layout?.value !== tx.storage.records) {
         throw new RestoreRefusal('changed_since:storage_state');
       }
+      // The records that stay deleted, before anything counts the restored ones.
+      const keptDeleted = await keepDeleted(tx, records, deletions, prepared.cascade);
+      await checkFiles(q, tx.tenantId, files);
+      const keptComments = await keepComments(q, tx.tenantId, comments);
       // 4. records.versions.raise, before any step that reads a version.
       await leaveEmptyForms(q, tx.tenantId, keys);
       const versions = await raiseVersions(q, tx.tenantId, held);
@@ -541,13 +696,18 @@ function swapChange(
       const totals = await rebuildTotals(tx, run.at, known);
       // 5. The outbox.
       const outbox = await setAsideEvents(q, tx.tenantId, run.at, known);
+      // 5. An undo: the events the restore it undoes had set aside.
+      const reopened = await reopenEvents(q, tx.tenantId, prepared.reopen, OUTBOX_TABLES);
+      // 5. notifications.sent.keep and inbox.takeover.keep.
+      await keepSent(q, tx.tenantId, prepared.sends, outcomes);
+      await keepTakeovers(q, tx.tenantId, outcomes);
       // 6. The replay hooks, after the rows are loaded.
       for (const [n, hook] of hooks.entries()) await hook.run(tx, hookContext(), before[n]);
       // 7. The detail: counts and times only.
       const detail: JsonObject = {
         runId: run.id,
         tables: counts,
-        outbox: { setAside: outbox.setAside, byTopic: outbox.byTopic },
+        outbox: { setAside: outbox.setAside, byTopic: outbox.byTopic, ...reopened },
         undoAt,
         swappedAt,
         ms: Math.round(performance.now() - began),
@@ -557,7 +717,12 @@ function swapChange(
         totals: { marked: totals },
       };
       if (config !== null) detail.config = config;
-      return { detail, ids: outbox.ids, config };
+      if (keptDeleted.total > 0) {
+        detail.keptDeleted = keptDeleted.total;
+        detail.keptAlong = keptDeleted.along;
+      }
+      if (keptComments > 0) detail.keptComments = keptComments;
+      return { detail, ids: outbox.ids, config, rules: keptDeleted.rules };
     },
     audit: (o: SwapOutcome): Json => o.detail,
     events: (o: SwapOutcome): OutboxEvent[] => {
@@ -572,6 +737,7 @@ function swapChange(
           payload: { version: o.config.version, source: 'rollback' },
         });
       }
+      for (const rule of o.rules) events.push(jobEvent(DELETE_RULES_JOB, rule));
       return events;
     },
   };
@@ -590,14 +756,10 @@ const WRITERS_TRIES = 20;
  * a row), a tool of the migrator can. A lock not granted later on, in a hook say, is an error as any
  * other. After the last try the run stays in its phase (`swap_busy`) and is resumed.
  */
-async function swapOnce(
-  db: TenantDb,
-  ctx: PhaseContext,
-  known: readonly string[],
-): Promise<SwapOutcome> {
+async function swapOnce(db: TenantDb, ctx: PhaseContext, prepared: Prepared): Promise<SwapOutcome> {
   for (let n = 1; ; n++) {
     let held = false;
-    const change = swapChange(ctx, known, () => {
+    const change = swapChange(ctx, prepared, () => {
       held = true;
     });
     try {
@@ -623,10 +785,14 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
     ...ctx.run.report,
     swap: { ms: Number(detail.ms) || 0, tables: asObject(detail.tables) },
     undoAt: typeof detail.undoAt === 'string' ? detail.undoAt : null,
+    keptDeleted: Number(detail.keptDeleted) || 0,
+    keptAlong: Number(detail.keptAlong) || 0,
+    keptComments: Number(detail.keptComments) || 0,
     outbox: {
       setAside: Number(outbox.setAside) || 0,
       byTopic: asObject(outbox.byTopic),
       ids,
+      reopened: Number(outbox.reopened) || 0,
     },
   };
 }
@@ -643,8 +809,7 @@ export const swappingPhase: RestorePhase = async (ctx) => {
   let detail: JsonObject;
   let ids: string[];
   try {
-    const known = await eventsAtPoint(db, await ctx.snapshotTenant(), run.tenantId, run.at);
-    const outcome = await swapOnce(db, ctx, known);
+    const outcome = await swapOnce(db, ctx, await prepare(ctx));
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {
