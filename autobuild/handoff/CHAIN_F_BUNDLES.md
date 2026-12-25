@@ -35,3 +35,10 @@ Deploy lines so far:
 
 - TIP8 and TIP2: take TIP1's words from 09fc4efdec5 (`claude/final-build-tip1`), not a678d6452. Count a published text with `[...text].length`. `wordsIn` also lists `$t( words:...` with `known: false`: refuse every use that is not known.
 - Repairs 14 (a paid sign-up whose webhook fails) and repairs 15 (two tests red at random) are begun in local worktrees; the plan of 14 is in `autobuild/handoff/chain-f-repairs-10.md` on `claude/chain-f-repairs-10`.
+
+## State at 09:15 UTC, 25 December 2026
+
+- Main 0f415bde37. Pull request 214 is at the lane's head, pushed at 0e5f3ffedd; then 222 = bundle 1 (5db49481b2, whole verify under way in the session Repairs 3).
+- Bundle 2 (`claude/chain-f-bundle-2`, 0a3aa1cbb0, main 25691b4a5d inside): approved and joined are repairs 4, 5/10 (64bb55f1b5), 6, 7 (748adb22cb), 8, 9 (2db72ad8f5), 13, 15 (9655fb8104), 16 (788cfb3743), the deletion job and the second-factor page (f382f0468a). Joins to be read: `ai/allowance.ts` holds the one limit rule; `jobs/src/schedules.ts` reads the tenants before the claim and calls `onClaimed` right after it; 15 alert rules.
+- Still to join: 1 (e1ae8d012a, second look), 7's follow-ups (134cf0246a, third look), 12, 14 (being corrected), 15's two follow-ups, the export without secrets. Repairs 18 (4611f2686b, release order) and 19 (the import's speed test) are in review and being built; each may land alone.
+- Places: the two repair sessions end soon; then TUI05 and TUI18 on copies (order 844), then TIMPS1, TIMPU2, T15I, T15D.
