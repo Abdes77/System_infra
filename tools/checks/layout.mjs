@@ -8,6 +8,7 @@ const expected = {
   apps: ['client', 'admin', 'portal', 'worker'],
   packages: [
     'ads-signals',
+    'finder',
     'automations',
     'experiment-rules',
     'experiments',

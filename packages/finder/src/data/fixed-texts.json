@@ -1,0 +1,245 @@
+{
+  "sv": {
+    "letter": {
+      "who": "Det här är ett kommersiellt brev (marknadsföring) från {legalName}",
+      "postal_address": "Postadress: {postalAddress}",
+      "where_found": "Vi skriver eftersom ert företag kan ha nytta av vårt erbjudande. Vi hittade er e-postadress den {on} på den här sidan: {url}",
+      "stop_link": "På den här sidan stoppar ni alla brev med ett enda tryck på en knapp. Där står också vilka uppgifter vi har om er och vilka rättigheter ni har: {stopUrl}",
+      "is_advertising": "Det här är en annons."
+    },
+    "stopPage": {
+      "title": "Inga fler brev",
+      "who": "Ansvarig för uppgifterna är avsändaren: {legalName}",
+      "reach": "Ni når avsändaren på postadressen {postalAddress} eller genom att svara på brevet.",
+      "data": "Vi har de uppgifter om er som står i listan.",
+      "data_name": "Namn",
+      "data_address": "Adress",
+      "data_phone": "Telefon",
+      "data_email": "E-post",
+      "data_website": "Webbplats",
+      "source_page": "Uppgifterna kommer från den här sidan, läst den {on}: {url}",
+      "source_open_data": "Uppgifterna kommer från öppna data: {name}, hämtade den {on}.",
+      "purpose": "Ändamålet är att erbjuda företaget något det kan behöva: ett brev och högst en påminnelse, och inget mer från den här avsändaren under de närmaste 12 månaderna.",
+      "basis": "Den rättsliga grunden är ett berättigat intresse av direktmarknadsföring.",
+      "recipients": "Uppgifterna tas emot av avsändaren och av de tjänster som arbetar åt avsändaren: den här plattformen, dess driftleverantör, e-postleverantören och en språkmodell.",
+      "transfer": "Dessa tjänster kan behandla uppgifter i andra länder, med de avtal som lagen kräver. Ni kan be avsändaren om en kopia av avtalen.",
+      "kept": "Uppgifterna sparas i 28 dagar om inget brev har skickats, annars i 25 månader efter det senaste brevet. Ett stopp sparas för alltid, bara som en kod som inte visar något namn.",
+      "scored": "Ett program rangordnar företag efter vad som står på deras offentliga webbplats. Inget beslut med rättslig verkan följer av det.",
+      "right_see": "Ni har rätt att få se uppgifterna.",
+      "right_correct": "Ni har rätt att få dem rättade.",
+      "right_erase": "Ni har rätt att få dem raderade.",
+      "right_restrict": "Ni har rätt att få behandlingen begränsad.",
+      "right_object": "Ni har rätt att när som helst invända mot behandlingen, utan att ange skäl.",
+      "complain_general": "Ni kan klaga hos dataskyddsmyndigheten i ert land.",
+      "button": "Stoppa alla brev",
+      "done": "Sparat. Ingen skriver till er via den här plattformen igen.",
+      "gone": "Uppgifterna om det här brevet finns inte längre. Knappen stoppar ändå alla brev."
+    },
+    "caller": {
+      "who": "Du ringer för {legalName}",
+      "source_page": "Numret kommer från den här sidan, läst den {on}: {url}",
+      "source_open_data": "Numret kommer från öppna data: {name}, hämtade den {on}.",
+      "no": "Säger de nej, för in det som stopp direkt."
+    }
+  },
+  "fi": {
+    "letter": {
+      "who": "Tämä on kaupallinen viesti (markkinointia), jonka lähettäjä on {legalName}",
+      "postal_address": "Postiosoite: {postalAddress}",
+      "where_found": "Kirjoitamme, koska tarjouksestamme voi olla hyötyä yrityksellenne. Löysimme sähköpostiosoitteenne {on} tältä sivulta: {url}",
+      "stop_link": "Tällä sivulla lopetatte kaikki viestit yhdellä painikkeen painalluksella. Sivulla kerrotaan myös, mitä tietoja meillä on teistä ja mitä oikeuksia teillä on: {stopUrl}",
+      "is_advertising": "Tämä on mainos."
+    },
+    "stopPage": {
+      "title": "Ei enää viestejä",
+      "who": "Tiedoista vastaa lähettäjä: {legalName}",
+      "reach": "Tavoitatte lähettäjän postiosoitteesta {postalAddress} tai vastaamalla viestiin.",
+      "data": "Meillä on teistä luettelossa näkyvät tiedot.",
+      "data_name": "Nimi",
+      "data_address": "Osoite",
+      "data_phone": "Puhelin",
+      "data_email": "Sähköposti",
+      "data_website": "Verkkosivusto",
+      "source_page": "Tiedot ovat peräisin tältä sivulta, luettu {on}: {url}",
+      "source_open_data": "Tiedot ovat peräisin avoimesta datasta: {name}, haettu {on}.",
+      "purpose": "Tarkoitus on tarjota yritykselle jotakin, mitä se voi tarvita: yksi viesti ja enintään yksi muistutus, eikä mitään muuta tältä lähettäjältä seuraavien 12 kuukauden aikana.",
+      "basis": "Oikeusperuste on oikeutettu etu suoramarkkinointiin.",
+      "recipients": "Tiedot saavat lähettäjä ja sen lukuun toimivat palvelut: tämä alusta, sen palvelintilan tarjoaja, sähköpostipalvelu ja kielimalli.",
+      "transfer": "Nämä palvelut voivat käsitellä tietoja muissa maissa lain vaatimien sopimusten nojalla. Voitte pyytää lähettäjältä kopion sopimuksista.",
+      "kept": "Tietoja säilytetään 28 päivää, jos viestiä ei ole lähetetty, muuten 25 kuukautta viimeisen viestin jälkeen. Kielto säilytetään pysyvästi, vain koodina, josta ei näy nimeä.",
+      "scored": "Ohjelma asettaa yritykset järjestykseen sen perusteella, mitä niiden julkisella verkkosivustolla kerrotaan. Siitä ei seuraa päätöstä, jolla olisi oikeusvaikutuksia.",
+      "right_see": "Teillä on oikeus saada nähdä tiedot.",
+      "right_correct": "Teillä on oikeus saada ne oikaistuiksi.",
+      "right_erase": "Teillä on oikeus saada ne poistetuiksi.",
+      "right_restrict": "Teillä on oikeus rajoittaa niiden käsittelyä.",
+      "right_object": "Teillä on oikeus vastustaa käsittelyä milloin tahansa, syytä ilmoittamatta.",
+      "complain_general": "Voitte tehdä valituksen oman maanne tietosuojaviranomaiselle.",
+      "button": "Lopeta kaikki viestit",
+      "done": "Tallennettu. Kukaan ei enää kirjoita teille tämän alustan kautta.",
+      "gone": "Tähän viestiin liittyviä tietoja ei enää ole. Painike lopettaa silti kaikki viestit."
+    },
+    "caller": {
+      "who": "Soitat yrityksen {legalName} puolesta.",
+      "source_page": "Numero on peräisin tältä sivulta, luettu {on}: {url}",
+      "source_open_data": "Numero on peräisin avoimesta datasta: {name}, haettu {on}.",
+      "no": "Jos vastaus on ei, kirjaa se heti kielloksi."
+    }
+  },
+  "nb": {
+    "letter": {
+      "who": "Dette er et kommersielt brev (markedsføring) fra {legalName}",
+      "postal_address": "Postadresse: {postalAddress}",
+      "where_found": "Vi skriver fordi virksomheten deres kan ha nytte av tilbudet vårt. Vi fant e-postadressen deres {on} på denne siden: {url}",
+      "stop_link": "På denne siden stopper dere alle brev med ett trykk på en knapp. Der står det også hvilke opplysninger vi har om dere, og hvilke rettigheter dere har: {stopUrl}",
+      "is_advertising": "Dette er en annonse."
+    },
+    "stopPage": {
+      "title": "Ingen flere brev",
+      "who": "Ansvarlig for opplysningene er avsenderen: {legalName}",
+      "reach": "Dere når avsenderen på postadressen {postalAddress} eller ved å svare på brevet.",
+      "data": "Vi har de opplysningene om dere som står i listen.",
+      "data_name": "Navn",
+      "data_address": "Adresse",
+      "data_phone": "Telefon",
+      "data_email": "E-post",
+      "data_website": "Nettsted",
+      "source_page": "Opplysningene er hentet fra denne siden, lest {on}: {url}",
+      "source_open_data": "Opplysningene kommer fra åpne data: {name}, hentet {on}.",
+      "purpose": "Formålet er å tilby virksomheten noe den kan ha behov for: ett brev og høyst én påminnelse, og ikke noe mer fra denne avsenderen de neste 12 månedene.",
+      "basis": "Det rettslige grunnlaget er berettiget interesse i direkte markedsføring.",
+      "recipients": "Opplysningene mottas av avsenderen og av tjenestene som arbeider for avsenderen: denne plattformen, driftsleverandøren, e-postleverandøren og en språkmodell.",
+      "transfer": "Disse tjenestene kan behandle opplysninger i andre land, med de avtalene loven krever. Dere kan be avsenderen om en kopi av avtalene.",
+      "kept": "Opplysningene lagres i 28 dager når det ikke er sendt brev, ellers i 25 måneder etter det siste brevet. En stopp lagres for alltid, bare som en kode som ikke viser noe navn.",
+      "scored": "Et program rangerer virksomheter etter hva som står på virksomhetenes offentlige nettsteder. Det følger ingen avgjørelse med rettsvirkning av dette.",
+      "right_see": "Dere har rett til å få se opplysningene.",
+      "right_correct": "Dere har rett til å få dem rettet.",
+      "right_erase": "Dere har rett til å få dem slettet.",
+      "right_restrict": "Dere har rett til å få behandlingen begrenset.",
+      "right_object": "Dere har rett til å protestere mot behandlingen når som helst, uten å oppgi grunn.",
+      "complain_general": "Dere kan klage til personvernmyndigheten i landet deres.",
+      "button": "Stopp alle brev",
+      "done": "Lagret. Ingen skriver til dere gjennom denne plattformen igjen.",
+      "gone": "Opplysningene om dette brevet finnes ikke lenger. Knappen stopper likevel alle brev."
+    },
+    "caller": {
+      "who": "Du ringer for {legalName}",
+      "source_page": "Nummeret er hentet fra denne siden, lest {on}: {url}",
+      "source_open_data": "Nummeret kommer fra åpne data: {name}, hentet {on}.",
+      "no": "Sier de nei, før det inn som stopp med en gang."
+    }
+  },
+  "fr": {
+    "letter": {
+      "who": "Ceci est un message commercial (publicité) envoyé par {legalName}",
+      "postal_address": "Adresse postale : {postalAddress}",
+      "where_found": "Nous vous écrivons parce que notre offre peut être utile à votre entreprise. Nous avons trouvé votre adresse électronique le {on} sur cette page : {url}",
+      "stop_link": "Sur cette page, un seul clic sur un bouton arrête tous les messages. Elle indique aussi les données que nous avons sur vous et vos droits : {stopUrl}",
+      "is_advertising": "Ceci est une publicité."
+    },
+    "stopPage": {
+      "title": "Plus aucun message",
+      "who": "Le responsable du traitement est l'expéditeur : {legalName}",
+      "reach": "Vous pouvez joindre l'expéditeur à son adresse postale {postalAddress} ou en répondant au message.",
+      "data": "La liste montre les données que nous avons sur vous.",
+      "data_name": "Nom",
+      "data_address": "Adresse",
+      "data_phone": "Téléphone",
+      "data_email": "Adresse électronique",
+      "data_website": "Site web",
+      "source_page": "Ces données viennent de cette page, consultée le {on} : {url}",
+      "source_open_data": "Ces données viennent de données ouvertes : {name}, consultées le {on}.",
+      "purpose": "La finalité est de proposer à l'entreprise quelque chose dont elle peut avoir besoin : un message et au plus un rappel, et rien de plus de cet expéditeur pendant les 12 prochains mois.",
+      "basis": "La base légale est l'intérêt légitime à la prospection directe.",
+      "recipients": "Les destinataires sont l'expéditeur et les services qui travaillent pour lui : cette plateforme, son hébergeur, le fournisseur de messagerie et un modèle de langage.",
+      "transfer": "Ces services peuvent traiter des données dans d'autres pays, avec les contrats que la loi exige. Vous pouvez demander à l'expéditeur une copie de ces contrats.",
+      "kept": "Les données sont conservées 28 jours lorsqu'aucun message n'a été envoyé, sinon 25 mois après le dernier. Une opposition est conservée sans limite de durée, seulement sous la forme d'un code qui ne montre aucun nom.",
+      "scored": "Un programme classe les entreprises d'après ce que dit leur site web public. Aucune décision produisant des effets juridiques n'en découle.",
+      "right_see": "Vous avez le droit d'accéder à vos données.",
+      "right_correct": "Vous avez le droit de les faire rectifier.",
+      "right_erase": "Vous avez le droit de les faire effacer.",
+      "right_restrict": "Vous avez le droit de faire limiter leur traitement.",
+      "right_object": "Vous avez le droit de vous opposer à leur traitement à tout moment, sans donner de raison.",
+      "complain_general": "Vous pouvez saisir l'autorité de protection des données de votre pays.",
+      "button": "Arrêter tous les messages",
+      "done": "C'est enregistré. Plus personne ne vous écrira par cette plateforme.",
+      "gone": "Les informations sur ce message ne sont plus conservées. Le bouton arrête tout de même tous les messages."
+    },
+    "caller": {
+      "who": "Vous appelez pour {legalName}",
+      "source_page": "Le numéro vient de cette page, consultée le {on} : {url}",
+      "source_open_data": "Le numéro vient de données ouvertes : {name}, consultées le {on}.",
+      "no": "Si la personne dit non, enregistrez tout de suite une opposition."
+    }
+  },
+  "en": {
+    "letter": {
+      "who": "This is a commercial letter (marketing) from {legalName}",
+      "postal_address": "Postal address: {postalAddress}",
+      "where_found": "We are writing because our offer may be useful to your business. We found your e-mail address on {on} on this page: {url}",
+      "stop_link": "On this page one press of a button stops all letters. It also says which data we have about you and which rights you have: {stopUrl}",
+      "is_advertising": "This is an advertisement."
+    },
+    "stopPage": {
+      "title": "No more letters",
+      "who": "The sender is responsible for your data: {legalName}",
+      "reach": "You can reach the sender at its postal address, {postalAddress}, or by answering the letter.",
+      "data": "The list shows the data we have about you.",
+      "data_name": "Name",
+      "data_address": "Address",
+      "data_phone": "Telephone",
+      "data_email": "E-mail",
+      "data_website": "Website",
+      "source_page": "The data comes from this page, read on {on}: {url}",
+      "source_open_data": "The data comes from open data: {name}, read on {on}.",
+      "purpose": "The purpose is to offer the business something it may need: one letter and at most one reminder, and nothing more from this sender for the next 12 months.",
+      "basis": "The legal basis is legitimate interest in direct marketing.",
+      "recipients": "The data is received by the sender and by the services that work for it: this platform, its hosting, the mail provider and a language model.",
+      "transfer": "These services may process data in other countries, under the contracts the law requires. You can ask the sender for a copy of these contracts.",
+      "kept": "The data is kept for 28 days when no letter was sent, otherwise for 25 months after the last letter. A stop is kept for ever, only as a code that shows no name.",
+      "scored": "A program ranks businesses by what their public website says. No decision with a legal effect follows from it.",
+      "right_see": "You have the right to see your data.",
+      "right_correct": "You have the right to have it corrected.",
+      "right_erase": "You have the right to have it erased.",
+      "right_restrict": "You have the right to have its use restricted.",
+      "right_object": "You have the right to object to the use of your data at any time, without giving a reason.",
+      "complain_general": "You can complain to the data protection authority of your country.",
+      "button": "Stop all letters",
+      "done": "Stored. Nobody will write to you through this platform again.",
+      "gone": "The details of this letter are no longer on record. The button still stops all letters."
+    },
+    "caller": {
+      "who": "You are calling for {legalName}",
+      "source_page": "The number comes from this page, read on {on}: {url}",
+      "source_open_data": "The number comes from open data: {name}, read on {on}.",
+      "no": "If they say no, enter it as a stop at once."
+    }
+  },
+  "complaint": {
+    "SE": {
+      "sv": "Klagomål om personuppgifter: Integritetsskyddsmyndigheten (IMY), https://www.imy.se"
+    },
+    "FI": {
+      "fi": "Valitukset henkilötietojen käsittelystä: Tietosuojavaltuutetun toimisto, https://tietosuoja.fi",
+      "sv": "Klagomål om personuppgifter: Dataombudsmannens byrå, https://tietosuoja.fi/sv"
+    },
+    "NO": {
+      "nb": "Klage om personopplysninger: Datatilsynet, https://www.datatilsynet.no"
+    },
+    "FR": {
+      "fr": "Plaintes concernant les données personnelles : CNIL, https://www.cnil.fr/fr/plaintes"
+    },
+    "IE": {
+      "en": "Complaints about data protection: Data Protection Commission, https://www.dataprotection.ie"
+    },
+    "GB": {
+      "en": "Complaints about data protection: Information Commission (ICO), https://ico.org.uk/make-a-complaint"
+    },
+    "US": {
+      "en": "Complaints about commercial e-mail (CAN-SPAM): Federal Trade Commission, https://reportfraud.ftc.gov"
+    },
+    "CA": {
+      "en": "Complaints about privacy: Office of the Privacy Commissioner of Canada, https://www.priv.gc.ca/en/report-a-concern/",
+      "fr": "Plaintes concernant la vie privée : Commissariat à la protection de la vie privée du Canada, https://www.priv.gc.ca/fr/signaler-des-preoccupations/"
+    }
+  }
+}

@@ -164,6 +164,8 @@ const allowedMajor = {
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
+  // Registered domain of a host name, for the business keys of @erp/finder (TLFKS01a; MIT).
+  tldts: '7',
   // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
   // Guesses the encoding of a text file.
   chardet: '2',

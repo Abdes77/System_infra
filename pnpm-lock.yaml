@@ -321,6 +321,9 @@ catalogs:
     tlds:
       specifier: 1.261.0
       version: 1.261.0
+    tldts:
+      specifier: 7.6.10
+      version: 7.6.10
     tsx:
       specifier: 4.23.15
       version: 4.23.15
@@ -1157,6 +1160,25 @@ importers:
 
   packages/experiments:
     devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/finder:
+    dependencies:
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.17
+      tldts:
+        specifier: 'catalog:'
+        version: 7.6.10
+    devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -6817,6 +6839,10 @@ packages:
   tldts-icann@7.6.10:
     resolution: {integrity: sha512-yKBxFUjq/R9FYT+01rzRsmI7ao3MkNf9bc9aHBxXVrGWErT7/f6jMktJk3/mGjLvdQYlngVSwBELFwKu3VRE4A==}
 
+  tldts@7.6.10:
+    resolution: {integrity: sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==}
+    hasBin: true
+
   token-types@6.2.0:
     resolution: {integrity: sha512-s9euYHM//T3loJtbNUYdbAzsMlvKBeRS+XCLFy+UGosMQH19Hwjap5k19i4PPAEJJBsVIpMpVTxl4fIqCuNfUg==}
     engines: {node: '>=14.16'}
@@ -12165,6 +12191,10 @@ snapshots:
   tldts-core@7.6.10: {}
 
   tldts-icann@7.6.10:
+    dependencies:
+      tldts-core: 7.6.10
+
+  tldts@7.6.10:
     dependencies:
       tldts-core: 7.6.10
 

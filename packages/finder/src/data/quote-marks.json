@@ -1,0 +1,9 @@
+{
+  "verbs": "wrote|skrev|kirjoitti|a\\sécrit",
+  "own": "(?:i|we|jag|vi|jeg) (?:wrote|skrev)|skrev (?:jag|vi|jeg)",
+  "openings": "on|den|le|am|el|mån|tis|ons|tor|fre|lör|sön|man|tir|lør|søn|ma|ti|ke|to|pe|la|su",
+  "from": "from|från|lähettäjä|fra|de",
+  "headers": "from|sent|date|to|cc|bcc|subject|reply-to|från|skickat|datum|till|kopia|ämne|lähettäjä|lähetetty|päivämäärä|vastaanottaja|kopio|aihe|fra|sendt|dato|til|kopi|emne|de|envoyé|à|objet",
+  "dashed": "forwarded message|original message|vidarebefordrat meddelande|ursprungligt meddelande|originalmeddelande|välitetty viesti|alkuperäinen viesti|videresendt melding|opprinnelig melding|message transféré|message d'origine|message original",
+  "lines": "begin forwarded message:|vidarebefordrat brev:|videresendt melding:|välitetty viesti alkaa:|début du message (?:transféré|réexpédié)\\s?:"
+}

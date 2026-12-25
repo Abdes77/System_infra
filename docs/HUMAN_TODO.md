@@ -1631,6 +1631,20 @@ From `docs/design/part-39.md`, section 14 (39-3, 39-4). Nothing of this was run 
 39.TLFC-4 (39-4) **The public page with the credits**: "Overture Maps Foundation, overturemaps.org", Foursquare with its whole notice, and Brønnøysundregistrene (NLOD 2.0, with a link to the licence and to the source), with the three licence texts of `tools/finder/licences/`, a statement of how we change the data, and how a business is removed: an address to write to, what to write (name, street, town, and whether it is the writer's own business), and what then happens. Staff look up the ids and take it out with the staff procedure `finder.removals.add` (`placeId`, `source`, `recordId`, `reason`; permission `advertising.manage`; `docs/RUNBOOK.md`, "Take a business out"). There is no page for staff yet. **What the page may promise, and no more:** (a) with the right place id the business is hidden from every search at once; with a wrong one nothing is hidden, so staff look at the answer (`inUse`) and search afterwards; (b) every later import leaves it out; (c) the files of the release in use and of the one before still hold it, where no search shows it, until those releases are replaced and a clean (39.TLFC-2) removes them, and the bucket keeps the old versions of removed files 30 days more (item 2.11); (d) our own record keeps the ids and the reason for good, also when the removal is taken back: neither name nor address, as long as staff write none into the reason; (e) a lead that a company using the product has saved is that company's own data and stays: the business asks that company. Whether that is enough is the owner's question in `docs/OPEN_QUESTIONS.md`. The texts are in `THIRD_PARTY.md`, "Open data". Only named here: the owner's list of the whole part is written by track TLFZ.
    - Confirm: the page is published before places of the catalogue are shown to a customer.
 
+## Lead finding (part 39)
+
+39-1 (**owner, with a lawyer**, before the first letter) **A lawyer answers the ten questions of section 6.4 of `docs/design/part-39.md`.** Then staff enter the approval, country by country and channel by channel (`approvals.set`), with the name of the document. Until a country is approved nothing goes there, on any system. The rows to approve, each with its sources: `packages/finder/src/data/law.json` (first e-mail: Sweden, Finland, Norway, France, Ireland, the United Kingdom, the United States, Canada; calls by a person: Sweden, Finland, Norway, France).
+   Points that came up while the rules were built, to put to the lawyer with the ten questions:
+   - Sweden: a company number alone is taken as proof of a legal person when it begins with 2, 5, 7, 8 or 9 (question 4). Skatteverket's SKV 709 says that the form cannot be read from the number alone.
+   - Sweden: calls to companies rest on thin text (21 § of the marketing act; question 8).
+   - Canada: an address known only from the catalogue is not enough evidence of consent by publication; the page where the business itself shows it is needed (question 3).
+   - The United States: a website's notice that it does not pass addresses on should count as "the site says no" (`siteSaysNo`), so that nothing is sent: is that right?
+   - The stop page has no field for a data protection officer (GDPR Article 14(1)(b)): is one needed, and whose?
+   - The United States and Canada get the same stop page as Europe, with the rights of the GDPR on it: may it promise them there?
+   - The fixed texts in Finnish, Norwegian, Swedish and French (`packages/finder/src/data/fixed-texts.json`) were read by no native reader (question 9). A change of them after the approval closes the country until it is approved again.
+   - `ico.org.uk` and `reportfraud.ftc.gov` could not be opened while building: check both addresses and the names of the two authorities on the stop page.
+   - Confirm: each approval names the lawyer's document; a country without one stays shut.
+
 ## Advertising: the door to the platforms (track TADH)
 
 Nothing here is needed to start any app; a platform without its variables is not available. The applications are 41-1 to 41-14, the live checks 41-TADH-1 to 9.

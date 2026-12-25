@@ -28,6 +28,7 @@ const folders = [
   'packages/db',
   'packages/egress',
   'packages/einvoice',
+  'packages/finder',
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
@@ -96,6 +97,7 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/finder': [],
   // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
   'packages/knowledge': [T('money')],
   'packages/formula': [],

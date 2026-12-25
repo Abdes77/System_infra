@@ -76,6 +76,7 @@ catalog:
   "squawk-cli": 2.74.0
   "stripe": 23.2.0
   "tailwindcss": 4.3.5
+  "tldts": 7.6.10
   "tsx": 4.23.15
   "turbo": 2.11.13
   "typescript": 7.0.2

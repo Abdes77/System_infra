@@ -25,7 +25,7 @@ The money model holds against double spending in every order of events I tried. 
 - Correction: make it the first question of the guard. Add a platform row per country and channel (`approved_at`, `approved_by`, a reference to the lawyer's document, the law-table version approved), set by a staff procedure with an audit row. Default is no row, which means closed in every environment. A changed `LAW` row voids its approval. Then C21's sentence is true as built.
 
 **3. One weak row is treated as permission: calls in the United States.** (blocker)
-- Where: design 6.2 ("the United States (S, a copy of the federal rules)" is open); summary line "Where we did not read the rule on an official page, the answer is no"; `autobuild/specs/TLFK/SPEC.md` Q39.106 (only a `search` source fails the test, a `copy` passes).
+- Where: design 6.2 ("the United States (S, a copy of the federal rules)" is open); summary line "Where we did not read the rule on an official page, the answer is no"; `autobuild/archive/TLFK/SPEC.md` Q39.106 (only a `search` source fails the test, a `copy` passes).
 - What is wrong: the design's own rule closes this row. Also, Q39.903 of TLFL says "a mobile number is left out in the United States", which cannot be built: North American numbers have no mobile ranges, and `libphonenumber-js` answers fixed-line-or-mobile for them.
 - Failure: call lists for US businesses are built on an unofficial copy of the rules, with a safeguard that cannot exist. State telemarketing laws are unread (design 17).
 - Correction: close US calls in `LAW` until the federal text is read on the official page and a lawyer has answered on mobile numbers, the do-not-call registry and state laws. Make the TLFK test fail for an open row whose best source is not `official`.

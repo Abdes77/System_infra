@@ -466,5 +466,23 @@
     "target": "0 of >= 5000 documents accepted and refused, 0 exceptions, under 60 s",
     "pass": true,
     "detail": "5,000 documents, seed 5803; 0 exceptions; 4,071 accepted, 10,732 pairs; at 45 of 45 numbers; 16.6 s"
+  },
+  "KLF1": {
+    "value": 0,
+    "target": "0 of 100000 histories of the model break a rule",
+    "pass": true,
+    "detail": "model half: 0 of 100000 histories broken; 2841580 events, 261367 of them refused; seed 39109; 5.9 s; accounts outside UTC and killed jobs come with TLFM"
+  },
+  "KLF2": {
+    "value": 0,
+    "target": "0 of 100000 generated cases allowed that the second table refuses",
+    "pass": true,
+    "detail": "pure half: 0 wrong answers in 100000 generated cases against the second table of the test, seed 39107, in node and in happy-dom; the table of the cases: 34,778 allowed, 25,913 country_closed, 14,045 legal_form, 9,388 no_evidence, 7,108 address_kind, 4,966 said_no, 3,802 country_unknown; the table that ships: the same counts; approvals, stops, switches and the 14 days come with TLFG"
+  },
+  "KLF-same": {
+    "value": 100,
+    "target": "100 % of the stored answers the same in node and in happy-dom",
+    "pass": true,
+    "detail": "100 %: 340 of 340 stored answers over all 27 functions of @erp/finder are the same text in node and in happy-dom"
   }
 }
