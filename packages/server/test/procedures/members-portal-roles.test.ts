@@ -219,6 +219,36 @@ describe('members.setRoles and members.invite refuse a portal role', () => {
 });
 
 describe('a member who has a portal role through a raw row', () => {
+  it('the kept rule is that of the published version alone', async () => {
+    const id = newId();
+    const manages = { grants: { manageMembers: true }, rules: {} };
+    const publishOps = async (ops: unknown[]) => {
+      const { baseVersion, rev } = await draftOps(ops);
+      return (await publish(ws.db, seedActor, { baseVersion, expectedRev: rev })).version;
+    };
+    const issue = { path: `roleIds.${id}`, code: 'exceeds_own_rights' };
+    const given = { before: [], after: [id] };
+    const before = await delegationOf(ws.tenantId);
+    expect(before.uncovered([ADMIN], given)).toEqual([issue]);
+    // An open draft changes nothing, and the rule is not made again while nothing is published.
+    const { baseVersion, rev } = await draftOps([addRole(id, 'x_kept', manages)]);
+    expect(await delegationOf(ws.tenantId)).toBe(before);
+    const added = await publish(ws.db, seedActor, { baseVersion, expectedRev: rev });
+    const now = await delegationOf(ws.tenantId);
+    expect([now.version, now.managers.includes(id)]).toEqual([added.version, true]);
+    expect(now.uncovered([ADMIN], given)).toEqual([]);
+    expect(now.uncovered([VIEWER], given)).toEqual([issue]);
+    // Narrowed, then removed: the next question is answered by that version.
+    await publishOps([{ op: 'update', id, body: { name: { en: 'Kept' }, grants: {}, rules: {} } }]);
+    const narrowed = await delegationOf(ws.tenantId);
+    expect(narrowed.managers).not.toContain(id);
+    expect(narrowed.uncovered([VIEWER], given)).toEqual([]);
+    const version = await publishOps([{ op: 'remove', id }]);
+    const gone = await delegationOf(ws.tenantId);
+    expect(gone.version).toBe(version);
+    expect(gone.uncovered([ADMIN], given)).toEqual([issue]);
+  });
+
   it('loses it by a setRoles of somebody who does not cover it', async () => {
     await rawRole(target.userId, CUSTOMER);
     expect(await held(target)).toEqual([VIEWER, CUSTOMER].sort());
