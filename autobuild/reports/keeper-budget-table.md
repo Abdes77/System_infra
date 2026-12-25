@@ -13,6 +13,8 @@ Written on 25 December 2026 by the keeper's repairs 2. No limit, no cap and no `
 
 A smaller step the keeper could take without the owner, if the default is read less strictly: everything asked except the selftest, `kpi:meter` and TS6B's two comes to 370 s and fits into the 387 s of room. It leaves the 32 other suites under 1.5 times as they are. I did not do it: order 402 says all or nothing.
 
+**The keeper's ruling, 25 December 2026 (order 647):** no limit is raised and no cap moves. The smaller step is not taken: K1 took 392, 357 and 352 s on three other machines, so a limit from this one would not hold there. The owner question is CACC-1 in `docs/OPEN_QUESTIONS.md`.
+
 ## The asks
 
 | Ask | More core seconds, at 1.5 times | Seconds behind it |

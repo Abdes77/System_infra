@@ -1,0 +1,49 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A warning is about a member that is not required and never means a refusal.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0001"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "requestId": "t-00000000-0000-4000-8000-000000000011",
+    "fieldWarnings": [
+      {
+        "field": "events.events[0].ad_identifiers.gclid",
+        "description": "The ad identifier was not used.",
+        "reason": "WARNING_REASON_ADIDENTIFIER_NOT_USED"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-0001",
+        "error": null
+      }
+    ]
+  }
+}
