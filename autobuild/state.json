@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TPO11S14",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "7e536cbbd9c946ef956be36acdfd99dfc372701b",
-    "issued": true,
-    "issued_at": "2026-12-25T11:56:49Z"
+    "issued": false,
+    "issued_at": "2026-12-25T11:56:49Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TPO11S01a": {
