@@ -257,6 +257,27 @@ describe('LinkedIn’s invalid_request', () => {
   });
 });
 
+describe('LinkedIn’s own words for a dead token', () => {
+  const DEAD = 'The provided authorization grant or refresh token is invalid, expired or revoked';
+  const REFUSED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+  it.each([
+    [DEAD, REFUSED],
+    [`${DEAD}.`, REFUSED],
+    ['A required parameter "refresh_token" is missing', PAUSED],
+    [`${DEAD} or not`, PAUSED],
+  ])('%s', async (error_description, result) => {
+    const def = getConnector('linkedin_ads') as ConnectorDef;
+    const id = await connected(def);
+    answer = json(400, { error: 'invalid_request', error_description });
+    expect(await refresh(id, def)).toEqual(result);
+  });
+  it('are nobody else’s', async () => {
+    const id = await connected();
+    answer = json(400, { error: 'invalid_request', error_description: DEAD });
+    expect(await refresh(id)).toEqual(PAUSED);
+  });
+});
+
 describe('LinkedIn’s invalid_request, for a day', () => {
   const def = () => getConnector('linkedin_ads') as ConnectorDef;
   const platform = (sql: string) => withConn('migrator', 'platform', (c) => c.query(sql));

@@ -38,7 +38,11 @@
     },
     "oauth_refusal_unlisted": {
       "title": "A vendor refuses token renewals with an unknown code: {{connector}}",
-      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code cannot tell the meaning of. After a day of it the connection ends and the customer's administrators are asked to connect again. From LinkedIn oauth_invalid_request is mostly a token that has run out: nothing to do for a single customer, but for many at once look for a mistake in our request. Look any other code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
+      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code cannot tell the meaning of. After a day of it the customer's administrators are asked to connect again; the vendor is still asked, less and less often, and this alert stands as long as one such connection is refused. From LinkedIn oauth_invalid_request is mostly a token that has run out: nothing to do for a single customer, but for many at once look for a mistake in our request. Look any other code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
+    },
+    "oauth_vendor_away": {
+      "title": "A vendor cannot be reached to renew tokens: {{connector}}",
+      "body": "For six hours or more every renewal of a customer's token at the vendor of the connector {{connector}} failed: no connection, a certificate that is not valid, or an error of the vendor's own server. No customer has to sign in again, and every connection is asked again by itself. Look at the vendor's status page first. If the vendor works for others, look whether its token address moved or our outgoing calls are blocked. This alert ends when a renewal works."
     },
     "signin_rule_unmet": {
       "title": "People cannot sign in: a saved sign-in rule cannot be met",

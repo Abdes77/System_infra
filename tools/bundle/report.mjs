@@ -5,11 +5,14 @@
 // read the build that is already in apps/client/dist. The report says `parserInShell` and the
 // command exits 1 when a file of the shell holds the formula parser: it is loaded only where a
 // formula is checked, never on the first load (docs/design/part-07.md 2.12, part 8 2.24).
+// `featureTextsInShell` does the same for the descriptions of the feature keys
+// (packages/config/src/features.ts), which only staff read.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { tsImport } from 'tsx/esm/api';
 
 export const SHELL_MAX_KB = 350;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,13 +29,30 @@ export const holdsParser = (bytes) => {
   return PARSER_MARKERS.some((m) => text.includes(m));
 };
 
+/** The descriptions of all feature keys, read from their one source. */
+export async function featureTexts() {
+  const { FEATURES } = await tsImport('../../packages/config/src/features.ts', import.meta.url);
+  const texts = FEATURES.map((f) => f.description);
+  if (texts.length === 0) throw new Error('packages/config/src/features.ts has no feature key');
+  return texts;
+}
+
+const unescaped = (text) => text.replaceAll('\\', '');
+
+/** Whether the bytes of a built file hold one of `texts`, however the minifier quoted it. */
+export const holdsText = (bytes, texts) => {
+  const file = unescaped(Buffer.from(bytes).toString('utf8'));
+  return texts.some((t) => file.includes(unescaped(t)));
+};
+
 export const kb = (bytes) => Math.round((bytes / 1000) * 100) / 100;
 
 /**
  * The report for a Vite manifest (`{ [key]: { file, css?, imports?, dynamicImports?, isEntry? } }`)
- * of the build in `dist`. `read(file)` returns the bytes of a file of the build.
+ * of the build in `dist`. `read(file)` returns the bytes of a file of the build; `texts` are the
+ * descriptions of the feature keys (`featureTexts`), looked for in the files of the shell.
  */
-export function buildReport(manifest, read) {
+export function buildReport(manifest, read, texts = []) {
   const entries = Object.entries(manifest).filter(([, c]) => c.isEntry && !c.isDynamicEntry);
   if (entries.length === 0) throw new Error('the manifest has no entry');
   const sizes = new Map();
@@ -76,6 +96,10 @@ export function buildReport(manifest, read) {
     .map((f) => f.file)
     .filter((f) => parsers.has(f))
     .sort();
+  const featureTextFiles = shellFiles
+    .map((f) => f.file)
+    .filter((f) => f.endsWith('.js') && holdsText(read(f), texts))
+    .sort();
   return {
     shellKb: kb(total(shellFiles)),
     shellBytesGzip: total(shellFiles),
@@ -83,6 +107,8 @@ export function buildReport(manifest, read) {
     pass: kb(total(shellFiles)) <= SHELL_MAX_KB,
     parserInShell: parserFiles.length > 0,
     parserFiles,
+    featureTextsInShell: featureTextFiles.length > 0,
+    featureTextFiles,
     shell: shellFiles,
     lazy: lazyFiles,
     lazyKb: kb(total(lazyFiles)),
@@ -98,6 +124,9 @@ export function table(report) {
     report.parserInShell
       ? `The formula parser is in the shell: ${report.parserFiles.join(', ')}`
       : 'The formula parser is not in the shell.',
+    report.featureTextsInShell
+      ? `Descriptions of feature keys are in the shell: ${report.featureTextFiles.join(', ')}`
+      : 'The descriptions of the feature keys are not in the shell.',
     `Lazy chunks (not in the shell), gzip: ${report.lazyKb} kB in ${report.lazy.length} files`,
     rows(report.lazy),
   ].join('\n');
@@ -119,7 +148,11 @@ export function readManifest() {
 
 export async function run({ build: doBuild = true } = {}) {
   if (doBuild) await build();
-  const report = buildReport(readManifest(), (file) => readFileSync(join(distDir, file)));
+  const report = buildReport(
+    readManifest(),
+    (file) => readFileSync(join(distDir, file)),
+    await featureTexts(),
+  );
   writeFileSync(join(distDir, 'bundle-report.json'), `${JSON.stringify(report, null, 2)}\n`);
   console.log(table(report));
   return report;
@@ -129,6 +162,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const report = await run({ build: !process.argv.includes('--no-build') });
   if (report.parserInShell) {
     console.error('bundle:report: the formula parser must never reach the client shell');
+    process.exitCode = 1;
+  }
+  if (report.featureTextsInShell) {
+    console.error(
+      'bundle:report: the descriptions of the feature keys must never reach the client shell; import the keys, not FEATURES',
+    );
     process.exitCode = 1;
   }
 }

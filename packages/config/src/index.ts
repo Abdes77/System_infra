@@ -24,7 +24,8 @@ export {
 } from './delegation-check.ts';
 export { planUpgrade } from './diff.ts';
 export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
-export * from './features.ts';
+export * from './feature-keys.ts';
+export { FEATURES, type FeatureInfo } from './features.ts';
 export {
   changeIssues,
   conditionFields,
