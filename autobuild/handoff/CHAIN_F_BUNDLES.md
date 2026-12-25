@@ -112,3 +112,15 @@ Deploy lines so far:
 - TINB4 taken over by TEVL2's session on claude/final-build-tinb4-e-f; TEVL2 (13/13, bad8ac5680) closes after it.
 - F-94: TAS1 closes it in permit.ts before assistant.autosave goes to anyone.
 - TINB4 runs in its own session (session_016RdqYkkaU3bgKjbv57uUch). TEVL2's session (session_016RdqYk63yCG3QakfXSwUQs) is archived at af9bc8eea7, finished; unarchive it when TINB4 is in main: merge main, rerun the checks of S06, S07a, S07b, closing runs, pull request.
+
+## 25 December, 20:42 UTC
+
+- **267 (T15D) with 260 (TAS8) IN MAIN: c235e15c79**, main's run green; `deploy` and `migrate` found no secret and did nothing. BEFORE EACH LANDING look at main's last run: once the coordinator sets the release secrets, a merge goes online by itself. Then stop landing and say it on the board.
+- TAS8 closed, archived, check-in off (trig_01YVza2RqCD1yYZyfhfKqSNb). Its place is free: TUI02 is next, after the reset.
+- **270 (repairs 26)**: claude/chain-f-repairs-26, 4030e6ad04, APPROVED (R27, R28); lands when GitHub is green. Deploy: tenant migration 3744. Next repair (repairs 27): R28 S1 (connectors/oauth/flow.ts, readTokenAnswer: neither expires_in nor refresh_token counts as never ending), S2 (store.ts, IN_A_ROW 3 h against the job's 15 s: 13 or more connections of a vendor that times out), L1, L6 (advertising/transport/managers.ts:520).
+- **269 (TIMPS1)**: b24c3e96e5, merge repairs approved; takes claude/final-build-timpva (main c235e15c79 + 266 + 264, being joined by TIMPVA's session; eight Airtable tests were red at 28314f454). Then one push, one landing for 269, 266, 264. Grant intake.jobber and the Airtable key to nobody before the terms are answered (HUMAN_TODO 12.TIMPVJ-1, 12.TIMPVA-1).
+- **T15D S5** goes on on claude/final-build-t15d-f (its session may push only there), state 403974bbf, NOT for main: review NOT APPROVED, one open MUST; the two cards (T15Dmerge9-S1, -S2) written, untested. A new pull request is opened by the chain session. TAS1 connects runAction only after them.
+- **TWS9-F1**: step 1 b48d3890d1 pushed (claude/chain-f-tws9f1); step 2 in /home/user/tws9f1 (chain-f-tws9f1); joins onto T15D's S5a; one Fable money review for both steps is owed before the merge.
+- T12H paused at 7 of 29 (its handoff/T12H/README.md). T15I: S06 reviewed 757f402829, S07 8ee8fa4688 in review, merges 6 and 7 before S09.
+- TPO1: a full verify for every step stands (CLAUDE.md, order 159); small steps are joined instead.
+- Acceptance: `test:e2e` no longer fits its 2,400 s on one 4-CPU container (tools/accept/suites.json); GitHub passes it in three parts. Owed by the keeper: let the acceptance run take it in the same three parts, every test counted, no limit raised.
