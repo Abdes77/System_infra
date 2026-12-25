@@ -1,13 +1,55 @@
-# TUI01: where it stands, 25 December 2026, 04:40 UTC (second container; this part is current)
+# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 05:10 UTC. This part is current
 
-- S01 to S05 done. S05 closed on a full verify with exit 0 (24 December, 2,461 s). The Settings repair and KINB9's repair (66ed8d51b) are applied.
-- **S06** (Today) done: reviewed, no changes needed, full verify exit 0 (second of two runs), gate passed.
-- **S05b** (style build) is built, full verify exit 0 (84,318 passed), build gate passed (b81266b9f). Its independent review started at 04:40 UTC. No autobuild/reports/TUI01S05b.review.md = the review is NOT done: `ab.mjs takeover --lean`, `next` prints it again. Attention: `next` deletes a review report that is in the tree when it issues a review afresh.
-- Left by S05b: in the parameters of a block's event the value box is 18 px wide (`w-full` wins over `w-32` and `w-40`), before and after the step; a layout change, for S07 to look at.
-- Every report needs a line that reads exactly `Verify: exit 0`, or the gate counts a failed attempt.
-- Then S07, the merge of main with an independent review, S08, S09, closing. What to do between the steps: `between-steps.md`.
-- Waits: the sign-in commit of chain F until its page is in main (point 25); the closed-workspace page until chain D's word (23). The account of chain C is full at about 05:30 UTC on 25 December and back on Tuesday 29 December 21:00 UTC: whoever goes on starts from the pushed head.
-- S08 needs `.tmp/tui01-baseline.json`, which is not on this machine: point 14 there.
+Chain C's account ends its week at about 06:00 UTC on 25 December and is back on Tuesday 29 December 21:00 UTC.
+Branch `claude/final-build-tui01-c`. Another chain works on a copy of it (COORDINATION.md section 2): `branch` in `autobuild/plan.json` names the copy, `commit_trailer` gets its own Claude-Session line, then `node autobuild/ab.mjs takeover --lean`.
+Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `between-steps.md`. Below this part only "Traps" and the notes for part B still count.
+
+## Closed (each built, independently reviewed, gate passed): 6 of 10
+
+| Step | Built, review | |
+|---|---|---|
+| S01, S02 | fe2f54273, 1b9e5c782; b44afaf91, ff747d625 | the server's answer; the lock |
+| S03, S04 | 689a28c2d, 8dee68c5a; 2f16d6157, 6f6ba70d8 | the frame; the client |
+| merge of main f1fd90d20 | 1cc33ca42, 0753bcb72 | reviewed in halves: a28900920, 311d568d6 |
+| S05 buttons and Ask | e2ecd0c1e, 0cf939ce4 | full verify exit 0, the third of three on the final code |
+| Settings repair | 6c6024bf3, b872e7a28 | reviewed; navigation.spec.ts green in a browser |
+| KINB9, the keeper's 66ed8d51b, test only | 70a6ced40 | take main's side at the merge |
+| S06 Today | 696920ae3, 912676fcf | verify exit 0, the second of two; the first red only on billing-policies.test.ts:219 |
+
+## In work: S05b, the style build reads every package that draws
+
+- Built: b81266b9f, verify exit 0 (84,318 passed), build gate passed. **Its independent review began at 04:40 UTC and is NOT done** while `autobuild/reports/TUI01S05b.review.md` is missing.
+- The reviewer's unfinished changes are in `S05b-review.wip.patch` beside this file, if there are any (first line: base commit). Unchecked, not a review: hand them to the next reviewer.
+- Next command: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next` prints the review; one reviewer (opus, high); then `node autobuild/ab.mjs gate --wait 540` until it answers.
+- `next` deletes a report that is in the tree when it issues a step afresh. A report needs a line that reads exactly `Verify: exit 0`; a reviewer who changed nothing begins with `No changes needed.`
+
+## Then
+
+1. S07 (pictures beside the mock-ups). Give it: the value box of a block event's parameters is 18 px wide (`w-full` wins over `w-32`, `w-40`); point 28 a and c of `between-steps.md`.
+2. Make `.tmp/tui01-baseline.json` again (point 14): lost with the first machine, S08 compares with it.
+3. Merge main before S08, with an INDEPENDENT review of the merge (permissions, sign-in, dropped lines of main: order 250).
+4. S08 (acceptance), S09 (documents), closing: archive to `autobuild/archive/TUI01A/`, never `TUI01`; keep `autobuild/specs/TUI01/`. Then "ready" to the chain session with the `Deploy:` line and the reading of deleted files. The track opens no pull request.
+
+## Conflicts at the merge (tried against main 8bd90d915 on 25 December, nothing resolved)
+
+- `apps/client/src/views/shell.tsx`: keep the lines of the keeper's repairs 4 (point 19), and ours.
+- `apps/client/tailwind.ts`, `apps/admin/tailwind.ts`, `apps/client/test/design-tokens.test.ts`: main has TUI05S01 (fe9a4e236), which adds the builder by hand to both lists. S05b replaces both lists by one build that reads the dependencies: ours stays; keep main's test "draws the classes that only the builder uses" (it asks for `md:grid-cols-[14rem_1fr]`, which S05b's repair for 768 px may have changed: look for a class only the builder uses now).
+- `packages/builder/src/Builder.tsx` (TUI05, T20B), `packages/runtime/src/render/ModalHost.tsx`, `packages/server/src/procedures/builder.ts`, `e2e/navigation.spec.ts`, `e2e/design-pickers.spec.ts`: both sides.
+- `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `autobuild/FINDINGS.md`, `autobuild/UI_DEFERRED.md`: both sides.
+
+## Orders that bind this track
+
+- 88: only TUI01 changes the shell. 418: TUI17's read-ahead in packages/runtime/src/nav/prefetch.ts and `ahead` on the block definition stay.
+- 603, 624: chain F's commit for sign-in's second step is not taken before its page is in main (point 25). 599: `ownerOf` comes from packages/runtime (point 26).
+- 431, 574: the closed-workspace page waits for chain D's word (points 13, 23). 363: SCREEN_REFS (point 6). 250: list main's lost lines after a merge. 330: the form rule is in S09's brief.
+- After part A, first: the two-users repair between tabs (points 8, 17).
+
+## For the ready report
+
+- Opening Today goes over `db.concurrent` (4) about three times; with limits enforced its reads would wait up to 2 s.
+- Known red, not ours: server-admin plans/billing-policies.test.ts:219, on an answer, when another file adds a plan between two reads (orders 343, 360).
+- A role the company made, without rights on tasks or deals: the server takes the blocks off Today, a sentence at the top says so.
+- Not verified: a real iPhone's safe area; real Stripe prices; `test:perf` since S05.
 
 ---
 
