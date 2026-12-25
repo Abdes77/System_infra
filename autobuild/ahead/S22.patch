@@ -1,6 +1,6 @@
-From 50cdcf5e2b7ed8993724853124d368bd1740a7e2 Mon Sep 17 00:00:00 2001
+From 3a9406b51a79cdfe2176140343222c62fbedd777 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 23:00:37 +0000
+Date: Fri, 25 Dec 2026 01:16:45 +0000
 Subject: [PATCH] local only: S22
 
 ---
@@ -166,13 +166,13 @@ index 000000000..751e20207
 +
 +The brief, SPEC C1 to C5 and C7 (part), RULES, ahead-rules, the builder's report; `packages/builder/src/{Builder,context,index}.tsx`, `source.ts`, `store.ts`, `access.ts`, `assist/{AssistPanel,entry,parts}.tsx`, `assist/{focus,issues,objects,refusal}.ts`; `apps/client/src/views/{shell,builder}.tsx`, `api.ts` (part); `apps/admin/src/routes/templates/{edit.tsx,source.ts}`; `packages/server/src/procedures/ai-builder.ts`, its contract, `errors.ts` (part); `packages/ui` sheet and textarea; `panel.test.tsx`; the briefs of S22b and S24 (part).
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 856aaf809..a13fee44e 100644
+index 5eb23d30f..e8350b87c 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -11260,3 +11260,8 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
- - TUI05S21 (review): `stored_result` also counts a stored result with another formula, and a stored formula field that becomes an ordinary one: its values stay, and it is no longer hidden with what it was calculated from.
- - TUI05S21 (review): in the list of changes a `restore` of a template object that stands changed in the draft is "Changed", with its parts, for it takes the workspace's own changes away; a block of another type under the same id is one added and one removed; a changed name comes with the old one (`oldName`).
- - TUI05S21 (review): the marks that turn the direction of text (U+202A to U+202E, U+2066 to U+2069) are left out of a name in the list of changes, and a name of nothing visible counts as none, so the key is shown; everything else of a name stays as it is written.
+@@ -11451,3 +11451,8 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TUI05S11c: when a version is published between the start of the request and the check, `workflows.check` adds no draft-only type and shows no field that the version does not hold, as `formulas.check`; the next request answers.
+ - TUI05S11c review: a holder of `config.edit.workflows` alone also reads the whole draft in the builder where `builder` is on (`builder.draftGet` takes any of the five `config.*` grants), so keeping a draft-only type unknown to them in `workflows.check` protects nothing; it stays because the step's brief asks for the rule of `formulas.check`. Telling them such a type would be a decision of its own.
+ - TUI05S11c review: an unchanged template workflow asked for with its exact body stays checked against the whole draft, as before the step (design part 8, 2.26: template objects the tenant did not change are exempt).
 +- TUI05S22: the button, the drawer's lazy loading and the words and answer that outlive the drawer are in `packages/builder/src/assist/entry.tsx` (not named in the brief), so that `Builder.tsx` gains only a few lines.
 +- TUI05S22: the builder's context gives no user id, so the kept words and the answer are keyed by `me.get`'s `user.id`, asked again before kept words are shown, before a question is sent and before its answer is shown; when `me.get` cannot be asked they stay.
 +- TUI05S22: an answer with operations closes the drawer and is kept by the builder; nothing shows it until the proposal view (S22b), which also moves the focus to its heading.
