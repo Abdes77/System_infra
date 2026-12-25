@@ -1075,7 +1075,8 @@ function proposedSources(
  * What one person sees of a proposed draft that is stored nowhere (§8.3 worked out in the browser):
  * `resolvePreview(proposed).drawn` as near as the browser can know it. The rights are those of
  * `drawn`, the server's own answer for the draft: its record types with their access, its roles,
- * and grants; the proposal's own roles, rules and data sources can only take something away.
+ * and grants; the proposal's own roles, rules and data sources can only take something away. A
+ * role it adds or brings back, which the person may hold or not, counts where it hides a field.
  * Pages, menu and views come from the proposal; for someone who may not publish only pages and
  * menu, as in their preview of the draft (§8.3, `pages`): no field and no view of the proposal.
  *
@@ -1131,14 +1132,41 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
     return schemaView;
   };
   const heldRoles = user.id === null ? [] : rolesOf(after, heldRoleIds, schemaOf);
-  const policy = buildAccessPolicy(heldRoles, { id: user.id });
-  const afterTypes = new Map(
-    resolveRecordTypes(after, heldRoles, policy, schemaOf).map((t) => [t.id, t.fields]),
-  );
+  const fieldsFor = (roles: readonly RoleDef[]): Map<string, ResolvedField[]> =>
+    new Map(
+      resolveRecordTypes(after, roles, buildAccessPolicy(roles, { id: user.id }), schemaOf).map(
+        (t) => [t.id, t.fields],
+      ),
+    );
+  const afterTypes = fieldsFor(heldRoles);
 
   const entries = entriesOf(layers, input.doc);
   const known = new Set(entries.map((e) => e.id));
   for (const o of objects) if (o.rev > 1) known.add(o.id);
+
+  // A role the proposal makes a member's role (a removal undone, a portal role turned back, a new
+  // one) may be assigned to the person: the server would then hold it, and the browser cannot
+  // know. A field is hidden when every held role that reads its type hides it (permissions.md
+  // §2.3), so where no held role reads a type, such a role hides fields that the others show. A
+  // field counts only when it also shows with each such role. One at a time is enough: what
+  // several hide together, each hides alone. A member's role of the draft that the server's answer
+  // does not hold is not assigned, so it is not asked.
+  if (full && user.id !== null) {
+    const wereMembers = new Set(
+      ofKind(before.objects, 'role').flatMap((r) => (isMemberRole(r.body) ? [r.id] : [])),
+    );
+    const back = [...roleIds].filter((id) => !wereMembers.has(id));
+    for (const role of rolesOf(after, back, schemaOf)) {
+      const withIt = fieldsFor([...heldRoles, role]);
+      for (const [typeId, fields] of afterTypes) {
+        const there = new Set((withIt.get(typeId) ?? []).map((f) => f.id));
+        afterTypes.set(
+          typeId,
+          fields.filter((f) => there.has(f.id)),
+        );
+      }
+    }
+  }
   const drawnFields = new Map(drawn.recordTypes.flatMap((t) => t.fields.map((f) => [f.id, f])));
   const knownKeys = fieldKeysOf(entries, drawnFields);
 
