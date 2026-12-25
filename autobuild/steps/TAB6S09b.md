@@ -22,7 +22,7 @@ The page "Tests of texts" works from the first word to the end of a test with th
 ## What is added
 
 - The page asks `experiments.texts.goals({ group })` when a draft is saved and sends `goals` with `experiments.create`. When it fails the draft is made without them, and the page says that the expected figures are rough.
-- A refusal of the start names its limit: `text_…` codes with the text of the fault, `text_words_never` with "a word your team does not allow", any other with its code. `confirm` is never needed for this kind (`confirmsMissing: false`).
+- A refusal of the start names its limit: `text_…` codes with the text of the fault, `text_words_never` with the sentence the page has for it since TAB6S09a ("The new wording holds a word or phrase that staff have forbidden."), any other with its code. `confirm` is never needed for this kind (`confirmsMissing: false`).
 - The row of an open test shows from `experiments.report` of how many companies the result is known for each wording (`units`; it is known 30 days after the mail, and the report does not say how many got it, so the page does not say "sent to") and one sentence. State first: `waits`: "A better wording waits for your decision."; `watching`: "The new wording is in use and is being watched." Else by verdict: `too_early`: "Too early to say."; `winner`: "The new wording is better.", with `leadsDiffer`: "The new wording is better, but not on every figure."; `no_better`: "The new wording is not better."; `no_difference`: "No difference."; `undecided`: "The time is over without a clear answer."; `broken`: "The figures cannot be used." A verdict the page does not know: "No answer yet." Nothing more: the full report is another screen.
 
 ## The way in the browser
