@@ -68,7 +68,11 @@ interface CheckoutSessionInput {
 
 /** A session names either the signup that pays or the existing tenant that pays, never both. */
 export type CheckoutParamsInput = CheckoutSessionInput &
-  ({ signupId: string; tenantId?: undefined } | { tenantId: string; signupId?: undefined });
+  (
+    | { signupId: string; tenantId?: undefined; planKey?: undefined }
+    /** `planKey`: the plan bought, which the paid webhook follows (`attachTenantCheckout`). */
+    | { tenantId: string; signupId?: undefined; planKey?: string }
+  );
 
 /**
  * The Checkout session of a signup or of an existing tenant: a subscription of `seats` units of
@@ -79,6 +83,9 @@ export type CheckoutParamsInput = CheckoutSessionInput &
  * With a `customer` the session carries it in place of `customer_email` (Stripe refuses
  * both) and lets Checkout save the address and name on the customer, which Stripe needs for the
  * tax calculation (`customer_update` is allowed only together with `customer`).
+ * A tenant's session also says which plan was bought at which price: the lookup key, by which the plan
+ * follows the price, goes to a newer price when that is made while the page is open. The subscription does
+ * not say it, because a later change of plan would leave it there.
  */
 export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.SessionCreateParams {
   // The metadata the paid webhook reads: the signup, or the tenant (design part 6, 4.3).
@@ -97,7 +104,10 @@ export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.Sess
     billing_address_collection: 'required',
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,
-    metadata: { ...owner },
+    metadata: {
+      ...owner,
+      ...(input.planKey === undefined ? {} : { planKey: input.planKey, priceId: input.priceId }),
+    },
     subscription_data: {
       metadata: { ...owner },
       ...(input.trialDays === undefined ? {} : { trial_period_days: input.trialDays }),
@@ -246,13 +256,14 @@ export async function createTenantCheckout(
   const used = await input.seatsInUse();
   if (seats < used) return refuseCheckout({ kind: 'seat_limit', used, limit: seats });
   const stripe = deps.stripe ?? stripeClient();
-  const price = await priceObjectOf(stripe, plan.key);
+  const price = await priceObjectOf(stripe, plan.key, { fresh: true });
   if (!price) return refuseCheckout({ kind: 'validation', path: 'planKey', code: 'no_price' });
   const customer = await customerOfTenant(input.tenantId, deps.db);
   const opened = await openCheckoutOnce(
     input.tenantId,
     checkoutParams({
       tenantId: input.tenantId,
+      planKey: plan.key,
       seats,
       successUrl: input.successUrl,
       cancelUrl: input.cancelUrl,

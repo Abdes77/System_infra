@@ -228,6 +228,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 
 **The whole release of track TUI08 in its order.** The reasons and details stand below.
 
+Before it, in Stripe's test mode: check 9.TUI08-1 (10) of `docs/HUMAN_TODO.md`. On a payment page of our own `payment_link` must
+be empty; were it not, nobody who pays would get a workspace.
+
 1. Apply the platform migrations 5980 to 5988 (`pnpm db:migrate`). First, because the new code calls their
    functions; without 5986, for example, a signup that names a plan that is not public gets an error (500), and
    without 5988 so do the list of plans on `/billing` and the payment of a workspace whose own plan is not public.
@@ -242,8 +245,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    endpoint; `docs/HUMAN_TODO.md`, item 5.3). No script does this. The old code ignores the event. If it is forgotten,
    a customer who paid can stay locked after staff void an older invoice.
 3. Deploy the new code everywhere: all applications and the job worker.
-   On this day change no price at Stripe. Who opened a payment page before the release and pays it afterwards, while
-   the price has moved to another product or lookup key, gets no workspace but the alert `billing_unmatched`.
+   From here until a day after step 4 change no price at Stripe: a payment page of the old code can be paid for 24 hours.
+   When the price has moved to another product or lookup key meanwhile, a new customer who pays such a page gets no workspace
+   but the alert `billing_unmatched`, and a workspace that buys another plan on it stays on the plan it had.
 4. Stop every server of the old version.
 5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
 6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next

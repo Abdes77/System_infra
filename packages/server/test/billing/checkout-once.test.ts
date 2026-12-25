@@ -599,7 +599,11 @@ describe('one open session per workspace', () => {
     );
     const mine = await checkout(a, 3);
     expect(mine.id).not.toBe(theirs.id);
-    expect(stored(mine.id).metadata).toEqual({ tenantId: a.tenantId });
+    expect(stored(mine.id).metadata).toEqual({
+      tenantId: a.tenantId,
+      planKey: plans.one,
+      priceId: await priceOf(rig.stripe, plans.one),
+    });
     expect(expired()).not.toContain(theirs.id);
     expect(payable(b.tenantId)).toEqual([theirs.id]);
     expect(await checkout(b)).toEqual(theirs);
