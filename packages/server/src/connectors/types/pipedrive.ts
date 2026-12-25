@@ -250,11 +250,24 @@ const DAY_MS = 86_400_000;
  */
 function waitOf(headers: Readonly<Record<string, string>>): { waitMs?: number } {
   const left = headers['x-ratelimit-remaining'] ?? '';
+  return /^\d{1,9}$/.test(left) && Number(left) <= LITTLE_LEFT ? resetOf(headers) : {};
+}
+
+/** The time until the vendor's window begins anew, at most a day. */
+function resetOf(headers: Readonly<Record<string, string>>): { waitMs?: number } {
   const reset = headers['x-ratelimit-reset'] ?? '';
-  if (!/^\d{1,9}$/.test(left) || Number(left) > LITTLE_LEFT) return {};
   if (!/^\d{1,9}(\.\d{1,9})?$/.test(reset)) return {};
   const waitMs = Math.min(Math.ceil(Number(reset) * 1_000), DAY_MS);
   return waitMs > 0 ? { waitMs } : {};
+}
+
+/**
+ * The wait of a refusal for overuse: a 429, or the 403 of who keeps on (the source tells that one
+ * from a missing right). Whatever is left: the vendor has refused.
+ */
+function refusalOf({ status, headers }: EgressResponse): JsonObject | null {
+  const wait = status === 429 || status === 403 ? resetOf(headers) : {};
+  return wait.waitMs === undefined ? null : { waitMs: wait.waitMs };
 }
 
 const reading =
@@ -338,6 +351,7 @@ export function pipedriveOperations(at: {
       };
     },
     read,
+    readError: refusalOf,
   });
   const account = (key: string) =>
     get(key, [], () => ({ path: `${V1}/users/me`, query: {} }), reading(accountOf));
