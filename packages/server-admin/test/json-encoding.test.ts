@@ -3,6 +3,7 @@
 // servers before it left it (the document as a JSON string) is still read by staff and by the
 // client's platform functions. Both forms stand in a hosted database until the rows are repaired
 // (migration 5984 of track TUI08).
+import { TRIAL_DEFAULTS } from '@erp/config';
 import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import {
   envFor,
   SCRATCH_TIMEOUT_MS,
 } from '../../db/test/registry/scratch.ts';
+import { applyTrial } from '../../server/src/middleware/allowance.ts';
 import { storeConn } from '../src/config/store-conn.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { removeTestRows } from './plans/support.ts';
@@ -117,6 +119,8 @@ describe('plans and trial offers, saved now and saved before', () => {
   it('trials.offers.save stores an object, made and changed; an old row holds its limits in a trial', async () => {
     const planKey = await savePlan();
     const LIMITS = { 'email.external': 5, 'rate.key': 9 };
+    // Every offer holds the defaults against abuse that staff did not set (track TUI08).
+    const HELD = { ...TRIAL_DEFAULTS.limits, ...LIMITS };
     const input = {
       scope: 'campaign',
       code: testKey('json'),
@@ -145,20 +149,22 @@ describe('plans and trial offers, saved now and saved before', () => {
         { planKey },
       );
       const state = await platformApi('client').billing_state(tenantId);
-      return [all.find((o) => o.id === id)?.limits, state.state, state.trialLimits];
+      // What the trial holds: `applyTrial` mends an old row's string and adds the missing defaults.
+      const held = applyTrial({ features: [], limits: {} }, state).limits;
+      return [all.find((o) => o.id === id)?.limits, state.state, held];
     };
     try {
-      expect(await read()).toEqual([LIMITS, 'trialing', LIMITS]);
+      expect(await read()).toEqual([HELD, 'trialing', HELD]);
       await sql(
         'update platform.trial_offers set limits = to_jsonb($2::text) where id = $1::uuid',
         [id, JSON.stringify(LIMITS)],
       );
       expect(await offerType(id)).toBe('string');
-      expect(await read()).toEqual([LIMITS, 'trialing', LIMITS]);
+      expect(await read()).toEqual([HELD, 'trialing', HELD]);
       // An edit that leaves the limits out keeps the row's own form.
       const { limits: _, ...rest } = input;
       await call('trials.offers.save', { ...rest, id });
-      expect(await read()).toEqual([LIMITS, 'trialing', LIMITS]);
+      expect(await read()).toEqual([HELD, 'trialing', HELD]);
     } finally {
       await sql(
         'update platform.tenant_billing set trial_offer_id = null where tenant_id = $1::uuid',

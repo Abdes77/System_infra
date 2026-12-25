@@ -1,6 +1,7 @@
 // Migration 5984 (TUI08S06): the limits of trial offers and the descriptions of plans that the old
-// staff API stored as one JSON string become objects. The rows are written by the statements of that
-// code on the same pool (`authDb`), whose driver made the fault. The file runs on temporary copies of
+// staff API stored as one JSON string become objects. The driver of that time made the fault, by encoding
+// a text for `::jsonb` once more; it no longer does (packages/db/src/json-types.ts), so the statements
+// below store the same strings themselves (`stored`). The file runs on temporary copies of
 // the two tables, so it changes no row another test reads. Below it: what the readers of the two
 // columns make of such a value (`storedMap`).
 import { readFileSync } from 'node:fs';
@@ -20,12 +21,15 @@ const GUARDS = {
 };
 const HIGH = { ...GUARDS, 'email.external': 25, 'rate.key': 500 };
 
-/** How `trials.offers.save` and `plans.save` wrote before the repair; `json` is their parameter. */
+/** What the old code left in the column for its parameter: a text as one JSON string, else the document. */
+const stored = (json: unknown): string => JSON.stringify(json);
+/** The statements of `trials.offers.save` and `plans.save` before the repair, for `stored`. */
 const OLD_OFFER = `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, status, created_by, limits)
-  values ($1::uuid, 'campaign', $2::text, 'p', 14, false, $3::text, $1::uuid, $4::jsonb)`;
+  values ($1::uuid, 'campaign', $2::text, 'p', 14, false, $3::text, $1::uuid, $4::text::jsonb)`;
 const OLD_OFFER_CHANGE =
-  'update platform.trial_offers set limits = coalesce($2::jsonb, limits) where code = $1';
-const OLD_PLAN = 'insert into platform.plans (key, name, description) values ($1, $1, $2::jsonb)';
+  'update platform.trial_offers set limits = coalesce($2::text::jsonb, limits) where code = $1';
+const OLD_PLAN =
+  'insert into platform.plans (key, name, description) values ($1, $1, $2::text::jsonb)';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,13 +58,16 @@ async function onCopies(work: (run: SqlRunner['query'], tx: SqlRunner) => Promis
 it('5984 makes an object of what the old code stored, touches nothing else, and may run again', async () => {
   await onCopies(async (run) => {
     const offer = (name: string, json: unknown, status = 'active') =>
-      run(OLD_OFFER, [uuid(), name, status, json]);
+      run(OLD_OFFER, [uuid(), name, status, stored(json)]);
     await offer('some limits', JSON.stringify({ 'email.external': 25, 'records.count': 7 }));
     await offer('no limits, ended', JSON.stringify({}), 'ended');
     await offer('every guard', JSON.stringify(HIGH));
     await offer('changed by the old code', JSON.stringify({}));
-    await run(OLD_OFFER_CHANGE, ['changed by the old code', JSON.stringify({ 'rate.key': 5 })]);
-    // An object is no fault, whatever it lacks; the driver writes one from an object.
+    await run(OLD_OFFER_CHANGE, [
+      'changed by the old code',
+      stored(JSON.stringify({ 'rate.key': 5 })),
+    ]);
+    // An object is no fault, whatever it lacks.
     await offer('an object without guards', { 'records.count': 7 });
     await offer('a list', JSON.stringify([1]));
     await offer('plain text', 'none');
@@ -70,11 +77,11 @@ it('5984 makes an object of what the old code stored, touches nothing else, and 
       [uuid()],
     );
     const map = { en: 'Text', ar: 'نص "x" \\ 1' };
-    await run(OLD_PLAN, ['a map', JSON.stringify(map)]);
-    await run(OLD_PLAN, ['an empty map', JSON.stringify({})]);
-    await run(OLD_PLAN, ['an object', map]);
-    await run(OLD_PLAN, ['plain text', 'For small teams']);
-    await run(OLD_PLAN, ['a number as text', '7']);
+    await run(OLD_PLAN, ['a map', stored(JSON.stringify(map))]);
+    await run(OLD_PLAN, ['an empty map', stored(JSON.stringify({}))]);
+    await run(OLD_PLAN, ['an object', stored(map)]);
+    await run(OLD_PLAN, ['plain text', stored('For small teams')]);
+    await run(OLD_PLAN, ['a number as text', stored('7')]);
 
     const read = async () => ({
       offers: Object.fromEntries(
@@ -164,8 +171,8 @@ describe('a value that is no map', () => {
     const [key, plain] = [`tl-${uuid().slice(-12)}`, `tl-${uuid().slice(-12)}`];
     const admin = authDb('admin');
     try {
-      await admin.query(OLD_PLAN, [key, JSON.stringify({ en: 'Text' })]);
-      await admin.query(OLD_PLAN, [plain, 'Text']);
+      await admin.query(OLD_PLAN, [key, stored(JSON.stringify({ en: 'Text' }))]);
+      await admin.query(OLD_PLAN, [plain, stored('Text')]);
       await admin.query('update platform.plans set public = true where key = any($1::text[])', [
         [key, plain],
       ]);
