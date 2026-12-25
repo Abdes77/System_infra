@@ -934,6 +934,18 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The published configuration a tenant's job reports (T12HS01b, migration 1202): B's ids that name
+  // no tenant replace A's, and nothing is written. B's own tenant id is accepted (docs/THREAT_MODEL.md
+  // row CF-8): that case and its bound, the next report of the staff side, are in
+  // packages/db/test/ops-role/record.test.ts.
+  tenant_config_report: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 1 },
+      { type: 'jsonb', value: () => [] },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
   // The sign-in methods (T05S02, migration 0501; docs/THREAT_MODEL.md row CF-10). Reads keyed by a
   // user id trust it, as `auth_account_by_user` does; writes and deletes are swapped for B's ids of
   // another kind only, which name no row (a user id of B would reach B's owner, as CF-10 admits).

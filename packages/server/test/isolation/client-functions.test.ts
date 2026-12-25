@@ -190,6 +190,9 @@ const SURFACE: Record<string, Surface> = {
   // the tenant id the server passes; the report never writes a staff request or confirmation.
   record_type_move_report: at('CF-8'),
   record_type_moves_for: at('CF-8'),
+  // CF-8 too: the published configuration of track T12H (migration 1202; pg_temp last), reported by
+  // the tenant id the server passes; it never replaces an equal or higher version for erp_client.
+  tenant_config_report: at('CF-8'),
   // CF-10: the sign-in methods (T05S02, migration 0501), keyed like CF-3 and CF-4: with a user id
   // the chain gave, its devices are read (never a token) and its sessions ended; with a tenant id,
   // that tenant's sessions ended or shortened by a policy; a passkey, an authenticator or a
@@ -449,8 +452,9 @@ async function handoffRow(opts: {
 describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
-    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3)
-    // and the writers of the place catalogue (track TLFC, migrations 3900 and 3902).
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
+    // writers of the place catalogue (track TLFC, migrations 3900 and 3902) and the note of which
+    // role worked on which database (track T12H, migration 1202).
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -463,6 +467,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_removal_add',
       'finder_removal_take_back',
       'signup_create_staff',
+      'staff_reach_seen',
     ]);
   });
 

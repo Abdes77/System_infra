@@ -41,6 +41,12 @@ export const definers: DefinerInputs = {
       { type: 'int', value: () => 1 },
     ],
   },
+  // The record of which role holds the staff rights (T12HS01b, tenant migration 0000), erp_admin only,
+  // in every tenant database: no argument, it reads one row.
+  'staff_reach.state': { args: [] },
+  // Which role worked on which database (T12HS01b, migration 1202), erp_admin only: it writes the
+  // caller's own row in the case's rolled-back transaction.
+  'platform_api.staff_reach_seen': { args: [{ type: 'text', value: () => 'isolation' }] },
   // The restore functions of part 38, erp_admin only, in every tenant database: a tenant with no
   // row anywhere and a run of nothing. The page is of that tenant, so the put stores it; the swap
   // names no table, so it changes nothing; every session of the case is rolled back.

@@ -131,6 +131,7 @@ describe('the skip list', () => {
     expect(STANDBY_SKIP.map((s) => s.name)).toEqual([
       'meta.schema_migrations',
       'standby.state',
+      'staff_reach.*',
       'pgboss.*',
       'jobs.due',
       'jobs.workers',

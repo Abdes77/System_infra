@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T12HS01b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "02f3460ce4e59fc76c222ae5e55cf97240021646",
-    "issued": true,
-    "issued_at": "2026-12-25T03:07:38Z"
+    "issued": false,
+    "issued_at": "2026-12-25T03:07:38Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T12HS01": {

@@ -18,6 +18,7 @@
   "EXECUTE on platform_api.inbox_route_find",
   "EXECUTE on platform_api.inbox_routes_of",
   "EXECUTE on platform_api.record_type_move_report",
+  "EXECUTE on platform_api.tenant_config_report",
   "EXECUTE on platform_api.record_type_moves_for",
   "EXECUTE on platform_api.script_run_target",
   "EXECUTE on platform_api.scripts_of_tenant",
