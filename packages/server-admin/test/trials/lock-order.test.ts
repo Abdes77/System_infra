@@ -16,12 +16,17 @@ beforeAll(async () => {
   owner = await signInStaff('owner');
 });
 
-/** The one process that waits for a lock `pid` holds, once there is one. */
+/**
+ * The one process that waits for a lock `pid` holds, once there is one. Not one that waits for its
+ * virtual transaction: an index built concurrently by another file does so for every open one. Read
+ * from `pg_locks`, which every role sees whole (`wait_event` of another role's session is null).
+ */
 const waiterFor = (pid: number): Promise<number> =>
   vi.waitFor(
     async () => {
       const rows = await sql<{ pid: number }>(
-        'select pid from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+        `select pid from pg_locks
+          where not granted and locktype <> 'virtualxid' and $1::int = any(pg_blocking_pids(pid))`,
         [pid],
       );
       expect(rows).toHaveLength(1);
@@ -39,6 +44,8 @@ async function interleaved<A, B>(
   tenantId: string,
   first: () => Promise<A>,
   second: () => Promise<B>,
+  /** Runs once `first`, the process `waiting`, waits for the process `holder`. */
+  meanwhile?: (holder: number, waiting: number) => Promise<void>,
 ): Promise<[PromiseSettledResult<A>, PromiseSettledResult<B>]> {
   return withConn('migrator', 'platform', async (c) => {
     const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
@@ -52,6 +59,7 @@ async function interleaved<A, B>(
       const a = first();
       a.catch(() => {});
       const waiting = await waiterFor(own?.pid as number);
+      await meanwhile?.(own?.pid as number, waiting);
       const b = second();
       b.catch(() => {});
       await waiterFor(waiting);
@@ -90,6 +98,47 @@ const left = async (tenantId: string) =>
   (await sql('select 1 from platform.tenants where id = $1::uuid', [tenantId])).length;
 
 describe('two staff transactions on one tenant', () => {
+  it('an index another file builds concurrently, which waits for every transaction, is not counted', async () => {
+    const tenantId = await trialTenant();
+    const schema = `lock_order_${tenantId.replaceAll('-', '')}`;
+    await sql(`create schema ${schema}`);
+    let index: Promise<unknown> | undefined;
+    try {
+      await sql(`create table ${schema}.t (a int)`);
+      const [extended, deleted] = await interleaved(
+        'tenant_billing',
+        tenantId,
+        () => extend(tenantId),
+        () => remove(tenantId),
+        async (holder, waiting) => {
+          index = sql(`create index concurrently t_a on ${schema}.t (a)`);
+          index.catch(() => {});
+          // It waits for one transaction after the other: for the holder's or the first waiter's now.
+          await vi.waitFor(
+            async () =>
+              expect(
+                await sql(
+                  `select 1 from pg_locks l join pg_stat_activity a using (pid)
+                    where a.query like $2 and l.locktype = 'virtualxid' and not l.granted
+                      and pg_blocking_pids(pid) && $1::int[]`,
+                  [[holder, waiting], `create index concurrently t_a on ${schema}.%`],
+                ),
+              ).toHaveLength(1),
+            { timeout: 4_000, interval: 20 },
+          );
+          // Behind the holder it is not counted here, behind the first waiter not by `interleaved`.
+          expect(await waiterFor(holder)).toBe(waiting);
+        },
+      );
+      expect(extended).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
+      expect(deleted).toMatchObject({ status: 'fulfilled' });
+      await index;
+    } finally {
+      await index?.catch(() => {});
+      await sql(`drop schema ${schema} cascade`);
+    }
+  });
+
   it('a deletion locks the tenant before its overrides and billing: an extension finds none', async () => {
     const tenantId = await trialTenant();
     expect((await setGrace(tenantId)).status).toBe(200);
