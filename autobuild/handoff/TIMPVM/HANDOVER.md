@@ -1,6 +1,6 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 03:50 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
+State of 25 December 2026, 04:40 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -21,12 +21,11 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
 
 ## Half done
 
-- The closing. A full `pnpm verify` on the merged head was started at about 03:55 UTC; its result, when there is one, stands in
-  the last lines of this file. No result there: it was cut off, run it again.
+- The closing: the full verify is done (below), the KPI gates and the browser suite are under way.
 
 ## Next three things
 
-1. The full `pnpm verify` alone, on a pruned or new `erp_test`, if its result does not stand below.
+1. What of point 2 has no result at the end of this file.
 2. `pnpm test:e2e`; `pnpm kpi:k1 --gate`; `K6_STEP=TIMPVM pnpm kpi:k6 --gate` with the growth of the shell split between this track
    and main (build both). None was run since the merges of main. `frozen --reviewed`, `e2e-gate --reviewed`, the list of deleted files.
 3. Then "ready" to the chain session; no merge or push after it until "at the head, merge main".
@@ -74,3 +73,8 @@ All in `docs/HUMAN_TODO.md`, to be done in this order:
 
 The screens to connect, choose and start. The caller keeps the account's id beside the mark and compares it before every read
 (TIMPVM-F2 in `autobuild/FINDINGS.md`).
+
+## Results of the closing
+
+- `pnpm verify` on 57fbfe145 (main f4948a84 merged in), alone, on a new `erp_test`: exit 0 in 3,123 s; 111,175 tests passed, 0 failed,
+  64 skipped (2,495 files passed, 35 skipped).
