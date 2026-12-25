@@ -93,6 +93,7 @@ export interface PortalTestApp {
 // `assistant.screens` (screens the assistant makes) likewise.
 // `totals.rollups` of part 32 (stored totals) is off unless granted: a test grants it by override.
 // `advertising.text` of part 41 (ad texts) is off unless granted: a test grants it by override.
+// `lifecycle.auto_delete` of part 11 (the automatic deletion) is off unless granted: a test grants it by override.
 export const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -154,6 +155,7 @@ export const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'assistant.screens' &&
     key !== 'webhooks.core' &&
     key !== 'totals.rollups' &&
+    key !== 'lifecycle.auto_delete' &&
     !key.startsWith('intake.') &&
     !key.startsWith('advertising.') &&
     key !== 'finance.tax' &&

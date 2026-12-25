@@ -46,6 +46,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'measure.field': field('measure'),
     label: text,
     format: plain,
+    convertMoney: plain,
   },
   chart: {
     typeId: type,
@@ -56,6 +57,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'measure.field': field('measure'),
     kind: plain,
     label: text,
+    convertMoney: plain,
   },
   list: {
     typeId: type,
@@ -66,6 +68,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'sort[].dir': plain,
     pageSize: plain,
     userFilter: plain,
+    convertMoney: plain,
   },
   // The catalogue does not hold the field types of a board: `columnFieldId` and `sumFieldId`.
   board: {
@@ -76,6 +79,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     filter,
     sumFieldId: field('measure', 'money'),
     pageSize: plain,
+    convertMoney: plain,
   },
   calendar: {
     'sources[].typeId': type,

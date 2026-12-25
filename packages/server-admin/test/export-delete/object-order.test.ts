@@ -147,8 +147,12 @@ async function exportBytes(tenantId: string): Promise<Buffer> {
         now,
         deadline: new Date(now.getTime() + 60_000),
         left: () => 60_000,
+        databaseNow: async () => new Date(),
         async checkpoint(next) {
           cursor = structuredClone(next);
+        },
+        checkpointOn: async () => {
+          throw new Error('an export writes its position in no transaction of its own');
         },
       },
     );
