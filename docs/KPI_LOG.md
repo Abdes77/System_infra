@@ -2721,3 +2721,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T20C | KP6 | portal:rate: 35 of 35 tests; 38.0, 18.9 and 20.1 s | asserted: 118 to 122 of 600 accepted, each refusal with `Retry-After`; run by the track, not in the acceptance run yet; earlier readings 16.9 and 26.8 s (23 December), 22.5 s (24 December); the 38.0 s right after a container start |
 | 2026-12-25 | S081 | K6 | navigation p95 70.5 ms; shell 323.38 kB gzip | target met; visited p95 70.5 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 60.4 ms; shell 323.38 kB gzip | target met; visited p95 60.4 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 72 ms; shell 323.38 kB gzip | target met; visited p95 72 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
