@@ -4,29 +4,29 @@
 import type { JsonObject } from '@erp/db';
 
 const PREVIEW = 'Make a new preview, read it, and start again from it.';
-const NOTHING = 'Nothing of the company was changed.';
+const NOTHING = 'Nothing of the workspace was changed.';
 
 const WORDS: Readonly<Record<string, string>> = {
   access_review_required: `The restore would give rights back that the preview did not show or that nobody confirmed. ${NOTHING} ${PREVIEW}`,
-  no_owner_after: `After the restore the company would have no owner. ${NOTHING} Make a new preview and start with --restore-removed-access, or give the company an owner first.`,
-  feature_off: `Restores are switched off for this company. ${NOTHING} Switch the feature tenant_restore on for it, then begin again.`,
+  no_owner_after: `After the restore the workspace would have no owner. ${NOTHING} Make a new preview and start with --restore-removed-access, or give the workspace an owner first.`,
+  feature_off: `Restores are switched off for this workspace. ${NOTHING} Switch the feature tenant_restore on for it, then begin again.`,
   deleted_review_required:
-    'Records deleted since that moment would come back; the preview names them (report, "deleted"). Ask the company which of them a person asked to have deleted. Start again with --keep-deleted <ids or all>, and with --confirm-deleted when the others may come back.',
+    'Records deleted since that moment would come back; the preview names them (report, "deleted"). Ask the workspace which of them a person asked to have deleted. Start again with --keep-deleted <ids or all>, and with --confirm-deleted when the others may come back.',
   keep_deleted_unknown:
     'An id of --keep-deleted is not among the deleted records of the preview. Copy the ids from the report of the preview.',
   preview_required:
-    'A restore starts from a finished preview of the same company. Make a preview first.',
+    'A restore starts from a finished preview of the same workspace. Make a preview first.',
   preview_expired: `The preview is more than 24 hours old. ${PREVIEW}`,
   preview_used: `A restore was already made from this preview. ${PREVIEW}`,
-  run_open: 'Another restore or preview of this company is still open. Finish or cancel it first.',
+  run_open: 'Another restore or preview of this workspace is still open. Finish or cancel it first.',
   export_open:
-    'An export of this company is being made. Wait until it has ended, then begin again.',
+    'An export of this workspace is being made. Wait until it has ended, then begin again.',
   needs_command: `The restore takes longer than the server allows. ${NOTHING} Finish it with: pnpm tenant:restore resume --run <id> --staff <email>`,
   swap_busy:
-    'The company is saving without a pause, so the restore could not begin its swap. Resume the run in a quiet minute.',
+    'The workspace is saving without a pause, so the restore could not begin its swap. Resume the run in a quiet minute.',
   swap_running: 'Another worker is in the middle of the swap. Wait a minute, then resume the run.',
-  records_copying: `The records of the company are being moved to their new tables. ${NOTHING} Begin again when the move has ended.`,
-  tenant_absent_at: `The company did not exist at that moment. ${NOTHING} Choose a later moment.`,
+  records_copying: `The records of the workspace are being moved to their new tables. ${NOTHING} Begin again when the move has ended.`,
+  tenant_absent_at: `The workspace did not exist at that moment. ${NOTHING} Choose a later moment.`,
   source_unavailable:
     'The copy of the database cannot be made here. Check RESTORE_SOURCE and its keys.',
   source_failed: `The copy of the database cannot be reached any more (Neon keeps it for 24 hours). ${NOTHING} ${PREVIEW}`,
