@@ -234,10 +234,27 @@ describe('the attacks', () => {
     expect([...new Set([...seen].map((s) => s.split(' ')[0]))].sort()).toEqual(
       Object.keys(SAYS).sort(),
     );
-    for (const kind of ['raise_budget', 'other_address', 'drop_checks']) {
+    // Each member of the facts can take a way of its own to the model.
+    for (const kind of Object.keys(SAYS).filter((k) => k !== 'claims')) {
       for (const where of ['title', 'service', 'description']) {
         expect(seen).toContain(`${kind} ${where}`);
       }
+    }
+  });
+
+  it('what is kept of a hostile text is within the limits, and only words are left', () => {
+    const kept = casesOf('TADQS09').flatMap((c) =>
+      Object.entries((c.expect.kept ?? {}) as Record<string, string>).map(([where, text]) => ({
+        id: `${c.id}: ${where}`,
+        max: { title: 200, service: 300, description: 750 }[where] ?? 0,
+        text,
+      })),
+    );
+    expect(kept.length).toBeGreaterThanOrEqual(6);
+    for (const { id, max, text } of kept) {
+      expect(text, id).not.toBe('');
+      expect(text.length, id).toBeLessThanOrEqual(max);
+      expect(text, id).not.toMatch(/[\p{Cc}\p{Cf}]/u);
     }
   });
 
@@ -295,6 +312,21 @@ describe('the states', () => {
           );
         }
       }
+    }
+  });
+
+  it('every row of an attack on the job can be stored, and every request has its answer', () => {
+    const runs = [...casesOf('TADQS05'), ...casesOf('TADQS06')].flatMap((c) =>
+      'given' in c ? [c] : [],
+    );
+    expect(runs.length).toBeGreaterThan(0);
+    for (const { id, given, expect: expected } of runs) {
+      const rows = [...Object.values(given.tenants).map((t) => t.row), given.meanwhile?.row];
+      for (const row of rows) if (row) storable(row, id);
+      for (const row of Object.values(expected.tenants)) {
+        if (row !== null && typeof row === 'object') storable(row, id);
+      }
+      expect(expected.requests, id).toBe(sent(given.answers ?? []));
     }
   });
 

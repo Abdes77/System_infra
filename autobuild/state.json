@@ -4,20 +4,15 @@
   "started_at": "2026-12-25T01:43:44Z",
   "runner": "01LiNex4G8vra4gAcnGafEcB",
   "lean": true,
-  "current": {
-    "id": "TADQS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "261e48d58b98cd410d83a3b4cea215665541bd16",
-    "issued": false,
-    "issued_at": "2026-12-25T03:29:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADQS01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:39:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADQS02": {
       "status": "todo",
@@ -98,13 +93,5 @@
     "TADQS14",
     "TADQS15"
   ],
-  "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE",
-  "last_failure": {
-    "id": "TADQS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TADQS06.md; autobuild/steps/TADQS08.md. They were restored. What they held is saved in commit ea79d0d141da32045265afe11b203f636f8d3e02 (git show ea79d0d141da32045265afe11b203f636f8d3e02:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-25T03:29:28Z"
-  }
+  "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE"
 }
