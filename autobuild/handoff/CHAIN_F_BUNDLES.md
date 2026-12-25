@@ -2,9 +2,9 @@
 
 State of 25 December 2026, 04:43 UTC. Whoever goes on with chain F reads this first.
 
-## Bundle 1: `claude/chain-f-bundle-1` at 98622e46c (tree 1754d59c5)
+## Bundle 1: `claude/chain-f-bundle-1` at 1dfff2a54 (98622e46c and the lock that a plan never switches automatic deletion on)
 
-Holds: chain D's bundle 9a597e0b9 (208, 189, 233, 215); repairs 2 (pull request 222, with one more SCIM test); repairs 3, sign-in (pull request 223, 4497b69a6); lifecycle S1 and S2 (pull request 227, 70c29a7c1). Every part has its independent review. Typecheck, lint, check, frozen and e2e-gate `--reviewed` exit 0. K1 `--gate`, one full verify and the sign-in browser specs run since 04:30 UTC in the session "Repairs 3".
+Holds: chain D's bundle 9a597e0b9 (208, 189, 233, 215); repairs 2 (pull request 222, with one more SCIM test); repairs 3, sign-in (pull request 223, 4497b69a6); lifecycle S1 and S2 (pull request 227, 70c29a7c1 and f70c17902). Every part has its independent review. Typecheck, lint, check, frozen and e2e-gate `--reviewed` exit 0. K1 `--gate`, one full verify and the sign-in browser specs run since 04:30 UTC in the session "Repairs 3".
 
 It lands through pull request 222's place: push it once to `claude/chain-f-repairs-2` when it is among the next three of the lane, after merging the main of that moment; 223 and 227 then close as merged.
 
