@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "01LiNex3BzcP5vB2KJ1Livz8",
   "lean": true,
@@ -146,8 +146,12 @@
       "review": "applied"
     },
     "TWS18S14": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:39:15Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
     },
     "TWS18S14b": {
       "status": "todo",
@@ -211,5 +215,6 @@
   ],
   "watchdog": "trig_01EhsP3omexQZDsC6vRYb7D3",
   "runner_started_at": "2026-12-23T04:03:48Z",
-  "taken_over_at": "2026-12-24T21:38:10Z"
+  "taken_over_at": "2026-12-24T21:38:10Z",
+  "reason": "brief corrections for migration 4579 before S14b"
 }
