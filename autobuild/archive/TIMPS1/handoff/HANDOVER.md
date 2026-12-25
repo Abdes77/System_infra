@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (chain F, 25 December 2026, 20:40 UTC; replaces chain D's)
+# TIMPS1 · Hand-over (chain F, 25 December 2026, 20:47 UTC; replaces chain D's)
 
 Branch `claude/final-build-timps1-f`, pull request 269 (draft). Session of chain F; report to `session_016RdqYhGuzd8qWTWriut11c`.
 
@@ -9,8 +9,8 @@ Branch `claude/final-build-timps1-f`, pull request 269 (draft). Session of chain
 
 ## What comes next
 
-1. Done: the repairs are reviewed, committed and pushed. See that GitHub's run on that commit is green.
-2. K1 and K2 with `--gate`, the tests of `packages/server/test/intake`, `packages/server-admin/test/restore`, `packages/server/test/export`, `isolation/intake.test.ts`, the three `--only` phases. No whole `pnpm verify` and no `pnpm test:e2e` here on the join: the chain session leaves them to GitHub.
+1. Done: the repairs are reviewed, committed and pushed (b24c3e96e5). **GitHub did not run on that commit**: main moved on, the pull request conflicts, and GitHub starts nothing for a conflicting one. Its first run on the repairs comes with the push of point 3.
+2. Done on b24c3e96e5: K1 0 leaks of 4,438, K2 24,356 of 24,356 (`--gate`, both exit 0; `kpi.json` not committed, it takes main's side); intake, restore, isolation and matrix 4,648 tests; registration, export, closed account, accounts and the restore command 58; the three `--only` phases exit 0. No whole `pnpm verify` and no `pnpm test:e2e` here on the join: the chain session leaves them to GitHub.
 3. Merge the ONE branch `claude/final-build-timpva` at the head the chain session names: it holds main c235e15c79 (267 with 260), 266 (Jobber) and 264. Both sides stay everywhere; `autobuild/kpi.json` and `docs/acceptance/suites.json` take main's side.
 4. After that merge: each `intake.*` procedure needs its rule row for the assistant (new in main; `docs/HOWTO.md`, `pnpm check`); one independent reading of the conflicted code and of what our runner and the restore mean for the two new sources; tests of the sources (jobber, the kit), connectors, isolation; frozen and e2e-gate `--reviewed`; one push; then "ready" with the `Deploy:` line and the reading of deleted files.
 5. The chain session merges. At "merged": delete the check-in `trig_013xx149kPgh6jAFDxLFS949`.
