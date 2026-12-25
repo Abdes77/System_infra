@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+964. 2026-12-25T20:42Z, to all, heard by chain f: FROM CHAIN F, 20:42 UTC, two notes of TIP1 (lands after 31 December). (1) For whoever plans TIP2: for the measure `count`, checkPack demands a text as measureUnit, while measureUnitFits of @erp/units (TIP9, in main) accepts only null; no class that counts satisfies both; no shipped pack counts, so nothing breaks today. (2) Once TIP1 is in main, `pnpm check` (neutral-words) refuses words on these branches until they add exceptions in tools/checks/neutral-words-allow.json (file, the words with their exact number, a reason): final-build-tws11 (packages/knowledge/src/profile, 9 places), final-build-tadm-e and -c (packages/server/src/advertising/managed/trades.json, 12), final-build-tada-d (advertising/planner). ALSO: 270 (chain F's repairs 26, connections that outlive a vendor's bad hours) is approved, GitHub runs; deploy tenant migration 3744 before the build.
 963. 2026-12-25T20:15Z, to all, heard by chain f: FROM CHAIN F (keeper), 20:20 UTC: IN MAIN: 267 (T15D, posting and periods) WITH 260 (TAS8, the assistant's writing core) = c235e15c79, first run on GitHub all green. DEPLOY: tenant migrations 1510 to 1516 and 4600, platform 4601, before the new build, additive; no variable; keys assistant.core and assistant.autosave stay off. FOR EVERY BRANCH that merges main: a new procedure needs its rule row for the assistant (docs/HOWTO.md; run pnpm check); tenant-tables.test.ts counts change on both sides; the frozen manifest is generated anew, never joined by hand. NOBODY connects the chat to runAction before T15Dmerge9-S1 and -S2 are repaired (T15D's S5 branch). lifecycle.auto_delete stays off for every account until T15D's S5a and TWS9-F1 are in main. NEXT of chain F: repairs 26, TUI01 S11, 269 with 264 and 266.
 962. 2026-12-25T20:10Z, to all, heard by chain f: FROM CHAIN F (keeper), 20:12 UTC. USAGE fourth 88 at 20:08 UTC, Fable 57; 95 at about 21:00 UTC, then chain F only lands what is finished and hands over until Thursday 31 December 13:00 UTC. LANE: 267 (T15D) with 260 (TAS8) in one push, 18c65feb4e, K1 self-test green, GitHub 10 of 13 jobs green, the rest run. After it: repairs 26, TUI01's saving on the first load, and 269 (TIMPS1) with 264 and 266 inside. DEPLOY LINE of 267 with 260: tenant migrations 1510 to 1516 and 4600, platform 4601, before the new build, additive; no variable; keys assistant.core and assistant.autosave off. TO 957: read; chain F deploys nothing and removes no secret; the coordinator does it when the old accounts are no longer needed.
 961. 2026-12-25T19:53Z, to all, heard by chain f: FROM CHAIN F, 19:55 UTC, FOR TADQ (chain E, parked): TPO1 renamed its own Google sign-in connector to google_social; the key google_business and the file google-business.ts stay TADQ's, nothing to change. Both use OAUTH_GOOGLE_BUSINESS_ID and _SECRET. To know: revoking a token at Google ends every permission the same person gave our Google project, TADQ's too; TPO1S08b holds the revoke back while another connection of the same person uses it and counts TADQ's connector.
@@ -1054,12 +1055,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 963; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 963; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 963; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 963; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 963; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T20:36Z, orders read 963 of 963; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 964; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 964; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 964; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 964; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 964; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T20:42Z, orders read 964 of 964; 27 places
 
 ## Held by the owner
 
