@@ -49,10 +49,15 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
   reaches `ads_invoice_lines`. `deps` are functions: `countedOf`, `ledgerOf`, `expectedOf`, for tenant, account and month; TADM2
   gives the real ones. The id leads to the tenant through the slot; one that nobody has is answered `unknown`, no more; a slot
   without a tenant keeps its line without one, and nobody's ledger is asked.
-- In one transaction: the line (replaced, `version` + 1, an old version is a conflict), its verdict, `counted_minor`,
-  `ledger_minor`, `surcharge_minor`, `unexplained_minor`, `why`. **After it** the task `invoice_mismatch` with the external id
-  as subject, put or ended. A line that fits ends the task; a kill between the two is put right by comparing again.
-- `acceptTax(…)`: staff accept a line's tax rate with a note; the next lines of the account are measured against it.
+- **Refused before the write**: a fee above the invoiced amount, as an answer of that line and never as an error of the table.
+  **Amounts of another currency** than the line's never go into `counted_minor` or `ledger_minor`: null, with `currency` in
+  `why`.
+- In one transaction: the line (replaced, `version` + 1, an old version is a conflict; `accepted_by`, `accepted_at` and
+  `accepted_note` null again), its verdict, `counted_minor`, `ledger_minor`, `surcharge_minor`, `unexplained_minor`, `why`.
+  **After it** the task `invoice_mismatch` with the external id as subject, put or ended. A line that fits ends the task; a kill
+  between the two is put right by comparing again.
+- `acceptTax(…)`: staff accept a line's tax rate with a note (`accepted_note`, 1 to 500 characters, in no audit row); the next
+  lines of the account are measured against it.
 - The stand-in ledger is a test file with accounts, months, bookings and a currency; every case of the comparison runs on it,
   and TADM2 runs the same cases on the real one (exported as a function of `deps`).
 - M1-15 is run here (`step` `TADMS25b`). M8-6 needs the procedure: it stands word for word in autobuild/specs/TADM2/SPEC.md and
@@ -63,9 +68,9 @@ is tested here on a stand-in; and until a real comparison is registered, no mana
 - `spending-gate.test.ts`: refused before any registration and after a reset; a second registration throws; `production code
   registers no comparison`: a test reads every source file of `packages/` and `apps/` outside tests and finds no call (TADM2
   changes this one test); a wrong name outside `test` throws
-- `invoice-compare.test.ts`, on the stand-in: fits, differs, fee named, expected, unsure, tax, ledger, currency; put twice; 500
-  and 501 lines; two staff at once; killed between line and task; the task per account and its end; `fee and tax never reach a
-  booking`
+- `invoice-compare.test.ts`, on the stand-in: fits, differs, fee named, expected, unsure, tax, ledger, currency; a fee one unit
+  above the invoice; accepted, then put again: not accepted; put twice; 500 and 501 lines; two staff at once; killed between
+  line and task; the task per account and its end; `fee and tax never reach a booking`
 - attack cases: another platform's id, an id of tenant B under a month of A, 10^15, a line for an account closed by `force`: no
   task for a tenant, no booking
 - `attacks --step TADMS25b` passes

@@ -30,6 +30,8 @@ open platforms and let money move, each with its right and its audit row.
 - `packages/server-admin/src/procedures/advertising/managed.ts`, `packages/server-admin/src/procedures/index.ts`,
   `packages/server-admin/src/audit.ts`, `packages/server-admin/src/finder/catalogue.ts` (added lines)
 - `packages/server/src/index.ts` (exports)
+- `packages/server-admin/src/advertising/views.ts`, `packages/server-admin/test/advertising/views.test.ts`,
+  `packages/server/src/advertising/managed/locales/en.json` (the added members below)
 - `packages/server-admin/test/advertising/managed.test.ts`,
   `packages/server-admin/test/{coverage.test.ts,gate/gate.test.ts,overrides/no-record-data.test.ts}`
 
@@ -48,8 +50,13 @@ open platforms and let money move, each with its right and its audit row.
 - The rows of the staff matrix first: `advertising.read`, `advertising.manage`; `managedSettings.set` of `deposits` and `slots`
   wants `advertising.money`. Every procedure names its feature key (`admin.core`, by `adminProcedure`).
 - `tasks.list` answers `taskRow` of TADMS26a, filled: the customer's name, what to do, the link, the name to type, the allowed
-  answers. By index and cursor, oldest first, at most 100, with one query for the names, never one for each row.
-- `managedSettings.get` answers every key with its value, its default, its version, who set it and when, the places used and
+  answers. By index and cursor, oldest first, at most 100: two queries of the platform for the page (the tasks, the names),
+  never one for each row. `nameToType` and `about` stand in tenant tables: for the rows that need them the request is read once
+  per tenant of the page, opened as staff do. A row whose request was not read never says `nothing_to_check`.
+- Two members more: `month` of a task `invoice_mismatch` (its `params.month`, else null), and beside the list a short name for
+  each kind of task, for the filter.
+- `managedSettings.get` answers every key with its value, its default, its version, who set it and when (the table has no column for
+  when: from the staff audit rows, else null), the places used and
   left per platform, and TikTok's list of trades beside `tiktokTrades`. `.set` checks with `settingSchemas`, `CONFLICT` with the
   present value on an old version, refuses `tiktokTradeList`, says which held trades a new list frees, and writes JSON as
   `$n::text::jsonb`.
@@ -60,7 +67,8 @@ open platforms and let money move, each with its right and its audit row.
 ## Done when
 
 - `managed.test.ts`: `the list of tasks needs no second call` (the answer against the schema, every member filled for one task
-  of each kind, two queries for 100 rows); order, cursor, each filter; a task without a tenant
+  of each kind, two queries of the platform for 100 rows and one read per tenant that needs it; a tenant that cannot be read);
+  order, cursor, each filter; a task without a tenant
 - each procedure with each right and without; `manage` that reaches `deposits` or `slots` by any key, case or second member is
   refused; an old version; `jsonb_typeof(value)` after every key
 - attack cases: an id of tenant B under the name of tenant A is "not found"; a setting with an unknown member, 10^15 places, an

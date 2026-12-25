@@ -38,6 +38,8 @@ is there for.
 - Planted faults: switched on in the child only, by a wrapper of the runner and never by a branch in the product; each found within
   100 runs.
 - Every child and scratch database is removed, also after a failure. A defect is mended in the product, never in the proof.
+- No suite is added to `tools/accept/suites.json` (contract section 4): the command stands alone, and the report says "not in the
+  acceptance run yet".
 
 ## Done when
 

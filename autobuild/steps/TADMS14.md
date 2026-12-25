@@ -11,7 +11,8 @@ answer, the request says truthfully whether something may exist.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.2 6.3 6.17 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.2 6.3 6.16
+  6.17 6.20 6.39 7.answers 8`
 - with `req`: Q41.1223, Q41.1220
 - `packages/server/src/advertising/managed/{facts,choose,request,door,details,job}.ts`
 - `packages/server/src/advertising/changes/claim.ts` (TADS: order of locks, `view`),
@@ -21,6 +22,7 @@ answer, the request says truthfully whether something may exist.
 
 - `packages/server/src/advertising/managed/create.ts`, `packages/server/src/advertising/managed/job.ts`
 - `packages/server/test/advertising/managed/{create,create-kill,lock-order}.test.ts`
+- `packages/server/src/advertising/managed/answers.ts`, `packages/server/test/advertising/managed/answers.test.ts` (one line, below)
 
 ## Do not change
 
@@ -34,14 +36,25 @@ answer, the request says truthfully whether something may exist.
   `sending` with `claimColumns` (contract section 6, point 17). Nothing is sent with less than 17 seconds left in the run.
 - `ads_slot_used` gets the parent's id (at Microsoft filled in by a second call), currency and zone: the look at closed accounts
   needs them when no tenant row is left (contract section 6, point 24).
-- The table of errors as data, one test per line. `ads_slot_free` only in the cases of the last paragraph of Q41.1223.
+- The table of errors is `afterCreate` of `answers.ts` (TADMS14a), whose lines are tested there; here one test per result (each
+  state, reason and task) through the simulator. `ads_slot_free` only in the cases of the last paragraph of Q41.1223.
+- **A build that refuses for a reason that is not the customer's data** (our manager's id, a billing id, the marker, a bug;
+  ruled 25 December 2026) is our mistake: `waiting`, `mistake`, task `our_mistake`, `why` in the request's `error`; never
+  `refused`, never `barred_at`, never `platform_not_possible`. The customer's are `country`, `currency`, `timeZone` and
+  `advertiser.*` in `field` of the answer (TADMS09); everything else, null too, is ours. One line of `afterCreate`; a line for
+  `docs/DECISIONS.md`, because it departs from the letter of Q41.1223.
+- **The billing ids of `createAccount`** come from our own configuration alone (the row of our manager), never from a value of the
+  tenant (TADF2-door-3, low, isolation).
 - The name: legal name without control characters and brackets, at most 90 characters with ` [<marker>]`, cut at a whole character.
 - Between claim and record throws at a seam stand for a killed process (the real kills are TADMS29a).
 
 ## Done when
 
-- `create.test.ts`: every line of the error table; one hit is adopted instead of created; Microsoft's id read back; a budget
-  currency changed meanwhile; an id that another slot has
+- `an unpaid account is never created` (contract section 6, point 39; through the runner): the stage becomes `restricted` between
+  the look and the claim: nothing is sent, the request waits
+- `create.test.ts`: every result of `afterCreate`; a build refused for the country and one for our manager's id: only the first
+  bars the platform; a tenant whose every member holds a billing id: none of them is in the request; one hit is adopted instead
+  of created; Microsoft's id read back; a budget currency changed meanwhile; an id that another slot has
 - `create-kill.test.ts`: a stop at each point and two workers at once: the simulator holds one account with the marker
 - `lock-order.test.ts`: two claims and a claim of TADS at once never deadlock, 50 rounds; the order is read from the statements
 - `attacks --step TADMS14` passes
@@ -73,3 +86,4 @@ two accounts or with an account nobody knows. A reviewer does not run the full `
 - TADMS00: `ads_slot_used` and `ads_slot_extra` throw (`23514`) for an id, parent, currency or zone of a wrong form. Pass null for what the platform did not say, never an empty text.
 - TADMS00: take `instant`, `MIN_READS` and `isDayAfter` from `look-times.ts`. An instant that comes from the database must be turned into ISO text with `Z` first, or `millis` throws.
 - TADMS00 (review): call the `ads_*` functions through `platformApi()`, each by itself. If two must share a transaction, keep the order of `docs/ARCHITECTURE.md`; `ads_slot_used` followed by a task in one transaction can deadlock with `deleteTenant`.
+- TADMS14a: `waitMs` null with `unknown` means the times of `nextLookAt`, 0 look now. A move after `not_sent` or `refused` takes `unsent: true`; the kind of the answer says it, not the table. After `platform_not_possible` ask `accountsToOpen` again. `open_by_hand` is a task without a tenant.

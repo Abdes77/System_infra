@@ -56,10 +56,11 @@ difference is never hidden behind such a fee or behind tax, and every difference
 - **The tolerance is 1 % of media** (as `funds.compare` of TADY), rounded against us, and is never widened by the fee, by tax or
   by an unknown expectation. Another currency, nothing counted, or figures that are not complete: never `ok`, whatever the
   amounts.
-- **The alarm**: `invoice_mismatch` gets the external id as `subject`, so that two accounts are two tasks, and an alert rule
-  `ads_invoice_mismatch`, critical, beside `ads_deposit_unclear` and built like it (one alert for each open task, ids only). It
-  is an alert rule for staff, no new alarm code of the advertising server. The sentence of the task itself is written by
-  TADMS26a, which has the texts in this wave.
+- **The alarm**: `invoice_mismatch` gets the external id as `subject`, so that two accounts are two tasks, and the month
+  (`YYYY-MM`) in its `params`, else staff see the account and not which month, and an alert rule `ads_invoice_mismatch`,
+  critical, beside `ads_deposit_unclear` and built like it (one alert for each open task, ids only). It is an alert rule for
+  staff, no new alarm code of the advertising server. The sentence of the task itself is written by TADMS26a, which has the
+  texts in this wave.
 - **What we booked is compared as well.** `ledger`: the amount in the customer's ledger for the month. It differs from `counted`
   by more than 1 %: `ledger`, never `ok`, though the invoice fits: 100.00 invoiced and counted, 90.00 booked leaves the customer
   10.00 to spend twice. No ledger known: `not_booked`.

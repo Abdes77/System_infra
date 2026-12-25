@@ -33,7 +33,7 @@ Every finding of review 3 is mended at its cause and kept from coming back by it
 - Each finding, MUST and SHOULD: mended with a test that fails without the repair, or refused with the reason from the spec in
   `docs/DECISIONS.md`. No finding: one line in `docs/DECISIONS.md` that says so; the step then only runs its checks.
 - An expected result that is wrong by the spec is corrected with its reason; one that is right never.
-- After a change of `deposit-amount.ts`, `deposit-loss.ts` or `deposit-match.ts` the model runs with 5,000 histories again.
+- After a change of `deposit-{amount,loss,match,gap,settle}.ts` the model runs with 5,000 histories again.
 
 ## Done when
 

@@ -12,7 +12,7 @@ names before it leaves, and says for every answer whether something may have hap
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 6.22 6.24
-  6.26 8`
+  6.26 7.answers 8`
 - with `req`: Q41.1210, Q41.1211
 - `packages/server/src/advertising/transport/{index,accounts,fake}.ts`; `packages/server/src/advertising/core/{send,outcome}.ts`;
   `packages/server/src/advertising/accounts/rows.ts`
@@ -21,7 +21,7 @@ names before it leaves, and says for every answer whether something may have hap
 
 ## Owns
 
-- `packages/server/src/advertising/managed/{door,target}.ts`
+- `packages/server/src/advertising/managed/{door,target}.ts`, `packages/server/src/advertising/managed/answers.ts` (the member `field`)
 - `packages/server/test/advertising/managed/{door,target,manager-imports}.test.ts`
 
 ## Do not change
@@ -36,21 +36,30 @@ names before it leaves, and says for every answer whether something may have hap
   (Q41.1210). Its answers: `{ kind: 'ok', value }`, `{ kind: 'error', error }`, `{ kind: 'not_sent', reason, retryAfterMs }`, `{
   kind: 'lost', code }` and `{ kind: 'refused', why }` when building threw: with TADS's table in `core/outcome.ts`, not one of its
   own.
+- The answer type and the three tables of what an answer means are `answers.ts` (TADMS14a), used unchanged but for one member:
+  `refused` also says in `field` which member of the input the build refused, where the wire names it, else null (TADMS14 needs
+  it). A test over all of TADS's outcomes shows that the two never disagree on `lost` and on `outcome` `unknown`.
 - `sendManager` gets `target` for every call that names something beside our manager (contract section 6, point 13): the account
   with `owned` = `ownAccount` for balance, room, transfer, list of transfers, closing and the list of linked TikTok
   accounts; the Page or organisation with `owned` = "this
   request's identity" for `requestIdentity`, `identityState` and LinkedIn's `createAccount`. Which names want one is a table in
   `target.ts`.
 - **Without a tenant** (contract section 6, point 26): `env` may say so for `findAccounts`, `listTrades` and `closeAccount`; the
-  last one gets as `target` the slot that `ads_watch_next` handed out, with `owned` = "it is this one".
+  last one gets as `target` the slot that `ads_watch_next` handed out, with `owned` = "it is this one"; Google's `closeAccount` goes
+  **without** a target, because it only reads and names nobody beside our manager. The rows that take a null tenant are marked
+  `noTenant: true` in `MANAGER_CALLS`.
 - `askSlot(slot, name, input)`: the only caller of `sendForSlot`. Closed list: `getAccount`, `listObjects`, `readFigures`,
-  `submitReport`, `pollReport`, `downloadReport`, `setStatus` (only `removed` or `paused`, only a campaign that `listObjects` named
-  in this run), `setAccountCap` (only `moreMinor` 0). It builds `ctx` from the slot; anything else is a `TypeError` before a build.
+  `submitReport`, `pollReport`, `downloadReport`, `setStatus` (only `removed` or `paused`, only a campaign that `listObjects`
+  named in this run), `setAccountCap` (only `moreMinor` 0). **`moreMinor` 0 alone is not enough** (TADM-F36): the door cannot
+  measure a cap, so `spentMinor` is never the caller's: it is the one of the `getAccount` that this run read through
+  `sendForSlot` for the same slot; no such reading, no cap. A pause, a removal and `pollReport` need `objects`. It builds `ctx`
+  from the slot; anything else is a `TypeError` before a build.
 - `noteRate` with the **manager's id**, never null. For `askSlot` with the account's own id.
 - `target.ts`: `ownAccount(db, accountId, name)` by Q41.1211: our id, this tenant, managed, the platform, a slot with the same
   external id; what a closed account still allows. It is asked before the build; `targetOf(request)` after it; the answer's account
   last.
-- A refusal sends nothing and raises `wrong_account` once (the door of TADH counts its own: not twice).
+- A refusal sends nothing and raises `wrong_account` once (the door of TADH counts its own: not twice). Without a tenant the
+  door leaves only a log line: the caller puts the task `alarm_wrong_account`.
 - `manager-imports.test.ts` reads every source file: only `door.ts` imports `sendManager` and `sendForSlot`; `askManager` and
   `askSlot` are imported below `managed/` only.
 
@@ -60,7 +69,8 @@ names before it leaves, and says for every answer whether something may have hap
 - `target.test.ts`: for each of the five operations of Q41.1211 and for `listLinkedIdentities` the id swapped in the input, in the
   built request and in the answer; a closed account; a slot without a tenant after `force`; for **each** call that needs a `target`
   one test: right, missing, another tenant's
-- `askSlot`: each name; `active`, a cap with `moreMinor` 1, a campaign nobody listed, a name beside the list: nothing is sent
+- `askSlot`: each name; `active`, a cap with `moreMinor` 1, a cap whose `spentMinor` is above the one read, or without a reading
+  in this run, or with that of another slot, a campaign nobody listed, a name beside the list: nothing is sent
 - `attacks --step TADMS09` passes; the simulator's count of requests is 0 in every refusal
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh tadt`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

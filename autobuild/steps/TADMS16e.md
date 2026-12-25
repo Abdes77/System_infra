@@ -57,7 +57,8 @@ soon, and say when; pressing it a hundred times costs one look, and it costs no 
   transaction open.
 - **The bound:** one look in 5 minutes for a request, in 60 minutes when the need is older than a day; a tenant has at most five
   requests. `look_asked_at` survives another Page and a new round. The look is the job's **read** (`identityState`, or the one
-  function for the linked account), never `requestIdentity`: a stranger is not asked again by it.
+  function for the linked account), its answer through `takeAccess` under the lease of TADMS16a, never `requestIdentity`: a
+  stranger is not asked again by it.
 - **A bound for the platform as a whole**, because one look at TikTok reads a list of all customers and a `rate` answer stops our
   manager's calls for everybody: looks that were asked for take their pages from a bucket of their own in `ads_pace`
   (`platform_api.ads_pace_take`, bucket `look`, a window of 60 seconds, null tenant): at most a tenth of `ADS_APP_RATE` for a

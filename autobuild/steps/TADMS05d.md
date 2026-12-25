@@ -29,6 +29,8 @@ advertising, and no step after this one changes a migration, the lock file or th
 - `packages/server/src/advertising/managed/request.ts`, `packages/server/test/advertising/managed/request.test.ts`
 - `packages/server/package.json`, `pnpm-lock.yaml`, `.dependency-cruiser.cjs`
 - `packages/server/test/isolation/world.ts`, `packages/server/test/isolation-inputs/platform-api.ts` (the lines of our tables)
+- `packages/ads-wire-tiktok/src/account-of.ts`, `packages/ads-wire-tiktok/test/account-of.test.ts`,
+  `packages/ads-wire-tiktok/test/transactions.test.ts`, `packages/server/test/advertising/transport/managed.test.ts` (TADM-F34 only)
 
 ## Do not change
 
@@ -55,6 +57,8 @@ advertising, and no step after this one changes a migration, the lock file or th
   imports `CAPABILITIES` to hold it (moved into `rules.test.ts` by TADMS06b).
 - **Our platform argument** is the type of the five, `ManagedAdsPlatform`, in the functions of 4121 to 4126 in
   `packages/db/src/contract.ts`, not `string`: `amazon` has no managed way (review of the merge, finding 7).
+- **The repair of TADM-F34 joins here** (`autobuild/handoff/TADM/F34-wire.patch`, reviewed with TADMS07c): TikTok's `accountOf`
+  answers null for the list of trades, with its tests.
 
 ## Done when
 
@@ -65,8 +69,10 @@ advertising, and no step after this one changes a migration, the lock file or th
 - `pnpm check:licences` and the check of imports pass; a type test refuses `amazon` and a misspelt platform
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadh tadk`, `node
   autobuild/steps/tadm-checks.mjs apart`, `node autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs
-  tests packages/server/test/advertising/managed/request.test.ts packages/db/test/ads-daily-look.test.ts`, `pnpm db:migrate
-  --target test`, `pnpm test packages/db`, `pnpm kpi:k1 --gate`
+  tests packages/server/test/advertising/managed/request.test.ts packages/db/test/ads-daily-look.test.ts
+  packages/ads-wire-tiktok/test/account-of.test.ts packages/ads-wire-tiktok/test/transactions.test.ts
+  packages/server/test/advertising/transport/managed.test.ts`, `pnpm db:migrate --target test`, `pnpm test packages/db`, `pnpm
+  kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope
   TADMS05d` exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a lane (contract section 3) you do not run `save`**:
   the orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS05d --report` when your work is joined. Only when you

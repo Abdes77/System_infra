@@ -41,6 +41,9 @@ somewhere unseen, and has written down what worked.
   `TADMS22r` and a finding (MUST or SHOULD).
 - An account with a payment portfolio (contract section 6, point 21): can it spend a day without a stop?
 - Then the port in the guard's input: does anything but the three rules change?
+- Contract section 6, points 30 to 32 and 35: tax by day and on top, the gap rule and its table (try to write off money that will
+  be spent, by staff and by the job), both bounds of point 36 kept apart, a wire that trusts wrong digits, the gate of point 37,
+  an account released twice on one day.
 
 ## Done when
 
@@ -69,3 +72,5 @@ row in doubt), with `deposits.settle` (20c, 27).
 ## From steps that were built before
 
 - TADMS20a (review): two transfers back that stand in exactly the ratio of the tax (-100 and -119) can be matched to the wrong row, so "put in" may be up to the tax too low. Look at it, and let KAD22 draw such pairs.
+- TADMS20e (review), for "On the text": what TikTok keeps of money back is no customer's cost by contract section 6, point 30, but stays put in for ever (point 36, "Open"); say what the rule should be. Look also at `listedFrom` of TADMS20d with a transfer by hand that is taxed otherwise than ours, which nobody can tell apart.
+- TADMS05e (review): the text of a note of staff in the detail of an audit row or event is a finding.

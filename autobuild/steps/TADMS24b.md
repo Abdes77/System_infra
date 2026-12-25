@@ -13,7 +13,7 @@ every platform, and a reading that fails is never taken for "nothing spent".
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.23 6.24 6.25
-  6.26 8`: these points win over the requirements
+  6.26 6.39 8`: these points win over the requirements
 - with `req`: Q41.1251, Q41.1253, Q41.1261
 - `packages/server/src/advertising/managed/{daily-check,door,leave,force,rules}.ts`;
   `packages/db/migrations/platform/4126_ads_closed_accounts.sql`
@@ -23,8 +23,8 @@ every platform, and a reading that fails is never taken for "nothing spent".
 
 ## Owns
 
-- `packages/server/src/advertising/managed/{watch,watch-rules}.ts`
-- `packages/server/test/advertising/managed/{watch,watch-rules,closed-tenant}.test.ts`
+- `packages/server/src/advertising/managed/watch.ts`
+- `packages/server/test/advertising/managed/{watch,closed-tenant}.test.ts`
 - `packages/server/src/cron.ts` (one entry), `packages/server/src/advertising/managed/locales/en.json` (the text of `close_by_hand`)
 
 ## Do not change
@@ -37,9 +37,8 @@ every platform, and a reading that fails is never taken for "nothing spent".
 - `ads-closed-accounts`, an entry of `cron.ts`: the tenant id it is called with reaches no query, request or log line. From memory
   at once when nothing is due; `ads_watch_next`, the look, `ads_watch_note`, the next one while the budget lasts. Two processes
   never have one slot.
-- `watch-rules.ts`, pure: `nextStep(slot, seen, now)` → what to ask or send next, and `judge(seen)` → the arguments of
-  `ads_watch_note`. All of point 24 stands here: what a whole reading is, remove or pause, the cap, the 35 and the 30 days, when it
-  is over.
+- `watch-rules.ts` is built (TADMS24a) and used unchanged: `nextStep` says what to ask or send next, `judge` what `ads_watch_note`
+  gets. All of point 24 stands there; this step sends, keeps `WatchSeen` in the cursor and calls.
 - It reads and writes slots by the functions of TADMS05c only: no tenant row, no `getTenantDb`, no `commitChange`. A test reads the
   imports.
 - What was read of one account over several runs (a page, Microsoft's report) is kept in the platform's cursor by slot id and
@@ -60,11 +59,13 @@ every platform, and a reading that fails is never taken for "nothing spent".
   new one is made there. After the next look none runs; what was spent stands in `new_minor` and one task with its count; at Meta
   spending stops at the cap although the look is held up; at Google and Microsoft the same test shows that it goes on until the
   look, and says so in its name
+- `the look needs no paying customer` (contract section 6, point 39; through the cron route): every tenant left is `shut`: the
+  closed accounts are looked at and stopped
 - `watch.test.ts`: figures that break off, a list that ends early, a refused token, a sealed platform, a report that is never ready:
   `failed_since`, no whole reading, the task after 48 hours; killed between a removal and its note; an account that leaves the list
   for a day; LinkedIn on day 34 and 35; TikTok after `force` on day 29 and 30; a tenant that billing closed: paused until day 30,
   removed then; the closed account of a tenant that is open, while its account on another platform goes on
-- `watch-rules.test.ts`: each sentence of point 24 at its border
+- `watch-rules.test.ts` (TADMS24a) passes unchanged
 - requests a day for one quiet account are counted: at most 3, at Microsoft at most 6
 - `attacks --step TADMS24b` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node

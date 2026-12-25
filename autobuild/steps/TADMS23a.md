@@ -13,7 +13,7 @@ customer that comes back gets a new one.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.5 6.10
-  6.17 6.23 6.27 6.28 8`
+  6.17 6.23 6.27 6.28 6.39 8`
 - with `req`: Q41.1250 to Q41.1252, Q41.1220
 - `packages/server/src/advertising/managed/{request,job,deposit-back,door,identity-store,tasks}.ts`
 - `packages/server/src/advertising/accounts/{life,routes,disconnect}.ts`, `packages/server/src/advertising/core/state.ts`
@@ -30,8 +30,8 @@ customer that comes back gets a new one.
 
 ## Interfaces and what is settled
 
-- `leaveManaged(db, actor, { platform | null, cause })`; the five steps as data, each with the question that must be true first; the
-  job goes on where it was.
+- `leaveManaged(db, actor, { platform | null, cause })`; the order, the conditions, the times and `mayCancel` are `leave-rules.ts`
+  (TADMS23c), used unchanged; here the facts are read and the step is done; the job goes on where it was.
 - Closing the row follows contract section 6, point 3: `routeClaims` before the closing commit, `releaseRoutes` after it; the
   account's own route stays. When TADI is in `main`, its `beforeClose` is asked first, for at most an hour.
 - **Step (4) begins with the removal** (contract section 6, point 23): `proposeChanges` with `set_status` `removed`, basis `runner`,
@@ -51,10 +51,13 @@ customer that comes back gets a new one.
 
 ## Done when
 
+- `an unpaid customer's leaving goes to its end` (contract section 6, point 39; through the runner): at each platform, `shut` from
+  before step (1): paused, settled, emptied, removed, closed, the Page back
 - `leave.test.ts`: each platform's way; at every platform no row says `closed` while a campaign is only paused; a campaign made at
   the platform during leaving is removed too; each step held up by its condition; a leaving cancelled before and after step 4;
-  TikTok refuses with each of its five reasons; the Page goes back in every end; a stop between the row and the slot is put right by
-  the next run; a round after the leaving
+  TikTok refuses with each of its five reasons; the Page goes back in every end; a stop between the row and the slot is put right
+  by the next run; `removed twice on one day`: a removal that failed, or a campaign that came back, is sent again the same day
+  (contract section 6, point 32); a round after the leaving
 - `attacks --step TADMS23a` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
@@ -77,3 +80,4 @@ that already belongs to a new round. A reviewer does not run the full `pnpm veri
 - TADMS13a: for a request in `unclear` the `external_id` may be another tenant's account (case M5-1). Close only an account that has a row of this tenant.
 - TADMS13a (review): a request that was `made`, then given up (`refused`) and is `leaving` goes back to `made` when a wish cancels the leaving, with an account that was not usable. Decide whether such a leaving is cancelled or the wish waits for `left`.
 - The chain session, from TADH: what the door gives stands in autobuild/archive/TADH/reports/TADHS17.md, section "For the chain session"; the table to copy for a call through the door is packages/server/test/advertising/transport/door.test.ts. TADH-F8: `feature_off` as the answer to a pause means "not stopped" (a token that ran out, a plan without advertising). A stop pauses campaigns, ad sets or ads, never a Google keyword or a Microsoft insertion order.
+- TADMS14a: `by_hand` of `afterClose` is only what can never work through the interface; that ten days of `again` end in `close_by_hand` is counted here (`close_tried_since`). After `conflict` or `notFound`: `getAccount`.

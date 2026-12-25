@@ -326,3 +326,40 @@ For TADM2: `platformFees` answers by month and platform, not by account, so a su
 
 - TADMS19a fills `registerBalance` for TikTok: the prepaid balance is the hard limit; "not known" starts nothing.
 - TADMS26 shows `protectionOf` in `accounts.list` and `accounts.get`.
+
+## TADM, 25 December 2026: what the finished steps ask of the later briefs (planning agent)
+
+Sources: the list of pending edits; the reports and reviews of 05d, 05e, 07c, 14a, 16c, 16d, 20e, 26a. "s" is a section of the contract.
+
+| Point | Where it went |
+| --- | --- |
+| Reading on demand, the form of the balance port, how long a top-up takes; 07c on Fable; one full run per step; the clash of finding numbers (05e's report uses none now); A, B, A asks A twice (accepted, built in 16d) | already there, checked only |
+| Plan and briefs are never committed while a step is issued; a review comes before the join | s1, s3 |
+| No `URL.canParse`; public repository; known reds; acceptance core full; the text of a note in no audit row | s4; 11b, 22, 25b, 26, 27, 29a to 30b, 32, TADM2 |
+| Next merge of `main`: `f4948a84c`, the save counter of `ads_advertisers` | s5 |
+| `defineJob({ account: 'records' })` | s6 point 39; 13c, 19b, 31r, 33 |
+| TADM-F34 | 05d (brief, plan); out of 07c |
+| TADM-F36, `noTenant`, Google's closing without a target | 09 |
+| A build that refuses for our own mistake; billing ids | 09 (`field`), 14 |
+| A refused deposit in is not silent; what counts in "4 a day"; a loss written off blind and another account's claim | 19b |
+| Tasks about money name the account | s6 point 16; 19b, 20c |
+| Entries the table would refuse; since when suspended; an overlapping reading is no dated one | 18d (`entryColumns`, `blindSince`, `moneyOf`) |
+| `net_minor`, the long read, `unreadSince`, the word of staff, three deposits for two, a proof that comes later, the losses after a proof | 20d, s7; the long read is made due in 20c and 21; shown in 26c and 27 |
+| Fee above the invoice, other currency, replaced line, the accepted note; the month of `invoice_mismatch` | 25b; 25a, 26b |
+| When a setting was set, `nameToType` and `about`, names of the kinds of task | 26b |
+| Texts, `mayFrom`, nested rows of another customer | 26c |
+| `takeAccess`, one worker around the asking, the same Page after its route had gone | s7; 16a, 16e |
+| Overlapping lists of a Page (points 1 to 5 of the review of 16c) | s7; 16b |
+| `millis` refuses a day or an hour that does not exist | 06b (brief, plan) |
+| The two holds of a deletion | 23b |
+
+**The word of staff (20d).** The review of 20e asks for ten days after the youngest deposit *of that amount*. That is not enough when tax lies on
+top: 14.00 silent, 16.00 four days later, the first one's entry (14.00 arrived, 16.00 taken) goes to the second; after eleven days 14.00
+would count where 30.00 lie. A small model on the matching of 20e (40,000 seeded histories, staff who say `failed` as soon as they may; not kept,
+20d builds it as a test) had 7 with too little counted by "that amount" and 0 by "tied from one to the next". The same model: an entry that
+proves no tax may be believed once every tied deposit is known to be listed: 0 wrong, and histories in which money stays held fell from
+4,168 to 666. That is the exit for the review's (e) 2, which giving an `outside` row to a deposit does not reach when both hold an entry.
+`done` for money in waits 5 days, because the dated reading takes the end of a deposit for its arrival.
+
+**Open:** what TikTok keeps of money back stays put in, against point 30 (chain session; s6 point 36, 22). A transfer by hand that is taxed
+otherwise than ours cannot be told apart (residual, in the review of 20e).

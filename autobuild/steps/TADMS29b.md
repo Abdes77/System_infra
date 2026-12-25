@@ -38,11 +38,17 @@ paid in, none lies unseen, no account starves, and each of twelve planted faults
   billing, at both platforms: a campaign is switched on or made at the platform afterwards. Two more counts: new spending that
   `ads_closed_accounts()` and an open task do not show 2 days after its figures are there 0; readings that failed and are shown as
   whole 0. One more planted fault: `closed_not_watched`.
+- **Tax** (contract section 6, point 31): taken from the balance by day and on top of transfers, as the model of TADMS20e has it;
+  both bounds of point 36 have a count of their own, each 0, and our cost is printed. The runs register the stand-in comparison;
+  one run in twenty begins without it, and no money goes in until it comes. Three more planted faults: `gate_removed`,
+  `write_off_on_yesterday`, `tax_as_spending`. An account is released and paused again on one day in some histories (point 32).
 - The twelve planted faults of Q41.1282 and that one, each found within 100 histories, by wrappers in the runner.
 - A failing history is shrunk, printed, kept in `histories/` and run by `pnpm test`; 40 seeded histories run in `pnpm test`, split
   so that no test passes 5 seconds; the six timelines run there through the real jobs.
 - **The number of histories is not lowered to fit a time.** When 1,000 take longer than an hour: more children, or `--from` and
   `--runs` in parts whose sums the gate adds.
+- No suite is added to `tools/accept/suites.json` (contract section 4): the command stands alone, and the report says "not in the
+  acceptance run yet".
 
 ## Done when
 
@@ -72,3 +78,5 @@ thirteenth fault of your own. A reviewer does not run the full `pnpm verify` (co
 - TADMS20b: in this repository's fast-check (5.0.1) `fc.assert` returns a promise: every property test awaits it.
 - TADMS20b (review): take over `over_month`, let staff also answer too early, and count "nobody could know" only for money we did not ask for.
 - TADMS20b (review): `Account.claim(limitMinor, send)` has a new first argument; `Entry` has `askedMinor` and `shown`; `wrongs` has `over_month`; `faults` has nine members.
+- TADMS20e: random histories find `entry_astray`, `loss_behind_doubt` and `blind_loss_stands` too rarely: run them as the named histories of `model.test.ts`. The list is read from 35 days back before every write-off. A suspended account is written off by staff only.
+- TADMS20e (review), TADMS20d: the simulated staff go by the entry they see on TikTok's page and answer through `deposits.settle`; its refusals (`listedFrom`) are part of the histories, and `failed_by_amount` is a planted fault.

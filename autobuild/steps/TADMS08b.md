@@ -37,6 +37,9 @@ kept, doubled or listed later.
   `failed_infos`, final, balance back by itself; a closed account that can no longer be read; the list of linked TikTok accounts
   shows every account linked to our Business Center, of all tenants, whichever advertising account asks; figures up to 24 hours
   late.
+- More traits (contract section 6, points 31, 34 and 35): tax by day also after the last pause and after the month's turn, and on
+  top of a transfer; a linked TikTok account that is private or lost a scope and so is missing from the list; a wire that takes
+  wrong `currencyDigits`.
 - The truth for tests: what really arrived, what was really spent, per tenant.
 
 ## Done when
