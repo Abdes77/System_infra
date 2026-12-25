@@ -583,7 +583,9 @@ describe('the bounds in bytes', () => {
   it('hold for one step together: the read past the bound is refused, the next step reads again', async () => {
     const run = newRun();
     const input = list(WIDE, { filter: isHalf });
-    const size = Buffer.byteLength(JSON.stringify(await caller(reader, newRun())('list_records', input)));
+    const size = Buffer.byteLength(
+      JSON.stringify(await caller(reader, newRun())('list_records', input)),
+    );
     expect(size).toBeLessThanOrEqual(TOOL_RESULT_MAX_BYTES);
     const fit = Math.floor(STEP_RESULTS_MAX_BYTES / size);
     const prompts = await modelRun(reader, run, [
