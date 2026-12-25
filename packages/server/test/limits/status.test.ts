@@ -75,6 +75,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/**
+ * The items, those after `ai.tokens_month` that other files define sorted by key: they stand in the
+ * order their files were loaded, which the test files that ran before in this worker decide.
+ */
+function inOrder(status: Status): Status['items'] {
+  const items = [...status.items];
+  const from = items.findIndex((i) => i.key === 'ai.tokens_month') + 1;
+  const others = items.splice(from, items.length - from - 2);
+  others.sort((a, b) => (a.key < b.key ? -1 : 1));
+  items.splice(from, 0, ...others);
+  return items;
+}
+
 describe('limits.status', () => {
   it('refuses a member without manageMembers, and a call without a session', async () => {
     const { tenant, session, salesSession } = await tenantWith({});
@@ -98,7 +111,7 @@ describe('limits.status', () => {
     const { tenant, session } = await tenantWith({ 'rate.user': 50, 'records.count': 100 });
     const res = await testApp().as(session, tenant.host).call('limits.status');
     const status = res.data as Status;
-    expect(status.items.map((i) => [i.key, i.period])).toEqual([
+    expect(inOrder(status).map((i) => [i.key, i.period])).toEqual([
       ['rate.tenant', 'minute'],
       ['rate.user', 'minute'],
       ['db.concurrent', 'now'],
@@ -124,7 +137,7 @@ describe('limits.status', () => {
       { tenantId: tenant.tenantId, day: today(), metric: 'api_key_calls', value: 12 },
     ]);
     const status = (await testApp().as(session, tenant.host).call('limits.status')).data as Status;
-    expect(status.items.map((i) => i.key)).toEqual([
+    expect(inOrder(status).map((i) => i.key)).toEqual([
       'rate.tenant',
       'rate.user',
       'db.concurrent',

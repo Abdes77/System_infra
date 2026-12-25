@@ -222,31 +222,35 @@ describe('the order of storing and marking', () => {
     expect(await stored(renewal.id)).toEqual(rows);
   });
 
-  it('events repeated and out of order leave the same rows', async () => {
-    const orders = permutations([0, 1, 2, 3]);
-    expect(orders).toHaveLength(24);
-    for (const order of orders) {
-      const renewal = await quietRenewal();
-      const refund = await refundOf(renewal.id, { amount: 700 });
-      const lost = await disputeOf(renewal.id, 'withdrawn');
-      const won = await disputeOf(renewal.id, 'reinstated');
-      const events = [
-        renewal.event,
-        chargeEvent(refund),
-        buildEvent('charge.dispute.funds_withdrawn', lost),
-        buildEvent('charge.dispute.funds_reinstated', won),
-      ];
-      const sent = order.map((i) => events[i] as Stripe.Event);
-      await deliver(...sent, ...sent);
-      expect(await sums(renewal.id, refund.id, lost.id)).toEqual({
-        invoice: 3000,
-        refund: -700,
-        dispute: -2300,
-        dispute_won: 2300,
-      });
-      for (const event of events) expect(await recorded(event.id)).toBe(true);
-    }
-  });
+  // All 24 orders, in four cases by the event that comes first.
+  it.each([0, 1, 2, 3])(
+    'events repeated and out of order leave the same rows (first: %i)',
+    async (first) => {
+      const orders = permutations([0, 1, 2, 3]).filter((order) => order[0] === first);
+      expect(orders).toHaveLength(6);
+      for (const order of orders) {
+        const renewal = await quietRenewal();
+        const refund = await refundOf(renewal.id, { amount: 700 });
+        const lost = await disputeOf(renewal.id, 'withdrawn');
+        const won = await disputeOf(renewal.id, 'reinstated');
+        const events = [
+          renewal.event,
+          chargeEvent(refund),
+          buildEvent('charge.dispute.funds_withdrawn', lost),
+          buildEvent('charge.dispute.funds_reinstated', won),
+        ];
+        const sent = order.map((i) => events[i] as Stripe.Event);
+        await deliver(...sent, ...sent);
+        expect(await sums(renewal.id, refund.id, lost.id)).toEqual({
+          invoice: 3000,
+          refund: -700,
+          dispute: -2300,
+          dispute_won: 2300,
+        });
+        for (const event of events) expect(await recorded(event.id)).toBe(true);
+      }
+    },
+  );
 
   it('a refund before its invoice puts the rows of both', async () => {
     const renewal = await quietRenewal();
@@ -319,22 +323,27 @@ describe('what each event brings', () => {
     expect(await sums(renewal.id, id, second.id)).toEqual({ invoice: 3000, refund: -300 });
   });
 
-  it('a refund that failed, its events in every order', async () => {
-    for (const order of permutations([0, 1, 2, 3])) {
-      const renewal = await quietRenewal();
-      const pending = await refundOf(renewal.id, { amount: 1200, status: 'pending' });
-      const events = [chargeEvent(pending)];
-      events.push(buildEvent('refund.updated', await moveRefund(pending.id, 'succeeded')));
-      const failed = await moveRefund(pending.id, 'failed');
-      events.push(buildEvent('refund.updated', failed), buildEvent('refund.failed', failed));
-      await deliver(...order.map((i) => events[i] as Stripe.Event));
-      expect(await sums(renewal.id, pending.id)).toEqual({
-        invoice: 3000,
-        refund: -1200,
-        refund_failed: 1200,
-      });
-    }
-  });
+  it.each([0, 1, 2, 3])(
+    'a refund that failed, its events in every order (first: %i)',
+    async (first) => {
+      const orders = permutations([0, 1, 2, 3]).filter((order) => order[0] === first);
+      expect(orders).toHaveLength(6);
+      for (const order of orders) {
+        const renewal = await quietRenewal();
+        const pending = await refundOf(renewal.id, { amount: 1200, status: 'pending' });
+        const events = [chargeEvent(pending)];
+        events.push(buildEvent('refund.updated', await moveRefund(pending.id, 'succeeded')));
+        const failed = await moveRefund(pending.id, 'failed');
+        events.push(buildEvent('refund.updated', failed), buildEvent('refund.failed', failed));
+        await deliver(...order.map((i) => events[i] as Stripe.Event));
+        expect(await sums(renewal.id, pending.id)).toEqual({
+          invoice: 3000,
+          refund: -1200,
+          refund_failed: 1200,
+        });
+      }
+    },
+  );
 
   it('a dispute lost, then won', async () => {
     const renewal = await quietRenewal();
