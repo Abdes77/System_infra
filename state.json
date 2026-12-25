@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-25T02:21:40.424Z",
+   "beat": "2026-12-25T02:24:07.858Z",
    "slots": 12,
    "read": 644
   },
@@ -730,6 +730,14 @@
    "chain": "c",
    "deploy": "nothing: no migration, no variable, no job",
    "at": "2026-12-25T02:21:36.889Z"
+  },
+  {
+   "pr": 226,
+   "what": "TUI17: the inbox and meetings, screens (part 59); reading ahead on hover",
+   "branch": "claude/final-build-tui17",
+   "chain": "c",
+   "deploy": "nothing that can stop an app from starting; pnpm seed:templates publishes the CRM template with the new pages, as at every deploy",
+   "at": "2026-12-25T02:24:07.858Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
