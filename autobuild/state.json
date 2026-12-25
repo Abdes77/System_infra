@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01LiNewzsregN9UaHT8MzNgx",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADSS25a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "fcc9b7a72659975c70eb9629679a04fb09082c50",
+    "issued": true,
+    "issued_at": "2026-12-25T05:45:41Z"
+  },
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -355,7 +362,7 @@
     },
     "TADSS25a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADSS02d": {
       "status": "todo",
