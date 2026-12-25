@@ -1,8 +1,10 @@
-# TUI01: where it stands, 25 December 2026, 03:20 UTC (second container; this part is current)
+# TUI01: where it stands, 25 December 2026, 04:40 UTC (second container; this part is current)
 
 - S01 to S05 done. S05 closed on a full verify with exit 0 (24 December, 2,461 s). The Settings repair and KINB9's repair (66ed8d51b) are applied.
 - **S06** (Today) done: reviewed, no changes needed, full verify exit 0 (second of two runs), gate passed.
-- **S05b** (style build) is being built since 03:20 UTC. No report in autobuild/reports/TUI01S05b.md = its builder did not finish: `ab.mjs takeover`, `next`.
+- **S05b** (style build) is built, full verify exit 0 (84,318 passed), build gate passed (b81266b9f). Its independent review started at 04:40 UTC. No autobuild/reports/TUI01S05b.review.md = the review is NOT done: `ab.mjs takeover --lean`, `next` prints it again. Attention: `next` deletes a review report that is in the tree when it issues a review afresh.
+- Left by S05b: in the parameters of a block's event the value box is 18 px wide (`w-full` wins over `w-32` and `w-40`), before and after the step; a layout change, for S07 to look at.
+- Every report needs a line that reads exactly `Verify: exit 0`, or the gate counts a failed attempt.
 - Then S07, the merge of main with an independent review, S08, S09, closing. What to do between the steps: `between-steps.md`.
 - Waits: the sign-in commit of chain F until its page is in main (point 25); the closed-workspace page until chain D's word (23). The account of chain C is full at about 05:30 UTC on 25 December and back on Tuesday 29 December 21:00 UTC: whoever goes on starts from the pushed head.
 - S08 needs `.tmp/tui01-baseline.json`, which is not on this machine: point 14 there.
