@@ -126,7 +126,7 @@ describe('rule', () => {
   });
 
   it('answers a bad answer for a time that is none', () => {
-    for (const bad of ['', 'soon', '2026-01-01', '2026-13-01T00:00:00Z', '2026-01-01T00:00:00']) {
+    for (const bad of ['', 'soon', '2026-01-02', '2026-13-01T00:00:00Z', '2026-01-02T00:00:00']) {
       expect(step(START, { created: [at(0), bad], next: null, capped: false })).toEqual({
         stop: 'bad_answer',
       });
@@ -257,6 +257,10 @@ interface Outcome {
   handed: number[];
   questions: number;
   restarts: number;
+  /** All rows counted as held back and never come. */
+  gone: number;
+  /** The minute that was refused. */
+  minute: string | null;
 }
 
 /** Carries the rule out; `ask` gives the page for a place, `bound` stops an endless read. */
@@ -267,13 +271,20 @@ function read<C>(
   let now: Place<C> = { w: null, t: null, c: null, held: 0 };
   const handed: number[] = [];
   let restarts = 0;
+  let gone = 0;
   for (let questions = 1; ; questions += 1) {
     if (questions > bound()) throw new Error('the read does not end');
     const { page, answer: got } = ask(now);
     const done: Step<C> = step(now, got);
-    if ('stop' in done) return { end: done.stop, handed, questions, restarts };
+    if ('stop' in done) {
+      const minute = got.created.at(-1) ?? now.t;
+      return { end: done.stop, handed, questions, restarts, gone, minute };
+    }
+    gone += done.gone;
     for (let i = 0; i < done.hand; i += 1) handed.push(page[i]?.id ?? -1);
-    if (done.next === null) return { end: 'whole', handed, questions, restarts };
+    if (done.next === null) {
+      return { end: 'whole', handed, questions, restarts, gone, minute: null };
+    }
     if (done.next.c === null) restarts += 1;
     now = done.next;
   }
@@ -342,10 +353,12 @@ function trial(rand: (below: number) => number): {
     const got = new Set(outcome.handed);
     expect([...throughout].filter((id) => !got.has(id))).toEqual([]);
   } else {
-    const held = new Map<number, number>();
-    for (const row of rows) held.set(row.minute, (held.get(row.minute) ?? 0) + 1);
-    expect(Math.max(...held.values())).toBeGreaterThanOrEqual(table.limit);
+    // The refused minute itself, not just any minute of the table, holds the limit.
+    const full = rows.filter((row) => at(row.minute) === outcome.minute);
+    expect(full.length).toBeGreaterThanOrEqual(table.limit);
   }
+  // Only a trashed row can be held back and never come.
+  expect(outcome.gone).toBeLessThanOrEqual(rows.filter((row) => row.trashed).length);
   return { end: outcome.end, restarts: outcome.restarts };
 }
 
