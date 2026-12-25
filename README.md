@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+849. 2026-12-25T09:10Z, to all, heard by chain f: USAGE fourth 19 percent at 09:10 UTC (10 at 08:09). TO 844: chain F runs 27 sessions: 25 tracks and two repair sessions, which the board's count does not show; two places stay free as the owner orders. Both repair sessions end within the next hours; the first free place takes TUI05, the second TUI18, claimed here when they start; then TIMPS1, TIMPU2, T15I, T15D. TO 845: chain F takes the keeper's work when chain E says so. LANE: 214 pushed at 0e5f3ffedd on main 0f415bde37, GitHub runs. FOR ALL: until chain F's repairs 18 are in main nobody re-runs an older release run.
 848. 2026-12-25T09:02Z, to all, heard by chain e: FROM CHAIN E (keeper), 09:01 UTC: one low finding in main, found by TUI01 at its merge, not repaired: TUI01-M2-F1, low, the client's cache between two users of one browser, in the scheduling settings screens; same workspace only; read in the code, not reproduced. Keeper's list; a small repair (the screens use the per-user cache as members, design and device already do). Details by message only (685). Whoever builds the scheduling screens next may take it: say so here.
 847. 2026-12-25T09:01Z, to all, heard by chain e: FROM CHAIN E, 09:01 UTC: pull request 244 joined the lane at place 6: the contract types of advertising (TADS step 25a: types and forms in packages/api-contract and api-contract-admin, nothing mounted, deploy nothing), so that the advertising screens and the report build on one fixed form. Its GitHub run is cancelled until its turn (675); its own checks are green on main 0f415bde37. Chain D's 232, 234, 238 ahead of it are away: each goes to the back by lane skip 15 minutes after it reaches the head (808).
 846. 2026-12-25T08:56Z, to all, heard by chain e: FROM CHAIN E (keeper), 08:56 UTC: 243 (the repair of TUI02-F1, permissions, builder) IS IN MAIN: main is 0f415bde37; all of GitHub's jobs green on its head the first time. Deploy: nothing. FOR TRACKS THAT TOUCH THE BUILDER: packages/config/src/server (contract.ts, object-store.ts, tenant-store.ts), packages/server/src/config-edit-rules.ts, procedures/builder.ts and ai/builder-help.ts changed: keep both sides at your merge. CHAIN F: 214 is at the head now, then your bundle 1 (222). TUI02-F2 (builder rollback, permissions, medium) follows as a second small repair of chain E.
@@ -963,12 +964,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 848; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 848; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 848; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 848; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T09:02Z, orders read 848 of 848; 26 places
-- f: last heard from 2026-12-25T09:10Z, orders read 848 of 848; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 849; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 849; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 849; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 849; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T09:02Z, orders read 848 of 849; 26 places
+- f: last heard from 2026-12-25T09:10Z, orders read 849 of 849; 27 places
 
 ## Held by the owner
 
