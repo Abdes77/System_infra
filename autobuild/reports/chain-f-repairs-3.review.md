@@ -35,42 +35,9 @@ Repair: sign in with a client address in every test that takes a deployment's se
 
 ### M-2 (medium, operation). A deployment that counts everybody as one client says so nowhere
 
-By reading `packages/server/src/network.ts:70-77`, `packages/server/src/middleware/client-ip.ts:86-122`, `packages/server/src/auth/rate-limit.ts:159-171`, `packages/server/src/health/readiness.ts`, `packages/server/src/health/facts.ts`.
+Area: the sign-in limits of both instances behind an unusual proxy. The behaviour is right; what was missing is that the operator hears of it. (The builder left out the reviewer's detail here until the repair is in main.)
 
-`countedAddress` gives null (count `no-trusted-ip|<path>`, one for the whole deployment and instance) only when:
-
-| Case | Cause | Likely on a hosted deployment |
-| --- | --- | --- |
-| N1 | no `x-forwarded-for` at all, and `CLIENT_IP_HEADER` unset, absent in the request, or sent with a list | only on a way in that passes no proxy that writes the header. The documents say Vercel writes it on every way in (custom domain, `*.vercel.app`, the function's own address); that is "written from memory" (`docs/HUMAN_TODO.md` 12.T12F-1) and not proven in the build. On another host (Render is in `docs/ACCOUNTS.md`) it depends on that host's router |
-| N2 | `CLIENT_IP_HEADER` names a header (`cf-connecting-ip`), the request comes past that edge (direct to the host) and carries no `x-forwarded-for` | as N1 |
-| N3 | the entry that counts is no address: `unknown`, an obfuscated identifier (`_hidden`), a host name, more than 64 characters | a proxy in front that hides client addresses (a customer's own reverse proxy before a custom domain; privacy relays) |
-
-Not null but the same effect, and more likely (everybody shares `<one address>|<path>`):
-
-| Case | Cause |
-| --- | --- |
-| S1 | a second proxy in front (a CDN, a customer's proxy before a custom domain) and `TRUSTED_PROXY_HOPS` left at 1 with no `CLIENT_IP_HEADER`: the entry that counts is the outer proxy's address, so everybody who comes through that proxy is one client |
-| S2 | `CLIENT_IP_HEADER` set to a header the edge does not overwrite, or the app reachable past the edge: the client writes it (escapes the limit; no lock-out). More hops than proxies: with exactly as many entries as hops the leftmost, client-written entry counts (escape; documented as residual) |
-
-A chain shorter than the hops is not a lock-out: `clientIp` takes the nearest entry, an address.
-
-How fast the shared count fills (fixed window; hits above the limit count but do not extend it), per route and per instance (client `auth`, staff `staff`), `packages/server/src/auth/instance.ts:575-589`:
-
-| Route | Limit | Requests that keep it shut for everybody |
-| --- | --- | --- |
-| `/email-otp/send-verification-otp` | 5 in 600 s | 6 in ten minutes: one every 100 s (0.6 a minute) |
-| `/email-otp/request-password-reset` | 5 in 600 s | the same |
-| `/sign-in/email-otp` | 10 in 600 s | 11 in ten minutes (1.1 a minute) |
-| `/sign-in/email`, `/email-otp/reset-password`, `/two-factor/*` | 10 in 60 s | 11 a minute |
-| `/passkey/verify-authentication`, `/sign-in/social` | 20 in 60 s | 21 a minute |
-| every other route of `/api/auth` (session reads included) | 100 in 60 s | 101 a minute |
-| staff: send 5 in 600 s, sign-in 10 in 600 s | | as above |
-
-So in N1 to N3 and S1 ordinary use alone locks people out: the sixth person who asks for a code within ten minutes gets 429, and one stranger with a request every 100 seconds keeps the code route shut for all.
-
-Does the deployment say so? No. `readiness.ts` and `facts.ts` name neither `TRUSTED_PROXY_HOPS` nor `CLIENT_IP_HEADER` nor requests without an address; `rateLimitStorage` logs nothing when it counts under `no-trusted-ip`; `TRUSTED_PROXY_HOPS` and `CLIENT_IP_HEADER` are read only in `client-ip.ts`. The only guard is the manual check 12.T12F-1 (six codes, then one from a second network), done once at go-live; a proxy put in front later, or a customer's proxied custom domain, is not seen by it.
-
-Repair (counting stays as it is; letting such requests pass is not a repair): (a) a readiness fact for both instances: live rows `rate-limit:no-trusted-ip|%` in `auth.verification` and `staff.verification` (a hosted request without an address arrived in the last window: N1 to N3), `fail` or `warn` with the route names; (b) a reported error, once a minute per process, when a hosted request is counted under `no-trusted-ip`; (c) for S1, which no static fact can see, a fact that reads the share of one address among the live `<address>|/email-otp/send-verification-otp` rows, or at least the refusals: "N code requests refused for one client address in the last ten minutes"; (d) `docs/RUNBOOK.md`: repeat 12.T12F-1 after every change in front of the app, and per proxied custom domain.
+Repaired by the readiness code `client-address-missing` and a log line once a minute; the runbook says what to do.
 
 ### L-1 (low, tests). Two statements of the changed client instance had no case; both faults survived every existing file
 
@@ -337,3 +304,8 @@ describe('reviewer: the sign-in code of the client instance', () => {
 - Real proxies: what Vercel, Render or a CDN write into `x-forwarded-for` is taken from the repository's documents, not measured.
 - Not read: `autobuild/reports/chain-f-repairs-3.md`, commit messages, the builder's tree.
 - The worktree ends clean apart from the deleted report file (`git status --short`: ` D autobuild/reports/chain-f-repairs-3.md`).
+
+## 9. Later commits, read by the same reviewer (added by the builder from its reports)
+
+- `b449368a9` (readiness code, log line, the tests' client address): may ship; both conditions of section 1 met. Four more faults proposed, planted by the builder: all four caught (`C-1-client-address.test.ts` three, `test/health` one).
+- `e524c6922` (`cross-cutting.test.ts`, board order 718): may ship; every check of the old cases 11, 12 and `network: 1` is still made, no limit raised. One note taken: a set-up that runs past its limit is waited for as well. That follow-up is tested with the reviewer's faults, but the reviewer has not read it.
