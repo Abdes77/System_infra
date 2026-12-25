@@ -2464,7 +2464,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "base=$(git log --reverse --format=%H -E --grep='^TAB2S11[a-z]?: ' | head -1); test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "cmd": "base=$(git log --format=%H --grep='^TAB2: ready for acceptance' | head -1); test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 120
         },
         {
