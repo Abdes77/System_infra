@@ -13,7 +13,7 @@ tenant's connection, location or row.
 
 - `autobuild/steps/TADQ-common.md`, sections 1 to 3; `autobuild/SPEC.md`, Q41.2306; the report of TADQS07 (`Names:`)
 - TADS's `core.ts` on both sides, its rows in the matrix and its isolation inputs; `packages/server/src/tenant-admins.ts`; `packages/server/src/limits/hourly-slots.ts`
-- the files of TADQS05 and TADQS06 in `P`; `docs/HOWTO.md`, "Set `effect` on a new procedure"; `autobuild/UI_DEFERRED.md`, its last section (the form)
+- the files of TADQS05 and TADQS06 in `P`; `docs/HOWTO.md`, "Set `effect` on a new procedure"
 
 ## Owns
 
@@ -22,7 +22,6 @@ tenant's connection, location or row.
 - `packages/server/src/advertising/business-profile/{store,read-job,clean-job,request,index}.ts`
 - `packages/server/test/isolation-inputs/advertising-business-profile.ts`, the matrix file TADQS07 names
 - `packages/server/test/advertising/business-profile/procedures.test.ts`, `packages/server-admin/test/advertising/business-profile.test.ts`
-- `autobuild/UI_DEFERRED.md`
 
 ## Do not change
 
@@ -41,7 +40,7 @@ tenant's connection, location or row.
 - `remove`: deletes the row, lock-exempt; also without a row `{ ok: true }`. The planner's copies go with it: it calls `forget` for each entry of `PROFILE_COPIES` in one transaction.
 - Staff `refresh`: sets `asked_at` and queues; no row: `NOT_FOUND`. The answer is `{ state }` and nothing else.
 - The clock: `read-job.ts`, `clean-job.ts` and these handlers take the time from TADS's `adsNow()`.
-- `autobuild/UI_DEFERRED.md`: a section "Track TADQ (Google Business Profile), added by TADQS08" with the one row of the spec's "Screens for later". The rule of 23 December 2026 (no new row there) does not bind
+- In your report, a section "For the screens": what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens.
   this track: chain E's difference 6 and the spec say so (`docs/DECISIONS.md`).
 
 ## Done when

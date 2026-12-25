@@ -67,7 +67,7 @@ const NEVER = [
   /^packages\/(ads|ads-[a-z-]+|records)\//, /^packages\/server\/src\/advertising\/(transport|funds)\//, /^packages\/db\/migrations\/(?!tenant\/4195_ads_business_profiles\.sql$)/,
   /^tools\/(checks|verify|accept)/, /^docs\/(design|plan)\//, /^docs\/(REQUIREMENTS|OPEN_QUESTIONS)\.md$/, /^\.claude\//, /^autobuild\//, /^CLAUDE\.md$/, /^vitest\.config\.ts$/,
 ];
-const ONLY_ADDED = ['docs/DECISIONS.md', 'docs/HUMAN_TODO.md', 'autobuild/FINDINGS.md', 'autobuild/FABLE_OWED.md', 'autobuild/UI_DEFERRED.md'];
+const ONLY_ADDED = ['docs/DECISIONS.md', 'docs/HUMAN_TODO.md', 'autobuild/FINDINGS.md', 'autobuild/FABLE_OWED.md'];
 /** The keeper's repair of two known time-outs: exactly these files with the content (git blob) they have in commit 9bd16328a. */
 const KEEPER_FILES = {
   'packages/records/test/rollup/store-answer.test.ts': 'c95257ff4ccc383ab304db88e02bfc71083d3f39',
