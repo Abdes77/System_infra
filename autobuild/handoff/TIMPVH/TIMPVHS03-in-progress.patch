@@ -1,0 +1,2376 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index a37a67e5b..417e4f923 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11220,3 +11220,8 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TIMPVHS02: punycode (`xn--`) and capitals in an account name are refused, never repaired; `--` inside a name passes (`name--box`). The finished host is what is checked, by a fixed rule and the URL parser, whatever the pattern lets through. `defineConnector` therefore does not try an `xn--` name on the pattern: the usual pattern of a host part passes it, and the finished host is refused anyway.
+ - TIMPVHS02: a stored row of a connector with account hosts whose settings name no host, or another one than its `host` column, answers `secrets_unavailable`, before any token refresh and also without a secret box. For `http` a changed `host` column alone still calls the base URL's host, as before. A row without a secret whose settings and host were both changed to another account that fits cannot be told from one the tenant made: it reaches that host of the constants, with nothing.
+ - TIMPVHS02: with a fixed `label.oauth`, the one name that would make the `api` host that sign-in host (`oauth` before `.vendor.example`) is refused as an account name, for the same reason as the one-host policy.
++- TIMPVHS03: an OAuth URL of a connector with account hosts is `https://{oauth}/path`; `{api}` stands there only where the form names no sign-in host at all, so the two are one. A literal host is refused, also one of the constants: the settings alone say which host an account signs in at. One function fills all four requests, the policy names `accountHosts().oauth`, and a filled URL on another host is an error before the gate.
++- TIMPVHS03: two mixes are refused by `defineConnector`. The platform's client with the `label` form and no fixed `oauth` host: its secret would go to a host whose name a tenant typed. The platform's client with `client_credentials` on account hosts: no person signs in, so a typed setting would choose another customer's account (TOAUS09's danger). S04a opens the second for a client of the connection.
++- TIMPVHS03: the state's members `connector` (every connector), `apiHost` and `oauthHost` (account hosts) are in a second box, sealed for `oauth_state:<hash>:connection` and stored as the member `connection` beside the first. The first box keeps its three names, `host` among them, which is the workspace's own host. A state without the second box was opened before the deploy and is good for fixed hosts only.
++- TIMPVHS03: `storeTokens` compares under the row lock the connector, the flow, the lease and the host, in that order, before it opens the box, and refuses a connector or a host that changed with `OAuthHostChangedError`, a class of its own: the finish answers it with `oauth_state_invalid`, the refresh with `secrets_unavailable`. The host compared is the `api` host of the row the request was built from, since several accounts may share a sign-in host. `connectionPin` is not compared: a rename during a refresh would lose a refresh token the vendor already rotated.
++- TIMPVHS03: `updateConnection` asks no vendor to revoke when the host moves, as with every move before: the tokens and the OAuth row go in the same change, and the old grant ends at the vendor by its own rules (a known limit, S09).
+diff --git a/packages/server/src/connectors/account.ts b/packages/server/src/connectors/account.ts
+index 8e41a286f..5d903d920 100644
+--- a/packages/server/src/connectors/account.ts
++++ b/packages/server/src/connectors/account.ts
+@@ -101,6 +101,11 @@ export function accountHostsOf(form: AccountHosts, settings: JsonObject): Accoun
+   return isExactHost(hosts.api) && isExactHost(hosts.oauth) ? hosts : null;
+ }
+ 
++/** Whether the form names a sign-in host anywhere; without one `api` and `oauth` are one host. */
++export function namesOauthHost(form: AccountHosts): boolean {
++  return [form.label, ...Object.values(form.choices ?? {})].some((h) => h?.oauth !== undefined);
++}
++
+ /**
+  * The hosts of a form as text for a list on a screen: the closed list, or `*` and the ending, then
+  * the sign-in hosts, each once. Never for a policy: `*` there would be a wildcard.
+diff --git a/packages/server/src/connectors/index.ts b/packages/server/src/connectors/index.ts
+index 65c5124cf..b3c4b6bf5 100644
+--- a/packages/server/src/connectors/index.ts
++++ b/packages/server/src/connectors/index.ts
+@@ -54,6 +54,7 @@ export {
+   claimRefreshLease,
+   ensureRefreshLease,
+   markRefreshFailed,
++  OAuthHostChangedError,
+   OAuthLeaseLostError,
+   type OAuthStatus,
+   REFRESH_LEASE_SECONDS,
+diff --git a/packages/server/src/connectors/oauth/callback.ts b/packages/server/src/connectors/oauth/callback.ts
+index a0f43e997..d751a2c8a 100644
+--- a/packages/server/src/connectors/oauth/callback.ts
++++ b/packages/server/src/connectors/oauth/callback.ts
+@@ -11,7 +11,9 @@
+ // 2. `finishOAuthFlow`: on that tenant host, the starter's own session (still a member, still
+ //    holding `config.edit.workflows`, on an active workspace with the features on) takes the state
+ //    (`oauth_state_take`, once), exchanges the code through the gate with no transaction open and
+-//    seals the tokens into the connection (`storeTokens`).
++//    seals the tokens into the connection (`storeTokens`). A connection that is no longer the one
++//    the sign-in was opened for (another connector, or another account host) gets no token call,
++//    and one that changed during the exchange no token: both are `oauth_state_invalid`.
+ //
+ // A vendor that names its code `auth_code` (`codeParam` of the connector's dialect) may send a
+ // `code` with another value beside it: for its connector `auth_code` alone counts, for every other
+@@ -29,16 +31,21 @@ import type { HostInfo } from '../../middleware/context.ts';
+ import { stageRefusal } from '../../middleware/rpc.ts';
+ import { authenticate } from '../../middleware/session.ts';
+ import { runtimeReader } from '../../middleware/tenant-state.ts';
+-import { getConnector, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
++import { getConnector, hostsForm, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
+ import { openSecrets, type SecretBox, SecretsUnavailableError } from '../secret-box.ts';
+-import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
++import {
++  ConnectionInputError,
++  ConnectionNotFoundError,
++  type ConnectionRow,
++  readConnection,
++} from '../store.ts';
+ import { oauthDialect } from './dialects.ts';
+ import { oauthClient, readTokenAnswer, tokenRequest, vendorErrorCode } from './flow.ts';
+ import { isVerifierShape } from './pkce.ts';
+ import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
+-import { oauthStateOwner } from './start.ts';
++import { oauthStateOwner, openStateTarget } from './start.ts';
+ import { isStateShape, stateHash } from './state.ts';
+-import { storeTokens } from './store.ts';
++import { OAuthHostChangedError, signInTarget, storeTokens } from './store.ts';
+ 
+ /** The grant of `connections.*`, read from the published configuration. */
+ const GRANT = 'config.edit.workflows';
+@@ -251,6 +258,24 @@ async function finisherOf(
+   return { ok: true, actor: outcome.actor };
+ }
+ 
++/**
++ * Whether the connection as it is now is the one the state was opened for: the same connector, and
++ * for account hosts the same two hosts, which its row must still fit. A state from before the
++ * second box (`null`) is good for a connector with fixed hosts only.
++ */
++function targetFits(target: Record<string, string> | null, row: ConnectionRow): boolean {
++  const def = getConnector(row.connector);
++  if (target === null) return def === undefined || hostsForm(def).form !== 'account';
++  // A connector gone from the registry gets no token call either: `oauth_off`.
++  if (def === undefined) return true;
++  try {
++    return Object.entries(signInTarget(row, def)).every(([name, value]) => target[name] === value);
++  } catch (error) {
++    if (error instanceof OAuthHostChangedError) return false;
++    throw error;
++  }
++}
++
+ /**
+  * Hop 2, the finish on the tenant's host. Before the state is taken, a refusal leaves it alone (it
+  * runs out after 10 minutes); from the take on the state is spent and every outcome is `ok` or a
+@@ -277,14 +302,20 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
+   const box = openStateBox(taken.tenantId, hash, taken.codeVerifierBox);
+   const verifier = box?.verifier;
+   if (!isVerifierShape(verifier)) return failed('secrets_unavailable');
++  const target = openStateTarget(taken.tenantId, hash, taken.codeVerifierBox);
++  if (target === 'invalid') return failed('oauth_state_invalid');
+ 
+   // 3. What the browser brought back.
+   if (query.error !== undefined) {
+     return failed(FORWARDED_ERROR.test(query.error) ? query.error : 'oauth_vendor_error');
+   }
+-  // The connection as it is now; its connector says under which name the code came.
++  // The connection as it is now, still the one the sign-in was opened for; its connector says
++  // under which name the code came.
+   const db = getTenantDb(tenant.id);
+   const connection = await readConnection(db, taken.connectionId);
++  if (connection !== null && !targetFits(target, connection)) {
++    return failed('oauth_state_invalid');
++  }
+   const { code } = codeOf(query, connection?.connector);
+   if (!codeOk(code)) return failed('oauth_bad_code');
+ 
+@@ -297,13 +328,13 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
+   const redirectUri = oauthRedirectUri();
+   if (client === null || redirectUri === null) return failed('oauth_not_configured');
+ 
+-  // 5. The exchange through the gate, no transaction open.
+-  const { request, secrets, policy } = tokenRequest(def, client, {
+-    type: 'authorization_code',
+-    code,
+-    verifier,
+-    redirectUri,
+-  });
++  // 5. The exchange through the gate, no transaction open, at the host of the row just compared.
++  const { request, secrets, policy } = tokenRequest(
++    def,
++    client,
++    { type: 'authorization_code', code, verifier, redirectUri },
++    connection.settings,
++  );
+   let answer: ReturnType<typeof readTokenAnswer>;
+   try {
+     const res = await egress().request({ ...request, secrets }, policy);
+@@ -321,8 +352,10 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
+       flow: 'code',
+       tokens: answer.tokens,
+       kind: 'connect',
++      ...signInTarget(connection, def),
+     });
+   } catch (error) {
++    if (error instanceof OAuthHostChangedError) return failed('oauth_state_invalid');
+     if (error instanceof ConnectionNotFoundError) return failed('connection_missing');
+     if (error instanceof SecretsUnavailableError) return failed('secrets_unavailable');
+     if (error instanceof ConnectionInputError) {
+diff --git a/packages/server/src/connectors/oauth/flow.ts b/packages/server/src/connectors/oauth/flow.ts
+index d6081001e..bec290f74 100644
+--- a/packages/server/src/connectors/oauth/flow.ts
++++ b/packages/server/src/connectors/oauth/flow.ts
+@@ -1,7 +1,10 @@
+ // The pure OAuth 2 flow code (Q37.60, design part 37 M2): it builds the requests a connection
+ // sends to its vendor and reads the vendor's answers; it calls nothing. Callers send each request
+ // through the gate, `egress().request({ ...request, secrets }, policy)`, so a token, refresh or
+-// revoke call goes only to the URL's own host, a fixed host of the connector, on port 443.
++// revoke call goes only to the URL's own host, a fixed host of the connector, on port 443. With
++// account hosts the connector writes `{oauth}` for the host and `addressOf` fills it from the
++// connection's settings; the policy then names `accountHosts(def, settings).oauth`, never the host
++// read back from the filled URL, and a filled URL on another host makes no request.
+ //
+ // Secrets: the client's proof travels as `authorization: Basic {{secret:oauthClientBasic}}`, the
+ // one value handed to the gate as a secret (the gate fills it and cleans it from the answer).
+@@ -16,8 +19,9 @@
+ // secret. Its token has no end and no refresh token, so no other grant is ever built for it.
+ // The authorize URL's parameter order follows `authorizationUrl` of the owner's customer-support
+ // repository (THIRD_PARTY.md).
++import type { JsonObject } from '@erp/config';
+ import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
+-import type { ConnectorDef, ConnectorOAuth } from '../registry.ts';
++import { accountHosts, type ConnectorDef, type ConnectorOAuth, hostsForm } from '../registry.ts';
+ import { type OAuthDialect, oauthDialect } from './dialects.ts';
+ import { isVerifierShape } from './pkce.ts';
+ import { isStateShape } from './state.ts';
+@@ -86,6 +90,41 @@ function oauthOf(def: ConnectorDef, fn: string): ConnectorOAuth {
+   return def.oauth;
+ }
+ 
++/** An OAuth URL of the connector as it is called, and the one host its call may reach. */
++interface Address {
++  url: string;
++  host: string;
++}
++
++/**
++ * The one place an OAuth URL is filled in. A connector with fixed hosts has its URL as written. For
++ * account hosts the settings are needed (a `TypeError` without them); settings that name no
++ * account throw `ConnectorInputError`. The host is `accountHosts(…).oauth` whatever the URL says,
++ * and a filled URL that is not on exactly that host is a `TypeError`: nothing is sent.
++ */
++function addressOf(
++  def: ConnectorDef,
++  written: string,
++  settings: JsonObject | undefined,
++  fn: string,
++): Address {
++  if (hostsForm(def).form !== 'account') {
++    return { url: written, host: new URL(written).hostname.toLowerCase().replace(/\.$/, '') };
++  }
++  if (settings === undefined) throw new TypeError(`${fn}: ${def.key} needs the settings`);
++  const hosts = accountHosts(def, settings);
++  const url = written.replace(
++    /^https:\/\/\{(api|oauth)\}/,
++    (_whole, name: 'api' | 'oauth') => `https://${hosts[name]}`,
++  );
++  // `host` holds a port too, so one is another host.
++  const parsed = URL.canParse(url) ? new URL(url) : null;
++  if (parsed?.protocol !== 'https:' || parsed.host !== hosts.oauth) {
++    throw new TypeError(`${fn}: a URL of ${def.key} is not on its sign-in host`);
++  }
++  return { url, host: hosts.oauth };
++}
++
+ /**
+  * The authorize URL's members a dialect reads from the environment, in its order; null when a
+  * variable is missing or blank.
+@@ -116,11 +155,13 @@ export function oauthClient(def: ConnectorDef): OAuthClient | null {
+ 
+ /**
+  * The URL the browser opens: code flow, PKCE S256 (unless the dialect has none), scopes joined by
+- * one space, then the extras, then the dialect's members from the environment.
++ * one space, then the extras, then the dialect's members from the environment. `settings` are the
++ * connection's, needed for account hosts.
+  */
+ export function authorizeUrl(
+   def: ConnectorDef,
+   input: { clientId: string; redirectUri: string; state: string; challenge: string },
++  settings?: JsonObject,
+ ): string {
+   const o = oauthOf(def, 'authorizeUrl');
+   if (o.flow !== 'code' || o.authorizeUrl === undefined) {
+@@ -136,7 +177,7 @@ export function authorizeUrl(
+   const dialect = oauthDialect(def.key);
+   const fromEnv = envParams(dialect);
+   if (fromEnv === null) throw new TypeError(`authorizeUrl: ${def.key} is not configured`);
+-  const url = new URL(o.authorizeUrl);
++  const url = new URL(addressOf(def, o.authorizeUrl, settings, 'authorizeUrl').url);
+   const params = url.searchParams;
+   params.set('response_type', 'code');
+   params.set(dialect?.clientIdParam ?? 'client_id', input.clientId);
+@@ -158,9 +199,9 @@ function formEncode(value: string): string {
+ }
+ 
+ /** The policy of a call to one OAuth URL: its host only, port 443, no redirect, 10 s, 64 KiB. */
+-function policyOf(url: string): EgressPolicy {
++function policyOf({ host }: Address): EgressPolicy {
+   return {
+-    hosts: [new URL(url).hostname.toLowerCase().replace(/\.$/, '')],
++    hosts: [host],
+     ports: [443],
+     maxRedirects: 0,
+     timeoutMs: OAUTH_TIMEOUT_MS,
+@@ -168,10 +209,10 @@ function policyOf(url: string): EgressPolicy {
+   };
+ }
+ 
+-/** A form POST to `url` with the client's proof (Basic placeholder, or the pair in the form). */
++/** A form POST to the address with the client's proof (Basic placeholder, or the pair in the form). */
+ function formPost(
+   o: ConnectorOAuth,
+-  url: string,
++  address: Address,
+   client: OAuthClient,
+   form: URLSearchParams,
+ ): OAuthRequest {
+@@ -187,9 +228,9 @@ function formPost(
+     form.set('client_secret', client.secret);
+   }
+   return {
+-    request: { method: 'POST', url, headers, body: form.toString() },
++    request: { method: 'POST', url: address.url, headers, body: form.toString() },
+     secrets,
+-    policy: policyOf(url),
++    policy: policyOf(address),
+   };
+ }
+ 
+@@ -226,6 +267,7 @@ function checkCodeGrant(def: ConnectorDef, o: ConnectorOAuth, grant: CodeGrant):
+ function tiktokTokenRequest(
+   def: ConnectorDef,
+   o: ConnectorOAuth,
++  address: Address,
+   client: OAuthClient,
+   grant: TokenGrant,
+ ): OAuthRequest {
+@@ -236,25 +278,30 @@ function tiktokTokenRequest(
+   return {
+     request: {
+       method: 'POST',
+-      url: o.tokenUrl,
++      url: address.url,
+       headers: { 'content-type': 'application/json', accept: 'application/json' },
+       body: JSON.stringify({ app_id: client.id, secret: client.secret, auth_code: grant.code }),
+     },
+     secrets: {},
+-    policy: policyOf(o.tokenUrl),
++    policy: policyOf(address),
+   };
+ }
+ 
+-/** The token request of a grant, for the gate. */
++/**
++ * The token request of a grant, for the gate. `settings` are those of the row the grant belongs to,
++ * needed for account hosts.
++ */
+ export function tokenRequest(
+   def: ConnectorDef,
+   client: OAuthClient,
+   grant: TokenGrant,
++  settings?: JsonObject,
+ ): OAuthRequest {
+   const o = oauthOf(def, 'tokenRequest');
+   checkClient(client, 'tokenRequest');
++  const address = addressOf(def, o.tokenUrl, settings, 'tokenRequest');
+   const dialect = oauthDialect(def.key);
+-  if (dialect?.token === 'tiktok') return tiktokTokenRequest(def, o, client, grant);
++  if (dialect?.token === 'tiktok') return tiktokTokenRequest(def, o, address, client, grant);
+   const form = new URLSearchParams();
+   switch (grant.type) {
+     case 'authorization_code':
+@@ -279,15 +326,16 @@ export function tokenRequest(
+     default:
+       throw new TypeError('tokenRequest: unknown grant');
+   }
+-  return formPost(o, o.tokenUrl, client, form);
++  return formPost(o, address, client, form);
+ }
+ 
+-/** The revocation request of RFC 7009 for a token, for the gate. */
++/** The revocation request of RFC 7009 for a token, for the gate; `settings` as `tokenRequest`. */
+ export function revokeRequest(
+   def: ConnectorDef,
+   client: OAuthClient,
+   token: string,
+   hint: 'access_token' | 'refresh_token',
++  settings?: JsonObject,
+ ): OAuthRequest {
+   const o = oauthOf(def, 'revokeRequest');
+   if (o.revokeUrl === undefined) throw new TypeError(`revokeRequest: ${def.key} has no revokeUrl`);
+@@ -296,10 +344,11 @@ export function revokeRequest(
+   if (hint !== 'access_token' && hint !== 'refresh_token') {
+     throw new TypeError('revokeRequest: unknown hint');
+   }
++  const address = addressOf(def, o.revokeUrl, settings, 'revokeRequest');
+   const form = new URLSearchParams();
+   form.set('token', token);
+   form.set('token_type_hint', hint);
+-  return formPost(o, o.revokeUrl, client, form);
++  return formPost(o, address, client, form);
+ }
+ 
+ /** A vendor's `error` as a code: `oauth_<error>` when it is a plain code, else `oauth_vendor_error`. */
+diff --git a/packages/server/src/connectors/oauth/refresh.ts b/packages/server/src/connectors/oauth/refresh.ts
+index 95347ed14..933fb18dd 100644
+--- a/packages/server/src/connectors/oauth/refresh.ts
++++ b/packages/server/src/connectors/oauth/refresh.ts
+@@ -15,6 +15,11 @@
+ // until a new sign-in (`storeTokens` of kind `connect`), a client-credentials one at most every 15
+ // minutes. A still-valid token is used whatever the failure state.
+ //
++// The request is built from the row read under the lease. With account hosts its host must be the
++// one its settings give, there and again under the row lock of `storeTokens`: otherwise the row was
++// changed by something other than `updateConnection` (which ends the lease), and the answer is
++// `secrets_unavailable` with nothing stored or marked and the lease given back.
++//
+ // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
+ // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
+ import type { Actor, TenantDb } from '@erp/db';
+@@ -34,12 +39,14 @@ import {
+   claimRefreshLease,
+   ensureRefreshLease,
+   markRefreshFailed,
++  OAuthHostChangedError,
+   OAuthLeaseLostError,
+   type OAuthStatus,
+   openTokens,
+   readOAuthStatus,
+   refreshLeaseRunning,
+   releaseRefreshLease,
++  signInTarget,
+   storeTokens,
+ } from './store.ts';
+ 
+@@ -193,6 +200,9 @@ export async function refreshConnection(
+     if (fresh(now, within)) return REFRESHED;
+     if (failedNow(flow, now)) return refusal('oauth_refresh_failed');
+ 
++    // Before a failure can be marked: a row that names another host says nothing of the vendor.
++    const target = signInTarget(row, def);
++
+     /** The vendor refused: its code only in the row. */
+     const refused = async (code: string): Promise<RefreshResult> => {
+       await markRefreshFailed(db, actor, id, code, leaseId);
+@@ -213,7 +223,7 @@ export async function refreshConnection(
+ 
+     // 8. The vendor, through the gate, no transaction open; first the lease is made to outlive
+     //    the call and the store of its answer (`OAuthLeaseLostError` when it was lost: no call).
+-    const { request, secrets, policy } = tokenRequest(def, client, grant);
++    const { request, secrets, policy } = tokenRequest(def, client, grant, row.settings);
+     await ensureRefreshLease(db, actor, id, leaseId, REFRESH_CALL_LEASE_SECONDS);
+     let res: EgressResponse;
+     try {
+@@ -237,6 +247,7 @@ export async function refreshConnection(
+       tokens: answer.tokens,
+       kind: first ? 'connect' : 'refresh',
+       leaseId,
++      ...target,
+     });
+     settled = true;
+     return REFRESHED;
+@@ -250,7 +261,7 @@ export async function refreshConnection(
+       // The lease was taken over: nothing was written, and it is not this caller's to give back.
+       settled = true;
+       result = BUSY;
+-    } else if (error instanceof SecretsUnavailableError) {
++    } else if (error instanceof SecretsUnavailableError || error instanceof OAuthHostChangedError) {
+       result = refusal('secrets_unavailable');
+     } else if (error instanceof ConnectionNotFoundError) {
+       result = refusal('connection_missing');
+diff --git a/packages/server/src/connectors/oauth/revoke.ts b/packages/server/src/connectors/oauth/revoke.ts
+index c76427fd1..50c81adf3 100644
+--- a/packages/server/src/connectors/oauth/revoke.ts
++++ b/packages/server/src/connectors/oauth/revoke.ts
+@@ -7,7 +7,8 @@
+ // travels in the form body of the request (`revokeRequest`), which the gate never records; only
+ // the client's proof is a placeholder secret. The refresh token is revoked when there is one (the
+ // vendor then also ends the access tokens it issued), else the access token. A connection removed twice at once may be revoked twice: the
+-// vendor answers 200 for an unknown token (RFC 7009 2.2).
++// vendor answers 200 for an unknown token (RFC 7009 2.2). Token and host come from one read of the
++// row: a row that no longer gives its host opens no token (`openTokens`) and asks no vendor.
+ import type { TenantDb } from '@erp/db';
+ import { EgressError } from '@erp/egress';
+ import { egress } from '../../adapters/egress.ts';
+@@ -40,6 +41,7 @@ export async function revokeTokens(db: TenantDb, connectionId: string): Promise<
+       client,
+       token,
+       refreshToken !== undefined ? 'refresh_token' : 'access_token',
++      row.settings,
+     );
+     const res = await egress().request({ ...request, secrets }, policy);
+     return res.status >= 200 && res.status < 300 ? 'ok' : `http_${res.status}`;
+diff --git a/packages/server/src/connectors/oauth/start.ts b/packages/server/src/connectors/oauth/start.ts
+index 6b04ffa90..3ce283905 100644
+--- a/packages/server/src/connectors/oauth/start.ts
++++ b/packages/server/src/connectors/oauth/start.ts
+@@ -6,12 +6,23 @@
+ // 10.12). The box is sealed for the tenant and the owner `oauth_state:<state hash>`, so a box
+ // copied to another row opens nowhere.
+ //
++// Beside it a second box, sealed for `oauth_state:<state hash>:connection`, names what the sign-in
++// is for: the connector, and for account hosts the hosts the authorize URL was built from
++// (`apiHost`, `oauthHost`). The finish compares them with the row as it is then, so a code goes to
++// no other vendor or account than the one the person signed in at. The `host` of the first box is
++// another thing: the workspace's own host.
++//
+ // The answer is the vendor's authorize URL and nothing else; the verifier and the state hash
+ // appear in no answer, audit row, event or error. The redirect URI comes from the environment
+ // (`oauthRedirectUri`), never from the request.
+ import { type Actor, commitChange, PlatformApiError, platformApi, type TenantDb } from '@erp/db';
+ import { getConnector, oauthFlowUsable } from '../registry.ts';
+-import { SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
++import {
++  openSecrets,
++  type SecretBox,
++  SecretsUnavailableError,
++  sealSecrets,
++} from '../secret-box.ts';
+ import {
+   ConnectionInputError,
+   ConnectionNotFoundError,
+@@ -22,6 +33,7 @@ import { authorizeUrl, oauthClient } from './flow.ts';
+ import { challengeOf, newVerifier } from './pkce.ts';
+ import { oauthRedirectUri } from './redirect.ts';
+ import { newState, stateHash } from './state.ts';
++import { OAuthHostChangedError, signInTarget } from './store.ts';
+ 
+ export interface StartOAuthFlowInput {
+   /** The person who starts the flow; the finish must come from their session. */
+@@ -38,6 +50,29 @@ export function oauthStateOwner(hash: string): string {
+   return `oauth_state:${hash}`;
+ }
+ 
++/** The owner the state's second box is sealed for (`signInTarget` of the connection). */
++const targetOwner = (hash: string): string => `${oauthStateOwner(hash)}:connection`;
++
++/**
++ * What a state says it was opened for: `null` for one opened before the second box existed,
++ * `invalid` when that box is there and does not open.
++ */
++export function openStateTarget(
++  tenantId: string,
++  hash: string,
++  stored: unknown,
++): Record<string, string> | null | 'invalid' {
++  if (typeof stored !== 'object' || stored === null || !Object.hasOwn(stored, 'connection')) {
++    return null;
++  }
++  try {
++    const { connection } = stored as { connection: SecretBox };
++    return openSecrets(tenantId, targetOwner(hash), connection);
++  } catch {
++    return 'invalid';
++  }
++}
++
+ const refuse = (code: string): never => {
+   throw new ConnectionInputError([{ path: 'connectionId', code }]);
+ };
+@@ -77,13 +112,26 @@ export async function startOAuthFlow(
+   const redirectUri = oauthRedirectUri();
+   if (client === null || redirectUri === null) return refuse('oauth_not_configured');
+ 
++  // From the one read above: the hosts sealed are the hosts of the URL. A connection changed after
++  // it is found by the finish.
++  let target: Record<string, string>;
++  try {
++    target = signInTarget(connection, def);
++  } catch (error) {
++    if (error instanceof OAuthHostChangedError) return refuse('secrets_unavailable');
++    throw error;
++  }
++
+   const state = newState();
+   const verifier = newVerifier();
+   const hash = stateHash(state);
+   const sealed: Record<string, string> = { verifier, userId, ...(host ? { host } : {}) };
+-  let box: ReturnType<typeof sealSecrets>;
++  let box: SecretBox & { connection: SecretBox };
+   try {
+-    box = sealSecrets(db.tenantId, oauthStateOwner(hash), sealed);
++    box = {
++      ...sealSecrets(db.tenantId, oauthStateOwner(hash), sealed),
++      connection: sealSecrets(db.tenantId, targetOwner(hash), target),
++    };
+   } catch (error) {
+     if (error instanceof SecretsUnavailableError) return refuse('secrets_unavailable');
+     throw error;
+@@ -116,11 +164,10 @@ export async function startOAuthFlow(
+   });
+ 
+   return {
+-    url: authorizeUrl(def, {
+-      clientId: client.id,
+-      redirectUri,
+-      state,
+-      challenge: challengeOf(verifier),
+-    }),
++    url: authorizeUrl(
++      def,
++      { clientId: client.id, redirectUri, state, challenge: challengeOf(verifier) },
++      connection.settings,
++    ),
+   };
+ }
+diff --git a/packages/server/src/connectors/oauth/store.ts b/packages/server/src/connectors/oauth/store.ts
+index 8dbb44690..0da8aac45 100644
+--- a/packages/server/src/connectors/oauth/store.ts
++++ b/packages/server/src/connectors/oauth/store.ts
+@@ -30,6 +30,7 @@ import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
+ import { notify } from '../../notifications/notify.ts';
+ import { tenantAdmins } from '../../tenant-admins.ts';
+ import {
++  accountHosts,
+   type ConnectorDef,
+   ConnectorInputError,
+   getConnector,
+@@ -68,6 +69,18 @@ export class OAuthLeaseLostError extends Error {
+   }
+ }
+ 
++/**
++ * The connection is no longer the one the request was built for: another connector stands under its
++ * id, or its account host is another one or none. Nothing was written. A class of its own, for the
++ * finish and the refresh answer it with different codes.
++ */
++export class OAuthHostChangedError extends Error {
++  constructor() {
++    super('the connection is not the one the sign-in was for');
++    this.name = 'OAuthHostChangedError';
++  }
++}
++
+ /** What may be shown of a connection's OAuth state: no token, no box. */
+ export interface OAuthStatus {
+   connectionId: string;
+@@ -173,6 +186,14 @@ export interface StoreTokensInput {
+   kind: 'connect' | 'refresh';
+   /** The refresh lease the caller holds; the row must still hold it. */
+   leaseId?: string;
++  /** The connector the request was built with; the row must still have it. */
++  connector?: string;
++  /**
++   * The `api` host (`hostOf`) of the row the request was built from, not the sign-in host the token
++   * came from; the row must still have it, in its column and by its settings. Needed for a connector
++   * with account hosts.
++   */
++  apiHost?: string;
+ }
+ 
+ /**
+@@ -180,15 +201,15 @@ export interface StoreTokensInput {
+  * scopes, in one `commitChange`. A refresh answer without a refresh token keeps the old one; a
+  * connect without one drops the old one (it belonged to an earlier sign-in). Clears the lease and
+  * the last failure. Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`),
+- * `OAuthLeaseLostError` (nothing written) or `SecretsUnavailableError` (the box does not open or
+- * cannot be sealed; nothing written).
++ * `OAuthLeaseLostError` or `OAuthHostChangedError` (nothing written) or `SecretsUnavailableError`
++ * (the box does not open or cannot be sealed; nothing written).
+  */
+ export async function storeTokens(
+   db: TenantDb,
+   actor: Actor,
+   input: StoreTokensInput,
+ ): Promise<{ expiresAt: Date | null }> {
+-  const { connectionId, flow, tokens, kind, leaseId } = input;
++  const { connectionId, flow, tokens, kind, leaseId, connector, apiHost } = input;
+   if (kind !== 'connect' && kind !== 'refresh') throw new TypeError('storeTokens: unknown kind');
+   if (flow !== 'code' && flow !== 'client_credentials') {
+     throw new TypeError('storeTokens: unknown flow');
+@@ -209,6 +230,8 @@ export async function storeTokens(
+       // 1. The connection row, then the OAuth row: one lock order everywhere.
+       const row = await lockConnection(tx, id, 'update');
+       if (row === null) throw new ConnectionNotFoundError();
++      // Before the flow: a connection made again under this id may have a connector of another one.
++      if (connector !== undefined && connector !== row.connector) throw new OAuthHostChangedError();
+       if (flowOf(row) !== flow) throw new TypeError('storeTokens: not the flow of the connector');
+       const [oauth] = await tx.query<{ refresh_lease_id: string | null }>(
+         `select refresh_lease_id::text from tenant.integration_oauth
+@@ -222,7 +245,9 @@ export async function storeTokens(
+       if (leaseId !== undefined && oauth?.refresh_lease_id !== leaseId.toLowerCase()) {
+         throw new OAuthLeaseLostError();
+       }
+-      // 3. The box as it is under the lock, opened and sealed again for the row's own owner.
++      // 3. The host the request was built for: a token of one account is never sealed for another.
++      checkApiHost(row, apiHost);
++      // 4. The box as it is under the lock, opened and sealed again for the row's own owner.
+       const owner = boxOwner(row);
+       const values: Record<string, string> =
+         row.secretBox === null ? {} : openSecrets(row.tenantId, owner, row.secretBox);
+@@ -296,6 +321,33 @@ function storedHostFits(row: ConnectionRow, def: ConnectorDef): boolean {
+   }
+ }
+ 
++/** Refuses a locked row whose host is not the one the caller's request was built from. */
++function checkApiHost(row: ConnectionRow, apiHost: string | undefined): void {
++  const def = getConnector(row.connector);
++  if (def === undefined) throw new OAuthHostChangedError();
++  if (apiHost === undefined) {
++    if (hostsForm(def).form !== 'account') return;
++    throw new TypeError(`storeTokens: ${def.key} needs the API host the request was built from`);
++  }
++  if (apiHost !== row.host || !storedHostFits(row, def)) throw new OAuthHostChangedError();
++}
++
++/**
++ * What a sign-in or a refresh of this row is for: its connector, and for account hosts its two
++ * hosts. The start seals it into the state, the finish compares it, and `storeTokens` takes it from
++ * the finish and the refresh. Throws `OAuthHostChangedError` when the row's `host` column is not the
++ * host its settings give, or they give none.
++ */
++export function signInTarget(
++  row: ConnectionRow,
++  def: ConnectorDef,
++): { connector: string } | { connector: string; apiHost: string; oauthHost: string } {
++  if (hostsForm(def).form !== 'account') return { connector: def.key };
++  if (!storedHostFits(row, def)) throw new OAuthHostChangedError();
++  const { api, oauth } = accountHosts(def, row.settings);
++  return { connector: def.key, apiHost: api, oauthHost: oauth };
++}
++
+ /**
+  * The tokens in a connection's box, for the refresh and revoke code of this folder only (not
+  * exported from `connectors/index.ts`). The box opens only for the row's own owner, and only when
+diff --git a/packages/server/src/connectors/registry.ts b/packages/server/src/connectors/registry.ts
+index df91673f5..be0384ca8 100644
+--- a/packages/server/src/connectors/registry.ts
++++ b/packages/server/src/connectors/registry.ts
+@@ -11,6 +11,7 @@ import {
+   accountFormIssue,
+   accountHostsOf,
+   accountHostsShown,
++  namesOauthHost,
+ } from './account.ts';
+ 
+ export interface ConnectorField {
+@@ -88,9 +89,11 @@ export interface ConnectorOperation {
+ 
+ /**
+  * An OAuth 2 connector (Q37.60, design part 37 M2): how the platform signs a connection in at the
+- * vendor. Every URL is `https` on one of the connector's fixed hosts; the client id and secret
+- * are the platform's, read from the environment variables named here; the tokens go to the
+- * connection's secret box under the names of `OAUTH_SECRET_NAMES`.
++ * vendor. Every URL is `https` on one of the connector's fixed hosts; with account hosts it is
++ * written `https://{oauth}/path`, which `oauth/flow.ts` fills with the sign-in host of the
++ * connection's settings (`{api}` only where the form names no sign-in host: the two are one). The
++ * client id and secret are the platform's, read from the environment variables named here; the
++ * tokens go to the connection's secret box under the names of `OAUTH_SECRET_NAMES`.
+  */
+ export interface ConnectorOAuth {
+   /** 'code': authorization code with PKCE (S256); 'client_credentials': no user, no browser. */
+@@ -245,11 +248,15 @@ const RESERVED_PARAMS: readonly string[] = [
+   'code_challenge_method',
+ ];
+ 
++/** The host of an OAuth URL that the settings fill in; the whole host or nothing. */
++const HOST_PLACEHOLDER = /\{(?:api|oauth)\}/;
++
+ /**
+- * Why an OAuth URL is refused, or null: not `https`, user info, a fragment, a port (even 443)
+- * or a host that is not one of the connector's fixed hosts.
++ * Why an OAuth URL is refused, or null: not `https`, user info, a fragment, a port (even 443), a
++ * host that is not one of the connector's fixed hosts, or a placeholder. With account hosts the
++ * placeholder is the whole host, stands nowhere else, and no other host may be written.
+  */
+-function oauthUrlIssue(value: unknown, fixed: readonly string[]): string | null {
++function oauthUrlIssue(value: unknown, hosts: OAuthHostsForm): string | null {
+   if (typeof value !== 'string') return 'is not a URL';
+   // The authority as written: a port or user info the URL parser would drop or hide.
+   const authority = /^https:\/\/([^/?#]*)/i.exec(value)?.[1];
+@@ -257,6 +264,8 @@ function oauthUrlIssue(value: unknown, fixed: readonly string[]): string | null
+   if (authority.includes('@')) return 'holds user info';
+   if (authority.includes(':')) return 'names a port';
+   if (value.includes('#')) return 'holds a fragment';
++  if (hosts.form === 'account') return accountUrlIssue(value, authority, hosts.account);
++  if (HOST_PLACEHOLDER.test(value)) return 'holds a placeholder, which fixed hosts do not fill';
+   let url: URL;
+   try {
+     url = new URL(value);
+@@ -268,18 +277,44 @@ function oauthUrlIssue(value: unknown, fixed: readonly string[]): string | null
+   }
+   if (url.port !== '' || url.hash !== '') return 'names a port';
+   const host = url.hostname.toLowerCase().replace(/\.$/, '');
+-  if (!fixed.map((h) => h.toLowerCase()).includes(host)) return 'is not on a fixed host';
++  if (!hosts.fixed.map((h) => h.toLowerCase()).includes(host)) return 'is not on a fixed host';
+   return null;
+ }
+ 
++/** The rest of `oauthUrlIssue` for account hosts: exactly `https://{oauth}/path`, or `{api}`. */
++function accountUrlIssue(value: string, authority: string, form: AccountHosts): string | null {
++  if (authority !== '{oauth}' && authority !== '{api}') return 'is not on the host {oauth}';
++  if (authority === '{api}' && namesOauthHost(form)) {
++    return 'is on {api}, but the account hosts name an oauth host';
++  }
++  const before = `https://${authority}`;
++  if (!value.startsWith(`${before}/`)) return 'has no path after its host';
++  return /[{}]/.test(value.slice(before.length)) ? 'holds a placeholder in its path' : null;
++}
++
++/**
++ * Why the platform's client may not sign in at account hosts, or null. Its secret goes only to a
++ * host written in the connector, never to one whose name a tenant typed. And a token it gets with
++ * no person signing in would be that of whatever account the setting names, another customer's too.
++ */
++function platformClientIssue(form: AccountHosts, o: ConnectorOAuth): string | null {
++  if (form.label !== undefined && form.label.oauth === undefined) {
++    return "sends the platform's client to a host the tenant names: label needs an oauth host";
++  }
++  return o.flow === 'client_credentials'
++    ? "client_credentials flow uses the platform's client on account hosts"
++    : null;
++}
++
+ /** The checks of `ConnectorDef.oauth`; a TypeError names the connector and the rule. */
+ function checkOAuth(def: ConnectorDef): void {
+   const o = def.oauth as ConnectorOAuth;
+-  const refuse = (why: string): never => {
++  // Typed by name, so that the compiler knows nothing follows a refusal.
++  const refuse: (why: string) => never = (why) => {
+     throw new TypeError(`defineConnector: ${def.key} oauth ${why}`);
+   };
+-  if (!('fixed' in def.hosts)) refuse('needs fixed hosts');
+-  const fixed = 'fixed' in def.hosts ? def.hosts.fixed : [];
++  const hosts = hostsForm(def);
++  if (hosts.form === 'fromSetting') refuse('needs fixed hosts');
+   if (o.flow !== 'code' && o.flow !== 'client_credentials') refuse('has an unknown flow');
+   if (o.clientAuth !== undefined && o.clientAuth !== 'basic' && o.clientAuth !== 'body') {
+     refuse('has an unknown clientAuth');
+@@ -293,9 +328,13 @@ function checkOAuth(def: ConnectorDef): void {
+   }
+   if (o.revokeUrl !== undefined) urls.push(['revokeUrl', o.revokeUrl]);
+   for (const [name, value] of urls) {
+-    const issue = oauthUrlIssue(value, fixed);
++    const issue = oauthUrlIssue(value, hosts);
+     if (issue !== null) refuse(`${name} ${issue}`);
+   }
++  if (hosts.form === 'account') {
++    const issue = platformClientIssue(hosts.account, o);
++    if (issue !== null) refuse(issue);
++  }
+   for (const [name, value] of [
+     ['clientIdEnv', o.clientIdEnv],
+     ['clientSecretEnv', o.clientSecretEnv],
+@@ -360,6 +399,8 @@ type HostsForm =
+   | { form: 'fixed'; fixed: readonly string[] }
+   | { form: 'fromSetting'; setting: 'baseUrl' }
+   | { form: 'account'; account: AccountHosts };
++/** The forms an OAuth connector may have. */
++type OAuthHostsForm = Exclude<HostsForm, { form: 'fromSetting' }>;
+ 
+ /** The one place that tells the forms apart: a form added to `ConnectorDef` does not compile here. */
+ export function hostsForm(def: ConnectorDef): HostsForm {
+diff --git a/packages/server/test/isolation/account-hosts.test.ts b/packages/server/test/isolation/account-hosts.test.ts
+index 3a50081db..25199ece6 100644
+--- a/packages/server/test/isolation/account-hosts.test.ts
++++ b/packages/server/test/isolation/account-hosts.test.ts
+@@ -4,20 +4,33 @@
+ // Two tenants, each with connections to its own account at one fake vendor behind the real gate.
+ // A row whose settings no longer give its host answers `secrets_unavailable`, also when it holds no
+ // secret at all, and nothing is sent.
++//
++// The same for a connection that is signed in (O07: the call, the refresh, the start, the finish,
++// the revoke and the removal), and two tenants that sign in at one vendor account (O08).
+ import type { JsonObject } from '@erp/config';
++import { platformApi } from '@erp/db';
++import { withConn } from '@erp/db/testing';
+ import type { EgressRequest } from '@erp/egress';
+-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import {
+   type AccountHosts,
+   boxOwner,
++  ConnectionNotFoundError,
+   type ConnectorDef,
++  type ConnectorOAuth,
+   callConnector,
++  claimRefreshLease,
+   connectorTypes,
+   defineConnector,
+   readConnection,
++  readOAuthStatus,
++  refreshConnection,
++  revokeTokens,
+   SecretsUnavailableError,
+   sealSecrets,
++  stateHash,
++  storeTokens,
+ } from '../../src/connectors/index.ts';
+ import { openTokens } from '../../src/connectors/oauth/store.ts';
+ import {
+@@ -33,9 +46,15 @@ const SUFFIX = `.my.${SITE}`;
+ const A_HOST = `customer-a${SUFFIX}`;
+ const B_HOST = `customer-b${SUFFIX}`;
+ const REGIONS = { eu: { api: `api-eu.${SITE}` }, us: { api: `api-us.${SITE}` } };
++/** Where the connections of O07 and O08 sign in: one host for all names, one for each region. */
++const SIGN_IN = `login.${SITE}`;
++const SIGNED_REGIONS = {
++  eu: { api: REGIONS.eu.api, oauth: `accounts-eu.${SITE}` },
++  us: { api: REGIONS.us.api, oauth: `accounts-us.${SITE}` },
++};
+ const labelKey = 'connectors:x.y';
+ 
+-function define(key: string, account: AccountHosts): ConnectorDef {
++function define(key: string, account: AccountHosts, oauth?: ConnectorOAuth): ConnectorDef {
+   const operation = (name: string, headers: Record<string, string>) => ({
+     key: name,
+     labelKey,
+@@ -69,8 +88,10 @@ function define(key: string, account: AccountHosts): ConnectorDef {
+     operations: [
+       operation('items', { authorization: 'Bearer {{secret:token}}' }),
+       operation('open', {}),
++      operation('own', { authorization: 'Bearer {{secret:oauthAccessToken}}' }),
+     ],
+     test: { operation: 'open', input: {} },
++    ...(oauth === undefined ? {} : { oauth }),
+   });
+ }
+ 
+@@ -85,6 +106,25 @@ const twinDef = define('timpvhs02_k1_twin', {
+   label: { pattern: PATTERN, suffix: SUFFIX },
+ });
+ const regionDef = define('timpvhs02_k1_region', { setting: 'region', choices: REGIONS });
++const signIn: ConnectorOAuth = {
++  flow: 'code',
++  authorizeUrl: 'https://{oauth}/authorize',
++  tokenUrl: 'https://{oauth}/token',
++  revokeUrl: 'https://{oauth}/revoke',
++  scopes: ['read'],
++  clientIdEnv: 'OAUTH_TIMPVHS03_K1_CLIENT_ID',
++  clientSecretEnv: 'OAUTH_TIMPVHS03_K1_CLIENT_SECRET',
++};
++const signedNameDef = define(
++  'timpvhs03_k1_name',
++  { setting: 'account', label: { pattern: PATTERN, suffix: SUFFIX, oauth: SIGN_IN } },
++  signIn,
++);
++const signedRegionDef = define(
++  'timpvhs03_k1_region',
++  { setting: 'region', choices: SIGNED_REGIONS },
++  signIn,
++);
+ 
+ const A_TOKEN = 'planted-k1-customer-a-31f7';
+ const B_TOKEN = 'planted-k1-customer-b-8c02';
+@@ -105,10 +145,11 @@ const call = (ws: AccountWorkspace, id: string, operation: string) =>
+ beforeAll(async () => {
+   vendor = await startAccountVendor({
+     api: [A_HOST, B_HOST, REGIONS.eu.api, REGIONS.us.api],
+-    oauth: [`unused.${SITE}`],
++    oauth: [`unused.${SITE}`, SIGN_IN, SIGNED_REGIONS.eu.oauth, SIGNED_REGIONS.us.oauth],
+     other: () => ({ status: 200, headers: { 'content-type': 'application/json' }, body: '{}' }),
+   });
+   setEgressForTests(vendor.gate);
++  vendor.stubClient(signIn.clientIdEnv, signIn.clientSecretEnv);
+   [a, b] = await Promise.all([accountWorkspace(), accountWorkspace()]);
+ }, 120_000);
+ 
+@@ -120,6 +161,7 @@ beforeEach(() => {
+ 
+ afterAll(async () => {
+   setEgressForTests(null);
++  vi.unstubAllEnvs();
+   await vendor?.close();
+ });
+ 
+@@ -327,3 +369,246 @@ describe('a connection changed in its row only', () => {
+     expect(() => openTokens(row as NonNullable<typeof row>, http)).toThrow(SecretsUnavailableError);
+   });
+ });
++
++/** A connection of the workspace, signed in at the vendor; its token runs out in 30 seconds. */
++async function signedIn(
++  ws: AccountWorkspace,
++  def: ConnectorDef,
++  settings: JsonObject,
++  given?: string,
++): Promise<string> {
++  const id = await ws.create({
++    connector: def.key,
++    settings,
++    ...(given === undefined ? {} : { id: given }),
++  });
++  const { url, state } = await ws.startSignIn(id);
++  expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
++  await ws.asMigrator(
++    `update tenant.integration_oauth
++        set expires_at = now() + interval '30 seconds', connected_at = now() - interval '10 minutes'
++      where tenant_id = $1::uuid and connection_id = $2::uuid`,
++    [ws.tenantId, id],
++  );
++  return id;
++}
++const refresh = (ws: AccountWorkspace, id: string) =>
++  refreshConnection(ws.db, ws.actor, id, { within: 60, features: ws.features });
++async function rowOf(ws: AccountWorkspace, id: string) {
++  const row = await readConnection(ws.db, id);
++  if (row === null) throw new Error('no such connection');
++  return row;
++}
++
++describe('a signed-in connection changed in its row only', () => {
++  const NAMED = {
++    def: signedNameDef,
++    own: { account: 'customer-a' },
++    other: { settings: { account: 'customer-b' }, host: B_HOST },
++  };
++  const LISTED = {
++    def: signedRegionDef,
++    own: { region: 'eu' },
++    other: { settings: { region: 'us' }, host: REGIONS.us.api },
++  };
++
++  for (const { def, own, other } of [NAMED, LISTED]) {
++    const form = def === signedNameDef ? 'a typed name' : 'a closed list';
++    /** The row fits a host again only when both columns were changed to one account. */
++    const changes: [string, { host?: string; settings?: JsonObject }, boolean][] = [
++      ['the settings alone', { settings: other.settings }, false],
++      ['the host column alone', { host: other.host }, false],
++      ['a host outside the constants', { host: 'evil.example' }, false],
++      ['a name that is none', { settings: { account: 'x@evil', region: 'constructor' } }, false],
++      ['the setting gone', { settings: {} }, false],
++      ["both, to the other customer's account", other, true],
++    ];
++
++    it(`O07: ${form}: the call, the refresh, the start, the finish and the revoke are refused, and nothing is sent`, async () => {
++      for (const [what, change, fits] of changes) {
++        const id = await signedIn(a, def, own);
++        const opened = await a.startSignIn(id);
++        const code = vendor.codeFor(opened.url);
++        const { secretBox } = await rowOf(a, id);
++        await a.changeRow(id, change);
++        vendor.asked.length = 0;
++
++        const unavailable = { ok: false, code: 'secrets_unavailable' };
++        expect(await call(a, id, 'own'), what).toMatchObject(unavailable);
++        const test = await a.call('connections.test', { id });
++        expect(test, what).toMatchObject({ status: 200, data: unavailable });
++        expect(await refresh(a, id), what).toEqual({ ...unavailable, transient: false });
++        expect(await a.finishSignIn(opened.state, code), what).toBe('oauth_state_invalid');
++        expect(await revokeTokens(a.db, id), what).toBe('secrets_unavailable');
++        const start = await a.call<{ url?: string; data?: { issues?: unknown } }>(
++          'connections.oauth.start',
++          { connectionId: id },
++        );
++        if (fits) {
++          // The row names an account like one the tenant could name itself: the person is sent to
++          // the sign-in host of the constants, with nothing of the connection in the address.
++          expect(start.status, what).toBe(200);
++          const host = def === signedNameDef ? SIGN_IN : SIGNED_REGIONS.us.oauth;
++          expect(new URL(start.data.url ?? '').host).toBe(host);
++        } else {
++          expect({ status: start.status, issues: start.data.data?.issues }, what).toEqual({
++            status: 422,
++            issues: [{ path: 'connectionId', code: 'secrets_unavailable' }],
++          });
++        }
++        expect(vendor.asked, what).toEqual([]);
++
++        // The box is as it was, no lease is left and no failure is marked.
++        expect((await rowOf(a, id)).secretBox, what).toEqual(secretBox);
++        expect(await a.oauthRow(id), what).toMatchObject({
++          refresh_lease_id: null,
++          refreshed_at: null,
++          refresh_failed_at: null,
++        });
++        // The removal goes on without the vendor.
++        expect((await a.call('connections.remove', { id })).status, what).toBe(200);
++        expect(await readConnection(a.db, id), what).toBeNull();
++        expect(vendor.asked, what).toEqual([]);
++      }
++    }, 60_000);
++
++    it(`O07: ${form}: the row as it was works again, at its own host`, async () => {
++      const id = await signedIn(a, def, own);
++      const { host } = await rowOf(a, id);
++      await a.changeRow(id, other);
++      expect(await call(a, id, 'own')).toMatchObject({ ok: false, code: 'secrets_unavailable' });
++      await a.changeRow(id, { host, settings: own });
++      vendor.asked.length = 0;
++      expect(await call(a, id, 'own')).toMatchObject({ ok: true });
++      const oauth = def === signedNameDef ? SIGN_IN : SIGNED_REGIONS.eu.oauth;
++      expect(vendor.asked.map((r) => [r.host, r.hosts])).toEqual([
++        [oauth, [oauth]],
++        [host, [host]],
++      ]);
++    });
++  }
++
++  it("O07: a sign-in anew on a row moved to the other customer's account keeps no token", async () => {
++    const id = await signedIn(a, signedNameDef, NAMED.own);
++    const { secretBox } = await rowOf(a, id);
++    await a.changeRow(id, NAMED.other);
++    const { url, state } = await a.startSignIn(id);
++    // The box the row still holds was sealed for the first account, so no token goes beside it.
++    expect(await a.finishSignIn(state, vendor.codeFor(url))).toBe('secrets_unavailable');
++    expect((await rowOf(a, id)).secretBox).toEqual(secretBox);
++  });
++});
++
++describe('two tenants with one account at the vendor', () => {
++  const settings = { account: 'customer-a' };
++
++  it("O08: neither reads, refreshes, revokes, leases or writes the other's connection", async () => {
++    const id = await signedIn(a, signedNameDef, settings);
++    await signedIn(b, signedNameDef, settings);
++    const before = { row: await rowOf(a, id), oauth: await a.oauthRow(id) };
++    vendor.asked.length = 0;
++    expect(await readOAuthStatus(b.db, id)).toBeNull();
++    expect(await refresh(b, id)).toMatchObject({ ok: false, code: 'connection_missing' });
++    expect(await call(b, id, 'own')).toMatchObject({ ok: false, code: 'connection_missing' });
++    expect(await revokeTokens(b.db, id)).toBe('none');
++    expect(await claimRefreshLease(b.db, b.actor, id, signedNameDef)).toBeNull();
++    expect((await b.call('connections.oauth.start', { connectionId: id })).status).toBe(404);
++    await expect(
++      storeTokens(b.db, b.actor, {
++        connectionId: id,
++        flow: 'code',
++        tokens: { accessToken: 'at-of-b', expiresAt: null, scopes: [] },
++        kind: 'connect',
++        connector: signedNameDef.key,
++        apiHost: A_HOST,
++      }),
++    ).rejects.toThrow(ConnectionNotFoundError);
++    expect({ row: await rowOf(a, id), oauth: await a.oauthRow(id) }).toEqual(before);
++    expect(vendor.asked).toEqual([]);
++  });
++
++  it("O08: a state of the one finishes nothing in the other's workspace, and stays good in its own", async () => {
++    const id = await a.create({ connector: signedNameDef.key, settings });
++    // Even under one id: the state belongs to its tenant.
++    await b.create({ connector: signedNameDef.key, settings, id });
++    const { url, state } = await a.startSignIn(id);
++    const code = vendor.codeFor(url);
++    expect(await b.finishSignIn(state, code)).toBe('http_400');
++    expect(vendor.asked).toEqual([]);
++    expect(await b.oauthRow(id)).toBeNull();
++    expect(await a.finishSignIn(state, code)).toBe('ok');
++    expect(await b.oauthRow(id)).toBeNull();
++    expect((await rowOf(b, id)).secretBox).toBeNull();
++  });
++
++  it("O08: the hosts sealed in the one tenant's state open in no state of the other", async () => {
++    const id = await a.create({ connector: signedNameDef.key, settings });
++    await b.create({ connector: signedNameDef.key, settings, id });
++    const ofA = await a.startSignIn(id);
++    const ofB = await b.startSignIn(id);
++    const box = (await platformApi().oauth_state_peek(stateHash(ofA.state)))?.codeVerifierBox;
++    await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `update platform.oauth_states
++            set code_verifier_box = jsonb_set(code_verifier_box, '{connection}', $2::text::jsonb)
++          where state_hash = $1`,
++        [stateHash(ofB.state), JSON.stringify(box?.connection)],
++      ),
++    );
++    expect(await b.finishSignIn(ofB.state, vendor.codeFor(ofB.url))).toBe('oauth_state_invalid');
++    expect(vendor.asked).toEqual([]);
++    expect(await a.finishSignIn(ofA.state, vendor.codeFor(ofA.url))).toBe('ok');
++  });
++
++  it('O08: a refresh of the one holds no lease of the other, and each sends its own token', async () => {
++    const id = await signedIn(a, signedNameDef, settings);
++    await signedIn(b, signedNameDef, settings, id);
++    const tokens = async (ws: AccountWorkspace) => openTokens(await rowOf(ws, id), signedNameDef);
++    vendor.watch('refreshOfA', (await tokens(a)).refreshToken ?? '');
++    vendor.watch('refreshOfB', (await tokens(b)).refreshToken ?? '');
++    const from = vendor.seen.length;
++    const hold = vendor.hold();
++    const ofA = refresh(a, id);
++    try {
++      await hold.reached;
++      expect((await a.oauthRow(id))?.refresh_lease_id).not.toBeNull();
++      expect((await b.oauthRow(id))?.refresh_lease_id).toBeNull();
++      expect(await refresh(b, id)).toEqual({ ok: true, refreshed: true });
++    } finally {
++      hold.release();
++    }
++    expect(await ofA).toEqual({ ok: true, refreshed: true });
++    const own = (name: string) => ['clientSecret', name, 'refreshToken'].sort();
++    expect(vendor.seen.slice(from)).toMatchObject([
++      { host: SIGN_IN, secrets: own('refreshOfA') },
++      { host: SIGN_IN, secrets: own('refreshOfB') },
++    ]);
++
++    vendor.watch('accessOfA', (await tokens(a)).accessToken ?? '');
++    vendor.watch('accessOfB', (await tokens(b)).accessToken ?? '');
++    expect(await call(a, id, 'own')).toMatchObject({ ok: true });
++    expect(await call(b, id, 'own')).toMatchObject({ ok: true });
++    expect(vendor.seen.slice(from + 2)).toMatchObject([
++      { host: A_HOST, secrets: ['accessOfA', 'accessToken'] },
++      { host: A_HOST, secrets: ['accessOfB', 'accessToken'] },
++    ]);
++  });
++
++  it("O08: the box of the one opens nowhere in the other's row, though id, connector, host and settings are the same", async () => {
++    const id = await signedIn(a, signedNameDef, settings);
++    await signedIn(b, signedNameDef, settings, id);
++    const { secretBox } = await rowOf(a, id);
++    await b.asMigrator(
++      `update tenant.integration_connections set secret_box = $3::text::jsonb
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [b.tenantId, id, JSON.stringify(secretBox)],
++    );
++    expect((await rowOf(b, id)).secretBox).toEqual(secretBox);
++    vendor.asked.length = 0;
++    expect(await call(b, id, 'own')).toMatchObject({ ok: false, code: 'secrets_unavailable' });
++    expect(await refresh(b, id)).toMatchObject({ ok: false, code: 'secrets_unavailable' });
++    expect(await revokeTokens(b.db, id)).toBe('secrets_unavailable');
++    expect(vendor.asked).toEqual([]);
++    expect(await call(a, id, 'own')).toMatchObject({ ok: true });
++  });
++});
+diff --git a/packages/server/test/connectors/account-oauth.test.ts b/packages/server/test/connectors/account-oauth.test.ts
+new file mode 100644
+index 000000000..c356fe303
+--- /dev/null
++++ b/packages/server/test/connectors/account-oauth.test.ts
+@@ -0,0 +1,1194 @@
++// OAuth on account hosts (docs/design/part-40-sources.md 6.1): the cases O01 to O06 and O09 to O12
++// of `account-cases.ts`; O07 and O08 are in `../isolation/account-hosts.test.ts`. O06 and O12 are
++// read as the brief of TIMPVHS03 says: a refresh whose connection was moved by an update answers
++// `oauth_refresh_busy`, and the swap of O12 is tried before and during the exchange.
++//
++// The vendor answers `/token` and `/revoke` on every one of its hosts, so nothing here trusts an
++// outcome alone: `seen` says which host got a request and which secrets came with it, `asked` what
++// the gate was asked for. Nothing sleeps: a token answer waits in `vendor.hold()`, a claim in
++// `stopBeforeClaim`.
++import type { JsonObject } from '@erp/config';
++import { platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { EgressError } from '@erp/egress';
++import type { JobContext } from '@erp/jobs';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import {
++  type AccountHosts,
++  authorizeUrl,
++  type ConnectorDef,
++  ConnectorInputError,
++  type ConnectorOAuth,
++  callConnector,
++  challengeOf,
++  claimRefreshLease,
++  defineConnector,
++  getConnector,
++  newState,
++  newVerifier,
++  OAuthHostChangedError,
++  OAuthLeaseLostError,
++  type OAuthRequest,
++  oauthStateOwner,
++  openSecrets,
++  readConnection,
++  refreshConnection,
++  revokeRequest,
++  revokeTokens,
++  type SecretBox,
++  SecretsUnavailableError,
++  sealSecrets,
++  stateHash,
++  storeTokens,
++  tokenRequest,
++} from '../../src/connectors/index.ts';
++import { openTokens } from '../../src/connectors/oauth/store.ts';
++import { refreshOAuthConnections } from '../../src/jobs/connections-oauth-refresh.ts';
++import {
++  type AccountVendor,
++  type AccountWorkspace,
++  accountWorkspace,
++  GOOD_NAMES,
++  settingsFrom,
++  startAccountVendor,
++  stopBeforeClaim,
++  type VendorClient,
++} from './account-support.ts';
++
++const SITE = 'timpvhs03.example.test';
++const NAME = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
++
++/** Zoho's shape: a data centre per choice, and two of them with one accounts host. */
++const REGIONS = {
++  eu: { api: `api-eu.${SITE}`, oauth: `accounts-eu.${SITE}` },
++  sa: { api: `api-sa.${SITE}`, oauth: `accounts-us.${SITE}` },
++  us: { api: `api-us.${SITE}`, oauth: `accounts-us.${SITE}` },
++} as const;
++/** No sign-in host of its own: `{api}` and `{oauth}` are one. */
++const LABS = { one: { api: `lab-one.${SITE}` }, two: { api: `lab-two.${SITE}` } } as const;
++/** Pipedrive's shape: a name before the ending, and one sign-in host for all. */
++const COMPANY_SUFFIX = `.company.${SITE}`;
++const COMPANY_OAUTH = `oauth.${SITE}`;
++const companyHost = (name: string) => `${name}${COMPANY_SUFFIX}`;
++/** The vendors with fixed hosts of O12. */
++const FIRST = `first.${SITE}`;
++const SECOND = `second.${SITE}`;
++
++const regions: AccountHosts = { setting: 'region', choices: { ...REGIONS } };
++const labs: AccountHosts = { setting: 'region', choices: { ...LABS } };
++const companies: AccountHosts = {
++  setting: 'account',
++  label: { pattern: NAME, suffix: COMPANY_SUFFIX, oauth: COMPANY_OAUTH },
++};
++
++// ---------- definitions ----------
++
++const labelKey = 'connectors:x.y';
++const ENV = {
++  clientIdEnv: 'OAUTH_TIMPVHS03_CLIENT_ID',
++  clientSecretEnv: 'OAUTH_TIMPVHS03_CLIENT_SECRET',
++};
++const SECOND_ENV = {
++  clientIdEnv: 'OAUTH_TIMPVHS03_SECOND_CLIENT_ID',
++  clientSecretEnv: 'OAUTH_TIMPVHS03_SECOND_CLIENT_SECRET',
++};
++
++const codeFlow = (host: string, over: Partial<ConnectorOAuth> = {}): ConnectorOAuth => ({
++  flow: 'code',
++  authorizeUrl: `https://${host}/authorize`,
++  tokenUrl: `https://${host}/token`,
++  revokeUrl: `https://${host}/revoke`,
++  scopes: ['read'],
++  ...ENV,
++  ...over,
++});
++
++function settingsOf(hosts: ConnectorDef['hosts']): ConnectorDef['settings'] {
++  if (!('account' in hosts)) return [];
++  const { setting, choices } = hosts.account;
++  return [
++    choices === undefined
++      ? { name: setting, type: 'text', labelKey, required: true, max: 300 }
++      : { name: setting, type: 'choice', labelKey, required: true, options: Object.keys(choices) },
++    { name: 'tenantId', type: 'text', labelKey },
++  ];
++}
++
++let made = 0;
++function definition(
++  hosts: ConnectorDef['hosts'],
++  oauth: ConnectorOAuth,
++  over: Partial<ConnectorDef> = {},
++): ConnectorDef {
++  made += 1;
++  return {
++    key: `timpvhs03_${made}`,
++    feature: 'connectors.http',
++    nameKey: labelKey,
++    hosts,
++    settings: settingsOf(hosts),
++    secrets: [],
++    operations: [
++      {
++        key: 'me',
++        labelKey,
++        input: [],
++        output: [],
++        build: (conn) => ({
++          method: 'GET',
++          url: `https://${conn.host}/api/me`,
++          headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
++        }),
++        read: () => ({}),
++      },
++    ],
++    test: { operation: 'me', input: {} },
++    oauth,
++    ...over,
++  };
++}
++
++const regionDef = defineConnector(definition({ account: regions }, codeFlow('{oauth}')));
++const labDef = defineConnector(definition({ account: labs }, codeFlow('{api}')));
++const companyDef = defineConnector(definition({ account: companies }, codeFlow('{oauth}')));
++const firstDef = defineConnector(definition({ fixed: [FIRST] }, codeFlow(FIRST)));
++const secondDef = defineConnector(
++  definition({ fixed: [SECOND] }, codeFlow(SECOND, { ...SECOND_ENV })),
++);
++/** The second vendor's connector of the other flow. */
++const secondCcDef = defineConnector(
++  definition(
++    { fixed: [SECOND] },
++    codeFlow(SECOND, { ...SECOND_ENV, flow: 'client_credentials', authorizeUrl: undefined }),
++  ),
++);
++
++interface Account {
++  def: ConnectorDef;
++  settings: JsonObject;
++  api: string;
++  oauth: string;
++}
++const region = (name: keyof typeof REGIONS): Account => ({
++  def: regionDef,
++  settings: { region: name },
++  ...REGIONS[name],
++});
++const lab = (name: keyof typeof LABS): Account => ({
++  def: labDef,
++  settings: { region: name },
++  api: LABS[name].api,
++  oauth: LABS[name].api,
++});
++const company = (name: string): Account => ({
++  def: companyDef,
++  settings: { account: name },
++  api: companyHost(name),
++  oauth: COMPANY_OAUTH,
++});
++
++/**
++ * A connection moved from one account to another. In `us` to `sa` and between the companies the
++ * sign-in host is the same, so only the `api` host tells the two accounts apart.
++ */
++const MOVES: readonly [string, Account, Account][] = [
++  ['a choice with another accounts host', region('eu'), region('us')],
++  ['a choice with the same accounts host', region('us'), region('sa')],
++  ['a name, one sign-in host for all', company('acme'), company('other')],
++];
++
++/** Everything a writer of the table can do with the host: each is no longer the row signed in for. */
++const rowChanges = (to: Account): [string, { host?: string; settings?: JsonObject }][] => [
++  ['the settings alone', { settings: to.settings }],
++  ['the host column alone', { host: to.api }],
++  ['both', { host: to.api, settings: to.settings }],
++  ['a name that is none', { settings: { account: 'x@evil', region: '__proto__' } }],
++];
++
++// ---------- the vendor and the workspace ----------
++
++let vendor: AccountVendor;
++let ws: AccountWorkspace;
++let secondClient: VendorClient;
++
++beforeAll(async () => {
++  const goodHosts = GOOD_NAMES.map((name) => `${name}.my.${SITE}`);
++  vendor = await startAccountVendor({
++    api: [
++      ...([REGIONS.eu.api, REGIONS.sa.api, REGIONS.us.api, LABS.one.api, LABS.two.api] as const),
++      ...['acme', 'other'].map(companyHost),
++      ...goodHosts,
++    ],
++    oauth: [REGIONS.eu.oauth, REGIONS.us.oauth, COMPANY_OAUTH, FIRST, SECOND],
++  });
++  secondClient = vendor.addClient('second-client');
++  setEgressForTests(vendor.gate);
++  vendor.stubClient(ENV.clientIdEnv, ENV.clientSecretEnv);
++  vendor.stubClient(SECOND_ENV.clientIdEnv, SECOND_ENV.clientSecretEnv, secondClient);
++  ws = await accountWorkspace();
++}, 120_000);
++
++beforeEach(() => vendor.reset());
++
++afterAll(async () => {
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++  await vendor?.close();
++});
++
++const make = (account: Pick<Account, 'def' | 'settings'>, id?: string) =>
++  ws.create({
++    connector: account.def.key,
++    settings: account.settings,
++    ...(id === undefined ? {} : { id }),
++  });
++
++/** A connection of the account, signed in; the vendor's lists are emptied after. */
++async function signedIn(account: Pick<Account, 'def' | 'settings'>): Promise<string> {
++  const id = await make(account);
++  const { url, state } = await ws.startSignIn(id);
++  expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
++  forget();
++  return id;
++}
++
++/** What the vendor and the gate noted so far is out of the way of what comes. */
++let from = 0;
++function forget(): void {
++  from = vendor.seen.length;
++  vendor.asked.length = 0;
++}
++beforeEach(() => {
++  from = 0;
++});
++/** Host, path and secrets of each request since `forget`. */
++const got = () =>
++  vendor.seen.slice(from).map((r) => [`${r.host}${r.path}`, r.secrets.join(' ')] as const);
++/** The hosts the gate was asked for since `forget`, with the hosts of the policies. */
++const asked = () => vendor.asked.map((r) => [r.host, ...r.hosts]);
++
++const call = (id: string) =>
++  callConnector(ws.db, ws.actor, {
++    connectionId: id,
++    operation: 'me',
++    input: {},
++    source: 'workflow',
++    features: ws.features,
++  });
++const refresh = (id: string, within = 60) =>
++  refreshConnection(ws.db, ws.actor, id, { within, features: ws.features });
++
++/** The token runs out in 30 seconds and was stored ten minutes ago. */
++const expire = (id: string) =>
++  ws.asMigrator(
++    `update tenant.integration_oauth
++        set expires_at = now() + interval '30 seconds', connected_at = now() - interval '10 minutes',
++            refreshed_at = null
++      where tenant_id = $1::uuid and connection_id = $2::uuid`,
++    [ws.tenantId, id],
++  );
++
++async function rowOf(id: string) {
++  const row = await readConnection(ws.db, id);
++  if (row === null) throw new Error('no such connection');
++  return row;
++}
++/** The sealed box and the OAuth state as they are, to be compared later. */
++async function stored(id: string) {
++  const { secretBox, secretNames } = await rowOf(id);
++  return { secretBox, secretNames, oauth: await ws.oauthRow(id) };
++}
++const NOTHING = { secretBox: null, secretNames: [], oauth: null };
++
++async function moveByUpdate(id: string, to: Account): Promise<void> {
++  const { status, data } = await ws.update(id, { settings: to.settings });
++  expect(status, JSON.stringify(data)).toBe(200);
++  expect((await rowOf(id)).host).toBe(to.api);
++}
++
++const SECRETS_UNAVAILABLE = { ok: false, code: 'secrets_unavailable', transient: false };
++const BUSY = { ok: false, code: 'oauth_refresh_busy', transient: true };
++const NO_LEASE = { refresh_lease_id: null, refresh_lease_until: null };
++
++// ---------- definitions ----------
++
++describe('the OAuth URLs of a definition', () => {
++  const FIELDS = ['authorizeUrl', 'tokenUrl', 'revokeUrl'] as const;
++  const refused = (def: ConnectorDef, why: RegExp | string) => {
++    const at = JSON.stringify(def.oauth);
++    expect(() => defineConnector(def), at).toThrow(TypeError);
++    expect(() => defineConnector(def), at).toThrow(why);
++    expect(getConnector(def.key)).toBeUndefined();
++  };
++
++  it('O01: {oauth} is the whole host of every URL; a path and a query may follow', () => {
++    for (const hosts of [regions, labs, companies]) {
++      const def = definition(
++        { account: hosts },
++        codeFlow('{oauth}', { tokenUrl: 'https://{oauth}/oauth/v2/token?kind=x' }),
++      );
++      expect(defineConnector(def)).toBe(def);
++    }
++  });
++
++  it('O01: {api} stands for the sign-in host only where the form names none', () => {
++    expect(getConnector(labDef.key)).toBe(labDef);
++    const mixed: AccountHosts = {
++      setting: 'region',
++      choices: { one: LABS.one, two: { ...LABS.two, oauth: COMPANY_OAUTH } },
++    };
++    for (const hosts of [regions, companies, mixed]) {
++      for (const field of FIELDS) {
++        const oauth = codeFlow('{oauth}', { [field]: 'https://{api}/x' });
++        refused(definition({ account: hosts }, oauth), `${field} is on {api}`);
++      }
++    }
++  });
++
++  it('O01: any other host, a placeholder elsewhere, a port or user info is refused', () => {
++    for (const [url, why] of [
++      [`https://${COMPANY_OAUTH}/x`, 'is not on the host {oauth}'],
++      [`https://${REGIONS.eu.oauth}/x`, 'is not on the host {oauth}'],
++      ['https://{oauth}.evil.example/x', 'is not on the host {oauth}'],
++      ['https://login.{oauth}/x', 'is not on the host {oauth}'],
++      ['https://{oauth}{oauth}/x', 'is not on the host {oauth}'],
++      ['https://{oauth}\\evil.example/x', 'is not on the host {oauth}'],
++      ['https://{OAUTH}/x', 'is not on the host {oauth}'],
++      ['https://{account}/x', 'is not on the host {oauth}'],
++      ['https:///{oauth}/x', 'is not on the host {oauth}'],
++      ['https://evil.example/{oauth}', 'is not on the host {oauth}'],
++      ['https://{oauth}/{oauth}', 'holds a placeholder in its path'],
++      ['https://{oauth}/x?next={api}', 'holds a placeholder in its path'],
++      ['https://{oauth}/{{secret:oauthRefreshToken}}', 'holds a placeholder in its path'],
++      ['https://{oauth}', 'has no path after its host'],
++      ['https://{oauth}?x=1', 'has no path after its host'],
++      ['HTTPS://{oauth}/x', 'has no path after its host'],
++      ['https://{oauth}:443/x', 'names a port'],
++      ['https://{oauth}:8443/x', 'names a port'],
++      ['https://{oauth}@evil.example/x', 'holds user info'],
++      ['https://user:pw@{oauth}/x', 'holds user info'],
++      ['https://{oauth}/x#y', 'holds a fragment'],
++      ['http://{oauth}/x', 'is not https'],
++      [' https://{oauth}/x', 'is not https'],
++      ['{oauth}/x', 'is not https'],
++    ] as const) {
++      for (const hosts of [regions, companies]) {
++        for (const field of FIELDS) {
++          refused(
++            definition({ account: hosts }, codeFlow('{oauth}', { [field]: url })),
++            `${field} ${why}`,
++          );
++        }
++      }
++    }
++  });
++
++  it('O01: a placeholder is refused with fixed hosts, and a host from a setting has no OAuth', () => {
++    for (const field of FIELDS) {
++      for (const url of ['https://{oauth}/x', 'https://{api}/x', `https://${FIRST}/{oauth}`]) {
++        const oauth = codeFlow(FIRST, { [field]: url });
++        refused(definition({ fixed: [FIRST, '{oauth}'] }, oauth), `${field} holds a placeholder`);
++      }
++    }
++    refused(
++      definition({ fromSetting: 'baseUrl' }, codeFlow('{oauth}'), {
++        settings: [{ name: 'baseUrl', type: 'url', labelKey }],
++      }),
++      'needs fixed hosts',
++    );
++  });
++
++  it("O11: the platform's client signs in at no host whose name the tenant typed", () => {
++    const typed: AccountHosts = {
++      setting: 'account',
++      label: { pattern: NAME, suffix: COMPANY_SUFFIX },
++    };
++    for (const host of ['{oauth}', '{api}']) {
++      refused(definition({ account: typed }, codeFlow(host)), 'label needs an oauth host');
++    }
++    // Positive control: the same form with a sign-in host of the constants.
++    const fixed = { ...typed, label: { ...typed.label, oauth: COMPANY_OAUTH } } as AccountHosts;
++    expect(defineConnector(definition({ account: fixed }, codeFlow('{oauth}')))).toBeDefined();
++  });
++
++  it("O11: client_credentials with the platform's client is refused on account hosts", () => {
++    for (const hosts of [regions, labs, companies]) {
++      const oauth = codeFlow('{oauth}', { flow: 'client_credentials', authorizeUrl: undefined });
++      refused(definition({ account: hosts }, oauth), "uses the platform's client on account hosts");
++    }
++  });
++});
++
++// ---------- the request builders ----------
++
++describe('the request builders', () => {
++  const client = { id: 'client-id', secret: 'planted-client-secret-03' };
++  const builders: [string, (def: ConnectorDef, settings?: JsonObject) => string | OAuthRequest][] =
++    [
++      [
++        'authorizeUrl',
++        (def, settings) =>
++          authorizeUrl(
++            def,
++            {
++              clientId: client.id,
++              redirectUri: 'https://app.example.com/callback',
++              state: newState(),
++              challenge: challengeOf(newVerifier()),
++            },
++            settings,
++          ),
++      ],
++      [
++        'tokenRequest',
++        (def, settings) => {
++          const grant = {
++            type: 'authorization_code',
++            code: 'a-code',
++            verifier: newVerifier(),
++            redirectUri: 'https://app.example.com/callback',
++          } as const;
++          return tokenRequest(def, client, grant, settings);
++        },
++      ],
++      [
++        'tokenRequest',
++        (def, settings) =>
++          tokenRequest(def, client, { type: 'refresh_token', refreshToken: 'a-refresh' }, settings),
++      ],
++      [
++        'revokeRequest',
++        (def, settings) => revokeRequest(def, client, 'a-token', 'refresh_token', settings),
++      ],
++    ];
++  const hostOfRequest = (made: string | OAuthRequest) =>
++    new URL(typeof made === 'string' ? made : made.request.url).host;
++
++  it('O01: fill the host from the settings, and name that host alone to the gate', () => {
++    for (const { def, settings, oauth } of [
++      region('eu'),
++      region('sa'),
++      lab('two'),
++      company('acme'),
++    ]) {
++      for (const [name, build] of builders) {
++        const request = build(def, settings);
++        expect(hostOfRequest(request), name).toBe(oauth);
++        if (typeof request === 'string') continue;
++        expect(request.policy).toMatchObject({ hosts: [oauth], ports: [443], maxRedirects: 0 });
++      }
++    }
++  });
++
++  it('O01: without the settings an account connector makes no request; a fixed one needs none', () => {
++    for (const [name, build] of builders) {
++      for (const def of [regionDef, labDef, companyDef]) {
++        expect(() => build(def), name).toThrow(TypeError);
++        expect(() => build(def), name).toThrow(`${name}: ${def.key} needs the settings`);
++      }
++      expect(hostOfRequest(build(firstDef))).toBe(FIRST);
++      expect(hostOfRequest(build(firstDef, { region: 'eu', account: 'acme' }))).toBe(FIRST);
++    }
++  });
++
++  it('O01: settings that name no account are a ConnectorInputError', () => {
++    for (const [name, build] of builders) {
++      const none: JsonObject[] = [{}, { region: 'asia' }, { region: 'constructor' }, { region: 7 }];
++      for (const settings of none) {
++        expect(() => build(regionDef, settings), name).toThrow(ConnectorInputError);
++      }
++      expect(() => build(companyDef, { account: 'evil.example/' }), name).toThrow(
++        ConnectorInputError,
++      );
++    }
++  });
++
++  it('O01: a filled URL on another host makes no request, whatever the definition says', () => {
++    // Never registered: what refuses here is the check after the filling.
++    for (const url of [
++      'https://{oauth}.evil.example/x',
++      'https://{oauth}@evil.example/x',
++      'https://{oauth}:8443/x',
++      'https://user:pw@{oauth}/x',
++      'https://evil.example/{oauth}',
++      'https://{api}/x',
++      `https://${REGIONS.us.oauth}/x`,
++      'http://{oauth}/x',
++      '{oauth}',
++    ]) {
++      const oauth = codeFlow('{oauth}', { authorizeUrl: url, tokenUrl: url, revokeUrl: url });
++      const def = definition({ account: regions }, oauth);
++      for (const [name, build] of builders) {
++        expect(() => build(def, { region: 'eu' }), `${name} ${url}`).toThrow(
++          'is not on its sign-in host',
++        );
++        expect(() => build(def, { region: 'eu' }), `${name} ${url}`).toThrow(TypeError);
++      }
++    }
++  });
++
++  it('O10: 5,000 settings with the pattern .* over the four requests reach no host outside the constants', async () => {
++    const suffix = `.my.${SITE}`;
++    const account: AccountHosts = { setting: 'account', label: { pattern: '.*', suffix } };
++    // Never registered: `defineConnector` refuses the pattern, and a typed sign-in host too.
++    const defs = [
++      definition({ account }, codeFlow('{oauth}')),
++      definition({ account }, codeFlow('{api}')),
++    ];
++    const run = settingsFrom(4023, 5_000);
++    expect(run.all).toHaveLength(5_000);
++    // Written apart from the code: one part of a host name and the ending, no punycode.
++    const own = (host: string) =>
++      host.endsWith(suffix) &&
++      /^(?!xn--)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host.slice(0, -suffix.length));
++    const outside: string[] = [];
++    let requests = 0;
++    await run.each(async ({ kind, settings }) => {
++      for (const def of defs) {
++        for (const [, build] of builders) {
++          let request: string | OAuthRequest;
++          try {
++            request = build(def, settings);
++          } catch (error) {
++            if (!(error instanceof ConnectorInputError)) throw error;
++            expect(kind).not.toBe('good');
++            continue;
++          }
++          expect(kind).not.toBe('hostile');
++          const host = hostOfRequest(request);
++          if (!own(host) || host !== `${settings.account}${suffix}`) outside.push(host);
++          if (typeof request === 'string') continue;
++          expect(request.policy.hosts).toEqual([host]);
++          requests += 1;
++          try {
++            await vendor.gate.request(
++              { ...request.request, secrets: request.secrets },
++              request.policy,
++            );
++          } catch (error) {
++            // A good name by chance that is no host of the fake vendor.
++            if (!(error instanceof EgressError)) throw error;
++          }
++        }
++      }
++    });
++    expect(outside).toEqual([]);
++    expect(requests).toBeGreaterThan(1_000);
++    expect(vendor.asked).toHaveLength(requests);
++    expect(vendor.asked.filter((r) => !own(r.host)).map((r) => r.host)).toEqual([]);
++    expect(vendor.asked.filter((r) => r.outcome?.startsWith('http_')).length).toBeGreaterThan(
++      1_000,
++    );
++  }, 120_000);
++});
++
++// ---------- start and finish ----------
++
++describe('the start and the finish', () => {
++  it("O02: go to the connection's own sign-in host, and the token to its API host", async () => {
++    for (const account of [region('eu'), region('sa'), company('acme'), lab('one')]) {
++      const { api, oauth } = account;
++      const id = await make(account);
++      forget();
++      const { url, state } = await ws.startSignIn(id);
++      expect(new URL(url).host).toBe(oauth);
++      expect(new URL(url).pathname).toBe('/authorize');
++      expect(asked()).toEqual([]);
++      expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
++      expect(got()).toEqual([[`${oauth}/token`, 'clientSecret']]);
++      expect(await call(id)).toMatchObject({ ok: true, status: 200 });
++      expect(got().slice(1)).toEqual([[`${api}/api/me`, 'accessToken']]);
++      expect(asked()).toEqual([
++        [oauth, oauth],
++        [api, api],
++      ]);
++    }
++  });
++
++  it('O02: the state names the connector and both hosts in a box of its own', async () => {
++    const boxOf = async (state: string) => {
++      const row = await platformApi().oauth_state_peek(stateHash(state));
++      if (row === null) throw new Error('no such state');
++      const { connection, ...box } = row.codeVerifierBox as unknown as SecretBox & {
++        connection: SecretBox;
++      };
++      return { box, connection };
++    };
++    for (const [account, hosts] of [
++      [region('sa'), { apiHost: REGIONS.sa.api, oauthHost: REGIONS.sa.oauth }],
++      [{ def: firstDef, settings: {} }, {}],
++    ] as const) {
++      const { state } = await ws.startSignIn(await make(account));
++      const { box, connection } = await boxOf(state);
++      const owner = oauthStateOwner(stateHash(state));
++      // The workspace's own host stays what it is.
++      expect(openSecrets(ws.tenantId, owner, box)).toMatchObject({ host: ws.host });
++      expect(Object.keys(openSecrets(ws.tenantId, owner, box)).sort()).toEqual([
++        'host',
++        'userId',
++        'verifier',
++      ]);
++      expect(openSecrets(ws.tenantId, `${owner}:connection`, connection)).toEqual({
++        connector: account.def.key,
++        ...hosts,
++      });
++      // Neither box opens as the other one.
++      expect(() => openSecrets(ws.tenantId, owner, connection)).toThrow(SecretsUnavailableError);
++    }
++  });
++
++  it('O02: the longest hosts there are fit in the state row', async () => {
++    const long = (start: string) =>
++      `${`${start}${'a'.repeat(60 - start.length)}.`.repeat(4).slice(0, 253 - SITE.length - 1)}.${SITE}`;
++    const hosts = { api: long('api'), oauth: long('auth') };
++    expect(hosts.api).toHaveLength(253);
++    const def = defineConnector(
++      definition({ account: { setting: 'region', choices: { one: hosts } } }, codeFlow('{oauth}'), {
++        key: `timpvhs03_${'k'.repeat(30)}`,
++      }),
++    );
++    const { state } = await ws.startSignIn(await make({ def, settings: { region: 'one' } }));
++    const [row] = await withConn('migrator', 'platform', (c) =>
++      c.query<{ bytes: number }>(
++        `select octet_length(code_verifier_box::text)::int as bytes from platform.oauth_states
++          where state_hash = $1`,
++        [stateHash(state)],
++      ),
++    );
++    // As long a host of the workspace and the longest key id (16) would add, in base64.
++    const more = Math.ceil(((253 - ws.host.length) * 4) / 3) + 4 + 2 * 16;
++    expect((row?.bytes ?? 0) + more).toBeLessThanOrEqual(2048);
++  });
++
++  it('O04: the host changed by an update in between: oauth_state_invalid, and no token call', async () => {
++    for (const [what, before, after] of MOVES) {
++      const id = await make(before);
++      const { url, state } = await ws.startSignIn(id);
++      const code = vendor.codeFor(url);
++      await moveByUpdate(id, after);
++      expect(await ws.finishSignIn(state, code), what).toBe('oauth_state_invalid');
++      expect(asked(), what).toEqual([]);
++      expect(await stored(id)).toEqual(NOTHING);
++      // The state is spent: the connection moved back does not make it good again.
++      await moveByUpdate(id, before);
++      expect(await ws.finishSignIn(state, code), what).toBe('http_400');
++      // The connection itself signs in anew, for the account it names now.
++      const again = await ws.startSignIn(id);
++      expect(await ws.finishSignIn(again.state, vendor.codeFor(again.url))).toBe('ok');
++      vendor.reset();
++    }
++  });
++
++  it('O04: the host changed in the database only: oauth_state_invalid, and no token call', async () => {
++    for (const [what, before, after] of MOVES) {
++      for (const [how, change] of rowChanges(after)) {
++        const id = await make(before);
++        const { url, state } = await ws.startSignIn(id);
++        await ws.changeRow(id, change);
++        const at = `${what}, ${how}`;
++        expect(await ws.finishSignIn(state, vendor.codeFor(url)), at).toBe('oauth_state_invalid');
++        expect(asked(), at).toEqual([]);
++        expect(await stored(id), at).toEqual(NOTHING);
++      }
++    }
++  });
++
++  it('O04: a change that moves no host leaves the sign-in good', async () => {
++    const id = await make(region('eu'));
++    const { url, state } = await ws.startSignIn(id);
++    const change = { name: 'Renamed', settings: { region: 'eu', tenantId: '42' } };
++    expect((await ws.update(id, change)).status).toBe(200);
++    expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
++    expect(await call(id)).toMatchObject({ ok: true });
++  });
++
++  it('O04: a state of before the second box is good for fixed hosts only; a box that does not open is refused', async () => {
++    const setBox = (state: string, sql: string, more: readonly unknown[] = []) =>
++      withConn('migrator', 'platform', (c) =>
++        c.query(
++          `update platform.oauth_states set code_verifier_box = ${sql} where state_hash = $1`,
++          [stateHash(state), ...more],
++        ),
++      );
++    const other = await ws.startSignIn(await make({ def: firstDef, settings: {} }));
++    const foreign = (await platformApi().oauth_state_peek(stateHash(other.state)))
++      ?.codeVerifierBox as unknown as { connection: SecretBox };
++    const without = `code_verifier_box - 'connection'`;
++    const replaced = `jsonb_set(code_verifier_box, '{connection}', $2::text::jsonb)`;
++    const sealed = (state: string, values: Record<string, string>) =>
++      JSON.stringify(
++        sealSecrets(ws.tenantId, `${oauthStateOwner(stateHash(state))}:connection`, values),
++      );
++    type Change = (state: string) => Promise<unknown>;
++    const cases: [string, Pick<Account, 'def' | 'settings'>, Change, string][] = [];
++    for (const account of [{ def: firstDef, settings: {} }, region('eu')]) {
++      const fixed = account.def === firstDef;
++      const { key } = account.def;
++      cases.push(
++        ['none', account, (s) => setBox(s, without), fixed ? 'ok' : 'oauth_state_invalid'],
++        ...['null', '{}', '"x"', JSON.stringify(foreign.connection)].map(
++          (box): (typeof cases)[number] => [
++            box.slice(0, 12),
++            account,
++            (s) => setBox(s, replaced, [box]),
++            'oauth_state_invalid',
++          ],
++        ),
++        ['no name', account, (s) => setBox(s, replaced, [sealed(s, {})]), 'oauth_state_invalid'],
++        [
++          'the connector alone',
++          account,
++          (s) => setBox(s, replaced, [sealed(s, { connector: key })]),
++          fixed ? 'ok' : 'oauth_state_invalid',
++        ],
++      );
++    }
++    cases.push([
++      'no sign-in host',
++      region('eu'),
++      (s) =>
++        setBox(s, replaced, [sealed(s, { connector: regionDef.key, apiHost: REGIONS.eu.api })]),
++      'oauth_state_invalid',
++    ]);
++    for (const [what, account, change, outcome] of cases) {
++      const { url, state } = await ws.startSignIn(await make(account));
++      const code = vendor.codeFor(url);
++      expect(await change(state)).toBeDefined();
++      vendor.asked.length = 0;
++      expect(await ws.finishSignIn(state, code), `${account.def.key}: ${what}`).toBe(outcome);
++      expect(vendor.asked, what).toHaveLength(outcome === 'ok' ? 1 : 0);
++    }
++  });
++
++  it('O05: the host changed by an update while the vendor answers: oauth_state_invalid, nothing stored', async () => {
++    for (const [what, before, after] of MOVES) {
++      const id = await make(before);
++      const { url, state } = await ws.startSignIn(id);
++      const hold = vendor.hold();
++      const finish = ws.finishSignIn(state, vendor.codeFor(url));
++      try {
++        await hold.reached;
++        await moveByUpdate(id, after);
++      } finally {
++        hold.release();
++      }
++      expect(await finish, what).toBe('oauth_state_invalid');
++      expect(got(), what).toEqual([[`${before.oauth}/token`, 'clientSecret']]);
++      expect(await stored(id), what).toEqual(NOTHING);
++      vendor.reset();
++    }
++  });
++
++  it('O05: the host changed in the database only while the vendor answers: the same', async () => {
++    for (const [what, before, after] of MOVES) {
++      for (const [how, change] of rowChanges(after)) {
++        const id = await make(before);
++        const { url, state } = await ws.startSignIn(id);
++        const hold = vendor.hold();
++        const finish = ws.finishSignIn(state, vendor.codeFor(url));
++        try {
++          await hold.reached;
++          await ws.changeRow(id, change);
++        } finally {
++          hold.release();
++        }
++        const at = `${what}, ${how}`;
++        expect(await finish, at).toBe('oauth_state_invalid');
++        expect(got(), at).toEqual([[`${before.oauth}/token`, 'clientSecret']]);
++        expect(await stored(id), at).toEqual(NOTHING);
++        vendor.reset();
++      }
++    }
++  });
++
++  it('O05: a tenantId changed while the vendor answers moves no host: the token is stored for the row as it is', async () => {
++    const id = await make(region('eu'));
++    const { url, state } = await ws.startSignIn(id);
++    const hold = vendor.hold();
++    const finish = ws.finishSignIn(state, vendor.codeFor(url));
++    try {
++      await hold.reached;
++      const settings = { region: 'eu', tenantId: '42' };
++      expect((await ws.update(id, { settings })).status).toBe(200);
++    } finally {
++      hold.release();
++    }
++    expect(await finish).toBe('ok');
++    expect(await call(id)).toMatchObject({ ok: true });
++  });
++
++  it('O05: storeTokens looks at the connector, the lease and the host in that order, before the box', async () => {
++    const tokens = { accessToken: 'at-new', refreshToken: 'rt-new', expiresAt: null, scopes: [] };
++    const account = region('eu');
++    const id = await signedIn(account);
++    const leaseId = await claimRefreshLease(ws.db, ws.actor, id, regionDef);
++    if (leaseId === null) throw new Error('no lease');
++    const before = await stored(id);
++    const store = (over: Partial<Parameters<typeof storeTokens>[2]> = {}) =>
++      storeTokens(ws.db, ws.actor, {
++        connectionId: id,
++        flow: 'code',
++        tokens,
++        kind: 'refresh',
++        leaseId,
++        connector: regionDef.key,
++        apiHost: account.api,
++        ...over,
++      });
++    const lost = { leaseId: newId() };
++    const wrongHost = { apiHost: REGIONS.us.api };
++    await expect(store({ connector: companyDef.key, ...lost, ...wrongHost })).rejects.toThrow(
++      OAuthHostChangedError,
++    );
++    // Before the flow, whose mismatch is an error of the caller.
++    await expect(store({ connector: companyDef.key, flow: 'client_credentials' })).rejects.toThrow(
++      OAuthHostChangedError,
++    );
++    await expect(store({ ...lost, ...wrongHost })).rejects.toThrow(OAuthLeaseLostError);
++    for (const apiHost of [REGIONS.us.api, account.oauth, `${account.api}.`, '']) {
++      await expect(store({ apiHost }), apiHost).rejects.toThrow(OAuthHostChangedError);
++    }
++    // The host is needed for account hosts.
++    await expect(store({ apiHost: undefined })).rejects.toThrow(TypeError);
++    await expect(store({ apiHost: undefined })).rejects.toThrow('needs the API host');
++    // Either half of the row alone, also with the host the row shows, and settings that name none:
++    // the box would not open either, and the host is what refuses.
++    for (const [change, apiHost] of [
++      [{ host: REGIONS.us.api }, account.api],
++      [{ host: REGIONS.us.api }, REGIONS.us.api],
++      [{ settings: { region: 'us' } }, account.api],
++      [{ settings: { region: 'us' } }, REGIONS.us.api],
++      [{ settings: {} }, account.api],
++    ] as const) {
++      await ws.changeRow(id, change);
++      const at = JSON.stringify([change, apiHost]);
++      await expect(store({ apiHost }), at).rejects.toThrow(OAuthHostChangedError);
++      await ws.changeRow(id, { host: account.api, settings: account.settings });
++    }
++    expect(await stored(id)).toEqual(before);
++    const text = String(await store(wrongHost).catch((error: unknown) => error));
++    for (const value of ['at-new', 'rt-new', REGIONS.us.api, account.api]) {
++      expect(text).not.toContain(value);
++    }
++    // Positive control: the row as it was takes the tokens.
++    await store();
++    expect(openTokens(await rowOf(id), regionDef)).toEqual({
++      accessToken: 'at-new',
++      refreshToken: 'rt-new',
++    });
++  });
++});
++
++// ---------- refresh and revoke ----------
++
++describe('the refresh and the revoke', () => {
++  it("O03: go to the connection's own sign-in host, for several choices with one accounts host too", async () => {
++    for (const account of [region('eu'), region('sa'), region('us'), company('acme'), lab('two')]) {
++      const { api, oauth } = account;
++      const id = await signedIn(account);
++      await expire(id);
++      expect(await call(id)).toMatchObject({ ok: true, status: 200 });
++      expect(got()).toEqual([
++        [`${oauth}/token`, 'clientSecret refreshToken'],
++        [`${api}/api/me`, 'accessToken'],
++      ]);
++      expect(await revokeTokens(ws.db, id)).toBe('ok');
++      expect(got().slice(2)).toEqual([[`${oauth}/revoke`, 'clientSecret refreshToken']]);
++      expect(asked()).toEqual([
++        [oauth, oauth],
++        [api, api],
++        [oauth, oauth],
++      ]);
++      expect(vendor.live.refresh.size).toBe(0);
++      vendor.reset();
++    }
++  });
++
++  it('O03: the removal of a connection revokes at its own host', async () => {
++    const id = await signedIn(company('acme'));
++    expect((await ws.call('connections.remove', { id })).status).toBe(200);
++    expect(got()).toEqual([[`${COMPANY_OAUTH}/revoke`, 'clientSecret refreshToken']]);
++  });
++
++  it('O06: the connection moved by an update while the vendor answers: busy, and nothing stored', async () => {
++    for (const [what, before, after] of MOVES) {
++      const id = await signedIn(before);
++      await expire(id);
++      const hold = vendor.hold();
++      const refreshing = refresh(id);
++      try {
++        await hold.reached;
++        await moveByUpdate(id, after);
++      } finally {
++        hold.release();
++      }
++      expect(await refreshing, what).toEqual(BUSY);
++      expect(got(), what).toEqual([[`${before.oauth}/token`, 'clientSecret refreshToken']]);
++      expect(await stored(id), what).toEqual(NOTHING);
++      vendor.reset();
++    }
++  });
++
++  it('O06: the host changed in the database only while the vendor answers: secrets_unavailable, the lease given back', async () => {
++    for (const [what, before, after] of MOVES) {
++      for (const [how, change] of rowChanges(after)) {
++        const id = await signedIn(before);
++        await expire(id);
++        const { secretBox } = await rowOf(id);
++        const hold = vendor.hold();
++        const refreshing = refresh(id);
++        try {
++          await hold.reached;
++          expect((await ws.oauthRow(id))?.refresh_lease_id).not.toBeNull();
++          await ws.changeRow(id, change);
++        } finally {
++          hold.release();
++        }
++        const at = `${what}, ${how}`;
++        expect(await refreshing, at).toEqual(SECRETS_UNAVAILABLE);
++        expect(got(), at).toEqual([[`${before.oauth}/token`, 'clientSecret refreshToken']]);
++        expect((await rowOf(id)).secretBox, at).toEqual(secretBox);
++        expect(await ws.oauthRow(id), at).toMatchObject({
++          ...NO_LEASE,
++          refreshed_at: null,
++          refresh_failed_at: null,
++          refresh_failed_code: null,
++        });
++        vendor.reset();
++      }
++    }
++  });
++
++  it('O06: the host changed between the first read and the claim: no host is asked for a token', async () => {
++    const [, before, after] = MOVES[0] as (typeof MOVES)[number];
++    const changes: [string, (id: string) => Promise<void>, object][] = [
++      ...rowChanges(after).map(([how, change]): (typeof changes)[number] => [
++        how,
++        (id) => ws.changeRow(id, change),
++        SECRETS_UNAVAILABLE,
++      ]),
++      // The update dropped the tokens before the lease was there to lose.
++      [
++        'an update',
++        (id) => moveByUpdate(id, after),
++        { ok: false, code: 'oauth_not_connected', transient: false },
++      ],
++    ];
++    for (const [how, change, answer] of changes) {
++      const id = await signedIn(before);
++      await expire(id);
++      const stop = stopBeforeClaim(id);
++      const refreshing = refresh(id);
++      try {
++        await stop.reached;
++        await change(id);
++      } finally {
++        stop.release();
++      }
++      expect(await refreshing, how).toEqual(answer);
++      expect(asked(), how).toEqual([]);
++      expect(await ws.oauthRow(id), how).toMatchObject({ ...NO_LEASE, refresh_failed_at: null });
++    }
++  });
++
++  it('O06: moved and signed in anew between the first read and the claim: the new host gets the new token', async () => {
++    const [, before, after] = MOVES[0] as (typeof MOVES)[number];
++    const id = await signedIn(before);
++    await expire(id);
++    const old = openTokens(await rowOf(id), regionDef).refreshToken ?? '';
++    const stop = stopBeforeClaim(id);
++    const refreshing = refresh(id);
++    try {
++      await stop.reached;
++      await moveByUpdate(id, after);
++      const { url, state } = await ws.startSignIn(id);
++      expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
++      await expire(id);
++      forget();
++    } finally {
++      stop.release();
++    }
++    expect(await refreshing).toEqual({ ok: true, refreshed: true });
++    expect(got()).toEqual([[`${after.oauth}/token`, 'clientSecret refreshToken']]);
++    // The first account's token went nowhere: the vendor would have ended it.
++    expect(vendor.live.refresh.has(old)).toBe(true);
++    expect(await call(id)).toMatchObject({ ok: true });
++  });
++
++  it('O06: the job goes on with the other connections, and its run does not throw', async () => {
++    const own = await accountWorkspace();
++    const signIn = async (account: Account) => {
++      const id = await own.create({ connector: account.def.key, settings: account.settings });
++      const { url, state } = await own.startSignIn(id);
++      expect(await own.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
++      return id;
++    };
++    const ids = [];
++    for (const account of [region('eu'), region('us'), company('acme'), region('sa')]) {
++      ids.push(await signIn(account));
++    }
++    const [swapped, moved, broken, good] = ids as [string, string, string, string];
++    // The oldest end first: the good connection comes last.
++    for (const [index, id] of ids.entries()) {
++      await own.asMigrator(
++        `update tenant.integration_oauth
++            set expires_at = now() + make_interval(mins => $3::int),
++                connected_at = now() - interval '10 minutes'
++          where tenant_id = $1::uuid and connection_id = $2::uuid`,
++        [own.tenantId, id, 10 + index],
++      );
++    }
++    await own.changeRow(broken, { settings: { account: 'x@evil' } });
++    forget();
++    const ctx = {
++      job: 'connections.oauth.refresh',
++      tenantId: own.tenantId,
++      attempt: 1,
++      lastAttempt: false,
++      signal: new AbortController().signal,
++      db: own.db,
++      actor: { userId: null, staffId: null, requestId: 'timpvhs03-job' },
++      idempotencyKey: 'timpvhs03',
++      commit: () => {
++        throw new Error('not used');
++      },
++    } as unknown as JobContext;
++
++    // The first two change while the vendor answers: in the database only, and by an update.
++    const first = vendor.hold();
++    const run = refreshOAuthConnections(ctx);
++    let second = first;
++    try {
++      await first.reached;
++      await own.changeRow(swapped, { host: REGIONS.us.api, settings: { region: 'us' } });
++      second = vendor.hold();
++      first.release();
++      await second.reached;
++      expect((await own.update(moved, { settings: { region: 'eu' } })).status).toBe(200);
++    } finally {
++      first.release();
++      second.release();
++    }
++    await expect(run).resolves.toBeUndefined();
++    expect(got()).toEqual(
++      [REGIONS.eu, REGIONS.us, REGIONS.sa].map(({ oauth }) => [
++        `${oauth}/token`,
++        'clientSecret refreshToken',
++      ]),
++    );
++    expect(await own.oauthRow(moved)).toBeNull();
++    for (const id of [swapped, broken]) {
++      expect(await own.oauthRow(id)).toMatchObject({
++        ...NO_LEASE,
++        refreshed_at: null,
++        refresh_failed_at: null,
++      });
++    }
++    const row = await own.oauthRow(good);
++    expect(row).toMatchObject({ ...NO_LEASE, refresh_failed_at: null });
++    expect(row?.refreshed_at).not.toBeNull();
++  }, 60_000);
++
++  it('O09: a moved connection loses its tokens and its OAuth row, and the vendor is not asked', async () => {
++    for (const [what, before, after] of MOVES) {
++      const id = await signedIn(before);
++      await moveByUpdate(id, after);
++      expect(asked(), what).toEqual([]);
++      expect(await stored(id), what).toEqual(NOTHING);
++      expect(await call(id), what).toMatchObject({ ok: false, code: 'oauth_not_connected' });
++      // Moved back it stays signed out: no token of before comes back.
++      await moveByUpdate(id, before);
++      expect(await call(id), what).toMatchObject({ ok: false, code: 'oauth_not_connected' });
++      expect(asked(), what).toEqual([]);
++    }
++  });
++
++  it('O09: a changed tenantId moves no host and keeps the tokens', async () => {
++    const account = region('sa');
++    const id = await signedIn(account);
++    const before = openTokens(await rowOf(id), regionDef);
++    const row = await ws.oauthRow(id);
++    const settings = { ...account.settings, tenantId: '42' };
++    expect((await ws.update(id, { settings })).status).toBe(200);
++    expect(openTokens(await rowOf(id), regionDef)).toEqual(before);
++    expect(await ws.oauthRow(id)).toEqual(row);
++    expect(await call(id)).toMatchObject({ ok: true });
++    await expire(id);
++    expect(await call(id)).toMatchObject({ ok: true });
++    expect(got().map(([at]) => at)).toEqual([
++      `${account.api}/api/me`,
++      `${account.oauth}/token`,
++      `${account.api}/api/me`,
++    ]);
++  });
++});
++
++// ---------- another connector under the same id ----------
++
++describe('a connection removed and made again under its id', () => {
++  const first = { def: firstDef, settings: {} };
++  /** The connection is another vendor's now, under the same id. */
++  async function swap(id: string, def: ConnectorDef): Promise<void> {
++    expect((await ws.call('connections.remove', { id })).status).toBe(200);
++    expect(await make({ def, settings: {} }, id)).toBe(id);
++  }
++  const notSecond = () => {
++    expect(vendor.asked.filter((r) => r.host === SECOND)).toEqual([]);
++    expect(vendor.seen.filter((r) => r.host === SECOND)).toEqual([]);
++  };
++
++  it('O12: between the start and the finish: oauth_state_invalid, and no token call', async () => {
++    for (const def of [secondDef, secondCcDef]) {
++      const id = await make(first);
++      const { url, state } = await ws.startSignIn(id);
++      await swap(id, def);
++      expect(await ws.finishSignIn(state, vendor.codeFor(url)), def.key).toBe(
++        'oauth_state_invalid',
++      );
++      expect(vendor.asked).toEqual([]);
++      expect(await stored(id)).toEqual(NOTHING);
++    }
++  });
++
++  it('O12: while the vendor answers: oauth_state_invalid, and nothing is stored', async () => {
++    for (const def of [secondDef, secondCcDef]) {
++      const id = await make(first);
++      const { url, state } = await ws.startSignIn(id);
++      const hold = vendor.hold();
++      const finish = ws.finishSignIn(state, vendor.codeFor(url));
++      try {
++        await hold.reached;
++        await swap(id, def);
++      } finally {
++        hold.release();
++      }
++      expect(await finish, def.key).toBe('oauth_state_invalid');
++      expect(got()).toEqual([[`${FIRST}/token`, 'clientSecret']]);
++      notSecond();
++      expect(await stored(id)).toEqual(NOTHING);
++      vendor.reset();
++    }
++  });
++
++  it("O12: during a refresh: the new connection does not get the old vendor's token", async () => {
++    for (const def of [secondDef, secondCcDef]) {
++      const id = await signedIn(first);
++      await expire(id);
++      const hold = vendor.hold();
++      const refreshing = refresh(id);
++      try {
++        await hold.reached;
++        await swap(id, def);
++      } finally {
++        hold.release();
++      }
++      expect(await refreshing, def.key).toEqual(SECRETS_UNAVAILABLE);
++      expect(got()[0]).toEqual([`${FIRST}/token`, 'clientSecret refreshToken']);
++      notSecond();
++      expect(await stored(id)).toEqual(NOTHING);
++      vendor.reset();
++    }
++  });
++});

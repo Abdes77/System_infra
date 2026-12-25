@@ -3,7 +3,7 @@
 Track session `session_016RdqYmk1GTFEK8bqcYL78Y`, check-in `trig_01W7mXM3Bh8gxVVkKa3Mepns` (minute 34). Rules: `CHAIN.md` with `CHAIN_F.md`.
 
 **Done and reviewed:** S01, S02 (S02 also by a second independent reader on the strongest model: pass, three low findings, now work of S07).
-**Building:** S03 (its uncommitted work is only in the session's container).
+**Building:** S03: written, in its full verify since 02:19 UTC; `TIMPVHS03-in-progress.patch` here is a copy of the code at 02:35 (unverified, no report yet).
 **Next command:** when S03's builder has ended: `node autobuild/ab.mjs gate --wait 540`. If the container is gone: `node autobuild/ab.mjs start` and build S03 again from its brief.
 
 **Waiting to be put in** (they may not change while a step is open):
