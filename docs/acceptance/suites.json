@@ -30,16 +30,16 @@
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 376.8,
-    "at": "2026-12-23T09:32:33.988Z",
+    "seconds": 473.4,
+    "at": "2026-12-25T05:09:14.591Z",
     "counts": {
-      "passed": 29,
+      "passed": 30,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-30a5-7761-ae54-55cd410a206b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-30a5-7761-ae54-55cd410a206b\",\"key\":\"db.concurrent\"}\n  ✓  25 [chromium] › e2e/a11y/role-apps.spec.ts:233:1 › the open modal window on the gallery tenant (3.7s)\n  ✓  26 [chromium] › e2e/a11y/role-apps.spec.ts:260:1 › the theme section on globex (3.9s)\n  ✓  27 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (431ms)\n  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n  ✓  29 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (4.1s)\n\n  29 passed (6.1m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6b81-7496-ba4f-e79686bf5424\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6b81-7496-ba4f-e79686bf5424\",\"key\":\"db.concurrent\"}\n  ✓  26 [chromium] › e2e/a11y/role-apps.spec.ts:233:1 › the open modal window on the gallery tenant (5.3s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  27 [chromium] › e2e/a11y/role-apps.spec.ts:260:1 › the theme section on globex (5.2s)\n  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (600ms)\n  ✓  29 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.5s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ab93-6241-73a3-9c95-4b66970b50bc\",\"key\":\"db.concurrent\"}\n  ✓  30 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (5.6s)\n\n  30 passed (7.6m)"
   },
   {
     "id": "test:pwa",
@@ -91,12 +91,13 @@
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 65.8,
-    "at": "2026-12-23T08:47:58.464Z",
+    "result": "fail",
+    "exitCode": null,
+    "seconds": 100.1,
+    "at": "2026-12-25T05:11:00.346Z",
     "kpi": "K2",
-    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-LxiSK7/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.6 s (closed 13, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-LxiSK7/report.json\nK2: 100% (13014 of 13014 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5234))"
+    "timedOut": true,
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 9.8 s (closed 15, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Command failed.\n ELIFECYCLE  Command failed.\n\ntimed out after 100 s"
   },
   {
     "id": "kpi:k3",
@@ -133,10 +134,10 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 148.6,
-    "at": "2026-12-23T08:51:07.177Z",
+    "seconds": 181.8,
+    "at": "2026-12-25T05:14:02.206Z",
     "kpi": "K6",
-    "tail": "       0.47 kB  assets/loaded-PDPQMHYR-PnEgh4oT.js\n       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-D1C26s6R.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n\u001b[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\u001b[39m\n\u001b[33m[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\nK6: navigation p95 81.5 ms (visited 81.5 ms over 60, hovered 45 ms over 20, 7 pages); shell 319.91 kB gzip (production build); target met"
+    "tail": "       0.43 kB  assets/loaded-GLSVWQPW-C_eJp_hi.js\n       0.42 kB  assets/loaded-Y7QGLXJS-BtccMYYS.js\n       0.41 kB  assets/textarea-V_kwLCEb.js\n       0.34 kB  assets/Component-DuJFiHSu.js\n       0.34 kB  assets/chunk-GINYEIHX-H3O8oxs_.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-Cvhe-zVd.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 135.9 ms (visited 135.9 ms over 60, hovered 115.1 ms over 20, 7 pages); shell 322.24 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",

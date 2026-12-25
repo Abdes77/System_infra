@@ -1,6 +1,6 @@
 {
-  "mainKb": 318.81,
-  "commit": "cc4631227",
+  "mainKb": 320.82,
+  "commit": "f4948a84c",
   "remainderKb": 2,
   "limitKb": 350,
   "note": "main's own first load (pnpm bundle:report) at the main commit merged into this branch; measured again after every merge of main; the remainder is never raised by this track"

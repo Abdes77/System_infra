@@ -14,10 +14,10 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 
 ## Owed
 1. A `pnpm verify` with a true `exit 0`, or the chain session's ruling on the red above. K1 `--gate` on 33c48b7f0 (chain session's machine): exit 0 in 490 s, 0 leaks in 3,920 cases, tables 130 of 130, procedures 307 of 307, jobs 69 of 69.
-2. Not run on this tree: the whole browser suite and `test:a11y` (neither here nor at GitHub: its runs on pull request 232 were cancelled, order 675), slow tests (`stack.slow.test.ts` "drops the old
-   month" is red on plain main too), K2, K6, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`. Nothing was checked against the real Stripe.
-   Commands, each alone: `pnpm test:e2e --shard=1/3`, `2/3`, `3/3`; `pnpm accept:run --only test:a11y --strict`; `pnpm kpi:billing`;
-   `K6_STEP=TUI08S17 pnpm accept:run --only kpi:k2,kpi:k6 --strict`; `pnpm bundle:report`. Then S16c by its brief.
+2. Not run on this tree: the whole browser suite, neither here nor at GitHub (its runs on pull request 232 were cancelled, order 675): `pnpm test:e2e --shard=1/3`, `2/3`, `3/3`, one after the other.
+   Slow tests (`stack.slow.test.ts` "drops the old month" is red on plain main too). Nothing was checked against the real Stripe. Then S16c by its brief.
+   Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). K6 passes: p95 135.9 ms against 150 (main's last readings 56 to 69 ms, so read it again on a quiet machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
+   K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
    Chain F reads pull request 232 independently (order 726): take its findings from the board.
 3. Known, not repaired: a cancellation to a day other than the period's end still reads as paid (needs a migration); in `reopen.ts`
    `removalBegun` is to be replaced by the one of chain F's lifecycle branch; a deadlock is possible between `billing_subscription_save` and a

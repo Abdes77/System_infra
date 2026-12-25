@@ -7320,9 +7320,11 @@ Platform migrations 5980 to 5989, additive. The release order is in `docs/RUNBOO
 
 ### Not verified
 
-- The whole browser suite, `pnpm test:a11y`, the slow tests (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
+- The whole browser suite and the slow tests (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
 - `pnpm verify` ended with exit 1 on 33c48b7f0: 112,741 passed, 2 failed, both the 200 ms limit of `packages/ads-text/test/hardening.test.ts`, which is red now and then on plain main too.
-- K2 and K6, the first load (`pnpm bundle:report`; `autobuild/specs/TUI08/first-load.json` holds the bound), `pnpm kpi:billing`. K1 is read: 0 leaks in 3,920 cases on 33c48b7f0.
+- Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). K6 passes: p95 135.9 ms against 150 (main's last readings 56 to 69 ms, so read it again on a quiet machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
+- K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
+- K1: 0 leaks in 3,920 cases on 33c48b7f0.
 - The browser specs `e2e/plan-and-settings.spec.ts` and `e2e/admin/plans-billing.spec.ts` took longer than the 30 s each that their gates allow, on a loaded machine.
 - Nothing was run against the real Stripe. Do check 9.TUI08-1 of `docs/HUMAN_TODO.md` before the release.
 
