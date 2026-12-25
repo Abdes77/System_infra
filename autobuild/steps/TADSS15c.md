@@ -95,6 +95,8 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - `malformed` of the input (TADSS13) raises `account_malformed`; a cut that passes unjudged there (25) is still sent.
 - `protectionOf` (TADSS13c, contract section 12) is asked for every start and raise of a managed account; unknown: **held, never refused** (`waiting`, `limit_unknown`), and in the same transaction `refresh` of the platform's balance is called, never for a pause or a lowering.
 - **What a null of the verdict means for the exposure**: `worstCase` null: nobody knows, so the tenant counts **at its ceiling**, never at 0; `fundsNeededMinor` null inside a `worstCase`: there is no managed account, so 0 (`fundsNeeded` answers `none`).
+- **From 07d:** a check that throws cannot be written as `waiting` in the claim's own transaction (the driver commits none in which a statement failed): `askChecks` throws `ClaimCheckError`; the claim catches it and writes `error.hold` in a second transaction. Uncaught, nothing is sent, but the change does not wait either: test both.
+
 ## Done when
 
 - **an unknown protection holds**: a start and a raise wait `limit_unknown`, `refresh` is called in the same transaction, a pause and a lowering beside them leave, `balanceRead` wakes the start and it leaves; `refresh` throws: held all the same, nothing leaves. Planted fault: held read as refused

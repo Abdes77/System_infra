@@ -8,7 +8,8 @@ The chain session wakes the old session after the weekly reset, Thursday 31 Dece
 
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; the run is paused. A new session: `takeover --lean`, then `watchdog <id of its own check-in>`. The old check-in is `trig_01CSGNTCkrEJ95HuphqidXRf` (switched off, not deleted): the old session switches it on again.
-2. PARKED_STEP
+2. **The step in hand is TADSS07d: BUILT, its gate passed, NOT REVIEWED** (commit ff9a8aaa00; full verify exit 0 in 2,938 s, 112,460 tests; report `autobuild/reports/TADSS07d.md`). Owed: its independent review (planned on fable: money) and the gate after it; no second full verify unless the review changes code beyond what contract section 1 allows.
+   `node autobuild/ab.mjs resume`, then `next`: it hands out that review. Let the reviewer judge first: an unread day on which nothing came has no row in the report (`figuresThrough` shows that days are missing) instead of a row with `known: false`. The container restarted during the first full run, cause not found; the second run is the proof.
 3. Then 10d, 04b, 05d, 15b, 02b, 13, 12b, as plan.json has them, and after them 07c, 08a, 08c, 08b, 09a, 09c when no second session took those six. None of them needs the cap rule. Blocked by it: 13b, 15c, 20b, and whatever depends on them. The tool does not know this: it hands out the first open step, so before it reaches 13b the rule must be proven.
 4. The cap rule's first task (below), by a fresh reader.
 5. Reviews owed on Fable, when the week is under 70 percent: `autobuild/FABLE_OWED.md`, lines `| TADS |`; from today 02d, and 07d when its review ran on opus.
@@ -18,7 +19,7 @@ The chain session wakes the old session after the weekly reset, Thursday 31 Dece
 
 - **State:** `node autobuild/ab.mjs status`. Take over with `node autobuild/ab.mjs takeover`, then `lean on`, then
   `autobuild/ORCHESTRATOR.md`, "Start". The session's check-in belongs to the old session: make a new one.
-- **Plan:** 77 steps, 22 closed (07b, the binding, the last); next in this lane is 07d. What was decided and why: `autobuild/PLAN_REVIEW.md`, "Replan of 25 December 2026" and the rounds after it.
+- **Plan:** 77 steps, 22 closed (07b, the binding, the last); 07d is built and waits for its review. What was decided and why: `autobuild/PLAN_REVIEW.md`, "Replan of 25 December 2026" and the rounds after it.
   The rules every step reads: `autobuild/steps/TADS-contract.md` (11 fees, 12 caps, keys and pauses for money, 13 what lowers,
   14 quote, charge, start, 15 what the bindings must give).
 - **A `build` action that names `fable` is started on `opus`, `high`** (contract section 2). Reviews on `fable` stay on `fable` while the
