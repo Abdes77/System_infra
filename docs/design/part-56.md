@@ -333,7 +333,7 @@ What changes: for the first time a company sees something of another one, on pur
 
 **Checks in `pnpm check`**: `market-door` (D26, D39) with its self-test; `showroom-door` (no reading of `rt_unit` or `showroom_units` for a visitor outside `packages/server/src/showroom/`).
 
-**An account that does not pay** (read-only or shut) follows the one rule of all parts (`docs/design/part-52.md` section 9; TSAL0, Q52.022): our jobs write, send and end nothing and take it up when the account is open again. Settling a deal, alerts, campaigns, figures and publishing wait. The exceptions, each a line in the list of the check `locked-jobs`:
+**An account that does not pay** (read-only or shut) follows the one rule of all parts (`docs/design/part-52.md` section 9; TSAL0, Q52.022): our jobs write, send and end nothing and take it up when the account is open again. Settling a deal, alerts, campaigns, figures and publishing wait. So each job of this part names `account: 'waits'` (TBUY6, Q49.99, the check `job-account`), but these, which are `'records'`:
 
 | What goes on | Why |
 | --- | --- |
@@ -341,7 +341,9 @@ What changes: for the first time a company sees something of another one, on pur
 | News of the market and its notices, a *Cancel* by the partner above all (TSHO7, TSHO15) | It writes down what others did; *There is a problem* can always be said, and the days of silence stand still (Q56.1524) |
 | Withdrawing the listings of a `shut` company (TSHO7, Q56.721) | Others would bind themselves to somebody who cannot answer; the company publishes again with one press |
 | Closing the other places of a unit that is taken (TSHO13) | The unit was taken before; offered twice, a stranger would be harmed |
-| A visitor confirms or cancels his own booking (TSHO11) | It is his act, not ours |
+| A visitor confirms or cancels his own booking (TSHO11); no job but `work.booking_lapse`, which frees a time nobody confirmed | It is his act, not ours |
+| The end of an auction (`market.auction.end`, TSHO14), and the platform's own jobs, which belong to no company | Others have bid |
+| Whatever deletes: `showroom.uploads.clean`, the copies on the market, erasing a person | A stage never stops a deletion of personal data |
 
 **An account that closes** first takes its units off every place outside (TSHO13, Q56.1306), leaves the market (TSHO7, Q56.704) and gives back the money of open orders (TSHO5, Q56.533); only the jobs that do this still run.
 
@@ -465,8 +467,8 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` (for jobs of the platform only) | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
 | A56-49-1 | TBUY1 | `openCaseInJob(c, input)`: `openCase` from a job, sources `website` and `partner` | agreed (part 49, 10; TBUY1S20, its Q49.39); TSHO3S07 compares the names and adds only what is missing |
-| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later; and the class once, when the seller's industry has one the buyer does not know), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34); the same origin with another price, currency or seller is refused as `origin_differs` | agreed (part 49, D9 and 10; TBUY1S20, its Q49.40, reviewed as money there); TSHO15S02 compares the names, adds only what is missing and builds both gates |
-| A56-53-2 | TFIN5 | `marginAllowed(db, { unitId, day, buyer })` for a sale made from a deal whose price is taxed on the margin; asked with the buyer, since its answer without one is that for a sale at home to a private buyer | agreed (part 53, 10.1; its Q53.98); while TFIN5 is not in `main` such a deal stops at "settle by hand" |
+| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later; and the class once, when the seller's industry has one the buyer does not know), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34); the same origin with the same terms gives `repeated: true`, with another price, currency or seller it is refused as `origin_differs` | agreed (part 49, D9 and 10; TBUY1S20, its Q49.40, reviewed as money there); TSHO15S02 compares the names, adds only what is missing and builds both gates |
+| A56-53-2 | TFIN5 | `marginAllowed(db, { unitId, day, buyer? })` → `{ allowed, assumed }` for a sale made from a deal whose price is taxed on the margin; asked with the buying company (country, VAT number), since its answer without one is that for a sale at home to a private buyer | agreed (part 53, 10.1; its Q53.98); while TFIN5 is not in `main` such a deal stops at "settle by hand" |
 | A56-49-3 | TBUY6 | setting a stop that already stands never changes `set_at` | agreed (part 49, 4.6; Q49.96); TSHO7 tests it |
 | A56-51-1 | TLST6 | registers each outside marketplace with `registerUnitChannel` | channels: website, market |
 | A56-51-2 | TLST5 | `registerShowroomContent` for its channel `website` | the unit's own text |

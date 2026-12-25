@@ -14,7 +14,7 @@
 | 52-S7 customer changed after the yes | True | TSAL8 Q52.804, 826, S07; TSAL13 Q52.1308, S08; design 4.2, 13 (28) |
 | 52-S8 dead links after a restore | True. Listed, new links by a person's button, not by themselves | TSAL11 Q52.1125, 1127, S09; design 4.6 |
 | 52-S9 merge and restore | True. Rows go back; what allows is void, what forbids stays with both | TSAL6 Q52.625, new 628, S05, S08; TSAL13 Q52.1301, 1306, 1321, S01; TSAL15 Q52.1501, 1518, 1527, S01; design 4.6 |
-| 52-S10 account that does not pay | True; one rule for all parts | TSAL0 new Q52.022 to 024, S03, 5212; TSAL2 new Q52.253, S14; TSAL8 Q52.812; TSAL11 Q52.1134, S09; TSAL17 Q52.1722, S05; TSAL18; one line in the rules of every spec of parts 52 and 56 but TSAL0 and TSHO18; design 52, 9; design 56, 5 |
+| 52-S10 account that does not pay | True; one rule for all parts | TSAL0 new Q52.022 to 024, S03, 5212; TSAL2 new Q52.253, S14; TSAL8 Q52.812; TSAL11 Q52.1134, S09; TSAL17 Q52.1722, S05; TSAL18; one line in the rules of every spec of parts 52 and 56 but TSAL0 and TSHO18; design 52, 5.4 (A50-52-4), 6.11, 9; design 56, 5 |
 | 56-M1 restore and online orders | True in part: with an advance booked since, part 53's guard refuses the restore; without payment, waiting or withdrawn it was as described | TSHO5 Q56.501, new 532, S14; design 4.5 |
 | 56-M2 closed account keeps deposits | True | TSHO5 new Q56.533, S14; TSHO13 Q56.1306 (`whenClosed`); design 4.5, 5 |
 | 56-M3 deal waits for ever for a check | True | TSHO15 Q56.1507, 1512; design 4.8 |
@@ -30,5 +30,7 @@
 | 56-N3 places outside and a closed account | True: closed first, before the account is silent | TSHO13 Q56.1306, S04; design 5 |
 | Deploy line of TSAL8 | True: 5210 was missing | TSAL8 Deploy, Owns, head; 5212 went to TSAL0; design 4.7 |
 | `marginAllowed`, `openAgreedCase` (parts 53, 49) | Taken over: asked with the buyer, else shown as "for a private buyer in this country"; `origin_differs` | TSAL2 Q52.210; TSHO15 Q56.1507, 1510; design 52, 5.4, 6.3; design 56, 12 |
+
+| Said by the reviewer of parts 49 and 53 | Taken over: lower of price and line, command id of an advance, `account` at every job, owners of the combined-invoice pair | design 52, 5.4 (A50-52-4, A53-52-1, A53-52-3), 6.11; design 56, 5; TSAL0 Q52.022; TSAL10 Q52.1006, S05; TWRK2S09b |
 
 Steps: part 52 stays at 242, part 56 has 232 (TSHO5 22). New migrations in use: 5212 (TSAL0), 5231 (TSAL17).
