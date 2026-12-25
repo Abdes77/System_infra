@@ -82,3 +82,10 @@ Verdict: accept with points; both causes reproduced by the reviewer on main's fi
 | after (3a0be8f90) | 63.6 and 83.5 ms | 63.6 and 83.5 | 49.4 and 51.5 | 322.0 kB |
 
 Both pass the gate (150 ms, 350 kB). Not slower; the difference between two runs of one version is as large as that between the versions.
+
+## Checks on the merged head (5bc778d14, with main f4948a84c)
+
+- `pnpm check`, `pnpm lint`, `pnpm typecheck`: ok; frozen ok (54 files), e2e-gate ok (0 exceptions).
+- packages/runtime, packages/blocks and apps/client: 161 files, 2,560 tests, all green.
+- One whole `pnpm verify` (50 minutes): exit 1, 110,762 tests green, 63 skipped, ONE red: `packages/server/test/intake/ai-map-request.test.ts:610`, a limit of one second read from the clock (1,158 ms on the full machine); alone green 3 of 3. Not our file; K7-F6. No other known red showed.
+- `pnpm test:e2e` whole: running since 04:39 UTC.
