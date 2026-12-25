@@ -7776,3 +7776,62 @@ The webhook events and the one reading of the past are in `docs/HUMAN_TODO.md`, 
 **Known limits.** A company as a unit of a test counts 0 once it is deleted; the kept times of deleted signups are not anonymous in the strict sense; `revenue_put` trusts the subscription id it is given (`docs/THREAT_MODEL.md`, CF-7).
 
 **Closing (25 December 2026), on the merge of `main` fccd63fb6.** `pnpm test:e2e`: exit 0, 209 passed, 2,213 s. KTB10: 0 of 1,000 histories differ. KTB2 `results`: 0 counted twice, 0 lost in 1,000 histories. K1, K2 and K4 exit 0; K4: 0 failed of 5,111 requests. KTB4 `tick`: the longest platform tick 1,749 ms, target met; with the 2,229 ms of TAB2S12 one of two readings on this container missed the 2,000 ms, so it is close to its target on a slow machine. The first full `pnpm verify` exited 1: 1 of 111,616 tests, a time-out of `packages/records/test/rollup/store-answer.test.ts`, known on the board and not of this track; the keeper's repair of that test is taken (`docs/DECISIONS.md`, "TAB2 closing"). The second full `pnpm verify`, with it, exits 0 in 2,979 s: 111,561 passed, 63 skipped, 0 failed.
+
+## Final build, track T06D
+
+Track T06D bills AI use beyond the monthly allowance (the usage part of roadmap F16). A plan or
+tenant with the limit `ai.overage` = 1 is no longer stopped at `ai.tokens_month` while it is `active`
+with a subscription; the hourly job `billing-meter` reports the use above the allowance to the Stripe
+meter `ai_tokens`, to the tenant's own customer. It adds platform migration
+`0670_billing_meter.sql` (`platform.meter_reports`, six functions, and triggers that note the use when the limits change), the Stripe calls for the
+metered item and the meter, `billedBeyond` in `limits.status`, `meter` in `usage.daily`, meter calls
+in the Stripe stand-in and `pnpm kpi:meter`. No new variable, no online step, no screen (the row of
+`autobuild/UI_DEFERRED.md`). Nothing changes for anyone until staff set `ai.overage`
+(`docs/RUNBOOK.md`, "Billed AI use beyond the allowance").
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q6.49 data | met, with the columns and functions of `docs/DECISIONS.md`, T06D plan 2 | `packages/db/test/platform/billing-meter.test.ts` |
+| Q6.50 Stripe calls | met against the stand-in only | `packages/server/test/billing`, `tools/stripe-mock/server.mjs` |
+| Q6.51 report | met | `packages/server/test/billing`, KM1-T06D |
+| Q6.52 billed instead of stopped | met, narrowed to tenants with a current subscription (T06D plan 10); showing it in the views is deferred | `packages/server/test/limits/status.test.ts` |
+| Q6.53 documents | met | this section, `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md` item 5.3 |
+
+Readings of the acceptance run (step T06DS04, 23 December 2026, `autobuild/kpi.json`; start =
+a33e2fd5):
+
+| Measure | Target | Start | Reading | Verdict |
+| --- | --- | --- | --- | --- |
+| KM1-T06D metering | 0 tenants with another sum, 0 units twice, 0 units astray | not applicable | 0, 0, 0 | pass |
+| K1 isolation | 0 leaks | 0 | 0 leaks, 2,523 cases | pass |
+| K2 permission matrix | 100 % | 100 % | 100 % | pass |
+| K3 list and total | list p95 300 ms, grouped 1000 ms | 47.7 ms and 553.3 ms (stored) | 51.5 ms and 667.2 ms; same machine against a33e2fd5: total ratio 1.01 | pass, not worse |
+| K4 migration under load | 0 failed of at least 5,000 | 0 | 0 failed of 5,117 | pass |
+| K5 signup | 60 s, provisioning 5 s | 6.11 s, 1.3 s | 7.75 s, 1.28 s | target met; signup 27 % slower than the stored start, not compared on the same machine |
+| K6 navigation and shell | 150 ms, 350 kB | 86 ms, 319.67 kB | 92.9 ms, 319.7 kB | target met; navigation 8 % above the stored start |
+| K7 fixtures | 100 % | 100 % | 100 % | pass |
+| KB1 change to features | 60 s | 30.65 s | 30.81 s | pass |
+| KB2 stage matrix | 100 % | 100 % | 100 % (473 of 473) | pass |
+| KB3 notices | none twice, none unsent | 0 | 0 | pass |
+| test:e2e | all pass | | 190 passed, 0 failed, 0 skipped | pass |
+| verify | exit 0 | | 1,516 s, 57,804 tests passed, 48 skipped | pass |
+
+Closing run on the merge of main 869ea4c4 (head 4cfdbe97, 23 December 2026): `pnpm verify` exit 0 in 1,610 s, 62,483 tests
+passed, 48 skipped; `pnpm test:e2e` passed; K1, K2, K7, KB1 to KB3 and KM1-T06D at target; K5 6.38 s and K6 67.2 ms, so the
+slower readings above were the machine's. **K4 missed:** 1 of 5,105 requests failed (`autobuild/FINDINGS.md`, T06D-F4); a second
+reading on 24 December, same product code, lost 0 of 5,114. Both stay in `docs/KPI_LOG.md`; it is read again at the head of the lane.
+
+Second closing run after the repairs T06DR01 to T06DR03 (head e5022667, 25 December 2026, main 869ea4c4): `pnpm verify` exit 0 in
+1,553 s, 62,635 tests passed, 48 skipped; `pnpm test:e2e` passed in 2,065 s; K1 0 leaks in 2,529 cases; K2 100 %; K4 0 failed of
+5,104; KB1 to KB3 and KM1-T06D at target. The repairs came from the independent reviews on Fable
+(`autobuild/archive/T06D/reports/*.second.md`, `T06DR0*.review.md`): a tenant pays only for use beyond the allowance it had when it made
+the use, noted at the moment its limits change.
+
+Open: the suite `kpi:k1:selftest` no longer fits its 300 s (`autobuild/FINDINGS.md`, T06D-F3; not
+caused by this track).
+
+What is not verified: no live Stripe call was made. The meter, the metered prices, what Stripe
+answers to a repeated identifier, how soon its summary shows an event, the billing mode of the
+account's subscriptions, the grace period and the customer portal are known only from Stripe's pages
+and the stand-in (`docs/HUMAN_TODO.md` item 5.3). What the platform cannot promise is listed as (a)
+to (j) in `docs/RUNBOOK.md`.

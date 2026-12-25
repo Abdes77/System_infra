@@ -314,14 +314,15 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
       [input.tenantId],
     );
     await tx.query(
-      'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
-      [input.tenantId, (until as Date).toISOString()],
-    );
-    await tx.query(
       `update platform.tenant_overrides
           set override_reason = $2, override_by = $3::uuid, override_at = now()
         where tenant_id = $1::uuid`,
       [input.tenantId, reason, context.staff.staffId],
+    );
+    // Last: its trigger takes the lock of the AI meter (0670), after which no row is waited for.
+    await tx.query(
+      'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
+      [input.tenantId, (until as Date).toISOString()],
     );
     await context.audit.record(tx, {
       detail: { reason, until: (until as Date).toISOString() },

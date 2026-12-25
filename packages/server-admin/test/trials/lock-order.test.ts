@@ -2,11 +2,13 @@
 // deletion of a tenant, `trials.extend` and a change of its overrides at the same time. A third
 // connection holds one row, so that each is stopped in the middle of its transaction while the
 // other begins; then the row is let go. None may end in a deadlock (40P01), whoever comes first.
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
-import { DAY, newTenant, setTrialEnd, sql } from './support.ts';
+import { removeTestRows } from '../plans/support.ts';
+import { DAY, newTenant, setTrialEnd, sql, testKey } from './support.ts';
 
 const staff = staffApp();
 let owner: StaffTestSession;
@@ -245,5 +247,149 @@ describe('two staff transactions on one tenant', () => {
       [tenantId],
     );
     expect(rows).toEqual([{ grace_days: 21, override_reason: 'Waiting for their purchase order' }]);
+  });
+});
+
+/**
+ * The lock of the AI meter (migration 0670; T06D): a change of what a tenant billed beyond its
+ * allowance may use is noted under one lock for all tenants, taken after every row. So the tenant
+ * comes first and the meter last, also for the functions of the payment provider's events, which
+ * take no lock on the tenant before their own row.
+ */
+describe('staff, payment events and the AI meter on one tenant', () => {
+  const planKey = testKey('lom');
+  beforeAll(async () => {
+    await sql(
+      `insert into platform.plans (key, name, limits)
+       values ($1, 'Billed beyond', '{"ai.overage": 1, "ai.tokens_month": 100}')`,
+      [planKey],
+    );
+  });
+  afterAll(async () => {
+    await removeTestRows([planKey], []);
+  });
+
+  const meteredTenant = async (): Promise<string> => {
+    const tenantId = await trialTenant();
+    await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [tenantId, planKey]);
+    return tenantId;
+  };
+  const rowOf = async (tenantId: string) =>
+    (
+      await sql<{ allowance: number | null }>(
+        `select allowance::int as allowance from platform.meter_reports where tenant_id = $1::uuid`,
+        [tenantId],
+      )
+    )[0];
+
+  /** A payment event: it takes no lock on the tenant before its own row. */
+  const saveSubscription = (tenantId: string) =>
+    sql('select platform_api.auth_subscription_save($1::jsonb)', [
+      JSON.stringify({
+        id: newId(),
+        plan: planKey,
+        reference_id: tenantId,
+        stripe_customer_id: `cus_${newId()}`,
+        stripe_subscription_id: `sub_${newId()}`,
+        status: 'canceled',
+        period_start: new Date().toISOString(),
+      }),
+    ]);
+  const setPastDue = (tenantId: string) =>
+    sql('select platform_api.billing_set_past_due($1::uuid, now())', [tenantId]);
+  const setPlan = (tenantId: string) =>
+    sql('select platform_api.tenant_set_plan($1::uuid, $2)', [tenantId, planKey]);
+
+  it.each([
+    { name: 'an extension, a saved subscription', event: saveSubscription, staffToo: extend },
+    { name: 'a grace period, a payment overdue', event: setPastDue, staffToo: setGrace },
+  ])(
+    'a staff change that waits for a pass of the meter holds the tenant; $name and a plan change go on after it',
+    async ({ event, staffToo }) => {
+      const tenantId = await meteredTenant();
+      const [limit, second, plan, paid] = await withConn('migrator', 'platform', async (c) => {
+        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+        const pid = own?.pid as number;
+        await c.query('begin');
+        try {
+          await c.query('select platform_api.meter_open()');
+          // The one staff change of this tenant: found by its lock on the tenant.
+          const limiting = staff.call(
+            'overrides.setLimit',
+            { tenantId, key: 'ai.tokens_month', value: 500 },
+            owner.cookie,
+          );
+          limiting.catch(() => {});
+          await vi.waitFor(
+            async () =>
+              expect(
+                await sql(
+                  'select 1 from platform.tenants where id = $1::uuid for no key update skip locked',
+                  [tenantId],
+                ),
+                'the tenant is held before the meter is waited for',
+              ).toEqual([]),
+            { timeout: 4_000, interval: 20 },
+          );
+          const others = [staffToo(tenantId), setPlan(tenantId), event(tenantId)] as const;
+          for (const other of others) other.catch(() => {});
+          await vi.waitFor(
+            async () => {
+              // All four wait, for the pass or behind one that does (other files may wait too).
+              const [row] = await sql<{ n: number }>(
+                `with recursive behind(pid) as (
+                 select $1::int
+                 union
+                 select a.pid from pg_stat_activity a join behind b
+                   on b.pid = any(pg_blocking_pids(a.pid)))
+               select count(*)::int - 1 as n from behind`,
+                [pid],
+              );
+              expect(row?.n).toBeGreaterThanOrEqual(4);
+            },
+            { timeout: 4_000, interval: 20 },
+          );
+          await c.query('commit');
+          return await Promise.allSettled([limiting, ...others]);
+        } catch (error) {
+          await c.query('rollback');
+          throw error;
+        }
+      });
+      expect(limit).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
+      expect(second).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
+      expect(plan).toMatchObject({ status: 'fulfilled' });
+      expect(paid).toMatchObject({ status: 'fulfilled' });
+      const [stored] = await sql(
+        `select limits->>'ai.tokens_month' as tokens
+         from platform.tenant_overrides where tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      expect(stored).toEqual({ tokens: '500' });
+    },
+  );
+
+  it('a closed tenant is deleted while a pass of the meter runs: it waits for nothing and leaves no meter row', async () => {
+    const tenantId = await meteredTenant();
+    await sql(
+      `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key, owed)
+       values ($1::uuid, 'ai_tokens', '2026-10-01', 100, $2, 5)`,
+      [tenantId, planKey],
+    );
+    await sql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [tenantId],
+    );
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query('select platform_api.meter_open()');
+        await remove(tenantId);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(await left(tenantId)).toBe(0);
+    expect(await rowOf(tenantId)).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@ import { type OutboxHandler, platformApi, processOutbox } from '@erp/db';
 import { adsManagersJob } from './advertising/transport/managers-job.ts';
 import { applyPolicy, applySsoRequired } from './auth/index.ts';
 import { billingAdvanceJob } from './billing/advance-job.ts';
+import { meterReportJob } from './billing/meter-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
@@ -90,6 +91,7 @@ export const jobs: readonly CronJob[] = [
   domainRecheckJob(),
   emailDailyJob(),
   billingAdvanceJob(),
+  meterReportJob(),
   feedExpireJob(),
   adsManagersJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).

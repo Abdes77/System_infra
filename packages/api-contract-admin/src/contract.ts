@@ -737,11 +737,23 @@ export const usageDaySchema = z.object({
 });
 export type UsageDay = z.infer<typeof usageDaySchema>;
 
+/** What was reported to Stripe of a tenant's use of one metric in one UTC month. */
+export const usageMeterSchema = z.object({
+  metric: z.string(),
+  /** The first day of the month, `YYYY-MM-DD`. */
+  month: z.string(),
+  reported: z.number(),
+});
+export type UsageMeter = z.infer<typeof usageMeterSchema>;
+
 const usage = {
-  /** One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first. */
+  /**
+   * One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first;
+   * `meter`: what was reported to Stripe for each month the range touches, oldest first.
+   */
   daily: adminProcedure('usage.read')
     .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
-    .output(z.object({ days: z.array(usageDaySchema) })),
+    .output(z.object({ days: z.array(usageDaySchema), meter: z.array(usageMeterSchema) })),
 };
 
 export const limitsRowSchema = z.object({

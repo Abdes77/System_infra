@@ -143,11 +143,13 @@ export {
   type UpgradeChoicesInput,
   type UpgradePlanResult,
   type UsageDay,
+  type UsageMeter,
   upgradeApplyResultSchema,
   upgradeCandidateSchema,
   upgradeChoicesSchema,
   upgradePlanResultSchema,
   usageDaySchema,
+  usageMeterSchema,
 } from './contract.ts';
 export {
   type FinderCatalogueRelease,

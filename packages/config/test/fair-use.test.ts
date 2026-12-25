@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the sixteen keys of the design with their defaults', () => {
+  it('names the seventeen keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -12,6 +12,7 @@ describe('fairUseOf', () => {
       ['records.count', null],
       ['storage.bytes', null],
       ['ai.tokens_month', null],
+      ['ai.overage', 0],
       ['webhooks.deliveries_month', 50_000],
       ['import.rows', 5000],
       ['ai.conversationDays', 90],
@@ -33,6 +34,7 @@ describe('fairUseOf', () => {
       recordsCount: null,
       storageBytes: null,
       aiTokensMonth: null,
+      aiOverage: 0,
       webhooksDeliveriesMonth: 50_000,
       importRows: 5000,
       aiConversationDays: 90,
@@ -112,6 +114,13 @@ describe('fairUseOf', () => {
     expect(fairUseOf({ 'limits.enforce': 1 }).limitsEnforce).toBe(1);
     for (const v of [2, -1, 0.5, Number.NaN])
       expect(fairUseOf({ 'limits.enforce': v }).limitsEnforce).toBeNull();
+  });
+
+  it('ai.overage is 1 only for the number 1', () => {
+    expect(fairUseOf({ 'ai.overage': 1 }).aiOverage).toBe(1);
+    for (const v of [0, 2, -1, 0.5, Number.NaN])
+      expect(fairUseOf({ 'ai.overage': v }).aiOverage).toBe(0);
+    expect(fairUseOf({ 'ai.overage': '1' } as never).aiOverage).toBe(0);
   });
 
   it('reads only its own keys, not inherited ones', () => {

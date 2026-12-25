@@ -43,7 +43,7 @@ import {
   subscriptionSeats,
   tenantOfCustomer,
 } from './store.ts';
-import { stripeClient } from './stripe.ts';
+import { seatItem, stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
 export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
@@ -81,9 +81,9 @@ function tenantOfMetadata(
   return tenantId && UUID.test(tenantId) ? tenantId.toLowerCase() : null;
 }
 
-/** What a Stripe subscription says about the tenant's row: status, seats, period, trial. */
+/** What a Stripe subscription says about the tenant's row: status, trial, and its seat item's seats and period. */
 export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields {
-  const item = sub.items.data[0];
+  const item = seatItem(sub);
   return {
     stripeSubscriptionId: sub.id,
     stripeCustomerId: idOf(sub.customer),
@@ -136,7 +136,7 @@ async function tenantOfSubscription(
 
 /**
  * The tenant's plan follows a current subscription (active, trialing or past due): the plan whose
- * key is the lookup key of its price. A key no plan has leaves the plan as it is; so does a
+ * key is the lookup key of its seat item's price. A key no plan has leaves the plan as it is; so does a
  * subscription that ended (a newer one may name another plan). A retired plan is still followed.
  */
 async function followPlan(
@@ -145,7 +145,7 @@ async function followPlan(
   sub: Stripe.Subscription,
 ): Promise<void> {
   if (!(SEATED_STATUSES as readonly string[]).includes(sub.status)) return;
-  const lookupKey = sub.items.data[0]?.price.lookup_key;
+  const lookupKey = seatItem(sub)?.price.lookup_key;
   if (!lookupKey) return;
   await unless(['UNKNOWN_PLAN', 'TENANT_NOT_FOUND'], () =>
     api.tenant_set_plan(tenantId, lookupKey),

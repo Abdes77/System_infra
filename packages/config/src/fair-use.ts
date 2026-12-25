@@ -22,6 +22,8 @@ export const FAIR_USE = {
   storageBytes: { key: 'storage.bytes', default: null },
   /** AI tokens per calendar month (UTC); no quota without a value. */
   aiTokensMonth: { key: 'ai.tokens_month', default: null },
+  /** 1: tokens above `ai.tokens_month` are billed instead of refused; anything else is 0. */
+  aiOverage: { key: 'ai.overage', default: 0 },
   /** Calls of the outgoing webhooks per calendar month (UTC). */
   webhooksDeliveriesMonth: { key: 'webhooks.deliveries_month', default: 50_000 },
   /** Rows in one import. */
@@ -50,6 +52,8 @@ export interface FairUse {
   recordsCount: number | null;
   storageBytes: number | null;
   aiTokensMonth: number | null;
+  /** 1: use above `aiTokensMonth` is billed (while the tenant pays), 0: it is refused. */
+  aiOverage: 0 | 1;
   webhooksDeliveriesMonth: number;
   importRows: number;
   aiConversationDays: number;
@@ -100,6 +104,7 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     recordsCount: quota('recordsCount'),
     storageBytes: quota('storageBytes'),
     aiTokensMonth: quota('aiTokensMonth'),
+    aiOverage: read('aiOverage') === 1 ? 1 : FAIR_USE.aiOverage.default,
     webhooksDeliveriesMonth: orDefault('webhooksDeliveriesMonth'),
     importRows: orDefault('importRows'),
     aiConversationDays: orDefault('aiConversationDays'),

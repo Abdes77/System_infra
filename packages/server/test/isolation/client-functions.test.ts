@@ -138,6 +138,17 @@ const SURFACE: Record<string, Surface> = {
   billing_advance: at('CF-8'),
   billing_notices_claim: at('CF-8', 'recommended'),
   billing_notice_sent: at('CF-8', 'recommended'),
+  // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
+  // last): the rows of the month kept in line with the limits, and what is due per tenant with its
+  // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by
+  // the tenant id the job passes, which the row recommends narrowing (a caller can make the job
+  // send too little or too much); `meter_subscribed` answers yes or no for the id the quota passes.
+  meter_open: at('CF-8'),
+  meter_due: at('CF-8', 'recommended'),
+  meter_subscribed: at('CF-8', 'recommended'),
+  meter_item_noted: at('CF-8', 'recommended'),
+  meter_claim: at('CF-8', 'recommended'),
+  meter_reported: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),
@@ -460,8 +471,9 @@ describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
-    // writers of the place catalogue (track TLFC, migrations 3900 and 3902) and the two readers
-    // of what companies paid (migration 4312).
+    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
+    // what companies paid (migration 4312), and the function the triggers of 0670 run, which
+    // nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -475,6 +487,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_removal_take_back',
       'revenue_of',
       'revenue_workspaces_of',
+      'meter_limits_changed',
       'signup_create_staff',
     ]);
   });

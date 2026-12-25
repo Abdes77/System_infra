@@ -13,6 +13,8 @@ const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
 /** The start of the current UTC hour. */
 const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+/** The first day of the running UTC month, as the meter's rows are keyed. */
+const thisMonth = (): string => `${new Date().toISOString().slice(0, 7)}-01`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -29,6 +31,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
+  meter_due:
+    'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
 };
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
@@ -170,6 +174,49 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => 'k1:notice' },
+    ],
+  },
+  // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
+  // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on
+  // (ACROSS_TENANTS): its own case there. `meter_subscribed` trusts the tenant id, as
+  // `auth_subscription_seats`, and answers yes or no. The other three take the tenant id the meter job read
+  // from `meter_due`, as `billing_notice_sent`; B's ids of another kind name no row, and none is
+  // created.
+  meter_open: { args: [] },
+  meter_due: {
+    args: [
+      { type: 'int', value: () => 0 },
+      { type: 'uuid', value: () => null },
+    ],
+  },
+  meter_subscribed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  meter_item_noted: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'text', value: () => 'sub_k1:isolation' },
+    ],
+  },
+  meter_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+      { type: 'text', value: () => 'cus_k1' },
+    ],
+  },
+  meter_reported: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
     ],
   },
   handoff_create: {

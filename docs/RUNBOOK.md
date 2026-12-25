@@ -42,6 +42,12 @@ into a new branch, look at it, and only then switch to it.
 6. Open the application and sign in to a customer. Keep the old branch for a week, then delete
    it in the console.
 
+If any plan or tenant has had `ai.overage`: switch the client project's cron off before step 5 and
+follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before
+switching it on again, or AI use is lost or billed twice.
+"Cron off" means every caller of the client project's `/api/internal/cron`: the Vercel cron, or with
+`CRON_MODE=external` the external monitor.
+
 ## Export one tenant
 
 Use this when a customer asks for their data. In the staff application (the admin app), sign
@@ -694,6 +700,11 @@ it uses a second local database as the other host, restores the copy into it, st
 against it, signs in and reads a record, checks that `/api/health` answers `503
 database-unavailable` once that database is gone, and prints how long the restore took
 (`pnpm rehearse:recovery --log` also writes the time into `docs/KPI_LOG.md`).
+
+If any plan or tenant has had `ai.overage`: the copy knows what was reported to Stripe only up to its
+`takenAt` time. Switch the client project's cron off before step 7 and follow "After a restore of the
+platform database" under "Billed AI use beyond the allowance" before switching it on again (step 8
+checks that the cron runs: do that check only then), or AI use is lost or billed twice.
 
 1. At another host (another account, if the account is lost), create a PostgreSQL 16 database in
    an EU region. Note its direct address (no `-pooler` in the host name). Call it `DIRECT_URL`
@@ -2673,6 +2684,8 @@ The uptime alert `standby-lag` fires when the watcher's heartbeat stops for two 
 
 Use this when the primary's region is lost. Changes made after the standby's data-up-to time may be lost. Nobody is signed out. If the database itself can be restored in its region, see "Restore a backup or a point in time"; without a standby, "Come back at another host from the nightly copy".
 
+If any plan or tenant has had `ai.overage`: the standby knows what was reported to Stripe only up to its data-up-to time. Switch the client project's cron off before step 4 (the switch redeploys, and the cron would run at once) and follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before switching it on again, or AI use is lost or billed twice. A planned switch loses nothing and needs none of this.
+
 1. In a clone with `pnpm install` done, export the variables of "Set up the standby" step 1 and:
    - `SWITCH_CLIENT_<VARIABLE>` and `SWITCH_ADMIN_<VARIABLE>`: the new values of `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every `TENANT_DATABASE_URL_<ID>` of each project, the pooled addresses at the standby's host of `erp_client` (client) and `erp_admin` (admin);
    - `STANDBY_HOSTING_REGION` (the hosting region next to the standby, for example `lhr1`), `APP_DOMAIN`;
@@ -3452,3 +3465,231 @@ select tenant_id, finished_at, result->'revenue' as revenue from platform.tenant
 ```
 
 What was not stored then stays out of the figures: once the company is gone, neither the daily reading nor the command can tell whose money it was. Of the signups that go with the company only their times stay (`platform.deleted_signups`), so that who paid nothing still counts in the baseline of a test. The table holds no id, name or address; whoever has staff rights on the database could still join a row to the deletion's certificate and audit row through the transaction number the database keeps beside each row, so it is not anonymous in the strict sense. Rows older than 180 days are cleared, except the newest of them, which stays.
+
+## Billed AI use beyond the allowance
+
+A tenant with `ai.overage` = 1 and an `ai.tokens_month` allowance is not stopped at the allowance:
+the use above it is reported to Stripe once an hour and billed (`docs/ARCHITECTURE.md`, "Billed AI
+use (track T06D)"). Nothing is on until staff set the limit. There is no screen; call the staff API
+procedures named here with a staff session.
+Setting a limit needs `plans.write` (the owner role). The existing plan tab of a tenant in the staff
+application also sets an override limit, with the key typed by hand.
+
+**Before switching on** (in Stripe; `docs/HUMAN_TODO.md` item 5.3, the "from T06D" bullet):
+
+1. The meter: event name `ai_tokens`, aggregation sum, customer key `stripe_customer_id`, value key
+   `value`, active. One unit is one AI token. A meter set up in another way is not used.
+2. The price: for each plan that will have `ai.overage`, a metered price on that meter, in the
+   currency and with the interval (month or year) of the plan's seat price, with the lookup key
+   `<plan key>.ai`. Price it per token (decimal unit amount) or per package of tokens.
+3. The grace period: finalization of invoices with a metered price waits 72 hours.
+4. Seats: see (j) below.
+
+**Yearly plans.** The metered price has the interval of the plan's seat price; one with another
+interval is refused, nothing is added to the subscription and nothing billed (`meter.wrong_interval`).
+
+- So a yearly plan needs a yearly metered price. As Stripe describes it, use is invoiced at the end of
+  the billing period: the customer gets the AI use of the whole year on the invoice of the renewal, up
+  to 12 months after it was used. Until then it is not paid, and lost when the tenant is deleted (l).
+  Is that not wanted, leave `ai.overage` off for the plan (0 or no value): with it on and no usable
+  price the tenant is neither stopped nor billed, see (f).
+- Invoicing the use monthly beside yearly seats is not supported. Stripe can do it (mixed intervals), but
+  only with flexible billing mode, and the preview in the app would be wrong: in 11 of 12 months the
+  next invoice holds the AI use only, and the app would show 0 at the end of the month in place of the
+  yearly amount at the end of the year. Never make such a subscription by hand. It would need: the
+  preview reckoned from the seat item's own period, flexible billing mode made sure of at Checkout, a
+  cancellation date of its own (Stripe's "at period end" takes the earliest item), a change of plan
+  that changes both items at once, and a stand-in that bills each item by its period.
+- With both items by the year the preview was checked on the stand-in only, never against Stripe itself:
+  take it as unproven until one was looked at in test mode (`docs/HUMAN_TODO.md` item 5.3).
+- A customer with a metered item cannot change in the app between a monthly and a yearly plan
+  (`metered_interval`), because the old metered item would stay behind. Staff do it in Stripe: in one
+  update of the subscription give the seat item and the metered item their prices of the new plan. Do not
+  remove the metered item: Stripe then drops its use that is not invoiced yet. The app takes the plan over
+  from the seat item.
+
+**Switch it on.**
+
+1. For a plan: `plans.setLimit { key, limitKey: "ai.tokens_month", value }` (the allowance, a whole
+   number above zero), then `plans.setLimit { key, limitKey: "ai.overage", value: 1 }`. Here `key` is
+   the plan key. For one tenant: `overrides.setLimit { tenantId, key, value }` with the same two keys.
+   Only the number 1 switches it on. A trial offer's limits are not read by the meter: use of a trial
+   is never billed, see (g).
+2. It can be done at any time: the use of the running month so far is free, it is not billed and takes
+   nothing of the allowance. Only use after the change counts. The same holds when overage was
+   switched off and comes back: the use in between is free.
+3. To switch one tenant off, `overrides.setLimit` with `ai.overage` and `value: 0` (`null` returns it
+   to the plan's value). What was used until then is still billed.
+
+Billing does not wait for `LIMITS_ENFORCE`. A tenant with no current subscription, or whose newest one
+has no Stripe customer or subscription id in `auth.subscription`, is not billed (and in `enforce` is
+stopped at the allowance).
+
+**What counts.** All AI use of the tenant, also that of workflows, the inbox and the reading of
+knowledge files. Those never ask the quota: they are not stopped at the allowance, with or without
+`ai.overage`, and beyond it they are billed, in `past_due` too, where the chat is refused. Questions
+that staff ask in a support session count as the tenant's use.
+
+**Allowance changed in mid-month.** The database notes the use of the tenant (for a plan's limit: of every
+tenant on the plan) at the moment of the change, so it does not matter when the hourly pass runs.
+Lowered, also by a plan change: only use made after it
+is billed beyond the new allowance; use that was inside the old one is not, and what was already owed
+stays owed (allowance 1,000, use 700, lowered to 100: nothing; at a use of 900: 200).
+Raised: it counts at once, also for a pass that is under way; what was reported stays reported,
+nothing is credited. Lowered and raised again (a plan changed and changed back): the use made inside
+the old allowance fills the new one first, so nothing is given away and nothing billed that was inside
+(allowance 1,000, use 1,000, to 100 and back to 1,000: a use of 1,100 owes 100). A past month is never worked out anew: it is billed by the allowance noted last.
+Do not raise an allowance for a short time unless that is meant: a raise counts at once (T06D-O2). To move a tenant from an override to a plan of
+the same size, change the plan first and remove the override after it. Changing a limit of a plan with
+thousands of tenants takes seconds (about 2 s for 5,000).
+The noting takes one lock for all tenants and keeps it until the transaction of the change ends
+(T06DR03 review). So a change made by hand (`psql`) is committed at once: while such a transaction stays
+open, every change of a plan, a limit, a trial or a subscription of a tenant that is billed beyond its
+allowance waits for it, the Stripe webhook and the hourly pass included, and an app process with four
+such calls waiting serves nothing else. A call that ended with `40P01` is done again.
+After a failed webhook event compare the tenant's subscription, plan and overdue date with Stripe.
+
+**Restricted tenants.** While a tenant's state is `restricted` (or anything but `active` or
+`past_due`) nothing is sent, a pending total included. It is reported when the tenant is `active` or
+`past_due` again, in that month or the next one; after that it is not billed. The same holds while a
+tenant has no current subscription.
+
+**Read what was reported.** `usage.daily { tenantId, from, to }` returns `meter`: `reported` per
+month. Compare it with Stripe: the meter `ai_tokens`, filtered to the tenant's customer, the same
+UTC month. The customer is
+`select distinct stripe_customer_id from auth.subscription where reference_id = '<tenant id>';`
+(platform database, staff role). The sum itself:
+
+```
+curl -G https://api.stripe.com/v1/billing/meters/<meter id>/event_summaries -u "$STRIPE_SECRET_KEY:" \
+  -d customer=<cus_...> -d start_time=$(date -u -d 2027-01-01 +%s) -d end_time=$(date -u -d 2027-02-01 +%s)
+```
+
+The sum is `aggregated_value` of the entry in `data` (no entry: 0). When the first query answers more
+than one customer, read each and add the sums: `reported` is per tenant, not per customer.
+
+The meter id is in `GET /v1/billing/meters?status=active`. Stripe counts a little after it takes an
+event, and while a total is pending Stripe may already hold it; wait an hour before calling a
+difference real. `select platform_api.job_cursor_get('billing.meter');` shows when the last pass
+began. If it is old, see "When the scheduled job stops".
+
+**Log codes** (client project; a line carries at most the plan key, tenant id, month or error code):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `meter.no_price` | No active price `<plan key>.ai`; the tenants of that plan that need one are skipped | Create the price; the next pass adds the item and reports. See (e) and (f) |
+| `meter.wrong_interval` | The metered price of the plan is not billed for the same interval as the tenant's seats; no item is added and nothing reported for the tenant | Create the price with the seats' interval and move the lookup key to it, see "Yearly plans". Only one tenant of the plan: compare its subscription in Stripe with the plan |
+| `meter.wrong_meter` | The price with that lookup key is not metered, or on another meter | Create a metered price on `ai_tokens` and move the lookup key to it |
+| `meter.no_meter` | No active meter `ai_tokens` that can be used; the pass ends, nothing is claimed, no tenant is billed | Create or reactivate the meter; after `meter.wrong_setup` see there |
+| `meter.wrong_setup` | The active meter `ai_tokens` does not sum `value` per `stripe_customer_id`; it is not used (`meter.no_meter` follows) | Stripe cannot change it: deactivate it, create one as above and give each metered price a successor on it (move the lookup key) |
+| `meter.wrong_customer` | The subscription at Stripe belongs to another customer than `auth.subscription` says; nothing is reported for the tenant | Check the row against Stripe and that the key is the right account and mode. A new change of the subscription at Stripe (`customer.subscription.updated`) rewrites the row |
+| `meter.failed` | A Stripe request failed (`code`). Without a tenant id the meter could not be read and the pass is tried again within a minute; with one, the tenant is tried again in the next pass | `two_metered_items`: the subscription has two items of the meter, each billing all use; remove one in Stripe and check the invoices. `no_metered_item`: an item removed in Stripe within the minute it was added; nothing, unless it stays. `call_timeout`: Stripe did not answer in 4 s; nothing, unless it stays. `idempotency_key_in_use`: nothing, unless it stays. Otherwise check `STRIPE_SECRET_KEY` and Stripe's status |
+| `meter.slow` | A slice of the job ended before it finished any tenant (the tenant id is where it stands); the next minute goes on there | Nothing when it is rare: the job gets on also with a slow Stripe. When it comes every minute for an hour, check Stripe's status and the time the cron call has left |
+| `meter.unresolved` | A total has been pending for 23 hours and Stripe's sum is neither it nor `reported`, or part of `reported` went to another customer (`reported_customer` is not `pending_customer`), so the sum does not tell; the row is left as it is | See below. Until it is settled nothing more is reported for that tenant and month |
+
+A database function that fails is reported by the cron route like any failed job.
+
+**Settle `meter.unresolved`.** Read `reported`, `pending` and `pending_customer` of the row
+(`select * from platform.meter_reports where tenant_id = '<tenant id>' and month = '<YYYY-MM-01>';`)
+and the Stripe sum S of that customer for that month.
+
+The points on S hold only for a tenant with one customer. With more than one (query above)
+`reported` counts all of them, so the job never sends such a total again by itself, and an event of
+`reported - S` would bill use twice. Then take T, the sum of all its customers for that month:
+
+- T equals `pending`: the event arrived. Call `meter_reported` (form below) with `pending`.
+- T equals `reported`: it did not arrive. Send one event of `pending - reported` for
+  `pending_customer` by hand (form below); when T equals `pending`, call `meter_reported` with it.
+- Anything else: find out why first.
+
+With one customer:
+
+- S equals `pending` or `reported`: do nothing; the next pass settles it. Only when
+  `reported_customer` is empty although `reported` is above 0 (it was set by hand after a restore)
+  does the pass leave it: then act as under T above.
+- S is above `reported` but not `pending`: find out why first (an event sent by hand, two items, a
+  second process of another environment on the same account). Then
+  `select platform_api.meter_reported('<tenant id>', 'ai_tokens', '<YYYY-MM-01>', <S>);`. If S is
+  below `pending`, the next pass sends the rest.
+- S is below `reported`: Stripe rejected or cancelled an earlier event (see (c)). `meter_reported`
+  never lowers, so it cannot help. To bill that use, send one meter event of `reported - S` for the
+  customer by hand (`POST /v1/billing/meter_events`, `event_name=ai_tokens`, an identifier of your
+  own, a `timestamp` inside that month); once S equals `reported` the job sends the pending total. To
+  waive it, leave the row: that month's pending use is then not billed.
+  Send a hand-made event once, and read S again before you ever repeat it. Its `timestamp` may be at
+  most 35 days old and not in the future; for a period whose invoice is final it is on no invoice,
+  see (a). Leaving the row waives more than the pending use: no later use of that month is billed
+  either, and `meter.unresolved` is logged every hour until the month is no longer the previous one.
+
+**What cannot be guaranteed.**
+
+- (a) An event that arrives after Stripe finalised the invoice of its period is in Stripe's sum and
+  on no invoice: set the grace period to 72 hours.
+- (b) Use older than the previous month, when the job stood still for a whole month, is not billed.
+- (c) Stripe checks events after taking them; one it later rejects counts as reported here
+  (`v1.billing.meter.error_report_triggered` tells).
+- (d) Settling a stale total relies on Stripe's summary showing an event within a day.
+- (e) Use of a period that ended before the metered item existed, and with classic billing mode any
+  use before the item was added or its price swapped, is on no invoice. The item is added at the
+  first pass after overage is switched on, so this needs a tenant that passes its allowance within
+  that hour, or a price made later.
+- (f) A tenant with a subscription and `ai.overage` = 1 but no `<plan key>.ai` price, or one of another
+  interval than its seats, is not stopped and not billed; `meter.no_price` or `meter.wrong_interval`
+  says so every hour. Without a usable meter, or without Stripe, that holds for every tenant. Only the
+  log tells (`meter.no_meter`, `meter.failed`): look at it after switching on.
+- (g) Use of a trial is never billed and takes nothing of the plan's allowance; neither does the use
+  between the end of the trial and the next pass (up to an hour).
+- (h) Use is judged when it is stored, at the end of the request that made it: a request under way while
+  the limits change counts as made after the change. A change counts from its own moment, also in the
+  last minutes of a month and while cron stands still. A change made with the triggers switched off
+  (`alter table ... disable trigger`, a restore of single tables) is seen only by the next pass: call
+  `select platform_api.meter_open();` before and after it.
+- (i) After a restore of the platform database `reported` and `pending` are older than what Stripe
+  holds: before cron runs again, `reported` must be set from Stripe's sum (below), or use is lost or
+  billed twice. A switch to the standby after a lost region and a database made from the nightly
+  copy are such a restore too: the rows are as old as the standby's data-up-to time or the copy.
+  From older rows the job sends an event under an identifier Stripe has already taken: for at least
+  a day Stripe drops it, and the use it should have carried is lost; later Stripe may count it, and
+  the use reported before is billed a second time.
+- (j) Seats of a subscription with a metered item are changed in the app: Stripe's customer portal
+  does not offer it. In the app that needs the feature `billing.self_service`, which no plan has by
+  default; give it to the plans with `ai.overage` (`plans.setFeature`), or change the seats for the
+  customer in the Stripe dashboard.
+- (k) A tenant whose overage was just switched on is billed only for use after that moment; a new one
+  from its first token. Free until the job's next pass, also beyond the allowance, stay: the first month of
+  a tenant that had `ai.overage` before migration 0670, the use after a trial that ended by its date, and
+  the first use of a month when the job ran not once in the month before. A raise
+  counts at once, bounded by the highest allowance of the month (T06D-O2).
+- (l) Use that is on no invoice yet when a tenant is deleted is dropped: the subscription ends at once
+  and no last invoice is made, so nobody gets a charge after the deletion. To bill it, cancel the
+  subscription through Stripe's API with `invoice_now=true` before you delete the tenant.
+- (m) With a yearly plan the use is invoiced once a year, see "Yearly plans".
+- (n) The app reads seats, plan and period from the one item that is not metered. Never add a second
+  one (an add-on) in Stripe, and never remove the seat item: the seats would then be read from the
+  wrong item, or as 1.
+
+**After a restore of the platform database** (see "Restore a backup or a point in time").
+The same steps after "Switch to the standby (lost region)" with `--disaster` and after "Come back
+at another host from the nightly copy"; "the restored database" is then the standby that was opened
+or the database made from the copy, and "the restore point" its data-up-to or `takenAt` time.
+
+1. Cron stays off: disable the Cron Jobs of the client project in Vercel before the apps are pointed
+   at the restored database, and do not call `/api/internal/cron` by hand.
+   With `CRON_MODE=external` Vercel has no cron to disable: pause the external monitor that calls the
+   route. Check after the redeploy that nothing calls it. Do step 4 only when cron has been off for
+   an hour: Stripe counts an event a little after it takes it, and a sum read too early bills the
+   missing part twice.
+2. Set again any `ai.tokens_month` or `ai.overage` limit changed after the restore point. Then, on
+   the restored database with the staff role: `select platform_api.meter_open();`
+3. List the rows:
+   `select tenant_id, month, reported, pending from platform.meter_reports where month >= date_trunc('month', now() at time zone 'utc') - interval '1 month' order by 1, 2;`
+4. For every row of the running and the previous month read the customer's sum of that month at
+   Stripe (above) and call
+   `select platform_api.meter_reported(tenant_id, 'ai_tokens', month, sum);` with the row's values
+   and that sum.
+   For a tenant with more than one customer it is the sum of all of them. A sum at or below
+   `reported` changes nothing, and that is right.
+5. Switch cron on again.
+
+Use recorded after the restore point is gone from `platform.usage_daily`, so such a tenant is billed
+again only once its recorded use passes what Stripe already holds.

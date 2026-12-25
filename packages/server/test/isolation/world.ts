@@ -2441,6 +2441,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.revenue_entries x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
+    'platform.meter_reports': ['x::text', 'platform.meter_reports x where x.tenant_id = $1::uuid'],
     'platform.email_domains': ['x::text', 'platform.email_domains x where x.tenant_id = $1::uuid'],
     'platform.email_sends': ['x::text', 'platform.email_sends x where x.tenant_id = $1::uuid'],
     'platform.email_tenant_state': [
