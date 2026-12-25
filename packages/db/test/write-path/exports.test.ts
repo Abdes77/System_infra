@@ -65,6 +65,9 @@ const ENTRY_FUNCTIONS = [
   // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes` on the admin pool:
   // the mark that ends every write of one tenant; it hands out no row and no handle.
   'closeTenantToChanges',
+  // Step S4 of chain-f-lifecycle-1: the same mark, undone when the caller's question, asked in the same
+  // transaction after it was set read only, says so.
+  'closeTenantUnless',
   'commitChange',
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.

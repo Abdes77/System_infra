@@ -520,6 +520,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | T11F | T11FS14a (review) | independent review of the archive drop's new lock order: done on Opus, sufficient by the rule of 22 December 2026 | 20cb8bd3f, 62abd3b87 |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+| T15D | T15DS11 | second look at the whole track, whose reviews were done on Opus at high: the guards (T15DS01, migrations 1510 and 1515), the tables (T15DS02) with the restore change under `packages/server-admin/src/restore`, the registry and schema rule (T15DS04), the store writes (T15DS06, T15DS07), the system writes (T15DS08, T15DS08b), the isolation and permission cases (T15DS10), the dry run and the number rules of T15DS11 | 64456f2ec d6726c82e (S01), cfb0813d3 3b1fec3e1 (S02), ffc633ffa a5e93cce4 (S04), 89ce83e24 bdbe4e508 (S06), cccd4231d 406b51fac 49ef60310 (S07), ccdf08c2b add2dcb3b (S08), a300ef2d5 62a61e0a1 6694df5e0 (S08b), 66a44082b 81414c9e8 (S10), with the commits of T15DS11 |
 
 ## Track TS9B: stored totals in the record store
 
@@ -540,6 +541,7 @@ Planned on Opus at high; the commits are filled in at closing.
 | TIMPV1 | TIMPV1S04 (review) | independent review of the runner `packages/server/src/intake/sources/run.ts` and the word `import` in `ConnectorCallSource`: which connection, tenant and operation a source can reach, the V lines of the design review (runs on Opus at high) | 1cca0c6ee, 58f89f525 |
 | TIMPV1 | TIMPV1S05a (review) | review of the Pipedrive connector: a token with write rights, only GET, only the fixed host (runs on Opus at high) | 30e93cac4, 051083250; done on Opus, sufficient by the rule of 22 December 2026 |
 | TIMPV1 | TIMPV1S08 (review) | independent review of the hardening of the runner, the kit and Pipedrive, by an agent that saw neither the build nor the step (runs on Opus at high) | af18fa096, 73f6cced3 |
+| TIMPVJ | TIMPVJS08 (review) | independent review of the sign-in entry of jobber (review runs on Opus at high) | passed on 25 December 2026: no fault found in the sign-in entry, the connector or the source; two tests added, 60 planted faults each turn a test red; P1 of the shared code stays open at high; commits: 3583631c6, 3550d6f78 |
 
 ## TIMPA
 

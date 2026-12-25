@@ -21,6 +21,7 @@ import {
   DEFAULT_ROWS_RULE,
   DELETION_DUE_RULE,
   DELETION_UNTOLD_RULE,
+  DELETION_WITHHELD_RULE,
   LIFECYCLE_FAILED_RULE,
   LIFECYCLE_RULES,
   PARTITIONS_SHORT_RULE,
@@ -170,6 +171,7 @@ describe('the rules of the data lifecycle', () => {
         ['default_rows', 'warning', 'database', 3600],
         ['deletion_due', 'info', 'tenant', 3600],
         ['deletion_untold', 'warning', 'tenant', 3600],
+        ['deletion_withheld', 'warning', 'tenant', 3600],
         ['deletion_undone', 'critical', 'tenant', 3600],
       ],
     );
@@ -227,6 +229,31 @@ describe('the rules of the data lifecycle', () => {
     await operation(a, 'export', 'done', { finishedAt: at(-DAY) });
     await evaluate(own);
     expect((await open('lifecycle_failed')).map((r) => r.key)).toEqual([`lifecycle_failed:${odd}`]);
+  });
+
+  it('lifecycle_failed: names a deletion that could not ask for posted documents, and sends nobody to delete by hand', async () => {
+    const t = tenant();
+    const id = await operation(t, 'delete', 'failed', {
+      finishedAt: at(-DAY),
+      errorCode: 'posted_unreadable',
+    });
+    const conditions = await LIFECYCLE_FAILED_RULE.evaluate({ now: NOW, tenantIds: [t] });
+    expect(conditions).toEqual([
+      {
+        key: `lifecycle_failed:${id}`,
+        subjectId: id,
+        params: { kind: 'delete', tenantId: t, code: 'posted_unreadable' },
+      },
+    ]);
+    const { body } = alertText('lifecycle_failed', {
+      kind: 'delete',
+      tenantId: t,
+      code: 'posted_unreadable',
+    });
+    expect(body).toMatch(/posted_unreadable: .*could not be asked for posted financial documents/);
+    expect(body).toContain('Do not start a deletion again by hand when the system had started it');
+    expect(body).toContain('is made after 24 hours');
+    expect(body).not.toContain('start the operation again');
   });
 
   it('lifecycle_failed: a deletion that failed past its first removal stays until a later one is done', async () => {
@@ -366,7 +393,7 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these seven rules after those of T11D (five),
+    // The default `rules` part of the fleet tick runs these eight rules after those of T11D (five),
     // `database_last_open` of track TS6C, the canary of track TLFC, the payment events of chain F's
     // repairs 14, the refused client and the unlisted refusal of a connector (repairs 7), the unmet
     // sign-in rules (J-3), the missing figures of track TAB2 and the foreign advertising account of
@@ -378,7 +405,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(20);
+    expect(report?.units).toBe(21);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
@@ -530,5 +557,61 @@ describe('the rules of the data lifecycle', () => {
       (await rule.evaluate({ now: NOW, tenantIds })).map((c) => c.subjectId);
     expect(await of(DELETION_UNTOLD_RULE)).toEqual([refused, gone].sort());
     expect(await of(DELETION_DUE_RULE)).toEqual([early, told, toldThenGone].sort());
+  });
+
+  it('deletion_withheld: a closed account kept for its posted documents; emails; ends with staff, the key or a new closing', async () => {
+    const make = async (code: string | null, state = 'cancelled') => {
+      const { tenantId } = await createTestTenant({ status: 'closed' });
+      tenants.push(tenantId);
+      await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
+        tenantId,
+        at(-30 * DAY),
+      ]);
+      await setAutoDelete(tenantId);
+      const id = await operation(tenantId, 'delete', state, code ? { errorCode: code } : {});
+      await sql(
+        `update platform.tenant_operations set reason = 'automatic', created_at = $2 where id = $1`,
+        [id, at(-7 * DAY)],
+      );
+      return tenantId;
+    };
+    const kept = await make('posted_documents');
+    const again = await make('posted_documents');
+    const asked = await make('posted_documents');
+    const off = await make('posted_documents');
+    const open_ = await make('posted_documents');
+    const byStaff = await make('staff');
+    const moved = await make('extended');
+    const waiting = await make(null, 'queued');
+    // Closed anew since, a deletion of staff under way, the key off, reopened.
+    await sql('update platform.tenants set closed_at = $2 where id = $1', [again, at(-6 * DAY)]);
+    await operation(asked, 'delete', 'queued', { requestedBy: newId() });
+    await setAutoDelete(off, false);
+    await sql(`update platform.tenants set status = 'active' where id = $1`, [open_]);
+    const tenantIds = [kept, again, asked, off, open_, byStaff, moved, waiting];
+    const conditions = await DELETION_WITHHELD_RULE.evaluate({ now: NOW, tenantIds });
+    expect(conditions).toEqual([
+      {
+        key: `deletion_withheld:${kept}`,
+        subjectId: kept,
+        params: { tenantId: kept, day: at(0).slice(0, 10) },
+      },
+    ]);
+    expectText(DELETION_WITHHELD_RULE, conditions[0]?.params ?? {});
+    // Neither announced nor called untold, though nobody can be told: one alert speaks of it.
+    for (const rule of [DELETION_DUE_RULE, DELETION_UNTOLD_RULE]) {
+      expect(await rule.evaluate({ now: NOW, tenantIds: [kept] }), rule.code).toEqual([]);
+    }
+
+    sent.length = 0;
+    const only = { rules: [DELETION_WITHHELD_RULE], now: NOW, tenantIds: [kept], deps };
+    await evaluateRules(only);
+    expect(sent.map((m) => m.to).sort()).toEqual([...ADDRESSES].sort());
+    expect(await open('deletion_withheld')).toEqual([
+      { key: `deletion_withheld:${kept}`, severity: 'warning' },
+    ]);
+    await setAutoDelete(kept, false);
+    await evaluateRules(only);
+    expect(await open('deletion_withheld')).toEqual([]);
   });
 });

@@ -17,7 +17,10 @@
 //   storage_state` at the swap, after the rows were replaced and rolled back);
 // - S (TSCH2S07b): a bound schedule with one hold; bookings written with the real `writeHold`
 //   while the swap runs, three real runs of one dry run.
+// - V: two posted invoices from before the point; another posted, or one paid, after the check, before
+//   and while the swap runs (`changed_since:rt_invoice` at the swap).
 // Captures and copies are dropped in `afterAll`.
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   applyDraftOps,
   commitVersion,
@@ -34,6 +37,7 @@ import {
   type JsonObject,
   RESTORE_SWAP_SQL,
   restoreStagePut,
+  type SqlRunner,
   TENANT_TABLES,
   type TenantTableInfo,
 } from '@erp/db';
@@ -47,6 +51,12 @@ import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
+import {
+  closedInvoice,
+  documentWrite,
+  must,
+  newEntity,
+} from '../../../db/test/documents/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { formatCursor } from '../../../server/src/feed/cursor.ts';
 import { changesSince } from '../../../server/src/feed/since.ts';
@@ -134,6 +144,7 @@ let t: RestoreTestTenant;
 let q: RestoreTestTenant;
 let u: RestoreTestTenant;
 let s: RestoreTestTenant;
+let v: RestoreTestTenant;
 let takenAt: Date;
 let at: Date;
 let captures: string[] = [];
@@ -145,6 +156,9 @@ const R_IMPORT = newId();
 
 /** S's one hold at the restore point. */
 let sHold = '';
+/** V's posted invoice, there at the restore point, and one before it by id. */
+let vInvoice = '';
+let vFirst = '';
 
 /** A's prepared rows and what the configuration looked like. */
 const A = {
@@ -433,7 +447,7 @@ beforeAll(async () => {
   await kit.cleanUp();
   txLimitBefore = process.env.TENANT_TX_LIMIT_MS;
   // The staff member and the tenants are independent of each other: made side by side.
-  [staff, a, b, r, t, q, u, s] = await Promise.all([
+  [staff, a, b, r, t, q, u, s, v] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('a'),
     seedRestoreTenant('b'),
@@ -442,6 +456,7 @@ beforeAll(async () => {
     seedRestoreTenant('q'),
     seedRestoreTenant('u'),
     seedRestoreTenant('s'),
+    seedRestoreTenant('v'),
   ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
@@ -449,7 +464,7 @@ beforeAll(async () => {
   // Before the capture: a row in every restore and kept table of every tenant (each tenant's
   // rows in a transaction of its own, the tenants side by side).
   await Promise.all(
-    [a, b, r, t, q, u].map((tenant) =>
+    [a, b, r, t, q, u, v].map((tenant) =>
       fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
     ),
   );
@@ -489,11 +504,18 @@ beforeAll(async () => {
   });
   sHold = await seedSchedule(s.tenantId);
 
+  [vFirst, vInvoice] = await onTenant(v.tenantId, async (query) => {
+    const entity = await newEntity({ query }, v.tenantId);
+    const one = await closedInvoice({ query }, v.tenantId, entity);
+    const two = await closedInvoice({ query }, v.tenantId, entity);
+    return [one.invoice, two.invoice].sort() as [string, string];
+  });
+
   captures = await kit.capture(takenAt);
 
   // After the capture: another row in every restore and kept table of every tenant.
   await Promise.all(
-    [a, b, r, t, q, u].map((tenant) =>
+    [a, b, r, t, q, u, v].map((tenant) =>
       fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
     ),
   );
@@ -1212,6 +1234,167 @@ describe('a record layout change between the check and the swap', () => {
   );
 });
 
+describe('an invoice written between the check and the end of the swap', () => {
+  /** One client transaction of V: `write`, then (once `hold` is done) the commit. */
+  const asClient = async (
+    write: (c: SqlRunner) => Promise<void>,
+    hold: (c: SqlRunner) => Promise<void> = async () => {},
+  ) =>
+    withConn('client', await targetOf(v.tenantId), async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [v.tenantId]);
+      await write(c);
+      await hold(c);
+      await c.query('commit');
+    });
+  const pay = async (c: SqlRunner) => {
+    await documentWrite(c, true);
+    await must(
+      c,
+      `update tenant.rt_invoice set paid_amount = 777, paid_amount_currency = 'SEK'
+        where id = $1::uuid`,
+      [vInvoice],
+    );
+  };
+  const post = async (c: SqlRunner) => {
+    await closedInvoice(c, v.tenantId, await newEntity(c, v.tenantId));
+  };
+  /** Waits until another transaction (the swap) waits for this one. */
+  const swapWaits = async (c: SqlRunner) => {
+    await pollUntil(async () => {
+      const [row] = await c.query<{ n: number }>(
+        `select count(*)::int as n from pg_stat_activity
+          where pg_backend_pid() = any(pg_blocking_pids(pid))`,
+      );
+      return Number(row?.n) > 0;
+    }, 60_000);
+  };
+  /** Writes V's first invoice again, unchanged, until it is stored behind the second one. */
+  const storeFirstLast = () =>
+    onTenant(v.tenantId, async (qv) => {
+      for (let tries = 0; tries < 10; tries += 1) {
+        await qv('update tenant.rt_invoice set note = note where id = $1::uuid', [vFirst]);
+        const rows = await qv(
+          'select id::text as id from tenant.rt_invoice where id = any($1::uuid[]) order by ctid',
+          [[vFirst, vInvoice]],
+        );
+        if (rows[1]?.id === vFirst) return;
+      }
+      throw new Error('the first invoice is still stored before the second one');
+    });
+  const invoicesOf = (state: Awaited<ReturnType<typeof tenantState>>) =>
+    [...state].filter(([key]) => /^(rt_invoice|document_renders)/.test(key));
+
+  it.each([
+    {
+      what: 'posted before the swap begins',
+      start: async (runId: string) => {
+        await asClient(post);
+        return runToEnd(runId);
+      },
+    },
+    {
+      what: 'paid by a transaction the swap finds open',
+      start: async (runId: string) => {
+        let ended: Promise<RestoreRun> | undefined;
+        await asClient(pay, async (c) => {
+          ended = runToEnd(runId);
+          await swapWaits(c);
+        });
+        return ended as Promise<RestoreRun>;
+      },
+    },
+    {
+      // A writer of several documents locks them by id, whatever place their rows have.
+      what: 'paid by a transaction that locks a second one while the swap waits',
+      start: async (runId: string) => {
+        let ended: Promise<RestoreRun> | undefined;
+        await asClient(
+          async (c) => {
+            await c.query('select 1 from tenant.rt_invoice where id = $1::uuid for update', [
+              vFirst,
+            ]);
+          },
+          async (c) => {
+            ended = runToEnd(runId);
+            await swapWaits(c);
+            // Past `deadlock_timeout` the swap looks for a deadlock no more, so one would end the
+            // payment here. Ended in the swap it would not show: the swap is tried again (40P01).
+            const [row] = await c.query<{ ms: number }>(
+              `select setting::int as ms from pg_settings where name = 'deadlock_timeout'`,
+            );
+            await sleep(Number(row?.ms) + 500);
+            await pay(c);
+          },
+        );
+        return ended as Promise<RestoreRun>;
+      },
+    },
+    {
+      // The swap has read the invoices and waits for a record, which it replaces before them.
+      what: 'posted while the swap replaces the tables before it',
+      start: async (runId: string) => {
+        let ended: Promise<RestoreRun> | undefined;
+        await asClient(
+          async (c) => {
+            await post(c);
+            const rows = await c.query('select id from tenant.files for update');
+            expect(rows.length).toBeGreaterThan(0);
+          },
+          async (c) => {
+            ended = runToEnd(runId);
+            await swapWaits(c);
+          },
+        );
+        return ended as Promise<RestoreRun>;
+      },
+    },
+  ])(
+    'V: an invoice $what refuses the swap, no invoice lost or rewound',
+    async ({ start }) => {
+      const runId = await realRun(v);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      await storeFirstLast();
+      const before = await tenantState(v.tenantId);
+      try {
+        const ended = await start(runId);
+        expect([ended.state, ended.errorCode, ended.swappedAt]).toEqual([
+          'failed',
+          'changed_since:rt_invoice',
+          null,
+        ]);
+        const after = await tenantState(v.tenantId);
+        const diff = stateDiff(before, after);
+        expect(diff.removed.filter((k) => !k.startsWith('restore_stage|'))).toEqual([]);
+        // What the client wrote is there: a new invoice with its rows, or the payment.
+        const wrote = [...diff.added.map(([key]) => key), ...diff.changed];
+        expect(wrote.filter((k) => k.startsWith('rt_invoice|'))).toHaveLength(1);
+        expect(await appliedEntries(v.tenantId, runId)).toEqual([]);
+        expect(await stagePages(v.tenantId, runId)).toBe(0);
+        await expectFailedEntries(v, runId, 'changed_since:rt_invoice');
+      } finally {
+        // As at the restore point again, for the next case.
+        const kept = new Set(invoicesOf(before).map(([key]) => key));
+        const added = invoicesOf(await tenantState(v.tenantId)).filter(([key]) => !kept.has(key));
+        await onTenant(v.tenantId, async (qv) => {
+          for (const [key] of added) {
+            const [table = '', id] = key.split('|');
+            await qv(`delete from tenant.${table} where id = $1::uuid`, [
+              (JSON.parse(String(id)) as string[])[1],
+            ]);
+          }
+          await qv(
+            `update tenant.rt_invoice set paid_amount = 12345, paid_amount_currency = 'SEK'
+              where id = $1::uuid`,
+            [vInvoice],
+          );
+        });
+      }
+    },
+    RUN_CASE_MS,
+  );
+});
+
 describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
   it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
     const tenantId = t.tenantId;
@@ -1796,6 +1979,7 @@ describe('B, never run', () => {
   });
 
   it('the stage of every tenant is empty after done, failed and cancelled', async () => {
-    for (const tenant of [a, b, r, t, q, u, s]) expect(await stagePages(tenant.tenantId)).toBe(0);
+    for (const tenant of [a, b, r, t, q, u, s, v])
+      expect(await stagePages(tenant.tenantId)).toBe(0);
   });
 });

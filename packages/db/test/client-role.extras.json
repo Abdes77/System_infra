@@ -253,7 +253,14 @@
   "EXECUTE on platform_api.intake_profile_offers_of",
   "EXECUTE on platform_api.intake_profile_withdraw",
   "EXECUTE on platform_api.intake_profiles_by_signature",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_settings",
+  "EXECUTE on platform_api.assistant_mode",
   "EXECUTE on platform_api.database_tenants",
   "EXECUTE on platform_api.database_touch",
-  "EXECUTE on platform_api.dispatch_endpoint"
+  "EXECUTE on platform_api.dispatch_endpoint",
+  "SELECT, INSERT, UPDATE on tenant.period_locks",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
+  "SELECT, INSERT on tenant.document_renders"
 ]

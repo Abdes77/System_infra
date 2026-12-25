@@ -187,6 +187,13 @@ export interface FieldDef {
     dateFieldId?: string;
     /** A `choice`, `reference` or `legalEntity` field of the type: one counter per value. */
     perFieldId?: string;
+    /**
+     * When the number is taken: `create` (the default), or `post` for the number of a document
+     * (docs/design/part-15.md D8), which it gets when it is posted. The system field `number` of a
+     * document table takes `post` only, and no other field takes it; it counts by the company and
+     * the date of the document.
+     */
+    at?: 'create' | 'post';
   };
   /**
    * The value is computed by a formula; `type` is the result type, one of `text`, `number`,

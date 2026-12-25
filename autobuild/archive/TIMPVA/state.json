@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-25T00:01:53Z",
+  "runner": "016RdqYjBNAxwpNLWdnXk4Ne",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPVAS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:39:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVAS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:19:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVAS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:26:13Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVAS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:44:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPVAS03b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T05:26:19Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVAS04a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T08:29:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVAS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:44:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPVAS05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T17:11:02Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPVAS01",
+    "TIMPVAS02",
+    "TIMPVAS03a",
+    "TIMPVAS03",
+    "TIMPVAS03b",
+    "TIMPVAS04a",
+    "TIMPVAS04",
+    "TIMPVAS05"
+  ],
+  "watchdog": "trig_01F4yhDKKk2dHFHbDJvsKos1",
+  "runner_started_at": "2026-12-25T00:01:56Z",
+  "taken_over_at": "2026-12-25T12:44:14Z",
+  "push_failures": 0,
+  "finished_at": "2026-12-25T17:11:08Z"
+}

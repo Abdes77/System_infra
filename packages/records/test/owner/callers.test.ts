@@ -24,15 +24,18 @@ const WRITE = 'packages/records/src/store/write.ts';
  * new layout; `generated/render.ts` declares and indexes it in a generated table; `perf/csv.ts`
  * inserts copies of a row with its owner; `lifecycle/export-columns.ts` names the
  * columns an archive holds; in `sources/pipedrive.ts` it is a field of Pipedrive's API,
- * not the column; the other files read it, declare it or insert it with a new row.
+ * not the column; the other files read it, declare it or insert it with a new row (`documents.ts`
+ * the rows only the system makes).
  */
 const NAMES_OWNER_ID: readonly string[] = [
   'packages/db/migrations/tenant/0004_records.sql',
   'packages/db/migrations/tenant/0251_records_v2.sql',
+  'packages/db/migrations/tenant/1512_invoicing_tables.sql',
   'packages/db/src/generated/render.ts',
   'packages/db/src/records-split.ts',
   'packages/db/src/schema/tenant.ts',
   'packages/records/src/contract.ts',
+  'packages/records/src/store/documents.ts',
   'packages/records/src/store/get.ts',
   OWNER,
   WRITE,
