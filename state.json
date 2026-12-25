@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T12:21:18.739Z",
+   "beat": "2026-12-25T12:22:18.419Z",
    "slots": 26,
    "read": 895
   },
@@ -706,6 +706,14 @@
    "chain": "e",
    "deploy": "platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean",
    "at": "2026-12-25T12:21:18.739Z"
+  },
+  {
+   "pr": 253,
+   "track": "TWS9",
+   "branch": "claude/final-build-tws9-e",
+   "chain": "e",
+   "deploy": "after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done",
+   "at": "2026-12-25T12:22:18.419Z"
   }
  ],
  "laneHeadSince": "2026-12-25T11:11:20.470Z",

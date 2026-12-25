@@ -923,6 +923,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
 7. Pull request 250, BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31, chain e. Deploy: tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps
 8. Pull request 252, TWS18, chain e. Deploy: platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean
+9. Pull request 253, TWS9, chain e. Deploy: after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done
 
 ## Who builds what
 
@@ -1015,7 +1016,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 895; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 895; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 895; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T12:21Z, orders read 895 of 895; 26 places
+- e: last heard from 2026-12-25T12:22Z, orders read 895 of 895; 26 places
 - f: last heard from 2026-12-25T12:12Z, orders read 894 of 895; 27 places
 
 ## Held by the owner
