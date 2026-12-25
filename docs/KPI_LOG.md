@@ -2758,3 +2758,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | KEEPER7 (before: main fccd63fb6) | K6 | navigation p95 80.4 ms; shell 320.82 kB gzip | target met; visited p95 80.4 ms, hovered p95 58 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 63.6 ms; shell 321.96 kB gzip | target met; visited p95 63.6 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 83.5 ms; shell 321.96 kB gzip | target met; visited p95 83.5 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVDS05a | K6 | navigation p95 68.7 ms; shell 324.66 kB gzip | target met; visited p95 68.7 ms, hovered p95 56.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVDS05a | KIMP20 | 100 % (1,737 rows read, 0 missing, 0 repeated; 16 pages, 16 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `monday` against the made-up vendor; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVDS05a | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (949 requests; badRequests 0, badBuilds 0) | target met; the same run; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVDS05a | KIMP22 | 0 planted secrets found (1 planted) | target met; the same run; fake only: monday.com was not called |
