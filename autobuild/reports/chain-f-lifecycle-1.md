@@ -162,3 +162,8 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   failed half-way `removalBegun` stays true, also after a restore, so such an account cannot be reopened.
   For chain D, with the commit of S2: that sentence, and that its reopen should end or refuse every queued
   deletion, also one staff asked for, and locks overrides before the tenant, against `tenant-lock.ts`.
+- Part 2, 25 December 2026, 01:56 UTC, the chain session: the suite `test:second-factor` and its GitHub
+  step are agreed. Its room comes only from `workflow-engine`, `billing-stage:matrix`,
+  `workflow-permissions` and `kpi:lifecycle:kl4` (fresh run each, limit at least 1.5 times the reading);
+  `check:selftest` is left alone (pull request 138). The limits change last, just before the pull request,
+  on the main of that hour. The pull request shows that the page's test really ran on GitHub.
