@@ -547,9 +547,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 2. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 3. Pull request 138, T20C, chain e. Deploy: nothing
 4. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
-5. Pull request 128, Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132, chain e. Deploy: nothing
-6. Pull request 219, TADK: the advertising spend guard, package @erp/ads (pure arithmetic; nothing imports it yet), chain c. Deploy: nothing: no migration, no variable, no feature key; no app imports the package
-7. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
+5. Pull request 219, TADK: the advertising spend guard, package @erp/ads (pure arithmetic; nothing imports it yet), chain c. Deploy: nothing: no migration, no variable, no feature key; no app imports the package
+6. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
 
 ## Who builds what
 
@@ -652,7 +651,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 536; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T00:12Z, orders read 531 of 536; 12 places
 - d: last heard from 2026-12-25T00:00Z, orders read 528 of 536; 14 places
-- e: last heard from 2026-12-25T00:11Z, orders read 536 of 536; 26 places
+- e: last heard from 2026-12-25T00:12Z, orders read 536 of 536; 26 places
 - f: last heard from 2026-12-25T00:11Z, orders read 536 of 536; 27 places
 
 ## Held by the owner
