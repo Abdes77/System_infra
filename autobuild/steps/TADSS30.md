@@ -35,6 +35,11 @@ It is known how many tenants the server carries with the worker and with the cro
   pace, with the worker and with the cron alone: tenants reached per minute, pauses per second and platform. The figure goes to
   docs/RUNBOOK.md.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- A run of a new measuring script takes about a minute unless a reliable reading needs longer; the sizes of KAD11 and KAD12 above are
+  not changed by that.
+
 ## Done when
 
 - the time of a stop for everything is measured and written down
@@ -50,7 +55,9 @@ It is known how many tenants the server carries with the worker and with the cro
 By an agent that did not see the work, on Opus at high effort. Is the load real? Read what runs beside the measurement, and every
 change made for speed. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `opus`/`high`; owed on Fable when code changed** (contract section 2). The review report has the line `Fable owed:`: `none`, or, when
+the step changed product code below limits/, changes/, core/, watch/, sync/, accounts/ or plans/, the names of these files and this line at
+the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS30 | second look at what was changed for speed (claim, locks: money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS30'` |

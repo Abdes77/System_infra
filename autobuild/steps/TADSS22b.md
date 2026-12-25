@@ -65,9 +65,19 @@ The spending of every account is read when it is due, by whichever way its platf
 - `figures_read_at` vouches only for the levels in `levelsNeeded` (review of TADSS22a): name `account` wherever a cap depends on `accountSpent`, and read `campaign` and `account` in one reading there, else `accountSpent` answers null for today.
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- Settled days of managed accounts are handed on to one place, where TADSS22d reads the spending by country after everything that
+  watches or books; build nothing for it here.
+- A read that fails with class `invalid` (wrong currency digits) stores nothing and leaves `figures_read_at` as it is: never 0 spent.
+- The first reading begins on the first day of the platform's week that holds the 1st (TADK, point 23), and Meta's last 28 days are read
+  again (10).
+- **A completed reading may set the cap free** (contract section 12): after a complete reading of level `account` of a managed account, in its transaction, `nextCaps(capFacts, { daily: false })` is asked; when it would write something, `end_days` is made due now. No amount is kept from it.
+
 ## Done when
 
-- a report that says `done` without a link
+- money arrives with a reading 61 minutes old: figures are read, then the cap is proposed and sent, in the same hour; a reading after which nothing is to be done makes nothing due; and: wrong digits in the middle of a reading: no figure, no complete reading, `accountSpent` null; and: a report that says `done` without a
+  link
 - `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
 - `figures_read_at` is the instant before the first page also through the job; without `advertising.core`: only unsettled days of
@@ -92,10 +102,11 @@ The spending of every account is read when it is due, by whichever way its platf
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Find a day that is never read. A reviewer does not run the full `pnpm
+By an agent that did not see the work, on Fable at high effort. Find a day that is never read. A reviewer does not run the full `pnpm
 verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: reading figures (what the guard believes was spent). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS22b | second look at reading figures (what the guard believes was spent) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22b'` |

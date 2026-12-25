@@ -54,8 +54,17 @@ listener TADM will set.
 
 - `packages/server/test/isolation/definer-temp-types.test.ts` runs before the full verify too, and `pnpm kpi:k1 --gate` once at the end (docs/HOWTO.md, a new definer function): in TADSS05b a missing argument type showed only there. A new argument type gets its line in every type table of the isolation tests; typecheck does not cover test files.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- Three codes more, for steps of this replan: `account_malformed` (TADSS13: the kernel stops the whole tenant for one account it cannot
+  compute; TADK point 12), `booking_late` (TADSS22c) and `fees_unread` (TADSS22d).
+- `AdsAlarmCode` stands in `packages/db/src/contract.ts` of `main` as the one text `wrong_account`; it becomes the type of
+  `ADS_ALARM_CODES`, exported where TADH exports it, and `packages/server-admin/src/fleet/ads-rules.ts` compiles unchanged. The definer
+  function is asked with `all` too: the type of its first argument in `contract.ts` widens to `AdsPlatformKey | 'all'`.
+
 ## Done when
 
+- `account_malformed`, `booking_late` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test
 - `ads-alarm-codes.test.ts`: every code of the spec and `all` accepted, another refused, twice in a day counts 2; both `db:migrate`
   commands twice
 - `alarm.test.ts`: database down, listener throwing, no text of a platform in the line
@@ -76,9 +85,3 @@ listener TADM will set.
 
 By an agent that did not see the work, on Opus at high effort. That TADH's own alarm works as before, and that no caller can be
 failed by an alarm. A reviewer does not run the full `pnpm verify` (contract section 1).
-
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
-
-```
-| TADS | TADSS05d | second look at the wider check of `platform.ads_alarms` and `adsAlarm` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS05d'` |
-```

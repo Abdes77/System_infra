@@ -64,10 +64,17 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 - Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `malformed` of the input (TADSS13): the kernel then pauses all accounts of the tenant, which is right; `account_malformed` tells staff
+  which account and why, once a day, and the pause ends only when the account can be computed again.
+- A tenant in `starting`: `settleBudget` and `settleState` before anything else (contract section 14), so that money that arrived without its event starts the advertising within one interval. `spendEffect` decides what the watchdog may still let out (section 13).
+
 ## Done when
 
-- `under-stop.test.ts`: 40 campaigns at the pace of the platform: 40 pauses, and no read before the last; a person switches one on
-  again: paused within the hour; no figures are read; the stop ends: they are
+- a tenant in `starting` whose charge is paid and whose event never came: `on` after the next run; and: one malformed account: all are paused, one alarm that names it; and: `under-stop.test.ts`: 40 campaigns at the pace of the platform:
+  40 pauses, and no read before the last; a person switches one on again: paused within the hour; no figures are read; the stop ends:
+  they are
 - each verdict on the simulated platform with the truth compared after the pause
 - a dead platform for 25 hours: `blind`; a dead job for 10 days: no month passes its limit
 - interval 180, 60, 15; made due by a lower limit and a person's change
@@ -92,10 +99,11 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Hide spending from it; then let a stop wait behind a read. A reviewer
+By an agent that did not see the work, on Fable at high effort. Hide spending from it; then let a stop wait behind a read. A reviewer
 does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the watchdog (money path), the pauses of a stop before every read, also after a changed share of lead finding. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS23 | second look at the watchdog (money path), the pauses of a stop before every read, also after a changed share of lead finding (independent review done on Opus at high) | `git log --oneline --grep '^TADSS23'` |

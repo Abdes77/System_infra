@@ -554,10 +554,18 @@ any raise. Campaigns a person, a policy, the plan or the platform paused stay pa
   jobs of a closed tenant do not run.
 - `deleteTenant` calls `advertisingSettled(db)`: no change in flight, nothing active, last figures
   settled; else `advertising_not_settled`, the same code as TADY's.
-- A feature key switched off while campaigns run: jobs and the door stop, so the campaigns run to
-  their end day, inside the limits already judged. `ads_due_tenants` still returns the tenant; the
-  schedule finds the key missing and makes the alarm `feature_off_running`. `docs/HOWTO.md` says:
-  stop first, then switch off.
+- A feature key switched off while campaigns run: the next `advertising.watch`, at most 180 minutes
+  later, stops the tenant (cause `stopped`, reason `feature_off`) by the same stop as for unpaid: it
+  **pauses** the campaigns and never removes one. The alarm `feature_off_running` stands until every
+  pause is confirmed. The tenant's own `stop` works without the key. With the key back nothing starts
+  by itself: `start` asks the terms, the stage and the money anew, as after `restricted`. Off and on
+  again between two watch runs changes nothing. Money that is not spent stays as it is. For the key of
+  one platform or of managed accounts the same holds for the accounts that need it. `docs/HOWTO.md`
+  still says: stop first, then switch off.
+  *(Corrected on 25 December 2026, decision of the chain session. Until then the campaigns ran on to
+  their end day with an alarm alone, because the door stopped with the key. In `main` it no longer
+  does: a request that only pauses or removes leaves without the key, TADHS16e, `onlyReduces` in
+  `transport/reduces.ts`, tested in `send-wire.test.ts` and `managed.test.ts`.)*
 - After a database is brought back to an earlier moment: `docs/RUNBOOK.md` gets the order "stop
   everything, read structure, compare, go on".
 
@@ -1068,6 +1076,8 @@ independently. No builder grant, no system importer, no change to the machinery 
    overspends does not open it. Else one tenant could stop all others.
 10. **Unpaid means stopped,** from the read-only stage on. The design is silent. Money already
     received stays in the ledger; TADY's rules for refunds hold.
+    *(25 December 2026: the same for a feature key that is switched off while campaigns run, Q41.1143.
+    The key back starts nothing.)*
 11. **Closing a tenant is refused while ads may run,** because jobs of a closed tenant do not run.
 12. **A budget lies in the tenant's hands, the split in ours.** With managed and connected accounts
     together only the managed part is charged.

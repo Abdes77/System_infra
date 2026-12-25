@@ -49,6 +49,10 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
 - `advertising.sweep` stays with `advertising.core`: with `core` it would be one job for every workspace every 30 minutes, because
   it has no `due`. What it repairs for a workspace without the feature, a safety change without a job, the watch repairs (TADSS23).
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- The kind of reading `country` (TADSS22d) needs no line in the sweep: its day is asked again by the figures run.
+
 ## Done when
 
 - 30 failures of each of those kinds from 5 tenants open nothing
@@ -70,10 +74,11 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. As one hostile tenant, stop the others. A reviewer does not run the
+By an agent that did not see the work, on Fable at high effort. As one hostile tenant, stop the others. A reviewer does not run the
 full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the breaker and the sweep (money path, isolation). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS24a | second look at the breaker and the sweep (money path, isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS24a'` |

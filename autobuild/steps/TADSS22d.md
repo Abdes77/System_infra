@@ -1,0 +1,68 @@
+# TADSS22d · Spending by country, and what the platform's fee costs us
+
+- Mark: needs the door, TADSS04b, 07c, 22b, 22c. Contract section 11 is the rule.
+- Requirements: Q41.1173. Print it in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
+
+## Outcome
+
+For every settled day of a managed account staff can see what the platform's own fee cost us; the customer's money never carries it.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/platform-fees/*.ts, sync/{figures,report,booking,spans}.ts, binding.ts (`countrySpend`)
+- packages/db/migrations/tenant/4116_ads_platform_fees.sql
+
+## Owns
+
+- packages/server/src/advertising/sync/country-spend.ts, platform-fees/{record,summary}.ts, one call in sync/figures.ts, sync/figures-store.ts (`country` in the kinds of `beginRead`,
+  `stopRead` and `failRead`)
+- packages/server/test/advertising/sync/country-spend.test.ts, platform-fees/{record,summary}.test.ts; sim/{google,meta,tiktok,microsoft}.ts (the trait)
+
+## Do not change
+
+- `sync/booking.ts`, `funds-port.ts`: nothing here calls `bookSpend`.
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- Read with the binding's `countrySpend` (pages or a report, the same two ways as figures: `sync/{figures,report}.ts` are used, not copied), kind `country` of `ads_reads`, in the job
+  `advertising.read-figures` **after** everything that watches or books. Only managed accounts, only days whose figures are settled; read once then, and once more with the
+  28-day corrections. A read that fails or lags stops nothing: the day stays without a row and is asked again.
+- **Where a half-read day stays**: `storePage` checks a `WireFigure` and `completeRead` moves `figures_read_at`, so neither ever takes the kind `country`. Rows of an unfinished day stand in `ads_reads.cursor` (64 KiB); a day that does not fit, or whose lease was lost, begins again.
+  `recordFeeDay` runs only when the day is whole.
+- `recordFeeDay(tx, { accountId, day, split, now })`: `splitByCountry` of TADSS07c with the account's own settled figure; one row per country and one `unassigned`; the whole day is replaced; rate of
+  **that day**; each fee rounded up. A corrected figure writes the day again.
+- A binding without `countrySpend` (LinkedIn; any before it has one): no request, the whole day is `unassigned`. `known: false` rows count as unassigned (Meta and TikTok say false until
+  a live check). A fee by address (`kind: 'address'`) is worked out on the account's figure with `ourPlace()`. A platform whose only rows are `reserveOnly`: fee 0, `known` false.
+- `platformFees(db, { from, to })` → per month and platform `{ feeMinor, unknownMinor, currency }`: `unknownMinor` is the part that rests on the dearest rate. For `tenant.get` (TADSS26a), TADO, and TADM's comparison
+  with the invoice. Null for a month with a settled day that has no row; never 0.
+- **It is our cost and touches no money of the customer**: no call of the funds port, no change of `booked_through`, of figures or of a limit.
+- Seven days without a readable answer: alarm `fees_unread`, once.
+
+## Done when
+
+- a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
+- Austria 5 %, a country without a fee, an unknown one, rows that add up to less than the account's figure: the rows and sums to the last minor unit; 31 December 2026 and 1 January 2027 in Turkey
+- a correction down and up; a day read twice; a stop between any two pages; a day of more than 64 KiB; `figures_read_at` and `figures_through` the same before and after; a binding without the member
+- another tenant's account id: nothing read, nothing written; one attack case of your own (contract section 4) in group `others-money`: a fee that would be booked against prepaid money
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/country-spend.test.ts packages/server/test/advertising/platform-fees` passes, and `pnpm kpi:k1 --gate`
+- `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS22d` exit 0; last, **builder only**,
+  `node autobuild/steps/tads-checks.mjs save TADSS22d` (contract section 1); the report has `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- The invoice and its alarm (TADM); showing it (TADSS26a, TADU2); lifting "United States only" (the chain session).
+
+## Review
+
+By an agent that did not see the work, on Fable at high effort. Make a customer pay a cent of a platform's fee, or make our cost disappear. A reviewer does not run the full `pnpm verify`
+(contract section 1).
+
+**On `fable`/`high`** (contract section 2). Look first at: that a platform fee is our cost and never booked against prepaid money (money). The review report has the line `Review model:`. Only when it ran on
+Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS22d | second look at that a platform fee is our cost and never booked against prepaid money (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22d'` |
+```

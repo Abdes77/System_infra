@@ -23,7 +23,7 @@ right it needs, and nothing by an API key.
 
 - packages/api-contract/src/contract/advertising/core.ts and one line in contract/index.ts;
   packages/server/src/procedures/advertising/core.ts and one line in procedures/index.ts
-- packages/server/src/advertising/index.ts, core/needs.ts
+- packages/server/src/advertising/index.ts, core/needs.ts (TADSS07d made the registry; here its providers and the order)
 - packages/server/test/advertising/procedures.test.ts, exports.test.ts
 - packages/permissions/test/matrix/part-41.test.ts; packages/server/test/isolation-inputs/advertising-tads.ts;
   packages/server/test/billing-stage/matrix.test.ts (rows)
@@ -59,13 +59,36 @@ right it needs, and nothing by an API key.
 **From the finished steps (23 December 2026, chain C):**
 
 - From TADSS25b and its review: `adsReport` and `figuresOf` refuse days older than 25 months with `DAYS_NOT_KEPT`: the handler makes it an input error. A fee that is not known is answered as null (`feeMinor`, `feePercent`, `termsVersion`), never 0. `ceilingMinor` has no currency while no budget is set: name the currency it is in, or answer null. The converted total is a function of its own, `convertedTotal(db, dayRows)`; `key` and `currency` together name a row.
-- A provider of customers that is not believed because it named a foreign id shows `customers` 0 today, and unknown is not 0: give the answer of `results` a way to say it (a nullable value or a member beside it), with a test.
+- A provider of customers that is not believed because it named a foreign id: `customersKnown` false (TADSS25a).
 - DaysNotKeptError becomes an error of the input with the code DAYS_NOT_KEPT and its firstKept, a day and no text. feeMinor, feePercent and termsVersion of budget.get are null while no fee is known, never 0. (Review of TADSS00.)
-- Owns also packages/api-contract/src/schemas/advertising.ts and report/report.ts: (a) ceilingMinor becomes ceiling: { amountMinor (0 or more), currency }, in the budget's currency, without a budget in the ceiling's own; (b) results gets customersKnown: boolean, true when gives of outcomesOf holds customers; (c) a row gets known: boolean, false when no figure was read for it (Line.read), and is then shown without an amount. Before any screen uses them. (Review of TADSS00.)
+- The forms are settled by TADSS25a: this step changes none of them; a member that cannot be filled goes under `Plan changes needed:`.
+
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `contract/advertising/core.ts` exists since TADSS25a: mount it in `contract/index.ts` with the handlers. Each answer is filled whole: `mayOrder` from `tenantAdmins`, `because` per platform and
+  `accounts` of `status` from the rows, `total` of `results` from `convertedTotal`.
+- No answer to a tenant has a platform's fee (`platformFee…`) or the reserve held back for it.
+- **`advertising.running`** answers `runningNow` (TADSS19d); `mayStop` is the caller's right. Feature `core`, `lockExempt`; its row in the billing-stage matrix.
+- **`start`** hands terms, amount and `maxTotalMinor` to `startAdvertising`, **`budget.set`** to `setBudget`; no handler asks the port. `notKnown` is passed on as the engine gives it.
+- A need with `name` and `link` passes TADSS07d's check; one that does not is shown without them.
+- **`budget.quote`** calls `quoteBudget` (TADSS12b) and answers its refusals as `budget.set` does. **`openCharge` of `budget.get`**
+  comes from `fundsView()` and is given to an admin (`tenantAdmins` at the moment of the call) and to nobody else, support sign-ins
+  included: the address of a payment page lets whoever has it see the invoice and pay it. It never stands in a log line, an audit row,
+  an event or a need. After a reload it is read anew each time, never kept here.
+- `accounts` of `status` lists the tenant's accounts that are not closed, connected and managed, each with the `accountId` that
+  `accounts.disconnect` takes; `only` comes from `chosenPlatform`, `terms` from `termsParagraphs` and `acceptedTermsOf` (TADSS19d).
+- With TADY in `main` its real port is asked too: quote, then set, for a first budget and a raise: the same amounts before tax. While it
+  is not there, the report says so under `Open points:`.
+- `advertising/index.ts` also exports what the waiting tracks need since the replan: `registerLeadTasks`, `platformFees`, `registerOurPlace`, `chargeRefusal` (TADY's monthly charge), and for the
+  bindings `dearestRatePpm`, `mostWithFee` and the types of binding.ts. `runnerBasis` is not exported: the basis `runner` stays ours.
 
 ## Done when
 
-- `stop` and `disconnect` at each stage, with `readonly_features`, and in a plan without the keys; a tenant that never advertised:
+- each member of TADSS25a's forms is filled from real rows on a simulated tenant in five states: nothing yet, running, stopped by staff,
+  not paid, one account never read; nothing unknown is 0; the payment address: an admin sees it, twice in a row, a holder of the grant who is no admin, a removed
+  admin, another tenant's admin and a support sign-in do not; `accountId` of every listed account works in `accounts.disconnect`
+- **a customer can always stop**: `running`, `stop` and `disconnect` at each stage, with and without `readonly_features`, and in a plan without the keys while ads run: the state is read, the stop is made, the pause leaves and is
+  read back; a tenant that never advertised:
   no row, no event; `LOCK_EXEMPT_FEATURES` holds no key of advertising
 - two needs without a platform stand last; `start` with newer terms as admin, as a holder who is no admin, with a version that is
   not the current one
@@ -82,14 +105,15 @@ right it needs, and nothing by an API key.
 
 ## Out of scope
 
-- Screens (one line each for `autobuild/UI_DEFERRED.md` in the report).
+- Screens (TADU1; nothing goes into `autobuild/UI_DEFERRED.md`).
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Permissions: call each procedure as everybody who may not. A reviewer
+By an agent that did not see the work, on Fable at high effort. Permissions: call each procedure as everybody who may not. A reviewer
 does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the tenant procedures (permissions), accepting newer terms among them, `stop` and `disconnect` without the feature. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS25c | second look at the tenant procedures (permissions), accepting newer terms among them, `stop` and `disconnect` without the feature (independent review done on Opus at high) | `git log --oneline --grep '^TADSS25c'` |

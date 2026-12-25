@@ -22,7 +22,7 @@ follows its share.
 ## Owns
 
 - packages/server/src/advertising/plans/end-days.ts, jobs.ts
-- packages/server/test/advertising/plans/end-days.test.ts
+- packages/server/test/advertising/plans/{end-days,cap-day}.test.ts
 - packages/server/test/isolation-jobs/advertising-tads.ts: this job
 
 ## Do not change
@@ -44,8 +44,7 @@ follows its share.
 - **On the plan's last day a campaign whose end day at Google is later is paused** (TADSS18b), in the account's zone, from 23:00 on;
   missed: at once. The day comes from `ads_objects.plan_last_day`, so from the running version.
 - A plan's Google budget above `largestMovableDaily({ …, moveBy: 3 })` is reported as a finding of the plan, not changed.
-- `set_account_cap` for managed accounts whose binding says `capAvailable`, at most once a day, from 5 % difference on; refused:
-  `cap_failed`, nothing else is raised.
+- `set_account_cap` for managed accounts whose binding says `capAvailable`; how often: the replan below. Refused: `cap_failed`, nothing else is raised.
 - Nothing here raises to make up for a pause.
 - The cap is computed from `shareLeft` (TADSS13b), the same function a binding's check before a start sees as
   `facts.account.shareLeftMinor` (Q41.1519). An end day that is null is due: `set_end_day` gives every ad group that is not removed
@@ -62,17 +61,32 @@ follows its share.
 
 - **Two runs of the same tenant and kind never overlap** (review of TADSS05a): `woken` is one mark per tenant and kind, so an overlap can lose a wake-up. Key the job by tenant and kind, end the run well inside its own limits, and test that a second run beside a first does nothing.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **When a cap, and with which key: contract section 12**, by `nextCaps` and `capFacts` (TADSS13b) and `runnerBasis` (TADSS15b); it differs from "at most once a day" of Q41.1164 (a DECISIONS line). The daily run asks with
+  `daily: true`, every other run without. No amount is worked out here: `moreMinor` holds the platform's fee back already (section 11).
+- **A cap waits for a reading**: a raise whose reading of level `account` is older than 60 minutes makes `figures` due and is not written; the completed reading asks `nextCaps` again and makes `end_days` due (TADSS22b). A lowering cap does not wait.
+- **A running managed campaign without an end day** (a person took it away): its first end day is proposed; the guard refuses it with `no_end_day` at Google, Meta and LinkedIn and allows it at Microsoft and TikTok (tried on the kernel for all
+  platforms; TADK's point 14 names Google alone). Refused: `pauseCampaign`, reason `no_end_day`, which never ends by itself, and staff are told. Decided by the guard's answer, never by the platform's name.
+- **The pauses here** go through `pauseCampaign` (section 12): for money, cause `funds`; on the plan's last day reason `last_day`, which nobody starts again.
+- After a cut that made room for a refused move, the move follows on the same local day once the cut is **confirmed** (3); each move
+  reaches every ad group (7). Moves to an earlier day go first (24).
+
 ## Done when
 
+- **`cap-day.test.ts`, a table of days on the simulated platforms**, through writing, claim, sending and pause: account paused for lack of money, the customer pays, the second cap of the same day is written **and sent**, with the same `moreMinor`
+  as the first (also an attack case of your own, contract section 4, group `others-money`); a late figure between writing and claiming; refund; stop, go on; stop before sending; changed split; two accounts. After each event the four sentences
+  "What must always hold" of contract section 12; every run repeated ten times writes nothing new; 100.00 received at 5 %: caps of 95.23, then 4.54, until less than a day's smallest budget is left
 - the cap: a reading of 59 and of 61 minutes; a reading that fails; a second proposal while the first is `unknown`
-- an ad set without an end, added by a person to a campaign of ours, gets one
+- an ad set without an end, added by a person to a campaign of ours: at TikTok and Microsoft it gets one, at Google, Meta and LinkedIn the campaign is paused, reason `no_end_day`, and does not go on by itself
 - 40 simulated days at Google with a full, a movable and a small budget: how often and when it moved (for the movable one at most
   once a month, always on the 1st to 3rd) and that no day ran without an end
 - Meta, Microsoft, TikTok, LinkedIn: one change per campaign, looped over ad groups
 - the pause on the last day of two accounts in Kiritimati and Pago Pago: each from 23:00 of its own day, also when the job missed
   it; a version saved and not launched changes nothing
 - no funds: pause; funds arrive: moved the same hour, also when they arrive during a run
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/end-days.test.ts` passes, and so do the other
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/end-days.test.ts
+  packages/server/test/advertising/plans/cap-day.test.ts` passes, and so do the other
   commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS20b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS20b` (the full `pnpm verify`;
@@ -85,10 +99,12 @@ follows its share.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Switch the job off for 40 days in the simulator: what is spent? A
-reviewer does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Switch the job off for 40 days in the simulator: what is spent? Then
+find a payment after which the account stays shut, and a repeat that raises twice. A reviewer does not run the full `pnpm verify`
+(contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: end days and the account cap (money path). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS20b | second look at end days and the account cap (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS20b'` |

@@ -54,10 +54,11 @@ function or notification.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Isolation: ten attacks of your own before you read the table. A
+By an agent that did not see the work, on Fable at high effort. Isolation: ten attacks of your own before you read the table. A
 reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the isolation proof of the track. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS28 | second look at the isolation proof of the track (independent review done on Opus at high) | `git log --oneline --grep '^TADSS28'` |

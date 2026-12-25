@@ -1,6 +1,6 @@
 # TADSS10c · Carrying out one change
 
-- Mark: needs TADK and TADH. Exactly: as TADSS10b; the rule for "lowers" of `@erp/ads` (TADSS01 says its name). Read what TADSS01
+- Mark: needs TADK and TADH. Exactly: as TADSS10b; `guard.effect` of the claimed row (TADSS15c). Read what TADSS01
   wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
 - Requirements: Q41.1103. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1103`
 
@@ -52,8 +52,17 @@ never sends a raising request that is not the last.
 - `noteOpenStep` throws while a step is open. The transaction that records a step, or an answer that proves nothing left, sets `open_step` null itself: there is no function for it. `steps` in a move is always the whole list.
 - The transaction that records a changing step which is not the last sets `partial` true in the same write, for end days per ad group as for `open_group` (review of TADSS15a). The journal cannot check it, because `steps` also holds reads; without it the row can go to `ready`, be cancelled, and its money stops counting. Test it.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **"Lowers"** is `guard.effect` of the claimed row, the kernel's word (contract section 13): nothing is worked out here.
+- **A verdict is good for 60 minutes** (TADK, point 24; TADT2, point 5). The claim's instant is an argument; before each step with
+  `raises` the run looks at `adsNow()`: more than 55 minutes after it, or after any `waitWhen` that ended a run, nothing is sent and the
+  change goes back by `again` to the claim, which judges it anew. A video or an approval that takes hours therefore always meets a new
+  verdict; the finished steps stay.
+
 ## Done when
 
+- a create waits 61 minutes for its video: the raising step does not leave, the answer is `again`, the finished steps stay; called again with a new claim's instant it leaves; 54 and 56 minutes inside one run (the set clock)
 - `apply.test.ts` on all five simulated platforms: every action kind, a crash between any two steps goes on without a repeat, time
   running out
 - `apply-waits.test.ts`: `waitWhen` that ends, `confirm` that says no, then yes, `fineWhen` with its alarm, `carry` lost with the
@@ -76,10 +85,11 @@ never sends a raising request that is not the last.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Find an answer after which one request too many is sent. A reviewer
-does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Find an answer after which one request too many is sent. Then let a
+raise leave on a verdict of yesterday. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: `applyChange`: the raising request last, ids of a run, refusals of our own (money, isolation). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS10c | second look at `applyChange`: the raising request last, ids of a run, refusals of our own (money, isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS10c'` |

@@ -62,10 +62,11 @@ An account speaks in the name of a Page, organisation or TikTok identity that it
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Take the Page of another customer of the same agency. A reviewer does
+By an agent that did not see the work, on Fable at high effort. Take the Page of another customer of the same agency. A reviewer does
 not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: who holds an identity at Meta, TikTok and LinkedIn, and those of our own Business Center (tenant isolation). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS11c | second look at who holds an identity at Meta, TikTok and LinkedIn, and those of our own Business Center (tenant isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS11c'` |

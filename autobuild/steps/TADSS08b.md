@@ -40,6 +40,11 @@ The simulator also behaves like Microsoft, TikTok and LinkedIn, each difference 
   `CONDITIONAL_VALUE_TOO_LOW`; a pause answered `invalid`. TikTok: a create answered with something else than asked, a campaign that
   comes back running (`ENABLE`), a budget whose word is missing, identities of a Business Center.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- TikTok: a label whose last word is the country (`…, US)`), once another country than the plan's; the task and the file of leads (a
+  file is given for any task id that exists, whoever asked for it: TADSS10d's cases need a platform that does not protect us).
+
 ## Done when
 
 - one test per trait, on and off

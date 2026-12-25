@@ -19,12 +19,13 @@ to a platform.
   binding.ts
 - packages/server/test/advertising/sim/
 - packages/ads-wire-meta/src/errors.ts lines 20 to 70
-- autobuild/reports/TADHS13.review.md or autobuild/archive/TADH/reports/TADHS13.review.md
+- autobuild/archive/TADH/reports/TADHS13.review.md
 
 ## Owns
 
 - packages/server/src/advertising/core/{send,outcome}.ts
 - packages/server/test/advertising/{send,outcome,door-imports}.test.ts
+- packages/server/test/advertising/seams.test.ts (added)
 
 ## Do not change
 
@@ -81,8 +82,18 @@ to a platform.
 - `noteAccessWorked(db, actor, { accountId, now, namedAs })` wants the `namedAs` of the binding (review of TADSS11a).
 - `makeOwned` accepts only the very array `sourcesOf` returned, and only for that tenant and account (review of TADSS10a): a copy or a merged list is refused. Make it anew for each request, never keep it. `recorded` holds only ids that answers to requests of this very change gave: test that no id from an action or a payload gets in. The limit of 200 counts parts too: one request names at most about 100 ids of two parts.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `objectIds` have kinds: `runStep`, `readWire` and `callWire` ask `sourcesOf` with them, and `idsOfInput` (TADSS10d) compares the input
+  before anything is built. `tieConversion`: the ad group as `ad_group`, the conversion as `conversion`.
+- The `WireContext` comes from `core/context.ts` (TADSS10d) alone.
+- `setSendObserverForTests` (contract section 15): right before each request, and never what the platform is sent: no body, header or token.
+- **A wrong pair of currency and digits is an error of the read, never a value** (TADT2, point 6): class `invalid`, alarm `our_mistake`,
+  once a day and account; `readWire` answers `error`, and no caller may take it for "no budget" or for an empty list.
+
 ## Done when
 
+- a tie with its two ids swapped sends nothing; the observer sees tenant, account, change, step key and `objectIds` of every request, in order, and throws outside `APP_ENV=test`
 - a binding that answers a verdict for everything: pauses, a lost sign-in and the billing hold work as before; `permission` on
   `tieConversion` with `not_the_account`: the account keeps its access
 - ids: an ad of another row under this group, a budget of another campaign, a swapped budget without this run's read: nothing is
@@ -92,7 +103,8 @@ to a platform.
 - `send.test.ts`, on every simulated platform with a managed row: `runStep`, `readWire` and `callWire`, with ids and with none, pass
   the door; `door-imports.test.ts`; the attack cases of group `door` and the leak of a platform message are run
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/send.test.ts
-  packages/server/test/advertising/outcome.test.ts packages/server/test/advertising/door-imports.test.ts` passes, and so do the
+  packages/server/test/advertising/outcome.test.ts packages/server/test/advertising/door-imports.test.ts
+  packages/server/test/advertising/seams.test.ts packages/server/test/advertising/context.test.ts` passes, and so do the
   other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS10b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10b` (the full `pnpm verify`;
@@ -105,10 +117,11 @@ to a platform.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Isolation of ids, and every way round the door, dynamic imports and
+By an agent that did not see the work, on Fable at high effort. Isolation of ids, and every way round the door, dynamic imports and
 re-exports included. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the door (`send.ts`), the reading of outcomes and the import rules (isolation, money), whose object a request names, and what `onError` may decide. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS10b | second look at the door (`send.ts`), the reading of outcomes and the import rules (isolation, money), whose object a request names, and what `onError` may decide (independent review done on Opus at high) | `git log --oneline --grep '^TADSS10b'` |

@@ -27,17 +27,18 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 
 ## Interfaces and what is settled
 
-- `startAdvertising(db, actor, { termsVersion, only?, now })`, `stopAdvertising(db, actor, { refundNow?, now })`, `settleState(db,
-  …)`: the table `off → starting → on → stopping → off` as data; every other move throws.
-- `start` checks in this order: stop by staff, admin (`tenantAdmins`), stage `ok` or `past_due`, terms version, `termsReady()`, a
-  wanted budget. Terms and audit row in one transaction, then `settleBudget`, then the event `advertising.started { only }`.
+- `startAdvertising(db, actor, { termsVersion, amount?, maxTotalMinor, only?, now })`, `stopAdvertising(db, actor, { refundNow?, now })`, `settleState(db,
+  …)`: the table `off → starting → on → stopping → off` as data; every other move throws. **`start` with an amount accepts, stores, charges and starts in one call, by the four steps of contract section 14**, or refuses
+  with nothing charged.
+- `start` refuses by `chargeRefusal` (TADSS12b), the same function that holds a charge back, in this order: stop by staff, admin (`tenantAdmins`), stage `ok` or `past_due`, terms version, `termsReady()`; then no amount: `no_budget`; then
+  `judgeBudget`. The event `advertising.started { only }` comes once, with `on`.
 - `starting` becomes `on` when the budget is in force; `stopping` becomes `off` when no campaign of ours may be active and nothing
   is in flight.
 - `stop` answers at once with the number of campaigns to pause; `refundNow` needs an admin and goes to the port after the stop is
   committed. **Our own stop is written before the funds port's `stop` is called**, with and without a refund, so that
   `advertisingStopped` answers whenever TADY counts days after a stop.
 - `core/money-events.ts` takes TADY's three events: `advertising.funds.received` → `settleBudget`, `settleState`, waiting `funds`
-  changes to `ready`, `ads_due_put` for `end_days`, need `pay` off; `.lowered` → `ads_due_put` for `watch` now; `.failed` → `needs =
+  changes to `ready`, `ads_due_put` for `end_days`, need `pay` off; `.lowered` → `ads_due_put` for `watch` and `end_days` now; `.failed` → `needs =
   'pay'` on the managed accounts. Each handled twice does its work once.
 - No name of a person in the event; the audit row has the version and the user id.
 - **Newer terms while it runs** (part 39, "TADS" 10; differs from "a second `start` changes nothing", Q41.1140): `start` in
@@ -55,17 +56,31 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `termsParagraphs(feeBp): { key: string; text: Readonly<Record<string, string>> }[]` in core/terms.ts beside `termsText`: the same
+  paragraphs in the same order as language maps from the catalog (today `en` alone), LinkedIn's two among them. `acceptedTermsOf(db):
+  Promise<{ version: string; at: string } | null>` reads what was accepted and when; the person stays in the audit row.
+- `start` stores `only` in `ads_settings.only_platform` (4110) with the terms; `chosenPlatform(db)` reads it back. Left out: null, all.
+  A second `start` for newer terms while it runs changes it no more than the rest.
+- `runningNow(db): Promise<{ state; running; stopping; reason: string | null; notStoppable: { accountId; platform }[] }>` in core/state.ts for `advertising.running` (contract section 8): from the mirror and the journal alone, no feature
+  asked. `notStoppable`: a connected account whose sign-in has run out while the plan lacks advertising (TADH-F8).
+- After a lost feature, as after `restricted`: `start` is the only way on; it asks terms, stage and money anew. The watch of a tenant in `starting` calls `settleBudget` and `settleState` (TADSS23).
+- In `starting`, the same version with the amount goes on where the call before stopped (contract section 14); "the same version again writes nothing" holds in `on`.
+
 ## Done when
 
-- newer terms accepted while `starting` and `on`: version, person, time, audit row, and nothing else (events, port, state and budget
-  compared before and after); an older, a future and a made-up version, a member who is no admin, staff: refused; twice at once: one
-  audit row; `stop`: at the moment the fake port is asked, `advertisingStopped` answers `tenant`
+- **killed after each of the four steps** of contract section 14 (a fault seam), with a fake money: accepted and not charged stays so and the same call goes on; charged and not started becomes `on` by the event, and without an event by the next watch; stopped in between: nothing
+  starts, the money stays in the funds; `start` twice at once and after a lost answer: one charge, one event; a returning customer with old terms: `terms_changed`, nothing charged; no amount in `off`: `no_budget`
+- `runningNow` in every state, in a workspace without the feature and with an account nobody can stop
+- `only` chosen, read back after the start, after a stop and after newer terms; every paragraph of `termsText` stands in
+  `termsParagraphs` under its key; accepted version and instant of a tenant with older terms; and: newer terms accepted while `starting`
+  and `on`: version, person, time, audit row, and nothing else (events, port, state and budget compared before and after); an older, a
+  future and a made-up version, a member who is no admin, staff: refused; twice at once: one audit row; `stop`: at the moment the fake
+  port is asked, `advertisingStopped` answers `tenant`
 - one attack case of your own (contract section 4) in group `people`: somebody who is no admin accepts newer terms, or an admin a
   version nobody was shown
-- every pair of states and moves
-- start twice at once, start during `stopping`, stop during `starting`
-- a member who is no admin, an admin removed a second ago, staff
-- production without `ADVERTISING_TERMS_READY`: `terms_not_ready`
+- every pair of states and moves; start twice at once, start during `stopping`, stop during `starting`; a member who is no admin, an admin removed a second ago, staff; production without `ADVERTISING_TERMS_READY`: `terms_not_ready`
 - the funds arrive after a stop: nothing starts; each of the three events twice, late and in the wrong order
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/state.test.ts
   packages/server/test/advertising/money-events.test.ts packages/server/test/advertising/terms.test.ts` passes, and so do the other
@@ -81,10 +96,11 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Start without the right, without the money, or twice. A reviewer does
+By an agent that did not see the work, on Fable at high effort. Start without the right, without the money, or twice. A reviewer does
 not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: starting and stopping a tenant (money, who may); who may accept newer terms while it runs, and that nothing else changes by it. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS19d | second look at starting and stopping a tenant (money, who may); who may accept newer terms while it runs, and that nothing else changes by it (independent review done on Opus at high) | `git log --oneline --grep '^TADSS19d'` |

@@ -39,8 +39,15 @@ spending, a stop, and a report that equals the truth.
 
 - (on line 36) locks.test.ts compares every path with the order. Add the paths that have no case yet, and read those that lock through a port. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- The 40 days have a share of spending served in Austria (the trait of TADSS08a). Then: the customer's money is booked to the last minor
+  unit without any fee, the platform's `billed` never passes the money received while the cap is in force, and staff see the difference
+  as our cost.
+
 ## Done when
 
+- `billed` of the simulated platform at every midnight against the money received; the ledger of the fake port has no fee
 - `first-whole.test.ts` passes for all five platforms within the 5 s of a test (split by platform)
 - `T` passes
 - `node autobuild/steps/tads-checks.mjs attacks` prints what is not yet run, and the report says by which step
@@ -61,7 +68,9 @@ spending, a stop, and a report that equals the truth.
 By an agent that did not see the work, on Opus at high effort. Read the pipeline from launch to report as one piece, and every seam
 the step mended. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `opus`/`high`; owed on Fable when code changed** (contract section 2). The review report has the line `Fable owed:`: `none`, or, when
+the step changed product code below limits/, changes/, core/, watch/, sync/, accounts/ or plans/, the names of these files and this line at
+the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS18c | second look at the mended seams of the first whole (money path, lock order) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS18c'` |

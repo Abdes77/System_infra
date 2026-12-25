@@ -52,14 +52,28 @@ anything.
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 - previewPlan takes the locks and rolls back (TADSS13); "writes nothing" is proven by comparing the tables, the frozen rates of ads_months among them. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `checkPlan` and `checkAdText` both run on every version, and either can refuse: the second rules of a field (Performance Max 15 and
+  60, Demand Gen 30) stand only in `@erp/ads-text` (TADSS02c has the numbers and pages).
+- A list of problems can be very long (TADK, point 7) and `problems` holds 64 KiB: at most 200 are kept, errors first, in the plan's
+  order, with the number left out.
+- The preview shows the worst case of next month as the exported `worstCase` gives it; the figure of a verdict counts a person's
+  campaign without an end as the dearest month (18). Its answer has the members of TADSS25a (`from`, `to`, `figures`, `worstCase`,
+  `problemsLeftOut`).
+- For Google `largestMovableDaily` holds for a campaign alone in its account whose budget does not change in that month (2): say "at
+  most", never "you can".
+
 ## Done when
 
+- a plan with 3,000 problems is stored with 200 and the number of the rest; a Performance Max ad without a headline of 15 characters is
+  refused by the text check alone
 - the same plan, stored and not stored: the same preview; a plan with a file, account or domain of another tenant is refused in both
 - each error stored with its path; a version with an error can be saved and not launched
 - domains from the three places, a foreign one refused
 - `dates`: a campaign that goes on is saved the next day and after a month; with another start day, under another key, or with an
   end before its start it is an error
-- preview equals what a launch writes
+- the preview equals what `planChanges` gives for the same rows
 - another tenant's plan, file, account: not found
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/plans/store.test.ts
   packages/server/test/advertising/plans/preview.test.ts` passes, and so do the other commands of the plan for this step

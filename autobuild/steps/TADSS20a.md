@@ -31,7 +31,8 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 - `afterRefusal(db, actor, changeId, now)` for basis `runner` and `policy`: the table of Q41.1157 as data. `largestBudget(input,
   accountId, objectId, endDay?)`: with the wanted end day, so that both changes fit on one day; 0 or below the platform's smallest
   budget: a pause.
-- One follow-up per refused change and day; its key holds the day, so a loop ends the same day.
+- One follow-up per refused change; its basis from `runnerBasis` with the id of the refused change as `cause`, at most 4 `set_budget` and 4 `set_end_day` for one object and day, then the pause (contract section 12), so a loop ends
+  the same day.
 - `month_turn` is no refusal: nothing is lowered for it, nobody is paused because a month turns.
 - A nearer end day refused at Google: the end day stays, the pause of TADSS20b does the work.
 - Basis `plan` and `staff`: only shown.
@@ -50,8 +51,18 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 - `clearOld` trusts its `now` (review of TADSS22a): give it a time that `notAfter` of `core/clock.ts` held against the database's clock; a month ahead would count spending twice and free the keys of changes early. Test it.
 - Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- After a tenant or staff lower a limit the runner tries the cut first and pauses when it is refused (TADK, point 19): over a limit
+  `largestBudget` can be 0 and every cut be refused, a pause never is.
+- While the accounts stand in two months `largestBudget` is not asked and nothing is lowered or paused because of `total_cap` (15).
+- The exact exposure is `exposureCents` of TADSS15c, the platform's fee in it.
+- **Every pause here goes through `pauseCampaign`** with the basis `safety` (contract section 12): with the basis `runner` it would become `paused_by` `plan`, and nobody would start the campaign again after the payment.
+- "Lower" is `guard.effect` (section 13).
+
 ## Done when
 
+- a cut, undone by a person, and needed again on the same day: a second cut; no money, paid, going on, refunded, all on one day: paused twice, `paused_by` `safety` both times; and: a limit lowered below what was spent, with an end day moved this month at Google: one pause, no loop
 - a lower budget without the feature: a pause leaves instead
 - the two codes of LinkedIn
 - each row of the table on a simulated platform, and that the worst case after it is lower than before
@@ -72,10 +83,11 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Find a refusal after which more can be spent. A reviewer does not run
+By an agent that did not see the work, on Fable at high effort. Find a refusal after which more can be spent. A reviewer does not run
 the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: what follows a refusal, the exact exposure and the clearing of routes (money path, isolation). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS20a | second look at what follows a refusal, the exact exposure and the clearing of routes (money path, isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS20a'` |

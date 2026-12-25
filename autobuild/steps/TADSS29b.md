@@ -33,6 +33,10 @@
 - A planted fault (`no_read_back`) must be found.
 - The kinds include `open_group` and `start` at LinkedIn, and creates of many requests.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- A second cap and a second start of one day are among the kinds.
+
 ## Done when
 
 - `node tools/kpi/ads-server.mjs --only KAD3 --gate`: 0 in 1,000, seed and counts printed
@@ -50,7 +54,9 @@
 By an agent that did not see the work, on Opus at high effort. Kill it by hand ten times where you think it hurts. A reviewer does
 not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `opus`/`high`; owed on Fable when code changed** (contract section 2). The review report has the line `Fable owed:`: `none`, or, when
+the step changed product code below limits/, changes/, core/, watch/, sync/, accounts/ or plans/, the names of these files and this line at
+the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS29b | second look at the proof KAD3 (independent review done on Opus at high) | `git log --oneline --grep '^TADSS29b'` |

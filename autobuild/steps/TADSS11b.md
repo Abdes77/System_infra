@@ -50,8 +50,16 @@ A tenant can find and connect an advertising account it can prove it may use, an
 - A reconnect that calls `setAccountStatus` itself holds both routes, `account` and Page, first (review of TADSS11a).
 - The commit that writes a connected account calls openLimit after the insert; after that commit budgetShareChanged(db) is called, whether or not it is the tenant's first account: it gives an only account all, once, and writes nothing else while the total is the same. Never rescaleLimits in the commit of the account: the months and the funding would be locked after it, and limitRates asked before the insert lacks its currency. If the process ends in between, the limit stays 0 until the next call. In locks.test.ts name ads_limits as "beside" for this path. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- The currency of an account comes from `getAccount` and is asked with `isCurrency` before the row is written: `currency_unknown`, also
+  for a managed account (`registerManagedAccount` of the free half gets the same check if it lacks it).
+- `ads_accounts` stands in `packages/server/src/connectors/uses.ts` (every table with a `connection_id`, new in `main`): a connection in
+  use cannot be removed unseen.
+
 ## Done when
 
+- an account in a currency nobody knows is refused, connected and managed, and leaves no route
 - connecting makes both kinds due at once
 - per platform a discovery with an empty first page and a same cursor
 - connect: another tenant's connection, a connection of another platform, an account the connection cannot see, twice, two tenants
@@ -73,10 +81,11 @@ A tenant can find and connect an advertising account it can prove it may use, an
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Connect an account you may not use. A reviewer does not run the full
+By an agent that did not see the work, on Fable at high effort. Connect an account you may not use. A reviewer does not run the full
 `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: connecting and leaving an account (tenant isolation: routes). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS11b | second look at connecting and leaving an account (tenant isolation: routes) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS11b'` |

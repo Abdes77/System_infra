@@ -20,6 +20,7 @@ a lower one is in force at once.
 
 - packages/server/src/advertising/limits/budget.ts
 - packages/server/test/advertising/limits/budget.test.ts
+- packages/server/test/advertising/limits/{quote,charge-refusal}.test.ts
 
 ## Do not change
 
@@ -27,10 +28,10 @@ a lower one is in force at once.
 
 ## Interfaces and what is settled
 
-- `setBudget(db, actor, { amountMinor, currency, now })` and `settleBudget(db, actor, { now })` (called by `start`, by the event
-  `advertising.funds.received`). Order: judge ceiling, minimum, currency; store the wanted amount; outside any transaction call the
-  port for the managed part; then one transaction that puts the budget row in force and rescales the split.
-- `actor` must be a person (`userId`), and terms must be accepted before the port is called: else the amount is only stored.
+- `setBudget(db, actor, { amountMinor, currency, maxTotalMinor, now })`, called by `budget.set` and by `start`; `settleBudget(db, actor, { now })`, called after the event `advertising.funds.received` and by the watch of a
+  tenant in `starting`: it **only reads** `budgetInForce` and never charges. Order of a set: judge ceiling, minimum, currency; store the wanted amount; ask `chargeRefusal`; when it answers null, outside any transaction, call the
+  port for the managed part; then one transaction that puts the budget row in force and rescales the split. **The whole rule is contract section 14.**
+- `actor` must be a person (`userId`), and `chargeRefusal` must answer null before the port is called: else the amount is only stored and the answer names the code.
 - `below_minimum`: less than `30.4 ×` the smallest `minDailyUsdCents` of the platforms the tenant may use now (feature keys,
   bindings), converted up. No rate: `currency`.
 - A lower budget: in force in the first transaction, before the port is told. The port's "month" is UTC, ours the account's: nothing
@@ -48,14 +49,37 @@ a lower one is in force at once.
 - A change of the budget's currency converts both `split_minor` and `base_minor` on the budget's row (review of TADSS12a: `ads_limits.base_minor` is an account's limit as last set, on the budget's row the total it was a part of; every new total is divided from these two). Test a change of currency followed by a rescale down and back.
 - The transaction that puts a budget in force calls lockSettings, limitRates to the new currency, readFunds(tx, null) and the share port's view (a first budgetTotal does both when a budget stands in that currency) BEFORE it writes the row of ads_limits; then budgetTotal again and rescaleLimits. Else the funding and the shares are locked after the limits. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **Contract section 14 is this step's specification**: `budgetFacts` (one source, the same rates), pure `judgeBudget` and `chargeRefusal`, `quoteBudget(db, { amountMinor, currency, now })`, `notKnown`, the managed part of 0, and `maxTotalMinor`,
+  which goes to `fundsView().setBudgetUpTo`. `chargeRefusal` and `quoteBudget` are exported; a refusal by the port (`total_changed` with the new total) is answered as it is.
+- **The money's half is TADY's**: `FundsViewPort` of TADSS07d with `quote` (tax by Stripe's preview), `setBudgetUpTo`, `openCharge`. Nothing is guessed, and no tax is worked out here. The quote's outside call is made when no transaction is open.
+- **Locks of the quote, decided** (the point of TADSS00 on previews and `budgetTotal`): it takes none. It never calls `budgetTotal`,
+  `limitRates` or `lockSettings`, which lock months, funding and shares and store rates: somebody who types an amount must not hold up a
+  claim. It reads in one `db.read`: a month's frozen rates as they are stored, `ratesOn` where there is none, and a reading form of `ceilingOf`. So it is true for the
+  moment it was asked; `setBudget` judges again under the locks. (A plan's preview, TADSS18a, does take them and rolls back, because the
+  guard decides on it.)
+- The tenant's ceiling and the budget hold no fee of a platform (contract section 11).
+
 ## Done when
 
+- **no charge while a start would be refused**: one case for each answer of `chargeRefusal` (terms of an older version, terms not ready, staff stop, everything stopped, every platform of the tenant stopped, `restricted`, `shut`, no admin, `off`, `stopping`), each also for a
+  customer who accepted once before: the port is not called, the amount is stored, the answer names the code; a stop between storing and the port: not called
+- a **lower** budget with old terms, under a staff stop and in `restricted`: in force at once, the port told with `maxTotalMinor` 0, nothing charged
+- **never more than the screen said**: with a fake money whose tax moves between quote and charge: a total one minor unit higher is refused, nothing charged; the same or lower is charged; `maxTotalMinor` null: the card is not charged, the payment page is
+  answered; a money port without `setBudgetUpTo`: nothing charged; the same call twice at once and ten times in a row: one charge
+- **preview and charge are the same**: over 2,000 generated states (first budget, raise, lower, after a stop, another currency,
+  connected accounts alone, a frozen rate other than today's, a ceiling below, each refusal) with a fake money that keeps one rule, `quoteBudget` and then `setBudget` in the
+  same state give the same refusal, or the same media, fee and total before tax; every table and the calls of the fake are compared
+  before and after a quote: nothing changed, nothing charged; a quote while a claim holds every lock answers at once; tax null stays
+  null and never becomes 0; a managed part of 0 is `none` with zeros without any port; a managed part without a port, or with a port that cannot quote, is null and named in `notKnown`
 - the hint after a budget in force, a lower one and an ended one
 - with a fake share port: the port for the funds is asked for the same amount as without; the limits fill only the rest
 - `budget.test.ts` with a fake port: every error; paid at once, paid later by event, never paid; the port throws after the money
   moved; raise and lower in one second; no managed account: the port is never called; a job as actor: refused; stopped between the
   port and the commit (a fault seam), then settled
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/budget.test.ts` passes, and so do the other
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/budget.test.ts
+  packages/server/test/advertising/limits/quote.test.ts packages/server/test/advertising/limits/charge-refusal.test.ts` passes, and so do the other
   commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS12b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS12b` (the full `pnpm verify`;
@@ -68,10 +92,11 @@ a lower one is in force at once.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Find a sequence after which the budget in force is higher than what
-was paid. A reviewer does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Find a sequence after which the budget in force is higher than what
+was paid. Then find a state in which the preview says one amount and the charge is another, a preview that costs something, and a charge that leaves although a start would be refused. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: when a budget is in force (money). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS12b | second look at when a budget is in force (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS12b'` |

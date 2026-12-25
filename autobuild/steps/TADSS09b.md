@@ -57,8 +57,25 @@ widening it.
 
 - `accountSpent(on, accountId, now)` takes `now` (TADSS22a).
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **`account` for every kind of change** and **`places`** (TADT2, points 1 and 2). `loadFacts` fills `places` for the creates, a
+  `set_status` to active, a `set_budget` and a `set_end_day`: for each ad group of the campaign that is not removed the places recorded
+  with it (`ads_objects.data.places`, written by TADSS15d), for one still to be made those found for the plan, null where nothing was
+  recorded. A pause, a removal and the rest get no `places` and never wait for them.
+- **The platform's own country** (point 3): the one answer taken for a place goes through the binding's `placeFound`; its country is
+  stored in `ads_assets.country` (TADSS04b) and stands in `FactPlace.country`. `{ refused }` ends the change with that code like
+  `refuse(code)`. **A country that is named and is not the plan's: `place_unclear`, at every platform and for both origins.** None
+  named: null, and what that means is the binding's to say.
+- A place found before this column was filled is looked for again.
+- **The label is the platform's answer** (contract section 15): `findTargets`' or `findPlace`' own text goes into `ads_assets.label` and from there into `facts.foundPlaces`, `FactPlace.label` and `targeting.places[].label` of a create's input; the plan's text goes into none of them. One rule for all platforms.
+- `campaign.targeting.places` (the plan's), `account.origin`, `places` and `foundPlaces` are there before the first `nextStep` of every kind of change that TADR asks about: creates, a start, a budget, an end day, keywords.
+
 ## Done when
 
+- at every simulated platform: a place whose stored answer differs from the plan's word is handed over with the platform's; two ids with one name stay two; an id without a stored answer is not in `foundPlaces`; and: a start of a campaign with three ad groups, one made by an older version, one by a person, one still to be made: all three stand in
+  `places`, the person's with null; a found place whose label says another country; a binding that refuses the place; `account` in the
+  facts of every kind of action (a table over `ChangeAction`)
 - a place list that is not ready, one refused; `conversions` of another account and of another kind of asset are left out; a missing
   day of figures gives null, not 0
 - `assets.test.ts`: two Springfields, a city without its region, accents, a country only, a radius, an answer of another country,
@@ -78,10 +95,12 @@ widening it.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Find an answer list for which a wrong place is taken. A reviewer does
-not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Find an answer list for which a wrong place is taken. Then find a kind
+of change for which a binding cannot tell a managed row, or a place it is not told of. A reviewer does not run the full `pnpm verify`
+(contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the choice of places and the files of a tenant (money, isolation). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS09b | second look at the choice of places and the files of a tenant (money, isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS09b'` |

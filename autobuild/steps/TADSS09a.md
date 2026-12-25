@@ -44,13 +44,19 @@ that can spend is sent before everything else is done.
   are left out, those of changes stay; a key that comes again replaces its older entry.
 - `defaultStep` has no `open_group`: LinkedIn's start is its binding's. It fills none of the new members but `after` and `keep`, so
   a binding without them behaves as before.
-- **`fineWhen` with class `transient`** counts only on a step with `after: 'repeat'` that neither raises nor creates (a `tie:` step
-  must never fail a create); on any other step it is a mistake of ours and throws (`checkStep`, here). There `transient` keeps its
+- **`fineWhen` with class `transient`** counts only on a step with `after: 'repeat'` that neither raises nor creates **nor sets a status, a budget, an end day or a cap**, and only with `whenFine` (a `tie:` step
+  must never fail a create; a pause is `repeat` too, and one whose answer was lost must never count as done: contract section 15); on any other step it is a mistake of ours and throws (`checkStep`, here). There `transient` keeps its
   rule: unknown, read back.
+
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `defaultStep` gives each id of `objectIds` with its kind (`ObjectId`, TADSS07b), and every fact it reads may be missing for a kind of
+  change but `account`.
 
 ## Done when
 
-- `fineWhen: ['transient']` on a tie step is accepted, on a create, a budget, a start and a step with `after: 'value'` it throws
+- every row of `fixtures/steps.json` names the kind of each id
+- `fineWhen: ['transient']` on a tie step is accepted, on a create, a budget, a start, **a pause of campaign, ad group and ad**, a cap, a step with `after: 'value'` and a tie without `whenFine` it throws
 - every row of `fixtures/steps.json`; each of the eight rules has a named test
 - the same `done` gives the same step for 2,000 generated states
 - three ad groups A, B, C: A done and removed between two runs, or D added: each that is there now gets its request, by its own key
@@ -67,10 +73,11 @@ that can spend is sent before everything else is done.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Write a binding that tries to spend early and see it refused. A
+By an agent that did not see the work, on Fable at high effort. Write a binding that tries to spend early and see it refused. A
 reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: `defaultStep`, `doneFor` and the keys by object (money). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS09a | second look at `defaultStep`, `doneFor` and the keys by object (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS09a'` |

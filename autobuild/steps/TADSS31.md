@@ -36,6 +36,12 @@ named.
 - LinkedIn reuses lead ids: that is TADI's; check only that no table of this track keys a lead by its id alone (`ads_assets` kind
   `lead` is a yes-list, not a receipt).
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- Beside NOTES section 8: the 25 points of TADK (autobuild/PLAN_REVIEW.md, the table of the replan), each with its test; contract
+  section 11, number by number, in the code; the six points of TADT2 in the same file.
+- `Notes:` also has the lines "Chain E (25 December 2026" of docs/DECISIONS.md.
+
 ## Done when
 
 - `Findings:` with severity, place, repair and test; none open above low
@@ -50,10 +56,12 @@ named.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Review I of the whole track: read the claim, the record, the stop and
+By an agent that did not see the work, on Fable at high effort. Review I of the whole track: read the claim, the record, the stop,
+what holds a platform's fee (contract section 11), ten of the 25 points of TADK in the code, and
 the routes yourself. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the whole track (money, isolation, permissions). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS31 | second look at the whole track (money, isolation, permissions) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS31'` |

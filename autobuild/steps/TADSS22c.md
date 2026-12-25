@@ -44,8 +44,16 @@ Every settled day of a managed account is booked once, in order, and a later cor
 - What is booked for a day is the higher of its campaigns together and the account's own figure: one rule, used by notBookedMinor (limits/funds.ts) and bookDays; make it one function or one SQL text. notBookedMinor counts no correction of a booked day: that is wanted, so bookDays books corrections in the same run that read them. (Review of TADSS00.)
 - clearOld deletes figures after 25 months, booked or not. A managed account whose booked_through is more than 24 months back raises an alarm, because its unbooked days are about to go. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **`spendMinor` is what the platform charged for the ads, without its country fee and without its tax** (contract section 11; order
+  517's sentence "INCLUDES it" is replaced by order 545, 3 b). Google's fee is not in `cost_micros`; whether Meta's is in its figures is
+  not confirmed (TADF2-9 of docs/HUMAN_TODO.md): the figure is booked as it is read, nothing is added or taken off.
+- The alarm for a day about to be cleared unbooked is `booking_late` (TADSS05d).
+
 ## Done when
 
+- with spending in a country with a fee the port is called with the same amounts as without
 - a new managed account: 0 for the day before its first day, then each day, also those without a view; a connected one: nothing
 - a fake port that records calls: each day once over 60 days with stops between any two statements (a fault seam)
 - corrections up and down; a day read half; two workers
@@ -64,10 +72,11 @@ Every settled day of a managed account is booked once, in order, and a later cor
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Book a day twice, or skip one. A reviewer does not run the full `pnpm
-verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Book a day twice, or skip one. Then find a cent of a platform's fee in
+what is booked. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: booking (money). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS22c | second look at booking (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22c'` |

@@ -59,9 +59,17 @@ and a pause that fails is tried until it works.
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 - When the pause job is in place, remove the paragraph "Today a stop alone pauses nothing" from docs/RUNBOOK.md, "Stop, seal or start advertising", and "(see above: not yet)" in its table; if the pauses also need TADSS23, that step does it. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- `resume` gives each start a basis from `runnerBasis` with the pause it ends as `cause` (contract section 12): a second going on of one day is written, also when the first start was cancelled before it left. Going on makes `end_days` due
+  first: a cap that a stop cancelled is judged anew.
+- A pause is confirmed with the step's own `readBack` when it has one (LinkedIn asks `readState`, because a wrong currency makes its wire refuse `getObject`), else with `getObject`.
+- The seal and the stop hold for a cap too: `watchSpend` and the guard are asked again when it goes on.
+
 ## Done when
 
-- a stop while a cap is `unknown`, and between two of its steps: not cancelled, read back, ended
+- stop, on, stop before the starts left, on: they run; a pause whose object cannot be read, but its state can: confirmed; and: stopped and started twice on one day by staff: the campaigns run again both times; and: a stop while a cap is `unknown`, and between
+  two of its steps: not cancelled, read back, ended
 - the pause of a draft at LinkedIn; without the feature a pause leaves and is read back; with a door that refuses the read:
   `applied` with `noted.unread` and one alarm
 - `advertisingStopped`: never started, on, stopped by the tenant and by staff, `off` after a stop, started again, `all` stopped,
@@ -85,10 +93,11 @@ and a pause that fails is tried until it works.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Get one more dollar spent after a stop. A reviewer does not run the
+By an agent that did not see the work, on Fable at high effort. Get one more dollar spent after a stop. A reviewer does not run the
 full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: the stop switch and the pause job (money path). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS19c | second look at the stop switch and the pause job (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS19c'` |

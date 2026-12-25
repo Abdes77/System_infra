@@ -63,11 +63,12 @@ binding says; LinkedIn has one narrow exception.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Break the exception: find a state in which a group is opened with
+By an agent that did not see the work, on Fable at high effort. Break the exception: find a state in which a group is opened with
 something under it that can spend. Then write a binding that tries to spend early. A reviewer does not run the full `pnpm verify`
 (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: **first the exception of LinkedIn (`open_group`), line by line**; then `isRaising` and `assertOrder` (money). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS09c | second look at **first the exception of LinkedIn (`open_group`), line by line**; then `isRaising` and `assertOrder` (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS09c'` |

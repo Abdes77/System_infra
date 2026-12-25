@@ -69,8 +69,22 @@ One function builds the guard's input from the rows of one transaction, and clai
 - In place of "A preview may read without the lock": budgetTotal locks ads_months, ads_funding and finder_shares and needs a writing transaction, so a preview takes the same locks as a claim, in the same order, and rolls back: commitUnless with a NoChange that carries the answer, as settledAccounts in accounts/routes.ts does. (Review of TADSS00.)
 - A connected account closed in this or the last calendar month is passed too, as closed managed ones are, when it has a figure in these months: its spending counts against the total. Else a tenant that closes one account and connects another spends its budget twice in a month. This goes beyond Q41.1135, 1: one line in docs/DECISIONS.md. If the kernel cannot take a closed connected account, report it. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- **One account the kernel cannot compute stops the whole tenant** (TADK, point 12). `soundness(input)` in this file finds it before the
+  kernel does: whole amounts in bounds, days that exist and start at `from`, one row per item and day, one entry per id, an IANA zone, a
+  platform of the six, a currency with a rate. The builder still passes the account on (never left out); it answers `malformed: {
+  accountId, what }[]` beside the input, and every caller raises `account_malformed` for it, once a day.
+- Costless items (ads, ad groups, keywords) are given only beside their campaign as an item of its own, and `parentId` is always filled
+  in the live state (points 5 and 13). An item stays while its last day is not settled (17).
+- `from` reaches back to the first day of the platform's week in which the month begins (23); all rows begin there.
+- No fee of a platform enters any number of the guard (contract section 11).
+- The expected inputs are protected again in plan.json: the tool in `main` guards a path that did not exist before.
+
 ## Done when
 
+- each way an account can be malformed, planted in the rows: the input is still built, `malformed` names the account and what, the
+  kernel refuses every raise and allows a pause
 - the share with a fake port: 1,000 less 300 is a limit of 700 in every caller; more claimed than the budget, more open than
   received: 0 and `total_cap` or `funds`, never `unknown_budget`; one attack case of your own (contract section 4) in group
   `others-money`: a raise that fits the budget and not the budget less what lead finding holds
@@ -97,10 +111,11 @@ One function builds the guard's input from the rows of one transaction, and clai
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Write five states of your own, work out the input by hand, and
-compare. A reviewer does not run the full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Fable at high effort. Write five states of your own, work out the input by hand, and compare.
+Then make one account unreadable and see who hears of it. A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: `buildGuardInput` (what the guard believes; money), the share of lead finding in the total and the funds, the end day of a campaign, and which LinkedIn group costs nothing. The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS13 | second look at `buildGuardInput` (what the guard believes; money), the share of lead finding in the total and the funds, the end day of a campaign, and which LinkedIn group costs nothing (independent review done on Opus at high) | `git log --oneline --grep '^TADSS13'` |

@@ -68,9 +68,24 @@ state the spec names.
 - `accountSpent(on, accountId, now)` takes `now` (TADSS22a).
 - Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- Order inside a tenant (TADK, point 24): end days that are moved to an earlier day go before all others; a raise and a start leave in
+  the same run in which they were judged.
+- The first applied start of an account makes `figures` and `watch` due in 15 minutes: until something was read every day since the
+  start counts as still to come (16).
+- `DATE_TOO_EARLY` is treated so on a **create** alone; on any other action it is `invalid`, and the change ends (TADL2 asked: a start
+  refused so must not come again for ever).
+- Facts: `account` for every change, `places` as TADSS09b says; `shareLeftMinor` is filled with `shareLeft`, which holds the platform's
+  fee back already.
+- `facts.effect` is `guard.effect` of the row (contract section 13), null for a `set_end_day` later than the end day of one of the campaign's ad groups. `guard.spentMinor` and the instant of an applied cap stay on the row: the cap's
+  rule reads them (section 12). When a cap ends, `end_days` is made due.
+
 ## Done when
 
-- `conflict` on a budget and on a create; a refused lower budget pauses the campaign
+- **through claim and job**: a create waits 61 minutes for its video, meanwhile the limit is lowered: the claim refuses, what was made ends paused; with nothing changed it leaves on the new verdict; `facts.effect` for each action kind,
+  and null when three ad groups end on different days and the new day lies between them; and: `DATE_TOO_EARLY` on a start: `failed`, once; after the first start figures are due within 15 minutes; and: `conflict` on a budget and
+  on a create; a refused lower budget pauses the campaign
 - `paused_by` after a pause of each basis and for `claim_gone`, and null after a start
 - on all five simulated platforms: a plan's changes in order, each fate, each error class; the mirror equals the platform after
   every step
@@ -95,10 +110,11 @@ state the spec names.
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. For every line of Q41.1155 ask: can money be spent that no row
+By an agent that did not see the work, on Fable at high effort. For every line of Q41.1155 ask: can money be spent that no row
 counts? A reviewer does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `fable`/`high`** (contract section 2). Look first at: sending and recording a change (money path). The review report has the line `Review model:`. Only when it ran
+on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS16 | second look at sending and recording a change (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS16'` |

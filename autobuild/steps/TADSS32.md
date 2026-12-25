@@ -17,7 +17,7 @@ The track is proven as a whole, with every reading beside its target, ready for 
 
 ## Owns
 
-- packages/server/test/advertising/text-lengths.test.ts
+
 - docs/BUILD_REPORT.md (readings), what the measurements write: autobuild/kpi.json, docs/KPI_LOG.md, docs/acceptance/suites.json;
   THIRD_PARTY.md if a file was copied without a row
 
@@ -29,19 +29,16 @@ The track is proven as a whole, with every reading beside its target, ready for 
 ## Interfaces and what is settled
 
 - `git rev-parse --is-shallow-repository` prints `false`, else `git fetch --unshallow origin`.
-- `text-lengths.test.ts` (Q41.1197): `CAPABILITIES.texts` against `lengthRules` of `@erp/ads-text`, the first rule per field. TADW
-  is in `main`, so the file is added and passes. Its numbers are the right ones; a difference that is left is mended in
-  `CAPABILITIES` by whom the chain session names (`packages/ads` is not ours): without that this step is BLOCKED with the lines that
-  differ.
+- `text-lengths.test.ts` (Q41.1197) exists since TADSS02c and passes: name its reading in docs/BUILD_REPORT.md.
 - In this order, one at a time: `pnpm check:licences`; KAD1 (`proof KAD1 TADSS32`); `pnpm kpi:k1 --gate`, `k2`, `k4`, `k6`, with the
   reading at the plan commit beside each (`git show <plan commit>:autobuild/kpi.json`); then KAD2, KAD3, KAD11, KAD12, each once in
   this step whatever was recorded before: `tads-checks.mjs proof <name> TADSS32`; the gate accepts that record while the code is the
-  same.
+  same. The records of KAD1, KAD2 and KAD3 with `TADSS32` may have been made while TADSS33 was written; KAD11 and KAD12 run here, alone.
 - The full `pnpm verify` to its end is your `save` run; it stands in for `pnpm accept:run --only verify`, which is stopped at 1,000
   s. The gate runs `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. A line in docs/DECISIONS.md
   says so.
 - The report has `Deploy:`: "nothing new runs until a feature key is on and the platform's variables are set; migrations 4110 to
-  4119 run; no variable is needed to start", `Deleted files: none`, `Fable owed:` (the steps), `For the chain session:`.
+  4119 run; no variable is needed to start", `Deleted files: none`, `Fable owed:` (the steps), `For the chain session:`, and `Not met:` ("none", or the tax before a charge: contract section 14, TADSS33).
 
 ## Done when
 

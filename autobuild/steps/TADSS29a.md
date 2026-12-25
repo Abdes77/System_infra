@@ -47,6 +47,14 @@ no managed spending the money received.
   planted faults: a stop not read again before `open_group`; our empty LinkedIn group given as without cost; an object made
   differently not counted; `sameId` taken as a source.
 
+**Replan of 25 December 2026** (it wins over the lines above):
+
+- The histories also have two caps of one day, two accounts whose split changes, starts and stops in between, payments after a pause for lack of money, spending served in countries with a platform's
+  fee, and waits of more than an hour before a raise (print the counts). Five more planted faults: a raising cap that does not see what the other account's cap leaves; a pause for money written with the basis `runner`; the fee taken off twice or not at
+  all in `shareLeft` (the truth `billed` passes the money received); the fee booked against prepaid money; a raise sent on a verdict
+  older than 60 minutes. Sizes, times and the earlier faults stay as they are.
+- **For TADR** (`tools/kpi/ads-bindings.mjs` runs on it): the run file exports a history, its invariants and the crash points by name; `Provides:` lists them.
+
 ## Done when
 
 - `node tools/kpi/ads-server.mjs --only KAD2 --gate`: 0 violations, the seed and shares printed
@@ -69,7 +77,9 @@ no managed spending the money received.
 By an agent that did not see the work, on Opus at high effort. Plant a fault of your own and see whether it is found. A reviewer
 does not run the full `pnpm verify` (contract section 1).
 
-**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+**On `opus`/`high`; owed on Fable when code changed** (contract section 2). The review report has the line `Fable owed:`: `none`, or, when
+the step changed product code below limits/, changes/, core/, watch/, sync/, accounts/ or plans/, the names of these files and this line at
+the end of autobuild/FABLE_OWED.md:
 
 ```
 | TADS | TADSS29a | second look at the proof KAD2 (independent review done on Opus at high) | `git log --oneline --grep '^TADSS29a'` |

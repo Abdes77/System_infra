@@ -5,6 +5,11 @@ TADT2), so that a builder needs no other branch. TADS builds all of Q41.1519. Wr
 means the binding's. **The brief of your step wins over this text** where the two differ, and says so. Not taken: `linkBilling` in
 `callWire`. Taken besides: `pauseAfterFailedCheck` and `tieConversion` (TADSS07b).
 
+**Changed on 25 December 2026 (TADSS07b, "Replan"; it wins over the text below):** `objectIds` holds ids **with their kind** (`ObjectId`); `account` is in the
+facts of every kind of change; new are `places` (every ad group of the campaign, with the platform's own country), `placeFound`, `countrySpend`;
+`shareLeftMinor` is after the reserve for the platform's own fee (contract section 11). In table A1 what stands as [branch tadh] or [branch tadk] is in
+`main` now.
+
 ## A. Q41.1519
 
 **Q41.1519 What the core must carry for the bindings: one set of additions, made once.** TADS's contract
