@@ -2,18 +2,18 @@
 // `unique()` key) whose home page is an existing page and gives it to `sales2@acme.test` beside
 // its own role (the pages of the template are limited to the template's roles); opening
 // `/` as sales2 lands on `/p/<that page>` (the history entry replaced), and as the admin, whose
-// roles name no home page, shows the welcome text. sales2 gets its roles back and the
+// roles name no home page, on the page "Today". sales2 gets its roles back and the
 // configuration is rolled back to the version before.
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { apiSignIn, call, signIn, tenantHost, unique } from './helpers';
+import { apiSignIn, call, expectToday, signIn, tenantHost, unique } from './helpers';
 
 const ACME = tenantHost('acme');
 const SALES2 = 'sales2@acme.test';
 
 type Draft = { draft: { open: boolean; rev: number; baseVersion: number } };
 
-test('a role with a home page sends its members from / to that page; others see the welcome', async ({
+test('a role with a home page sends its members from / to that page; others land on Today', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
@@ -99,10 +99,9 @@ test('a role with a home page sends its members from / to that page; others see 
     // The page itself drew (its title).
     await expect(salesPage.getByRole('heading', { level: 1 })).toBeVisible();
 
-    // The admin's roles name no home page: `/` stays and shows the welcome text.
+    // The admin's roles name no home page: `/` leads to Today.
     await adminPage.goto(`http://${ACME}/`);
-    await expect(adminPage.getByRole('heading', { level: 1 })).toHaveText(/^Welcome to /);
-    await expect(adminPage).toHaveURL(`http://${ACME}/`);
+    await expectToday(adminPage, ACME, 'Acme');
   } finally {
     await adminContext.close();
     await salesContext.close();

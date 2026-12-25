@@ -321,9 +321,14 @@ export function TenantShell() {
   );
 }
 
-/** `/` of a workspace. */
+/** `/` of a workspace for a user for whom no page opens. */
 export function Welcome() {
   const { t } = useTranslation('shell');
   const me = useQuery(meQuery());
-  return <h1 className="text-xl font-semibold">{t('welcome', { name: me.data?.tenant.name })}</h1>;
+  return (
+    <section data-slot="no-page" className="flex flex-col gap-2">
+      <h1 className="text-xl font-semibold">{t('welcome', { name: me.data?.tenant.name })}</h1>
+      <p className="text-muted-foreground">{t('nothingSetUp')}</p>
+    </section>
+  );
 }

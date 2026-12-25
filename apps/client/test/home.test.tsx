@@ -1,6 +1,7 @@
-// `Home` (T04S13): on a workspace, `/` goes to `/p/<homePageId>` (the history entry replaced) when
-// the resolved configuration has one, shows the welcome text otherwise, and shows nothing while the
-// configuration loads. The app host never redirects.
+// `Home` (T04S13, TUI01S06): on a workspace, `/` goes to the page the user lands on (the history
+// entry replaced): the home page of the resolved configuration, "Today", or the first page of the
+// menu. Without a page it says so, and it shows nothing while the configuration loads. The app host
+// never redirects.
 import { readFileSync } from 'node:fs';
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -35,6 +36,16 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
 const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
 
 const PAGE = '0190f410-0000-7000-8000-000000000010';
+const TODAY = '0190f410-0000-7000-8000-000000000011';
+const pageOf = (id: string, key: string) => ({
+  id,
+  key,
+  title: { en: key },
+  params: [],
+  vars: [],
+  root: { id: `${id}-root`, type: 'text', v: 1, settings: { text: {} } },
+});
+const link = (pageId: string) => ({ id: `i-${pageId}`, key: 'i', label: {}, pageId, children: [] });
 const resolved = (more: Record<string, unknown> = {}) => ({
   config: {
     recordTypes: [],
@@ -94,7 +105,7 @@ afterEach(async () => {
 
 describe('Home', () => {
   it('goes to the home page of the configuration, replacing the history entry', async () => {
-    await mount(resolved({ homePageId: PAGE }));
+    await mount(resolved({ homePageId: PAGE, pages: [pageOf(PAGE, 'x_home')] }));
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith({
       to: '/p/$pageId',
@@ -104,10 +115,30 @@ describe('Home', () => {
     expect(host?.textContent).toBe('');
   });
 
-  it('shows the welcome text when the configuration has no home page', async () => {
-    await mount(resolved());
+  it('goes to "Today" without a home page, and to the first page of the menu without either', async () => {
+    const pages = [pageOf(PAGE, 'x_first'), pageOf(TODAY, 'today')];
+    const goesTo = (pageId: string) =>
+      expect(navigate.mock.calls).toEqual([
+        [{ to: '/p/$pageId', params: { pageId }, replace: true }],
+      ]);
+    await mount(resolved({ pages, navigation: [link(PAGE), link(TODAY)] }));
+    goesTo(TODAY);
+    expect(host?.textContent).toBe('');
+    await unmount?.();
+    host?.remove();
+    navigate.mockClear();
+    await mount(resolved({ pages: pages.slice(0, 1), navigation: [link(PAGE)] }));
+    goesTo(PAGE);
+  });
+
+  it('shows the welcome text, and that nothing is set up, when no page opens', async () => {
+    // A page no menu item leads to does not open.
+    await mount(resolved({ pages: [pageOf(PAGE, 'x_first')] }));
     expect(navigate).not.toHaveBeenCalled();
     expect(host?.querySelector('h1')?.textContent).toBe('Welcome to Acme');
+    expect(host?.querySelector('p')?.textContent).toBe(
+      'Nothing has been set up for you here yet. An admin of the workspace can do that.',
+    );
   });
 
   it('shows nothing while the configuration loads, and does not go anywhere', async () => {
@@ -120,7 +151,7 @@ describe('Home', () => {
     (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(
       'http://app.localhost:3000/',
     );
-    await mount(resolved({ homePageId: PAGE }));
+    await mount(resolved({ homePageId: PAGE, pages: [pageOf(PAGE, 'x_home')] }));
     expect(navigate).not.toHaveBeenCalled();
     expect(host?.querySelector('h1')?.textContent).toBe('Welcome to Acme');
   });
@@ -130,7 +161,10 @@ describe('Home', () => {
     await mount('loading');
     await unmount?.();
     host?.remove();
-    appClient.setQueryData(['config'], resolved({ homePageId: PAGE }));
+    appClient.setQueryData(
+      ['config'],
+      resolved({ homePageId: PAGE, pages: [pageOf(PAGE, 'x_home')] }),
+    );
     answer.next = () => {
       asked();
       return new Promise(() => {});

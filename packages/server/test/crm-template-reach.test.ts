@@ -5,8 +5,12 @@
 // `records.exportCsv`, `print.preview` of the quote template and the AI chat's tools are each
 // asked as `viewer` (and `limited`, which has no rule on the new types), with `admin` as the
 // control that the money is really there to leak. One CRM workspace, made once.
+// The page Today (TUI01S06) is asked the same way: what each member's blocks read, with the filter
+// of their settings as a block sends it, and what is left of it for a role the company made.
+
+import type { BlockNode, ConfigObject, ResolvedConfig } from '@erp/config';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { createRoleCache } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AskModelInput, setMockFixtures } from '../src/adapters/model.ts';
 import { registerServerJobs } from '../src/index.ts';
@@ -76,6 +80,23 @@ const MONEY_COLUMNS = [
   'amount_currency',
 ];
 
+const TASK = objectOf('record_type', 'task').id;
+const T = {
+  title: objectOf('field', 'title', TASK).id,
+  due: objectOf('field', 'due', TASK).id,
+  done: objectOf('field', 'done', TASK).id,
+  assignee: objectOf('field', 'assignee', TASK).id,
+} as const;
+/** Roles the company made: one without a right on task or deal, one that reads the tasks. */
+const companyRole = (id: string, key: string, rules: Record<string, unknown>): ConfigObject =>
+  ({ id, kind: 'role', key, rev: 1, body: { name: { en: key }, grants: {}, rules } }) as never;
+const PLAIN_ROLE = '0190f300-0000-7000-8000-000000002002';
+const TASKS_ROLE = '0190f300-0000-7000-8000-000000002003';
+const COMPANY_ROLES = [
+  companyRole(PLAIN_ROLE, 'x_plain', { [COMPANY]: { read: { allow: true } } }),
+  companyRole(TASKS_ROLE, 'x_tasks', { [TASK]: { read: { allow: true } } }),
+];
+
 interface Row {
   id: string;
   typeId: string;
@@ -102,7 +123,7 @@ beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
   resetJobs();
   registerServerJobs();
-  ws = await crmWorkspace();
+  ws = await crmWorkspace('standard', COMPANY_ROLES);
   await grantFeatures(ws.tenantId, ['print.templates', 'records.csv', 'records.search', 'ai.chat']);
   const admin = ws.members.admin;
   const company = await ok<Row>(admin, 'records.create', {
@@ -353,5 +374,93 @@ describe('the quote, quote line and interaction as each role reaches them', () =
     const all = JSON.stringify(results) + viewerAnswer.answer;
     expect(leaks(all)).toEqual([]);
     for (const f of [F.total, F.unitPrice, F.amount]) expect(all).not.toContain(`"${f}":`);
+  });
+});
+
+describe('the page Today of each member', () => {
+  /** Every block of a page, parents first. */
+  const nodesOf = (node: BlockNode): BlockNode[] => [
+    node,
+    ...(node.children ?? []).flatMap(nodesOf),
+  ];
+  const todayOf = async (m: Member) => {
+    const { config } = await ok<{ config: ResolvedConfig }>(m, 'config.resolved', undefined);
+    const page = config.pages.find((p) => p.key === 'today');
+    expect(page, m.role).toBeDefined();
+    expect(config.navigation[0]?.pageId, m.role).toBe(page?.id);
+    return nodesOf(page?.root as BlockNode);
+  };
+  type Reads = { typeId: string; filter: unknown; label?: { en: string }; sort?: unknown };
+  const readsOf = (n: BlockNode) => n.settings as unknown as Reads;
+  const found = (node: BlockNode | undefined): Reads => {
+    if (!node) throw new Error('the page has no such block');
+    return readsOf(node);
+  };
+  /** What the member sees on Today, read as its blocks read it. */
+  const seenBy = async (m: Member) => {
+    const nodes = await todayOf(m);
+    const tasks = found(nodes.find((n) => n.type === 'list' && readsOf(n).typeId === TASK));
+    const due = found(nodes.find((n) => readsOf(n).label?.en === 'My tasks due'));
+    const list = await ok<{ rows: Row[] }>(m, 'records.list', {
+      typeId: tasks.typeId,
+      filter: tasks.filter,
+      sort: tasks.sort,
+    });
+    const totals = await ok<{ groups: { values: unknown[] }[] }>(m, 'records.totals', {
+      typeId: due.typeId,
+      filter: due.filter,
+      measures: [{ fn: 'count' }],
+    });
+    return { waiting: list.rows.map((r) => r.values[T.title]), due: totals.groups[0]?.values[0] };
+  };
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    const { admin, sales } = ws.members;
+    const make = (title: string, m: Member, more: Record<string, unknown>) =>
+      ok(admin, 'records.create', {
+        typeId: TASK,
+        values: { [T.title]: title, [T.assignee]: m.userId, ...more },
+      });
+    await make('Admin, next month', admin, { [T.due]: day(30), [T.done]: false });
+    await make('Admin, late', admin, { [T.due]: day(-2), [T.done]: false });
+    await make('Admin, done', admin, { [T.due]: day(-2), [T.done]: true });
+    await make('Sales, late, never ticked', sales, { [T.due]: day(-1) });
+    await make('Mover, late', ws.mover, { [T.due]: day(-1), [T.done]: false });
+  });
+
+  it('two people of one workspace see their own open tasks, by due date', async () => {
+    expect(await seenBy(ws.members.admin)).toEqual({
+      waiting: ['Admin, late', 'Admin, next month'],
+      due: 1,
+    });
+    expect(await seenBy(ws.members.sales)).toEqual({
+      waiting: ['Sales, late, never ticked'],
+      due: 1,
+    });
+  });
+
+  it('a member with only a role of the company has Today, with no block that reads what the role may not', async () => {
+    const mover = ws.mover;
+    const actor = { userId: null, staffId: null, requestId: 'crm-today' };
+    await setUserRoles(ws.db, actor, mover.userId, [PLAIN_ROLE]);
+    // Neither task nor deal may be read: the blocks on them are gone, headings included, and the
+    // text that says why is left. Nothing on the page names a record type, so it asks for none.
+    const plain = await todayOf(mover);
+    expect(plain.map((n) => n.type)).toEqual(['text']);
+    expect(JSON.stringify(plain)).toContain('What your role cannot open is not listed here.');
+    expect(JSON.stringify(plain)).not.toContain('typeId');
+    const refused = await answer(as(mover).call('records.list', { typeId: TASK }));
+    expect(refused.status).not.toBe(200);
+
+    // With the right on tasks: the member's own tasks, and still nothing of the deals.
+    await setUserRoles(ws.db, actor, mover.userId, [TASKS_ROLE]);
+    expect((await todayOf(mover)).map((n) => n.type)).toEqual(['text', 'figure', 'text', 'list']);
+    expect(await seenBy(mover)).toEqual({ waiting: ['Mover, late'], due: 1 });
+
+    // `limited` may read deals and no task.
+    const limited = await todayOf(ws.members.limited);
+    expect(limited.map((n) => n.type)).toEqual(['text', 'figure', 'list']);
   });
 });

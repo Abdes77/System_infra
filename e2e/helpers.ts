@@ -229,6 +229,37 @@ export async function apiSignIn(email: string, host: string): Promise<ApiSession
   };
 }
 
+/** The address of a page of the workspace `host`: `/p/<page id>` and nothing after it. */
+const pageAddress = (host: string) =>
+  new RegExp(`^http://${host.replaceAll('.', '\\.')}/p/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`);
+
+/** A page of the workspace `host` is open and drawn: where `/` leads (`landingPageOf`). */
+export async function expectLanded(page: Page, host: string, timeout = 5_000): Promise<void> {
+  await expect(page).toHaveURL(pageAddress(host), { timeout });
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+}
+
+/**
+ * The page "Today" of the workspace `host` is open, where `/` leads without a home page of a role,
+ * with the company's name in the brand, so it proves which workspace opened.
+ */
+export async function expectToday(
+  page: Page,
+  host: string,
+  company: string,
+  timeout = 5_000,
+): Promise<void> {
+  await expectLanded(page, host, timeout);
+  await expect(page.getByRole('heading', { level: 1, name: 'Today', exact: true })).toBeVisible();
+  await expect(
+    page
+      .locator('[data-slot="sidebar"], [data-slot="top-brand"]')
+      .getByText(company, { exact: true })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+}
+
 /** Opens `/settings` of the workspace `host` and follows the link `name`. */
 export async function openSettings(page: Page, host: string, name: string): Promise<void> {
   await page.goto(`http://${host}/settings`);

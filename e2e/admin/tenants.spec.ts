@@ -1,7 +1,7 @@
 // The tenants of the admin app (step S071): the list, creating a tenant, opening its hostname, the
 // "Sign in as" support session, and what the `support` role may not do.
 import { expect, test } from '@playwright/test';
-import { call, tenantHost, unique } from '../helpers';
+import { call, expectToday, tenantHost, unique } from '../helpers';
 import { signInOnPage } from '../ui';
 import { ADMIN, signInStaff } from './helpers';
 
@@ -46,8 +46,7 @@ test('the owner creates a tenant and opens its hostname', async ({ page }) => {
   await page.goto(`http://${ADMIN}/tenants`);
   await expect(row(page, subdomain)).toBeVisible();
   await signInOnPage(page, host, ownerEmail);
-  await expect(page).toHaveURL(`http://${host}/`);
-  await expect(page.getByRole('heading', { name: `Welcome to ${name}` })).toBeVisible();
+  await expectToday(page, host, name);
 });
 
 test('a subdomain that is taken is refused in the form', async ({ page }) => {
@@ -91,6 +90,6 @@ test('support sees no create button, the API refuses it, and "Sign in as" opens 
     context.waitForEvent('page'),
     page.getByRole('button', { name: 'Open workspace' }).click(),
   ]);
-  await workspace.waitForURL(`http://${tenantHost('acme')}/`);
+  await expectToday(workspace, tenantHost('acme'), 'Acme', 30_000);
   await expect(workspace.locator('[data-slot="support-banner"]')).toBeVisible();
 });

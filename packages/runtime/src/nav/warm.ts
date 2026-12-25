@@ -1,14 +1,16 @@
 // Wider prefetch (docs/design/part-13.md 2.13, Q13.14): once per start, after the first page has
-// settled and the browser is idle, the home page (`config.homePageId`, when a held role names
-// one) and the pages the top-level navigation items open are warmed with `prefetchPage`, one at a
-// time, so a returning user's next clicks are instant. It adds requests, so it runs only with the
-// feature `device.copy`, never on a data saver or a 2G connection, and never for a preview (the
-// builder mounts `AppRuntime` without a device boot, which does not call it).
+// settled and the browser is idle, the page the user lands on (`landingPageOf`) and the pages the
+// top-level navigation items open are warmed with `prefetchPage`, one at a time, so a returning
+// user's next clicks are instant. It adds requests, so it runs only with the feature `device.copy`,
+// never on a data saver or a 2G connection, and never for a preview (the builder mounts
+// `AppRuntime` without a device boot, which does not call it).
+import type { MeShell } from '@erp/api-contract';
 import type { ResolvedNavItem } from '@erp/config';
 import type { QueryClient } from '@tanstack/react-query';
 import { ME_KEY } from '../data/keys.ts';
 import type { RuntimeShared } from '../render/context.tsx';
 import { pageHref, pageIdOf } from '../render/location.ts';
+import { landingPageOf, lockedPagesOf } from './landing.ts';
 import { prefetchPage } from './prefetch.ts';
 
 /** The first page has settled when no query has been fetching for this long. */
@@ -37,18 +39,19 @@ function constrained(): boolean {
   );
 }
 
-/** The pages to warm, in order: the home page, then the top-level navigation items' pages. */
-function targetsOf(rt: RuntimeShared, max: number): string[] {
+/** The pages to warm, in order: the landing page, then the top-level navigation items' pages. */
+function targetsOf(rt: RuntimeShared, locked: readonly string[], max: number): string[] {
   const open = pageIdOf(rt.location.pathname);
-  const home = rt.config.homePageId;
   const wanted: (string | undefined)[] = [
-    home,
+    landingPageOf(rt.config, { locked }),
     ...rt.config.navigation.map((item: ResolvedNavItem) => item.pageId),
   ];
   const out: string[] = [];
   for (const id of wanted) {
-    // A page that does not open is not prefetched, so it takes none of the `max` places.
-    if (!id || id === open || out.includes(id) || !rt.openable.has(id)) continue;
+    // A page that does not open, or that is drawn as the page of a locked module, is not
+    // prefetched, so it takes none of the `max` places.
+    if (!id || id === open || out.includes(id) || !rt.openable.has(id) || locked.includes(id))
+      continue;
     out.push(id);
     if (out.length >= max) break;
   }
@@ -141,9 +144,8 @@ export function warmApp(rt: RuntimeShared, client: QueryClient, { max = 8 } = {}
       stops.add(stop);
     });
 
-  const allowed = () =>
-    !constrained() &&
-    (client.getQueryData<{ features: string[] }>(ME_KEY)?.features ?? []).includes(DEVICE_FEATURE);
+  const me = () => client.getQueryData<{ features: string[]; shell?: MeShell }>(ME_KEY);
+  const allowed = () => !constrained() && (me()?.features ?? []).includes(DEVICE_FEATURE);
 
   void (async () => {
     await calm(WARM_SETTLE_MS);
@@ -151,7 +153,7 @@ export function warmApp(rt: RuntimeShared, client: QueryClient, { max = 8 } = {}
     await idle();
     if (cancelled || warmed.has(client) || !allowed()) return;
     warmed.add(client);
-    for (const id of targetsOf(rt, max)) {
+    for (const id of targetsOf(rt, lockedPagesOf(me()?.shell), max)) {
       if (cancelled) return;
       prefetchPage(rt, client, pageHref(id));
       await notFetching();

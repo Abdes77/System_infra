@@ -109,6 +109,7 @@
     "workspaceOpenFailed": "The workspace could not be opened. Try again.",
     "appTitle": "Workspace",
     "welcome": "Welcome to {{name}}",
+    "nothingSetUp": "Nothing has been set up for you here yet. An admin of the workspace can do that.",
     "error": "Something went wrong",
     "blockUnknown": "This block cannot be shown: the block type \"{{type}}\" is unknown.",
     "blockMigrate": "This block cannot be shown: its settings could not be upgraded.",

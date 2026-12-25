@@ -188,6 +188,9 @@ test('admin creates a record type with two fields, a list page and a navigation 
 
   await page.goto(`http://${ACME}/`);
   await page.getByRole('link', { name: plural }).click();
+  // `/` led to Today, which has lists of its own: the next page is open once the address names it.
+  const listPage = config.navigation.find((n) => n.label.en === plural)?.pageId;
+  await expect(page).toHaveURL(`http://${ACME}/p/${listPage}`);
   const list = page.getByRole('main').locator('[data-slot="list-block"]');
   await expect(list).toBeVisible();
   await expect(list.locator('tbody tr')).toHaveCount(0);

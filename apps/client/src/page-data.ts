@@ -1,6 +1,13 @@
 // What the route loaders of the pages share (QNAV2.1; the pattern of TNAV2S01 and TNAV2S02).
 import type { BlockRegistry } from '@erp/blocks';
-import { createRuntimeQueryClient, loadPage, openablePages } from '@erp/runtime';
+import type { ResolvedConfig } from '@erp/config';
+import {
+  createRuntimeQueryClient,
+  landingPageOf,
+  loadPage,
+  lockedPagesOf,
+  openablePages,
+} from '@erp/runtime';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { api, configQuery, errorCode, meQuery, queryClient } from './api';
 import { deviceBootFor } from './device';
@@ -100,13 +107,26 @@ export async function loadRuntimePage(registry: BlockRegistry, href: string): Pr
 }
 
 /**
- * The page `/` of a workspace goes to: the configured home page (`config.homePageId`), read from
- * the configuration the sign-in check cached; none on the app host or without one.
+ * The page `/` of a workspace goes to (`landingPageOf`), from the configuration and the `me` the
+ * sign-in check cached; none on the app host, or when no page opens for the user.
  */
-export const homePageId = (): string | undefined => cachedConfig()?.homePageId;
+export function homePageId(
+  config: ResolvedConfig | undefined = cachedConfig(),
+): string | undefined {
+  if (isAppHost() || !config) return undefined;
+  return landingPageOf(config, { locked: lockedPagesOf(cachedMe()?.shell) });
+}
 
 /** The latest in-app navigation of the runtime; an earlier one that is still loading is dropped. */
 let latestNavigation = 0;
+
+/**
+ * Drops a page `navigateWhenLoaded` is still loading. For `/`, which may lead to the page that is
+ * open already: the address is then the same as before, so it does not tell that the user went on.
+ */
+export function dropNavigation(): void {
+  latestNavigation++;
+}
 
 /**
  * How the runtime goes to `href` (a sidebar link, an action, a drawer): the page behind it is

@@ -1,9 +1,9 @@
-// The frame (TUI01S04, S05): the open user menu and "More", the bar of the main button and the open
+// The page Today, where `/` leads (TUI01S06), and the frame (TUI01S04, S05): the open user menu and "More", the bar of the main button and the open
 // Ask panel on a phone, `/settings` and the page of a locked module (scans in English and
 // `ar-XB`), and the safe area of what is drawn outside the frame. The module page is reached by
 // answering `me/get` and `shell/module` in the browser.
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { call, signIn, tenantHost } from '../helpers';
+import { call, expectToday, signIn, tenantHost } from '../helpers';
 import { scan, scanBoth } from './scan';
 
 const ACME = tenantHost('acme');
@@ -47,6 +47,20 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   await page.setViewportSize(WIDE);
   await signIn(page, 'admin@acme.test', ACME);
   await page.goto(`http://${ACME}/`);
+  await expectToday(page, ACME, 'Acme');
+  const waiting = page.locator('[data-slot="list-block"]').first().locator('tbody tr');
+  await expect(waiting.first()).toBeVisible();
+  await expect(page.locator('[data-slot="figure-value"]').getByText('…')).toHaveCount(0);
+  await scanBoth(page, 'Today, wide');
+  // A row opens in the drawer.
+  await waiting.first().click();
+  await expect(page.getByRole('dialog').locator('[data-slot="detail-block"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.setViewportSize(PHONE);
+  await expect(page.locator('[data-slot="top-brand"]')).toBeVisible();
+  await scanBoth(page, 'Today, phone');
+  await page.setViewportSize(WIDE);
   const userMenu = page.locator('[data-slot="user-menu"]');
   await expect(userMenu).toBeVisible();
   await scanOpen(page, 'the open user menu', userMenu);

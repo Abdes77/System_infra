@@ -21,6 +21,12 @@ export * from './device/index.ts';
 /** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
 export const loadAssistantFiles = () => import('./assistant/files.ts');
 export { navIcon } from './nav/icons.ts';
+export {
+  type LandingOptions,
+  landingPageOf,
+  lockedPagesOf,
+  TODAY_PAGE_KEY,
+} from './nav/landing.ts';
 export { type MenuOptions, menuOf, type OwnOrder } from './nav/menu.ts';
 export {
   loadPage,

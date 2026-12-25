@@ -5,8 +5,10 @@
 // one per record type. `/` with a home page goes there from the route, the previous page and the
 // shell staying until the home page has its data; a `/p/` page stays until the next page's
 // declared reads have answered, which then draws with its data and without a block's loading text;
-// a failed read is the block's own error state; `/` without a home page, the app host, a page that
-// does not open, a signed-out visitor and a locked workspace read no page data. A
+// a failed read is the block's own error state; `/` without a home page goes the same way to
+// "Today" or the first page of the menu, and to no page of a locked module; `/` for a user with no
+// page, the app host, a page that does not open, a signed-out visitor and a locked workspace read
+// no page data. A
 // `MutationObserver` records every state of the screen. Each test loads the app's modules afresh,
 // so the router and the query caches start empty; a hook before the first test has them compiled.
 import { readFileSync } from 'node:fs';
@@ -25,6 +27,10 @@ const fake = vi.hoisted(() => ({
   me: null as unknown,
   /** The home page the resolved configuration names, if any. */
   homePageId: undefined as string | undefined,
+  /** The key of the second page: `today` makes it the page "Today". */
+  secondKey: 'beta_page',
+  /** No page is linked by the menu, so none opens. */
+  noMenu: false,
   /** The page a click on a row of the first page opens, if any. */
   rowOpens: undefined as string | undefined,
   /** `me.get` answers `UNAUTHENTICATED` (a signed-out visitor). */
@@ -38,7 +44,7 @@ const fake = vi.hoisted(() => ({
 }));
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
-  shell: { chooseWorkspace: string; notFoundTitle: string };
+  shell: { chooseWorkspace: string; notFoundTitle: string; nothingSetUp: string };
   records: { list: { loading: string; loadFailed: string } };
 };
 
@@ -107,13 +113,15 @@ const resolvedConfig = () => ({
   version: 1,
   config: {
     recordTypes: [recordType(TYPE_A, 'x_alpha', TITLE_A), recordType(TYPE_B, 'x_beta', TITLE_B)],
-    navigation: [
-      { id: 'i-a', key: 'i_a', label: { en: 'Alpha' }, pageId: PAGE_A, children: [] },
-      { id: 'i-b', key: 'i_b', label: { en: 'Beta' }, pageId: PAGE_B, children: [] },
-    ],
+    navigation: fake.noMenu
+      ? []
+      : [
+          { id: 'i-a', key: 'i_a', label: { en: 'Alpha' }, pageId: PAGE_A, children: [] },
+          { id: 'i-b', key: 'i_b', label: { en: 'Beta' }, pageId: PAGE_B, children: [] },
+        ],
     pages: [
       listPage(PAGE_A, 'Alpha page', TYPE_A, TITLE_A, fake.rowOpens),
-      listPage(PAGE_B, 'Beta page', TYPE_B, TITLE_B),
+      { ...listPage(PAGE_B, 'Beta page', TYPE_B, TITLE_B), key: fake.secondKey },
       listPage(PAGE_HIDDEN, 'Hidden page', TYPE_A, TITLE_A),
     ],
     roles: [],
@@ -239,6 +247,16 @@ const meOf = (over: Record<string, unknown> = {}) => ({
   locked: false,
   support: null,
   ...over,
+});
+
+/** What `me.get` answers of the menu when the first page belongs to a locked module. */
+const lockedPageA = () => ({
+  menu: [
+    { key: 'x', labelKey: 'shell:domain.menu', to: '/module/x', locked: 'plan', pageId: PAGE_A },
+  ],
+  user: [],
+  settings: [],
+  numbers: [],
 });
 
 function gate(): Gate {
@@ -383,6 +401,8 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   fake.host.app = false;
   fake.me = meOf();
   fake.homePageId = undefined;
+  fake.secondKey = 'beta_page';
+  fake.noMenu = false;
   fake.rowOpens = undefined;
   fake.signedOut = false;
   fake.failures = {};
@@ -488,22 +508,66 @@ describe('the / home redirect and the /p/ pages load their data first (QDSN.8)',
     }
   });
 
-  it('(b) / without a home page shows the welcome text, and the app host the picker, reading no page data', async () => {
+  it('(b) / without a home page goes to "Today" with its data, though it is not first in the menu, and reads no other page', async () => {
+    await restart(() => {
+      fake.secondKey = 'today';
+    });
+    const app = await mountApp('/');
+    await pageWithData(app, PAGE_B);
+    expect(app.resolved()).toBe(`/p/${PAGE_B}`);
+    expect(app.seen.some((s) => s.welcome || (s.shell && s.pageId !== PAGE_B))).toBe(false);
+    expect(pageReads().map(([call]) => call)).toEqual([READ_B]);
+  });
+
+  it('(b) / without a home page and without "Today" goes to the first page of the menu that is not locked', async () => {
+    let app = await mountApp('/');
+    await pageWithData(app, PAGE_A);
+    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
+    // From another page the same way, the history entry replaced.
+    await app.go(`/p/${PAGE_B}`);
+    await pageWithData(app, PAGE_B);
+    const entries = window.history.length;
+    const from = app.seen.length;
+    await app.go('/');
+    await pageWithData(app, PAGE_A);
+    expect(window.location.pathname).toBe(`/p/${PAGE_A}`);
+    expect(window.history.length).toBe(entries + 1);
+    expectNoGap(app.seen, from, 'to / without a home page');
+
+    // The first page belongs to a locked module, also when it is the home page or "Today".
+    for (const homePageId of [undefined, PAGE_A]) {
+      await restart(() => {
+        fake.homePageId = homePageId;
+        fake.me = meOf({ shell: lockedPageA() });
+      });
+      app = await mountApp('/');
+      await pageWithData(app, PAGE_B);
+      expect(app.resolved()).toBe(`/p/${PAGE_B}`);
+      expect(fake.counts[READ_A]).toBeUndefined();
+    }
+  });
+
+  it('(b) / without a page shows the welcome text, and the app host the picker, reading no page data', async () => {
+    await restart(() => {
+      fake.noMenu = true;
+    });
     let app = await mountApp('/');
     await vi.waitFor(() => expect(app.now().welcome).toBe(true));
+    expect(app.host.textContent).toContain(en.shell.nothingSetUp);
     expect(app.resolved()).toBe('/');
     await settle();
     expect(pageReads()).toEqual([]);
 
-    // From a page to `/`: the welcome text, nothing read for it.
-    await restart();
+    // From another address to `/`: the welcome text, nothing read for it.
+    await restart(() => {
+      fake.noMenu = true;
+    });
     app = await mountApp(`/p/${PAGE_A}`);
-    await pageWithData(app, PAGE_A);
+    await vi.waitFor(() => expect(app.host.textContent).toContain(en.shell.notFoundTitle));
     await app.go('/');
     await vi.waitFor(() => expect(app.now().welcome).toBe(true));
     expect(app.resolved()).toBe('/');
-    expect(pageReads()).toEqual([[READ_A, fake.counts[READ_A]]]);
-    expect(fake.counts[READ_B]).toBeUndefined();
+    expect(pageReads()).toEqual([]);
 
     // The app host, even with a home page configured: the picker; no page data, no `me`.
     await restart(() => {
@@ -613,19 +677,20 @@ describe('the / home redirect and the /p/ pages load their data first (QDSN.8)',
     const link = app.host.querySelector<HTMLAnchorElement>(
       `[data-slot="sidebar"] a[href="/p/${PAGE_B}"]`,
     );
-    // To the next page (its read held), then to `/` through the router before it loaded.
+    // To the next page (its read held), then to `/` through the router before it loaded: that
+    // leads to the first page of the menu, the open one.
     await act(async () => link?.click());
     await settle();
     expect(fake.counts[READ_B]).toBe(1);
     await app.go('/');
-    await vi.waitFor(() => expect(app.now().welcome).toBe(true));
+    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_A}`));
     await act(async () => fake.gates[READ_B]?.release());
     await settle();
     await pause(100);
     // The late page does not take the user away from where they went.
-    expect(window.location.pathname).toBe('/');
-    expect(app.resolved()).toBe('/');
-    expect(app.now()).toMatchObject({ pageId: null, welcome: true });
+    expect(window.location.pathname).toBe(`/p/${PAGE_A}`);
+    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
+    expect(app.now()).toMatchObject({ pageId: PAGE_A, rows: true, welcome: false });
   });
 
   it("(d) a failed read leaves that block's own error state, never a blank page", async () => {

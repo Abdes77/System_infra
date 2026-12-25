@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from '../db';
 import { ACME as DEVICE_HOST, setDeviceCopy } from '../device/helpers';
-import { call, signIn, tenantHost, unique } from '../helpers';
+import { call, expectToday, signIn, tenantHost, unique } from '../helpers';
 import { emailedCode, signInOnPage } from '../ui';
 import { scanBoth } from './scan';
 
@@ -169,9 +169,7 @@ test('a read-only workspace with its banner, and the payment page of a shut one'
   await page.getByLabel('Subdomain').fill(subdomain);
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
-    timeout: 45_000,
-  });
+  await expectToday(page, host, company, 45_000);
   const failed = await fetch(
     `http://127.0.0.1:12111/mock/subscriptions/${await subscriptionIdOf(subdomain)}/invoice`,
     {

@@ -18,7 +18,7 @@ import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 import { isAway } from './offline-view';
 import { pageChunk } from './page-chunk';
-import { cachedMe, homePageId, loadRuntimePage } from './page-data';
+import { cachedMe, dropNavigation, homePageId, loadRuntimePage } from './page-data';
 import { ModuleView, screenRoutes } from './screens';
 import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
@@ -139,12 +139,13 @@ const authRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
-  // A workspace with a home page goes there from the route (QDSN.8): nothing of `/` shows, the
-  // previous content stays until the home page has loaded, and the history entry is replaced.
-  // Without a home page (or on the app host) it goes on to `Home`, whose effect stays the
+  // A user of a workspace goes to the page they land on from the route (QDSN.8): nothing of `/`
+  // shows, the previous content stays until that page has loaded, and the history entry is replaced.
+  // Without a page (or on the app host) it goes on to `Home`, whose effect stays the
   // fallback. No loop: only `/` goes anywhere. Every visit runs it again.
   gcTime: 0,
   loader: () => {
+    dropNavigation();
     const pageId = homePageId();
     if (pageId !== undefined) {
       throw redirect({ to: '/p/$pageId', params: { pageId }, replace: true });

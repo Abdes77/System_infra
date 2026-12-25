@@ -91,12 +91,19 @@ test('sales: a company, a contact and a deal; the deal moves on the board; the d
     { type: 'deal', labelKey: 'name', name: deal },
   );
 
-  // The sidebar: Sales with Deals (Board, List), Companies and Contacts; Tasks; Notes; no Settings.
+  // The sidebar: Today first, then Dashboard; Sales with Deals (Board, List), Companies and
+  // Contacts; Tasks; Notes; no Settings.
   await page.goto(url(s.pageId('dashboard')));
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
-  for (const name of ['Dashboard', 'Tasks', 'Notes']) {
+  for (const name of ['Today', 'Dashboard', 'Tasks', 'Notes']) {
     await expect(sidebar(page).getByRole('link', { name, exact: true })).toBeVisible();
   }
+  await expect(sidebar(page).getByRole('link')).toHaveText([
+    'Today',
+    'Dashboard',
+    'Tasks',
+    'Notes',
+  ]);
   await sidebar(page).getByText('Sales', { exact: true }).click();
   for (const name of ['Companies', 'Contacts']) {
     await expect(sidebar(page).getByRole('link', { name, exact: true })).toBeVisible();

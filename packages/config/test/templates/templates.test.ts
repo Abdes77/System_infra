@@ -254,7 +254,7 @@ describe('templates', () => {
     ).toEqual(['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']);
   });
 
-  it('crm navigation: dashboard, Sales with Deals (board, list), companies, contacts, tasks, notes, admin-only Settings', () => {
+  it('crm navigation: Today, dashboard, Sales with Deals (board, list), companies, contacts, tasks, notes, admin-only Settings', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const items = doc.objects.filter((o) => o.kind === 'nav_item');
@@ -275,6 +275,7 @@ describe('templates', () => {
           return kids.length ? { [body(o).label.en]: kids } : body(o).label.en;
         });
     expect(tree()).toEqual([
+      'Today',
       'Dashboard',
       { Sales: [{ Deals: ['Board', 'List'] }, 'Companies', 'Contacts'] },
       'Tasks',
@@ -289,6 +290,65 @@ describe('templates', () => {
       for (const kind of ['list', 'detail', 'form', 'new'])
         expect(keys).toContain(`${type}_${kind}`);
     }
+  });
+
+  it('crm has the page Today for every role: my tasks and my deals, everything filtered by the user', () => {
+    const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
+    const doc = parseConfigDoc(t.doc);
+    const page = doc.objects.find((o) => o.kind === 'page' && o.key === 'today');
+    const item = doc.objects.find((o) => o.kind === 'nav_item' && o.key === 'nav_today');
+    const body = page?.body as { title: { en: string }; roles?: string[]; root: BlockNode };
+    // No `roles` on the page, its menu item or a block: a role the company made has it too.
+    expect(body.title).toEqual({ en: 'Today' });
+    expect(JSON.stringify([page, item])).not.toContain('"roles"');
+    expect(item?.body).toEqual({ label: { en: 'Today' }, order: 5, icon: 'sun', pageId: page?.id });
+
+    const nodes = nodesOf(body.root);
+    const label = (n: BlockNode) => {
+      const s = n.settings as { label?: { en: string }; text?: { en: string } };
+      return s.label?.en ?? s.text?.en ?? '';
+    };
+    expect(nodes.map((n) => [n.type, label(n)])).toEqual([
+      ['text', 'This is what waits for you. What your role cannot open is not listed here.'],
+      ['figure', 'My tasks due'],
+      ['text', '## Waiting for you'],
+      ['list', ''],
+      ['figure', 'My open deals'],
+      ['list', ''],
+    ]);
+    // A row opens in the drawer, and "New record" opens the form there.
+    const idOf = (key: string) => doc.objects.find((o) => o.kind === 'page' && o.key === key)?.id;
+    expect(nodes.filter((n) => n.type === 'list').map((n) => n.on)).toEqual(
+      ['task', 'deal'].map((type) => ({
+        rowClick: {
+          do: 'openDrawer',
+          pageId: idOf(`${type}_detail`),
+          params: { item: { field: 'id' } },
+        },
+        create: { do: 'openDrawer', pageId: idOf(`${type}_new`) },
+      })),
+    );
+    // A heading stands under the figure of its type: without the right on it both are gone.
+    const field = (typeKey: string, key: string) => {
+      const type = doc.objects.find((o) => o.kind === 'record_type' && o.key === typeKey);
+      return doc.objects.find(
+        (o) =>
+          o.kind === 'field' && o.key === key && (o.body as { typeId: string }).typeId === type?.id,
+      );
+    };
+    const mine = [field('task', 'assignee'), field('deal', 'owner')];
+    for (const f of mine) expect(f?.body, f?.key).toMatchObject({ indexed: true });
+    const reads = nodes.filter((n) => n.type !== 'text');
+    expect(reads).toHaveLength(4);
+    reads.forEach((n, i) => {
+      const { filter } = n.settings as { filter: { root: { op: string; args: unknown[] } } };
+      expect(filter.root.op, n.id).toBe('and');
+      expect(filter.root.args[0], n.id).toEqual({
+        op: 'eq',
+        left: { field: mine[i < 2 ? 0 : 1]?.id },
+        right: { var: 'user.id' },
+      });
+    });
   });
 
   it('every folder has template.json and objects', () => {

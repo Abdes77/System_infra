@@ -2,7 +2,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { psql } from '../tools/db/lib.mjs';
-import { call, openSettings, settingsNames, signIn, tenantHost, unique } from './helpers';
+import {
+  call,
+  expectToday,
+  openSettings,
+  settingsNames,
+  signIn,
+  tenantHost,
+  unique,
+} from './helpers';
 import { emailedCode } from './ui';
 
 const ACME = tenantHost('acme');
@@ -95,7 +103,7 @@ test('invite, accept, change roles, hit the seat limit, revoke and remove', asyn
   await guestPage.getByRole('button', { name: 'Send code' }).click();
   await guestPage.getByLabel('Code').fill(await emailedCode(guest, before));
   await guestPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(guestPage).toHaveURL(`http://${ACME}/`);
+  await expectToday(guestPage, ACME, 'Acme');
   const me = await call(guestPage, ACME, 'me.get');
   expect(me.status).toBe(200);
   expect(me.data.roles.map((r: { key: string }) => r.key)).toEqual(['sales']);

@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { call, tenantHost, unique } from './helpers';
+import { call, expectToday, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -79,7 +79,7 @@ test('two seats bought at signup: one colleague joins, a second invitation is re
   await expect(page).toHaveURL(new RegExp(`^http://${subdomain}\\.ws\\.localhost:3000/`), {
     timeout: 45_000,
   });
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible();
+  await expectToday(page, host, company);
 
   // The owner sees the two seats bought: one used (the owner), two in all.
   await page.goto(`http://${host}/settings/members`);
@@ -104,7 +104,7 @@ test('two seats bought at signup: one colleague joins, a second invitation is re
   await colleaguePage.getByRole('button', { name: 'Send code' }).click();
   await colleaguePage.getByLabel('Code').fill(await emailedCode(colleague, before));
   await colleaguePage.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(colleaguePage).toHaveURL(`http://${host}/`);
+  await expectToday(colleaguePage, host, company);
   const me = await call(colleaguePage, host, 'me.get');
   expect(me.status).toBe(200);
   expect(me.data.tenant.subdomain).toBe(subdomain);

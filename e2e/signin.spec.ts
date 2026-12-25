@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { api, call, legacyHost, signIn, tenantHost } from './helpers';
+import { api, call, expectToday, legacyHost, signIn, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
 const ACME = tenantHost('acme');
@@ -9,7 +9,7 @@ const GLOBEX = tenantHost('globex');
 const GALLERY = tenantHost('gallery');
 
 const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first();
-/** The gallery pages outside the admin group: one per page file not named `admin-*`. */
+/** The gallery's own pages outside the admin group: one per page file not named `admin-*`. */
 const memberPages = readdirSync(join(import.meta.dirname, 'fixtures', 'gallery')).filter(
   (f) => f.endsWith('.json') && !f.startsWith('admin-'),
 ).length;
@@ -42,11 +42,8 @@ test('acme shows its name, logo and colours, and signing in lands in the shell',
   expect(await variable('--accent')).toBe('#f59e0b');
 
   await signInOnPage(page, ACME, 'admin@acme.test');
-  await expect(page).toHaveURL(`http://${ACME}/`);
+  await expectToday(page, ACME, branding.data.name);
   await expect(sidebar(page).getByText(branding.data.name)).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: `Welcome to ${branding.data.name}` }),
-  ).toBeVisible();
   expect(await variable('--primary')).toBe('#0f766e');
 
   // The user menu signs out; the session is gone afterwards.
@@ -92,7 +89,8 @@ test('the navigation follows the roles', async ({ browser }) => {
   await member.goto(`http://${GALLERY}/`);
   await expect(sidebar(member).getByRole('link', { name: 'Home' })).toBeVisible();
   await expect(sidebar(member).getByText('Admin area')).toHaveCount(0);
-  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages);
+  // Its own pages and Today, which the CRM template brings for every role.
+  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 1);
 
   await member.goto(`http://${GALLERY}/p/${notes.id}`);
   await expect(member.getByRole('heading', { name: 'Page not found' })).toBeVisible();
@@ -109,7 +107,7 @@ test('the navigation follows the roles', async ({ browser }) => {
 test('a session on acme is not a session on globex', async ({ page }) => {
   await signIn(page, 'admin@acme.test', ACME);
   await page.goto(`http://${ACME}/`);
-  await expect(page).toHaveURL(`http://${ACME}/`);
+  await expectToday(page, ACME, 'Acme');
 
   await page.goto(`http://${GLOBEX}/`);
   await expect(page).toHaveURL(`http://${GLOBEX}/login`);
@@ -122,7 +120,7 @@ test('signing in on app.localhost hands the user over to acme.ws.localhost', asy
   await signInOnPage(page, APP, 'multi@demo.test');
   await expect(page).toHaveURL(`http://${APP}/`);
   await page.getByRole('button', { name: /acme/i }).click();
-  await expect(page).toHaveURL(`http://${ACME}/`);
+  await expectToday(page, ACME, 'Acme');
   expect(ACME).toMatch(/^acme\.ws\.localhost:\d+$/);
   await expect(page.locator('[data-slot="user-menu"]')).toContainText('multi@demo.test');
   const me = await call(page, ACME, 'me.get');
