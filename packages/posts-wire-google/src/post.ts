@@ -130,10 +130,9 @@ function mediaOf({ media }: SendPlan) {
 
 function bodyOf(t: SendPlan): object {
   const topic = topicOf(t.options);
-  if (topic === 'offer') {
-    if (Object.hasOwn(t.options, 'button')) refuse('an offer takes no button');
-    // Google ignores the button of an offer, and the link in it would vanish.
-    if (t.link !== null) refuse('an offer takes no link, its address is an answer of its own');
+  // Google ignores the button of an offer (`topicOf` refuses one), and the link in it would vanish.
+  if (topic === 'offer' && t.link !== null) {
+    refuse('an offer takes no link, its address is an answer of its own');
   }
   const event = topic === 'standard' ? null : eventOf(t);
   const offer = topic === 'offer' ? offerOf(t) : null;

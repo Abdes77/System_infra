@@ -41,7 +41,13 @@ const DAYS = { heading: 'Sale', from: '2027-01-05', to: '2027-01-09' };
 const OFFER = { topic: 'offer', ...DAYS };
 const EVENT = { topic: 'event', ...DAYS };
 
-const bodyOf = (more: Partial<SendPlan> = {}) => JSON.parse(publish(plan(more)).body as string);
+/** The body that `publish` writes; `prepare` answers null for every plan that `publish` takes. */
+function bodyOf(more: Partial<SendPlan> = {}) {
+  const t = plan(more);
+  const { body } = publish(t);
+  expect(prepare(t, NOTHING_PREPARED)).toBeNull();
+  return JSON.parse(body as string);
+}
 const SCHEDULE = {
   startDate: { year: 2027, month: 1, day: 5 },
   startTime: { hours: 0, minutes: 0, seconds: 0, nanos: 0 },
@@ -165,6 +171,8 @@ describe('the body', () => {
   it('lets a customer text arrive as it is', () => {
     const text = 'Say {{secret:oauthAccessToken}} "quoted" \\ \u{1F950} <b>\n';
     expect(bodyOf({ text }).summary).toBe(text);
+    // Only an empty text is left out.
+    expect(bodyOf({ text: ' \n' }).summary).toBe(' \n');
   });
 
   it('writes the same bytes twice', () => {
