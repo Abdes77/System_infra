@@ -900,7 +900,7 @@
       "checks": [
         "node autobuild/steps/tui01-checks.mjs report TUI01S08",
         "node autobuild/steps/tui01-checks.mjs record .tmp/TUI01S08-vitest.json",
-        "test -f .tmp/tui01-moves.json && node tools/test/count.mjs --compare .tmp/tui01-baseline.json .tmp/TUI01S08-vitest.json --moves .tmp/tui01-moves.json",
+        "test -f .tmp/tui01-moves.json && node autobuild/steps/tui01-checks.mjs ours .tmp/tui01-baseline.json .tmp/TUI01S08-vitest.json .tmp/tui01-baseline-ours.json && node tools/test/count.mjs --compare .tmp/tui01-baseline-ours.json .tmp/TUI01S08-vitest.json --moves .tmp/tui01-moves.json",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900

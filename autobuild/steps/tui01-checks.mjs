@@ -6,10 +6,13 @@
 //   record <file>   a vitest JSON record without a failure, newer than the last change of code
 //   suite <id>      the entry of docs/acceptance/suites.json, written by `pnpm accept:run --only <id>`: result "pass"
 //                   (for a browser suite that means its full count of tests), taken after the last change of code
+//   ours <baseline> <record> <out>   writes the baseline without the tests MAIN itself renamed or removed, for
+//                   `tools/test/count.mjs --compare`: a test is left out only when it is missing from the record AND main
+//                   changed its file since the baseline's commit AND the file here is main's file to the byte
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 
-const [what, arg] = process.argv.slice(2);
+const [what, arg, ...more] = process.argv.slice(2);
 const stop = (message) => {
   console.error(`tui01-checks: ${message}`);
   process.exit(1);
@@ -55,4 +58,42 @@ if (what === 'report') {
   console.log(`${arg}: ${entry.result}, ${entry.seconds} s, ${entry.at}, ${JSON.stringify(entry.counts ?? {})}`);
   if (entry.result !== 'pass' || entry.exitCode !== 0) stop(`${arg} did not pass`);
   newerThanCode(Date.parse(entry.at), ['e2e', 'playwright.config.ts', 'pnpm-lock.yaml']);
-} else stop('usage: report <step> | shell [max kB] | record <file> | suite <id>');
+} else if (what === 'ours') {
+  const [record, out] = more;
+  if (!arg || !record || !out) stop('ours needs <baseline> <record> <out>');
+  const b = JSON.parse(readFileSync(arg, 'utf8'));
+  const main = git('merge-base', 'HEAD', 'origin/main').trim();
+  const names = (from, to) => new Set(git('diff', '--name-only', '--no-renames', from, ...(to ? [to] : [])).split('\n'));
+  const mains = names(b.commit, main);
+  const differs = names(main); // the working tree against main
+  const root = `${process.cwd()}/`;
+  const now = new Map();
+  for (const file of JSON.parse(readFileSync(record, 'utf8')).testResults) {
+    const f = file.name.startsWith(root) ? file.name.slice(root.length) : file.name;
+    for (const a of file.assertionResults) {
+      const key = `${f}\0${[...(a.ancestorTitles ?? []), a.title].join(' > ')}`;
+      now.set(key, (now.get(key) ?? 0) + 1);
+    }
+  }
+  let left = 0;
+  const files = new Set();
+  for (const [f, entry] of Object.entries(b.files)) {
+    if (!mains.has(f) || differs.has(f)) continue;
+    for (const [name, [count, skipped]] of Object.entries(entry.names)) {
+      const have = now.get(`${f}\0${name}`) ?? 0;
+      if (have >= count) continue;
+      left += count - have;
+      files.add(f);
+      if (have === 0) delete entry.names[name];
+      else entry.names[name] = [have, Math.min(skipped, have)];
+    }
+    entry.tests = Object.values(entry.names).reduce((n, [c]) => n + c, 0);
+    entry.skipped = Object.values(entry.names).reduce((n, [, s]) => n + s, 0);
+    if (entry.tests === 0) delete b.files[f];
+  }
+  b.tests = Object.values(b.files).reduce((n, e) => n + e.tests, 0);
+  b.skipped = Object.values(b.files).reduce((n, e) => n + e.skipped, 0);
+  writeFileSync(out, JSON.stringify(b));
+  console.log(`main ${main.slice(0, 9)} itself renamed or removed ${left} tests of the baseline in ${files.size} files:`);
+  for (const f of [...files].sort()) console.log(`  ${f}: ${git('log', '-1', '--format=%h %s', main, '--', f).trim()}`);
+} else stop('usage: report <step> | shell [max kB] | record <file> | suite <id> | ours <baseline> <record> <out>');
