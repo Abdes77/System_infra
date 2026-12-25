@@ -45,7 +45,10 @@ export interface GateTest {
 export interface Confirm {
   codes: readonly string[];
   rev: number;
-  /** Compared when it is there; other amounts than those of the draft now are not confirmed. */
+  /**
+   * Compared whenever they are there, also when no value is missing any more: a start with other
+   * amounts than those of the draft now is refused.
+   */
   amounts?: Json;
 }
 
@@ -68,7 +71,7 @@ export interface GateRun {
 
 /**
  * `limitsRev`: the revision of the list the versions were checked against. `waived`: the codes without
- * a value. `confirmedBy`: the staff member who confirmed exactly these.
+ * a value. `confirmedBy`: the staff member who confirmed exactly these; nobody when none is missing.
  */
 export type GateAnswer =
   | { ok: true; limitsRev?: number; waived?: readonly string[]; confirmedBy?: string }
@@ -162,7 +165,10 @@ async function versionRefusal(
 
 type ToConfirm = { codes: string[]; rev: number; amounts: Record<string, Json> };
 
-/** What a staff member confirms: the codes without a value, the draft's `rev`, the amounts by version. */
+/**
+ * What a staff member confirms: the codes without a value, the draft's `rev`, the amounts by version.
+ * Throws when the kind does not say them: nobody could see what he confirms.
+ */
 async function toConfirm(
   kind: TestKind,
   { versions, rev }: GateTest,
@@ -172,23 +178,22 @@ async function toConfirm(
   const amounts: ToConfirm['amounts'] = {};
   for (const { key, ref, content } of versions) {
     // `defineTestKind` takes no kind that confirms and has no `amounts`.
-    const found = await kind.amounts?.(read, { ref, content });
-    if (found) {
-      const { lowMinor, highMinor, currency } = found;
-      amounts[key] = { lowMinor, highMinor, currency };
-    }
+    const { lowMinor, highMinor, currency } = (await kind.amounts?.(read, { ref, content })) ?? {};
+    const isSaid = Number.isSafeInteger(lowMinor) && Number.isSafeInteger(highMinor) && currency;
+    if (!isSaid) throw new Error(`the kind ${kind.key} does not say the amounts of version ${key}`);
+    amounts[key] = { lowMinor, highMinor, currency } as Json;
   }
   return { codes, rev, amounts };
 }
 
-/** Whether exactly these codes were confirmed, in any order, and no other amounts than these. */
-function isConfirmed(sent: Confirm, { codes, amounts }: ToConfirm): boolean {
+/** Whether no other amounts than these were sent. */
+const isAsShown = (sent: Confirm, { amounts }: ToConfirm): boolean =>
+  sent.amounts === undefined || canonicalJson(sent.amounts) === canonicalJson(amounts);
+
+/** Whether exactly these codes were confirmed, in any order. */
+function areConfirmed(sent: Confirm, { codes }: ToConfirm): boolean {
   const set = new Set(sent.codes);
-  return (
-    set.size === codes.length &&
-    codes.every((code) => set.has(code)) &&
-    (sent.amounts === undefined || canonicalJson(sent.amounts) === canonicalJson(amounts))
-  );
+  return set.size === codes.length && codes.every((code) => set.has(code));
 }
 
 /**
@@ -215,10 +220,16 @@ export async function startGate(test: GateTest, run: GateRun): Promise<GateAnswe
   }
 
   const passed = { ok: true, limitsRev: limits.rev, waived: codes } as const;
-  if (codes.length === 0 || !kind.confirmsMissing) return passed;
-  const { by, confirm } = run;
+  if (!kind.confirmsMissing) return passed;
+  const { by } = run;
+  // Nobody but staff confirms, so what anybody else sent is not looked at.
+  const sent = by.origin === 'staff' ? run.confirm : undefined;
+  if (codes.length === 0 && sent?.amounts === undefined) return passed;
   const detail = await toConfirm(kind, test, codes, run.read);
-  if (by.origin === 'staff' && confirm && isConfirmed(confirm, detail)) {
+  const isSeen = sent !== undefined && isAsShown(sent, detail);
+  // The versions were just held to every value, so codes that were confirmed before stop nothing.
+  if (codes.length === 0) return isSeen ? passed : { ok: false, code: 'changed_since', detail };
+  if (by.origin === 'staff' && isSeen && areConfirmed(sent, detail)) {
     return { ...passed, confirmedBy: by.staffId };
   }
   return { ok: false, code: 'limits_missing', detail };

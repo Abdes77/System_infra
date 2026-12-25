@@ -5,11 +5,12 @@ import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import type { TestInput } from '@erp/experiments';
-import { type By, ExperimentError, lockSubject } from '@erp/server/experiments';
+import { type By, type Confirm, ExperimentError, lockSubject } from '@erp/server/experiments';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
 import { policySeamForTests } from '../../../server/src/experiments/policy.ts';
 import { startPlatformTest } from '../../src/experiments/index.ts';
+import { forgetThings, putThing, thingsOf } from './apply-kinds.ts';
 import {
   AI,
   EACH,
@@ -553,6 +554,268 @@ describe('a kind that confirms amounts', () => {
       await start(id, CODES);
       expect(await side.read(id)).toMatchObject({ waived: [], waivedBy: null });
     });
+  });
+});
+
+describe('the amounts that staff sent as confirmed', () => {
+  type Sent = Required<Confirm>;
+  const ALL = { price_floor: 500, 'each_floor:EUR': 500 };
+  const amount = (minor: number) => ({ lowMinor: minor, highMinor: minor, currency: 'EUR' });
+  const amounts = (b: number) => ({ a: amount(900), b: amount(b) });
+  let side: Side;
+  beforeAll(() => {
+    side = sides.platform;
+  });
+  const confirms = (over: Parameters<typeof gateKind>[1] = {}) =>
+    gateKind('platform', { limits: [FLOOR, EACH, REVIEWED], confirmsMissing: true, ...over });
+  const start = (id: string, sent?: Confirm, by: By = STAFF) =>
+    db.transaction((tx) => startPlatformTest(tx, id, by, sent ?? { codes: [], rev: 1 }));
+  const refusedWith = async (id: string, sent?: Confirm, by?: By) => {
+    const { code, detail } = await changesNothing(side, id, () => start(id, sent, by));
+    return { code, detail };
+  };
+
+  /** A draft of `kind` whose `b` is `ref` and costs `price`, and what staff were shown of it. */
+  async function shown(kind: GateKind, ref = 'new', price = 700) {
+    kind.facts.set(ref, { price });
+    const id = await side.create(input(kind, 2_000, { versions: [thing('old'), thing(ref)] }));
+    const { code, detail } = await refusedWith(id);
+    expect(code).toBe('limits_missing');
+    return { id, sent: detail as unknown as Sent };
+  }
+  /** The same once the list is complete. */
+  async function completed(kind = confirms()) {
+    const draft = await shown(kind);
+    expect(draft.sent).toEqual({
+      codes: ['price_floor', 'each_floor:EUR'],
+      rev: 1,
+      amounts: amounts(700),
+    });
+    await saveList(kind.key, ALL);
+    return { kind, ...draft };
+  }
+
+  it('changed by themselves, with a list that is complete by now: they are shown again', async () => {
+    const { kind, id, sent } = await completed();
+    kind.facts.set('new', { price: 650 });
+    const now = { codes: [], rev: 1, amounts: amounts(650) };
+    expect(await refusedWith(id, sent)).toEqual({ code: 'changed_since', detail: now });
+    await start(id, now);
+    expect(await side.read(id)).toMatchObject({ state: 'running', waived: [] });
+  });
+
+  it('of another draft with the same rev, with a list that is complete by now', async () => {
+    const kind = confirms();
+    const { sent } = await shown(kind);
+    const cheap = await shown(kind, 'cheap', 501);
+    expect(cheap.sent.rev).toBe(sent.rev);
+    await saveList(kind.key, ALL);
+    const now = { codes: [], rev: 1, amounts: amounts(501) };
+    expect(await refusedWith(cheap.id, sent)).toEqual({ code: 'changed_since', detail: now });
+  });
+
+  it.each<[string, Confirm['amounts']]>([
+    ['another currency', { a: amount(900), b: { ...amount(700), currency: 'SEK' } }],
+    ['another highest amount', { a: amount(900), b: { ...amount(700), highMinor: 701 } }],
+    ['the two the other way round', { a: amount(700), b: amount(900) }],
+    ['a version less', { a: amount(900) }],
+    ['a version more', { ...amounts(700), c: amount(700) }],
+    ['texts for numbers', { a: amount(900), b: { ...amount(700), lowMinor: '700' } }],
+    ['none', {}],
+    ['null', null],
+  ])('are not those of the draft: %s', async (_, other) => {
+    const { id, sent } = await completed();
+    expect(await refusedWith(id, { ...sent, amounts: other as never })).toEqual({
+      code: 'changed_since',
+      detail: { codes: [], rev: 1, amounts: amounts(700) },
+    });
+  });
+
+  it('are those of now: codes that have a value by now stop nothing and are not waived', async () => {
+    const { id, sent } = await completed();
+    const turned = {
+      b: { currency: 'EUR', highMinor: 700, lowMinor: 700 },
+      a: { highMinor: 900, currency: 'EUR', lowMinor: 900 },
+    };
+    await start(id, { ...sent, amounts: turned });
+    expect(await side.read(id)).toMatchObject({
+      state: 'running',
+      limitsRev: 1,
+      waived: [],
+      waivedBy: null,
+      waivedRev: null,
+    });
+  });
+
+  it('are those of now, and a code is missing that nobody confirmed', async () => {
+    const { kind, id, sent } = await completed();
+    kind.currencies.push('SEK');
+    const more = { codes: ['each_floor:SEK'], rev: 1, amounts: amounts(700) };
+    for (const codes of [sent.codes, []]) {
+      const refused = await refusedWith(id, { ...sent, codes });
+      expect(refused).toEqual({ code: 'limits_missing', detail: more });
+    }
+    // A list that lost its values between the second look and the confirmation asks for all again.
+    await saveList(kind.key, { price_floor: null, 'each_floor:EUR': null });
+    const all = { ...more, codes: [...sent.codes, 'each_floor:SEK'] };
+    expect(await refusedWith(id, more)).toEqual({ code: 'limits_missing', detail: all });
+    await start(id, all);
+    expect(await side.read(id)).toMatchObject({ waived: all.codes, waivedBy: STAFF_ID });
+  });
+
+  it('were not sent, and no value is missing: it starts', async () => {
+    const { kind, id } = await completed();
+    kind.facts.set('new', { price: 650 });
+    await start(id);
+    expect(await side.read(id)).toMatchObject({ state: 'running', waived: [], waivedBy: null });
+  });
+
+  it('are no word of anybody but staff', async () => {
+    for (const by of [AI, KIND_ITSELF, { origin: 'watch' } as const]) {
+      const kind = confirms();
+      const { id, sent } = await shown(kind);
+      const refused = await refusedWith(id, sent, by);
+      expect(refused, by.origin).toEqual({ code: 'limits_missing', detail: sent });
+      // With every value there nobody has to confirm, so what it sent is not looked at.
+      await saveList(kind.key, ALL);
+      await start(id, { ...sent, amounts: amounts(1) }, by);
+      expect(await side.read(id), by.origin).toMatchObject({ state: 'running', waivedBy: null });
+    }
+  });
+
+  it('that break a value saved since are refused by that limit', async () => {
+    const { kind, id, sent } = await completed();
+    kind.facts.set('new', { price: 499 });
+    expect(await refusedWith(id, sent)).toEqual({ code: 'price_floor', detail: { version: 'b' } });
+  });
+
+  it.each<[string, () => unknown]>([
+    [
+      'it throws',
+      () => {
+        throw new Error('the prices are away');
+      },
+    ],
+    ['nothing', () => null],
+    ['no number', () => ({ ...amount(700), lowMinor: Number.NaN })],
+    ['an amount left out', () => ({ lowMinor: 700, currency: 'EUR' })],
+    ['no currency', () => ({ ...amount(700), currency: undefined })],
+  ])('cannot be read, %s: nothing starts, whatever is missing', async (_, answer) => {
+    let isAway = false;
+    const kind = confirms({
+      amounts: async (_read, { ref }) =>
+        (isAway && ref === 'new' ? answer() : amount(ref === 'new' ? 700 : 900)) as never,
+    });
+    const { id, sent } = await shown(kind);
+    for (const values of [null, ALL]) {
+      if (values) await saveList(kind.key, values);
+      isAway = true;
+      const before = await side.written(id);
+      await expect(start(id, sent)).rejects.toThrow(/prices are away|amounts of version b/);
+      expect(await side.written(id)).toEqual(before);
+      isAway = false;
+    }
+    await start(id, sent);
+  });
+
+  it('at once with a save of the last value and a change of the amounts, 50 times in both orders', {
+    timeout: 180_000,
+  }, async () => {
+    // Where in the start the other two begin; nobody waits for them there.
+    const points = ['before', 'current', 'facts', 'amounts', 'said'] as const;
+    const own: string[] = [];
+    const seen = new Map<string, number>();
+    try {
+      for (let round = 0; round < 100; round += 1) {
+        const point = points[Math.floor(round / 2) % points.length];
+        let begin: (() => void) | null = null;
+        const at = (now: (typeof points)[number]) => {
+          if (now !== point) return;
+          begin?.();
+          begin = null;
+        };
+        /** What the kind said the challenger costs since the start began; 0: it was not asked. */
+        let said = 0;
+        const kind: GateKind = confirms({
+          current: async () => {
+            at('current');
+            return thing('old');
+          },
+          facts: async (_read, { ref }) => {
+            at('facts');
+            return { price: ref === 'new' ? 700 : 900, currency: 'EUR', reviewed: true };
+          },
+          // A value the draft does not hold and no limit sees.
+          amounts: async (_read, { ref }) => {
+            if (ref !== 'new') return amount(900);
+            at('amounts');
+            const now = Number((await thingsOf(kind.key)).get('price'));
+            said = now;
+            at('said');
+            return amount(now);
+          },
+        });
+        own.push(kind.key);
+        await putThing(kind.key, 'price', '700');
+        await saveList(kind.key, { price_floor: 500 });
+        const { id, sent } = await shown(kind);
+        expect(sent).toMatchObject({ codes: ['each_floor:EUR'], amounts: amounts(700) });
+        const before = await side.written(id);
+
+        said = 0;
+        const work = [() => saveList(kind.key, ALL), () => putThing(kind.key, 'price', '650')];
+        if (round % 2) work.reverse();
+        let others: Promise<unknown[]> | null = null;
+        const beginOthers = () => {
+          others ??= Promise.all(work.map((fn) => fn()));
+        };
+        begin = beginOthers;
+        at('before');
+        const [started] = await Promise.allSettled([start(id, sent)]);
+        const asked = said;
+        beginOthers();
+        await others;
+
+        const why = codeOf(started);
+        seen.set(why, (seen.get(why) ?? 0) + 1);
+        if (started.status === 'fulfilled') {
+          expect(asked, `round ${round}, from ${point}`).toBe(700);
+          expect((await side.read(id)).state).toBe('running');
+          continue;
+        }
+        expect(['limits_missing', 'changed_since']).toContain(why);
+        expect(started.reason.detail.amounts).toEqual(amounts(650));
+        expect(await side.written(id)).toEqual(before);
+        // What it says now can be confirmed, whichever came first.
+        const again = await refusedWith(id, sent);
+        expect(again).toEqual({
+          code: 'changed_since',
+          detail: { codes: [], rev: 1, amounts: amounts(650) },
+        });
+        await start(id, again.detail as unknown as Confirm);
+      }
+    } finally {
+      await forgetThings(own);
+    }
+    // Both came first at times.
+    for (const why of ['ok', 'changed_since']) expect(seen.get(why) ?? 0, why).toBeGreaterThan(0);
+  });
+
+  it('cannot be sent for a test of a tenant: no kind there confirms, and the home takes the rev alone', async () => {
+    expect(() => gateKind('tenant', { confirmsMissing: true })).toThrow('confirmsMissing: scope');
+    const tenant = sides.tenant;
+    const asked: unknown[] = [];
+    const kind = gateKind('tenant', {
+      amounts: async () => {
+        asked.push('amounts');
+        return amount(1);
+      },
+    });
+    const id = await tenant.create(input(kind));
+    const opts = { rev: 1, codes: ['price_floor'], amounts: amounts(1), confirm: { rev: 1 } };
+    await tenant.start(id, STAFF, opts);
+    expect(await tenant.read(id)).toMatchObject({ state: 'running', waivedBy: null });
+    expect(asked).toEqual([]);
   });
 });
 

@@ -104,7 +104,7 @@ describe('arguments', () => {
       fault: 'half-bound',
     });
     expect(parseArgs(['--plant', 'missing-fact']).plants).toEqual(['missing-fact']);
-    expect(parseArgs(['--only', 'KTB5', '--plant', 'all']).plants).toHaveLength(26);
+    expect(parseArgs(['--only', 'KTB5', '--plant', 'all']).plants).toHaveLength(27);
   });
 
   it('refuses what is unknown, incomplete or contradictory', () => {
@@ -434,9 +434,9 @@ describe('the histories (KTB6)', () => {
     expect(again).toEqual(first);
   });
 
-  it('all 26 planted faults are found, each by the rule it breaks', () => {
+  it('all 27 planted faults are found, each by the rule it breaks', () => {
     const { lines, areAllFound } = findPlants(Object.keys(FAULTS));
-    expect(lines.at(-1)).toBe('26 of 26 found');
+    expect(lines.at(-1)).toBe('27 of 27 found');
     expect(areAllFound).toBe(true);
     for (const [i, { rule }] of Object.values(FAULTS).entries()) {
       expect(lines[i]).toContain(`found by rule ${rule}, seed 4307, history `);

@@ -290,10 +290,12 @@ export async function forecastAhead(
 /**
  * Starts a draft. `confirm.rev` is the rev the caller saw and is needed for every start: without it
  * `invalid` (path `rev`), another one `changed_since`. A kind that confirms amounts answers
- * `limits_missing` until a staff member sends exactly the `codes` it named; that refusal and
- * `changed_since` hold `{ codes, rev, amounts }` in `detail`. The subject is locked before the row, so
- * that nothing of it is put into use or taken back while the gate looks at it. After a refusal the
- * caller's transaction can go on. `forecast`: what `forecastAhead` answered before the transaction for
+ * `limits_missing` until a staff member sends exactly the `codes` it named. The `amounts` he sends with
+ * them are compared also when no code is missing any more; other ones than those of the draft now are
+ * then `changed_since`. Both refusals hold `{ codes, rev, amounts }` as they are now in `detail`, but for
+ * a `changed_since` because something else than version `a` is in use. The subject is locked before the
+ * row, so that nothing of it is put into use or taken back while the gate looks at it. After a refusal
+ * the caller's transaction can go on. `forecast`: what `forecastAhead` answered before the transaction for
  * the same `confirm`; left out, the test has none.
  */
 export async function startPlatformTest(

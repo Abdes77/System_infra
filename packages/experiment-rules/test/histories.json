@@ -330,6 +330,24 @@
     ]
   },
   {
+    "name": "a fact of another type passes while its staff limit has no value",
+    "fault": "fact-of-another-type",
+    "rule": 1,
+    "events": [
+      {
+        "type": "act",
+        "act": "send",
+        "part": true,
+        "unit": "a",
+        "facts": {
+          "a": {
+            "reviewed": "yes"
+          }
+        }
+      }
+    ]
+  },
+  {
     "name": "a currency without a value passes",
     "fault": "currency-no-value",
     "rule": 1,

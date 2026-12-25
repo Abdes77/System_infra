@@ -60,6 +60,13 @@ function canTake(op: LimitSpec['op'], fact: unknown): fact is FactValue {
   }
 }
 
+/**
+ * Whether the fact is of the type of a staff limit. A limit with a list is about one text or several; under `is`,
+ * which compares the whole, one text is no list.
+ */
+const isAbout = (type: StaffSpec['value']['type'], op: LimitSpec['op'], fact: FactValue): boolean =>
+  isOfType(type, fact) || (type === 'list' && op !== 'is' && isText(fact));
+
 /** What must hold. A limit value that does not fit the `op` holds for nothing. */
 function holds(op: LimitSpec['op'], fact: FactValue, value: FactValue): boolean {
   if (op === 'is') return fact === value;
@@ -91,6 +98,7 @@ function refusalBy(
   if ('fixed' in spec.value) {
     return holds(spec.op, fact, spec.value.fixed) ? null : refuse(spec.kind);
   }
+  if (!isAbout(spec.value.type, spec.op, fact)) return refuse('fact_missing');
   const currency = own(facts, 'currency');
   if (spec.value.per === 'currency' && !isCurrency(currency)) return refuse('fact_missing');
   const { key, value, wrong } = staffLimit(spec as StaffSpec, values, currency);

@@ -1,8 +1,8 @@
-// The 26 planted faults of KTB6. Each wraps one part of the engine (`PARTS` of histories.mjs) and makes one mistake;
+// The 27 planted faults of KTB6. Each wraps one part of the engine (`PARTS` of histories.mjs) and makes one mistake;
 // the judge must name the rule that this mistake breaks. A fault that is not found means that the histories, or the
 // judge, would not see that mistake in the real code either. The eight before the last two were added by the review
 // (TAB7S07): until then the judge saw none of them. The last two are about the watched winner that stands in for an old
-// version that a limit refuses (TAB3S09b).
+// version that a limit refuses (TAB3S09b). `fact-of-another-type` is what the rule did until TAB3S09d.
 
 import { playRandom } from './histories.mjs';
 import { LIMITS } from './judge.mjs';
@@ -117,6 +117,24 @@ export const FAULTS = {
         const isNoneLeft = known.every((spec) => spec.act !== act);
         if (isNoneLeft && known.length < specs.length) return { ok: true };
         return parts.checkFacts(known, limits, act, facts, missing);
+      },
+    }),
+  },
+  'fact-of-another-type': {
+    says: 'the type of a fact is not looked at while its staff limit has no value',
+    rule: 1,
+    plant: (parts) => ({
+      ...parts,
+      checkFacts: (specs, limits, act, facts, missing) => {
+        // `is` compares any single value, so only the type of the limit says what the fact must be.
+        const isPassed = ({ op, code, fact, value }) =>
+          value.staff &&
+          op === 'is' &&
+          ['string', 'number', 'boolean'].includes(typeof facts[fact]) &&
+          limits.values[code] === undefined &&
+          (missing === 'skip' || missing.waived.includes(code));
+        const left = specs.filter((spec) => spec.act !== act || !isPassed(spec));
+        return parts.checkFacts(left, limits, act, facts, missing);
       },
     }),
   },

@@ -1894,6 +1894,356 @@
     }
   },
   {
+    "name": "a staff switch without a value, waived: a text is no switch",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "timer": "no"
+      },
+      "missing": {
+        "waived": ["timer"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "timer",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff switch without a value, waived: 0 is no switch",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "timer": 0
+      },
+      "missing": {
+        "waived": ["timer"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "timer",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff switch without a value, skip: a text is no switch",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "timer": "no"
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "timer",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff switch without a value, skip: 0 is no switch",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "timer": 0
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "timer",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff switch with a value: a text is no switch, not one that differs",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "timer": true
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "timer": "yes"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "timer",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff switch without a value, waived: false is a fact",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "timer": false
+      },
+      "missing": {
+        "waived": ["timer"]
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "a staff number under `is` without a value, waived: a text is no number",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "pieces",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "pieces",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "number"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "pieces": "1"
+      },
+      "missing": {
+        "waived": ["pieces"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "pieces",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff number under `is` without a value, skip: true is no number",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "pieces",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "pieces",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "number"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "pieces": true
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "pieces",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff number under `is` with a value: the text \"1\" is no number, not another one",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "pieces",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "pieces",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "number"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "pieces": 1
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "pieces": "1"
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "pieces",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a staff number under `is` without a value, skip: 0 is a fact",
+    "why": "section 7, a fact is missing: of another type than the limit of the staff (design 5.5), looked at before its value",
+    "input": {
+      "specs": [
+        {
+          "code": "pieces",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "pieces",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "number"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "pieces": 0
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
     "name": "a value of the wrong type: refused for a challenger, also when waived",
     "why": "section 7, a value of the wrong type is `limit_missing` also when waived [S28]",
     "input": {

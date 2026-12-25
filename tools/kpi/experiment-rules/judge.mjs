@@ -79,6 +79,17 @@ const TAKES = {
   at_most: Number.isSafeInteger,
 };
 
+/**
+ * What a fact may be for a limit whose value is the staff's, by the type of that value: a fact of another type is as good
+ * as a missing one (design 5.5), whether staff have set the value or not. A list is a list of names, and an act may be
+ * about one name or about several.
+ */
+const ABOUT = {
+  number: Number.isSafeInteger,
+  switch: (fact) => fact === true || fact === false,
+  list: (fact) => isText(fact) || isTexts(fact),
+};
+
 const keyIn = ({ code, value }, currency) => (value.per ? `${code}:${currency}` : code);
 
 /** The keys of the staff limits that have no value they could have. */
@@ -91,7 +102,9 @@ const withoutValue = (values, currencies) =>
 
 /** What one limit says to these facts: `holds`, `broken`, `no_fact` or `no_value`. */
 function saysTo(spec, values, facts) {
-  if (!TAKES[spec.op](facts[spec.fact])) return 'no_fact';
+  const fact = facts[spec.fact];
+  if (!TAKES[spec.op](fact)) return 'no_fact';
+  if (spec.value.staff && !ABOUT[spec.value.type](fact)) return 'no_fact';
   // An empty text names no currency.
   if (spec.value.per && !(isText(facts.currency) && facts.currency !== '')) return 'no_fact';
   let value = spec.value.fixed;
@@ -99,7 +112,7 @@ function saysTo(spec, values, facts) {
     value = values[keyIn(spec, facts.currency)];
     if (!FITS[spec.value.type](value)) return 'no_value';
   }
-  return HOLDS[spec.op](facts[spec.fact], value) ? 'holds' : 'broken';
+  return HOLDS[spec.op](fact, value) ? 'holds' : 'broken';
 }
 
 /** Whether the act may happen. `waived` is null for a version in use, which a missing value does not stop. */
