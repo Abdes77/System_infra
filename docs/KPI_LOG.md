@@ -1773,3 +1773,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T06DR01 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1322624493, whole run 58.8 s |
 | 2026-12-25 | T06DR01 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1899860299, whole run 58.6 s |
 | 2026-12-25 | T06DR03 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1393172295, whole run 60.4 s |
+| 2026-12-25 | T06DR03 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1921227295, whole run 62.5 s |

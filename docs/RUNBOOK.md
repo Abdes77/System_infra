@@ -2325,6 +2325,15 @@ A raise corrected a moment later still takes what is owed and not yet reported i
 raise an allowance "for a moment" unless that is meant. To move a tenant from an override to a plan of
 the same size, change the plan first and remove the override after it. Changing a limit of a plan with
 thousands of tenants takes seconds (about 2 s for 5,000).
+The noting takes one lock for all tenants and keeps it until the transaction of the change ends
+(T06DR03 review). So a change made by hand (`psql`) is committed at once: while such a transaction stays
+open, every change of a plan, a limit, a trial or a subscription of a tenant that is billed beyond its
+allowance waits for it, the Stripe webhook and the hourly pass included, and an app process with four
+such calls waiting serves nothing else. Deleting a tenant while its plan or subscription is being changed
+can end in a deadlock (`40P01`), as before 0670; new is that a change of another tenant, or the pass, that
+waits for the lock can be the one that is ended. Do it again. A webhook event that failed is not applied
+when Stripe sends it again (`billing_event_once` has its id): compare the tenant's subscription, plan and
+overdue date with Stripe.
 
 **Restricted tenants.** While a tenant's state is `restricted` (or anything but `active` or
 `past_due`) nothing is sent, a pending total included. It is reported when the tenant is `active` or
