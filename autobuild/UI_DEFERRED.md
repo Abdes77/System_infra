@@ -441,9 +441,3 @@ The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8
 | TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |
-
-### Track TADO (the staff overview of advertising)
-
-| Track | Step | What the screen must do | API procedures |
-| --- | --- | --- | --- |
-| TADO | TADOS19 | Staff: Manager accounts (design part 41, given to TADO; order 93 of the board): per platform our manager account's health, whether its credential is set, when it ends and its last error; set and check the credential; beside it quota, version ends, stop, seal and breaker | in TADH: `advertisingManagers.*` (list, set the credential, check); in TADO, not built yet: `platforms.list`, `platforms.setFacts` |

@@ -35,3 +35,5 @@ The report `autobuild/reports/TADOS01.md` has one line for each: `N01: <the name
 - N29: other alert rules on advertising and their codes, so that none is made twice
 - N30: TADM's `platform_api.ads_closed_accounts()` (4126, TADMS05c): columns, who may call it, what fills it; for the alert on a managed account
   of a closed tenant (`autobuild/PLAN_REVIEW.md`, "Open until TADOS01")
+- N31: the mounted path of fees and funds, as TADS's contract step names it
+- N32: does TADS's `advertising.watch` run for a tenant whose account is restricted or shut (order 652)

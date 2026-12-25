@@ -22,7 +22,7 @@ what to do with it.
 ## Owns
 
 - added sections or lines: `docs/{ARCHITECTURE,RUNBOOK,HOWTO,THREAT_MODEL,DECISIONS,BUILD_REPORT,KPI_LOG,HUMAN_TODO}.md`,
-  `autobuild/UI_DEFERRED.md`, `THIRD_PARTY.md` if a file was copied
+  `THIRD_PARTY.md` if a file was copied
 - `autobuild/kpi.json`, `docs/acceptance/suites.json`: written by the tools
 
 ## Do not change
@@ -33,14 +33,14 @@ what to do with it.
 
 ## Interfaces and what is settled
 
-- The row "Manager accounts" is in `autobuild/UI_DEFERRED.md` since 24 December 2026 (order 93 of the board): add the other three and
-  complete that one with what this track built; do not write it twice.
+- No row goes into `autobuild/UI_DEFERRED.md`: TADU2 builds the staff screens (`autobuild/PLAN_REVIEW.md`, "Asked for the staff screens").
+  What a screen must show of this track stands under `For the screens:` in the report.
 - The runbook names both limits of a stop that are said openly: what a person switches on at the platform after the confirmation (seen
   within 150 minutes), and what a person switches on for a tenant that was closed (not seen by the
   stop). The second by kind of account: connected, the customer's own money; managed, our money, so what TADM's closing does at the
   platform, where staff see an account that still spends, and what they do then.
-- The documents and what each must say: Q41.1952, word for word. The four lines of "Screens for later" go to
-  `autobuild/UI_DEFERRED.md`. `41-TADO-1` points to the existing line on the exposure ceiling.
+- The documents and what each must say: Q41.1952, word for word. Its `autobuild/UI_DEFERRED.md` no longer holds.
+  `41-TADO-1` points to the existing line on the exposure ceiling.
 - `docs/BUILD_REPORT.md`: a section for the track with each KPI (target, reading, verdict, against the start), what is not verified,
   and one hand-over line per optional source that is not in `main` (file and member).
 

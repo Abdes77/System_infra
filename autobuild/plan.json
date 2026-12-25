@@ -1212,7 +1212,7 @@
      "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"node tools/kpi/ads-overview.mjs --only KAD35 --gate\"",
      "timeout_s": 5400
     },
-    "grep -q 'Stop a platform or everything' docs/RUNBOOK.md && grep -q 'Add a number to the advertising overview' docs/HOWTO.md && grep -q '41-TADO-1' docs/HUMAN_TODO.md && grep -q '41-TADO-2' docs/HUMAN_TODO.md && grep -q 'TADO' docs/ARCHITECTURE.md && grep -q 'TADO' docs/BUILD_REPORT.md && grep -q 'TADO' autobuild/UI_DEFERRED.md",
+    "grep -q 'Stop a platform or everything' docs/RUNBOOK.md && grep -q 'Add a number to the advertising overview' docs/HOWTO.md && grep -q '41-TADO-1' docs/HUMAN_TODO.md && grep -q '41-TADO-2' docs/HUMAN_TODO.md && grep -q 'TADO' docs/ARCHITECTURE.md && grep -q 'TADO' docs/BUILD_REPORT.md && grep -q '^For the screens:' autobuild/reports/TADOS19.md && ! grep -q '| TADO |' autobuild/UI_DEFERRED.md",
     "node autobuild/steps/tado-checks.mjs since closed",
     "test -z \"$(git diff --name-only --diff-filter=D origin/main...HEAD -- . ':!autobuild')\"",
     "for w in 'Deploy:' 'Deleted files:' 'Hand-over:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TADOS19.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
