@@ -162,7 +162,8 @@ export async function closingToDelete(
 
 /**
  * A new `queued` operation of `tenantId`. A second open operation of the same tenant and kind
- * throws `LifecycleError('operation_open')` (nothing is written). `notBefore` defaults to now. A
+ * throws `LifecycleError('operation_open')` (nothing is written). `notBefore` defaults to now, cut to the
+ * millisecond like the time of the tick (`claimOperation`): with its microseconds it would be due later. A
  * deletion is made under the lock on its tenant and for its closing (`closingToDelete`): a tenant that
  * is not closed (any more) throws `not_closed`. A `db` given for a deletion must be a transaction.
  */
@@ -176,7 +177,8 @@ export async function createOperation(
     const rows = await db.query<OperationRow>(
       `insert into platform.tenant_operations
          (id, tenant_id, kind, state, requested_by, reason, not_before, cursor)
-       values ($1, $2, $3, 'queued', $4, $5, coalesce($6::timestamptz, now()), $7::text::jsonb)
+       values ($1, $2, $3, 'queued', $4, $5, coalesce($6::timestamptz, date_trunc('milliseconds', now())),
+               $7::text::jsonb)
        on conflict do nothing
        returning ${OPERATION_COLUMNS}`,
       [

@@ -369,3 +369,13 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   TUI08's branch): only `overrides.setFeature` writes the key, one account a call, with an audit row but **without a
   reason** (for S4: whether this key asks for one; staff contract and TUI08's `overrides.ts`). Ways through a plan are
   harmless since `f70c17902`. No branch `-m1` made: the commit is reachable on the work branch.
+- 05:20 UTC. **Two faults of main repaired, each red first** (board orders 778 and 776):
+  1. `createOperation`: the default `not_before` is cut to the millisecond. Same comparison elsewhere, by reading: export
+     requests, leases and checkpoints write JavaScript times (no fault); `lifecycle.setRetention` keeps the
+     microseconds of `closed_at`, a day away from any claim (harmless).
+  2. Export: every platform column named; `override_reason`, `override_by` left out; a test compares with the database.
+     Still in, for a later decision: `setting_preset`, `override_at`; `exportAuthRows` still takes `select *` of
+     organization, invitation and subscription (their columns are the customer's own; not looked at in depth).
+  A first version of the tick test was red for a wrong reason (called wrongly); corrected and seen red on the old code.
+  Lifecycle, export-delete and isolation/lifecycle passed; typecheck, lint, check 0. Independent look: running.
+- Part 2 is being built in the main working copy, branch `claude/chain-f-second-factor`; its record is on that branch.
