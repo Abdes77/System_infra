@@ -1357,6 +1357,7 @@
       ],
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS09.md; for l in \"Findings:\" \"Duplicates:\" \"Not checked:\" \"Changed code:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; grep -qF \"copy-cap-last-word:\" $f || { echo \"$f has no test copy-cap-last-word:\"; exit 1; }'",
         "bash -c 'f=autobuild/reports/TS9CS09.review.md; [ -f $f ] || f=autobuild/reports/TS9CS09.md; x=$( { git diff --name-only HEAD -- packages apps tools templates; git ls-files --others --exclude-standard -- packages apps tools templates; } ); [ -z \"$x\" ] || grep -qxF \"Verify: exit 0\" $f || { echo \"code changed, but $f lacks the line Verify: exit 0 of a full run\"; exit 1; }'",
         {
           "cmd": "pnpm test:rollups",

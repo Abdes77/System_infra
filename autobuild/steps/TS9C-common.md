@@ -28,7 +28,7 @@ Track TS9C lets report pages and report exports use the stored totals of TS9B an
 
 ### The full verify (where the brief asks for the line `Verify: exit 0`)
 
-The gate does not run `pnpm verify`: it takes 1,150 to 2,200 s here, over its 1,000 s limit, with every test passing. The
+The gate does not run `pnpm verify`: it takes 1,150 to 2,950 s here, over its 1,000 s limit, with every test passing. The
 builder runs it once to its end when the work is complete. It contains typecheck, lint and check. Run nothing else beside it.
 
 ```
@@ -79,7 +79,7 @@ typecheck`, `--only lint`, `--only check`. Rule 4 for reviewers ("keep the verif
    `erp_perf` is missing **and** under 20 GB are free; it then empties K3 and TS9B-KT1, KT3 and KT4 together. The code "before the track" (before its
    first change to the record store) is the tree of TS9CS02: `git log -1 --format=%H --grep='^TS9CS02: '`.
 7. **Suites near their limit** (`tools/accept/suites.json`: `kpi:k1` 240 s, `kpi:k2` 100 s, `test:legacy` 225 s, `check:selftest` 70 s, `test:rollups` 160 s,
-   `test:replica` 120 s, `test:e2e` 2,400 s). TS9B measured: `kpi:k1` 182 to 249 s, `kpi:k2` 56 to 94 s, `test:legacy` 305 to 399 s (over its limit already, finding TS9B-13-2),
+   `test:replica` 120 s, `test:e2e` 2,400 s). TS9B measured: `kpi:k1` 182 to 249 s, `kpi:k2` 56 to 94 s (on main since: `kpi:k1` 243 to 392 s when run to its end with 0 leaks, `kpi:k2` 83 to 117 s; expect both to end on their limit), `test:legacy` 305 to 399 s (over its limit already, finding TS9B-13-2),
    `check:selftest` 43 to 48 s, `test:rollups` 106 s; the last runs of `test:e2e` took 2,090 and 2,121 s. Additions are cheap (one shared set-up per file, small data). A suite that ends on its own limit although every test passes is run directly to its
    end, named as "over its limit" with both times, and gets a finding for the keeper in `autobuild/FINDINGS.md`. A run that shows a failing test failed, whatever its limit. `test:e2e` alone counts only
    when it passes within its limit (`accept:run --floor` counts its tests): run nothing beside it. No limit is raised.

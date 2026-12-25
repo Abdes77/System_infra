@@ -12,7 +12,7 @@ through, and what staff may ask.
 - the diff of the track's product code, without what came from main: `git fetch origin main`, then `git diff $(git merge-base HEAD origin/main) HEAD -- packages tools apps docs/contracts docs/THREAT_MODEL.md`. Not by commit messages: the commits named `TS9C: ...` changed code and tests too
 - `grep -n 'TS9C-' autobuild/FINDINGS.md` (what earlier readings of this track found and left)
 - docs/contracts/permissions.md §3, §5.2 and §6; docs/contracts/tenancy.md §4.1; docs/contracts/records.md §6.7
-- the `Deviations:` of autobuild/reports/TS9CS01.md to TS9CS08.md and their `.review.md`
+- the `Deviations:` of autobuild/reports/TS9CS01.md to TS9CS08.md, their `.review.md` and `.fable.review.md`
 
 ## Owns
 
@@ -31,8 +31,10 @@ through, and what staff may ask.
 5. **Writes** through a reporting handle; an export that fails because the copy fails.
 6. **Staff.** What `reporting.status` tells about hosts, tenants or errors; who may call it.
 7. **Starting.** No new variable, check or import that can stop a hosted app from starting.
-8. **Honest tests.** Could the matrix and the store tests pass with everything answered live? Is a test weaker than before this track (`git log -p` of changed existing tests)? A second implementation of something that existed?
+8. **Honest tests.** Could the matrix and the store tests pass with everything answered live? Is a test weaker than before this track (`git log -p` of changed existing tests)? A second implementation of something that existed? `memory-separate` in packages/records/test/rollup/store-answer.test.ts was put together by hand in the merge of main (362b85f53).
 9. **Two builds side by side (TS9CS05c).** A file mixed from both; a notice, `asOf` or `computedAt` of one build in the other's file; what both share in the process (the totals memory, the kept readiness, the kept roles) giving the copy's build a figure newer than its `asOf`; an unhandled rejection or a timer left; the entry of a read given up that never goes, or that hits another tenant; the places of the cap; `TenantBusyError` as an empty table; an export without a copy that gets less time; the CSV export through the changed `trackingAsOf`; rights changed within the lag (`replica-rights:`).
+
+**Known already, repair it first** (review of TS9CS05e, finding 2, by reading): when the copy's build met the work limit and the second build ends with a definite error of its own (`report_too_large`), `firstWhole` in packages/server/src/reports/export.ts throws the `TenantBusyError` of the copy. The job runner tries that again without using an attempt (packages/jobs/src/run.ts), so an export that is really too large runs again for up to a day. The second build has the last word, as TS9CS05c had it: its own error is the export's error unless that build met the work limit itself; the refusal of the copy's build is thrown only when the second gave no error of its own. No file with an empty table may come of it (`copy-cap:` and `copy-cap-other:` stay as they are; a case that pins the present order may change, with the reason in the report). Test `copy-cap-last-word:` in packages/server/test/reports/export-reporting.test.ts, red first; and correct the lines on this in docs/DECISIONS.md by an added line.
 
 ## Done when
 

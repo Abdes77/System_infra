@@ -54,7 +54,7 @@ Say in the report where each case of design 5.4 is proven.
 
 ## Time
 
-`kpi:k1` and `kpi:k2` were near their limits before this track, and `kpi:k1` was over its own once (common file, section 2 item 7). One tenant and one build of the rollups for the whole matrix; one export per person and page, shared by its cases. Aim: 10 s for the matrix, 10 s for the isolation file. Write both, and the full times of `pnpm kpi:k1` and `pnpm kpi:k2`, under `Suite times:`.
+`kpi:k1` and `kpi:k2` were near their limits before this track, and `kpi:k1` is regularly over its own on main; K1 and K2 run with one worker more than the CPUs, and K2 without isolation between files (`tools/kpi/workers.ts`, `tools/kpi/k2.vitest.config.ts`), so builds, syncs and waits belong in hooks, not in cases (common file, section 2 item 7). One tenant and one build of the rollups for the whole matrix; one export per person and page, shared by its cases. Aim: 10 s for the matrix, 10 s for the isolation file. Write both, and the full times of `pnpm kpi:k1` and `pnpm kpi:k2`, under `Suite times:`.
 
 ## Done when
 

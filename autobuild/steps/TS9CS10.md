@@ -21,7 +21,7 @@ Every KPI that takes the volume data, a load or a browser is read on the final c
 ## Run in this order, one at a time, each to its end, in the background with polls under ten minutes
 
 1. `pg_ctlcluster 16 main start; pnpm db:setup; df -h /`. Under 20 GB free **and** no database `erp_perf`: the tool records K3, the answer time, the lag and the building time as not measured (`TS9B_STEP=TS9CS10 K3_STEP=TS9CS10 pnpm kpi:totals`); go on with 4. With `erp_perf` there the disk does not matter.
-2. `node tools/kpi/k3-ready.mjs`; if it is not 0, `K3_STEP=TS9CS10 pnpm kpi:k3` directly (it seeds). Then `K3_STEP=TS9CS10 pnpm accept:run --only kpi:k3`. Its limit is 600 s and its last recorded run took 587 s: if it ends on the limit (`timedOut` in docs/acceptance/suites.json), run `K3_STEP=TS9CS10 pnpm kpi:k3` directly to its end and report both times. A row `no reading: ...` in docs/KPI_LOG.md is no reading: the K3 value in autobuild/kpi.json is then an older one, so run it again
+2. `node tools/kpi/k3-ready.mjs`; if it is not 0, `K3_STEP=TS9CS10 pnpm kpi:k3` directly (it seeds). Then `K3_STEP=TS9CS10 pnpm accept:run --only kpi:k3`. Its limit is 600 s and its last recorded run took 130 s with the data set in place, 587 s before that: if it ends on the limit (`timedOut` in docs/acceptance/suites.json), run `K3_STEP=TS9CS10 pnpm kpi:k3` directly to its end and report both times. A row `no reading: ...` in docs/KPI_LOG.md is no reading: the K3 value in autobuild/kpi.json is then an older one, so run it again
 3. Did the measured code change since the readings of TS9CS08? Count from the commit that brought each reading into the repository, not from the last commit of that step: its reviewer may have changed code after the measurement.
 
    ```
