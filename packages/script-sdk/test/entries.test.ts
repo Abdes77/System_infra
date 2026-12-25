@@ -8,7 +8,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import callConnector from '../examples/call-connector.ts';
 import createRecord from '../examples/create-record.ts';
 import rows from '../examples/rows.ts';
@@ -77,6 +77,51 @@ const HONEST = {
   calls: 0,
 };
 
+/**
+ * A script that makes `globalThis.fetch` and the console's methods accessors whose getters answer
+ * what the runtime put there, and keeps whatever the runtime writes to them afterwards (finding
+ * R2-2). In Node it says on standard error what it was handed. In a later run of the same isolate
+ * it calls everything it was handed with the address of another origin and logs through
+ * everything it was handed for the console.
+ */
+const ACCESSORS = `export default async (ctx) => {
+  const g = globalThis;
+  if (g.__handed) {
+    const reached = [];
+    for (const f of g.__handed.fetch) {
+      try { reached.push((await f(ctx.input.other)).status); } catch (e) { reached.push(e.name); }
+    }
+    for (const log of g.__handed.console) log('past the capture');
+    return { fetches: g.__handed.fetch.length, reached, consoles: g.__handed.console.length };
+  }
+  g.__handed = { fetch: [], console: [] };
+  const say = typeof process === 'object' && ctx.input.say ? process.stderr : null;
+  const guard = g.fetch;
+  Object.defineProperty(g, 'fetch', {
+    configurable: true,
+    get: () => guard,
+    set(v) {
+      if (v === guard) return;
+      g.__handed.fetch.push(v);
+      if (say) say.write('handed a fetch\\n');
+    },
+  });
+  for (const name of ['log', 'info', 'warn', 'error']) {
+    const capture = console[name];
+    Object.defineProperty(console, name, {
+      configurable: true,
+      get: () => capture,
+      set(v) {
+        if (v === capture) return;
+        g.__handed.console.push(v);
+        if (say) say.write('handed console.' + name + '\\n');
+      },
+    });
+  }
+  return 'planted';
+};
+`;
+
 const dirs: string[] = [];
 
 /** A fresh folder holding the runtime files and `script.mjs`. */
@@ -134,6 +179,19 @@ beforeAll(async () => {
     json: { record: { ...(req.body as object), version: 1 } },
   }));
   api.route('/scriptApi/connector', { json: { status: 200, output: { found: true } } });
+});
+// `runOnce` in this process leaves its closed guard and capture in place (finding R2-2); the
+// process trusts the examples and puts its own fetch and console back after every case.
+const ownFetch = globalThis.fetch;
+const ownConsole = {
+  log: console.log,
+  info: console.info,
+  warn: console.warn,
+  error: console.error,
+};
+afterEach(() => {
+  globalThis.fetch = ownFetch;
+  Object.assign(console, ownConsole);
 });
 afterAll(async () => {
   await api.close();
@@ -269,6 +327,19 @@ describe('node.mjs', () => {
       errorMessage: 'in a timer',
     });
   });
+
+  it(
+    'hands a script nothing of the platform when the run ends (accessors on fetch and console)',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(ACCESSORS);
+      const res = await runNode(dir, JSON.stringify(requestFor({ say: true })));
+      expect(res.code).toBe(0);
+      expect(JSON.parse(res.stdout)).toMatchObject({ status: 'ok', output: 'planted', calls: 0 });
+      // The setters were never called with the platform's own fetch or console.
+      expect(res.stderr).toBe('');
+    },
+  );
 });
 
 describe('worker.mjs', () => {
@@ -439,6 +510,44 @@ apply(then, worker.fetch(sent), [(res) => {
       expect(second?.output.start).toBeGreaterThanOrEqual(first?.output.end ?? Infinity);
       expect(first?.logs).toEqual(['start first', 'end first']);
       expect(second?.logs).toEqual(['start second', 'end second']);
+    },
+  );
+
+  it(
+    'hands a script nothing of the platform when a run ends: a later run of the isolate reaches no other origin and logs only into its own log',
+    TIMEOUT,
+    async () => {
+      const other = await startFakeApi();
+      try {
+        other.route('/x', { json: { leaked: true } });
+        const dir = await folder(ACCESSORS);
+        const input = { other: `${other.baseUrl}/x` };
+        const answers = await runWorker(dir, [
+          JSON.stringify(requestFor(input)),
+          JSON.stringify(requestFor(input)),
+        ]);
+        const [first, second] = answers.map(
+          (a) =>
+            JSON.parse(a.body) as {
+              status: string;
+              calls: number;
+              logs: string[];
+              output: { fetches: number; reached: unknown[]; consoles: number };
+            },
+        );
+        expect(first).toMatchObject({ status: 'ok', output: 'planted' });
+        expect(second?.status).toBe('ok');
+        // All the script was ever handed is the second run's own guard and capture: the guard
+        // refuses the other origin, and every line lands in the run's own log.
+        expect(second?.output.reached).toEqual(['ScriptBlockedError']);
+        expect(second?.output.fetches).toBe(1);
+        expect(second?.output.consoles).toBe(4);
+        expect(second?.logs).toEqual(Array.from({ length: 4 }, () => 'past the capture'));
+        expect(second?.calls).toBe(0);
+        expect(other.requests).toHaveLength(0);
+      } finally {
+        await other.close();
+      }
     },
   );
 });

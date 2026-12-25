@@ -6914,8 +6914,9 @@ is refused), captures `console.*` and `ctx.log`, enforces the output size and lo
 standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
 exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
 per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
-When runs overlap, `core.mjs` restores the global `fetch` and the console only if they still hold its own guard and log
-capture. Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
+When a run ends, `core.mjs` puts neither the global `fetch` nor the console back: its guard stays and refuses every
+call, its log capture stays and drops every line, and the next run puts its own in their place (the platform's own
+`fetch` and console are never where a script, or code it left behind, could take them). Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
 
 **Limits** (`src/limits.ts`): defaults `cpuMs` 200, `wallMs` 10,000, `calls` 50; ceilings 5,000, 15,000 and 200
 (`effectiveLimits` clamps what a version stores); fixed: 128 MB memory, 1 MB input and output, 200 log lines of at most 2

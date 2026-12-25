@@ -1,5 +1,5 @@
 // `runOnce` of runtime/core.mjs (design part 19, 2.6 and 4.1), run in process against the fake
-// API: the fetch guard, ctx, logs, output checks and the restore of fetch and console. Scripts are
+// API: the fetch guard, ctx, logs, output checks and what is left of fetch and console. Scripts are
 // given through `opts.load` (the literal import of ./script.mjs is for the entries).
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { newId as dbNewId } from '../../db/src/id.ts';
@@ -27,7 +27,19 @@ beforeAll(async () => {
   api = await startFakeApi();
   other = await startFakeApi();
 });
+// The runtime leaves its closed guard and capture in place when a run ends (finding R2-2). This
+// process is a caller that trusts its scripts and shares its globals with them, so it puts its
+// own back after every case.
+const ownFetch = globalThis.fetch;
+const ownConsole = {
+  log: console.log,
+  info: console.info,
+  warn: console.warn,
+  error: console.error,
+};
 afterEach(() => {
+  globalThis.fetch = ownFetch;
+  Object.assign(console, ownConsole);
   api.reset();
   other.reset();
 });
@@ -682,24 +694,38 @@ describe('the answer', () => {
     expect(notFn).toMatchObject({ status: 'error', errorCode: 'script_error' });
   });
 
-  it('restores fetch and console after the run, also after a thrown error', async () => {
+  it('puts neither fetch nor the console back after the run: the guard and the capture stay, closed', async () => {
+    // Writing the platform's own fetch or console back would hand them to the script (R2-2).
     const fetchBefore = globalThis.fetch;
-    const consoleBefore = [console.log, console.info, console.warn, console.error];
-    let fetchDuring: unknown;
-    let logDuring: unknown;
-    await run(async () => {
+    const logBefore = console.log;
+    let fetchDuring: typeof fetch | undefined;
+    let consoleDuring: unknown[] = [];
+    const first = await run(async () => {
       fetchDuring = globalThis.fetch;
-      logDuring = console.log;
+      consoleDuring = [console.log, console.info, console.warn, console.error];
       return null;
     });
+    expect(first).toMatchObject({ status: 'ok', logs: [] });
     expect(fetchDuring).not.toBe(fetchBefore);
-    expect(logDuring).not.toBe(consoleBefore[0]);
-    expect(globalThis.fetch).toBe(fetchBefore);
-    expect([console.log, console.info, console.warn, console.error]).toEqual(consoleBefore);
-    await run(async () => {
+    expect(consoleDuring[0]).not.toBe(logBefore);
+    expect(globalThis.fetch).toBe(fetchDuring);
+    expect([console.log, console.info, console.warn, console.error]).toEqual(consoleDuring);
+    // Closed: the guard refuses its own origin too, and a line written now reaches no log.
+    await expect(globalThis.fetch(`${api.baseUrl}/ping`)).rejects.toBeInstanceOf(
+      ScriptBlockedError,
+    );
+    console.log('after the run');
+    expect(api.requests).toHaveLength(0);
+    let guardOfSecond: unknown;
+    const second = await run(async () => {
+      guardOfSecond = globalThis.fetch;
       throw new Error('x');
     });
-    expect(globalThis.fetch).toBe(fetchBefore);
-    expect([console.log, console.info, console.warn, console.error]).toEqual(consoleBefore);
+    expect(second).toMatchObject({ status: 'error', logs: [] });
+    expect(guardOfSecond).not.toBe(fetchDuring);
+    expect(globalThis.fetch).toBe(guardOfSecond);
+    await expect(globalThis.fetch(`${api.baseUrl}/ping`)).rejects.toBeInstanceOf(
+      ScriptBlockedError,
+    );
   });
 });

@@ -7,6 +7,8 @@
 // call is counted, builds `ctx` (the SDK of `@erp/script-sdk`), captures the console, loads the
 // script, calls its default export and checks the output. `opts.load` replaces the literal
 // import of the script in tests only; the entries never pass it.
+// When the run ends the guard and the capture are closed and stay in place: the platform's own
+// `fetch` and console are never written back where a script could take them (finding R2-2).
 //
 // `runText(request, deliver)` is what the entries use: it hands over the answer as finished JSON
 // text. A script may replace any built-in, so the way from its end to that text asks none of them:
@@ -509,13 +511,11 @@ export async function runText(request, deliver, opts) {
   const maxCalls = isInteger(limits.calls) && limits.calls >= 0 ? limits.calls : DEFAULT_CALLS;
   const state = { closed: false, calls: 0, limitHit: false };
   const log = createLog();
-  const previousFetch = globalThis.fetch;
-  const realConsole = { __proto__: null };
-  for (let i = 0; i < CONSOLE_METHODS.length; i++) {
-    realConsole[CONSOLE_METHODS[i]] = console[CONSOLE_METHODS[i]];
-  }
   const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, state);
-  const capture = (...values) => log.write(values);
+  // A line written once the run is over is dropped: the capture stays in place (see below).
+  const capture = (...values) => {
+    if (!state.closed) log.write(values);
+  };
   let answer;
   try {
     globalThis.fetch = guard;
@@ -536,20 +536,14 @@ export async function runText(request, deliver, opts) {
       answer = failure('limit', 'limit_calls', `more than ${maxCalls} calls`);
     }
   } finally {
+    // Nothing is put back, and no global is read again (finding R2-2): the closed guard and the
+    // closed capture stay where they are. Writing the platform's own `fetch` or the real console
+    // back would hand them to the script: to a setter it put on `globalThis.fetch` or on a console
+    // method, to a `console` it replaced, or to code it left behind (a timer) that reads the
+    // global after the run. The guard then refuses every call and the capture drops every line;
+    // the next run of the isolate puts its own in their place. A caller that trusts the script
+    // and shares its globals with it (the tests in process) puts its own back itself.
     state.closed = true;
-    // Put back only what is still this run's own: when a later run started while this one was
-    // live (worker.mjs lets one start once this run is past its wall clock), the globals hold that
-    // run's guard and capture, and handing its script the unguarded fetch or the real console
-    // here would undo its fetch guard and its log capture.
-    try {
-      if (globalThis.fetch === guard) globalThis.fetch = previousFetch;
-      for (let i = 0; i < CONSOLE_METHODS.length; i++) {
-        const name = CONSOLE_METHODS[i];
-        if (console[name] === capture) console[name] = realConsole[name];
-      }
-    } catch {
-      // The script made them its own (a setter, a frozen object): that takes no answer away.
-    }
   }
   deliver(answerText(answer, log.text(), state.calls));
 }
