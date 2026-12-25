@@ -24,6 +24,7 @@ Everything TAB6 built before the merge of the needs works together on `main`, wa
 2. **The further readings**: for every finding that says MUST and shows how it goes wrong, repair it with a case that failed before; one that does not hold gets its reason in the report. Copy each file unchanged to autobuild/reports/<step>.fable.md. A file that is not there: say so in the report, line `Fable:`, with the line of autobuild/FABLE_OWED.md that stands for it.
 3. **The later briefs**: compare every name, signature and file of TAB6's own code that they quote with the code. Differences go under `Plan changes needed:`, one line each: brief, what it says, what is true. Nothing to change: `Plan changes needed: none`.
 4. Look at the diff of the milestone as a whole (`git diff <commit before TAB6S01a> -- packages apps e2e tools`): two ways of doing one thing, code nobody calls and nobody will, a text without a catalog key.
+5. **Amounts of money that still get through** (review of TAB6S03a): `49 usd` and `usd 49` (lower-case codes beside a number), and currency words in Arabic (`49 دولار`, `يورو`, `ريال`, `درهم`, `جنيه`), which matter once Arabic texts are proposed. Refuse them, in text-rules.test.ts one case each; the codes that are also common words (`all`, `try`, `top` and their like) stay allowed in lower case, as TAB6S01a's cases say. Names of currencies come from `Intl.DisplayNames` where that is shorter than a list. Nothing else of the check grows.
 
 ## Done when
 
