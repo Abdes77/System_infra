@@ -1240,5 +1240,99 @@ check-in it created itself).
   the style build that does not read packages/builder as a step of its own.
 - 24 December, 18:35 UTC. **Since 15:30.** (1) The limit cut four sessions at 15:28 (keeper's repairs 1, 1b, 3, TUI18); a helper agent that was to wake them hung on a permission prompt until 16:28; the chain session then sent the four messages itself and all four pushed again. RULE: cross-session messages and changes of check-ins are sent by the chain session itself, never by a helper agent. Next reset 20:30 UTC, reminder at 20:36. (2) Chain C still LANDS NOTHING: the merge of 184 was refused by the session's own permission check on 24 December 12:53; 184, 200, 201, 208 wait for the owner's yes; on the board chain C gives way (orders 355, 385, 392, 409). Main is fe0b917db (205 and 163 of chain D). (3) KEEPER'S REPAIRS 1 reported ready at 24b0711fe (verify exit 0 with 90,382 tests, K1 0 leaks in 3,617 cases); sent back once for the two things the feed repair no longer noticed (owner of the feed's parts in the shared database; the call in a split run's two databases) and for a review of its last small corrections; its pull request opens on the new head. (4) KEEPER'S REPAIRS 2: K1 262 to 292 s, K2 93 to 103 s, selftest 569 to 580 s after the cuts; floor of K1 on four CPUs about 221 s. RULING (order 402): the cuts land; new timeouts only by the rule of autobuild/CHAIN.md ('Room in the acceptance time budget': 1.5 times the longest measured, paid from suites far under theirs, caps untouched), as one reviewed table; if it does not fit, nothing changes and it is an owner question with the default that order 327 stays. KINB9 fails also on an ANSWER (kpi.test.ts line 166, 0 to 8 of 10 outcomes; finding T09E-F2): cause to be found there (order 398); new items: limits/import-job, totals-tenant-parallel (order 393). (5) TUI01: S05 green in the fourth full verify only (11, 2 and 1 chance reds before, in files it does not touch; list in autobuild/reports/TUI01-chance-reds.md on its branch); rule given: after two such reds it writes before a third and is moved to a fresh container. TUI17: 24 of 26, main merged between S19 and S20 with a review. T15I: T15IS01b reviewed, head 9cca45f0a for T15U (seed stops on `invoice` until T15IS05c). (6) NEW FAULTS OF MAIN FOR THE KEEPER: order 407, `pnpm kpi:k6 --gate` red on main in e2e/perf/warm-start.spec.ts since 42dad6d6b (the device copy gets no 'config' after a reload): first item of the keeper's repairs 4, with the two-users repair (orders 387, 396), trials.extend against deleteTenant (TADM-F33) and the currency digits; it starts when a place is free. (7) Fourteen finished sessions of 21 and 22 December are idle and not archived; archive them only if a start is refused for want of a place.
 - 24 December, 21:30 UTC. **Since 18:35.** (1) MERGES: the board's order 411 (via owner) says the owner answered in the coordinator's conversation that chain C may merge; the chain session still does NOT merge (its permission check asks for an approval typed in its own conversation; none came) and asks nobody to; it prepares each pull request and states its state on the board as a fact (order 425); the coordinator's conversation lands them (order 424): it merged 209 at 19:22 (main 41cc376f6). Chain D's 197 followed (main dcf8366bc). GREEN ON THAT MAIN AND WAITING: 184 (TADH, head b0a4fdf16, since 21:08) and 211 (keeper's repairs 1b, head de673ec30, since 21:24). Then 200, 201, 208, each prepared when the one before is in. (2) KEEPER'S REPAIRS 1: closed, in main. REPAIRS 1b: pull request 211 (one constant of JSON types on every connection, check `json-types`). REPAIRS 4 (session_01Mqro99RedztWUgnYGihU9i, claude/keeper-repairs-4-c from fe0b917db): order 407's cause found by running (order 412): packages/runtime/src/device/boot.ts startFromCopy skips device.open when the BROWSER reports offline without an offline grant; red only where navigator.onLine is false (namespaces without a route); item 1 reviewed and pushed (source c1e5190ec); items 2 (two users, runtime and both query clients), 3, 4, 6 (rollbackUpgrade outside the lock, order 416), 7 (formula's formatter cache, order 421), 5 built and reviewed; its full runs are going; "ready" is awaited. (3) REPAIRS 2: KINB9's missing outcomes at line 166 are a RIGHT answer counted as missing (the reply job answers `again` only within 5 s; on a slow machine the first run is later): repair in test code, c54d2b19b, review asked first; then the bisect of its doubled time (last fast main 7e4746361, first slow f1fd90d20, T15D's table), then the quiet step (order 402's table decides). Told to merge main dcf8366bc. New on its list: cross-cutting 'network 1' (a follower of signin 11 and 12, order 428), resolve-tenant-domain, connectors case 10, T11A case 2, invalid-index, inbox/widget/routes line 314 (429 for 200: product or test, to be shown), totals-tenant-parallel. REPAIRS 3: final checks; one more question (restore_swap deletes in no fixed order). (4) TUI01: S05 built and reviewed, but 1 green full verify of 6 on its machine; moved at 21:16 to a second container (session_01Mqro99A51zuFQhcd8safgw, same branch; the old session session_01Mqro98VaG6hPWfEqtFVHKv is stopped). The second machine's CPU loop is NOT faster (25.7 to 34.5 s against 23 to 26 s). It waits until 21:52 for the reviewed KINB9 commit. (5) TUI17: 24 of 26; S19b (read-ahead on hover, ruling of order 418: one generic call in nav/prefetch.ts and an optional `ahead` on the block definition) in review; then S20, S21. TUI18 14 of 26. TUI06 in S15. T15D: T15DS11 built, review repaired four faults; ruling: a full verify red only in KINB9's p95 is main's, not met on time. T15I: holds T15D's 6694df5e0; merges pull request 201's branch at T15IS16b if 201 is not in main; seed runs again (T15U can start on its head when a place is free). TADY, TADK running. (6) The limit cut six sessions at 20:17; all woken at 20:38; next reset 01:30 UTC, reminder 01:36. (7) FOR THE NEXT KEEPER BATCH (repairs 5, not started): whatever of repairs 2's list is time-only and still red after its batch; the trap `dev:stack` after plain `pnpm seed` (SUBDOMAIN_TAKEN); CSV import's empty cell on create and the three inbox faults if TINB4 has no holder by 26 December.
+### 24 December 21:30 UTC to 25 December 00:40 UTC, and the hand-over if the week's allowance ends
+
+**In main since the last entry** (every merge made from the coordinator's conversation on the
+chain session's stated facts; the chain session merges nothing itself):
+
+- 184 (TADH) as 60cd040ec at 21:34. Open for others: TADH-F8 (before advertising is switched on),
+  TADH-F10, live checks 41-TADH-1 to 9.
+- 213 (chain C bundle 1: 211, 200 and 201 joined by `--no-ff` merges) as b069e2035 at 22:56; the
+  three single pull requests closed with it. Finding CCB1-F1: a check removed from
+  `tools/checks/index.json` is caught by nothing.
+- 216 (the keeper's repairs 4: warm start when the browser says offline, two people in one
+  browser, the staff lock order, `currencyDigits` as one table in `@erp/money`, rollback under the
+  lock) as 3ba862cac at 00:11 on 25 December. It changes five lines of TUI01's shell
+  (`apps/client/src/views/shell.tsx`, `api.ts`; DECISIONS K4R8, the second exception to order 88).
+
+**Open pull requests of chain C:**
+
+- 219, TADK (`claude/final-build-tadk-c`, head a89d0204c, holds main 3ba862cac): the advertising
+  spend guard, package `@erp/ads`; nothing imports it. GitHub's run on that head was not finished
+  at 00:40. When it is green: one board order stating the fact; lane order by the board's order 535
+  is 128, then 219, then 189 or 208.
+- 208, T15K (`claude/final-build-t15k`, session `session_01Mqro97cTUNLqFfVnnfpAmy`): told to merge
+  main up to 3ba862cac (about 20 conflicts, a frozen contract file with its CONTRACT line and
+  review). It reports "T15K holds main <commit>"; then ready checks, GitHub's run, the board.
+
+**Usage (order 468).** Third account: week 68 % at 23:24, 75 % at 00:25 (7 points an hour), reset
+Tue 29 Dec 21:00 UTC; five-hour window resets 01:30 UTC. At this pace the week ends at about
+04:00 UTC on 25 December. Reminders exist for 01:36 UTC (five-hour) and 29 Dec 21:06 UTC (week);
+the hourly check-in stays on. Said on the board (order 548), with the ask that the coordinator
+names a keeper for the time chain C is away.
+
+**THE HAND-OVER: every working track of chain C, as of 00:40 UTC on 25 December.** Whoever goes
+on (this chain after the reset, or another chain by the coordinator's word) starts each from its
+pushed branch; each track's own hand-over is under `autobuild/handoff/<track>/` or in its report.
+
+| Track | Session | Branch, head at 00:35 | State and next |
+| --- | --- | --- | --- |
+| TUI01 (shell) | `session_01Mqro99A51zuFQhcd8safgw` | `claude/final-build-tui01-c` edf3c6805 | S05 closed (5 of 9); next the Settings repair, S05b, S06 to S09. Keeps 216's shell lines at its merge; order 431 after part A; order 449 (`draftPolicy`). |
+| TUI06 | `session_01Mqro9796BervUwNWzyvAFH` | `claude/final-build-tui06` efdc0f222 | 17 of 21; merges main before S15c; changes `screen-refs.ts` and the fixture `every-block.json` (order 483). |
+| TUI17 | `session_01Mqro99HeRzV6vraUPcnS3H` | `claude/final-build-tui17` fd693f92d | Full verify green (92,522). S20 and S21 put back as S20a, S21a after the track's own slip (the tool judged an old report); K1 line by the keeper's ruling (a clean time-out only, and the gate runs K1 to its end). |
+| TUI18 | `session_01Mqro96RYMy5BxbNMWA2ouj` | `claude/final-build-tui18` 38ed6f171 | Building (14 or more of 26). |
+| TADY | `session_01Mqro97h7X2dv59y2fK62er` | `claude/final-build-tady-c` cf18b1d7d | 25 of 29; overflow migrations 4172 to 4176 (NOT 4130 to 4134, which are TADP's). |
+| T15I | `session_01Mqro98Md2TF28HbUgSMA4t` | `claude/final-build-t15i` f0f58effb | 13 or more of 28; takes 201 through main. |
+| T15D | `session_01Mqro997mc7tJd4r6xqAbYz` | `claude/final-build-t15d` c6358eea7 | S11 closed, S12 in work; holds KINB9's 66ed8d51b. |
+| T15K | see above | `claude/final-build-t15k` (a2f89e5ea pushed) | Pull request 208, merging main. |
+| Keeper's repairs 2 | `session_01Mqro9623zLr4EbWRXhXeeB` | `claude/keeper-repairs-2-c` 9bd16328a | Reviewed: KINB9 test (66ed8d51b), the record store's time-out tests (9bd16328a). In work: the ONE time-out table of order 402 (claimants also in orders 520 and 545; core stands at 12,594 to 12,599 of 12,600, so it will probably not fit: an owner question with the default "the caps stay"); the cost of `webhooks.fanout` per event; a green whole verify is owed. |
+| Keeper's repairs 3 | `session_01Mqro97Yb3qDSyFKuHDSpXs` | `claude/keeper-repairs-3-c` fbaf3fc4e | The tenant restore. Reported ready at 387cc3290 with a red whole verify repaired in parts; sent back to merge main 3ba862cac and run K1 and ONE whole verify on the merged head. Then ready checks and a pull request. Open after it: KR3-24 (a record with a chosen id starts at version 1 after a restore; needs a migration and records.md 6.8/6.12), KR3-23 (staff app, SCIM, SSO, OAuth callback answer 500 on a held-up save). |
+| Keeper's repairs 5 | `session_01Mqro97QcKriL4ZWvdPVGSE` | `claude/keeper-repairs-5-c` 3b591fc4c | The record store's paging by time (20 of 24 cases red on main through the store's own `list`) and the slow filtered list; repaired, independent review committed; its ready report had not come at 00:40. It names the two exported helpers for order 454. Then the feed-roles test (order 457). |
+| Keeper's repairs 6 | `session_01Mqro999rd2mvQXxqxS9nfW` | `claude/keeper-repairs-6-c` fd90c6c40 | The monthly AI quota on job paths (order 443; map in order 518: the workflow step `ai`, `inbox.reply` and `knowledge.extract` do not ask it). Tests green, K2 timings and the review next. The quota refuses only where enforcing is on (`LIMITS_ENFORCE=1` or the tenant's `limits.enforce`; docs/HUMAN_TODO.md 12.T06C-5). |
+
+**Waiting tracks (archived sessions, branches pushed):** TADS (`claude/final-build-tads-c`
+270c4ba64, 17 of 68; starts when 219 is in main; its first message must hold: TADK's 25 points
+(order 513), order 456 (the lead file), order 510 ("owned" by kind and id), orders 517, 529 and 534
+(Google's country surcharges: the rate table as data, spend by country served, the surcharge inside
+`spendMinor`), TADK-F5 (one stricter line in `checkUrl`), one `AdsPlatform`); TADM
+(`claude/final-build-tadm-c`; order 444 and the invoice alarm of order 517); TADI
+(`claude/final-build-tadi-c`, needs TADS); T15U (`claude/final-build-t15u`, on T15I's head); T15N
+(after 208); T16C, T18L (need T15D's head); T17O; the design of parts 49, 53, 55, 57
+(`claude/parts-49-53-55-57-design`: this branch NEVER lands, order 81; files are brought over onto a
+fresh branch from main, nothing under `docs/research/`).
+
+**The keeper's list (faults in main with no holder in chain C yet), in this order:**
+
+1. Repairs 7: after a refused read the browser still shows the last answer when offline use is off
+   (order 528; `packages/runtime`, chain C's). Not started: no free place.
+2. KR3-24 and KR3-23 (above).
+3. CCB1-F1; K4-F3 to K4-F6 (repairs 4's report).
+4. A wrong result seen once: `packages/server/test/background/totals-plan.test.ts` line 508
+   (order 539).
+5. TPO1's six defects (order 536), not yet read by a second reviewer; F3 to F5 offered to chain F.
+6. `FieldValue` draws nothing for `multiReference` and `attachment` (order 526 point 2).
+7. Reds on time only: KINB9 lines 166 and 215 on a busy machine (ruling: main's, "not met on
+   time"), `export-delete.test.ts` at 5,014 ms of 5 s, `packages/db/test/migrate/online.test.ts:130`,
+   a Puck editor timer in `packages/builder`.
+
+Given to others by order 514: chain F builds the repairs of its own findings (permissions first,
+`claude/chain-f-repairs-1`; then sign-in and the low ones); chain D's TUI08 holds the billing
+findings; chain E's TINB4 holds the inbox findings. Not claimed by anyone: the deletion of a closed
+account after 30 days (order 501 point 1) and the page for the second step of sign-in (order 501
+point 2: nobody switches on totp before it is in main).
+
+**For the owner (never asked; decided by default where a default exists):** the acceptance budget
+will probably not fit (default: the caps stay); KI1 warm against cold 0.87 where the target is at
+most 0.6; may a customer's prepaid advertising money bear a platform's surcharge or tax (default:
+no, it is our cost); the monthly AI quota stops nobody until enforcing is switched on; a cancelled
+subscription leaves a workspace active (chain F's C6-1); the open questions of the four designs;
+`pnpm db:online` step `1415_money_default_entity`; no hosted release before OPS_S3_BUCKET exists.
+
+**Errors of the chain session in this stretch, said plainly:** it named KINB9's first repair
+(c54d2b19b) to two tracks and the board before its review, and the review failed it (taken back in
+order 447; the reviewed one is 66ed8d51b); it gave TADY migration numbers that are TADP's
+(corrected to 4172 to 4176, order 458); in one ready check it fetched main and the branch in one
+command and so checked main's head (run again with the branch fetched alone).
+
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
