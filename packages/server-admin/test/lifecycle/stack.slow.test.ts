@@ -65,6 +65,7 @@ import {
   setAutoDelete,
   stubStores,
   unique,
+  useFakeInbox,
 } from './delete-support.ts';
 import { checkTables, exportedCounts, readArchive } from './export-support.ts';
 
@@ -76,6 +77,8 @@ vi.mock('../../src/lifecycle/tick.ts', async (original) => {
     real.runOperationInline(id, Math.min(budgetMs, INLINE_MS), options);
   return { ...real, runOperationInline };
 });
+
+useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

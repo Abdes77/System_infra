@@ -15,7 +15,9 @@ import { createDeleteRunner, NOTICE_WAIT_MS } from '../../src/lifecycle/delete.t
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
 import { cancelOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
-import { setAutoDelete, stubStores } from './delete-support.ts';
+import { setAutoDelete, stubStores, useFakeInbox } from './delete-support.ts';
+
+useFakeInbox();
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;

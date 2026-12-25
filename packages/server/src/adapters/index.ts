@@ -30,6 +30,7 @@ export {
   type TenantMail,
 } from './email.ts';
 export {
+  canSendEmail,
   type EmailAttachment,
   type EmailProvider,
   EmailProviderError,

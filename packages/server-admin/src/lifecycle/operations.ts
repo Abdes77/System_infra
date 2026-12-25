@@ -232,15 +232,36 @@ export const autoDeleteOnSql = (tenantId: string): string =>
             where rt.features ? '${AUTO_DELETE_FEATURE}')`;
 
 /**
+ * The SQL condition, never null, that row `alias` is a waiting automatic deletion whose tenant's key
+ * is off, or was switched off by staff after the operation was made (also when it is on again: that
+ * owes a new notice and 7 full days). The second is read from the audit row `overrides.setFeature`
+ * writes in the transaction of the switch (its target is `tenant:<id>` as staff typed the id). It
+ * can only hold a deletion back. A switch through a plan leaves no such row: there only the hourly
+ * mark notices that the key was off (it is never to be given to a plan).
+ *
+ * `platform.staff_audit` has no index for this, so the CASE keeps the read of it, and of the key, to
+ * waiting automatic deletions.
+ */
+export const keyLostSql = (alias: string): string =>
+  `(case when ${alias}.kind = 'delete' and ${alias}.state = 'queued'
+              and ${alias}.requested_by is null
+              and ${alias}.reason = '${AUTOMATIC_DELETION_REASON}'
+         then not ${autoDeleteOnSql(`${alias}.tenant_id`)}
+              or exists (select 1 from platform.staff_audit sa
+                          where sa.action = 'overrides.setFeature'
+                            and lower(sa.target) = 'tenant:' || ${alias}.tenant_id::text
+                            and sa.detail->'input'->>'key' = '${AUTO_DELETE_FEATURE}'
+                            and sa.detail->'input'->'enabled' is distinct from 'true'::jsonb
+                            and sa.at > ${alias}.created_at)
+         else false end)`;
+
+/**
  * The SQL condition, never null, that row `alias` is a waiting automatic deletion the tick must
- * leave alone: a paused one, or one whose tenant's key is off. A `running` one is never left out,
+ * leave alone: a paused one, or one whose tenant's key is or was off (`keyLostSql`). A `running` one is never left out,
  * so it ends or finishes, nor is one staff asked for or took over.
  */
 export const switchedOffSql = (alias: string): string =>
-  `(${pausedDeletionSql(alias)}
-    or (${alias}.kind = 'delete' and ${alias}.state = 'queued' and ${alias}.requested_by is null
-        and ${alias}.reason = '${AUTOMATIC_DELETION_REASON}'
-        and not ${autoDeleteOnSql(`${alias}.tenant_id`)}) is true)`;
+  `(${pausedDeletionSql(alias)} or ${keyLostSql(alias)})`;
 
 /** The time of the platform database, whatever this process believes. */
 export async function readDatabaseNow(db: SqlRunner): Promise<Date> {

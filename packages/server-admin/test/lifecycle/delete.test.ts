@@ -602,6 +602,33 @@ describe('the deletion operation', () => {
     });
   });
 
+  it('takes over a paused deletion when staff delete, its key still off, and runs it', async () => {
+    const t = await newTenant('dlp');
+    const auto = await createOperation(t.tenantId, 'delete', {
+      reason: 'automatic',
+      notBefore: new Date(Date.now() + 7 * 86_400_000),
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_operations set progress = '{"paused":"switched_off"}'::jsonb
+          where id = $1::uuid`,
+        [auto.id],
+      ),
+    );
+    const res = await del(t.tenantId, t.subdomain);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const answer = res.data as { deleted: boolean; operationId: string };
+    expect(answer.operationId).toBe(auto.id);
+    if (!answer.deleted) {
+      expect((await runToEnd(auto.id, { runner: createDeleteRunner() })).state).toBe('done');
+    }
+    expect(await operationRow(auto.id)).toMatchObject({
+      state: 'done',
+      requested_by: owner.staffId,
+    });
+    expect(await platformCount('platform.tenants where id = $1::uuid', t.tenantId)).toBe(0);
+  });
+
   it('takes over a queued automatic deletion when staff delete, and runs it in the request', async () => {
     const auto = await createOperation(o.tenantId, 'delete', {
       notBefore: new Date(Date.now() + 7 * 86_400_000),

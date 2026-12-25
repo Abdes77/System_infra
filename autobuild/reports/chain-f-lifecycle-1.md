@@ -248,3 +248,12 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   database; an answer that fails counts as "do not delete"); refusal code and a staff alert; staff's deletion
   by hand unchanged; tests with a posted, a reversed and a draft document. S2 leaves one clearly named place
   for it. **Until S4 is in, the key is switched on for no account** (RUNBOOK, HUMAN_TODO, Deploy line).
+- 02:38 UTC. **S1's repairs are in** (review points S2 to S5, M1, the missing tests, the six failures of the first
+  verify). By the builder: 44 planted faults, each turned a test red, all taken out; typecheck, lint and check 0;
+  focused run 370 files passed, 1 failed (9,393 tests passed, 6 failed). The failed file, `billing-stage/
+  states.test.ts`, met a tenant that was suddenly `closed`; it passed twice since and in the first verify; the
+  cause is NOT proven (suspected: another file's billing job in the shared database). Watch it in the whole run.
+  `stack.slow.test.ts` (`ERP_SLOW_TESTS=1`): 2 tests of "drops the old month" fail; the same 2 fail on main 2e056ed73.
+  `deletion_untold` opens on the first possible day, not on `not_before`, which moves on each hour.
+- **Next:** draft pull request; GitHub's whole run on this commit is S1's second verify. The reviewer reads the
+  repairs. S2's builder starts.

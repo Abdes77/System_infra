@@ -180,6 +180,11 @@ describe('billing.plans', () => {
       features: ['core', 'lifecycle.auto_delete'],
     });
     const res = await call(owner, 'billing.plans');
+    // No plan of the shared test database keeps the key.
+    await platformSql(
+      `delete from platform.plan_features where feature_key = 'lifecycle.auto_delete' and plan_key = $1`,
+      [key],
+    );
     const { plans: list } = res.data as { plans: { key: string; features: string[] }[] };
     expect(list.find((p) => p.key === key)?.features).toEqual(['core']);
     expect(JSON.stringify(res.data)).not.toContain('lifecycle.');

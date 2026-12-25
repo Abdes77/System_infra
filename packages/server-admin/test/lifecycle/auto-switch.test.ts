@@ -3,10 +3,10 @@
 // time T0 more than a year ahead, so a part another file runs on the real time never finds them
 // due; the database's time is the seam `databaseNow`. The cases of a wrong clock leave the seam out
 // where the real clock of the database must decide.
-import { authDb, pausedDeletionSql } from '@erp/db';
+import { type AuthDb, authDb, pausedDeletionSql } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { readFakeInboxSince, type sendEmail } from '@erp/server/adapters';
+import { readFakeInboxSince, sendEmail } from '@erp/server/adapters';
 import { plausibleAddress } from '@erp/server/emails';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { usableAddressSql } from '../../src/auth/tenant-data.ts';
@@ -20,13 +20,24 @@ import {
   lifecycleOperationGuard,
 } from '../../src/lifecycle/operations.ts';
 import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
-import { giveBillingUser, setAutoDelete, stubStores, unique } from './delete-support.ts';
+import { tableRolePermissions } from '../../src/staff-roles.ts';
+import { adminTestApp } from '../../src/testing.ts';
+import {
+  giveBillingUser,
+  setAutoDelete,
+  stubStores,
+  unique,
+  useFakeInbox,
+} from './delete-support.ts';
+
+useFakeInbox();
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const T0 = new Date(Math.floor((Date.now() + 400 * DAY) / DAY) * DAY + 10 * HOUR);
 const at = (ms: number): Date => new Date(T0.getTime() + ms);
+const KEY = 'lifecycle.auto_delete';
 const PREFIX = unique('t11f_switch');
 const tenants: string[] = [];
 const fillers: string[] = [];
@@ -42,6 +53,7 @@ afterAll(async () => {
     [...tenants, ...fillers],
   ]);
   await sql('delete from platform.tenant_overrides where tenant_id = any($1::uuid[])', [fillers]);
+  await sql('delete from platform.tenant_billing where tenant_id = any($1::uuid[])', [fillers]);
   await sql('delete from platform.tenants where id = any($1::uuid[])', [fillers]);
   await sql('delete from platform.job_cursors where name like $1', [`${PREFIX}.%`]);
 });
@@ -147,6 +159,8 @@ describe('the key lifecycle.auto_delete', () => {
     const held = await closed(at(-40 * DAY), { key: null, planKey: plan });
     const refused = await closed(at(-40 * DAY), { key: false, planKey: plan });
     await run(T0, [held.id, refused.id]);
+    // No plan of the shared test database keeps the key.
+    await sql('delete from platform.plan_features where plan_key = $1', [plan]);
     expect(await ops(held.id)).toHaveLength(1);
     expect(await ops(refused.id)).toEqual([]);
   });
@@ -242,14 +256,80 @@ describe('the key lifecycle.auto_delete', () => {
     ).toHaveLength(1);
   });
 
-  it('off and on again before the hourly part looked: the old notice and its day hold', async () => {
-    const t = await closed(at(-25 * DAY));
-    await run(T0, [t.id]);
-    const before = await only(t.id);
-    await setAutoDelete(t.id, false);
-    await setAutoDelete(t.id);
-    expect((await run(at(HOUR), [t.id])).detail).toMatchObject({ paused: 0, replaced: 0 });
-    expect(await only(t.id)).toEqual(before);
+  describe('switched by staff through overrides.setFeature, on the real time', () => {
+    const app = adminTestApp({
+      session: { staffId: newId(), roleKey: 'owner', secondFactor: true },
+      rolePermissions: tableRolePermissions(),
+    });
+    const setFeature = async (tenantId: string, enabled: boolean | null, key = KEY) => {
+      await sql('insert into platform.features (key) values ($1) on conflict do nothing', [key]);
+      const res = await app.call('overrides.setFeature', { tenantId, key, enabled });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    };
+    /** An account closed long ago, its deletion made and announced now. */
+    const announced = async () => {
+      const t = await closed(new Date(Date.now() - 40 * DAY));
+      await run(new Date(), [t.id], 'real');
+      const op = await only(t.id);
+      expect(op.notice_sent_at).not.toBeNull();
+      return { ...t, op };
+    };
+    /** Whether the tick takes the operation 8 days from now, when its old day has passed. */
+    const claimed = async (t: { id: string }, op: { id: string }) => {
+      const { ran, runner } = noting();
+      await inline(op.id, t.id, new Date(Date.now() + 8 * DAY), runner);
+      return ran.length === 1;
+    };
+
+    it.each([
+      ['off', false],
+      ['taken away', null],
+    ])(
+      '%s and on again within the hour: not claimed at once, then a new notice and 7 full days, once',
+      async (_what, off) => {
+        const since = Date.now();
+        const t = await announced();
+        // As staff may type the id.
+        await setFeature(t.id.toUpperCase(), off);
+        await setFeature(t.id, true);
+        // Before any hourly part looked.
+        expect(await claimed(t, t.op)).toBe(false);
+        expect(await only(t.id)).toEqual(t.op);
+
+        const back = Date.now();
+        expect((await run(new Date(), [t.id], 'real')).detail).toMatchObject({
+          paused: 1,
+          replaced: 1,
+          created: 1,
+          noticesSent: 1,
+        });
+        const [old, fresh] = await ops(t.id);
+        expect(old).toMatchObject({ id: t.op.id, state: 'cancelled', error_code: 'switched_off' });
+        expect(Date.parse(fresh?.not_before as string)).toBeGreaterThanOrEqual(back + 7 * DAY);
+        expect(await mails(t.email, since)).toHaveLength(2);
+
+        // The old switch does not reach the new one.
+        expect((await run(new Date(), [t.id], 'real')).detail).toMatchObject({
+          paused: 0,
+          replaced: 0,
+          created: 0,
+        });
+        expect(await ops(t.id)).toEqual([old, fresh]);
+        expect(await claimed(t, fresh as Op)).toBe(true);
+      },
+    );
+
+    it("another tenant's switch, another key and switching it on change nothing", async () => {
+      const t = await announced();
+      const other = await announced();
+      await setFeature(other.id, false);
+      await setFeature(t.id, false, 'core');
+      await setFeature(t.id, null, 'builder');
+      await setFeature(t.id, true);
+      expect((await run(new Date(), [t.id], 'real')).detail).toMatchObject({ paused: 0 });
+      expect(await only(t.id)).toEqual(t.op);
+      expect(await claimed(t, t.op)).toBe(true);
+    });
   });
 
   it('is not replaced without an ops store: the paused one stays until a new one can be made', async () => {
@@ -589,6 +669,106 @@ describe('nobody told, nothing deleted', () => {
   });
 });
 
+describe('without a mail provider', () => {
+  it('makes and sends nothing, and leaves a paused one and a waiting one alone', async () => {
+    const t = await closed(at(-40 * DAY));
+    const waiting = await closed(at(-40 * DAY));
+    const failing = (async () => {
+      throw new Error('provider down');
+    }) as unknown as typeof sendEmail;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await run(T0, [waiting.id], T0, failing);
+    vi.mocked(console.error).mockRestore();
+    const since = Date.now();
+    vi.stubEnv('RESEND_API_KEY', '');
+    vi.stubEnv('FAKE_INBOX_DIR', '');
+    const report = await run(at(HOUR), [t.id, waiting.id]);
+    expect(report).toEqual({
+      ran: true,
+      units: 0,
+      detail: { closedAtSet: 0, cancelled: 0, skipped: 'no_mail' },
+    });
+    const ctx = { now: at(HOUR), left: () => 60_000, tenantIds: [waiting.id] };
+    expect(await sendDeletionNotices(ctx)).toMatchObject({ sent: 0 });
+    vi.unstubAllEnvs();
+    expect(await ops(t.id)).toEqual([]);
+    expect((await only(waiting.id)).notice_sent_at).toBeNull();
+    expect(await mails(t.email, since)).toEqual([]);
+    // With one again both are told.
+    expect((await run(at(2 * HOUR), [t.id, waiting.id])).detail).toMatchObject({ noticesSent: 2 });
+  });
+});
+
+describe('one account among others', () => {
+  /** The part on a connection whose transactions first go through `before` (in the order made). */
+  const through = (before: (n: number) => Promise<void>, ids: string[], now = T0) => {
+    const real = authDb('admin');
+    let n = 0;
+    const db: AuthDb = {
+      ...real,
+      query: (text, params) => real.query(text, params),
+      transaction: async (fn) => {
+        n += 1;
+        await before(n);
+        return real.transaction(fn);
+      },
+    };
+    return createAutoDeletions({ db })({
+      now,
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds: ids,
+      databaseNow: async () => now,
+    });
+  };
+
+  it("whose deletion cannot be made stops neither the others' nor the notices", async () => {
+    const [bad, good] = [await closed(at(-50 * DAY)), await closed(at(-40 * DAY))];
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const report = await through(
+      async (n) => {
+        if (n === 1) throw new Error('lock timeout');
+      },
+      [bad.id, good.id],
+    );
+    const logged = error.mock.calls.flat().map(String).join('\n');
+    error.mockRestore();
+    expect(report.detail).toMatchObject({ createFailed: 1, created: 1, noticesSent: 1 });
+    expect(logged).toContain(`auto_deletion.create_failed tenant ${bad.id}`);
+    expect(await ops(bad.id)).toEqual([]);
+    expect((await only(good.id)).notice_sent_at).not.toBeNull();
+    expect((await run(at(HOUR), [bad.id])).detail).toMatchObject({ created: 1 });
+  });
+
+  it.each(['key', 'address'])(
+    'that loses its %s between the query and the insert gets no deletion, and keeps a paused one',
+    async (what) => {
+      const t = await closed(at(-40 * DAY));
+      const paused = await closed(at(-40 * DAY));
+      await run(T0, [paused.id]);
+      await setAutoDelete(paused.id, false);
+      await run(at(HOUR), [paused.id]);
+      await setAutoDelete(paused.id);
+      const report = await through(
+        async () => {
+          for (const { id } of [t, paused]) {
+            if (what === 'key') await setAutoDelete(id, false);
+            else await sql('delete from platform.tenant_billing where tenant_id = $1::uuid', [id]);
+          }
+        },
+        [t.id, paused.id],
+        at(2 * HOUR),
+      );
+      expect(report.detail).toMatchObject({ created: 0, replaced: 0 });
+      expect(await ops(t.id)).toEqual([]);
+      expect(await only(paused.id)).toMatchObject({
+        state: 'queued',
+        progress: { paused: 'switched_off' },
+      });
+    },
+  );
+});
+
 describe('the limits of the queries', () => {
   /** `count` closed tenants that sort before every other, without an address; with the key or not. */
   async function plant(count: number, key: boolean): Promise<string[]> {
@@ -646,5 +826,47 @@ describe('the limits of the queries', () => {
     });
     expect(notices).toMatchObject({ sent: 1 });
     expect(await mails(u.email, since)).toHaveLength(1);
+  });
+
+  it('notices that always fail do not fill the batch and hide a later one', async () => {
+    const crowd = await plant(100, true);
+    const refused = await closed(at(-25 * DAY));
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, billing_user_id)
+       select x.id, b.billing_user_id
+         from unnest($1::uuid[]) as x (id), platform.tenant_billing b where b.tenant_id = $2::uuid`,
+      [crowd, refused.id],
+    );
+    const later = await closed(at(-25 * DAY));
+    await plantOps([...crowd, later.id]);
+    await sql(
+      `update platform.tenant_operations set created_at = $2::timestamptz where tenant_id = $1::uuid`,
+      [later.id, T0.toISOString()],
+    );
+    const since = Date.now();
+    // Every address but the last one's is refused.
+    const picky = (async (message: { to: string }) => {
+      if (message.to !== later.email) throw new Error('refused');
+      return sendEmail(message as Parameters<typeof sendEmail>[0]);
+    }) as typeof sendEmail;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const send = (h: number) =>
+      sendDeletionNotices(
+        { now: at(h * HOUR), left: () => 60_000, tenantIds: [...crowd, later.id] },
+        { send: picky },
+      );
+    expect(await send(1)).toMatchObject({ sent: 0, failed: 100 });
+    expect(await send(2)).toMatchObject({ sent: 1, failed: 99 });
+    // Then the one tried longest ago first.
+    expect(await send(3)).toMatchObject({ failed: 100 });
+    vi.mocked(console.error).mockRestore();
+    const [last] = await sql<{ oldest: string }>(
+      `select min(progress->>'noticeTriedAt') as oldest from platform.tenant_operations
+        where tenant_id = any($1::uuid[])`,
+      [crowd],
+    );
+    expect(last?.oldest).toBe(at(3 * HOUR).toISOString());
+    expect(await mails(later.email, since)).toHaveLength(1);
+    expect((await only(later.id)).progress).toEqual({});
   });
 });

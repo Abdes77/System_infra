@@ -47,6 +47,14 @@ export async function newTenant(
   return { tenantId: seeded.tenantId, subdomain };
 }
 
+/**
+ * A fake inbox of this process's own when it has none: without a mail provider the hourly part tells
+ * nobody and makes nothing (`canSendEmail`). Called at the top of a file, before any case.
+ */
+export function useFakeInbox(): void {
+  process.env.FAKE_INBOX_DIR ||= mkdtempSync(join(tmpdir(), 'erp-delete-inbox-'));
+}
+
 /** The key of the automatic deletion (`lifecycle.auto_delete`) by the tenant's override, on or off. */
 export async function setAutoDelete(tenantId: string, on = true): Promise<void> {
   await withConn('migrator', 'platform', (c) =>

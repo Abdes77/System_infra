@@ -10,7 +10,7 @@
 // Each run, within the tenants of the seam, on the tick's time `now`:
 //   1 a `queued` automatic deletion whose tenant is not `closed`, or was closed again after the
 //     operation was made (reopened in between), is `cancelled` with `not_closed`; one whose
-//     tenant's key is off gets the mark `progress.paused` and stays `queued`: the tick leaves it
+//     tenant's key is off, or was switched off since it was made (`keyLostSql`), gets the mark `progress.paused` and stays `queued`: the tick leaves it
 //     alone from then on, key on or not (`pausedDeletionSql` of `@erp/db`);
 //   2 a `closed` tenant whose `closed_at` is null gets `closed_at = now` (it counts from then);
 //   3 each `closed` tenant with the key, with a person responsible for payment who has a usable
@@ -30,17 +30,22 @@
 // Without an ops store (production without `OPS_S3_BUCKET`) 3 and 4 are left out and the report
 // says `skipped: 'no_store'`: a deletion would end `no_store` at its first retained file, so none
 // is made and nobody is told of a day that cannot be kept, and a paused one stays; 1 and 2 need no
-// store.
+// store. The same holds, `skipped: 'no_mail'`, when no email can leave this process: nobody would be
+// told, though every send answered "sent".
 // The re-check of 3 is part of the insert, made after the tenant's row is locked (so a
 // `lifecycle.setRetention` in progress is waited for), and the open-operation index refuses a
 // second open deletion, so two runs at once make one operation.
 import { type AuthDb, authDb, pausedDeletionSql } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { reportableError, throttledReport } from '@erp/jobs';
+import { reportError } from '@erp/server';
+import { canSendEmail, scrubError } from '@erp/server/adapters';
 import { canBeToldSql } from '../auth/tenant-data.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { type NoticeDeps, sendDeletionNotices } from './notice.ts';
 import {
   autoDeleteOnSql,
+  keyLostSql,
   type LifecyclePartContext,
   type LifecyclePartReport,
   type LifecyclePartRun,
@@ -118,16 +123,15 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       returning o.id`,
       [tenants, NOT_CLOSED, AUTOMATIC_REASON],
     );
-    // and the mark of one whose key is off
+    // and the mark of one whose key is or was off
     const paused = await db.query(
       `update platform.tenant_operations o
           set progress = o.progress || jsonb_build_object('paused', $2::text)
-        where o.kind = 'delete' and o.state = 'queued'
-          and o.requested_by is null and o.reason = $3 and not ${pausedDeletionSql('o')}
+        where not ${pausedDeletionSql('o')}
           and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
-          and not ${autoDeleteOnSql('o.tenant_id')}
+          and ${keyLostSql('o')}
       returning o.id`,
-      [tenants, SWITCHED_OFF, AUTOMATIC_REASON],
+      [tenants, SWITCHED_OFF],
     );
     const withdrawn = {
       cancelled: stale.length,
@@ -160,6 +164,15 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       };
     }
 
+    // Nor when nobody can be told: the stand-in for a mail provider answers "sent" too.
+    if (!canSendEmail()) {
+      return {
+        ran: true,
+        units: 0,
+        detail: { closedAtSet: dated.length, ...withdrawn, skipped: 'no_mail' },
+      };
+    }
+
     // 3. the deletions now due
     const candidates = await db.query<{ id: string }>(
       `select t.id::text as id
@@ -182,42 +195,58 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     );
     let created = 0;
     let replaced = 0;
+    let createFailed = 0;
     for (const candidate of candidates) {
-      // The tenant's row is locked first, as `lifecycle.setRetention` does: a change of its
-      // retention in progress commits before the insert reads it, so a deletion is never made on
-      // the days it replaced (the insert, a statement of its own, sees what was committed).
-      const [ended, made] = await db.transaction(async (tx) => {
-        await tx.query('select 1 from platform.tenants where id = $1::uuid for share', [
-          candidate.id,
-        ]);
-        // A paused one gives its place to the new one, unless staff took it over meanwhile.
-        const old = await tx.query(
-          `update platform.tenant_operations o
+      try {
+        // `created_at` is the database's time, so a switch-off (`keyLostSql`) before it never counts.
+        // The tenant's row is locked first, as `lifecycle.setRetention` does: a change of its
+        // retention in progress commits before the insert reads it, so a deletion is never made on
+        // the days it replaced (the insert, a statement of its own, sees what was committed).
+        const [ended, made] = await db.transaction(async (tx) => {
+          await tx.query('select 1 from platform.tenants where id = $1::uuid for share', [
+            candidate.id,
+          ]);
+          // A paused one gives its place to the new one, unless staff took it over meanwhile.
+          const old = await tx.query(
+            `update platform.tenant_operations o
               set state = 'cancelled', error_code = $2, finished_at = now()
             where o.tenant_id = $1::uuid and o.kind = 'delete' and ${pausedDeletionSql('o')}
-              and ${autoDeleteOnSql('o.tenant_id')}
+              and ${autoDeleteOnSql('o.tenant_id')} and ${canBeToldSql('o.tenant_id')}
           returning o.id`,
-          [candidate.id, SWITCHED_OFF],
-        );
-        const fresh = await tx.query(
-          `insert into platform.tenant_operations
+            [candidate.id, SWITCHED_OFF],
+          );
+          const fresh = await tx.query(
+            `insert into platform.tenant_operations
            (id, tenant_id, kind, state, requested_by, reason, not_before, created_at)
          select $1::uuid, t.id, 'delete', 'queued', null, $4,
                 greatest(${DELETE_AT_SQL},
                          $3::timestamptz + make_interval(secs => ${NOTICE_LEAD_MS / 1000})),
-                $3::timestamptz
+                $5::timestamptz
            from platform.tenants t
            left join platform.tenant_retention r on r.tenant_id = t.id
           where t.id = $2::uuid and ${due('$3')} and ${canBeToldSql('t.id')}
             and not ${blocked('$3')}
          on conflict do nothing
          returning id`,
-          [newId(), candidate.id, now, AUTOMATIC_REASON],
+            [newId(), candidate.id, now, AUTOMATIC_REASON, databaseNow.toISOString()],
+          );
+          return [old, fresh] as const;
+        });
+        created += made.length;
+        replaced += ended.length;
+      } catch (error) {
+        // One account's error stops neither the others nor the notices; the next hour tries again.
+        createFailed += 1;
+        console.error(
+          `lifecycle: auto_deletion.create_failed tenant ${candidate.id} ${scrubError(error)}`,
         );
-        return [old, fresh] as const;
-      });
-      created += made.length;
-      replaced += ended.length;
+        throttledReport(
+          (e, info) => Promise.resolve(reportError(e, info)).then(() => undefined),
+          'lifecycle:auto_deletion',
+          reportableError(error, 'lifecycle: an automatic deletion could not be made'),
+          { requestId: 'lifecycle' },
+        );
+      }
     }
 
     // 4. the notices
@@ -231,6 +260,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
         paused: paused.length,
         replaced,
         created,
+        ...(createFailed > 0 ? { createFailed } : {}),
         noticesSent: notices.sent,
         noticesFailed: notices.failed,
         noBillingUser: (untold?.n ?? 0) + notices.noBillingUser,

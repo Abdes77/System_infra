@@ -15,7 +15,15 @@ import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { localOpsStore, OPS_LOCAL_PATH } from '../../src/lifecycle/ops-store.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp } from '../../src/testing.ts';
-import { giveBillingUser, setAutoDelete, stubStores, unique } from './delete-support.ts';
+import {
+  giveBillingUser,
+  setAutoDelete,
+  stubStores,
+  unique,
+  useFakeInbox,
+} from './delete-support.ts';
+
+useFakeInbox();
 
 const DAY = 86_400_000;
 const tenants: string[] = [];

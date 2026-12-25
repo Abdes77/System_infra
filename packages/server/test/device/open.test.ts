@@ -4,6 +4,7 @@
 // store; `me` is exactly `me.get`'s answer; every RPC answer, refusals included, is `no-store`;
 // neither the key nor the index ever reaches the console.
 import { createCipheriv, randomBytes } from 'node:crypto';
+import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -317,6 +318,8 @@ describe('device.open', () => {
 
   it('names no staff-only key in `me`, here or in me.get, for a tenant that has it', async () => {
     await grant(b.tenantId, 'lifecycle.auto_delete');
+    // For the next case: the server keeps a tenant's features for 30 s from here.
+    await grant(b.tenantId, 'notifications.inbox');
     const m = b.members.viewer;
     // The key is on for the server.
     expect((await platformApi().tenant_runtime(b.tenantId))?.features).toContain(
