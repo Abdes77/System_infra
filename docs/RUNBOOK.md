@@ -1565,6 +1565,10 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      come back (`added`: in the snapshot only) and stay (`kept`: in both). `keepLive` counts the
      tables that are never rewound (audit log, outbox, sent mail and the like).
    - `records`: the same counts per record type.
+   - `deleted`: the records deleted since `at`, which the restore would make live again: how many,
+     per type, and their ids (up to 10,000; `complete` is false when there are more).
+     `changedRecords`: per type, how many go back to an earlier content. `kept` counts both as kept,
+     because their rows are there on both sides.
    - `outbox`: events set aside (written after `at`, not yet sent: they will never go out), by
      topic, with up to 10,000 ids. Events already sent stay marked sent and are not sent again.
    - `access`: members removed (added after `at`), members not restored, roles lowered, roles
@@ -1574,7 +1578,10 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      comes back as it was at `at`, which may be wider: a role somebody cut down since gets its
      old rights again. `apiKeys`, `portalUsers` and `webhookEndpoints` count what is bound to the
      role now; the restore leaves those bound to it. Beside it, everybody who holds the role. The
-     command prints the number of these roles as `rolesChanged`.
+     command prints the number of these roles as `rolesChanged`. `orgUnitsChanged`: the org units
+     that were moved, removed or changed since. `configAccessChanged`: the pages, data sources and
+     other parts of the configuration whose access differs. `giveBack`: the memberships and roles
+     that `restoreRemovedAccess` gives back. What is in none of these lists does not come back.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -1593,26 +1600,47 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
        step `0250_records_split`), live or at `at`; wait until the step is done and choose a
        moment after it. Also checked again while the run counts and in the swap (the run then
        ends `failed` with this code or `changed_since:storage_state`, nothing changed).
-     - `access_review_required`: see step 5.
+     - `access_review_required`: see step 5. `notConfirmed` in the report names what changed.
      - `source_unavailable`, `source_failed`: the source could not make the copy. `internal`:
        read the run's `errorCode` and the error reports (`## Where the error reports are`).
+   **Ask the company before you start** which of the records in `deleted` a person asked to have
+   deleted (the right to erasure). Nothing in the database says so: a record deleted on such a
+   request looks like any other deleted record. Those must stay deleted (step 5). When the company
+   cannot say, keep all of them deleted.
 5. **Start.** `tenantRestore.start` with `{ previewRunId, confirmSubdomain, restoreRemovedAccess?,
-   confirmAccessChanges? }` or `pnpm tenant:restore start --preview <run id> --confirm
-   <subdomain> [--restore-removed-access] [--confirm-access-changes] --staff <email>`. The
+   confirmAccessChanges?, keepDeleted?, confirmDeleted? }` or `pnpm tenant:restore start --preview
+   <run id> --confirm <subdomain> [--restore-removed-access] [--confirm-access-changes]
+   [--keep-deleted <id,id|all>] [--confirm-deleted] --staff <email>`. The
    preview must be a finished dry run of the same tenant, at most 24 hours old
-   (`preview_required`, `preview_expired`); type the tenant's subdomain exactly
+   (`preview_required`, `preview_expired`), and no restore was made from it yet (`preview_used`:
+   make a new one, the old one counts nothing of what happened since); type the tenant's subdomain
+   exactly
    (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
-   `access.tenantRolesChanged` or `access.roleDefinitionsChanged` is not empty, give
-   `confirmAccessChanges: true` after you have looked at those users and roles, else
-   `access_review_required`. The run ends `failed` with the same code when a user or role changed
-   after the preview, or the preview is older than the list of roles: make a new preview. When a
+   `access.tenantRolesChanged`, `access.roleDefinitionsChanged`, `access.orgUnitsChanged` or
+   `access.configAccessChanged` is not empty, give
+   `confirmAccessChanges: true` after you have looked at them, else
+   `access_review_required`. What you confirmed is exactly what comes back: the run looks again
+   while it counts and once more in the moment it replaces the rows, however long it waited. It ends
+   `failed` with the same code, and nothing changed, when anything of it changed after the preview:
+   `notConfirmed` in its report says what. Make a new preview, read it and start again. When a
    role must not get its old rights back, cut it down again right after the restore, or revoke
    its keys before. Memberships are only narrowed: members
    added after `at` are removed and roles are lowered to the snapshot's. A member removed
    after `at` stays removed, and a role lowered after `at` stays lowered, unless
-   `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.
+   `restoreRemovedAccess` is true, and then only those the preview named in `giveBack`. An erased
+   person and a deleted account are never added back. If the company would be left without an owner
+   after the rows were replaced (the only owner left it meanwhile), the owner of before stays one;
+   `ownersKept` in the report names them.
+   When the preview's `deleted` is not empty, say what happens to these records, else
+   `deleted_review_required`: `keepDeleted` names those that stay deleted (their ids, or `all`), and
+   `confirmDeleted: true` says that the others come back. An id that the preview does not name is
+   refused (`keep_deleted_unknown`). A record deleted after the preview stays deleted without a
+   question, and with a kept record stays everything that was deleted in the same step. The report of
+   the run counts them (`keptDeleted`). In the restored history of a kept record its last content is
+   still there, as it is for every deleted record.
    Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
-   deleted.
+   deleted; an export of it waits for the end of a real run (`tenants.export` answers
+   `restore_open`).
 6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
    `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
    `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does
@@ -1621,6 +1649,10 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    (`{ runId }`) or `pnpm tenant:restore cancel --run <id> --staff <email>` ends the run
    `cancelled` and removes the copy. From `swapping` on it answers `not_cancellable`. A run that
    stopped for a crash is picked up again when its lease (60 seconds) ends; nothing is done twice.
+   Once the rows are replaced the run always goes on to its end: it tries again every two minutes,
+   also when the feature was switched off meanwhile or the copy is gone (`snapshotLeft` in the
+   report: look for a stray copy, below). Do not switch the feature off to stop a run; cancel it.
+   When a run stopped, the command says in words why, what changed and what to do.
 7. **When the job cannot finish.** The swap is one database transaction on the tenant's rows. The
    worker's transaction limit is 30 seconds (5 seconds on the admin cron route). When the swap does
    not fit, it is rolled back, nothing live has changed, and the run waits in the state
@@ -1631,21 +1663,25 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    ```
 
    The command needs the admin database URLs and the restore source variables in its environment,
-   checks that the staff member holds `tenants.restore` and that the feature is on, and prints one
+   checks that the staff member holds `tenants.restore` and that the feature is on (not asked for a
+   run that already began to replace the rows), and prints one
    line per phase and a last line `tenant:restore <run id>: <state> ...`. It exits 0 when the run
    ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
    is not available.
 8. **Undo.** When the run is `done`, its report carries `undoAt`, the second before the swap
    replaced the rows. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
    back to just before the first one, while the host's history window still reaches `undoAt`.
-   Files uploaded after the first `at` kept their bytes, so the second run finds them.
+   Files uploaded after the first `at` kept their bytes, so the second run finds them. The events
+   the first restore had set aside and that `undoAt` holds as not yet sent are sent after the undo
+   (`outbox.reopened` in the report). Not brought back by itself: members the first restore removed
+   (give `restoreRemovedAccess`) and invitations it deleted (invite again).
 9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
    deleted) and signs in again; the new session has a new device key, so every device copy of the
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
    A change that began before `at` and was saved after it is undone too: the restore point is what
    had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they
-   fail and nothing of them is saved. A form that was open before the restore cannot be saved
+   are answered `TENANT_BUSY` (try again) and nothing of them is saved. A form that was open before the restore cannot be saved
    over the restored record (it is told that the record changed), also
    after an undo: every restored record has a new, higher version number. The audit entry
    `tenant.restore.applied` names that number per table (`versions`), so a jump in a record's
@@ -1676,12 +1712,20 @@ What is restored and what is not (design 2.4, 2.8, 2.9):
   platform's own decisions.
 - Not restored: the bytes of files in the object store (they are not versioned). A file removed
   after `at` whose bytes the sweep already deleted shows as missing (`objects.missing`).
-- The queue is rebuilt from the outbox for this tenant after the swap; events set aside never run.
+- The queue is rebuilt from the outbox for this tenant after the swap; events set aside never run,
+  unless an undo brings them back (step 8).
+- Not sent twice: a notification that was mailed or pushed since `at` keeps that state, one that is
+  gone now is not mailed, and nobody gets the same daily summary again. A workflow step that sent its
+  mail since does not send it again.
+- A conversation a person took over since `at` stays with the person, messages that came since count
+  as handled, and an AI that is switched off now stays off. Tell the company to look through the
+  conversations of the undone time: nobody answers them by itself.
 
 Stray copies and `sweep`. A run removes its copy at its end, whatever the end. When a run died
 without that, `pnpm tenant:restore sweep` removes the copies older than 24 hours (a Neon branch
 named `erp-restore-…`; with `fake`, the databases `erp_rstrun_…`). Neon also expires a branch
-after 24 hours when the API accepts the field. Check the Neon console for branches named
+after 24 hours when the API accepts the field. `sweep` also clears staged copies of the tenant's rows
+that a run left behind when it ended (runs of the last 30 days). Check the Neon console for branches named
 `erp-restore-…` after any run that failed in an odd way.
 
 Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`, `neon`),
