@@ -96,7 +96,7 @@ None: both tables have the ordinary rights of `docs/contracts/tenancy.md` 1.4. I
 
 ## Owns
 
-`packages/server/src/customers/checks/**`, `packages/sales/src/checks.ts`, `packages/api-contract/src/schemas/customer-checks.ts`, the panel `checks` on the places `sale`, `customer` and `person` (all new), migrations 5263 to 5267, `tenant.customer_checks`, `tenant.customer_check_events`, the column `payment_way`, the named action `review`, the job `checks.run`, the settings `check_rules`, `check_contact`, `check_suppliers`, `check_auto_pass`, `four_eyes`, `keep_identity_copies`, the key `sales.checks`. Shared, a few lines each: `sales/gates.ts`, `sales/follow-agreements.ts`.
+`packages/server/src/customers/checks/**`, `packages/sales/src/checks.ts`, `packages/api-contract/src/schemas/customer-checks.ts`, the panel `customer_checks` (`checks` is TIP7's, on `unit`) on the places `sale`, `customer` and `person` (all new), migrations 5263 to 5267, `tenant.customer_checks`, `tenant.customer_check_events`, the column `payment_way`, the named action `review`, the job `checks.run`, the settings `check_rules`, `check_contact`, `check_suppliers`, `check_auto_pass`, `four_eyes`, `keep_identity_copies`, the key `sales.checks`. Shared, a few lines each: `sales/gates.ts`, `sales/follow-agreements.ts`.
 
 ## Out of scope
 

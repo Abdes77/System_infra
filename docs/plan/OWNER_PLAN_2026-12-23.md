@@ -20,18 +20,18 @@ Steps are a first cut; the chain that designs a part corrects them. The six part
 
 | Part | Name | Home chain | Tracks | Steps | Weeks of one account |
 | --- | --- | --- | --- | --- | --- |
-| 48 | Industry packs and the unit record | A | 7 | 81 | 0.25 |
-| 49 | Buying and intake | C | 6 | 78 | 0.24 |
-| 50 | Inspection and preparation | D | 5 | 51 | 0.15 |
+| 48 | Industry packs and the unit record | A | 14 | 174 | 0.52 |
+| 49 | Buying and intake | C | 6 | 79 | 0.24 |
+| 50 | Inspection and preparation | D | 7 | 97 | 0.29 |
 | 51 | Pictures and listings | D | 7 | 79 | 0.24 |
-| 52 | Sales and agreements | A | 7 | 89 | 0.27 |
+| 52 | Sales and agreements | A | 21 | 242 | 0.73 |
 | 53 | Financing and money around a sale | C | 14 | 158 | 0.48 |
-| 54 | Service, work orders and staff time | D | 6 | 75 | 0.23 |
+| 54 | Service, work orders and staff time | D | 11 | 146 | 0.44 |
 | 55 | Rental and storage | C | 7 | 96 | 0.29 |
-| 56 | Showroom, customer portal, marketplace and auctions between companies | A | 7 | 100 | 0.30 |
+| 56 | Showroom, customer portal, marketplace and auctions between companies | A | 18 | 231 | 0.69 |
 | 57 | Figures and advice | C | 9 | 106 | 0.32 |
 
-Together 913 steps, 2.8 weeks of one account's usage. Parts 49, 53, 55 and 57 as designed, their screens included.
+Together 1,408 steps, 4.2 weeks of one account's usage. All parts but 51 as designed, their screens included (25 December 2026); part 51 is still the first cut.
 
 ## Rules for every design of these parts
 

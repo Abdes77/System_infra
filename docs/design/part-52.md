@@ -559,7 +559,7 @@ For 5,000 companies, the largest with 2 million sales, 100,000 units and 200 sel
 | Switched off | What stops | What goes on, always |
 | --- | --- | --- |
 | A feature for a company | its pages, panels, procedures, new links and letters | data stays; signed files can still be opened and downloaded by who may; a hold can still be released; a sale that is won can still be handed over and undone by the functions of other modules or by hand on the unit's page, and the follower takes that over when the key is on again; refusals are still obeyed; the stop page still works |
-| A module for all (`defineModuleStop`, TBUY6: `sales`, `agreements`, `signatures`, `campaigns`, `calls`, `enquiries`) | the same for everybody, within a minute; jobs leave the work undone and come again | the same list; a customer's signature that arrives by webhook is kept |
+| A module for all (`defineModuleStop`, TBUY6: `sales`, `agreements`, `signatures`, `campaigns`, `calls`, `enquiries`) | the same for everybody, within 10 seconds (part 49, 4.6); jobs leave the work undone and come again | the same list; a customer's signature that arrives by webhook is kept |
 | A supplier | new requests to it | by hand; open requests are still read |
 
 On again: followers and jobs look at the world and do what is missing. Nothing is lost and nothing is done twice.
