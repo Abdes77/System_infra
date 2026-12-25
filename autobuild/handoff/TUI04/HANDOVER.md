@@ -1,24 +1,33 @@
-# Hand-over of track TUI04, renewed 25 December 2026, 06:30 UTC (chain D)
+# Hand-over of track TUI04, renewed 25 December 2026, 10:45 UTC (chain E)
 
-**WAKE RULE (chain D, 25 December 2026, 05:19 UTC). For the session `claude/final-build-tui04-d` belongs to, at its first wake after a stop of more than two hours, BEFORE ANY WORK:**
-1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
-2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
-3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging main (`8bd90d915` or later) between two steps.
+**WAKE RULE. For the session of chain E that runs this track, at a wake after a stop of more than two hours, BEFORE ANY WORK:**
+1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain e` (the tool reads the board again since main was merged).
+2. The track is claimed by another chain, or a copy of this branch holds commits that are not yours: do nothing, push nothing; send the chain session two lines and wait.
+3. Else go on from here. **Before Thursday 31 December 21:00 UTC the account is empty: a check-in before that starts nothing** and answers with one line.
 
-Branch `claude/final-build-tui04-d` (the old branch `claude/final-build-tui04` stays untouched). Exactly how far: `node autobuild/ab.mjs status`.
-Chain D's account is cut off about 05:45 UTC on 25 December until 29 December, 21:00 UTC. Whoever takes over needs only this branch and this file.
+Branch: `claude/final-build-tui04-d-e` (chain E; pushed to by nobody else). Chain D's `claude/final-build-tui04-d` and the older `claude/final-build-tui04` stay untouched. How far: `node autobuild/ab.mjs status`.
+Whoever takes over needs only this branch and this file. The board's order 808 gave the track to chain E.
 
 ## Where the track is
 
-- **Closed and reviewed (9 of 27):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b.
-- **Under way: S01e** (a notice at an upgrade when a role's own condition starts to reach a hidden field): **built, its gate passed (`e79aa0672`), NOT reviewed, not closed.** The run is paused; nothing is half done in the tree and no agent was started on it.
-  Full verify on the final code: exit 0 in 2,776 s, 110,971 passed (`S01e-verify.txt` beside this file).
-  **To go on:** `ab.mjs resume` (another session: `takeover --lean` first), then `next`: it prints the review. It is rights code: the stronger model while the account's week is under 70 %, else Opus at high with a row in `autobuild/FABLE_OWED.md`, by an agent that saw nothing of the work.
-  Tell it to read also `packages/server/test/procedures/number-pattern-access.test.ts` (a test about hidden fields that the track session repaired itself, TADB-F9). If it changes rights code, someone who did not write that change reads it, as with S01d. Then `pause`, `gate`, K1 `--gate`, and the merge of main.
-- **The next three:** S01e (its independent review: rights code), S05 (the step tree), S06 (step forms). No pull request exists.
+- **Closed and reviewed (10 of 28):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b, S01e.
+- **S01e's review** (strongest model, did not see the work): no fault in the product; it added tests for three behaviours nothing tested. Full verify exit 0 in 2,861 s.
+- **Under way: S01f** (new; finding TUI04S01e-R1, permissions, low; the chain session ruled on 25 December that this track repairs it): the notice of S01e also covers API keys and outgoing webhooks. **Built, its gate passed (`a079b2be9`), NOT reviewed, not closed.** The run is paused; nothing is half done in the tree and no agent was started on the review: it plants faults and may need a second full verify, about two hours, and must not be cut off.
+- **To go on:** `ab.mjs resume` (another session: `takeover --lean` first), then `next`: it prints the review. Start it on the strongest model at high (permissions), by an agent that saw nothing of the work, and tell it also to look at what the builder's report names:
+  - a key or webhook made between the plan and the write's lock is missing from the notice of an upgrade (not of a rollback): is that acceptable for a notice, or can it be read under the lock without `packages/config/src`?
+  - `rollouts.targets` gives kind and id but not the name, a deviation from the brief: right, because the row outlives a deleted customer?
+  - a paused webhook gives the notice, a disabled one does not;
+  - no key, hash, prefix, address or secret can reach an answer, a stored row or a log;
+  - the public repository: steps of an unrepaired fault go only into its final message.
+  Then `pause`, `gate`, `pnpm kpi:k1 --gate` when the review changed rights code, `resume`, S05.
+- The proof of S01f's full verify (exit 0 in 3,349 s; 114,847 passed) lies in `S01f-verify/` beside this file. In a new container unpack both files into `.tmp/` before the gate (`mkdir -p .tmp; for f in autobuild/handoff/TUI04/S01f-verify/*.gz; do gunzip -c $f > .tmp/$(basename $f .gz); done`); they hold as long as the review changes no product file.
+- **The next three:** S01f (its review), S05 (the step tree), S06 (step forms). No pull request exists.
+- **Main `0f415bde3` is merged** (25 December, 09:12 UTC, `fea51e838`): conflicts only in shared lists and documents, both sides kept; typecheck, lint and check exit 0 on it. Order 705 asked nothing here: this track has no list sorted by a time.
 
 ## Verified, and on what
 
+- **S01f on main `0f415bde3`: full verify exit 0 in 3,349 s, 114,847 passed;** K2 100 % (23,864 cases). K1 `--gate` on S01f: running at 10:40 UTC, result in the next commit.
+- K1 `--gate` on S01e's code before the merge: exit 0, 0 leaks in 3,831 cases, all tables, procedures and jobs covered.
 - **S03b with its review, on main `fccd63fb6` (merge `ea7626fc4`): full verify exit 0 in 3,216 s.** The builder's, before the review's repairs: exit 0 in 3,560 s, 110,942 tests. The review also read the merge by hand and looked at the trigger form in Chromium.
 - `pnpm kpi:k1 --gate` on `ea7626fc4` (holds all rights code to S01d): exit 0 in 363 s, 0 leaks in 3,831 cases.
 - S01d with three looks: full verify exit 0 in 3,016 s (before the merge); K2 100 %. S01b, S01c, S04: each a full verify exit 0.
@@ -26,12 +35,12 @@ Chain D's account is cut off about 05:45 UTC on 25 December until 29 December, 2
 
 ## Owed
 
-- **Main has moved** to `8bd90d915` or later: merge it first, as soon as S01e is closed (between two steps). Order 705: a list sorted by a time pages with microseconds in the cursor, an OLD cursor of a time sort is refused with `invalid_cursor`; use `utcText` of `packages/records/src/store/get.ts` and `afterSql` of `packages/records/src/store/cursor.ts` and drop own copies.
 - The rights reviews that ran on Opus at high instead of the stronger model: `autobuild/FABLE_OWED.md`, rows TUI04.
-- K1 `--gate` again after S01e. The browser suites at S10, S16 and S18.
-- **For TUI05 (chain D):** `workflows.check` does not say which fields are hidden from the person, so the list of names in a formula offers them all; the check refuses a hidden one when it is used. S03b's point "a name hidden there is not offered" is not met until that answer carries it. And `packages/ui/src/formula-editor/FormulaEditor.tsx` does not scroll the chosen suggestion into sight; `FormulaInput` does it from outside, other callers were not looked at.
+- The browser suites at S10, S16 and S18.
+- **For TUI05:** `workflows.check` does not say which fields are hidden from the person, so the list of names in a formula offers them all; the check refuses a hidden one when it is used. S03b's point "a name hidden there is not offered" is not met until that answer carries it. And `packages/ui/src/formula-editor/FormulaEditor.tsx` does not scroll the chosen suggestion into sight; `FormulaInput` does it from outside, other callers were not looked at.
 - Decided by the chain session: the notice of S01e has no known place for a workspace's admin; when S01e finds none, S09b shows it with the workflow's problems.
-- **Older gaps S01e's builder names, for the chain session:** an admin who cannot see a hidden field and only renames a workflow sees no problem in the editor and is refused at publish (S09b should show it); `upgrades.plan` does not return the workflow issues `upgrades.apply` refuses with; webhooks and API keys act on a role's conditions too and an upgrade says nothing about them.
+- **Older gaps S01e's builder names, for the chain session:** an admin who cannot see a hidden field and only renames a workflow sees no problem in the editor and is refused at publish (S09b should show it); `upgrades.plan` does not return the workflow issues `upgrades.apply` refuses with.
+- **Left open by S01f, number and area only:** TUI04S01f-F1 (permissions of API keys and webhooks) in `autobuild/FINDINGS.md`: the notice is the guard; judging at use needs a design of its own. Whose: the chain session decides.
 - **Foreign commits carried:** none but main's merges. **HUMAN_TODO:** TUI04-1.
 - **Deploy line so far:** `Deploy: no new variable, no migration, no new secret; all workflows.* keys stay off.`
 
