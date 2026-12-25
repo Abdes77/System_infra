@@ -12767,6 +12767,9 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TAS1S03c: when a question of the chat was stored under the id of a turn that is still at work, the turn's message gets a new id. Without this a save would stay untold and the turn would fail at its end for ever. The chat's answer is not shown as the turn's.
 - TAS1S03c: an answer that cannot be stored for an error of our own is tried once more as `failed`, `internal`, without the model's text, so that a save is told all the same. When that fails too the row is answered as it is; the error is reported by its kind only, never thrown, because its text may quote what the user wrote.
 - TAS1S03c: after the row of a turn is gone the stored answer is given with the state `done`: how the turn ended went with the row, and `stopped` of the message still says whether it was complete.
+- TAS1S11a: undo and redo leave nothing in a field marked as typed, also when they only take text away: the event says no place, and a pasted word that comes back can look like the start of what was typed over it. The server then asks. The same after any change that does not fit its event; a paste or drop whose text the field does not tell (`data`) unmarks all from `start` on, so TAS7 passes the text of `dataTransfer`.
+- TAS1S11a: `heardSeq` is the highest `seq` heard in the conversation the message goes to, not over all of them: `seq` counts inside one conversation, so a number heard elsewhere could stand for a statement nobody heard.
+- TAS1S11a: an error without an API code that the runner knows counts as a lost connection (at most 6, a second each, inside the 60 seconds of waiting); `RATE_LIMITED`, `TENANT_BUSY`, `TENANT_MOVING` and `SERVICE_UNAVAILABLE` wait and are not counted; every other refusal is thrown as it is, without a cancel. `send` tells `onTurn` a `working` turn before the first call, so that the screen has the id to cancel with.
 
 ## Final build, track TAS8
 

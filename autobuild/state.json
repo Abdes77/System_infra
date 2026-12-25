@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYh99g942KikmZkmKss",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS1S11a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7f89ab9d1062820f89375afa8ed4abcfc8c1db22",
+    "issued": false,
+    "issued_at": "2026-12-25T16:29:32Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -88,7 +97,7 @@
     },
     "TAS1S11a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS1S09a": {
       "status": "todo",
@@ -209,6 +218,5 @@
     "TAS1S15"
   ],
   "watchdog": "trig_01ApYesNBSEYR22zMpqQSwJ1",
-  "runner_started_at": "2026-12-24T23:52:04Z",
-  "reason": "briefs with the notes of S03c"
+  "runner_started_at": "2026-12-24T23:52:04Z"
 }
