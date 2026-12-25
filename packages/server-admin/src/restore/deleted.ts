@@ -69,11 +69,9 @@ export async function countDeleted(
     ),
   );
   const report = ctx.run.report;
-  const [clock] =
-    after === null ? await reading(live, (q) => q('select clock_timestamp()::text as t')) : [];
   const deleted: JsonObject =
     after === null
-      ? { total: 0, byType: {}, ids: [], complete: true, asOf: String(clock?.t) }
+      ? { total: 0, byType: {}, ids: [], complete: true }
       : { ...asObject(report.deleted) };
   const changedRecords: JsonObject = after === null ? {} : { ...asObject(report.changedRecords) };
   if (then.length > 0) {
@@ -189,7 +187,7 @@ export async function deletedToKeep(
       all,
       deleted.complete === true,
       texts(deleted.ids),
-      typeof deleted.asOf === 'string' ? deleted.asOf : run.at.toISOString(),
+      typeof preview.askedAt === 'string' ? preview.askedAt : run.at.toISOString(),
     ],
   );
   return { ids: rows.map((r) => String(r.id)), times: rows.map((r) => String(r.at)) };

@@ -274,7 +274,7 @@ export interface ConfirmedAccess {
   review: ReadonlySet<string>;
   /** The memberships and roles the preview named as given back (`givenBack`). */
   giveBack: ReadonlySet<string>;
-  /** The preview's part `deleted` (deleted.ts), as `{ deleted }`. */
+  /** The preview's part `deleted` (deleted.ts) and when it was asked for: `{ deleted, askedAt }`. */
   preview: JsonObject;
 }
 
@@ -287,7 +287,8 @@ export async function confirmedAccess(run: {
   let preview: JsonObject = {};
   if (run.previewId !== null) {
     const [row] = await authDb('admin').query(
-      `select report -> 'access' as access, report -> 'deleted' as deleted from platform.tenant_restore_runs
+      `select report -> 'access' as access, report -> 'deleted' as deleted,
+              created_at::text as asked_at from platform.tenant_restore_runs
         where id = $1::uuid and tenant_id = $2::uuid and dry_run`,
       [run.previewId, run.tenantId],
     );
@@ -297,6 +298,7 @@ export async function confirmedAccess(run: {
     };
     access = value(row?.access);
     preview = { deleted: value(row?.deleted) };
+    if (row) preview.askedAt = String(row.asked_at);
   }
   return {
     review: new Set(run.options.confirmAccessChanges === true ? accessToReview(access) : []),
