@@ -9,12 +9,13 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - Closed after that: S06a (878c80dbe): `useRecordHistory` and three entries in main's `SCREEN_REFS`; full verify exit 0 with 90,529 tests, so the merge is covered.
 - S07 timeline, reading (a133c6562). Its last full verify is NOT green: exit 1, the one red is the known one of TS9B-16-1 (see Traps).
 - Main b069e2035 is merged after S07 (typecheck, lint, check and the unit tests of blocks, config, builder and the assistant pass; the full verify on it is S08's).
-- S08 (composer, mentions) is built and gated (55c61fe8e, verify exit 0, covers the merge of b069e2035); its REVIEW is running. `wip.patch` beside this file, when it is there, is the running agent's unfinished work on top of the commit before it: apply with `git apply`, or leave it and issue the step again.
+- S08 composer and mentions (7ad53a36a): last full verify exit 1, only the known red (see Traps); the builder's run of it, exit 0, covers the merge of b069e2035.
+- Issued now: S09, the builder. `wip.patch` beside this file, when it is there, is the running agent's unfinished work on top of the commit before it: apply with `git apply`, or leave it and issue the step again.
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
 
-1. S08 to S11 timeline (composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+1. S09 to S11 timeline (reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
 2. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings not built yet
