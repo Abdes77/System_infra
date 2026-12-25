@@ -17,6 +17,7 @@ when it is surely this tenant's.
 ## Owns
 
 - `packages/db/src/platform-lock.ts`, `packages/db/src/index.ts`, `packages/db/test/platform-lock.test.ts` (built by TADIS21; only to mend)
+- `packages/db/test/write-path/exports.test.ts` (the two lines of TADIS21 in its lists)
 - `packages/server/src/page-fields-lock.ts`, `packages/server/test/page-fields-lock.test.ts`,
   `packages/server/test/page-fields-lock.child.ts` (the same)
 - `packages/server/src/advertising/leads/forms.ts`

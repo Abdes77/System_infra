@@ -11605,6 +11605,21 @@ receipt with a `left_box` is not deleted by age, it stays as long as its record.
 have the feature `core`, because a person's traces go away also for a tenant without advertising. Counts stay when a record is
 deleted: the advertisement did bring the person.
 
+**One lock per Facebook Page.** Meta keeps one list of webhook fields per Page and app, and a write replaces it: two writers that
+read before either wrote lose a field. The list belongs to the Page, not to a tenant, so every writer (lead forms `leadgen`, the
+inbox `messages`, comments `feed`) reads and writes it inside `withPageFieldsLock` (`packages/server/src/page-fields-lock.ts`); the
+head of the file says how. Below it is `withPlatformLock` (`packages/db/src/platform-lock.ts`), which knows nothing of Pages: a
+transaction-level advisory lock of the platform database, the one database that all tenants and both apps share, and safe behind a
+pooler in transaction mode. Only the hash of `platform.page_fields:<Page id>` is shared; nothing is stored and no table is read.
+
+- *Wait*: 10 s, at most 30 s, for the place, the connection and the lock together; then `busy`, and nothing ran. A platform database
+  that cannot be reached throws.
+- *Hold*: 45 s at most; then `signal` aborts and the lock is given back. `confirm()` asks the database on the lock's own connection
+  whether that transaction still stands and refuses when less than 20 s are left. A killed process frees the Page with its connection,
+  a hung one about 2 s after the hold (`idle_in_transaction_session_timeout`).
+- *Connections*: one of its own per lock, never one of the pool of `platform-api.ts`; at most 4 per process and one per Page, waiting
+  ones included.
+
 **Not connected yet.** No code asks a platform for leads or forms, holds the route or the proof of a Page, or calls the functions
 above but for the two jobs of the origins. The job `advertising.lead` has no handler. The binding is worked out and not stored.
 An origin of a lead form has the platform's ids (`external_ids`: `campaignId`, `adGroupId`, `adId`) and not ours, so its count

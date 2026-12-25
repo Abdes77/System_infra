@@ -196,6 +196,9 @@ const ENTRY_FUNCTIONS = [
   'updateOutboxRow',
   // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
   'uuid7Floor',
+  // TADIS21: runs a caller's code while a transaction on a platform connection of its own holds an
+  // advisory lock; the code gets neither the connection nor the transaction, and no table is read.
+  'withPlatformLock',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
   // for a change recorded with that one or not at all; opens nothing.
   'writeAuditEntry',
@@ -385,6 +388,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // TADIS21: the lock by name for all processes: `begin`, its limits, the advisory lock and
+        // `commit` on a platform connection of its own; no table and no tenant database.
+        'platform-lock.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
