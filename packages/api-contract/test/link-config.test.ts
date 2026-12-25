@@ -67,6 +67,7 @@ const PARTS: [string, List, unknown][] = [
   ['an option', LINK_FIELD.options, member(field, 'options')],
   ['an automatic number', LINK_FIELD.autoNumber, member(field, 'autoNumber')],
   ['a computed value', LINK_FIELD.computed, member(field, 'computed')],
+  ['a show-when condition', LINK_FIELD.showWhen, member(field, 'showWhen')],
 ];
 const same = (what: string, list: List, names: readonly string[]) =>
   expect(
@@ -89,5 +90,12 @@ describe('the configuration of a public link', () => {
   it('a part the list does not know fails by its name', () => {
     const more = (inner(field) as z.ZodObject).extend({ helpText: z.string().optional() });
     expect(() => same('a field', LINK_FIELD, Object.keys(membersOf(more)))).toThrow(/helpText/);
+    // A part that is kept as an object has its members named too, so that it cannot grow unseen.
+    const condition = (inner(member(field, 'showWhen')) as z.ZodObject).extend({
+      note: z.string(),
+    });
+    expect(() =>
+      same('a show-when condition', LINK_FIELD.showWhen, Object.keys(membersOf(condition))),
+    ).toThrow(/note/);
   });
 });

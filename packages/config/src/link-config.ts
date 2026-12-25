@@ -151,8 +151,8 @@ export const LINK_FIELD = {
   // Never given to the portal.
   defaultValue: 'left out',
   tags: 'left out',
-  // Only a condition that names no member and no foreign id (`linkTypes`).
-  showWhen: 'kept',
+  // Only a condition that names no member and no foreign id (`withConditions`).
+  showWhen: { formula: 'kept' } satisfies PartsOf<NonNullable<ResolvedField['showWhen']>>,
   orgUnitDefault: 'kept',
   readonly: 'kept',
   // Of a preview only.
