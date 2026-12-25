@@ -36,6 +36,7 @@ After `CLAUDE.md` read sections 1 and 2 of this file, then your brief; section 3
    timer. `docs/HOWTO.md`, "Write a test that runs beside the whole suite", holds. `runJobsUntilIdle` does not wait for `again` or `runAt`: a test calls the handler itself for each continuation, as
    `sync()` in `packages/server/test/schedule/calendars.test.ts` does, and uses the harness for single runs only.
 12. Builder rule 16 (screens) does not apply: this track builds no screen (spec, "Screens for later"; `docs/DECISIONS.md`).
+13. A line the gate looks for (`Rule 14:`, `Provides:`, `Account:` ...) has its answer in the same line. Run the `report` command of your step's checks before you finish.
 
 ## 2. Existing code to use, not to write again
 

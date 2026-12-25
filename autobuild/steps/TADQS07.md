@@ -34,6 +34,7 @@ Every name, file and behaviour of TADS and TADA that the later briefs lean on wa
    `refreshed`: say why not), who writes each, and where the profile's read time can stand beside `last` and `claims`; what a run does when its `work` was emptied; whether TADA already added what Q41.1543 point 6 asks.
 9. Billing stages: does `defineJob` take `account` (`packages/jobs/src/registry.ts`)? If yes: `advertising.business-profile` gets `'waits'` and `advertising.business-profile.clean` gets `'records'` at their `defineJob`, where TADQS05 and TADQS06 did not name them already. If not: change nothing, and
    `Plan changes needed:` says that the step after the merge that brings it does so. Either way the report has a line `Account:` with file and line of what `main` does.
+- The restore (board, order 810): in main a restore renumbers every restored tenant column named `version` (`packages/server-admin/src/restore/versions.ts`). Ours is a real save counter and the table's treatment is `keep`: look up whether a `keep` table must stand in one of its lists, and add the line when it must (then the file is under "Owns"). `packages/records/test/rollup/store-answer.test.ts` and `packages/records/test/owner/stored-totals.test.ts`: take main's files.
 
 ## Done when
 

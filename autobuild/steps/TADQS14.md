@@ -25,6 +25,7 @@ Somebody who has never seen this track can switch it on and off, find a fault, a
 - `docs/THREAT_MODEL.md`: a section with the attacks of TADQS11 and TADQS12, what stops each, what is accepted: a person who may edit the profile at Google can change what plans say; the scope allows writing and only our code does not.
 - `docs/BUILD_REPORT.md`: "Final build, track TADQ": steps, readings, not solved, not verified (the spec's list, `Not confirmed:` of the reports), the `Deploy:` line of the spec.
 - Plain words, no praise. A place outside the United States: say that it is read, and that the bindings decide what a plan may target.
+- `docs/ARCHITECTURE.md` and `docs/RUNBOOK.md` say that the renewal job refreshes every token: `google_business` is the exception (TADQS03b). Correct those sentences where they stand, though they are main's; name them under `Also changed:`.
 
 ## Done when
 
