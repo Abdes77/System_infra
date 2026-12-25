@@ -123,13 +123,33 @@ export const metaBeside: Beside = {
       send(`${G}/${comment}`, { is_hidden: hidden }, account.externalId),
     fields: {
       request: (account) => get(`${G}/${account.externalId}/subscribed_apps`, account.externalId),
-      read(r, appId) {
+      read(r, appId, account) {
         const error = metaError(r);
         if (error) return { ok: false, error };
-        const apps = list(at(read(r), 'data'));
-        if (apps === null) return unclear;
-        const ours = apps.find((one) => at(one, 'id') === appId);
-        return value((list(at(ours, 'subscribed_fields')) ?? []).flatMap((x) => word(x) ?? []));
+        const body = read(r);
+        const apps = list(at(body, 'data'))?.map((one) => ({
+          id: word(at(one, 'id')),
+          fields: list(at(one, 'subscribed_fields'))?.map(word) ?? null,
+        }));
+        if (apps === undefined) return unclear;
+        const ours = apps.filter((one) => one.id === appId);
+        const isOurs = ours.length > 0;
+        // Ours may be on the next page, or be the one without an id.
+        const isWhole =
+          at(body, 'paging', 'next') === undefined && apps.every((one) => one.id !== null);
+        if (!isOurs && !isWhole) return unclear;
+        // Meta's guide shows the id of the Page where its reference has that of the app.
+        const own = [account.externalId, account.parentExternalId];
+        const those = isOurs ? ours : apps.filter(({ id }) => id !== null && own.includes(id));
+        const names = new Set<string>();
+        for (const { fields } of those) {
+          if (fields === null || (!isOurs && fields.length === 0)) return unclear;
+          for (const name of fields) {
+            if (name === null) return unclear;
+            names.add(name);
+          }
+        }
+        return value([...names]);
       },
       write: (account, fields) =>
         send(

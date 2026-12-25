@@ -11,6 +11,7 @@ import { callLeft, rowsCache, setSourceRows } from '../../src/datasources/index.
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { LIMITED_ROLE } from '../procedures/support.ts';
+import { withoutIds } from '../without-ids.ts';
 import { DOWN_HOST, HOST, type OutsideServer, startServer, tag } from './support.ts';
 import {
   actor,
@@ -308,7 +309,7 @@ describe('the outside system', () => {
       }
       expect(reply.text, label).not.toContain('tok-planted');
       expect(reply.text, `${label}: the operation`).not.toContain('request');
-      expect(reply.text, `${label}: a status`).not.toMatch(/500|302/);
+      expect(withoutIds(reply.text), `${label}: a status`).not.toMatch(/500|302/);
     }
     // Control: the params and the path were in the request.
     expect(

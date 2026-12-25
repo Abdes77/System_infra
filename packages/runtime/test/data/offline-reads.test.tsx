@@ -609,6 +609,32 @@ describe('what the reads do beside the order', () => {
     expect(failing.connection.state()).toBe('offline');
   });
 
+  // Stored totals (track TS9B, at its merge of main): an answer from them carries `computedAt`, a
+  // live one in a preview `advice`. Neither outlives the groups they came with.
+  it.each([
+    ['computedAt', { computedAt: '2026-01-02T00:00:00.000Z' }],
+    ['advice', { advice: { reason: 'group' } }],
+  ] as const)(
+    'a total the server refuses on a re-read shows nothing of the answer before, its %s included',
+    async (member, extra) => {
+      const offline = fakeOffline();
+      const api = fakeApi();
+      api.totals.mockResolvedValue({
+        groups: [{ key: null, values: [3] }],
+        truncated: false,
+        ...extra,
+      });
+      const { client } = await mount(api, offline.runtime, <TotalsProbe />);
+      expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [3] }], ...extra });
+      api.totals.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+      await did(() => client.refetchQueries({ queryKey: KEYS.totals }));
+      // The answer is still in the cache; the hook shows none of it.
+      expect(client.getQueryData(KEYS.totals)).toMatchObject(extra);
+      expect(seen.totals).toMatchObject({ status: 'error', groups: [], truncated: false });
+      expect(seen.totals).not.toHaveProperty(member);
+    },
+  );
+
   it('a record the server no longer has is not brought back from the device', async () => {
     const offline = fakeOffline();
     offline.store(KEYS.record, row('a', { title: 'stored' }));

@@ -46,7 +46,7 @@ import { newId as freshId } from '@erp/db/id';
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
-import { markFresh } from '../data/cache.ts';
+import { markFresh, ownerOf } from '../data/cache.ts';
 import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
 import { type FeedChannel, type FeedLocks, onFeed, pageChannel, pageLocks } from '../data/feed.ts';
 import { ME_KEY, typeKey } from '../data/keys.ts';
@@ -366,7 +366,10 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** The `me` in `client` is another tenant or user than the queue's. */
   function namesSomebodyElse(client: QueryClient): boolean {
-    const me = client.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
+    // Whose the client is it knows also while its `me` is being read anew for the next user.
+    const me =
+      ownerOf(client) ??
+      client.getQueryData<{ tenant?: { id?: string }; user?: { id?: string } }>(ME_KEY);
     if (!me) return false;
     return me.tenant?.id !== tenantId || me.user?.id !== userId;
   }
@@ -549,6 +552,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** The command of the send under way. */
   let sending: string | null = null;
+  /** Ends the send under way; no promise, though the lint rule takes it for one (hence `void`). */
   let abortSend = noop;
   /** The error each command's last send ended in, until its outcome is stored. */
   const sendErrors = new Map<string, unknown>();
@@ -1147,7 +1151,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       // Nothing more is sent: before the first wait, and before anything is wiped.
       closed = true;
       replayer.stop();
-      abortSend();
+      void abortSend();
       setConfirmed(false);
       release(true);
       dropAsked();
@@ -1191,7 +1195,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     writer = false;
     ready = false;
     replayer.stop();
-    abortSend();
+    void abortSend();
     unfollow();
     unhear();
     schedule.stop();
@@ -1220,6 +1224,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   if (!stopped) keepFresh();
 
   return {
+    owner: { tenant: { id: tenantId }, user: { id: userId } },
     connection,
     source: device.source,
     pending: () => {

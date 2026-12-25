@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Rules 1, 2, 4 and 5 of autobuild/steps/TPO9-DEFINITIONS.md, each clause with a text that fits and one
+// Rules 1, 2, 4 and 5 of autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md, each clause with a text that fits and one
 // that does not.
 import { describe, expect, it } from 'vitest';
 import { addressesIn, hashtagsIn, mentionsIn } from '../src/finders.ts';

@@ -7,6 +7,7 @@
 // switches in place at its next read and this one at once.
 import { designPack } from '@erp/config/design';
 import { useTranslation } from '@erp/i18n';
+import { ownCache } from '@erp/runtime';
 import { Alert, AlertDescription, cn, DesignPreview } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -98,9 +99,11 @@ export function DesignSettingsPage() {
       mode: next.mode === undefined ? view.data.mode : next.mode,
     });
     setNote(null);
+    // An answer that comes after somebody else signed in is not theirs.
+    const cache = ownCache(queryClient);
     try {
       const answer: Settings = await api.design.settingsSet(next);
-      queryClient.setQueryData(VIEW_KEY, answer);
+      cache.setQueryData(VIEW_KEY, answer);
       setNote('saved');
     } catch {
       setNote('saveFailed');

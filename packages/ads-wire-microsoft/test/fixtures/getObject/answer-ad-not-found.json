@@ -1,0 +1,38 @@
+{
+  "operation": "getObject",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page does not name the code that comes with an unknown id.",
+  "input": {
+    "kind": "ad",
+    "id": "9000000501",
+    "parentId": "9000000401"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Ads": [null],
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1308,
+          "ErrorCode": "CampaignServiceInvalidAdId",
+          "Message": "The ad identifier is not valid.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": null
+  }
+}

@@ -1,5 +1,5 @@
 // What a pretended network refuses, and under which code: every number and every rule of its rule file, by
-// the words of autobuild/steps/TPO9-DEFINITIONS.md. Written apart from the check (see `words.ts`).
+// the words of autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md. Written apart from the check (see `words.ts`).
 import type { AccountFacts } from '../doc.ts';
 import { OUR_LIMITS } from '../limits.ts';
 import type { ChannelRules, PartRules, PictureRules, PostChoice, VideoRules } from '../rules.ts';

@@ -1,0 +1,60 @@
+{
+  "page": "https://developers.google.com/data-manager/api/reference/rest/v1/events/ingest",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "200 means accepted, not counted: Google works on the events later. The contract has no member for `requestId`.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0001"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-0002",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0002"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "requestId": "t-00000000-0000-4000-8000-000000000011"
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-0001",
+        "error": null
+      },
+      {
+        "key": "result-0002",
+        "error": null
+      }
+    ]
+  }
+}

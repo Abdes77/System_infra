@@ -380,10 +380,24 @@ const CASES: Case[] = [
   ],
   [
     'too_long',
+    "a title of the link, at LinkedIn's own length",
+    on('linkedin', { linkTitle: 'a'.repeat(400) }),
+    [issue('linkedin', 'too_long', { in: 'link_title', from: 0, to: 400 }, { over: 1 })],
+    on('linkedin', { linkTitle: 'a'.repeat(399) }),
+  ],
+  [
+    'too_long',
+    "an alternative text, one sign past LinkedIn's length",
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4086) } }),
+    [issue('linkedin', 'too_long', inFile('p'), { over: 1 })],
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4085) } }),
+  ],
+  [
+    'too_long',
     'an alternative text',
-    on('linkedin', {}, { alt: { p: 'a'.repeat(4088) } }),
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4087) } }),
     [issue('linkedin', 'too_long', inFile('p'), { over: 2 })],
-    on('linkedin', {}, { alt: { p: 'a'.repeat(4086), q: 'a'.repeat(5000) } }),
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4085), q: 'a'.repeat(5000) } }),
   ],
   [
     'too_many_hashtags',
@@ -1171,10 +1185,10 @@ describe('the whole answer', () => {
 });
 
 describe('contains', () => {
-  it('answers as `includes`', () => {
+  it('answers as `includes`', async () => {
     const few = fc.string({ unit: fc.constantFrom('a', 'b'), maxLength: 40 });
     const short = fc.string({ unit: fc.constantFrom('a', 'b'), maxLength: 6 });
-    void fc.assert(
+    await fc.assert(
       fc.property(few, short, (text, part) => {
         expect(contains(text, part)).toBe(text.includes(part));
       }),
@@ -1225,7 +1239,7 @@ describe('any value at all', () => {
     return doc;
   }
 
-  it('is answered without an exception, and the same twice', () => {
+  it('is answered without an exception, and the same twice', async () => {
     const anything = fc.anything({
       key: fc.oneof(fc.string(), fc.constantFrom('__proto__', 'constructor', 'text', 'x')),
       withBigInt: true,
@@ -1242,7 +1256,7 @@ describe('any value at all', () => {
       anything,
       fc.tuple(fc.constantFrom(...PATHS), anything, ways).map((given) => placed(...given)),
     );
-    void fc.assert(
+    await fc.assert(
       fc.property(input, (doc) => {
         expect(checkPost(doc, ctx)).toEqual(checkPost(doc, ctx));
       }),
@@ -1280,7 +1294,7 @@ describe('any value at all', () => {
     }
   });
 
-  it('texts of awkward parts: the same twice, places inside, the input as it was', () => {
+  it('texts of awkward parts: the same twice, places inside, the input as it was', async () => {
     const words = fc
       .array(
         fc.oneof(
@@ -1307,7 +1321,7 @@ describe('any value at all', () => {
       )
       .map((parts) => parts.join(''));
     const network = fc.constantFrom(...NETWORKS);
-    void fc.assert(
+    await fc.assert(
       fc.property(network, words, words, words, words, (id, text, title, link, alt) => {
         const options = { ...GOOD[id].options, terms: title, redeem_at: link };
         const one = { ...GOOD[id], text, title, link, linkTitle: alt, options };

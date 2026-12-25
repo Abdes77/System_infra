@@ -14,6 +14,7 @@ import type {
   WireResponse,
 } from '../wire.ts';
 import { strangeAnswers } from './codes.ts';
+import { keepsFields } from './contract-fields.ts';
 import { PRETENDED_SECRET } from './form.ts';
 import type { FaultKind, PretendedOp } from './network.ts';
 import {
@@ -188,7 +189,7 @@ function readersOf(one: Sending): [string, Read<unknown>][] {
     add('answer', (r) => answer.read(r));
     add('notices', notices && ((r) => notices.read(r, account, one.plan.now, null)));
     add('names', names && ((r) => names.read(r, ['a'], null)));
-    add('fields', fields && ((r) => fields.read(r, 'a')));
+    add('fields', fields && ((r) => fields.read(r, 'a', account)));
     if (fields) sent('new fields', fields.write(account, ['a']));
   }
   add('figures', figures && ((r) => figures.read(r, ['p'])));
@@ -347,7 +348,7 @@ function commentCases(
   };
   const textsUnder = (one: Sending, post: string, comment: string) =>
     listed(one, comments, post, comment).map((each) => each.text);
-  const { list, one: single, hide, hook, notices, names, answer } = comments;
+  const { list, one: single, hide, hook, notices, names, answer, fields } = comments;
 
   if (list) {
     add('comments are listed by pages, the newest first', () => {
@@ -442,6 +443,9 @@ function commentCases(
       must(read?.[0]?.externalId === notice.externalId, `read: ${JSON.stringify(read)}`);
       must(hook.read(new Uint8Array([255])) === null, 'bytes that are no notice are read');
     });
+  }
+  if (fields && stage().fieldsSaid) {
+    add('no field the network notifies of is lost', () => keepsFields(stage(), form));
   }
   if (notices) {
     add('what happened is noted', () => {

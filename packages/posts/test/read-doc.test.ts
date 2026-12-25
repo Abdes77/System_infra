@@ -377,13 +377,13 @@ describe('any value at all', () => {
     else expect(readDoc(doc)).toEqual({ doc, faults: [] });
   }
 
-  it('by itself', () => {
-    void fc.assert(fc.property(anything, holds), { numRuns: 500 });
+  it('by itself', async () => {
+    await fc.assert(fc.property(anything, holds), { numRuns: 500 });
   });
 
-  it('in any place of a document, also behind a getter or another prototype', () => {
+  it('in any place of a document, also behind a getter or another prototype', async () => {
     const how = fc.constantFrom('value', 'getter', 'prototype', 'key');
-    void fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...PATHS), anything, how, (path, value, way) => {
         const input = good() as unknown as Bag;
         const keys = path.split('.');

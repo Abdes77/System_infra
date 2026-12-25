@@ -277,12 +277,19 @@ export interface CommentWire {
     ): WireAnswer<WirePage<{ ref: string; name: string }>>;
   };
   /**
-   * The fields the network notifies our app about for this account. The answer can list other apps too:
-   * `appId` says which is ours. `write` replaces the whole list and is answered by `errorOf(r, sent)`.
+   * The fields the network notifies our app about for this account. The answer can list other apps too.
+   * An entry with the id `appId` is ours: its fields are the answer, also an empty list; `unclear` when it
+   * does not say them. Without one it is `unclear` when ours may stand unseen: there is a further page, or
+   * an entry without an id. Else entries with the account's own id, or that of its parent, may be ours: the
+   * fields of all of them are the answer, and `unclear` when one of them says none or does not say. `[]`
+   * when there is neither; what another app says or leaves out never counts.
+   * `write` has to be taken as replacing the whole list (Meta does not say) and is answered by
+   * `errorOf(r, sent)`. So the caller writes the fields it read together with its own, never its own
+   * alone, and writes nothing after `unclear`.
    */
   fields?: {
     request(account: WireAccount): WireRequest;
-    read(r: WireResponse, appId: string): WireAnswer<readonly string[]>;
+    read(r: WireResponse, appId: string, account: WireAccount): WireAnswer<readonly string[]>;
     write(account: WireAccount, fields: readonly string[]): WireRequest;
   };
 }

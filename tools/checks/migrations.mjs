@@ -17,6 +17,10 @@
 // not count. Not seen: such an update of a tenant column that was added without a default, SQL
 // inside a dollar-quoted body, a default that calls a function of our own, a string such as 'now'
 // cast to a time, and a tenant table named without its schema.
+//
+// It also fails on `create index concurrently` without `if not exists`: a build that is cut off
+// leaves an invalid index, and the migrator finds and drops it at the next run only for a file with
+// these words (`concurrentIndex`, packages/db/src/migrate.ts); without them every later run fails.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -43,6 +47,14 @@ const exempt = new Set([
   'packages/db/migrations/platform/1200_staff_roles_data.sql updated_at',
 ]);
 
+// Applied on the hosted databases before this check, so their text cannot change. Never add a file.
+const withoutIfNotExists = new Set([
+  'packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql',
+  'packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql',
+]);
+const concurrentIndex =
+  /\bcreate\s+(?:unique\s+)?index\s+concurrently\b(?!\s+if\s+not\s+exists\b)/g;
+
 // Comments, strings and dollar-quoted bodies; a quoted name is matched first and kept as one word.
 const unread =
   /"[^"]*"|--[^\n]*|\/\*[\s\S]*?\*\/|(\$(?:[a-z_]\w*)?\$)[\s\S]*?\1|\be'(?:\\[\s\S]|[^'\\])*'|'[^']*'/gi;
@@ -58,13 +70,16 @@ const nextConstraint = /\b(?:constraint|check|references|unique|primary|generate
 // A table whose rows row security hides from an `update` in a migration.
 const ofTenant = (table) => table.startsWith('tenant.');
 
-// The columns a file adds to an existing table that each side of a standby pair fills by itself.
-function columnsPerSide(text) {
-  const sql = text
+/** The statements alone, in lower case, every one at its line. */
+const statementsOf = (text) =>
+  text
     .replace(unread, (m) =>
       m[0] === '"' ? m.slice(1, -1).replace(/[^\w$]/g, '_') : m.replace(/[^\n]/g, ' '),
     )
     .toLowerCase();
+
+// The columns a file adds to an existing table that each side of a standby pair fills by itself.
+function columnsPerSide(sql) {
   const found = [];
   const alters = /\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w$.]+)([^;]*)/g;
   for (const { 0: statement, 1: table, 2: actions, index } of sql.matchAll(alters)) {
@@ -102,7 +117,15 @@ for (const kind of ['platform', 'tenant']) {
 
 for (const rel of files) {
   const text = readFileSync(join(root, rel), 'utf8');
-  for (const { line, table, column } of columnsPerSide(text)) {
+  const sql = statementsOf(text);
+  if (!withoutIfNotExists.has(rel)) {
+    for (const { index } of sql.matchAll(concurrentIndex)) {
+      errors.push(
+        `${rel}:${lineOf(sql, index)}: an index is built concurrently without "if not exists": the migrator cannot clear what a cut-off build leaves`,
+      );
+    }
+  }
+  for (const { line, table, column } of columnsPerSide(sql)) {
     if (exempt.has(`${rel} ${column}`)) continue;
     const cure = ofTenant(table)
       ? 'add it without a default, then set the default, and fill the existing rows with an online step (an update in a migration reaches no row of a tenant table; docs/HOWTO.md, "Add a migration")'

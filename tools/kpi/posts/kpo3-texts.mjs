@@ -1,5 +1,5 @@
 // The words of the documents of KPO3: texts of an exact length in several scripts, and texts as a business
-// writes them. What a piece weighs at X is told here by hand from autobuild/steps/TPO9-DEFINITIONS.md (9),
+// writes them. What a piece weighs at X is told here by hand from autobuild/archive/TPO9/steps/TPO9-DEFINITIONS.md (9),
 // not asked of the package: a wrong count there then shows as a document that is refused.
 import { below } from '../automations-kernel/random.mjs';
 
