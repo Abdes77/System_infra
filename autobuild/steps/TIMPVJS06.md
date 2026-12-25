@@ -56,11 +56,11 @@ only on a first page; after a cursor it is `bad_answer`. The place just used, gi
 `cursor_expired` it would start the read again without end. Every other code passes on, `unavailable` too: it must not start the object anew. `not_allowed` stops the object, never an empty list.
 `too_large` for the cost comes from the connector and halves the size. `waitMs` passes on in `read`; the answers of `fields` and `users` have no member for it (`Paged` in define.ts), so there a spent pool is `rate_limited` at the next call. Say so in the head and in the report.
 
-**Notices** of a page: those of `noticesOf`, `row_repeated`, `rows_fewer`, and `version_old` (count 1, no object) on the first page of a read whose answer has `old`. With the first page of `fields`: `currency_unknown` where there is money, the number of money columns.
+**Notices** of a page: those of `noticesOf`, `row_repeated` and `rows_fewer` (each with the object, no column), and `version_old` (count 1, no object) on the first page of a read whose answer has `old`. With the first page of `fields`: `currency_unknown` where there is money, the number of money columns.
 
 **`fields`**: standard ones first, then the six kinds of custom fields in the order `TEXT`, `NUMERIC`, `TRUE_FALSE`, `AREA`, `DROPDOWN`, `LINK`, one call a page; requests and visits make no call. For `users` the same six calls with `team`: no field, but `custom_fields_not_read`, object `users`, the number of definitions on each page that has any
 (no source shows custom values on a `User`, F32). A `team` call that answers `refused` or `not_allowed` gives the notice `custom_fields_hidden`, object `users`, count 1, once, asks no further kind and leaves the standard fields: `TEAM` is known from the 2022 schema only, and a count must not stop an object.
-**`users`**: both states, `active` for ACTIVATED, `role` `owner`, `admin` or null.
+**`users`**: both states; `name` is `name.full`, `email` is `email.raw` or null, `active` for ACTIVATED, `role` `owner`, `admin` or null.
 
 The head of the file says what is not confirmed and what follows if it is wrong, above all F12: if a list leaves archived rows or leads out without a filter, they are missing here until the live check shows it. The bare words deal, contact, company and companies are refused in src.
 

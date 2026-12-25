@@ -4,7 +4,14 @@
   "started_at": "2026-12-24T23:50:39Z",
   "runner": "016RdqYkCvU4aqRLmuq55XiW",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVJS04",
+    "phase": "build",
+    "attempt": 1,
+    "base": "d7d421f7e99e7b18a7b676bbe4e6bbd082c2d5a3",
+    "issued": false,
+    "issued_at": "2026-12-25T00:58:37Z"
+  },
   "steps": {
     "TIMPVJS01": {
       "status": "done",
@@ -32,7 +39,7 @@
     },
     "TIMPVJS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPVJS05": {
       "status": "todo",
@@ -57,6 +64,14 @@
     "TIMPVJS10": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIMPVJS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPVJS07b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -71,7 +86,7 @@
     "TIMPVJS09",
     "TIMPVJS10"
   ],
-  "watchdog": "trig_012MqVNyKEPi42EdxUmaSyQH",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T23:50:42Z",
-  "taken_over_at": "2026-12-25T00:25:13Z"
+  "taken_over_at": "2026-12-25T00:58:39Z"
 }
