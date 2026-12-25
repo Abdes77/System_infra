@@ -6,7 +6,7 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
-import { isPlatformDesignKey } from './design';
+import { followStaff, forgetStaff } from './staff-session';
 
 const events = new EventTarget();
 
@@ -54,9 +54,22 @@ export const api: ContractRouterClient<AdminContract> = createORPCClient(link);
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: false, refetchOnWindowFocus: false },
-    mutations: { networkMode: 'always' },
+    // A save without a connection fails at once and the page says so. Held back, it would be sent
+    // when the connection returns, by then perhaps under the session of another staff member.
+    mutations: { retry: false, networkMode: 'always' },
   },
 });
+
+followStaff(queryClient);
+
+/**
+ * Everything fetched for a staff member is dropped when the session ends; the platform default
+ * design (`['design', 'platform']`, read without a session) stays, so the sign-in page keeps its
+ * look.
+ */
+export function forgetSession(): void {
+  forgetStaff(queryClient);
+}
 
 export const PAGE_SIZE = 20;
 
@@ -142,14 +155,11 @@ export async function verifyAuthenticatorCode(code: string): Promise<boolean> {
   return (await post('/api/auth/two-factor/verify-totp', { code })).ok;
 }
 
-/**
- * Ends the session and forgets everything fetched while it lasted; the platform default design
- * (`['design', 'platform']`, read without a session) stays, so the sign-in page keeps its look.
- */
+/** Ends the session and forgets everything fetched while it lasted (`forgetSession`). */
 export async function signOut(): Promise<void> {
   try {
     await post('/api/auth/sign-out', {});
   } finally {
-    queryClient.removeQueries({ predicate: (q) => !isPlatformDesignKey(q.queryKey) });
+    forgetSession();
   }
 }

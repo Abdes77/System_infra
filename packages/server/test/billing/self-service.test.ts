@@ -209,10 +209,10 @@ describe('billing.plans', () => {
       }
     };
     try {
-      // How `plans.save` wrote before the repair: on the shared pool, JSON as text for `::jsonb`.
+      // What `plans.save` stored before the one JSON encoding (packages/db/src/json-types.ts).
       for (const [at, key] of keys.entries()) {
         await authDb('admin').query(
-          `insert into platform.plans (key, name, description) values ($1, $1, $2::jsonb)
+          `insert into platform.plans (key, name, description) values ($1, $1, to_jsonb($2::text))
            on conflict (key) do update set description = excluded.description`,
           [key, JSON.stringify(descriptions[at])],
         );
@@ -233,6 +233,27 @@ describe('billing.plans', () => {
     } finally {
       // A string left behind by a failure would be a public plan every other file reads.
       await platformSql(`update platform.plans set description = '{}' where key = any($1)`, [keys]);
+  it('answers while a plan holds its description as servers before the one JSON encoding stored it', async () => {
+    // packages/db/src/json-types.ts: the document as a JSON string, until the rows are repaired.
+    const old = await testPlan(rig, 'ssold', { unitAmount: 1000 });
+    const words = { en: 'Saved before', nl: 'Eerder bewaard' };
+    await platformSql('update platform.plans set description = to_jsonb($2::text) where key = $1', [
+      old,
+      JSON.stringify(words),
+    ]);
+    try {
+      const res = await call(owner, 'billing.plans');
+      expect(res.status).toBe(200);
+      const { plans: list } = res.data as { plans: { key: string; description: unknown }[] };
+      expect(list.find((p) => p.key === old)?.description).toEqual(words);
+    } finally {
+      // The plan is public and the test database is shared: code before the repair would answer
+      // 500 to every workspace while the text stands.
+      await platformSql(
+        `update platform.plans set description = (description #>> '{}')::jsonb
+          where key = $1 and jsonb_typeof(description) = 'string'`,
+        [old],
+      );
     }
   });
 });

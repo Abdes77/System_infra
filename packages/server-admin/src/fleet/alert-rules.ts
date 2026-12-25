@@ -1,6 +1,7 @@
-// The alert rules of track T11D (docs/design/part-11.md section 2.21, Q11.44,
-// autobuild/steps/T11D-contract.md section 6), one of step TUI08S14 (`signup_plan_unavailable`) and the
-// `rules` part of the fleet tick.
+// The alert rules of the fleet tick: five of track T11D (docs/design/part-11.md section 2.21, Q11.44,
+// autobuild/steps/T11D-contract.md section 6), one of step TUI08S14
+// (`signup_plan_unavailable`), those of `finder-canary.ts` and `ads-rules.ts`, and the `rules` part of the
+// fleet tick.
 //
 //   tenant_bad        warning, tenant     900 s   an active tenant's snapshot is `bad`
 //   worker_down       critical, database   60 s   a worker kind seen in 24 hours, not in 5 minutes
@@ -8,6 +9,8 @@
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //   signup_plan_unavailable  critical, platform  300 s   the plan of a signup that names none is not sold
+//
+// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s).
 //
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`, `plans`) and, through the staff process's queue opener (as
@@ -25,6 +28,7 @@ import { PLAN_KEY } from '@erp/server';
 import { deployMode } from '@erp/server/domain';
 import { pendingCreditMonths } from '../credits/run.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
+import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
   type AlertCondition,
   type AlertDeps,
@@ -35,6 +39,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
+import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -309,6 +314,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
   SIGNUP_PLAN_RULE,
+  FINDER_CANARY_RULE,
+  ADS_WRONG_ACCOUNT_RULE,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */

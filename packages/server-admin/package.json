@@ -12,11 +12,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/api-contract-admin": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/experiments": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",
     "@erp/permissions": "workspace:*",
@@ -28,6 +31,7 @@
     "ai": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
+    "jose": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

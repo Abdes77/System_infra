@@ -56,6 +56,7 @@ export {
   type StoreFileInput,
   storeFile,
 } from './files.ts';
+export { FINDER_CANARY_KEY, finderCanaryMissing } from './finder-canary.ts';
 export {
   FX_DEFAULT_ECB_URL,
   FX_DEFAULT_MAX_BYTES,
@@ -108,8 +109,11 @@ export {
 export {
   contentDisposition,
   createLocalObjectStore,
+  createS3Client,
   createS3ObjectStore,
+  DEFAULT_REGION,
   INLINE_TYPES,
+  inProduction,
   type LocalObjectStore,
   MAX_ATTACHMENT_BYTES,
   type ObjectRef,
@@ -119,11 +123,15 @@ export {
   type ObjectStoreErrorCode,
   objectKey,
   objectStore,
+  openLinkToken,
   type ReadRangeInput,
+  type S3ClientSettings,
+  type S3Like,
   type SignDownloadInput,
   type SignedDownload,
   type SignedUpload,
   type SignUploadInput,
+  signLinkToken,
   type WriteInput,
 } from './object-store.ts';
 export {

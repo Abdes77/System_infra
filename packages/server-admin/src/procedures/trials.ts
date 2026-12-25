@@ -15,6 +15,7 @@ import { FEATURES, TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
 import { authDb, platformApi, type SqlRunner, storedMap } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { offerVersion } from '../row-version.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
 import { cleanReason, futureTime, readOverrides, reasonIssues } from './overrides.ts';
@@ -327,18 +328,12 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
   const reason = cleanReason(input.reason);
 
   await authDb('admin').transaction(async (tx) => {
-    // The overrides row first, as `overrides.*` does (its foreign key then locks the customer): made
-    // under the lock below, a first save of staff at the same moment and this one waited for each other.
-    await tx.query(
-      `insert into platform.tenant_overrides (tenant_id)
-       select id from platform.tenants where id = $1::uuid on conflict do nothing`,
-      [input.tenantId],
-    );
-    const [tenant] = await tx.query<{ status: string }>(
-      'select status from platform.tenants where id = $1::uuid for update',
-      [input.tenantId],
-    );
+    const tenant = await lockTenant(tx, input.tenantId);
     if (!tenant) throw errors.NOT_FOUND();
+    await tx.query(
+      'insert into platform.tenant_overrides (tenant_id) values ($1::uuid) on conflict do nothing',
+      [input.tenantId],
+    );
     const [trial] = await tx.query<{ trial_ends_at: Date | null }>(
       'select trial_ends_at from platform.tenant_billing where tenant_id = $1::uuid for update',
       [input.tenantId],

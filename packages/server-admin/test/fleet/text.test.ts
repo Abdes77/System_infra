@@ -9,7 +9,7 @@ import { alertEmailText, alertText, reasonText } from '../../src/fleet/text.ts';
 const TENANT = '0190f5c2-7d1e-7a00-8000-00000000abcd';
 const CHECK = '0190f5c2-7d1e-7a00-8000-00000000c0de';
 
-/** The rules of `FLEET_RULES` with the params contract section 6 declares. */
+/** The rules of the fleet tick, each with every param it declares. */
 const RULES: Record<string, Record<string, string | number>> = {
   tenant_bad: { tenantId: TENANT, reason: 'errors_high', refreshedAt: '2026-12-17T10:00:00.000Z' },
   worker_down: { databaseId: 'main', kind: 'staff' },
@@ -57,6 +57,7 @@ const RULES: Record<string, Record<string, string | number>> = {
     invoiceId: 'in_strange',
     reason: 'other_reference',
   },
+  finder_canary_missing: {},
 };
 
 describe('alertText', () => {

@@ -146,3 +146,12 @@ export async function deleteAuthRows(conn: SqlRunner, tenantId: string): Promise
     deletedUsers: users.length,
   };
 }
+
+/** The email address of a user (the tenant's person responsible for payment); null without one. */
+export async function userEmail(conn: SqlRunner, userId: string): Promise<string | null> {
+  const [row] = await conn.query<{ email: string | null }>(
+    'select email from auth."user" where id = $1::uuid',
+    [userId],
+  );
+  return row?.email ?? null;
+}

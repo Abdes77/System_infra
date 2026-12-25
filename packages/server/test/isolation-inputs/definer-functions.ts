@@ -30,6 +30,17 @@ export const definers: DefinerInputs = {
   },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
   'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+  // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant
+  // database: the order reads only the catalog; the batch names a tenant with no row anywhere, a
+  // real table and a limit of 1, so nothing is deleted.
+  'tenant_fn.purge_order': { args: [] },
+  'tenant_fn.purge_tenant_batch': {
+    args: [
+      { type: 'uuid', value: () => newTenantId() },
+      { type: 'text', value: () => 'records' },
+      { type: 'int', value: () => 1 },
+    ],
+  },
   // The restore functions of part 38, erp_admin only, in every tenant database: a tenant with no
   // row anywhere and a run of nothing. The page is of that tenant, so the put stores it; the swap
   // names no table, so it changes nothing; every session of the case is rolled back.
@@ -57,6 +68,51 @@ export const definers: DefinerInputs = {
   // empties only the parts of the two days and hours ahead; every session of the case is rolled
   // back.
   'feed.expire': { args: [] },
+  // The writers of the place catalogue (track TLFC, migration 3900), executable by erp_admin alone.
+  // `put` and `clean` refuse everybody but the owner (`NOT_ALLOWED`). The release exists nowhere,
+  // and `activate` looks for it first, so each call is refused the same way whatever catalogue
+  // another test file has in use at that moment.
+  'platform_api.finder_catalogue_put': {
+    args: [
+      { type: 'text', value: () => '2000-01-01.0' },
+      { type: 'text', value: () => 'overture' },
+      { type: 'text', value: () => 'importing' },
+      { type: 'bigint', value: () => 1 },
+      { type: 'jsonb', value: () => ({}) },
+      { type: 'jsonb', value: () => ({}) },
+    ],
+  },
+  'platform_api.finder_catalogue_activate': {
+    args: [
+      { type: 'text', value: () => '2000-01-01.0' },
+      { type: 'text', value: () => '2000-01-01.0' },
+    ],
+  },
+  'platform_api.finder_catalogue_clean': {
+    args: [{ type: 'text', value: () => '2000-01-01.0' }],
+  },
+  // The identity of this database (migration 3902): erp_admin hears `NOT_ALLOWED`.
+  'platform_api.finder_database_id': { args: [] },
+  // The writers of the list of businesses taken out of the catalogue (migration 3902), executable by
+  // erp_admin alone. The first writes a row in the case's rolled-back transaction; the second finds
+  // none.
+  'platform_api.finder_removal_add': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => `isolation-${newId()}` },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'a case of the isolation suite' },
+      { type: 'uuid', value: () => NOBODY },
+    ],
+  },
+  'platform_api.finder_removal_take_back': {
+    args: [
+      { type: 'uuid', value: () => NOBODY },
+      { type: 'jsonb', value: () => ({ placeId: 'x', source: null, recordId: null }) },
+      { type: 'jsonb', value: () => null },
+    ],
+  },
   'tenant_fn.restore_swap': {
     args: [
       { type: 'uuid', value: () => NOBODY },
