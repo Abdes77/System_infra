@@ -58,6 +58,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     why: 'the conversation is none of WhatsApp; the list holds templates, and the row is `overflow`',
   },
   'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
+  'invoicing.documents.calculate': {
+    lists: ['issues'],
+    why: 'the draft can be posted; one with an issue has no tax rows, and the row is `overflow`',
+  },
   'knowledge.playbook.get': {
     lists: ['overriddenSections'],
     why: 'no playbook of the trade is published here; the list holds names of sections',
@@ -278,6 +282,11 @@ async function seed(): Promise<void> {
   await row('tax_vat_checks', { country: 'DE', number: '123456788' });
   // A closed month of the company, so that `finance.periods.list` has a lock to answer.
   await call('finance.periods.lock');
+  // What `invoicing.settings.get` answers besides numbers and switches.
+  await call('invoicing.settings.set', {
+    legalEntityId: ids.entityId,
+    patch: { accounts: [{ kind: 'bankgiro', account: '5050-1055' }], footer: { en: 'Thank you' } },
+  });
   // A currency with the world's manual rate and one that has no rate anywhere.
   await call('money.currencies.set', { codes: ['SEK', 'KWD'] });
   await asTableOwner(

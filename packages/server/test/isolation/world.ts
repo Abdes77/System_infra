@@ -1363,7 +1363,7 @@ async function buildTenant(
   });
   await invoiced(INVOICE_TYPE_IDS.line, {
     [lineFields('invoice_id')]: invoiceId,
-    [lineFields('description')]: `${sentinel} work`,
+    [lineFields('description')]: `${sentinel} service`,
     [lineFields('quantity')]: 1,
     [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
   });
