@@ -56,8 +56,9 @@
 //          A repeated identifier adds nothing for 24 hours after it was kept: answered as if taken,
 //          or 400 `duplicate_meter_event` with `duplicate: 'refuse'` (Stripe's page names neither).
 //   GET  /v1/billing/meters/:id/event_summaries?customer=&start_time=&end_time=
-//          one summary with the sum of start_time <= timestamp < end_time, none without events; both
-//          times on whole minutes, else 400. Stripe counts a little later than it answers, this at once.
+//          one summary of start_time <= timestamp < end_time by the meter's formula, none without
+//          events; both times on whole minutes, else 400. Stripe counts a little later than it
+//          answers, this at once.
 // Invoices and credit balance (the service credits of T11C):
 //   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
@@ -85,8 +86,11 @@
 //        active meter's id, default that of `ai_tokens`); answers the price
 //   POST /mock/subscription-items/order {first: 'new' | 'old'}   where POST /v1/subscription_items
 //        puts a new item: before the others, or after them (`old`, the start value)
-//   POST /mock/meters {event_name, active?=true}   adds a meter, or switches the one of that name
-//        on or off (its id stays); answers the meter
+//   POST /mock/meters {event_name, active?=true, formula?, customer_key?, value_key?}   adds a
+//        meter, or switches the one of that name on or off (its id stays); answers the meter.
+//        `formula`: 'sum' (of a new one), 'count' or 'last'; the keys of an event's payload that
+//        name the customer and the value (of a new one `stripe_customer_id` and `value`). Given,
+//        they also change a meter that is there, which Stripe does not allow
 //   POST /mock/meter-events/config {duplicate?: 'drop' | 'refuse', invalid?: 'report' | 'refuse'}
 //        what a repeated identifier and an event that cannot be counted are answered (above; the
 //        first of each is the start value)
@@ -846,11 +850,20 @@ export async function startStripeMock(options = {}) {
   }
 
   /** POST /mock/meters: a new meter, or the one of that name switched on or off. */
-  function setMeter({ event_name: name, active = true }) {
+  function setMeter({
+    event_name: name,
+    active = true,
+    formula,
+    customer_key: customerKey,
+    value_key: valueKey,
+  }) {
     if (typeof name !== 'string' || name === '') {
       throw badRequest('Missing required param: event_name.', 'event_name');
     }
     if (typeof active !== 'boolean') throw badRequest('active must be a boolean', 'active');
+    if (formula !== undefined && !['sum', 'count', 'last'].includes(formula)) {
+      throw badRequest(`Invalid formula: ${formula}`, 'formula');
+    }
     let meter = meterNamed(name);
     if (!meter) {
       meter = {
@@ -867,6 +880,9 @@ export async function startStripeMock(options = {}) {
       };
       state.meters.set(meter.id, meter);
     }
+    if (formula) meter.default_aggregation.formula = formula;
+    if (customerKey) meter.customer_mapping.event_payload_key = customerKey;
+    if (valueKey) meter.value_settings.event_payload_key = valueKey;
     return Object.assign(meter, {
       status: active ? 'active' : 'inactive',
       status_transitions: { deactivated_at: active ? null : now() },
@@ -884,23 +900,41 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, '/v1/billing/meters', 'meter');
   }
 
+  /** The customer and the value an event names, by the meter's own keys. */
+  const payloadOf = (meter, event) => ({
+    customer: event.payload[meter.customer_mapping.event_payload_key],
+    value: event.payload[meter.value_settings.event_payload_key],
+  });
+
+  /** What the meter makes of the events (in the order they were taken), by its formula. */
+  function aggregate(meter, events) {
+    const values = events.map((event) => Number(payloadOf(meter, event).value));
+    const { formula } = meter.default_aggregation;
+    if (formula === 'count') return values.length;
+    if (formula === 'last') return values.at(-1) ?? 0;
+    return values.reduce((total, value) => total + value, 0);
+  }
+
   /** Why Stripe cannot count an event (the codes of its page on recording usage), or null. */
   function meterProblem(event) {
     const meter = meterNamed(event.event_name);
-    const { stripe_customer_id: customer, value } = event.payload;
     if (!meter) return ['no_meter', `No meter was found matching event_name ${event.event_name}.`];
+    const { customer, value } = payloadOf(meter, event);
     if (meter.status !== 'active') return ['archived_meter', 'The meter is not active.'];
     if (!customer) {
       return [
         'meter_event_no_customer_defined',
-        'Customer mapping key stripe_customer_id not found in payload.',
+        `Customer mapping key ${meter.customer_mapping.event_payload_key} not found in payload.`,
       ];
     }
     if (!state.customers.has(customer)) {
       return ['meter_event_customer_not_found', `No such customer: '${customer}'`];
     }
     if (value === undefined) {
-      return ['meter_event_value_not_found', 'Value key value not found in payload.'];
+      return [
+        'meter_event_value_not_found',
+        `Value key ${meter.value_settings.event_payload_key} not found in payload.`,
+      ];
     }
     if (String(value).trim() === '' || !Number.isFinite(Number(value))) {
       return ['meter_event_invalid_value', 'The value must be a number.'];
@@ -999,14 +1033,14 @@ export async function startStripeMock(options = {}) {
     const events = state.meterEvents.filter(
       (e) =>
         e.event_name === meter.event_name &&
-        e.payload.stripe_customer_id === params.customer &&
+        payloadOf(meter, e).customer === params.customer &&
         e.timestamp >= from &&
         e.timestamp < to,
     );
     const summary = {
       id: mockId('mtrusg'),
       object: 'billing.meter_event_summary',
-      aggregated_value: events.reduce((total, e) => total + Number(e.payload.value), 0),
+      aggregated_value: aggregate(meter, events),
       end_time: to,
       livemode: false,
       meter: meter.id,

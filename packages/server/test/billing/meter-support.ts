@@ -156,8 +156,11 @@ export async function meterWorld() {
     );
   const stripe = stripeWith();
 
-  /** The options of a process that stands still at one of `points`. */
-  function stopping(points: Points): Pick<MeterReportOptions, 'platform' | 'stripe'> {
+  /**
+   * The options of a process that stands still at one of `points`. A process that stands still does
+   * not see the time go by either, so none of its requests is given up meanwhile.
+   */
+  function stopping(points: Points): Pick<MeterReportOptions, 'platform' | 'stripe' | 'callMs'> {
     const watched = Object.fromEntries(
       Object.entries(platform).map(([name, fn]) => [
         name,
@@ -172,6 +175,7 @@ export async function meterWorld() {
     const plainName = (call: string) => call.replace(/(sub|si)_\w+/, ':id');
     return {
       platform: watched,
+      callMs: 10 * MINUTE,
       stripe: client(
         new HookedClient(
           (call) => {

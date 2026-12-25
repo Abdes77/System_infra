@@ -64,15 +64,58 @@ async function sum(): Promise<number> {
   return data[0]?.aggregated_value ?? 0;
 }
 
+/** What the meter makes of 4, 9 and 2 for one customer. */
+async function sumOf(setup: Record<string, string>): Promise<number> {
+  await control('/mock/meters', { event_name: 'ai_tokens', ...setup });
+  for (const value of ['4', '9', '2']) {
+    const { body } = await send({
+      event_name: 'ai_tokens',
+      [`payload[${setup.customer_key ?? 'stripe_customer_id'}]`]: cus,
+      [`payload[${setup.value_key ?? 'value'}]`]: value,
+    });
+    expect((await seen()).errors.map((e: { identifier: string }) => e.identifier)).not.toContain(
+      body.identifier,
+    );
+  }
+  return sum();
+}
+
 const seen = async () => (await fetch(`${mock.url}/mock/meter-events`)).json();
 
 beforeEach(async () => {
-  await control('/mock/meters', { event_name: 'ai_tokens' });
+  await control('/mock/meters', {
+    event_name: 'ai_tokens',
+    formula: 'sum',
+    customer_key: 'stripe_customer_id',
+    value_key: 'value',
+  });
   await control('/mock/meter-events/config', { duplicate: 'drop', invalid: 'report' });
   meter = (await stripe.billing.meters.list({ status: 'active' })).data.find(
     (m) => m.event_name === 'ai_tokens',
   ) as Stripe.Billing.Meter;
   cus = (await stripe.customers.create({ email: 'owner@example.test' })).id;
+});
+
+describe('POST /mock/meters: a meter that counts in another way', () => {
+  it.each([
+    [{ formula: 'sum' }, 15],
+    [{ formula: 'count' }, 3],
+    [{ formula: 'last' }, 2],
+    [{ customer_key: 'customer', value_key: 'tokens' }, 15],
+  ])('%o', async (setup, expected) => {
+    expect(await sumOf(setup)).toBe(expected);
+    const [listed] = (await stripe.billing.meters.list({ status: 'active' })).data;
+    expect(listed).toMatchObject({
+      default_aggregation: { formula: setup.formula ?? 'sum' },
+      customer_mapping: { event_payload_key: setup.customer_key ?? 'stripe_customer_id' },
+      value_settings: { event_payload_key: setup.value_key ?? 'value' },
+    });
+  });
+
+  it('refuses an unknown formula', async () => {
+    const answer = await control('/mock/meters', { event_name: 'ai_tokens', formula: 'max' });
+    expect(answer).toMatchObject({ status: 400, body: { error: { param: 'formula' } } });
+  });
 });
 
 describe('POST /v1/billing/meter_events', () => {

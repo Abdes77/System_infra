@@ -20,6 +20,7 @@ import {
   type ChangePreview,
   type ProrationBehavior,
   previewChange,
+  sameInterval,
   seatItem,
   stripeClient,
   updateSubscription,
@@ -36,6 +37,7 @@ export type PlanChangeRefusal =
         | 'plan_not_available'
         | 'seats_out_of_range'
         | 'no_price'
+        | 'metered_interval'
         | 'invalid_proration_date';
     }
   | { kind: 'seat_limit'; used: number; limit: number };
@@ -129,6 +131,14 @@ export async function checkPlanChange(
   if (seats < used) return refuse({ kind: 'seat_limit', used, limit: seats });
   const price = await priceObjectOf(deps.stripe ?? stripeClient(), plan.key);
   if (!price) return refuse({ kind: 'validation', path: 'planKey', code: 'no_price' });
+  // From a monthly plan to a yearly one, say, while a metered item stays behind: its interval would
+  // no longer be the seats', which `ensureMeteredItem` refuses to make. Staff change both items.
+  const stays = current.subscription.items.data.some(
+    (i) => i.price.recurring?.usage_type === 'metered' && !sameInterval(i.price, price),
+  );
+  if (stays && !sameInterval(current.item.price, price)) {
+    return refuse({ kind: 'validation', path: 'planKey', code: 'metered_interval' });
+  }
   return { current, plan, price, seats };
 }
 

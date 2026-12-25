@@ -125,6 +125,7 @@
   "EXECUTE on platform_api.billing_subscription_attach",
   "EXECUTE on platform_api.meter_open",
   "EXECUTE on platform_api.meter_due",
+  "EXECUTE on platform_api.meter_subscribed",
   "EXECUTE on platform_api.meter_item_noted",
   "EXECUTE on platform_api.meter_claim",
   "EXECUTE on platform_api.meter_reported",

@@ -275,8 +275,10 @@ export interface TestPlanOptions {
   status?: 'active' | 'retired';
   seatMin?: number;
   seatMax?: number | null;
-  /** A per-seat monthly price at the stand-in (minor units, EUR), lookup key = the plan key. */
+  /** A per-seat price at the stand-in (minor units, EUR), lookup key = the plan key. */
   unitAmount?: number;
+  /** What that price is billed for; default a month. */
+  interval?: 'month' | 'year';
 }
 
 /** A plan of a test (key `prefix` + a random part) with its features and, optionally, a price at the stand-in. */
@@ -315,7 +317,11 @@ export async function testPlan(
     const res = await fetch(`${rig.mock.url}/mock/prices`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ lookup_key: key, unit_amount: options.unitAmount }),
+      body: JSON.stringify({
+        lookup_key: key,
+        unit_amount: options.unitAmount,
+        interval: options.interval,
+      }),
     });
     if (!res.ok) throw new Error(`testPlan: the stand-in refused the price (${res.status})`);
   }

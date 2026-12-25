@@ -7197,7 +7197,7 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the first `x-forwarded-for` entry) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
 
-**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase, `create_prorations` for a decrease; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price` (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase, `create_prorations` for a decrease; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price`, `metered_interval` (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
 
 **The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
 
@@ -7887,7 +7887,7 @@ exempts nothing and lowers what is owed.
 In every state the amount moves the same way: idle, `meter_claim` (target above `reported`), pending,
 `meter_reported`, idle. Nothing else changes `reported` or `pending`.
 
-**The five functions** (`platform_api`, `docs/contracts/tenancy.md` §3):
+**The six functions** (`platform_api`, `docs/contracts/tenancy.md` §3):
 
 - `meter_open()`: the only one that creates rows. For the running month and every active tenant it
   makes the transitions above, from the plan's limits with the tenant override (a trial offer's
@@ -7897,6 +7897,8 @@ In every state the amount moves the same way: idle, `meter_claim` (target above 
   `after`, in state `active` or `past_due` with a current subscription (`active`, `trialing`,
   `past_due`) and a customer, that have a pending total, a target above `reported`, or are open
   without a known item. Read only; candidates and `billing_state` come from one statement.
+- `meter_subscribed(tenant)`: whether that subscription (the newest current one, picked the same way) has
+  a customer and a Stripe subscription id, so that `meter_due` could list the tenant.
 - `meter_item_noted(tenant, metric, month, item_for)`: sets `item_for`.
 - `meter_claim(tenant, metric, month, total, customer)`: under a row lock, stores `pending` when
   nothing is pending and `total` is above `reported`. In the running month `total` is first lowered to
@@ -7928,8 +7930,9 @@ An event's timestamp is now, held inside the month the use belongs to.
 **The job and its cursors.** `meterReportJob()` (`packages/server/src/billing/meter-job.ts`) is in
 the `jobs` list of `cron.ts` after `billingAdvanceJob()`; it is the installation's job and ignores
 the tenant id. A process looks at most every 50 s and only with 6 s of the cron call's budget left;
-a slice takes at most 5 s, no Stripe call starts with less than 4 s left, and each call has a 3 s
-timeout and no retry. The cursor `billing.meter` holds the start of the last pass (at most one an
+a slice takes at most 5 s, no Stripe call starts with less than 4 s left, and none is waited for longer
+than 4 s. Each call has a 3 s timeout and no retry but one the client makes by itself, after a closed
+connection, which counts in the 4 s. The cursor `billing.meter` holds the start of the last pass (at most one an
 hour); `billing.meter.after` is empty when no pass is open and else the last tenant finished,
 written after each one. A pass ends on an empty page of `meter_due` (200 tenants a page). Every look
 that works on a pass calls `meter_open` first, and in the last hour of a UTC month every look does.
@@ -7942,14 +7945,20 @@ route. No log line holds an amount or a customer id.
 **One item per meter.** The price is found by the lookup key `<plan key>.ai` and must be metered on
 this meter. `ensureMeteredItem` (`billing/stripe.ts`) adds the item while the tenant is still below
 its allowance, swaps its price on a plan change (`create_prorations`), never adds a second one, and
-refuses a subscription whose customer differs. A row that is over (ended or stopped) keeps the price
+refuses a subscription whose customer differs. After an add it reads the subscription again: two items
+of the meter, or none, are an error, and nothing is reported. The meter must sum (`findMeter`). The
+price must have the interval of the seat price (`wrong_interval` otherwise), and `billing.preview` and
+`billing.change` refuse a plan of another interval while a metered item would stay behind
+(`planKey`/`metered_interval`): the product makes no subscription with mixed intervals, for which
+`previewChange` would show the wrong next invoice (`docs/RUNBOOK.md`, "Yearly plans"). A row that is over (ended or stopped) keeps the price
 of an item that is there. Once `item_for` is noted, a tenant below its allowance costs no Stripe
 call. A subscription can therefore hold two items in any order: the seats, plan and period are read
 from `seatItem` (the first item whose price is not metered), and a change preview counts only that
 item's lines.
 
 **`billedBeyond`.** `billedBeyondOf` (`billing/beyond.ts`) is true for a tenant with an allowance,
-`ai.overage` = 1, billing state `active` and a current subscription. The quota
+`ai.overage` = 1, billing state `active` and a current subscription the job can report for
+(`meter_subscribed`). The quota
 (`QuotaContext.billedBeyond`, `limits/quota.ts`, which imports nothing of `billing/`) asks it only
 at the limit of `ai.tokens_month`; true means no refusal and no `over.ai.tokens_month`.
 `limits.status` returns `billedBeyond` per item. In any other state, `past_due` included, the quota

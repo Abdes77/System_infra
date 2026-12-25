@@ -433,6 +433,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         }),
       );
     },
+    async meter_subscribed(tenantId) {
+      const r = await first('select platform_api.meter_subscribed($1::uuid) as subscribed', [
+        tenantId,
+      ]);
+      return r?.subscribed === true;
+    },
     async meter_item_noted(tenantId, metric, month, itemFor) {
       await rows(
         'select platform_api.meter_item_noted($1::uuid, $2::text, $3::text::date, $4::text)',

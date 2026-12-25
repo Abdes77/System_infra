@@ -21,7 +21,9 @@
 //     last hour of a UTC month every look does: the month is billed by the allowance noted last;
 //   * before each request to Stripe it checks that 4 s of budget and part of its 5 s slice are left.
 //     Without, the slice ends where it stands, and the next look comes back to the same tenant. One
-//     that ends before it is done with any tenant is logged (`meter.slow`).
+//     that ends before it is done with any tenant is logged (`meter.slow`). No request is waited for
+//     longer than those 4 s, whatever the client does in them (it repeats one whose connection was
+//     closed): the slice overruns its time by one request at most, and the cron call's budget never.
 //
 // A tenant whose Stripe calls fail is logged and passed over until the next pass. When already the
 // meter cannot be asked for (no key, Stripe down) no tenant could be reported, so the slice ends
@@ -54,7 +56,7 @@ export const METER_LOOK_EVERY_MS = 50_000;
 export const METER_MIN_BUDGET_MS = 6_000;
 /** The most one slice takes; the request under way at its end may still finish. */
 export const METER_SLICE_MS = 5_000;
-/** No request to Stripe starts with less budget left. */
+/** No request to Stripe starts with less budget left, and none is waited for longer. */
 export const METER_CALL_MS = 4_000;
 /** The tenants one call of `meter_due` lists. */
 export const METER_PAGE = 200;
@@ -68,7 +70,7 @@ interface PassIds {
   readonly pass: string;
   meter: string | null;
   /** The metered prices, by plan. */
-  readonly prices: Map<string, string>;
+  readonly prices: Map<string, Pick<Stripe.Price, 'id' | 'recurring'>>;
 }
 
 /** What one process remembers between runs. */
@@ -99,6 +101,8 @@ export interface MeterReportOptions {
   memory?: MeterReportMemory;
   /** The tenants of a page; default `METER_PAGE`. */
   pageSize?: number;
+  /** How long one request to Stripe is waited for, ms; default `METER_CALL_MS`. */
+  callMs?: number;
 }
 
 /** What a slice did. */
@@ -113,6 +117,11 @@ export interface MeterReportResult {
   events: number;
   /** The tenants passed over after a failure (logged; tried again in the next pass). */
   failed: number;
+}
+
+/** A request the job no longer waits for. It may still arrive, as one whose answer got lost. */
+class CallLate extends Error {
+  readonly code = 'call_timeout';
 }
 
 /** The slice is used up: no further request may start. */
@@ -142,8 +151,20 @@ const inLastHour = (at: Date): boolean =>
 
 const recent = (at: number, t: number, within: number): boolean => Math.abs(t - at) < within;
 
-/** `target` with `check` called before each of its methods, those of nested objects included. */
-function checked<T extends object>(target: T, check: () => void): T {
+/** What `call` answers, waited for at most `ms`. */
+function inTime(call: Promise<unknown>, ms: number): Promise<unknown> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CallLate()), ms);
+  });
+  return Promise.race([call, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * `target` with `check` called before each of its methods, those of nested objects included, and
+ * the answer of each waited for at most `ms`.
+ */
+function checked<T extends object>(target: T, check: () => void, ms: number): T {
   return new Proxy(target, {
     get(of, name) {
       const value: unknown = Reflect.get(of, name, of);
@@ -152,10 +173,11 @@ function checked<T extends object>(target: T, check: () => void): T {
       if (typeof value === 'function') {
         return (...args: unknown[]) => {
           check();
-          return Reflect.apply(value, of, args);
+          const answer: unknown = Reflect.apply(value, of, args);
+          return answer instanceof Promise ? inTime(answer, ms) : answer;
         };
       }
-      return typeof value === 'object' && value !== null ? checked(value, check) : value;
+      return typeof value === 'object' && value !== null ? checked(value, check, ms) : value;
     },
   });
 }
@@ -197,9 +219,10 @@ class Slice {
     check: () => void,
     result: MeterReportResult,
     ids: PassIds,
+    callMs: number,
   ) {
     this.#platform = platform;
-    this.#stripe = { stripe: checked(stripe, check) };
+    this.#stripe = { stripe: checked(stripe, check, callMs) };
     this.#clock = clock;
     this.#check = check;
     this.#result = result;
@@ -228,6 +251,10 @@ class Slice {
       if (item === 'wrong_customer') {
         console.error('meter.wrong_customer', { tenantId: row.tenantId });
         return;
+      }
+      if (item === 'wrong_interval') {
+        console.error('meter.wrong_interval', { tenantId: row.tenantId, planKey: row.planKey });
+        continue;
       }
       if (item === 'no_price' || !due) continue;
       // Without time for the event nothing new is claimed.
@@ -262,29 +289,29 @@ class Slice {
    * is not live keeps the item with the price it has, so its use is not rated by a newer plan;
    * without a price of its own plan only the item known to be that plan's will do.
    */
-  async #item(row: MeterDue, meterId: string): Promise<'ok' | 'no_price' | 'wrong_customer'> {
+  async #item(
+    row: MeterDue,
+    meterId: string,
+  ): Promise<'ok' | 'no_price' | 'wrong_interval' | 'wrong_customer'> {
     const { planKey, live } = row;
     const { prices } = this.#ids;
     if (!prices.has(planKey) && !this.#unpriced.has(planKey)) {
       const price = await this.#ask(() => meteredPrice(`${planKey}.ai`, meterId, this.#stripe));
       if (price === null) this.#unpriced.set(planKey, 'meter.no_price');
       else if (price === 'wrong_meter') this.#unpriced.set(planKey, 'meter.wrong_meter');
-      else prices.set(planKey, price.id);
+      else prices.set(planKey, price);
     }
     const missing = this.#unpriced.get(planKey) ?? 'meter.no_price';
-    const priceId = prices.get(planKey) ?? null;
-    if (priceId === null && (live || !row.itemKnown)) {
+    const price = prices.get(planKey) ?? null;
+    if (price === null && (live || !row.itemKnown)) {
       this.#once(missing, planKey);
       return 'no_price';
     }
     const { subscriptionId, customerId } = row;
     const outcome = await this.#ask(() =>
-      ensureMeteredItem(
-        { subscriptionId, customerId, meterId, priceId, keep: !live },
-        this.#stripe,
-      ),
+      ensureMeteredItem({ subscriptionId, customerId, meterId, price, keep: !live }, this.#stripe),
     );
-    if (outcome === 'wrong_customer') return outcome;
+    if (outcome === 'wrong_customer' || outcome === 'wrong_interval') return outcome;
     if (outcome === 'no_price') {
       this.#once(missing, planKey);
       return outcome;
@@ -409,6 +436,7 @@ export async function runMeterReport(
     },
     result,
     memory.ids,
+    opts.callMs ?? METER_CALL_MS,
   );
   const doneWith = async (tenantId: string): Promise<void> => {
     after = tenantId;

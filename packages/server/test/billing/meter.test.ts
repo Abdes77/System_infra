@@ -955,6 +955,44 @@ describe('something is missing', () => {
   });
 });
 
+describe('something at Stripe is set up in another way', () => {
+  it('a meter that does not sum: the pass ends, nothing is claimed; staff is told which', async () => {
+    const t = await w.tenant(await w.plan(), 150);
+    await w.control('/mock/meters', { event_name: 'ai_tokens', formula: 'count' });
+    expect(await w.pass()).toMatchObject({ ended: true, tenants: 0, events: 0 });
+    expect(logged).toEqual([
+      ['meter.wrong_setup', undefined],
+      ['meter.no_meter', undefined],
+    ]);
+    expect(await pendingOf(t)).toBeNull();
+    await w.control('/mock/meters', { event_name: 'ai_tokens', formula: 'sum' });
+    await w.use(t, 170);
+    await w.pass();
+    expect(w.sum(t)).toBe(70);
+  });
+
+  it('a metered price billed by the year on seats billed by the month: no item, nothing reported, logged for each tenant; the others are reported', async () => {
+    const [wrong, good] = [await w.plan(ON, false), await w.plan()];
+    await w.control('/mock/prices', {
+      lookup_key: `${wrong}.ai`,
+      unit_amount: 7,
+      interval: 'year',
+      usage_type: 'metered',
+    });
+    const refused = [await w.tenant(wrong, 150), await w.tenant(wrong, 20)];
+    const t = await w.tenant(good, 150);
+    expect(await w.pass()).toMatchObject({ ended: true, tenants: 3, events: 1, failed: 0 });
+    expect(linesOf('meter.wrong_interval')).toEqual(
+      expect.arrayContaining(refused.map((r) => ({ tenantId: r.id, planKey: wrong }))),
+    );
+    expect(linesOf('meter.wrong_interval')).toHaveLength(2);
+    for (const r of refused) {
+      expect([w.sum(r), w.items(r), await pendingOf(r)]).toEqual([0, [], null]);
+    }
+    expect(w.sum(t)).toBe(50);
+  });
+});
+
 describe('pages', () => {
   it('two tenants a page, five tenants: all reported', async () => {
     const plan = await w.plan();
@@ -1105,6 +1143,42 @@ describe('the slice', () => {
     expect(await w.run({ platform }, budget)).toMatchObject({ ended: false, tenants: 0 });
     expect(logged).toEqual([['meter.slow', undefined]]);
   });
+
+  // In real time: the client sends a request whose connection was closed once more, half a second
+  // later and with a whole timeout of its own.
+  it('a request the client repeats is waited for 4 s in all, and the event counts once', async () => {
+    const t = await w.tenant(await w.plan(), 90);
+    await w.pass();
+    await w.use(t, 150);
+    let tries = 0;
+    let end = () => {};
+    const over = new Promise<void>((done) => {
+      end = done;
+    });
+    const stripe = w.stripeWith(async (call) => {
+      if (call !== 'POST /v1/billing/meter_events') return;
+      tries += 1;
+      if (tries === 1) {
+        await new Promise((done) => setTimeout(done, 2_800));
+        throw Object.assign(new Error('the connection was closed'), { code: 'ECONNRESET' });
+      }
+      // The repeat leaves, and is answered long after the job gave up.
+      await over;
+    });
+    const began = Date.now();
+    expect(await w.pass({ stripe })).toMatchObject({ ended: true, failed: 1 });
+    expect(Date.now() - began).toBeLessThan(4_600);
+    expect(tries).toBe(2);
+    expect(linesOf('meter.failed')).toEqual([{ tenantId: t.id, code: 'call_timeout' }]);
+    expect(await pendingOf(t)).toBe(50);
+    end();
+    await vi.waitFor(() => expect(w.sum(t)).toBe(50));
+    await w.use(t, 170);
+    await w.pass();
+    await w.pass();
+    expect(w.sum(t)).toBe(70);
+    expect(w.mock.state.meterRepeats).toBe(1);
+  }, 15_000);
 
   it('tenants that need no request end with the slice too', async () => {
     const none = await w.plan(ON, false);

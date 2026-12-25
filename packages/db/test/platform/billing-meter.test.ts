@@ -58,7 +58,7 @@ async function plan(c: SqlRunner, limits: Limits): Promise<string> {
 }
 
 interface Sub {
-  id: string;
+  id: string | null;
   status?: string;
   customer?: string | null;
   /** Days since the period began (default 1). */
@@ -1131,6 +1131,46 @@ describe('meter_claim: the limits in force at the claim decide (0670)', () => {
   });
 });
 
+describe('meter_subscribed (0670)', () => {
+  const [paid, free] = [{ id: 'sub_1' }, { id: 'sub_2', customer: null }];
+  it.each<{ name: string; subs: Sub[]; answer: boolean }>([
+    { name: 'one with a customer', subs: [paid], answer: true },
+    { name: 'none', subs: [], answer: false },
+    { name: 'an ended one', subs: [{ ...paid, status: 'canceled' }], answer: false },
+    { name: 'past due', subs: [{ ...paid, status: 'past_due' }], answer: true },
+    { name: 'without a customer', subs: [free], answer: false },
+    { name: 'with an empty customer', subs: [{ ...free, customer: '' }], answer: false },
+    { name: 'without a subscription id', subs: [{ id: null }], answer: false },
+    { name: 'with an empty subscription id', subs: [{ id: '' }], answer: false },
+    { name: 'the newest without a customer', subs: [{ ...paid, began: 9 }, free], answer: false },
+    { name: 'an older one without a customer', subs: [paid, { ...free, began: 9 }], answer: true },
+    {
+      name: 'the newest without a customer ended',
+      subs: [
+        { ...paid, began: 9 },
+        { ...free, status: 'canceled' },
+      ],
+      answer: true,
+    },
+  ])('$name: $answer, as meter_due lists the tenant', async ({ subs, answer }) => {
+    await rolledBack(async (c) => {
+      const id = await tenant(c, { plan: await plan(c, ON), use: 150, subs });
+      await open(c);
+      expect(await due(c, [id])).toHaveLength(answer ? 1 : 0);
+      const [row] = await c.query('select platform_api.meter_subscribed($1::uuid) as r', [id]);
+      expect(row).toEqual({ r: answer });
+    });
+  });
+
+  it('an unknown tenant and null: false; also through platformApi()', async () => {
+    const rows = await withConn('client', 'platform', (c) =>
+      c.query('select platform_api.meter_subscribed(null) as r'),
+    );
+    expect(rows).toEqual([{ r: false }]);
+    expect(await platformApi().meter_subscribed(uuid())).toBe(false);
+  });
+});
+
 describe('meter_due page by page (0670)', () => {
   it('p_after and a limit of 1 reach every tenant, both months of a tenant on one page, by tenant, then month', async () => {
     await rolledBack(async (c) => {
@@ -1709,7 +1749,14 @@ describe('0670 grants and settings', () => {
   });
 
   it('every function is security definer with pg_temp last, executable by the two app roles only; the table by no client', async () => {
-    const names = ['meter_claim', 'meter_due', 'meter_item_noted', 'meter_open', 'meter_reported'];
+    const names = [
+      'meter_claim',
+      'meter_due',
+      'meter_item_noted',
+      'meter_open',
+      'meter_reported',
+      'meter_subscribed',
+    ];
     const rows = await withConn('migrator', 'platform', (c) =>
       c.query(
         `select p.proname::text as name, p.prosecdef as definer,

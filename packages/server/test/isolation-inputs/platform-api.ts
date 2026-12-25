@@ -171,7 +171,8 @@ export const functions: PlatformInputs = {
   },
   // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
   // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on
-  // (ACROSS_TENANTS): its own case there. The other three take the tenant id the meter job read
+  // (ACROSS_TENANTS): its own case there. `meter_subscribed` trusts the tenant id, as
+  // `auth_subscription_seats`, and answers yes or no. The other three take the tenant id the meter job read
   // from `meter_due`, as `billing_notice_sent`; B's ids of another kind name no row, and none is
   // created.
   meter_open: { args: [] },
@@ -179,6 +180,11 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'int', value: () => 0 },
       { type: 'uuid', value: () => null },
+    ],
+  },
+  meter_subscribed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
   meter_item_noted: {

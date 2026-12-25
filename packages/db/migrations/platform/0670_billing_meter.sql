@@ -4,6 +4,7 @@
 -- provider and the amount that is under way. Its rule: an amount is stored before it is sent.
 --   * `meter_open` creates the rows of the running month and notes allowance, plan and `owed`;
 --   * `meter_due` lists what the job has to do, a page of tenants at a time;
+--   * `meter_subscribed` tells whether a tenant's use can be billed at all;
 --   * `meter_item_noted` remembers that a subscription has the metered item of a plan;
 --   * `meter_claim` fixes the total an event reports up to (once, until it is settled);
 --   * `meter_reported` settles it.
@@ -295,6 +296,28 @@ $$;
 revoke all on function platform_api.meter_due(pg_catalog.int4, pg_catalog.uuid) from public;
 grant execute on function platform_api.meter_due(pg_catalog.int4, pg_catalog.uuid)
   to erp_client, erp_admin;
+
+-- Whether the tenant has a subscription its use can be billed on: its newest current one, picked as
+-- `meter_due` picks it, has a customer and a subscription id at the payment provider. The quota lifts
+-- the stop at the allowance only then; without it `meter_due` never lists the tenant.
+create or replace function platform_api.meter_subscribed(p_tenant_id pg_catalog.uuid)
+returns pg_catalog.bool
+language sql
+stable
+security definer
+set search_path = pg_catalog, platform, pg_temp
+as $$
+  select coalesce((
+    select x.stripe_customer_id <> '' and x.stripe_subscription_id <> ''
+      from auth.subscription x
+     where x.reference_id = p_tenant_id
+       and x.status in ('active', 'trialing', 'past_due')
+     order by coalesce(x.period_start, x.trial_start) desc nulls last, x.id desc
+     limit 1), false)
+$$;
+
+revoke all on function platform_api.meter_subscribed(pg_catalog.uuid) from public;
+grant execute on function platform_api.meter_subscribed(pg_catalog.uuid) to erp_client, erp_admin;
 
 -- The metered item of `p_item_for` (`<subscription id>:<plan key>`) is there. No row: nothing.
 create or replace function platform_api.meter_item_noted(

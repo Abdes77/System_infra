@@ -99,6 +99,17 @@ export function seatItem(
   return subscription.items.data.find((item) => item.price.recurring?.usage_type !== 'metered');
 }
 
+/** Whether two prices are billed for periods of the same length. */
+export function sameInterval(
+  a: Pick<Stripe.Price, 'recurring'>,
+  b: Pick<Stripe.Price, 'recurring'>,
+): boolean {
+  return (
+    a.recurring?.interval === b.recurring?.interval &&
+    a.recurring?.interval_count === b.recurring?.interval_count
+  );
+}
+
 // ---- Subscription change, preview and cancel (T06BS05; design part 6, 2.16 and 4.3) ----
 // Each call is a typed method of the installed SDK; the stand-in of tools/stripe-mock answers
 // all of them, so tests need no Stripe account.
@@ -246,22 +257,48 @@ export async function cancelSubscription(
 
 // ---- Metered use: the AI tokens beyond a plan's allowance (T06DS01c) ----
 // Every call here is made by the meter job inside a small slice of the cron call, and its next
-// pass is the retry: so a short timeout and no retry of the client's own.
+// pass is the retry: so a short timeout and no retries. One is left all the same: the client sends a
+// request whose connection was closed (`ECONNRESET`, `EPIPE`) once more, half a second later, with a
+// timeout of its own and the same `Idempotency-Key`. Stripe may have taken the first one; that does no
+// harm, as an event has its identifier and an added item its key. So one call can last 6.5 s; the
+// job waits for none longer than its time budget counts (`METER_CALL_MS`).
 
 const METER_CALL = { timeout: 3_000, maxNetworkRetries: 0 } as const;
 
-/** The id of the active meter that counts events named `eventName`, or null. */
+/**
+ * Whether the meter counts what `reportMeterEvent` sends: the sum of `value`, per
+ * `stripe_customer_id`. Any other takes the events too and bills something else, or nothing.
+ */
+const countsOurs = (meter: Stripe.Billing.Meter): boolean =>
+  meter.default_aggregation.formula === 'sum' &&
+  meter.customer_mapping.event_payload_key === 'stripe_customer_id' &&
+  meter.value_settings.event_payload_key === 'value';
+
+/**
+ * The id of the active meter that sums the events named `eventName`, or null. One of that name
+ * that counts in another way is not taken (logged, `meter.wrong_setup`).
+ */
 export async function findMeter(
   eventName: string,
   deps: Pick<BillingDeps, 'stripe'> = {},
 ): Promise<string | null> {
   const stripe = deps.stripe ?? stripeClient();
-  for await (const meter of stripe.billing.meters.list(
-    { status: 'active', limit: 100 },
-    METER_CALL,
-  )) {
-    if (meter.event_name === eventName) return meter.id;
+  let wrong = false;
+  let after: string | undefined;
+  // Page by page, not with the client's iterator: the job checks its time before each request.
+  for (;;) {
+    const page = await stripe.billing.meters.list(
+      { status: 'active', limit: 100, ...(after ? { starting_after: after } : {}) },
+      METER_CALL,
+    );
+    const named = page.data.filter((meter) => meter.event_name === eventName);
+    const meter = named.find(countsOurs);
+    if (meter) return meter.id;
+    wrong ||= named.length > 0;
+    after = page.data.at(-1)?.id;
+    if (!page.has_more || !after) break;
   }
+  if (wrong) console.error('meter.wrong_setup');
   return null;
 }
 
@@ -291,44 +328,65 @@ export interface MeteredItemInput {
   customerId: string;
   meterId: string;
   /** The metered price of the plan now, or null when it has none: then nothing is added or swapped. */
-  priceId: string | null;
+  price: Pick<Stripe.Price, 'id' | 'recurring'> | null;
   /** An item that is there keeps its price: the use still to report was made under it. */
   keep: boolean;
 }
 
-export type MeteredItemOutcome = 'ok' | 'added' | 'swapped' | 'no_price' | 'wrong_customer';
+export type MeteredItemOutcome =
+  | 'ok'
+  | 'added'
+  | 'swapped'
+  | 'no_price'
+  | 'wrong_interval'
+  | 'wrong_customer';
 
-/**
- * Makes sure a subscription bills a meter through exactly one item. Two items of one meter would
- * each bill all of its use, so a new price is swapped into the item that is there, an add
- * carries an idempotency key that two processes share, and a subscription that has two all the
- * same is an error: nothing may be reported for it until staff removed one.
- */
-export async function ensureMeteredItem(
-  input: MeteredItemInput,
-  deps: Pick<BillingDeps, 'stripe'> = {},
-): Promise<MeteredItemOutcome> {
-  const stripe = deps.stripe ?? stripeClient();
-  const { subscriptionId, customerId, meterId, priceId, keep } = input;
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {}, METER_CALL);
-  const { customer } = subscription;
-  if ((typeof customer === 'string' ? customer : customer.id) !== customerId) {
-    return 'wrong_customer';
-  }
+/** The item of the subscription that bills the meter; throws when there are two. */
+function meteredItem(
+  subscription: Stripe.Subscription,
+  meterId: string,
+): Stripe.SubscriptionItem | undefined {
   const items = subscription.items.data.filter((item) => item.price.recurring?.meter === meterId);
   if (items.length > 1) {
     throw Object.assign(new Error('billing: a subscription has two items of one meter'), {
       code: 'two_metered_items',
     });
   }
-  const item = items[0];
-  if (item && (keep || item.price.id === priceId)) return 'ok';
-  if (priceId === null) return 'no_price';
+  return items[0];
+}
+
+/**
+ * Makes sure a subscription bills a meter through exactly one item. Two items of one meter would
+ * each bill all of its use, so a new price is swapped into the item that is there, an add
+ * carries an idempotency key that two processes share, and a subscription that has two all the
+ * same is an error: nothing may be reported for it until staff removed one.
+ * `'wrong_interval'`: the price is not billed for periods as long as the seats' price. Stripe would
+ * then bill the two items on invoices of their own, which `previewChange` does not reckon with (its
+ * next invoice is the first one, whatever is on it), and with classic billing mode it refuses the
+ * pair. So no such item is added, swapped in or reported for; only `keep` leaves one that is there.
+ */
+export async function ensureMeteredItem(
+  input: MeteredItemInput,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<MeteredItemOutcome> {
+  const stripe = deps.stripe ?? stripeClient();
+  const { subscriptionId, customerId, meterId, price, keep } = input;
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {}, METER_CALL);
+  const { customer } = subscription;
+  if ((typeof customer === 'string' ? customer : customer.id) !== customerId) {
+    return 'wrong_customer';
+  }
+  const item = meteredItem(subscription, meterId);
+  if (item && keep) return 'ok';
+  if (price === null) return 'no_price';
+  const seat = seatItem(subscription);
+  if (seat && !sameInterval(seat.price, price)) return 'wrong_interval';
+  if (item?.price.id === price.id) return 'ok';
   if (item) {
     // `create_prorations`: use before the swap is billed at the old price (flexible billing mode).
     await stripe.subscriptionItems.update(
       item.id,
-      { price: priceId, proration_behavior: 'create_prorations' },
+      { price: price.id, proration_behavior: 'create_prorations' },
       METER_CALL,
     );
     return 'swapped';
@@ -337,9 +395,18 @@ export async function ensureMeteredItem(
   // can be added again (Stripe answers a key it knows with its first answer for a day).
   const minute = Math.floor(Date.now() / 60_000);
   await stripe.subscriptionItems.create(
-    { subscription: subscriptionId, price: priceId },
+    { subscription: subscriptionId, price: price.id },
     { ...METER_CALL, idempotencyKey: `metered-item:${subscriptionId}:${meterId}:${minute}` },
   );
+  // The answer does not tell what the subscription holds now: at the turn of the minute another
+  // process may have added a second item under another key, and a key that is known gets its first
+  // answer again, also when the item was removed since.
+  const now = await stripe.subscriptions.retrieve(subscriptionId, {}, METER_CALL);
+  if (!meteredItem(now, meterId)) {
+    throw Object.assign(new Error('billing: the metered item that was added is not there'), {
+      code: 'no_metered_item',
+    });
+  }
   return 'added';
 }
 

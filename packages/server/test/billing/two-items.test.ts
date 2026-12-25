@@ -6,6 +6,8 @@ import type Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   currentSubscription,
+  ensureMeteredItem,
+  findMeter,
   previewChange,
   seatItem,
   subscriptionFields,
@@ -257,5 +259,92 @@ describe.each([
     const row = await rowOf(paid.tenantId);
     expect(row).toMatchObject({ seats: 3, billing_interval: 'month' });
     expect(seconds(row.period_end)).toBe(seat.current_period_end);
+  });
+});
+
+describe('the interval of the two items', () => {
+  /** A tenant that pays for its seats at `planKey`, and its calls. */
+  async function tenantOn(planKey: string) {
+    const paid = await paidTenant(rig, 2);
+    await grantSelfService(paid.tenantId);
+    const owner = await signInAs(paid.ownerEmail, paid.host);
+    const call = (procedure: string, input?: unknown) =>
+      testApp().as(owner, paid.host).call(procedure, input);
+    const sub = () => rig.stripe.subscriptions.retrieve(paid.subscriptionId);
+    if (planKey !== 'standard') {
+      const change = await call('billing.change', {
+        planKey,
+        seats: 2,
+        prorationDate: Math.floor(Date.now() / 1000),
+      });
+      expect(change.status, JSON.stringify(change.data)).toBe(200);
+    }
+    return { paid, call, sub };
+  }
+  const priceOf = (key: string, interval: string) =>
+    control<Stripe.Price>('/mock/prices', {
+      lookup_key: key,
+      unit_amount: 7,
+      interval,
+      usage_type: 'metered',
+    });
+  let yearly = '';
+  const ask = async (sub: Stripe.Subscription, price: Stripe.Price) =>
+    ensureMeteredItem(
+      {
+        subscriptionId: sub.id,
+        customerId: sub.customer as string,
+        meterId: (await findMeter('ai_tokens', { stripe: rig.stripe })) as string,
+        price,
+        keep: false,
+      },
+      { stripe: rig.stripe },
+    );
+  beforeAll(async () => {
+    yearly = await testPlan(rig, 'tiyear', { unitAmount: 12_000, interval: 'year' });
+  }, 60_000);
+
+  it('seats by the year: a metered price by the month is refused; one by the year is added, and the preview is of the year', async () => {
+    const { call, sub } = await tenantOn(yearly);
+    const before = await sub();
+    expect(seatItem(before)?.price.recurring?.interval).toBe('year');
+    const monthly = await priceOf('tiyear.month.ai', 'month');
+    expect(await ask(before, monthly)).toBe('wrong_interval');
+    expect(await sub()).toEqual(before);
+
+    expect(await ask(before, metered)).toBe('added');
+    const seat = seatItem(await sub()) as Stripe.SubscriptionItem;
+    const preview = await call('billing.preview', { planKey: yearly, seats: 3 });
+    expect(preview.data).toMatchObject({
+      next: {
+        amount: 36_000,
+        currency: 'eur',
+        at: new Date(seat.current_period_end * 1000).toISOString(),
+      },
+    });
+  });
+
+  it('a change to a plan of another interval is refused while a metered item stays behind', async () => {
+    const { paid, call, sub } = await tenantOn('standard');
+    const asked = { planKey: yearly, seats: 2 };
+    // Without a metered item it can be had.
+    expect((await call('billing.preview', asked)).status).toBe(200);
+    const added = await ask(await sub(), await priceOf('timonth.ai', 'month'));
+    expect(added).toBe('added');
+    const before = await sub();
+    for (const [procedure, input] of [
+      ['billing.preview', asked],
+      ['billing.change', { ...asked, prorationDate: Math.floor(Date.now() / 1000) }],
+    ] as const) {
+      const res = await call(procedure, input);
+      expect(res.data).toMatchObject({
+        code: 'VALIDATION',
+        data: { issues: [{ path: 'planKey', code: 'metered_interval' }] },
+      });
+    }
+    expect(await sub()).toEqual(before);
+    expect(await planKeyOf(paid.tenantId)).toBe('standard');
+    // Seats, and a plan of the same interval, still can.
+    expect((await call('billing.preview', { planKey: plus, seats: 3 })).status).toBe(200);
   });
 });

@@ -703,6 +703,37 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
+    it("platform function meter_subscribed (migration 0670): with B's tenantId learns only whether B's use could be billed, and writes nothing", async () => {
+      await rolledBack('client', async (c) => {
+        // A subscription of B newer than any the world gave it.
+        const save = (days: number, customer: string | null) =>
+          c.query('select platform_api.auth_subscription_save($1::jsonb)', [
+            JSON.stringify({
+              id: newId(),
+              plan: PLAN,
+              reference_id: w.b.ids.tenantId,
+              stripe_customer_id: customer,
+              stripe_subscription_id: `sub_${newId()}`,
+              status: 'active',
+              period_start: daysAgo(-days),
+            }),
+          ]);
+        for (const [days, customer, answer] of [
+          [1, null, false],
+          [2, `cus_${newId()}`, true],
+        ] as const) {
+          await save(days, customer);
+          const was = await writesOf(c);
+          const rows = await c.query('select * from platform_api.meter_subscribed($1::uuid)', [
+            w.b.ids.tenantId,
+          ]);
+          expect(rows).toEqual([{ meter_subscribed: answer }]);
+          expect(written(was, await writesOf(c))).toEqual([]);
+        }
+      });
+      await bUnchanged();
+    });
+
     it('names every function of migrations 0641 to 0645 that erp_client may execute', () => {
       const track = [
         'billing_advance',

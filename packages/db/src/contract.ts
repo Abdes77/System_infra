@@ -371,6 +371,11 @@ export interface PlatformApi {
    * tenants with an id above `after`, by tenant, then month. `INVALID_LIMIT`.
    */
   meter_due(limit: number, after?: string | null): Promise<MeterDue[]>;
+  /**
+   * Whether `meter_due` could list the tenant for its subscription: the newest current one has a
+   * customer and a subscription id at the payment provider.
+   */
+  meter_subscribed(tenantId: string): Promise<boolean>;
   /** Notes the metered item (`<subscription id>:<plan key>`) that is there; no row: nothing. */
   meter_item_noted(
     tenantId: string,

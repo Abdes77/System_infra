@@ -129,9 +129,10 @@ const SURFACE: Record<string, Surface> = {
   // last): the rows of the month kept in line with the limits, and what is due per tenant with its
   // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by
   // the tenant id the job passes, which the row recommends narrowing (a caller can make the job
-  // send too little or too much).
+  // send too little or too much); `meter_subscribed` answers yes or no for the id the quota passes.
   meter_open: at('CF-8'),
   meter_due: at('CF-8', 'recommended'),
+  meter_subscribed: at('CF-8', 'recommended'),
   meter_item_noted: at('CF-8', 'recommended'),
   meter_claim: at('CF-8', 'recommended'),
   meter_reported: at('CF-8', 'recommended'),

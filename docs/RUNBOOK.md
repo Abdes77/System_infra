@@ -2259,12 +2259,36 @@ application also sets an override limit, with the key typed by hand.
 
 **Before switching on** (in Stripe; `docs/HUMAN_TODO.md` item 5.3, the "from T06D" bullet):
 
-1. The meter: event name `ai_tokens`, aggregation sum, active. One unit is one AI token.
-2. The price: for each plan that will have `ai.overage`, a metered monthly price on that meter, in
-   the currency of the seat price, with the lookup key `<plan key>.ai`. Price it per token (decimal
-   unit amount) or per package of tokens.
+1. The meter: event name `ai_tokens`, aggregation sum, customer key `stripe_customer_id`, value key
+   `value`, active. One unit is one AI token. A meter set up in another way is not used.
+2. The price: for each plan that will have `ai.overage`, a metered price on that meter, in the
+   currency and with the interval (month or year) of the plan's seat price, with the lookup key
+   `<plan key>.ai`. Price it per token (decimal unit amount) or per package of tokens.
 3. The grace period: finalization of invoices with a metered price waits 72 hours.
 4. Seats: see (j) below.
+
+**Yearly plans.** The metered price has the interval of the plan's seat price; one with another
+interval is refused, nothing is added to the subscription and nothing billed (`meter.wrong_interval`).
+
+- So a yearly plan needs a yearly metered price. As Stripe describes it, use is invoiced at the end of
+  the billing period: the customer gets the AI use of the whole year on the invoice of the renewal, up
+  to 12 months after it was used. Until then it is not paid, and lost when the tenant is deleted (l).
+  Is that not wanted, leave `ai.overage` off for the plan (0 or no value): with it on and no usable
+  price the tenant is neither stopped nor billed, see (f).
+- Invoicing the use monthly beside yearly seats is not supported. Stripe can do it (mixed intervals), but
+  only with flexible billing mode, and the preview in the app would be wrong: in 11 of 12 months the
+  next invoice holds the AI use only, and the app would show 0 at the end of the month in place of the
+  yearly amount at the end of the year. Never make such a subscription by hand. It would need: the
+  preview reckoned from the seat item's own period, flexible billing mode made sure of at Checkout, a
+  cancellation date of its own (Stripe's "at period end" takes the earliest item), a change of plan
+  that changes both items at once, and a stand-in that bills each item by its period.
+- With both items by the year the preview was checked on the stand-in only, never against Stripe itself:
+  take it as unproven until one was looked at in test mode (`docs/HUMAN_TODO.md` item 5.3).
+- A customer with a metered item cannot change in the app between a monthly and a yearly plan
+  (`metered_interval`), because the old metered item would stay behind. Staff do it in Stripe: in one
+  update of the subscription give the seat item and the metered item their prices of the new plan. Do not
+  remove the metered item: Stripe then drops its use that is not invoiced yet. The app takes the plan over
+  from the seat item.
 
 **Switch it on.**
 
@@ -2279,8 +2303,14 @@ application also sets an override limit, with the key typed by hand.
 3. To switch one tenant off, `overrides.setLimit` with `ai.overage` and `value: 0` (`null` returns it
    to the plan's value). What the last hourly pass saw is still billed.
 
-Billing does not wait for `LIMITS_ENFORCE`. A tenant with no current subscription is not billed
-(and in `enforce` is stopped at the allowance).
+Billing does not wait for `LIMITS_ENFORCE`. A tenant with no current subscription, or whose newest one
+has no Stripe customer or subscription id in `auth.subscription`, is not billed (and in `enforce` is
+stopped at the allowance).
+
+**What counts.** All AI use of the tenant, also that of workflows, the inbox and the reading of
+knowledge files. Those never ask the quota: they are not stopped at the allowance, with or without
+`ai.overage`, and beyond it they are billed, in `past_due` too, where the chat is refused. Questions
+that staff ask in a support session count as the tenant's use.
 
 **Allowance changed in mid-month.** Lowered, also by a plan change: only use made after the next pass
 is billed beyond the new allowance; use that was inside the old one is not, and what was already owed
@@ -2318,10 +2348,12 @@ began. If it is old, see "When the scheduled job stops".
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `meter.no_price` | No active price `<plan key>.ai`; the tenants of that plan that need one are skipped | Create the price; the next pass adds the item and reports. See (e) and (f) |
+| `meter.wrong_interval` | The metered price of the plan is not billed for the same interval as the tenant's seats; no item is added and nothing reported for the tenant | Create the price with the seats' interval and move the lookup key to it, see "Yearly plans". Only one tenant of the plan: compare its subscription in Stripe with the plan |
 | `meter.wrong_meter` | The price with that lookup key is not metered, or on another meter | Create a metered price on `ai_tokens` and move the lookup key to it |
-| `meter.no_meter` | No active meter `ai_tokens`; the pass ends, nothing is claimed | Create or reactivate the meter |
+| `meter.no_meter` | No active meter `ai_tokens` that can be used; the pass ends, nothing is claimed, no tenant is billed | Create or reactivate the meter; after `meter.wrong_setup` see there |
+| `meter.wrong_setup` | The active meter `ai_tokens` does not sum `value` per `stripe_customer_id`; it is not used (`meter.no_meter` follows) | Stripe cannot change it: deactivate it, create one as above and give each metered price a successor on it (move the lookup key) |
 | `meter.wrong_customer` | The subscription at Stripe belongs to another customer than `auth.subscription` says; nothing is reported for the tenant | Check the row against Stripe and that the key is the right account and mode. A new change of the subscription at Stripe (`customer.subscription.updated`) rewrites the row |
-| `meter.failed` | A Stripe request failed (`code`). Without a tenant id the meter could not be read and the pass is tried again within a minute; with one, the tenant is tried again in the next pass | `two_metered_items`: the subscription has two items of the meter, each billing all use; remove one in Stripe and check the invoices. `idempotency_key_in_use`: nothing, unless it stays. Otherwise check `STRIPE_SECRET_KEY` and Stripe's status |
+| `meter.failed` | A Stripe request failed (`code`). Without a tenant id the meter could not be read and the pass is tried again within a minute; with one, the tenant is tried again in the next pass | `two_metered_items`: the subscription has two items of the meter, each billing all use; remove one in Stripe and check the invoices. `no_metered_item`: an item removed in Stripe within the minute it was added; nothing, unless it stays. `call_timeout`: Stripe did not answer in 4 s; nothing, unless it stays. `idempotency_key_in_use`: nothing, unless it stays. Otherwise check `STRIPE_SECRET_KEY` and Stripe's status |
 | `meter.slow` | A slice of the job ended before it finished any tenant (the tenant id is where it stands); the next minute goes on there | Nothing when it is rare: the job gets on also with a slow Stripe. When it comes every minute for an hour, check Stripe's status and the time the cron call has left |
 | `meter.unresolved` | A total has been pending for 23 hours and Stripe's sum is neither it nor `reported`, or part of `reported` went to another customer (`reported_customer` is not `pending_customer`), so the sum does not tell; the row is left as it is | See below. Until it is settled nothing more is reported for that tenant and month |
 
@@ -2371,8 +2403,10 @@ With one customer:
   use before the item was added or its price swapped, is on no invoice. The item is added at the
   first pass after overage is switched on, so this needs a tenant that passes its allowance within
   that hour, or a price made later.
-- (f) A tenant with a subscription and `ai.overage` = 1 but no `<plan key>.ai` price is not stopped
-  and not billed; `meter.no_price` says so every hour.
+- (f) A tenant with a subscription and `ai.overage` = 1 but no `<plan key>.ai` price, or one of another
+  interval than its seats, is not stopped and not billed; `meter.no_price` or `meter.wrong_interval`
+  says so every hour. Without a usable meter, or without Stripe, that holds for every tenant. Only the
+  log tells (`meter.no_meter`, `meter.failed`): look at it after switching on.
 - (g) Use of a trial is never billed and takes nothing of the plan's allowance; neither does the use
   between the end of the trial and the next pass (up to an hour).
 - (h) When overage ends, up to an hour of use before it is not billed. An allowance raised, or overage
@@ -2389,6 +2423,13 @@ With one customer:
   pass that sees it: the use before (up to an hour, or since the job last ran) is free, also beyond the
   allowance. An allowance raised and lowered again between two passes was never seen: use in between
   is judged by the one before.
+- (l) Use that is on no invoice yet when a tenant is deleted is dropped: the subscription ends at once
+  and no last invoice is made, so nobody gets a charge after the deletion. To bill it, cancel the
+  subscription through Stripe's API with `invoice_now=true` before you delete the tenant.
+- (m) With a yearly plan the use is invoiced once a year, see "Yearly plans".
+- (n) The app reads seats, plan and period from the one item that is not metered. Never add a second
+  one (an add-on) in Stripe, and never remove the seat item: the seats would then be read from the
+  wrong item, or as 1.
 
 **After a restore of the platform database** (see "Restore a backup or a point in time").
 

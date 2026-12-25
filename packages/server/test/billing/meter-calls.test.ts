@@ -2,7 +2,7 @@
 // request as it leaves, a repeated identifier dropped and refused, an answer that got lost, the
 // window of a timestamp, the sum of a month, the metered price and the one metered item.
 import Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseForm, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import {
   createStripeClient,
@@ -28,12 +28,14 @@ const DAY = 86_400;
 
 /** Every request the client sent, as it left. */
 const requests: Request[] = [];
+/** Requests to come that Stripe takes and whose connection is then closed, with this code. */
+const closed: string[] = [];
 const node = Stripe.createNodeHttpClient();
 class RecordingClient extends Stripe.HttpClient {
   override getClientName(): string {
     return 'recording';
   }
-  override makeRequest(...args: Parameters<Stripe.HttpClient['makeRequest']>) {
+  override async makeRequest(...args: Parameters<Stripe.HttpClient['makeRequest']>) {
     const [, , path, method, headers, body, , timeout] = args;
     const [route, query] = path.split('?');
     requests.push({
@@ -42,7 +44,10 @@ class RecordingClient extends Stripe.HttpClient {
       timeout,
       key: (headers as Record<string, string | undefined>)['Idempotency-Key'],
     });
-    return node.makeRequest(...args);
+    const answer = await node.makeRequest(...args);
+    const code = method === 'POST' ? closed.shift() : undefined;
+    if (code) throw Object.assign(new Error('the connection was closed'), { code });
+    return answer;
   }
 }
 
@@ -162,6 +167,37 @@ describe('findMeter', () => {
     expect(await findMeter('ai_tokens', deps)).toBeNull();
     await control('/mock/meters', { event_name: 'ai_tokens', active: true });
     expect(await findMeter('ai_tokens', deps)).toBe(meterId);
+  });
+});
+
+describe('findMeter: a meter that counts in another way', () => {
+  const NAME = 'other_way';
+  const RIGHT = { formula: 'sum', customer_key: 'stripe_customer_id', value_key: 'value' };
+  const logged = vi.fn();
+  beforeEach(async () => {
+    logged.mockReset();
+    vi.spyOn(console, 'error').mockImplementation(logged);
+    await control('/mock/meters', { event_name: NAME, ...RIGHT });
+  });
+  afterEach(() => {
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it.each([
+    { formula: 'count' },
+    { formula: 'last' },
+    { customer_key: 'customer' },
+    { value_key: 'tokens' },
+  ])('%o: null, logged with a code of its own', async (setup) => {
+    expect(await findMeter(NAME, deps)).toMatch(/^mtr/);
+    expect(logged).not.toHaveBeenCalled();
+    await control('/mock/meters', { event_name: NAME, ...setup });
+    expect(await findMeter(NAME, deps)).toBeNull();
+    expect(logged.mock.calls).toEqual([['meter.wrong_setup']]);
+    // One that is not active, or not there, is no such meter: nothing of this kind to log.
+    await control('/mock/meters', { event_name: NAME, active: false });
+    expect(await findMeter(NAME, deps)).toBeNull();
+    expect(logged).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -300,6 +336,21 @@ describe('reportMeterEvent', () => {
     expect(await counted(id)).toBe(25);
   });
 
+  it.each(['ECONNRESET', 'EPIPE'])(
+    'the client sends a request once more by itself when the connection was closed (%s): counted once',
+    async (code) => {
+      const id = await customer();
+      closed.push(code);
+      const tries = await sent(async () => {
+        expect(await reportMeterEvent(eventOf(id), deps)).toBe('sent');
+      });
+      expect(tries.map((t) => t.call)).toEqual(Array(2).fill('POST /v1/billing/meter_events'));
+      expect(tries[0]?.key).toEqual(expect.any(String));
+      expect(tries[1]).toEqual(tries[0]);
+      expect(await counted(id)).toBe(25);
+    },
+  );
+
   it.each([
     { name: '34 days old', offset: -34 * DAY, code: null },
     { name: '36 days old', offset: -36 * DAY, code: 'timestamp_too_far_in_past' },
@@ -363,8 +414,8 @@ describe('meterSum', () => {
 
 describe('ensureMeteredItem', () => {
   /** A paid subscription of two seats, and the input that asks for the item of `standard.ai`. */
-  async function subscribed(): Promise<MeteredItemInput> {
-    const seats = (await plain.prices.list({ lookup_keys: ['standard'] })).data[0]?.id as string;
+  async function subscribed(seatKey = 'standard'): Promise<MeteredItemInput> {
+    const seats = (await plain.prices.list({ lookup_keys: [seatKey] })).data[0]?.id as string;
     const session = await plain.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price: seats, quantity: 2 }],
@@ -376,7 +427,7 @@ describe('ensureMeteredItem', () => {
       subscriptionId: paid.subscription as string,
       customerId: paid.customer as string,
       meterId,
-      priceId: ai.id,
+      price: ai,
       keep: false,
     };
   }
@@ -397,6 +448,8 @@ describe('ensureMeteredItem', () => {
     expect(all).toMatchObject([
       { call: `GET /v1/subscriptions/${input.subscriptionId}`, params: {}, timeout: 3000 },
       { call: 'POST /v1/subscription_items', timeout: 3000, key: expect.stringMatching(/:\d+$/) },
+      // What the subscription holds now: the item, once.
+      { call: `GET /v1/subscriptions/${input.subscriptionId}`, params: {}, timeout: 3000 },
     ]);
     expect(all[1]?.params).toEqual({ subscription: input.subscriptionId, price: ai.id });
     const again = await sent(async () => {
@@ -442,12 +495,100 @@ describe('ensureMeteredItem', () => {
     expect(await pricesOf(input)).toEqual([ai.id]);
   });
 
+  it('two processes on both sides of a full minute: two items are there, and it is told at once', async () => {
+    const input = await subscribed();
+    const minute = Math.ceil(Date.now() / 60_000) * 60_000;
+    vi.useFakeTimers({ toFake: ['Date'], now: minute - 200 });
+    // Neither sees the item of the other: both have read the subscription before one adds it.
+    const real = deps.stripe.subscriptionItems.create.bind(deps.stripe.subscriptionItems);
+    const asked: (() => void)[] = [];
+    const both = vi.spyOn(deps.stripe.subscriptionItems, 'create').mockImplementation(((
+      ...args: Parameters<typeof real>
+    ) => {
+      // The second one looks at the clock after midnight of the minute.
+      vi.setSystemTime(minute + 200);
+      return new Promise((done) => {
+        asked.push(() => done(real(...args)));
+        if (asked.length === 2) for (const go of asked) go();
+      });
+    }) as typeof real);
+    try {
+      const done = await Promise.allSettled([
+        ensureMeteredItem(input, deps),
+        ensureMeteredItem(input, deps),
+      ]);
+      const keys = both.mock.calls.map(([, options]) => options?.idempotencyKey);
+      expect(new Set(keys).size).toBe(2);
+      expect(await pricesOf(input)).toEqual([ai.id, ai.id]);
+      // The one that looks last always sees both; the other one may have looked before.
+      const refused = done.filter((d) => d.status === 'rejected');
+      expect(refused.length).toBeGreaterThan(0);
+      for (const d of refused) expect(d.reason.code).toBe('two_metered_items');
+    } finally {
+      both.mockRestore();
+    }
+  });
+
+  it('an item removed in the minute it was added: the replayed answer is not taken for an item', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    const input = await subscribed();
+    expect(await ensureMeteredItem(input, deps)).toBe('added');
+    const { items } = mock.state.subscriptions.get(input.subscriptionId);
+    items.data = items.data.filter((i: Stripe.SubscriptionItem) => i.price.id !== ai.id);
+    await expect(ensureMeteredItem(input, deps)).rejects.toMatchObject({ code: 'no_metered_item' });
+    expect(await pricesOf(input)).toEqual([]);
+  });
+
+  describe('a metered price with another interval than the seats', () => {
+    let yearly: Stripe.Price;
+    beforeAll(async () => {
+      await control('/mock/prices', { lookup_key: 'yearly', unit_amount: 9000, interval: 'year' });
+      yearly = await control('/mock/prices', {
+        lookup_key: 'yearly.ai',
+        unit_amount: 7,
+        interval: 'year',
+        usage_type: 'metered',
+      });
+    });
+
+    it.each([
+      { seats: 'standard', name: 'yearly on monthly seats' },
+      { seats: 'yearly', name: 'monthly on yearly seats' },
+    ])('$name: refused, nothing added, swapped or taken as it is', async ({ seats }) => {
+      const input = await subscribed(seats);
+      const [right, wrong] = seats === 'yearly' ? [yearly, ai] : [ai, yearly];
+      const before = await itemsOf(input);
+      for (const keep of [false, true]) {
+        expect(await ensureMeteredItem({ ...input, price: wrong, keep }, deps)).toBe(
+          'wrong_interval',
+        );
+      }
+      expect(await itemsOf(input)).toEqual(before);
+      expect(await ensureMeteredItem({ ...input, price: right }, deps)).toBe('added');
+      expect(await ensureMeteredItem({ ...input, price: wrong }, deps)).toBe('wrong_interval');
+      expect(await pricesOf(input)).toEqual([right.id]);
+    });
+
+    it('one that is there already is not reported for, but for use that was made under it', async () => {
+      const input = { ...(await subscribed()), price: yearly };
+      await plain.subscriptionItems.create({
+        subscription: input.subscriptionId,
+        price: yearly.id,
+      });
+      expect(await ensureMeteredItem(input, deps)).toBe('wrong_interval');
+      expect(await ensureMeteredItem({ ...input, keep: true }, deps)).toBe('ok');
+      // The right price takes its place.
+      expect(await ensureMeteredItem({ ...input, price: ai }, deps)).toBe('swapped');
+      expect(await pricesOf(input)).toEqual([ai.id]);
+    });
+  });
+
   it('a plan change swaps the price in place; with keep the old one stays', async () => {
     const input = await subscribed();
     await ensureMeteredItem(input, deps);
     const before = await itemsOf(input);
     const item = before.find((i) => i.price.id === ai.id) as Stripe.SubscriptionItem;
-    const changed = { ...input, priceId: aiPlus.id };
+    const changed = { ...input, price: aiPlus };
 
     expect(await ensureMeteredItem({ ...changed, keep: true }, deps)).toBe('ok');
     expect(await itemsOf(input)).toEqual(before);
@@ -469,12 +610,12 @@ describe('ensureMeteredItem', () => {
   });
 
   it('without a price it adds and changes nothing; an item that is there is ok with keep', async () => {
-    const input = { ...(await subscribed()), priceId: null };
+    const input = { ...(await subscribed()), price: null };
     expect(await ensureMeteredItem(input, deps)).toBe('no_price');
     expect(await ensureMeteredItem({ ...input, keep: true }, deps)).toBe('no_price');
     expect(await pricesOf(input)).toEqual([]);
     // `keep` holds an item that is there; one that is missing is added.
-    expect(await ensureMeteredItem({ ...input, priceId: ai.id, keep: true }, deps)).toBe('added');
+    expect(await ensureMeteredItem({ ...input, price: ai, keep: true }, deps)).toBe('added');
     expect(await ensureMeteredItem(input, deps)).toBe('no_price');
     expect(await ensureMeteredItem({ ...input, keep: true }, deps)).toBe('ok');
     expect(await pricesOf(input)).toEqual([ai.id]);

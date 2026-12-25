@@ -1,6 +1,6 @@
 // AI use billed instead of refused (T06DS02b, autobuild/archive/T06D/steps/T06D-contract.md section 6):
 // `ai.tokens_month` no longer refuses a tenant with `ai.overage` = 1, billing state `active` and a
-// current subscription; any other tenant is refused (enforce) or counted (observe) as before, and
+// current subscription that the meter job can report for; any other tenant is refused (enforce) or counted (observe) as before, and
 // `limits.status` says which with `billedBeyond`. Each case runs the quota with the tenant state
 // the request path reads, and `ai.ask` through the app (a new app per case: the state is cached).
 // The amounts come from an injected usage reader; the state and the subscription are real rows.
@@ -24,17 +24,43 @@ import { UsageCounters } from '../../src/usage.ts';
 import { grant } from '../ai/support.ts';
 import { crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
 
+const gateReads = vi.hoisted(() => vi.fn<(tenantId: string) => Promise<boolean>>());
 vi.mock('../../src/billing/store.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/billing/store.ts')>();
   return { ...real, subscriptionSeats: vi.fn(real.subscriptionSeats) };
 });
-/** Every read of a subscription, of the tenant state's `limits.seats` too. */
-const reads = vi.mocked(store.subscriptionSeats);
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  const platformApi: typeof real.platformApi = (...args) => {
+    const api = real.platformApi(...args);
+    gateReads.mockImplementation((id) => api.meter_subscribed(id));
+    return { ...api, meter_subscribed: gateReads };
+  };
+  return { ...real, platformApi };
+});
+/** Every read of a subscription: the gate's own, and the seats for the state's `limits.seats`. */
+const seatReads = vi.mocked(store.subscriptionSeats);
+const readsOf = (): unknown[] =>
+  [...gateReads.mock.calls, ...seatReads.mock.calls].map(([id]) => id);
+const clearReads = (): void => {
+  gateReads.mockClear();
+  seatReads.mockClear();
+};
 
 const ALLOWANCE = 500;
 const KEY = 'ai.tokens_month';
 type Limits = Record<string, number>;
-type Subscription = 'active' | 'trialing' | 'past_due' | 'canceled' | null;
+type Status = 'active' | 'trialing' | 'past_due' | 'canceled';
+interface Row {
+  status: Status;
+  /** Null or empty: the row has none. */
+  customer?: string | null;
+  id?: string | null;
+  seats?: number | null;
+  /** Days since the period began (default 1). */
+  began?: number;
+}
+type Subscription = Status | null | Row[];
 
 interface Case {
   name: string;
@@ -48,7 +74,32 @@ interface Case {
 }
 const active = { state: 'active', subscription: 'active', overage: 1 } as const;
 const PAYING: Case = { name: 'active with a subscription', ...active, billed: true };
+/** Rows the meter job would report for, and rows it would pass over, seats or not. */
+const paid = { status: 'active' } as const;
+const MORE_PAYING: Case[] = [
+  { name: 'a subscription without seats', ...active, subscription: [{ ...paid, seats: null }] },
+  {
+    name: 'an older subscription without a customer',
+    ...active,
+    subscription: [paid, { ...paid, customer: null, began: 9 }],
+  },
+].map((c) => ({ ...c, billed: true }));
+const UNBILLABLE: Case[] = [
+  { name: 'without a customer id', ...active, subscription: [{ ...paid, customer: null }] },
+  { name: 'with an empty customer id', ...active, subscription: [{ ...paid, customer: '' }] },
+  { name: 'without a Stripe subscription id', ...active, subscription: [{ ...paid, id: null }] },
+  { name: 'with an empty Stripe subscription id', ...active, subscription: [{ ...paid, id: '' }] },
+  {
+    name: 'two current ones, the newest without a customer',
+    ...active,
+    subscription: [
+      { ...paid, began: 9 },
+      { ...paid, customer: null },
+    ],
+  },
+].map((c) => ({ ...c, name: `active, ${c.name}`, billed: false }));
 const REFUSED: Case[] = [
+  ...UNBILLABLE,
   { name: 'active without a subscription', ...active, subscription: null, billed: false },
   { name: 'active with an ended one', ...active, subscription: 'canceled', billed: false },
   {
@@ -96,13 +147,54 @@ async function arrange(c: Case, more: Limits = {}): Promise<void> {
   );
   await sql('delete from auth.subscription where reference_id = $1::uuid', [ws.tenantId]);
   if (c.subscription === null) return;
-  await sql(
-    `insert into auth.subscription (id, plan, reference_id, stripe_customer_id,
-                                    stripe_subscription_id, status, seats, period_start, trial_end)
-     values ($1::uuid, 'standard', $2::uuid, $3, $4, $5, 10, now() - interval '1 day',
-             case when $5 = 'trialing' then now() + interval '5 days' end)`,
-    [newId(), ws.tenantId, `cus_${newId()}`, `sub_${newId()}`, c.subscription],
-  );
+  const rows = typeof c.subscription === 'string' ? [{ status: c.subscription }] : c.subscription;
+  for (const {
+    status,
+    customer = `cus_${newId()}`,
+    id = `sub_${newId()}`,
+    seats = 10,
+    began = 1,
+  } of rows as Row[]) {
+    await sql(
+      `insert into auth.subscription (id, plan, reference_id, stripe_customer_id,
+                                      stripe_subscription_id, status, seats, period_start, trial_end)
+       values ($1::uuid, 'standard', $2::uuid, $3, $4, $5, $6, now() - make_interval(days => $7::int),
+               case when $5 = 'trialing' then now() + interval '5 days' end)`,
+      [newId(), ws.tenantId, customer, id, status, seats, began],
+    );
+  }
+}
+
+/**
+ * Whether `meter_due` lists the workspace once it has used 1,500 tokens and its limits opened a
+ * meter row. In a transaction that is rolled back: other files run `meter_open` meanwhile.
+ */
+async function listed(): Promise<boolean> {
+  const own = [ws.tenantId, `${new Date().toISOString().slice(0, 7)}-01`];
+  return withConn('migrator', 'platform', async (c) => {
+    await c.query('begin');
+    try {
+      await c.query('delete from platform.meter_reports where tenant_id = $1::uuid', [ws.tenantId]);
+      await c.query(
+        `insert into platform.usage_daily (tenant_id, day, metric, value)
+         values ($1::uuid, $2::text::date, 'ai_tokens', 1500)
+         on conflict (tenant_id, day, metric) do update set value = excluded.value`,
+        own,
+      );
+      await c.query(
+        `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key)
+         select o.tenant_id, 'ai_tokens', $2::text::date, a.allowance, 'standard'
+           from platform.tenant_overrides o
+           cross join lateral platform.meter_allowance(o.limits) a(allowance)
+          where o.tenant_id = $1::uuid and a.allowance is not null`,
+        own,
+      );
+      const rows = await c.query('select tenant_id from platform_api.meter_due(1000000)');
+      return rows.some((r) => r.tenant_id === ws.tenantId);
+    } finally {
+      await c.query('rollback');
+    }
+  });
 }
 
 /** The measured use of the workspace from here on. */
@@ -128,7 +220,7 @@ async function context(counters?: UsageCounters) {
   if (!runtime) throw new Error('no tenant state');
   const { limits, billing } = runtime;
   const tenantId = ws.tenantId;
-  reads.mockClear();
+  clearReads();
   return {
     billing,
     ctx: {
@@ -232,7 +324,7 @@ describe('enforce', () => {
         data: { key, used: limit, limit },
       });
     }
-    expect(reads).not.toHaveBeenCalled();
+    expect(readsOf()).toEqual([]);
     const client = newApp().as(ws.members.admin.session, ws.host);
     const created = await client.call('records.create', { typeId: DEAL, values: {} });
     expect(created.status).toBe(402);
@@ -241,7 +333,7 @@ describe('enforce', () => {
 });
 
 describe('observe', () => {
-  it.each([PAYING, ...REFUSED])('$name: nothing refused', async (c) => {
+  it.each([PAYING, ...MORE_PAYING, ...REFUSED])('$name: nothing refused', async (c) => {
     await arrange(c, { 'limits.enforce': 0 });
     used(ALLOWANCE + 5);
     const counters = new UsageCounters();
@@ -261,9 +353,9 @@ describe('the read of the subscription', () => {
   async function readsOfAsk(): Promise<number> {
     const app = newApp();
     await app.as(ws.members.admin.session, ws.host).call('me.get');
-    reads.mockClear();
+    clearReads();
     await askWith(app);
-    return reads.mock.calls.length;
+    return readsOf().length;
   }
 
   it('happens at the limit only', async () => {
@@ -272,7 +364,7 @@ describe('the read of the subscription', () => {
     expect(await readsOfAsk()).toBe(0);
     used(ALLOWANCE);
     expect(await readsOfAsk()).toBe(1);
-    expect(reads.mock.calls[0]?.[0]).toBe(ws.tenantId);
+    expect(readsOf()).toEqual([ws.tenantId]);
   });
 
   it.each(REFUSED.filter((c) => c.overage !== 1 || c.state !== 'active'))(
@@ -282,7 +374,7 @@ describe('the read of the subscription', () => {
       used(ALLOWANCE + 1);
       const { ctx } = await context();
       expect(await quotaRefusal(ctx, KEY)).not.toBeNull();
-      expect(reads).not.toHaveBeenCalled();
+      expect(readsOf()).toEqual([]);
     },
   );
 
@@ -292,12 +384,24 @@ describe('the read of the subscription', () => {
     const { ctx } = await context();
     expect(await quotaRefusal(ctx, KEY)).toBeNull();
     expect(await ctx.billedBeyond()).toBe(false);
-    expect(reads).not.toHaveBeenCalled();
+    expect(readsOf()).toEqual([]);
+  });
+});
+
+describe('the stop is lifted only for a tenant the meter job reports', () => {
+  it.each([PAYING, ...MORE_PAYING, ...REFUSED])('$name', async (c) => {
+    await arrange(c);
+    const { ctx, billing } = await context();
+    expect(billing.state).toBe(c.state);
+    const gate = await ctx.billedBeyond();
+    expect(gate).toBe(c.billed);
+    // `past_due`: stopped at the allowance, while what was used before is still reported.
+    expect(await listed()).toBe(gate || c.state === 'past_due');
   });
 });
 
 describe('limits.status billedBeyond', () => {
-  it.each([PAYING, ...REFUSED])('$name', async (c) => {
+  it.each([PAYING, ...MORE_PAYING, ...REFUSED])('$name', async (c) => {
     // Below the allowance: it says what would happen, not what did.
     used(1);
     await arrange(c, { 'records.count': 3, 'storage.bytes': 1000 });

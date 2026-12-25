@@ -1769,3 +1769,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | T06D | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 49 ms, p95 2399 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-24 | T06DR01 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 431567650, whole run 74.5 s |
 | 2026-12-24 | T06DR01 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1182454308, whole run 58.2 s |
+| 2026-12-24 | T06DR02 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 367184726, whole run 69.7 s |

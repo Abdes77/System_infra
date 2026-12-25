@@ -102,6 +102,7 @@ number 1; `ai.tokens_month` when it is a positive whole number (as `quotaLimit` 
 | --- | --- |
 | `meter_open() returns void` | The only function that creates rows. For the running month and every active tenant: the transitions of the table above (`billing_state` is computed only for a tenant that may be in a trial). Writes only what differs. Several calls at once are safe |
 | `meter_due(p_limit int4, p_after uuid default null)` returns rows `tenant_id, metric, month, used, allowance, owed, reported, pending, plan_key, live, item_known, customer_id, subscription_id` (`owed` = target, `live` = open) | At most `p_limit` **tenants** with an id above `p_after`, by tenant, then month; up to two rows a tenant. Reads **only rows of `meter_reports`** of the running and the previous month. Listed when the state (`billing_state`) is `active` or `past_due`, there is a current subscription (`active`, `trialing`, `past_due`; the newest, as in `billing_state`) with a customer, and one of: a pending total; target > `reported`; open and `item_for` is not this subscription and plan (`item_known` false). `stable`, and candidates and `billing_state` in **one statement**, so that a tenant deleted meanwhile cannot fail it (what 0645 repaired). `INVALID_LIMIT` (null, negative); 0 gives no row |
+| `meter_subscribed(p_tenant_id) returns bool` | Whether `meter_due` could list the tenant for its subscription: the newest current one, picked as there, has a customer and a subscription id. The state is not looked at. For section 6 (T06DR02) |
 | `meter_item_noted(p_tenant_id, p_metric, p_month, p_item_for text) returns void` | Sets `item_for`. No row: nothing |
 | `meter_claim(p_tenant_id, p_metric, p_month, p_total int8, p_customer text)` returns at most one row `reported, pending, customer_id, stale, other_customer` | Locks the row (`for update`). No row, or a month before the previous one (listed just before the month ended): answers none, creates none. In the running month `p_total` is first lowered to what the limits in force now allow (read under the lock): `use - exempt - allowance now`; not billable now, or a stopped row: at most `owed`. Nothing pending and `p_total > reported`: stores `pending = p_total`, `pending_since = now()`, `pending_customer`. Otherwise changes nothing. Answers what is pending now (null: nothing to send), for whom, `stale` = for 23 hours or more, and `other_customer` = `reported` is above 0 and `reported_customer` is not `pending_customer`. New error `INVALID_METER`: unknown metric, not the first of a month, a month to come, negative total, empty customer |
 | `meter_reported(p_tenant_id, p_metric, p_month, p_reported int8) returns void` | `reported = greatest(reported, p_reported)`; a pending total at or below it is cleared (all three columns). `reported_customer` becomes the pending total's customer when nothing was reported or all of it was that one's, null when it was another's, and stays without a pending total. No row: nothing |
@@ -110,21 +111,31 @@ number 1; `ai.tokens_month` when it is a positive whole number (as `quotaLimit` 
 
 ## 4. Stripe (T06DS01b: two items; T06DS01c: the meter), in `packages/server/src/billing/stripe.ts`
 
-- `findMeter(eventName, deps)`: the active meter's id or null.
+- `findMeter(eventName, deps)`: the active meter's id or null. Only a meter with aggregation `sum`, customer key
+  `stripe_customer_id` and value key `value`; another one of the name is not taken and logged `meter.wrong_setup`,
+  because it answers every event 200 and bills something else. (T06DR02)
 - `meteredPrice(lookupKey, meterId, deps)`: the active price with that lookup key; null without one;
   `'wrong_meter'` when it is not metered or its `recurring.meter` is another meter (its use would be on no invoice).
-- `ensureMeteredItem({ subscriptionId, customerId, meterId, priceId, keep }, deps)`: `'ok' | 'added' |
-  'swapped' | 'no_price' | 'wrong_customer'`; `priceId` may be null: then only an item that is there and `keep` give `ok`. The subscription's customer must be `customerId`. Exactly one item of this
+- `ensureMeteredItem({ subscriptionId, customerId, meterId, price, keep }, deps)`: `'ok' | 'added' |
+  'swapped' | 'no_price' | 'wrong_interval' | 'wrong_customer'`; `price` may be null: then only an item that is there and `keep` give `ok`. The subscription's customer must be `customerId`. Exactly one item of this
   meter: none: `POST /v1/subscription_items` without `quantity`; one with the right price: nothing; one with
   another price: with `keep` nothing, else its price is swapped in place (`create_prorations`, no
-  `quantity`); never a second item.
+  `quantity`); never a second item. After an add the subscription is read again: two items of the meter throw
+  `two_metered_items` (two processes at the turn of the key's minute), none throws `no_metered_item` (the key's first
+  answer replayed for an item removed since). `wrong_interval`: the price's interval is not the seat item's; then
+  nothing is added, swapped or reported, except that `keep` leaves an item that is there. For the same reason
+  `billing.preview` and `billing.change` refuse a plan of another interval while a metered item of the old one would
+  stay behind (`VALIDATION`, `planKey`/`metered_interval`). So the product never makes a subscription with mixed
+  intervals: classic billing mode refuses it, and `previewChange` is wrong for it. (T06DR02)
 - `reportMeterEvent({ eventName, customerId, value, identifier, timestamp }, deps)`: `'sent' | 'duplicate'`.
   `duplicate` only for Stripe's refusal of a repeated identifier; every other error throws.
 - `meterSum({ meterId, customerId, from, to }, deps)`: the sum, 0 without a summary.
 - `seatItem(subscription)` (T06DS01b): the first item whose price is not metered. **A subscription can now have two
   items, in any order**: every `items.data[0]` of `packages/server/src/billing` uses it, and `previewChange`
   counts only the seat item's regular line.
-- Calls made for the job pass `{ timeout: 3000, maxNetworkRetries: 0 }` (section 5); the next pass is the retry.
+- Calls made for the job pass `{ timeout: 3000, maxNetworkRetries: 0 }` (section 5); the next pass is the retry. The
+  client (stripe 23.2.0) still repeats a request once after `ECONNRESET` or `EPIPE`, 0.5 s later, with a new timeout and the
+  same `Idempotency-Key`: harmless for the sum, but one call can last 6.5 s. (T06DR02)
 
 The stand-in `tools/stripe-mock/server.mjs`, all in `state` and listed in its header comment:
 
@@ -132,7 +143,8 @@ The stand-in `tools/stripe-mock/server.mjs`, all in `state` and listed in its he
   `setQuantity` and the portal page: each takes the item named by `items[0][id]`, else its own `seatItem`; the
   metered item adds no seat line to an invoice, preview or proration; a renewal and a trial end move the
   period of **every** item;
-- starts with the meter `ai_tokens`; `POST /mock/meters {event_name, active}` adds or switches one; a metered
+- starts with the meter `ai_tokens`; `POST /mock/meters {event_name, active, formula, customer_key, value_key}` adds or
+  switches one, also one that counts in another way; a metered
   price carries `recurring.meter` (default that meter, `POST /mock/prices {meter}` for another);
 - (T06DS01b, with `usage_type: 'metered'` at `POST /mock/prices`) `POST /v1/subscription_items`, `POST
   /v1/subscription_items/:id` (price), both sending `customer.subscription.updated`; a new item can be put first (`POST /mock/subscription-items/order {first: 'new' | 'old'}`);
@@ -159,8 +171,8 @@ queue's drain may have taken 12 s. So the job takes a small slice, once per cron
 | `METER_LOOK_EVERY_MS` | 50,000 | A process looks at the cursors at most this often. Before it nothing is read. Beside the time of the look its memory holds only the ids of the meter and the prices the open pass found |
 | `METER_MIN_BUDGET_MS` | 6,000 | Less left: the slice does not start, and the look is not used up |
 | `METER_SLICE_MS` | 5,000 | The most one slice takes |
-| `METER_CALL_MS` | 4,000 | Checked before **each** Stripe call: with less budget left, or the slice used up, no call starts and the slice ends |
-| Stripe timeout | 3,000, no retry | So a slice overruns its 5 s by at most one call and never the cron call |
+| `METER_CALL_MS` | 4,000 | Checked before **each** Stripe call: with less budget left, or the slice used up, no call starts and the slice ends. Also the longest one call is waited for: then the tenant is passed over (`meter.failed`, `call_timeout`), and what still arrives is as an event whose answer got lost (T06DR02) |
+| Stripe timeout | 3,000, and the client's one repeat after a closed connection | The repeat counts in the 4,000. So a slice overruns its 5 s by at most one call and never the cron call |
 | `METER_EVERY_MS` | 3,600,000 | A pass begins at most this often |
 
 **Cursors.** `billing.meter`: the start of the last pass. `billing.meter.after`: empty = no pass is open; otherwise the
@@ -181,6 +193,7 @@ previous month's first:
 1. **Settle** a pending total (section 2). It needs no price and no item: the item was there when it was claimed.
 2. **Item.** Needed when target > `reported` or `item_known` is false. Price `<plan_key>.ai`, looked up once a slice
    per key: none: `meter.no_price`; another meter: `meter.wrong_meter`; both once a slice per plan, rows skipped.
+   A price of another interval than the seats': `meter.wrong_interval` with the tenant, the row skipped.
    For a row that is not `live`, an item that is there is kept with its price (`keep`), whatever the price
    lookup says, so a past month is never lost to, or rated by, a newer plan. `live` rows then
    `meter_item_noted`. So the item stands before the allowance is passed, and once it is known a tenant
@@ -199,7 +212,8 @@ passes; the event's timestamp comes from `clock` (default real time). In `jobs` 
 `FAIR_USE.aiOverage = { key: 'ai.overage', default: 0 }`, `fairUseOf(...).aiOverage: 0 | 1`.
 
 **Billed beyond** holds for `ai.tokens_month` of a tenant with an allowance, `ai.overage` = 1, billing state
-`active` **and a current subscription** (`subscriptionSeats(tenantId) !== null` of `billing/store.ts`). A tenant whose
+`active` **and a current subscription the job can report for** (`meter_subscribed(tenantId)`: exactly when `meter_due`
+could list the tenant; T06DR02, before: any current subscription with seats). A tenant whose
 subscription ended is `active` for `billing_state` and keeps its plan; without the last condition it would use
 AI without limit and without a bill. The subscription is read only when the first three hold and, for a
 refusal, only when the limit is reached.
@@ -232,7 +246,9 @@ it in, with the `billing` state the request already holds (`TenantState`).
    past due again, in that month or the next one; after that it is not billed.
 8. Two runs at once are harmless: the claim gives both the same amount and identifier. The cursors only save work.
 9. A subscription has one item per meter, added before the tenant passes its allowance; a plan change swaps its price.
-10. Q6.52 is narrowed: the stop is lifted, and `billedBeyond` true, only with a current subscription too.
+   The price has the interval of the seat price, or the item is refused. (T06DR02)
+10. Q6.52 is narrowed: the stop is lifted, and `billedBeyond` true, only with a current subscription too, one with a
+    customer and a subscription id at Stripe. (T06DR02)
 11. The measurement is recorded as `KM1-T06D`: `KM1` is taken by T14P and TS9M (`autobuild/COORDINATION.md` section 7).
     (T06DS03 writes this line.)
 
@@ -247,8 +263,9 @@ it in, with the `billing` state the request already holds (`TenantState`).
 - (e) Use of a period that ended before the metered item existed, and with classic billing mode any use before the
   item was added or its price swapped, is on no invoice. The item is added at the first pass after overage is
   switched on, so this needs a tenant that passes its allowance within that hour, or a price made later.
-- (f) A tenant with a subscription and `ai.overage` = 1 but no `<plan>.ai` price is not stopped and not billed;
-  `meter.no_price` says so every hour.
+- (f) A tenant with a subscription and `ai.overage` = 1 but no `<plan>.ai` price, or one of another interval than its
+  seats, is not stopped and not billed; `meter.no_price` or `meter.wrong_interval` says so every hour. The same without
+  a usable meter, for every tenant (`meter.no_meter`).
 - (g) Use of a trial is never billed and takes nothing of the allowance; neither does the use between the end of
   the trial and the next pass (up to an hour). (T06DR01)
 - (h) When overage ends, up to an hour of use before it is not billed. An allowance raised, or overage ended, after
@@ -261,6 +278,12 @@ it in, with the `billing` state the request already holds (`TenantState`).
   use after the first pass that sees it: up to an hour of use, or all since the job last ran, is free, also beyond
   the allowance. An allowance raised and lowered again between two looks was never noted: use in between is judged
   by the one before. (T06DR01)
+- (l) Use that is on no invoice yet when a tenant is deleted is dropped: Stripe discards it, and no last invoice is asked
+  for (no surprise charge). (T06DR02)
+- (m) With a yearly plan the use is invoiced once a year, with the seats' renewal; monthly invoices of the use beside
+  yearly seats are not supported. (T06DR02)
+- (n) Seats, plan and period are read from the first item that is not metered: a second licensed item put there by hand,
+  or none, makes them wrong. (T06DR02)
 
 ## 8. Every build step
 
