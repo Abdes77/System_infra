@@ -10,14 +10,16 @@
 // runs on its own event `job.inbox.whatsapp.templates.sync { channelId }` (queued by the sync
 // procedure) and daily for every tenant with `inbox.whatsapp`, on the queue `automation`. The job
 // `inbox.media.fetch` (TINB2S08b, `media.ts`) runs on its own event `job.inbox.media.fetch`, which
-// the ingest writes for a stored message with attachments, on the queue `bulk`.
+// the ingest writes for a stored message with attachments, on the queue `bulk`. The jobs of the
+// leads (TINB4) are in `leads/jobs.ts`.
 import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
 import { INBOX_REPLY_JOB, replyJob } from './ai/reply/job.ts';
 import { INBOX_EMAIL_POLL_JOB, POLL_EVERY_SECONDS, pollEmail } from './email/poll.ts';
 import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED, ingestStaged } from './ingest.ts';
+import { registerLeadJobs } from './leads/jobs.ts';
 import { fetchMedia, INBOX_MEDIA_FETCH_JOB } from './media.ts';
 import { INBOX_ROUTES_RECONCILE_JOB, RECONCILE_EVERY_SECONDS, reconcileRoutes } from './routes.ts';
-import { INBOX_SEND_JOB, sendJob } from './send/job.ts';
+import { INBOX_SEND_JOB, sendJob, tenantFeatures } from './send/job.ts';
 import { INBOX_SWEEP_JOB, SWEEP_EVERY_SECONDS, sweepInbox } from './sweep.ts';
 import {
   INBOX_WA_TEMPLATES_SYNC_JOB,
@@ -69,12 +71,13 @@ export function registerInboxJobs(): void {
   }
   // Queue `interactive`, feature `inbox.ai.reply`; `inbox.message.stored` and `job.inbox.reply`.
   replyJob();
+  registerLeadJobs();
   if (!jobByName(INBOX_SWEEP_JOB)) {
     const sweep = defineJob({
       name: INBOX_SWEEP_JOB,
       queue: 'automation',
       feature: 'inbox.core',
-      handler: (ctx) => sweepInbox(ctx),
+      handler: (ctx) => sweepInbox(ctx, { featuresOf: tenantFeatures }),
     });
     defineSchedule({ name: INBOX_SWEEP_JOB, job: sweep, everySeconds: SWEEP_EVERY_SECONDS });
   }

@@ -65,6 +65,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  // TINB4 (3630): derived from the lead records, as `inbox_lead_state`.
+  inbox_lead_assessments: { restore: 'restore' },
+  inbox_merge_suggestions: { restore: 'restore' },
   module_settings: { restore: 'restore' },
   // TKNW: the knowledge sources and facts are the tenant's configuration and data; the crawl's
   // frontier is derived from them (a restored page with a stale hash is only read again).
@@ -171,6 +174,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   script_invocations: { restore: 'keep' },
   // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
   inbox_ai_turns: { restore: 'keep' },
+  // TINB4 (3632): it names identities, which stay live; a new decision replaces what a restore left.
+  inbox_identity_confirmations: { restore: 'keep' },
   // T20A: the portal's settings (on/off, session limits: a security setting), its users (personal
   // data; a disabled or removed portal user must not come back), their codes and sessions.
   portal_settings: { restore: 'keep' },

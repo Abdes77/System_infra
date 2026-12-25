@@ -51,6 +51,11 @@ export interface NotifyResult {
 export interface NotifyOptions {
   /** The tenant's features, when the caller has them; read from `tenant_runtime` otherwise. */
   features?: readonly string[];
+  /**
+   * The rows are written with no channel on: a notice its caller holds back, kept for the caller's own
+   * count and never shown or sent. The same recipients as without it (at least one channel on).
+   */
+  heldBack?: boolean;
 }
 
 const fail = (path: string, code: string): never => {
@@ -132,7 +137,7 @@ async function featuresOf(tenantId: string, options: NotifyOptions): Promise<rea
  * Creates the notifications of `n` in `tx` (the caller's change, stage `apply`): one row per
  * recipient with at least one channel on, the states set from the channels, and the job
  * `notifications.deliver` queued for each row with a `queued` state. Nothing for a tenant
- * without `notifications.inbox` or the kind's feature. Throws for an unknown kind and
+ * without `notifications.inbox` or the kind's feature; no channel at all with `heldBack`. Throws for an unknown kind and
  * `ValidationError` for input out of bounds (more than 200 recipients: `userIds`, `too_many`).
  */
 export async function notify(
@@ -153,12 +158,13 @@ export async function notify(
   for (const userId of recipients) {
     const c = channels.get(userId);
     if (!c || (!c.inbox && c.email === 'off' && !c.push)) continue;
+    const held = options.heldBack === true;
     rows.push({
       id: newId(),
       userId,
-      inbox: c.inbox,
-      email: c.email === 'instant' ? 'queued' : c.email === 'digest' ? 'digest' : 'none',
-      push: c.push ? 'queued' : 'none',
+      inbox: !held && c.inbox,
+      email: held || c.email === 'off' ? 'none' : c.email === 'instant' ? 'queued' : 'digest',
+      push: !held && c.push ? 'queued' : 'none',
     });
   }
   if (rows.length === 0) return none;

@@ -18,6 +18,8 @@ import { handOver, INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply
 import type { NormalizedInbound } from '../../../src/inbox/channels/contract.ts';
 import { leadPaused, pauseLead } from '../../../src/inbox/handoff/locks.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../../src/inbox/ingest.ts';
+import { leadScope } from '../../../src/inbox/lead-scope.ts';
+import { recordConversationKeys } from '../../../src/inbox/leads/match.ts';
 import { leadTimeline, listLeads } from '../../../src/inbox/leads.ts';
 import { queueOutbound } from '../../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
@@ -209,6 +211,15 @@ const removeChannelRow = (id: string) =>
       id,
     ]),
   );
+/** Who the identity is on its channel. */
+async function senderOf(identityId: string): Promise<string> {
+  const [row] = await rows<{ external_id: string }>(
+    t,
+    'select external_id from tenant.inbox_identities where tenant_id = $1::uuid and id = $2::uuid',
+    [identityId],
+  );
+  return row?.external_id as string;
+}
 let line = 100;
 const phone = () => {
   line += 1;
@@ -384,6 +395,80 @@ describe('a key a visitor typed decides nothing of a proven person (review repai
     );
     const unread = await listLeads(t.db, store, bindings, { filter: { unreadOnly: true } });
     expect(unread.items.find((i) => i.row.id === leadId)?.unreadCount).toBe(2);
+  });
+});
+
+describe('a key found in a conversation is no proof (merge of TINB4 with TINB2)', () => {
+  it('is no step of the scope, on either side, nor one of its keys; the same key given by the channels of both sides is', async () => {
+    const shared = phone();
+    const [aEmail, bEmail] = [`${unique('ada')}@example.test`, `${unique('ben')}@example.test`];
+    const a = await byTest({ email: aEmail, name: 'Ada', text: `ADA-FACT call ${shared}` });
+    const b = await byTest({ email: bEmail, name: 'Ben', text: 'BEN-FACT the attic is dry.' });
+    const [aLead, bLead] = [await leadIdOf(a), await leadIdOf(b)];
+    const identityOf = async (conversationId: string) => {
+      const [row] = await rows<{ identity_id: string }>(
+        t,
+        `select identity_id from tenant.inbox_threads
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [conversationId],
+      );
+      return row?.identity_id as string;
+    };
+    const [aIdentity, bIdentity] = [await identityOf(a), await identityOf(b)];
+    const found = (leadId: string, identityId: string) =>
+      inChange(t.db, (tx) =>
+        recordConversationKeys(tx, {
+          leadId,
+          identityId,
+          keys: [{ kind: 'phone', value: shared }],
+        }),
+      );
+    // A finds it in the text first; then the two sit on one lead, as after a merge.
+    expect((await found(aLead, aIdentity)).stored).toBe(1);
+    await inChange(t.db, async (tx) => {
+      for (const table of ['inbox_identities', 'inbox_identity_keys']) {
+        await tx.query(
+          `update tenant.${table} set lead_id = $3::uuid
+            where tenant_id = $1::uuid and lead_id = $2::uuid`,
+          [tx.tenantId, bLead, aLead],
+        );
+      }
+    });
+    const scopeOf = async (conversationId: string) => {
+      const scope = await leadScope(t.db, conversationId, aLead);
+      return {
+        whole: scope?.whole,
+        conversations: [...(scope?.conversationIds ?? [])].sort(),
+        keys: scope?.keys.map((k) => k.value),
+      };
+    };
+    const apart = async (label: string) => {
+      const ownKeys = { [a]: [aEmail], [b]: label === 'b proved it' ? [bEmail, shared] : [bEmail] };
+      for (const one of [a, b]) {
+        expect(await scopeOf(one), label).toEqual({
+          whole: false,
+          conversations: [one],
+          keys: ownKeys[one],
+        });
+      }
+    };
+    await apart('only a wrote it');
+    // Written in both conversations.
+    expect((await found(aLead, bIdentity)).stored).toBe(1);
+    await apart('both wrote it');
+    // B's channel proves it: A has still only written it.
+    await byTest({ from: await senderOf(bIdentity), phone: shared, text: 'BEN-FACT again' });
+    await apart('b proved it');
+    expect(await told(a)).not.toContain('BEN-FACT');
+    expect(await told(b)).not.toContain('ADA-FACT');
+    // Proved on both sides: one person.
+    await byTest({ from: await senderOf(aIdentity), phone: shared, text: 'ADA-FACT again' });
+    const both = {
+      whole: true,
+      conversations: [a, b].sort(),
+      keys: [aEmail, bEmail].sort().concat(shared),
+    };
+    for (const one of [a, b]) expect(await scopeOf(one)).toEqual(both);
   });
 });
 

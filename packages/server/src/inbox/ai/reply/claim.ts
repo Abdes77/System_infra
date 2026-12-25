@@ -14,10 +14,11 @@
 //
 // Only the thread row of the event's conversation id in the run's tenant is trusted: every read
 // and write here is of `tenant.inbox_threads` and the rows it names, in `ctx.db`'s tenant.
-import { commitChange, type TenantDb } from '@erp/db';
+import { commitChange, type TenantDb, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
 import { leadPaused } from '../../handoff/locks.ts';
 import type { InboxAiSettings } from '../settings.ts';
+import { SAFETY_NOTICE } from './cannot-answer.ts';
 
 /** How long a claim holds the conversation (the model's 15 s and the commit fit well inside). */
 export const REPLY_LEASE_SECONDS = 60;
@@ -106,8 +107,8 @@ function otherGatesHold(row: GateRow | undefined): row is GateRow {
  * Step 1, reads only: the gates of a turn for `conversationId`. Null when one fails (the run
  * ends with nothing written): no thread of that id in this tenant, the channel's `ai_mode` `off`
  * or the channel not `active`, the thread not `open`, paused, its identity opted out or blocked, a
- * waiting message marked `automated`, or nothing unanswered (`handled_through_seq >= message_seq`). The tenant's AI being on is the
- * caller's check (`readAiSettings`).
+ * waiting message marked `automated`, or nothing unanswered (`handled_through_seq >= message_seq`).
+ * The tenant's AI being on is the caller's check (`readAiSettings`).
  */
 export async function readGate(db: TenantDb, conversationId: string): Promise<ReplyGate | null> {
   return db.read(async (tx) => {
@@ -122,13 +123,14 @@ export async function readGate(db: TenantDb, conversationId: string): Promise<Re
         offset $3 limit 1`,
       [tx.tenantId, conversationId, Math.max(0, unanswered - 1)],
     );
-    // The AI's messages are the ones its turns queued or drafted (`inbox_ai_turns.message_id`).
+    // The AI's messages are the ones its turns queued or drafted (`inbox_ai_turns.message_id`);
+    // the fixed notice of a turn the model could not answer is none (`cannot-answer.ts`).
     const [replies] = await tx.query<{ n: number }>(
       `select count(*)::int as n from tenant.inbox_ai_turns a
          join tenant.inbox_messages m on m.tenant_id = a.tenant_id and m.message_id = a.message_id
         where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and m.direction = 'out'
-          and m.state not in ('failed', 'skipped')`,
-      [tx.tenantId, conversationId],
+          and m.state not in ('failed', 'skipped') and not ($3 = any(a.guard_codes))`,
+      [tx.tenantId, conversationId, SAFETY_NOTICE],
     );
     return {
       conversationId,
@@ -144,15 +146,63 @@ export async function readGate(db: TenantDb, conversationId: string): Promise<Re
   });
 }
 
+/** The most unanswered messages of an opted-out writer that are read for more than a stop word. */
+const OPTED_OUT_READ = 20;
+
+/**
+ * The messages of a writer who opted out that wait here unanswered, newest first: every other gate
+ * holds, so the opt-out alone keeps the AI from answering (beside a mark `automated`, whose notice is
+ * for a writer the AI would answer: `markedOnly`). Only `messageId` (the run's event names
+ * it) when it is one of them. They may be stop words (a repeated one; the first is marked handled
+ * by the ingest): the caller reads them.
+ */
+export async function optedOutWaiting(
+  db: TenantDb,
+  conversationId: string,
+  messageId: string | null,
+): Promise<string[]> {
+  return db.read(async (tx) => {
+    const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
+    if (!row?.opted_out || !otherGatesHold({ ...row, opted_out: false })) return [];
+    if (await leadPaused(tx, conversationId)) return [];
+    const unanswered = Number(row.message_seq) - Number(row.handled_through_seq);
+    const waiting = await tx.query<{ id: string }>(
+      `select message_id as id from tenant.inbox_messages
+        where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'in'
+          and state = 'stored'
+        order by coalesce(received_at, created_at) desc, message_id desc
+        limit $3`,
+      [tx.tenantId, conversationId, Math.min(unanswered, OPTED_OUT_READ)],
+    );
+    const ids = waiting.map((m) => m.id);
+    return messageId !== null && ids.includes(messageId) ? [messageId] : ids;
+  });
+}
+
+/**
+ * Whether staff may be told of the messages a stop word left unanswered: the AI is on in the
+ * conversation and nobody holds the lead. A start word that followed at once changes nothing: it
+ * marks them handled as the stop word did.
+ */
+export async function leftByStopWord(db: TenantDb, conversationId: string): Promise<boolean> {
+  return db.read(async (tx) => {
+    const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
+    const open = row && { ...row, opted_out: false, handled_through_seq: -1 };
+    if (!otherGatesHold(open)) return false;
+    return !(await leadPaused(tx, conversationId));
+  });
+}
+
 /**
  * Whether a message marked `automated` is all that keeps the AI from answering `conversationId`:
  * nobody else is on it, so a person has to be told.
  */
-export async function markedOnly(db: TenantDb, conversationId: string): Promise<boolean> {
-  return db.read(async (tx) => {
-    const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
-    return otherGatesHold(row) && row.marked && !(await leadPaused(tx, conversationId));
-  });
+export async function markedOnly(
+  tx: TenantReadTx | TenantWriteTx,
+  conversationId: string,
+): Promise<boolean> {
+  const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
+  return otherGatesHold(row) && row.marked && !(await leadPaused(tx, conversationId));
 }
 
 /**

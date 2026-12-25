@@ -51,7 +51,8 @@
 // last message) or the identity opted out: the row ends `skipped` with the code `takeover` or
 // `opted_out` and nothing leaves. A member's hold and this check serialize on the thread row, so
 // an AI message is either cleared before the hold committed or withheld. Members' and `system`
-// messages are never withheld.
+// messages are never withheld, but for the text of a turn the model could not answer
+// (TINB4S06d, `isUnansweredText`), which is withheld as an AI message is.
 //
 // The channel's secrets are opened in this job only, just before the parts are sent, and never
 // leave it: no code, event, audit row or log holds a secret, an address or a message's text.
@@ -79,6 +80,7 @@ import {
   type ValuesPatch,
 } from '@erp/records';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
+import { isUnansweredText } from '../ai/reply/cannot-answer.ts';
 import type { InboxBindings } from '../binding.ts';
 import { connectorTransport } from '../channels/connector-transport.ts';
 import {
@@ -253,8 +255,13 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   const channel = await channelContextOf(ctx.db, ctx.actor, plan.channel);
   if (channel === null) return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
   const stored = await storedParts(ctx.db, messageId);
-  // The send-time withhold: an AI message before its first part.
-  if (plan.author === 'ai' && plan.authorUser === null && stored.size === 0) {
+  // The send-time withhold: an AI message, or the text in its place, before its first part.
+  if (
+    plan.authorUser === null &&
+    stored.size === 0 &&
+    (plan.author === 'ai' ||
+      (plan.author === 'system' && (await isUnansweredText(ctx.db, messageId))))
+  ) {
     await sendHooks.beforeWithhold?.(messageId);
     const withheld = await withhold(ctx.db, ctx.actor, messageId, plan.conversationId);
     await sendHooks.afterWithhold?.(messageId);

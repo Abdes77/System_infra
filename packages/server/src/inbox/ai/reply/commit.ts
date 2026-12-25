@@ -11,31 +11,50 @@
 // `jobs.failures`; the handover notification is TINB3S07's).
 // TINB3S07: the turn's check asks `leadPaused` (a hold on any thread of the lead, `../../handoff/
 // locks.ts`) and whether the identity opted out; every handover notifies `inbox.handoff`
-// (`handoff.ts`, recipients worked out before the change), and so does the daily AI limit, once a
-// day; the turn row's `created_at` is `clock_timestamp()` after the thread's row lock (KINB7
-// orders it against a member's hold).
+// (`handoff.ts`, recipients worked out before the change); the turn row's `created_at` is
+// `clock_timestamp()` after the thread's row lock (KINB7 orders it against a member's hold).
 //
 // One transaction: lock the thread row, check again that it is not paused and that
 // `handled_through_seq < S`; then move `handled_through_seq` to `S`, clear the lease, insert the
 // turn row, apply the actions on this conversation only and write the reply (`auto`: queued,
 // author `ai`; `draft`: a draft `{ turnId }`, an older pending AI draft discarded). A turn whose
 // check fails writes nothing. The bound `ai_state` is mirrored through the system store after.
+// TINB4S06d: a turn the model could not answer (`cannotAnswer`) leaves `handled_through_seq`, may
+// carry the fixed notice to the writer (`cannot-answer.ts`) and tells staff (`inbox.unanswered`).
+// TINB4S07b: a turn in which the model noted facts of the customer or marked them as not a fit asks
+// for an assessment of the lead (`../../leads/job.ts`) in the same change. It names the conversation:
+// whether what is said there counts for the lead is the job's to decide.
 //
 // Crash safety (with the sweeper, `../../sweep.ts`): after `queueOutbound`'s step 1 the row, the
 // turn row and `handled_through_seq` are written but no record; the sweeper deletes such a row
 // and, with `repairLostTurns` in the same change, puts `handled_through_seq` back below the turn's
 // `seq`, marks the turn `failed` and queues `job.inbox.reply`. So a customer is answered once, or
 // the conversation stays unanswered for a later run.
-import { commitChange, type OutboxEvent, type TenantWriteTx } from '@erp/db';
+import { commitChange, type OutboxEvent, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type JobContext, jobEvent } from '@erp/jobs';
 import { INBOX_REPLY_JOB, leadPaused, mirrorAiState } from '../../handoff/locks.ts';
+import { INBOX_LEADS_ASSESS_JOB } from '../../leads/match.ts';
 import { queueOutbound } from '../../outbound.ts';
 import type { InboxRecords } from '../../records.ts';
 import type { GuardCode } from '../guard/guard.ts';
-import { type ReplyClaim, replyHooks } from './claim.ts';
-import type { TurnDecision } from './generate.ts';
-import { aiLimitDedupeKey, type HandoffNotice, notifyHandoff } from './handoff.ts';
+import {
+  type CannotAnswerCause,
+  NoticeNotDue,
+  noticeState,
+  SAFETY_NOTICE,
+  withNotice,
+} from './cannot-answer.ts';
+import { markedOnly, type ReplyClaim } from './claim.ts';
+import { plainDecision, type TurnDecision } from './generate.ts';
+import {
+  type HandoffNotice,
+  notifyHandoff,
+  notifyUnanswered,
+  notToldYet,
+  staffTold,
+  type UnansweredCause,
+} from './handoff.ts';
 
 /** The reply job (`job.ts`); queued by name here, by the sweeper and by a release. */
 export { INBOX_REPLY_JOB, mirrorAiState };
@@ -43,6 +62,8 @@ export { INBOX_REPLY_JOB, mirrorAiState };
 export const INBOX_AI_TURN = 'inbox.ai.turn';
 /** The event of the AI handing a conversation over: `{ conversationId, outcome, codes }`. */
 export const INBOX_AI_HANDED_OVER = 'inbox.ai.handed_over';
+/** The event of staff told of an unanswered message outside a turn: `{ conversationId, cause }`. */
+export const INBOX_AI_UNANSWERED = 'inbox.ai.unanswered';
 /** The event of a turn the sweeper found without its message: `{ conversationId, turnId }`. */
 export const INBOX_AI_TURN_REPAIRED = 'inbox.ai.turn.repaired';
 
@@ -55,7 +76,7 @@ type Actor = JobContext['actor'];
  * until a member releases it (`'infinity'`, reason `ai`, by nobody; a live hold of a member or of
  * the provider's app keeps its reason and member, F-36), inside the caller's transaction, and
  * the members of `notice` (worked out before the change, `handoffRecipients`) get the
- * notification `inbox.handoff`. Answers the event the caller's change adds.
+ * notification `inbox.handoff`; without one the caller tells them itself. Answers the event the caller's change adds.
  */
 export async function handOver(
   tx: TenantWriteTx,
@@ -102,6 +123,34 @@ export class TurnLost extends Error {
 }
 
 /**
+ * Whether a turn that left the messages unanswered is recorded for `seq` or later. `asked`: only
+ * one that stayed silent after hours and whose model answered counts (its row names the model).
+ * Otherwise a turn the model could not answer counts too, unless its notice failed or was withheld,
+ * so that a later run may still tell the writer.
+ */
+export async function stayedSilent(
+  tx: TenantReadTx | TenantWriteTx,
+  conversationId: string,
+  seq: number,
+  asked: boolean,
+): Promise<boolean> {
+  const [earlier] = await tx.query(
+    `select 1 from tenant.inbox_ai_turns a
+      where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and a.seq >= $3
+        and a.task = 'inbox.reply'
+        and case when $4::boolean then a.outcome = 'silent' and a.model is not null
+                 else a.outcome in ('silent', 'limit', 'after_hours')
+                      and not exists (
+                        select 1 from tenant.inbox_messages m
+                         where m.tenant_id = a.tenant_id and m.message_id = a.message_id
+                           and m.state in ('failed', 'skipped')) end
+      limit 1`,
+    [tx.tenantId, conversationId, seq, asked],
+  );
+  return earlier !== undefined;
+}
+
+/**
  * The turn's check, under the thread's row lock: the thread is there, its lead is not held
  * (`leadPaused`: a hold on any thread of the lead), its identity did not opt out, and nothing
  * answered it through `seq` meanwhile (`handled_through_seq < seq`).
@@ -111,6 +160,7 @@ export async function checkTurn(
   conversationId: string,
   seq: number,
   silent = false,
+  asked = false,
 ) {
   const [row] = await tx.query<{ handled: number }>(
     `select handled_through_seq as handled
@@ -130,17 +180,11 @@ export async function checkTurn(
   );
   if (identity?.opted_out) throw new TurnLost('opted_out');
   if (Number(row.handled) >= seq) throw new TurnLost('answered');
-  if (silent) {
-    // A turn that stays silent and leaves the messages unanswered (after hours) is recorded once
-    // for them: a later run for the same messages writes nothing.
-    const [earlier] = await tx.query(
-      `select 1 from tenant.inbox_ai_turns
-        where tenant_id = $1::uuid and conversation_id = $2::uuid and seq >= $3
-          and outcome = 'silent'
-        limit 1`,
-      [tx.tenantId, conversationId, seq],
-    );
-    if (earlier) throw new TurnLost('answered');
+  // A turn that leaves the messages unanswered (silent after hours, or the model could not answer)
+  // is recorded once for them: a later run for the same messages writes nothing, unless it is the
+  // first one whose model answered (`asked`).
+  if (silent && (await stayedSilent(tx, conversationId, seq, asked))) {
+    throw new TurnLost('answered');
   }
 }
 
@@ -154,8 +198,9 @@ export interface CommittedTurn {
 
 /**
  * Step 7: commits `decision` for `claim` in one transaction (through `queueOutbound`'s `within`
- * when there is a text). Throws `TurnLost` when the check fails (nothing written). `notice`: who
- * hears of a handover or of the daily AI limit (`inbox.handoff`), worked out before. `turnId`: the
+ * when there is a text). Throws `TurnLost` when the check fails, and `NoticeNotDue` when the text
+ * is a safety notice that is not due any more (nothing written). `notice`: who hears of a handover
+ * (`inbox.handoff`) or of an unanswered message, worked out before. `turnId`: the
  * turn row's id, the caller's (`newId()`) so a failed commit can repair its own turn only.
  */
 export async function commitTurn(
@@ -169,11 +214,20 @@ export async function commitTurn(
   const { conversationId, seq } = claim;
   const discarded: string[] = [];
   const events: OutboxEvent[] = [];
-  const draft = claim.aiMode === 'draft' && decision.author === 'ai';
+  const { cannotAnswer } = decision;
+  const draft = claim.aiMode === 'draft' && (decision.author === 'ai' || cannotAnswer !== null);
+  const check = async (tx: TenantWriteTx) => {
+    await checkTurn(tx, conversationId, seq, !decision.advance, decision.model !== null);
+    if (decision.safetyNotice && !(await noticeState(tx, conversationId)).due) {
+      throw new NoticeNotDue();
+    }
+  };
 
   const write = async (tx: TenantWriteTx, messageId: string | null) => {
     events.length = 0;
     discarded.length = 0;
+    // Before the messages are marked handled: who was told at once of an emergency in them.
+    const toTell = decision.handOver ? await notToldYet(tx, notice, conversationId) : null;
     await tx.query(
       `update tenant.inbox_threads
           set handled_through_seq = case when $3 then greatest(handled_through_seq, $4)
@@ -184,8 +238,8 @@ export async function commitTurn(
         where tenant_id = $1::uuid and conversation_id = $2::uuid`,
       [tx.tenantId, conversationId, decision.advance, seq, claim.lease],
     );
-    if (draft && messageId !== null) {
-      // An older AI draft still waiting is replaced by this one.
+    if (draft && messageId !== null && cannotAnswer === null) {
+      // An older draft of a turn still waiting is replaced by this one (a notice replaces none).
       const older = await tx.query<{ message_id: string }>(
         `update tenant.inbox_messages set state = 'skipped', payload = null, updated_at = now()
           where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'
@@ -210,7 +264,7 @@ export async function commitTurn(
         decision.tokens,
         decision.model,
         decision.promptVersion,
-        decision.codes,
+        decision.safetyNotice ? [...decision.codes, SAFETY_NOTICE] : decision.codes,
         messageId,
       ],
     );
@@ -220,17 +274,19 @@ export async function commitTurn(
           conversationId,
           outcome: decision.outcome,
           codes: decision.codes,
-          notice,
+          notice: toTell,
         }),
       );
-    } else if (decision.outcome === 'limit' && notice) {
-      // The tenant's daily AI limit: the members hear of it once a UTC day.
-      await notifyHandoff(tx, notice, conversationId, aiLimitDedupeKey(replyHooks.now()));
+    } else if (cannotAnswer !== null) {
+      await notifyUnanswered(tx, notice, conversationId, cannotAnswer);
     }
     events.push({
       topic: INBOX_AI_TURN,
       payload: { conversationId, turnId, outcome: decision.outcome },
     });
+    if (decision.leadFactsNoted || decision.notAFit !== null) {
+      events.push(...(await assessmentOf(tx, conversationId, decision.notAFit)));
+    }
   };
 
   let messageId: string | null = null;
@@ -247,7 +303,7 @@ export async function commitTurn(
       records.store,
       {
         within: {
-          check: (tx) => checkTurn(tx, conversationId, seq, !decision.advance),
+          check,
           apply: (tx, row) => write(tx, row.messageId),
           events: () => [...events],
         },
@@ -260,7 +316,7 @@ export async function commitTurn(
       action: 'inbox.reply.commit',
       object: { kind: 'inbox_conversation', id: conversationId },
       authorize: async () => {},
-      validate: (tx) => checkTurn(tx, conversationId, seq, !decision.advance),
+      validate: check,
       apply: (tx) => write(tx, null),
       audit: () => ({ conversationId, seq, outcome: decision.outcome }),
       events: () => [...events],
@@ -271,57 +327,117 @@ export async function commitTurn(
   return committed;
 }
 
+/** The event that asks for an assessment of the conversation's lead; none while it has no lead. */
+async function assessmentOf(
+  tx: TenantWriteTx,
+  conversationId: string,
+  notAFit: TurnDecision['notAFit'],
+): Promise<OutboxEvent[]> {
+  const [row] = await tx.query<{ lead_id: string | null }>(
+    `select i.lead_id from tenant.inbox_threads t
+       join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+      where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid`,
+    [tx.tenantId, conversationId],
+  );
+  if (!row?.lead_id) return [];
+  const about = { leadId: row.lead_id, conversationId };
+  return [jobEvent(INBOX_LEADS_ASSESS_JOB, notAFit ? { ...about, notAFit } : about)];
+}
+
+/** Whether the conversation's identity opted out (read under the thread's row lock). */
+async function optedOut(tx: TenantWriteTx, conversationId: string): Promise<boolean> {
+  const [row] = await tx.query(
+    `select 1 from tenant.inbox_threads t
+       join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+      where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid
+        and i.opted_out_at is not null`,
+    [tx.tenantId, conversationId],
+  );
+  return row !== undefined;
+}
+
 /**
  * The last attempt of a run failed: one change records the turn `failed` and hands over, when the
  * conversation is still unanswered through `seq` (`handled_through_seq` stays, so a member's
  * release finds it unanswered). Nothing is written when it was answered meanwhile.
+ *
+ * `cause`: the model could not answer. Then the writer gets the fixed notice in the same change
+ * when one is due and no person holds the lead (a draft in `draft` mode), and `notice`'s members get
+ * `inbox.unanswered`, which says why, instead of `inbox.handoff`. A notice that cannot be queued
+ * never keeps the handover from being written. A writer who opted out meanwhile gets nothing and
+ * the conversation is not handed over: staff are told.
  */
 export async function recordFailure(
   ctx: { db: JobContext['db']; actor: Actor },
   records: InboxRecords | null,
   claim: ReplyClaim,
   notice: HandoffNotice | null = null,
+  cause: CannotAnswerCause | null = null,
 ): Promise<void> {
   const { conversationId, seq } = claim;
   const turnId = newId();
-  try {
-    await commitChange(ctx.db, {
-      actor: ctx.actor,
-      action: 'inbox.reply.fail',
-      object: { kind: 'inbox_conversation', id: conversationId },
-      authorize: async () => {},
-      validate: async (tx) => {
-        const [row] = await tx.query<{ handled: number }>(
-          `select handled_through_seq as handled from tenant.inbox_threads
-            where tenant_id = $1::uuid and conversation_id = $2::uuid for update`,
-          [tx.tenantId, conversationId],
-        );
-        if (!row) throw new TurnLost('gone');
-        if (Number(row.handled) >= seq) throw new TurnLost('answered');
-      },
-      apply: async (tx) => {
-        await tx.query(
-          `insert into tenant.inbox_ai_turns (tenant_id, id, conversation_id, seq, task, outcome)
-           values ($1::uuid, $2::uuid, $3::uuid, $4, 'inbox.reply', 'failed')`,
-          [tx.tenantId, turnId, conversationId, seq],
-        );
-        await tx.query(
-          `update tenant.inbox_threads set reply_lease_until = null, updated_at = now()
-            where tenant_id = $1::uuid and conversation_id = $2::uuid
-              and reply_lease_until = $3::timestamptz`,
-          [tx.tenantId, conversationId, claim.lease],
-        );
-        return handOver(tx, { conversationId, outcome: 'failed', codes: [], notice });
-      },
-      audit: () => ({ conversationId, seq, outcome: 'failed' }),
-      events: (handed) => [
-        handed,
-        { topic: INBOX_AI_TURN, payload: { conversationId, turnId, outcome: 'failed' } },
-      ],
+  const check = async (tx: TenantWriteTx, said: boolean) => {
+    const [row] = await tx.query<{ handled: number }>(
+      `select handled_through_seq as handled from tenant.inbox_threads
+        where tenant_id = $1::uuid and conversation_id = $2::uuid for update`,
+      [tx.tenantId, conversationId],
+    );
+    if (!row) throw new TurnLost('gone');
+    if (cause !== null && (await optedOut(tx, conversationId))) throw new TurnLost('opted_out');
+    if (Number(row.handled) >= seq) throw new TurnLost('answered');
+    if (!said) return;
+    if (await leadPaused(tx, conversationId, { exceptAi: true })) throw new NoticeNotDue();
+    if (!(await noticeState(tx, conversationId)).due) throw new NoticeNotDue();
+  };
+  const write = async (tx: TenantWriteTx, messageId: string | null): Promise<OutboxEvent[]> => {
+    await tx.query(
+      `insert into tenant.inbox_ai_turns
+         (tenant_id, id, conversation_id, seq, task, outcome, guard_codes, message_id)
+       values ($1::uuid, $2::uuid, $3::uuid, $4, 'inbox.reply', 'failed', $5::text[], $6::uuid)`,
+      [tx.tenantId, turnId, conversationId, seq, messageId ? [SAFETY_NOTICE] : [], messageId],
+    );
+    await tx.query(
+      `update tenant.inbox_threads set reply_lease_until = null, updated_at = now()
+        where tenant_id = $1::uuid and conversation_id = $2::uuid
+          and reply_lease_until = $3::timestamptz`,
+      [tx.tenantId, conversationId, claim.lease],
+    );
+    const handed = await handOver(tx, {
+      conversationId,
+      outcome: 'failed',
+      codes: [],
+      notice: cause === null ? await notToldYet(tx, notice, conversationId) : null,
     });
+    if (cause !== null) await notifyUnanswered(tx, notice, conversationId, cause);
+    return [
+      handed,
+      { topic: INBOX_AI_TURN, payload: { conversationId, turnId, outcome: 'failed' } },
+    ];
+  };
+
+  try {
+    const said =
+      records !== null &&
+      cause !== null &&
+      (await queueFailureNotice(ctx, records, claim, cause, turnId, check, write));
+    if (!said) {
+      await commitChange(ctx.db, {
+        actor: ctx.actor,
+        action: 'inbox.reply.fail',
+        object: { kind: 'inbox_conversation', id: conversationId },
+        authorize: async () => {},
+        validate: (tx) => check(tx, false),
+        apply: (tx) => write(tx, null),
+        audit: () => ({ conversationId, seq, outcome: 'failed' }),
+        events: (events) => events,
+      });
+    }
   } catch (error) {
-    if (error instanceof TurnLost) return;
-    throw error;
+    if (!(error instanceof TurnLost)) throw error;
+    if (error.reason === 'opted_out' && cause !== null) {
+      await tellUnanswered(ctx, conversationId, cause, notice);
+    }
+    return;
   }
   if (records) {
     await afterCommit(records, conversationId, {
@@ -330,6 +446,146 @@ export async function recordFailure(
       discarded: [],
       paused: true,
     });
+  }
+}
+
+/**
+ * `recordFailure`'s change with the notice to the writer. True when that change is written; false
+ * when none is due or it could not be queued, so the caller writes the change without it.
+ */
+async function queueFailureNotice(
+  ctx: { db: JobContext['db']; actor: Actor },
+  records: InboxRecords,
+  claim: ReplyClaim,
+  cause: CannotAnswerCause,
+  turnId: string,
+  check: (tx: TenantWriteTx, said: boolean) => Promise<void>,
+  write: (tx: TenantWriteTx, messageId: string) => Promise<OutboxEvent[]>,
+): Promise<boolean> {
+  const { conversationId } = claim;
+  let events: OutboxEvent[] = [];
+  try {
+    const { text } = await withNotice(
+      ctx.db,
+      conversationId,
+      plainDecision('failed', { cannotAnswer: cause }),
+    );
+    if (text === null) return false;
+    await queueOutbound(
+      ctx.db,
+      ctx.actor,
+      {
+        conversationId,
+        author: 'system',
+        text,
+        ...(claim.aiMode === 'draft' ? { draft: { turnId } } : {}),
+      },
+      records.store,
+      {
+        within: {
+          check: (tx) => check(tx, true),
+          apply: async (tx, row) => {
+            events = await write(tx, row.messageId);
+          },
+          events: () => events,
+        },
+      },
+    );
+    return true;
+  } catch (error) {
+    if (error instanceof TurnLost) throw error;
+    // Refused before anything was written (not due any more, the channel's daily limit), or cut off
+    // after the change: then the failure is recorded already.
+    return (await turnOutcome(ctx.db, turnId)) !== null;
+  }
+}
+
+/** The outcome of the turn `turnId`; null when it is not written. */
+export async function turnOutcome(db: JobContext['db'], turnId: string): Promise<string | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ outcome: string }>(
+      'select outcome from tenant.inbox_ai_turns where tenant_id = $1::uuid and id = $2::uuid',
+      [tx.tenantId, turnId],
+    ),
+  );
+  return row?.outcome ?? null;
+}
+
+/**
+ * Staff are told, in a change of its own, that a message stands unanswered which no turn answers:
+ * the writer opted out, before the turn or during it, or a marked message waits beside it. Nothing is
+ * written when they were told within the hour, when the lead is held (a person has it, or was told by
+ * the AI's handover), or when a member answered the marked message meanwhile.
+ */
+export async function tellUnanswered(
+  ctx: { db: JobContext['db']; actor: Actor },
+  conversationId: string,
+  cause: UnansweredCause,
+  notice: HandoffNotice | null,
+): Promise<void> {
+  if (!notice || notice.userIds.length === 0) return;
+  await tellStaff(ctx, conversationId, cause, {
+    told: async (tx) =>
+      (cause === 'marked' && !(await markedOnly(tx, conversationId))) ||
+      (await staffTold(tx, conversationId, cause)),
+    tell: (tx) => notifyUnanswered(tx, notice, conversationId, cause),
+  });
+}
+
+/**
+ * Staff are told at once, in a change of its own, of an emergency the model named in the messages of
+ * `claim` before its call broke off or its turn could not be written: by `inbox.handoff`, which no
+ * cap holds back, as the handover itself would tell them. The attempt that hands over tells only who
+ * was not told here (`notToldYet`). Nothing is written when all of them were, or the lead is held.
+ */
+export async function tellEmergency(
+  ctx: { db: JobContext['db']; actor: Actor },
+  claim: ReplyClaim,
+  notice: HandoffNotice | null,
+): Promise<void> {
+  if (!notice || notice.userIds.length === 0) return;
+  const { conversationId, seq } = claim;
+  const left = (tx: TenantWriteTx) => notToldYet(tx, notice, conversationId);
+  await tellStaff(ctx, conversationId, 'unreachable', {
+    told: async (tx) => (await left(tx))?.userIds.length === 0,
+    tell: async (tx) => {
+      const others = await left(tx);
+      if (others) await notifyHandoff(tx, others, conversationId, seq);
+    },
+  });
+}
+
+/** The change of `tellUnanswered` and `tellEmergency`, under the thread's row lock. */
+async function tellStaff(
+  ctx: { db: JobContext['db']; actor: Actor },
+  conversationId: string,
+  cause: UnansweredCause,
+  how: {
+    told: (tx: TenantWriteTx) => Promise<boolean>;
+    tell: (tx: TenantWriteTx) => Promise<void>;
+  },
+): Promise<void> {
+  try {
+    await commitChange(ctx.db, {
+      actor: ctx.actor,
+      action: 'inbox.reply.unanswered',
+      object: { kind: 'inbox_conversation', id: conversationId },
+      authorize: async () => {},
+      validate: async (tx) => {
+        await tx.query(
+          `select 1 from tenant.inbox_threads
+            where tenant_id = $1::uuid and conversation_id = $2::uuid for update`,
+          [tx.tenantId, conversationId],
+        );
+        if (await leadPaused(tx, conversationId)) throw new TurnLost('paused');
+        if (await how.told(tx)) throw new TurnLost('answered');
+      },
+      apply: how.tell,
+      audit: () => ({ conversationId, cause }),
+      events: () => [{ topic: INBOX_AI_UNANSWERED, payload: { conversationId, cause } }],
+    });
+  } catch (error) {
+    if (!(error instanceof TurnLost)) throw error;
   }
 }
 

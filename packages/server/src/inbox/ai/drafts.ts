@@ -49,6 +49,7 @@ import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from '../limits.ts';
 import { INBOX_SEND_JOB, mirrorHold, OUTBOUND_TEXT_MAX, outboundPreview } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
 import { inboxText } from '../text.ts';
+import { isUnansweredText } from './reply/cannot-answer.ts';
 import { readAiSettings } from './settings.ts';
 
 /** The event of a takeover: `{ conversationId }`. */
@@ -87,11 +88,11 @@ export interface InboxCaller {
   policy: AccessPolicy;
 }
 
-/** Whether the caller's policy lets them update the conversation `id` as it is stored now. */
-function mayUpdate(caller: InboxCaller, b: InboxBindings, id: string): Promise<boolean> {
+/** Whether the caller's policy lets them update the record `id` of `typeId` as it is stored now. */
+export function mayUpdate(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
   return mayWrite(
     { db: caller.db, schema: caller.schema, policy: caller.policy, actor: caller.actor },
-    b.inbox_conversation.typeId,
+    typeId,
     id,
     'update',
   );
@@ -107,7 +108,7 @@ export async function updatableConversation(
   id: string,
 ): Promise<RecordRow> {
   const row = await readableConversation(caller.store, b, id);
-  if (!(await mayUpdate(caller, b, row.id))) throw new ForbiddenError();
+  if (!(await mayUpdate(caller, b.inbox_conversation.typeId, row.id))) throw new ForbiddenError();
   return row;
 }
 
@@ -221,7 +222,8 @@ export async function releaseConversation(
   const returned =
     others.length === 0 ? [] : await store.getMany(b.inbox_conversation.typeId, others);
   for (const row of returned) {
-    if (others.includes(row.id) && (await mayUpdate(caller, b, row.id))) reachable.push(row.id);
+    if (others.includes(row.id) && (await mayUpdate(caller, b.inbox_conversation.typeId, row.id)))
+      reachable.push(row.id);
   }
   const enabled = (await readAiSettings(db)).settings.enabled;
   const done = await commitChange(db, {
@@ -336,7 +338,8 @@ function editedText(text: string | undefined): string | undefined {
  * gets the caller as `author_user`, which the send-time withhold reads as approved by a member.
  * The record is written through the system store after the caller's checks; then one change sets
  * the row `queued` (`payload` null, `queued_at`), adds the send job's event and marks the
- * conversation answered through its `message_seq`. The AI is not paused by an approval.
+ * conversation answered through its `message_seq`; not for an unedited draft that stands for an
+ * answer the model could not give (TINB4S06d): that is no answer. The AI is not paused by an approval.
  */
 export async function approveDraft(
   caller: InboxCaller,
@@ -356,6 +359,7 @@ export async function approveDraft(
   const current = await store.get(m.typeId, draft.message.id);
   if (!current) throw notDraft();
   const edited = text !== undefined && text !== current.values[m.fields.body];
+  const answers = edited || !(await isUnansweredText(db, draft.message.id));
   const values: Record<string, unknown> = edited
     ? {
         [m.fields.body]: text,
@@ -399,6 +403,7 @@ export async function approveDraft(
         [tx.tenantId, draft.message.id, m.typeId, draft.conversationId],
       );
       if (queued.length === 0) throw notDraft();
+      if (!answers) return;
       // What was drafted is answered: a release does not answer it again.
       await tx.query(
         `update tenant.inbox_threads

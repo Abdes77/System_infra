@@ -18,14 +18,26 @@
 //   2. Debounce (`claim.ts`): `again` while more customer messages may follow.
 //   3. Claim: the lease, in one `commitChange`; a lease held answers `again` at its end.
 //   4. Context (`generate.ts`), no transaction open; read receipt and typing (`presence.ts`).
-//   5-6. The decision (`generate.ts`): without a model call after hours or with nothing to
-//      answer; else one model turn within `REPLY_MODEL_BUDGET_MS`, then the guard.
+//   5-6. The decision (`generate.ts`): without a model call with nothing to answer; else one
+//      model turn within `REPLY_MODEL_BUDGET_MS`, then the guard. After hours only an emergency
+//      the model found is answered; else the result is the one the business set (TINB4S06b).
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
-//      else and throws (the queue retries); the last attempt records `failed` and hands over.
+//      else and throws (the queue retries); the last attempt records `failed` and hands over
+//      (after hours: gives the result the business set).
+// TINB4S06d: when the model could not answer (the daily limit; the call failed on the last
+// attempt) the writer gets the fixed safety notice, at most once an hour per conversation
+// (`cannot-answer.ts`), staff are told why the message stands unanswered (`inbox.unanswered`), and
+// the messages stay unanswered for a later run. Staff are told too of the messages of a writer who
+// opted out, whom the AI never answers, but not of a message that is only a stop or start word; and
+// of a message still unanswered when its writer opted out (the ingest marks it handled with the word).
+// TINB4S08b: of the website chats only the first few an hour are told one by one, and of all other
+// channels together the first thirty (TINB4S08c; `handoff.ts`), but an emergency the model named is never
+// held back: when its call breaks off after that, or its turn cannot be written, staff are told of it at
+// once, by the handover's notice, and the attempt that hands over does not tell them again.
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
-// (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the daily AI limit tells the
-// members (`inbox.handoff`, recipients worked out before the commit, `handoff.ts`).
+// (`answerOptOut` of `../../handoff/opt-out.ts`); a handover tells the members (`inbox.handoff`,
+// recipients worked out before the commit, `handoff.ts`).
 // Every write is `commitChange(ctx.db, …)` (and `queueOutbound(ctx.db, …)`): the runner records
 // the event done when the handler returns, so a run that answers `again` or throws is run again.
 // TINB3S09 (the open points of the reviews of S02 and S06): a tenant without a runtime row, or not
@@ -41,9 +53,13 @@
 // TSCH2S05b: the features of that same row, with the run's connection, are what the tool providers of
 // the turn get (`../tools/providers.ts`).
 // TSCH2S06b: a handover, of whatever cause, names the lead's live booking as it is read then
-// (`meeting.ts`): in the text it sends the customer, or, when it sends none (a draft, a failure, the
-// reply limit), in the members' notification.
-import { commitChange, platformApi, type TenantRuntime } from '@erp/db';
+// (`meeting.ts`): in the text it sends the customer, or, when it sends none (a draft, the reply limit,
+// a failure, whose fixed notice names nothing), in the members' notification. The members told that a
+// message stands unanswered, or at once of an emergency, hear of the booking the same way: the attempt
+// that booked it may have died before its reply.
+// Bundle 4: a conversation the AI leaves alone only because a waiting message is marked `automated` (a
+// forged sender) is told to staff too (`toldOfMarked`).
+import { platformApi, type TenantDb, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   defineJob,
@@ -55,16 +71,21 @@ import {
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
-import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
-import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
+import { answerOptOut, optOutRequestOf, optOutWordOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
+import { readLeadBinding } from '../../leads/binding.ts';
+import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
-import { readAiSettings } from '../settings.ts';
+import { describeSituation } from '../prompt/situation.ts';
+import { type InboxAiSettings, readAiSettings } from '../settings.ts';
+import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from './cannot-answer.ts';
 import {
   claimTurn,
   debounceSeconds,
+  leftByStopWord,
   markedOnly,
+  optedOutWaiting,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
   readGate,
@@ -77,16 +98,20 @@ import {
   mirrorAiState,
   recordFailure,
   repairTurnOf,
+  stayedSilent,
   TurnLost,
+  tellEmergency,
+  tellUnanswered,
+  turnOutcome,
 } from './commit.ts';
 import { decideTurn, plainDecision, readContext, type TurnDecision } from './generate.ts';
 import {
-  aiLimitDedupeKey,
   type HandoffNotice,
   handoffRecipients,
-  notifyHandoff,
+  staffTold,
+  type UnansweredCause,
 } from './handoff.ts';
-import { liveMeeting, meetingForCustomer } from './meeting.ts';
+import { type LiveMeeting, liveMeeting, meetingForCustomer } from './meeting.ts';
 import { presenceTarget, showPresence } from './presence.ts';
 
 export { handOver } from './commit.ts';
@@ -105,6 +130,12 @@ function conversationOf(payload: unknown): string | null {
   return typeof p.conversationId === 'string' && UUID.test(p.conversationId)
     ? p.conversationId
     : null;
+}
+
+/** The message id of the event, or null. */
+function messageOf(payload: unknown): string | null {
+  const id = (payload as { messageId?: unknown } | null)?.messageId;
+  return typeof id === 'string' && UUID.test(id) ? id : null;
 }
 
 /** Registers `inbox.reply` and its event; a second call changes nothing. */
@@ -131,19 +162,36 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // A tenant that has no runtime row or is not active gets nothing, not even a confirmation.
   const runtime = await activeRuntime(ctx.tenantId);
   if (!runtime) return;
+  const { features } = runtime;
+  // The turn runs on this same route, read from this row, not from the runtime reader's 30 s cache.
+  const route = routeOf(features);
   // The one answer to an opt-out change, without a model call.
   const optOut = optOutRequestOf(ctx.event?.payload);
   if (optOut) {
+    if (
+      optOut.unanswered &&
+      stepsModelReady(route) &&
+      (await leftByStopWord(ctx.db, conversationId)) &&
+      !(await toldWhyUnanswered(ctx.db, conversationId))
+    ) {
+      await tellOptedOut(ctx, await ownRecords(ctx), conversationId);
+    }
     await answerOptOut(ctx, conversationId, optOut);
     return;
   }
-  // No real model: no turn at all (the stand-in's text is never sent to a customer). The turn
-  // runs on this same route, read from this row, not from the runtime reader's 30 s cache.
-  const route = routeOf(runtime.features);
+  // No real model: no turn at all (the stand-in's text is never sent to a customer).
   if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) {
-    await toldOfMarked(ctx, conversationId);
+    if (await ctx.db.read((tx) => markedOnly(tx, conversationId))) {
+      await toldOfMarked(ctx, conversationId);
+      return;
+    }
+    const waiting = await optedOutWaiting(ctx.db, conversationId, messageOf(ctx.event?.payload));
+    if (waiting.length > 0) {
+      const own = await ownRecords(ctx);
+      if (await moreThanWords(own, waiting, settings)) await tellOptedOut(ctx, own, conversationId);
+    }
     return;
   }
   // 2. The debounce.
@@ -157,8 +205,12 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
 
   let records: InboxRecords | null = null;
   let decision: TurnDecision;
+  /** Set while the model is asked: what fails then is the model's answer. */
+  let cause: CannotAnswerCause | null = null;
+  /** The model named an emergency in this run. */
+  let emergency = false;
   try {
-    records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+    records = await ownRecords(ctx);
     if (gate.botReplies >= settings.conversation.maxBotReplies) {
       // The longest conversation the AI may hold: handed over once, without a model call.
       decision = plainDecision('handoff', { handOver: true });
@@ -170,108 +222,226 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         unanswered: claim.seq - gate.handledThroughSeq,
         settings,
         // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
-        knowledge: runtime.features.includes('knowledge.core'),
+        knowledge: features.includes('knowledge.core'),
         // The published playbook with the workspace's own sections (TKNW2S07), by the same row.
-        playbooks: runtime.features.includes('knowledge.playbooks'),
+        playbooks: features.includes('knowledge.playbooks'),
       });
       if (!context) {
         await releaseLease(ctx, claim);
         return;
       }
+      // After hours the messages a silent turn left unanswered are not asked about again, unless
+      // that turn could not reach the model.
+      const { afterHours } = context.situation ?? describeSituation(context.input);
+      const asked =
+        afterHours !== 'none' &&
+        (await ctx.db.read((tx) => stayedSilent(tx, conversationId, claim.seq, true)));
       const target = await presenceTarget(ctx.db, conversationId);
-      if (target) await showPresence(ctx, target, settings, 'on');
+      // A business that stays silent shows no typing for the seconds the model is asked.
+      const presence: InboxAiSettings =
+        afterHours === 'stay_silent'
+          ? { ...settings, conversation: { ...settings.conversation, typingIndicator: false } }
+          : settings;
+      if (target) await showPresence(ctx, target, presence, 'on');
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
-      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route, {
-        db: ctx.db,
-        features: runtime.features,
-      });
+      const leads = await assessedLeads(ctx.db, runtime);
+      cause = 'unreachable';
+      decision = await decideTurn(
+        ctx.tenantId,
+        context,
+        claim.aiMode,
+        signal,
+        route,
+        { db: ctx.db, features },
+        {
+          leads,
+          lastAttempt: ctx.lastAttempt,
+          asked,
+          onEmergency: () => {
+            emergency = true;
+          },
+        },
+      );
+      cause = decision.cannotAnswer;
       if (target && decision.outcome !== 'replied') {
-        await showPresence(ctx, target, settings, 'off');
+        await showPresence(ctx, target, presence, 'off');
       }
     }
   } catch (error) {
-    await giveUp(ctx, records, claim, runtime.features);
+    if (emergency) await emergencyNow(ctx, records, claim, features);
+    await giveUp(ctx, records, claim, cause, features);
     throw error;
   }
 
-  // 7. The commit; who hears of a handover is read first, with no transaction open.
-  const turnId = newId();
+  // 7. The commit; who hears of it, and what a writer the model could not answer hears, is read
+  // first, with no transaction open.
+  let turnId = newId();
+  let notice: HandoffNotice | null = null;
   try {
-    let bookingId: string | null = null;
-    if (decision.handOver) {
-      // After the decision, so after the cancel of a booking the turn made.
-      const meeting = await meetingOf(ctx, records, conversationId, runtime.features);
-      if (meeting?.forCustomer && decision.text !== null && claim.aiMode === 'auto') {
-        const text = `${decision.text}\n\n${meetingForCustomer(meeting)}`;
-        decision = { ...decision, text };
-      } else {
-        bookingId = meeting?.bookingId ?? null;
+    if (cause !== null) {
+      notice = await unansweredNotice(ctx, records, conversationId, cause, features);
+      const said = await withNotice(ctx.db, conversationId, decision);
+      try {
+        await commitTurn(ctx, records, claim, said, notice, turnId);
+      } catch (error) {
+        if (!(error instanceof NoticeNotDue)) throw error;
+        // Another run wrote the notice meanwhile, or the AI was turned off: nothing is said.
+        turnId = newId();
+        await commitTurn(ctx, records, claim, withoutWord(decision), notice, turnId);
       }
+    } else {
+      if (decision.handOver) {
+        // After the decision, so after the cancel of a booking the turn made.
+        const meeting = await meetingOf(ctx, records, conversationId, features);
+        const told = meeting?.forCustomer && decision.text !== null && claim.aiMode === 'auto';
+        if (meeting && told) {
+          decision = { ...decision, text: `${decision.text}\n\n${meetingForCustomer(meeting)}` };
+        }
+        notice = await noticeOf(ctx, records, conversationId, told ? null : meeting);
+      }
+      await commitTurn(ctx, records, claim, decision, notice, turnId);
     }
-    const notice =
-      decision.handOver || (decision.outcome === 'limit' && !(await limitNoticed(ctx)))
-        ? await noticeOf(ctx, records, conversationId, bookingId)
-        : null;
-    await commitTurn(ctx, records, claim, decision, notice, turnId);
   } catch (error) {
     if (error instanceof TurnLost) {
       // Lost the race (a member paused it, the customer opted out, another turn answered):
       // nothing of the turn is written; the lease is given back for the next message.
       await releaseLease(ctx, claim);
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
+      if (error.reason === 'opted_out') {
+        if (emergency) await emergencyNow(ctx, records, claim, features);
+        else if (cause !== null) await tellUnanswered(ctx, conversationId, cause, notice);
+      }
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    await giveUp(ctx, records, claim, runtime.features);
+    if (emergency) await emergencyNow(ctx, records, claim, features);
+    await giveUp(ctx, records, claim, cause, features, turnId);
     throw error;
   }
 }
 
-/** The event of members told that the AI leaves a conversation to them. */
-export const INBOX_REPLY_LEFT = 'inbox.reply.left';
+/** The inbox's records of the run's tenant, through its system store. */
+const ownRecords = (ctx: JobContext): Promise<InboxRecords> =>
+  inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
 
 /**
- * A conversation the AI leaves alone only because a waiting message is marked `automated` (the
- * receiving server calls its sender forged): it stays unanswered and unread, and the members who hear
- * of a handover are told, once a UTC day and conversation. The AI is not paused, so nobody's forgery
- * silences it for the person: it goes on once a member answered, and in their other conversations.
+ * Whether one of the messages is more than a stop or start word (`optOutWordOf`), which waits for no
+ * answer. One without a text, or whose record cannot be read, is.
  */
-async function toldOfMarked(ctx: JobContext, conversationId: string): Promise<void> {
-  if (!(await markedOnly(ctx.db, conversationId))) return;
-  const day = replyHooks.now().toISOString().slice(0, 10);
-  const dedupeKey = `${INBOX_HANDOFF.key}:marked:${conversationId}:${day}`;
-  const [told] = await ctx.db.read((tx) =>
-    tx.query(
-      `select 1 from tenant.notifications
-        where tenant_id = $1::uuid and kind = $2 and dedupe_key = $3 limit 1`,
-      [tx.tenantId, INBOX_HANDOFF.key, dedupeKey],
-    ),
-  );
-  if (told) return;
-  const records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
-  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
-  await commitChange(ctx.db, {
-    actor: ctx.actor,
-    action: INBOX_REPLY_LEFT,
-    object: { kind: 'inbox_conversation', id: conversationId },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: (tx) => notifyHandoff(tx, notice, conversationId, dedupeKey),
-    audit: () => ({ conversationId, reason: 'automated' }),
-    events: () => [{ topic: INBOX_REPLY_LEFT, payload: { conversationId } }],
+async function moreThanWords(
+  records: InboxRecords,
+  messageIds: readonly string[],
+  settings: InboxAiSettings,
+): Promise<boolean> {
+  const { typeId, fields } = records.bindings.inbox_message;
+  const found = await records.store.getMany(typeId, [...messageIds]);
+  return messageIds.some((id) => {
+    const row = found.find((r) => r.id === id);
+    const body = row?.values[fields.body];
+    if (row?.values[fields.kind] !== 'text' || typeof body !== 'string') return true;
+    return optOutWordOf(body, settings.optOut) === null;
   });
 }
 
+/** Whether staff heard within the hour that the model could not answer this conversation. */
+const toldWhyUnanswered = (db: TenantDb, conversationId: string): Promise<boolean> =>
+  db.read(
+    async (tx) =>
+      (await staffTold(tx, conversationId, 'limit')) ||
+      (await staffTold(tx, conversationId, 'unreachable')),
+  );
+
+/** Staff are told that a message of a writer who opted out stands unanswered. */
+async function tellOptedOut(
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+): Promise<void> {
+  const notice = await unansweredNotice(ctx, records, conversationId, 'opted_out');
+  await tellUnanswered(ctx, conversationId, 'opted_out', notice);
+}
+
+/**
+ * Staff are told of a conversation the AI leaves alone only because a waiting message is marked
+ * `automated` (the receiving server calls its sender forged): it stays unanswered and unread, once an
+ * hour and conversation, and within the cap of its channels (`handoff.ts`). The AI is not paused, so
+ * nobody's forgery silences it for the person: it goes on once a member answered, and in their other
+ * conversations. Who hears of it is read anew by a later attempt when it cannot be read now: no
+ * handover and no notice to the writer stands for it.
+ */
+async function toldOfMarked(ctx: JobContext, conversationId: string): Promise<void> {
+  if (await ctx.db.read((tx) => staffTold(tx, conversationId, 'marked'))) return;
+  const records = await ownRecords(ctx);
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await tellUnanswered(ctx, conversationId, 'marked', notice);
+}
+
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */
-async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
+export async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime !== null && runtime.status === 'active' ? runtime : null;
 }
 
-/** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */
+/**
+ * The qualification settings when the tenant's leads are assessed (TINB4S06): the feature on in the
+ * runtime row this run read, and a stored lead binding that still fits. Only then has the turn
+ * `update_lead_fields`; else null.
+ */
+async function assessedLeads(
+  db: TenantDb,
+  runtime: TenantRuntime,
+): Promise<InboxLeadSettings | null> {
+  if (!runtime.features.includes('inbox.ai.leads')) return null;
+  if ((await readLeadBinding(db)).binding === null) return null;
+  return (await readLeadSettings(db)).settings;
+}
+
+/**
+ * A failed run: the lease back, and on the last attempt the turn `failed` and handed over. `cause`:
+ * the model could not answer, so the writer and staff hear of it (`recordFailure`); not when the
+ * turn `turnId` that says so is written already (cut off after its change).
+ */
 async function giveUp(
+  ctx: JobContext,
+  records: InboxRecords | null,
+  claim: ReplyClaim,
+  cause: CannotAnswerCause | null,
+  features: readonly string[],
+  turnId: string | null = null,
+): Promise<void> {
+  const { conversationId } = claim;
+  try {
+    await releaseLease(ctx, claim);
+    if (!ctx.lastAttempt) return;
+    if (cause !== null && turnId !== null) {
+      const outcome = await turnOutcome(ctx.db, turnId);
+      if (outcome !== null && outcome !== 'failed') return;
+    }
+    let notice: HandoffNotice | null = null;
+    if (records) {
+      notice =
+        cause === null
+          ? await noticeOf(
+              ctx,
+              records,
+              conversationId,
+              await meetingOf(ctx, records, conversationId, features),
+            )
+          : await unansweredNotice(ctx, records, conversationId, cause, features);
+    }
+    await recordFailure(ctx, records, claim, notice, cause);
+  } catch {
+    // The lease runs out by itself; the queue's failure is what the caller sees.
+  }
+}
+
+/**
+ * Staff are told now of the emergency the model named, whatever comes of the message: a later attempt
+ * may reach no model and know of none, and the cap of its channels could hold its notice back.
+ */
+async function emergencyNow(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
@@ -279,15 +449,10 @@ async function giveUp(
 ): Promise<void> {
   const { conversationId } = claim;
   try {
-    await releaseLease(ctx, claim);
-    if (ctx.lastAttempt) {
-      const meeting = records && (await meetingOf(ctx, records, conversationId, features));
-      const notice =
-        records && (await noticeOf(ctx, records, conversationId, meeting?.bookingId ?? null));
-      await recordFailure(ctx, records, claim, notice);
-    }
+    const meeting = records && (await meetingOf(ctx, records, conversationId, features));
+    await tellEmergency(ctx, claim, await noticeOf(ctx, records, conversationId, meeting));
   } catch {
-    // The lease runs out by itself; the queue's failure is what the caller sees.
+    // The run's own failure is what the caller sees; an attempt that hands over tells them.
   }
 }
 
@@ -297,19 +462,8 @@ const meetingOf = (
   records: InboxRecords,
   conversationId: string,
   features: readonly string[],
-) => liveMeeting(records, { db: ctx.db, features, conversationId, now: replyHooks.now() });
-
-/** Whether today's (UTC) daily-limit notice was sent in this tenant: at most one a day. */
-async function limitNoticed(ctx: JobContext): Promise<boolean> {
-  const [row] = await ctx.db.read((tx) =>
-    tx.query(
-      `select 1 from tenant.notifications
-        where tenant_id = $1::uuid and kind = $2 and dedupe_key = $3 limit 1`,
-      [tx.tenantId, INBOX_HANDOFF.key, aiLimitDedupeKey(replyHooks.now())],
-    ),
-  );
-  return row !== undefined;
-}
+): Promise<LiveMeeting | null> =>
+  liveMeeting(records, { db: ctx.db, features, conversationId, now: replyHooks.now() });
 
 /**
  * Who hears of a handover of `conversationId` (`inbox.handoff`), and of which live booking; none
@@ -317,17 +471,34 @@ async function limitNoticed(ctx: JobContext): Promise<boolean> {
  */
 async function noticeOf(
   ctx: JobContext,
-  records: InboxRecords,
+  records: InboxRecords | null,
   conversationId: string,
-  bookingId: string | null,
+  meeting: LiveMeeting | null = null,
 ): Promise<HandoffNotice | null> {
+  if (!records) return null;
   try {
     const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
-    return bookingId === null ? notice : { ...notice, bookingId };
+    return meeting === null ? notice : { ...notice, bookingId: meeting.bookingId };
   } catch {
     // A handover never waits for its notice: the bound `ai_state` and the hold still show it.
     return null;
   }
+}
+
+/**
+ * Who hears that a message stands unanswered, and with `features` of which live booking of the lead;
+ * null when staff were told within the hour.
+ */
+async function unansweredNotice(
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+  cause: UnansweredCause,
+  features: readonly string[] | null = null,
+): Promise<HandoffNotice | null> {
+  if (await ctx.db.read((tx) => staffTold(tx, conversationId, cause))) return null;
+  const meeting = features && (await meetingOf(ctx, records, conversationId, features));
+  return noticeOf(ctx, records, conversationId, meeting);
 }
 
 /**

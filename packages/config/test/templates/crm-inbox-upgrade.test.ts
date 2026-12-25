@@ -182,6 +182,18 @@ describe('the inbox types of the CRM template', () => {
       ['000000036306', 'last_message_preview', 'text'],
       ['000000036307', 'last_channel', 'choice'],
       ['000000036308', 'assignee', 'user'],
+      // TINB4S01: the qualification fields (crm-leads-upgrade.test.ts proves their upgrade).
+      ['000000036309', 'address', 'text'],
+      ['000000036310', 'service', 'text'],
+      ['000000036311', 'urgency', 'choice'],
+      ['000000036312', 'budget', 'money'],
+      ['000000036313', 'score', 'number'],
+      ['000000036314', 'qualified', 'boolean'],
+      ['000000036315', 'status', 'choice'],
+      ['000000036316', 'reasons', 'longText'],
+      ['000000036317', 'missing', 'longText'],
+      ['000000036318', 'assessed_at', 'dateTime'],
+      ['000000036319', 'merged_into', 'reference'],
     ]);
     const byId = (id: string) => full.objects.find((o) => o.id === `${P}${id}`)?.body;
     expect(byId('000000036201')).toMatchObject({

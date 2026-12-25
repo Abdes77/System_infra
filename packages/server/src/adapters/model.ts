@@ -869,6 +869,14 @@ export interface ModelStepsInput {
   tools: ToolSet | (() => ToolSet);
   /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
   maxSteps: number;
+  /**
+   * As `askModel`: forces the model to call this one tool (structured output). The run is then one
+   * step, whatever `maxSteps` says, and that step carries the choice instead of the last-step note.
+   * An answer without that call is the SDK's `ToolChoiceViolationError` (its tokens in `spent`).
+   * To a model that takes no forced choice the provider sends `auto`, so the caller's prompt has to
+   * ask for the tool too.
+   */
+  toolChoice?: { tool: string };
   /** Checked after each step that called tools, besides `maxSteps`: true ends the run. */
   stopWhen?: () => boolean;
   /** Replaces `LAST_STEP_NOTE` in the instructions of the last step. */
@@ -1192,6 +1200,8 @@ async function stepsRun(
   const spentBefore = spent.tokens;
   const turns: ModelTurn[] = [];
   const prompts: StepPrompt[] = [];
+  const forced = input.toolChoice;
+  const maxSteps = forced ? 1 : input.maxSteps;
   const lastSystem = `${input.system}\n\n${input.lastStepNote ?? LAST_STEP_NOTE}`;
   // A task's system text carries the cache mark, as `sdkTurn`'s; a run without one sends it plain.
   const instructions = (content: string): string | SystemModelMessage =>
@@ -1205,9 +1215,8 @@ async function stepsRun(
       instructions: instructions(input.system),
       messages: input.messages,
       tools,
-      stopWhen: stopWhen
-        ? [stepCountIs(input.maxSteps), () => stopWhen()]
-        : stepCountIs(input.maxSteps),
+      stopWhen: stopWhen ? [stepCountIs(maxSteps), () => stopWhen()] : stepCountIs(maxSteps),
+      ...(forced ? { toolChoice: { type: 'tool', toolName: forced.tool } } : {}),
       maxOutputTokens: outputCap(input.maxOutputTokens, settings.maxOutputTokens),
       // The provider sends it as `output_config.effort`, as for an `askModel` turn of a task.
       ...(tasked ? { providerOptions: { anthropic: { effort: settings.effort } } } : {}),
@@ -1218,14 +1227,23 @@ async function stepsRun(
       }),
       ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
       prepareStep: ({ stepNumber, messages }) => {
-        const last = stepNumber >= input.maxSteps - 1;
+        const last = !forced && stepNumber >= maxSteps - 1;
         prompts[stepNumber] = { system: last ? lastSystem : input.system, messages: [...messages] };
         return last ? { toolChoice: 'none', instructions: instructions(lastSystem) } : undefined;
       },
+      // An answer without the forced call throws before its step ends (`ToolChoiceViolationError`),
+      // so the tokens of a forced step are counted when the call returns.
+      ...(forced
+        ? {
+            onLanguageModelCallEnd: (call) => {
+              spent.tokens += call.usage.totalTokens ?? 0;
+            },
+          }
+        : {}),
       onStepEnd: (step) => {
         const turn = stepTurn(step);
         turns.push(turn);
-        spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
+        if (!forced) spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
         const prompt = prompts[step.stepNumber] ?? {
           system: input.system,
           messages: [...input.messages],

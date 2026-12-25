@@ -35,7 +35,7 @@
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FEATURE_KEYS, type Pin } from '@erp/config';
@@ -78,6 +78,8 @@ import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
 import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
+import { bindLeads } from '../../src/inbox/leads/binding.ts';
+import { suggestMerge } from '../../src/inbox/leads/match.ts';
 import { GRAPH_HOST } from '../../src/inbox/meta/graph.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
@@ -193,6 +195,11 @@ async function whatsappConnection(
 }
 const hex = (n: number): string => newId().replaceAll('-', '').slice(-n);
 const en = (text: string) => ({ en: text });
+/** The lead map of the CRM template (TINB4S08). */
+const leadMap = JSON.parse(
+  readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'),
+) as unknown;
+
 /** The inbox's record types of the CRM template (docs/design/part-36.md 4.2 and 13 L1). */
 const INBOX_TYPE_IDS = [
   '0190f200-0000-7000-8000-000000036001',
@@ -1013,9 +1020,10 @@ async function buildTenant(
     },
     { features: FEATURE_KEYS },
   );
-  // The inbox bound to the published types, and a test channel made the way
+  // The inbox and its lead assessment bound to the published types, and a test channel made the way
   // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
   await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
+  await bindLeads(db, actor, await publishedSchema(seeded.tenantId), leadMap);
   const inboxChannel = await createChannel(db, actor, {
     kind: 'test',
     name: `${sentinel} test channel`,
@@ -1641,6 +1649,8 @@ async function buildTenant(
     inboxWidgetChannelId: widgetChannel.id,
     inboxWidgetChannelVersion: widgetChannel.version,
     inboxLeadId: inbox.leadId,
+    inboxOtherLeadId: inbox.otherLeadId,
+    inboxSuggestionId: inbox.suggestionId,
     inboxConversationId: inbox.conversationId,
     inboxConversationVersion: 0,
     inboxMessageId: inbox.messageId,
@@ -1747,6 +1757,8 @@ async function buildTenant(
       ids.inboxWidgetChannelId,
       widgetChannel.externalId,
       ids.inboxLeadId,
+      ids.inboxOtherLeadId,
+      ids.inboxSuggestionId,
       ids.inboxConversationId,
       ids.inboxMessageId,
       ids.inboxFailedMessageId,
@@ -1998,30 +2010,29 @@ export async function seedAssistantFiles(
 }
 
 /**
- * The inbox's records of a tenant (TINBS17): an inbound message from a customer named after the
- * sentinel, staged on the tenant's test channel and stored by the ingest (a lead, its
- * conversation and the message), then an outbound reply the send job failed (`failed`, so
- * `inbox.messages.retry` has one to queue again).
+ * An inbound message from the customer `name` of a tenant, staged on its test channel and stored by
+ * the ingest: a lead, its conversation and the message.
  */
-async function seedInbox(
+async function receiveFrom(
   db: TenantDb,
   tenantId: string,
   sentinel: string,
   channelId: string,
-): Promise<{ leadId: string; conversationId: string; messageId: string; failedMessageId: string }> {
+  name: string,
+): Promise<{ leadId: string; conversationId: string; messageId: string }> {
   const staged = await stageInbound(
     db,
     { id: channelId, kind: 'test' },
     {
       channel: 'test',
       externalAccountId: `${sentinel}-test-account`,
-      externalMessageId: `${sentinel}-message-1`,
+      externalMessageId: `${sentinel}-message-of-${name}`,
       externalThreadId: null,
       sender: {
-        externalId: `${sentinel}-customer`,
-        displayName: `${sentinel} customer`,
+        externalId: `${sentinel}-${name}`,
+        displayName: `${sentinel} ${name}`,
         phone: null,
-        email: `customer@${sentinel}.example.test`,
+        email: `${name}@${sentinel}.example.test`,
       },
       sentAt: new Date().toISOString(),
       kind: 'text',
@@ -2068,11 +2079,40 @@ async function seedInbox(
   if (stored?.state !== 'stored' || !stored.lead_id) {
     throw new Error(`world: the ingest left the message ${stored?.state ?? 'missing'}`);
   }
+  return {
+    leadId: stored.lead_id,
+    conversationId: stored.conversation_id,
+    messageId: staged.messageId,
+  };
+}
+
+/**
+ * The inbox's records of a tenant (TINBS17): a message from a customer named after the sentinel, then
+ * an outbound reply the send job failed (`failed`, so `inbox.messages.retry` has one to queue
+ * again); and a second customer, with the open suggestion that the two leads are one person
+ * (TINB4S08: `conversation_key`, which no job merges without a member; both are proven people, so
+ * only a confirmed merge joins them).
+ */
+async function seedInbox(
+  db: TenantDb,
+  tenantId: string,
+  sentinel: string,
+  channelId: string,
+): Promise<{
+  leadId: string;
+  conversationId: string;
+  messageId: string;
+  failedMessageId: string;
+  otherLeadId: string;
+  suggestionId: string;
+}> {
+  const other = await receiveFrom(db, tenantId, sentinel, channelId, 'neighbour');
+  const first = await receiveFrom(db, tenantId, sentinel, channelId, 'customer');
   const { store } = await inboxRecords(tenantId, { requestId: actor.requestId });
   const reply = await queueOutbound(
     db,
     actor,
-    { conversationId: stored.conversation_id, author: 'system', text: `${sentinel} reply` },
+    { conversationId: first.conversationId, author: 'system', text: `${sentinel} reply` },
     store,
   );
   await commitChange(db, {
@@ -2092,11 +2132,28 @@ async function seedInbox(
     audit: () => ({}),
     events: () => [{ topic: 'k1.inbox.failed', payload: { messageId: reply.messageId } }],
   });
+  const suggestionId = await commitChange(db, {
+    actor,
+    action: 'k1.inbox.suggest',
+    object: { kind: 'lead', id: first.leadId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) =>
+      suggestMerge(tx, {
+        leadId: first.leadId,
+        otherLeadId: other.leadId,
+        reason: 'conversation_key',
+        keyKind: 'phone',
+      }),
+    audit: () => ({}),
+    events: () => [{ topic: 'k1.inbox.suggested', payload: { leadId: first.leadId } }],
+  });
+  if (!suggestionId) throw new Error('world: the merge suggestion was not written');
   return {
-    leadId: stored.lead_id,
-    conversationId: stored.conversation_id,
-    messageId: staged.messageId,
+    ...first,
     failedMessageId: reply.messageId,
+    otherLeadId: other.leadId,
+    suggestionId,
   };
 }
 

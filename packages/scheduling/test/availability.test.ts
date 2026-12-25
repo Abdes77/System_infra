@@ -204,6 +204,18 @@ describe('free slots from the settings', () => {
     expect(friday[0]).toBe(12);
   });
 
+  it('does not take a five-digit house number for the ZIP code', () => {
+    expect(zipCodeOf('12345 Research Blvd, Austin')).toBeNull();
+    expect(zipCodeOf(' 12345 Research Blvd, Austin, TX 78759-1234')).toBe('78759');
+    expect(zipCodeOf('78704 Austin')).toBe('78704');
+  });
+
+  it('does not take digits after a number and a hyphen for the ZIP code', () => {
+    expect(zipCodeOf('10 Main St Unit 5-12345, Austin')).toBeNull();
+    expect(zipCodeOf('78704-12345 Austin')).toBe('78704');
+    expect(zipCodeOf('Austin, TX-78704')).toBe('78704');
+  });
+
   it('holds the arrival window plus the meeting, and labels the window', () => {
     const found = slots({ overrides: { 'scheduling.arrival_window_minutes': 120 } });
     const thursday = found.filter((slot) => slot.date === '2026-11-12');

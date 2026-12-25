@@ -27,6 +27,7 @@ export { type Preference, parsePreference, type SlotMoment } from './preference.
 export {
   type SchedulingValues,
   type SlotRules,
+  STREET_WORDS,
   slotRules,
   type TravelRule,
   type TravelRuleMatch,

@@ -41,6 +41,7 @@ export {
 } from './store/audit-detail.ts';
 export {
   applyDefaults,
+  type ComputeContext,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,

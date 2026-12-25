@@ -460,8 +460,18 @@ describe.each(['google_calendar', 'microsoft_calendar'] as const)(
 );
 
 describe('a handover with a live booking', () => {
+  const UNANSWERED = 'inbox.unanswered';
+  const RECEIVED = 'inbox.message.received';
   const NOTICE = inboxText('ai.handoff.customerNotice');
   const BODY = notificationText('inbox.handoff.body');
+  // The model could not be reached to the last attempt (TINB4S06d): staff are told why the message
+  // stands unanswered instead, and the customer gets the fixed notice, which names no meeting.
+  const UNREACHABLE = notificationText('inbox.unanswered.body.unreachable');
+  const FIXED_NOTICE = inboxText('ai.cannotAnswer.notice', {
+    safety: inboxText('ai.cannotAnswer.safety', {
+      number: inboxText('ai.cannotAnswer.numberLocal'),
+    }),
+  });
   /** A reply the guard refuses: a price the business never gave. */
   const REFUSED = say('You are booked, and a full roof replacement costs $500.');
   const HANDOFF = callTools({
@@ -518,21 +528,22 @@ describe('a handover with a live booking', () => {
       text: records.find((r) => r.id === id)?.values[body],
     }));
   }
-  /** What the administrator reads of the handover of the conversation. */
-  async function toldMember(conversationId: string) {
+  /** What the administrator reads of the handover of the conversation, or of the notice `kind`. */
+  async function toldMember(conversationId: string, kind = 'inbox.handoff') {
     const { items } = await call<{
       items: { kind: string; recordId: string | null; body: string | null }[];
     }>(w, 'notifications.list', {});
-    const found = items.filter((n) => n.kind === 'inbox.handoff' && n.recordId === conversationId);
-    expect(found).toHaveLength(1);
+    // One notice in all, whatever its kind: nobody is told twice.
+    const found = items.filter((n) => n.recordId === conversationId && n.kind !== RECEIVED);
+    expect(found.map((n) => n.kind)).toEqual([kind]);
     return found[0]?.body;
   }
-  const subjectOf = async (conversationId: string) => {
+  const subjectOf = async (conversationId: string, kind = 'inbox.handoff') => {
     const [row] = await rows<{ subject: Record<string, unknown> }>(
       w.t,
       `select subject from tenant.notifications
-        where tenant_id = $1::uuid and kind = 'inbox.handoff' and record_id = $2::uuid limit 1`,
-      [conversationId],
+        where tenant_id = $1::uuid and kind = $3 and record_id = $2::uuid limit 1`,
+      [conversationId, kind],
     );
     return row?.subject;
   };
@@ -589,9 +600,11 @@ describe('a handover with a live booking', () => {
     const conversationId = await writes(w, 'model-fails');
     await expect(reply(w, conversationId, then(booking(when), fails))).rejects.toThrow();
     await expect(reply(w, conversationId, [fails], true)).rejects.toThrow();
-    expect(await sent(conversationId)).toEqual([]);
+    expect((await sent(conversationId)).map((m) => m.text)).toEqual([FIXED_NOTICE]);
     expect(await pausedBy(conversationId)).toBe('ai');
-    expect(await toldMember(conversationId)).toBe(`${BODY} ${namedToMembers(when.label)}`);
+    expect(await toldMember(conversationId, UNANSWERED)).toBe(
+      `${UNREACHABLE} ${namedToMembers(when.label)}`,
+    );
 
     // The email of the notification says the same.
     const { typeId } = w.t.bindings.inbox_conversation;
@@ -604,11 +617,11 @@ describe('a handover with a live booking', () => {
     const mail = await renderNotification(
       {
         id: newId(),
-        kind: 'inbox.handoff',
+        kind: UNANSWERED,
         actorUserId: null,
         typeId,
         recordId: conversationId,
-        subject: await subjectOf(conversationId),
+        subject: await subjectOf(conversationId, UNANSWERED),
         text: null,
       },
       access?.store as RecordStore,
@@ -616,13 +629,13 @@ describe('a handover with a live booking', () => {
       new Map(),
       w.t.tenantId,
     );
-    expect(mail.body).toBe(`${BODY} ${namedToMembers(when.label)}`);
+    expect(mail.body).toBe(`${UNREACHABLE} ${namedToMembers(when.label)}`);
 
     // The notification holds ids only, and each reader's own store decides what it says.
     const [hold] = await live(conversationId);
     const bookingId = hold?.booking_id as string;
-    const subject = await subjectOf(conversationId);
-    expect(subject).toEqual({ conversationId, bookingId });
+    const subject = await subjectOf(conversationId, UNANSWERED);
+    expect(subject).toEqual({ conversationId, cause: 'unreachable', bookingId });
     const { status, starts_at } = w.schedule.bindings?.schedule_booking.fields ?? {};
     const says = (options: Parameters<typeof memberOf>[1]) =>
       meetingForMember(subject, w.t.tenantId, memberOf(w.schedule, options).store);
@@ -635,7 +648,7 @@ describe('a handover with a live booking', () => {
 
     // A member cancels it: a later look at the same notification says nothing of it.
     await call(w, 'schedule.cancel', { bookingId });
-    expect(await toldMember(conversationId)).toBe(BODY);
+    expect(await toldMember(conversationId, UNANSWERED)).toBe(UNREACHABLE);
   });
 
   it('an unbound schedule: the handover happens and says nothing about a meeting', async () => {
@@ -908,6 +921,27 @@ describe('a handover with a live booking', () => {
       expect(kept.filter((text) => /PLANTED|DATED/.test(text)).length).toBeGreaterThanOrEqual(2);
     });
 
+    // TINB4's merge with the booking tools.
+    it('an emergency in a mail that proves nobody is read, without the tools, and reaches the members', async () => {
+      const v = await booker();
+      const text = 'I smell gas in my house! URGENT-WORDS';
+      await mail({ from: v.address, inReplyTo: v.messageId, text });
+      const prompts: string[] = [];
+      await reply(w, v.conversationId, [
+        (options) => {
+          expect((options.tools ?? []).filter((t) => /meeting|times/.test(t.name))).toEqual([]);
+          prompts.push(JSON.stringify(options.prompt));
+          return callTools({
+            name: 'handoff_to_human',
+            input: { reason: 'Gas smell.', urgency: 'high' },
+          });
+        },
+        say('Please leave the house now and call 911 from outside.'),
+      ]);
+      expect(prompts.join()).toContain('URGENT-WORDS');
+      expect(await toldMember(v.conversationId)).toBe(BODY);
+    });
+
     it('no tools while a message of the conversation is half taken in, and it is not on show', async () => {
       const v = await booker();
       const more = { from: v.address, inReplyTo: v.messageId };
@@ -998,6 +1032,55 @@ describe('a handover with a live booking', () => {
     });
   });
 
+  // TINB4's merge with the booking tools: after hours the model is asked only for an emergency.
+  it.each(['silent', 'auto_reply'])(
+    'after hours (%s) a turn has no booking tool: the customer would not hear of the meeting',
+    async (afterHoursMode) => {
+      const hours = (value: object) =>
+        inChange(w.t.db, (tx) =>
+          tx.query(
+            `update tenant.inbox_settings set ai = jsonb_set(ai, '{hours}', $2::jsonb)
+              where tenant_id = $1::uuid`,
+            [tx.tenantId, JSON.stringify(value)],
+          ),
+        );
+      const conversationId = await writes(w, `closed-${afterHoursMode}`);
+      const tools: string[] = [];
+      await hours({ weekly: {}, usFederalHolidays: false, afterHoursMode });
+      try {
+        await reply(w, conversationId, [
+          (options) => {
+            tools.push(...(options.tools ?? []).map((tool) => tool.name));
+            return DONE;
+          },
+        ]);
+      } finally {
+        await hours({ afterHoursMode: 'normal' });
+      }
+      expect(tools).toContain('handoff_to_human');
+      expect(tools.filter((name) => /meeting|times/.test(name))).toEqual([]);
+      expect(await live(conversationId)).toEqual([]);
+      expect((await sent(conversationId)).map((m) => m.text)).not.toContain(
+        'Thanks, that is noted.',
+      );
+    },
+  );
+
+  it('an emergency whose call breaks off after a booking: the members hear of both at once', async () => {
+    const when = { label: '' };
+    const conversationId = await writes(w, 'urgent-booked');
+    const urgent = callTools({
+      name: 'handoff_to_human',
+      input: { reason: 'Gas smell.', urgency: 'high' },
+    });
+    await expect(reply(w, conversationId, [...then(booking(when), urgent), fails])).rejects.toThrow(
+      'the model is gone',
+    );
+    expect(await toldMember(conversationId)).toBe(`${BODY} ${namedToMembers(when.label)}`);
+    await expect(reply(w, conversationId, [fails], true)).rejects.toThrow('the model is gone');
+    expect(await toldMember(conversationId)).toBe(`${BODY} ${namedToMembers(when.label)}`);
+  });
+
   it('no booking: every text is as before', async () => {
     const refused = await writes(w, 'none-refused');
     await reply(w, refused, [REFUSED]);
@@ -1005,8 +1088,10 @@ describe('a handover with a live booking', () => {
     expect(await subjectOf(refused)).toEqual({ conversationId: refused });
     const failed = await writes(w, 'none-failed');
     await expect(reply(w, failed, [fails], true)).rejects.toThrow();
-    expect(await subjectOf(failed)).toEqual({ conversationId: failed });
-    expect(await toldMember(failed)).toBe(BODY);
+    const cause = { cause: 'unreachable' };
+    expect(await subjectOf(failed, UNANSWERED)).toEqual({ conversationId: failed, ...cause });
+    expect(await toldMember(failed, UNANSWERED)).toBe(UNREACHABLE);
+    expect((await sent(failed)).map((m) => m.text)).toEqual([FIXED_NOTICE]);
   });
 
   it('a draft turn sends the customer nothing: the members are told, and the draft stays', async () => {

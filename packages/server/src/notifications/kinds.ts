@@ -35,8 +35,12 @@ export interface NotificationKindDef {
   defaults: Channels;
   /** Catalog key of the title; `<titleKey>.noRecord` is the title without a readable record. */
   titleKey: string;
+  /** The title's catalog key for a stored `subject`, when the text depends on it; else `titleKey`. */
+  titleKeyOf?: (subject: unknown) => string | undefined;
   /** Catalog key of the body, if the kind has one. */
   bodyKey?: string;
+  /** The body's catalog key for a stored `subject`, when the text depends on it; else `bodyKey`. */
+  bodyKeyOf?: (subject: unknown) => string | undefined;
   /**
    * A sentence after the body about what the subject names, made when the notification is read,
    * through the reader's `store`; null for none. Never asked for a record the reader may not read.
@@ -184,12 +188,13 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
 /**
  * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
- * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
- * `inbox.handoff:ai_limit:<day>`), when the tenant's daily AI limit stopped a turn. For the
+ * failed guard, the reply limit, a last failure that was not the model's). For the
  * conversation's assignee when they may read it now, else the members with the update right on
  * conversations who may read it. The record is the conversation; the subject holds its id, and the
  * id of a live booking the AI made for the lead when the handover told the customer nothing
- * (TSCH2S06b): the body names that meeting as the reader's own store gives it.
+ * (TSCH2S06b): the body names that meeting as the reader's own store gives it. Raised too for a
+ * conversation the AI leaves alone because a forged message waits in it (bundle 4; `subject.cause`
+ * `marked`), which has a cap of its own, of the size of the one of `inbox.unanswered` below.
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',
@@ -199,6 +204,45 @@ export const INBOX_HANDOFF = defineNotificationKind({
   bodyKey: 'inbox.handoff.body',
   bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
+
+const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out', 'more', 'more_messages'];
+
+/** The `cause` of a stored `inbox.unanswered`, or undefined. */
+const unansweredCause = (subject: unknown): string | undefined => {
+  const cause = (subject as { cause?: unknown } | null)?.cause;
+  return typeof cause === 'string' && UNANSWERED_CAUSES.includes(cause) ? cause : undefined;
+};
+
+/**
+ * A customer's message stands unanswered and why (TINB4S06d): the tenant's daily AI limit is used
+ * up, the AI could not be reached to the reply job's last attempt, or the writer opted out of the
+ * AI's answers. Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
+ * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
+ * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of
+ * the lead's live booking.
+ *
+ * Of website chats only the first few an hour are told one by one (TINB4S08b). The cause `more` stands
+ * for the others: one notice per recipient and hour, about no record, whose `count` is brought up to
+ * date. `more_messages` is the same for all other channels together (TINB4S08c). The notice of a held
+ * back conversation is a row with no channel on, with the hour's id as `window`.
+ */
+export const INBOX_UNANSWERED = defineNotificationKind({
+  key: 'inbox.unanswered',
+  feature: 'inbox.ai.reply',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'inbox.unanswered.title',
+  bodyKey: 'inbox.unanswered.body',
+  titleKeyOf: (subject) => {
+    const cause = unansweredCause(subject);
+    return cause?.startsWith('more') ? `inbox.unanswered.title.${cause}` : undefined;
+  },
+  bodyKeyOf: (subject) => {
+    const cause = unansweredCause(subject);
+    return cause === undefined ? undefined : `inbox.unanswered.body.${cause}`;
+  },
+  bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
+});
+
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
 // comment's id only; its text never leaves the timeline (2.4).

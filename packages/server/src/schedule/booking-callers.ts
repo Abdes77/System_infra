@@ -8,8 +8,11 @@
 // - A lead and a visitor act through the schedule's system store (`scheduleRecords`) and hold one
 //   future booking; a user acts only through their own store and actor, so never gets more than
 //   their own rights.
+// - A lead that was merged into another while its call ran books nothing (`gone`, asked under the
+//   booking lock): its bookings are the other lead's by then, and so is the next call.
 // - Only a slot offered to that same caller (offers.ts) and free at that moment is booked; a lead
-//   or visitor cancels only the bookings the system made for them (`callerBookings`).
+//   or visitor cancels only the bookings the system made for them (`callerBookings`), and the one they
+//   name when they have several (after a merge of two leads): none is cancelled for the other's sake.
 // - A refusal is an answer (`refused` and a code), the same for "unknown" and "not yours". What
 //   the record store refuses is thrown unchanged. No answer, audit row, event or error holds a
 //   token, its hash, a lead's id or a caller's key.
@@ -60,6 +63,8 @@ export type BookingCaller =
       features: readonly string[];
       leadId: string;
       conversationId: string;
+      /** Whether the lead is part of another by now (`HoldCaller.gone`): the inbox knows. */
+      gone: NonNullable<HoldCaller['gone']>;
     }
   | { kind: 'website_visitor'; db: TenantDb; features: readonly string[]; visitorToken: string }
   | {
@@ -78,6 +83,7 @@ export type BookingRefusal =
   | 'schedule_slot_unavailable'
   | 'schedule_day_full'
   | 'schedule_caller_booked'
+  | 'schedule_several_bookings'
   | 'schedule_nothing_to_cancel';
 
 /** One of the caller's own bookings; the times are null when the caller may not read them. */
@@ -93,6 +99,8 @@ export interface Refused {
   code: BookingRefusal;
   /** With `schedule_caller_booked`: the booking the caller has, when its record can be read. */
   booking?: CallerBooking;
+  /** Beside `booking`: the caller's other live bookings, when a merge left them more than one. */
+  others?: CallerBooking[];
 }
 
 export interface OfferTimesInput {
@@ -131,8 +139,10 @@ export interface Cancelled {
 }
 export interface Live {
   status: 'live';
-  /** The caller's live future booking (they hold at most one); null without one. */
+  /** The caller's next live future booking (more than one only after a merge); null without one. */
   booking: CallerBooking | null;
+  /** Their other live future bookings, by start; absent without any. */
+  others?: CallerBooking[];
 }
 
 const SCHEDULE_FEATURE = 'schedule.core';
@@ -203,11 +213,13 @@ function proofOf(caller: BookingCaller): Proof {
     throw new ForbiddenError();
   };
   switch (caller.kind) {
-    case 'inbox_lead':
+    case 'inbox_lead': {
+      const key = id(caller.leadId);
       return {
         offers: { kind: 'inbox_lead', key: id(caller.conversationId) },
-        holder: { kind: 'inbox_lead', key: id(caller.leadId) },
+        holder: { kind: 'inbox_lead', key, gone: caller.gone },
       };
+    }
     case 'website_visitor': {
       if (!isPortalToken(caller.visitorToken)) throw new ForbiddenError();
       const key = portalTokenHash(caller.visitorToken);
@@ -262,10 +274,14 @@ async function reachOf(caller: BookingCaller): Promise<Reach | null> {
 
 // ---------- answers ----------
 
-const refused = (code: BookingRefusal, booking?: CallerBooking): Refused => ({
+const refused = (
+  code: BookingRefusal,
+  [booking, ...others]: readonly CallerBooking[] = [],
+): Refused => ({
   status: 'refused',
   code,
   ...(booking ? { booking } : {}),
+  ...(others.length > 0 ? { others } : {}),
 });
 
 /** What an answered booking is read with. */
@@ -332,8 +348,13 @@ export async function offerTimes(
   if (reach === null) return refused('schedule_unavailable');
   const { count, preference, from, days } = checked(OfferInput, input);
   const { db, store, bindings, settings } = reach;
-  const [own] = await ownBookings(reach, now);
-  if (own) return refused('schedule_caller_booked', bookingOf(reach, own));
+  const own = await ownBookings(reach, now);
+  if (own.length > 0) {
+    return refused(
+      'schedule_caller_booked',
+      own.map((record) => bookingOf(reach, record)),
+    );
+  }
 
   const { timeZone } = settings.rules;
   const free = await scheduleSlots({
@@ -388,6 +409,9 @@ function refusalOf(error: unknown): BookingRefusal | null {
   if (error instanceof ScheduleBindingError) return 'schedule_unavailable';
   if (!(error instanceof ValidationError)) return null;
   const [issue] = error.issues;
+  if (issue?.path === 'slotId' && issue.code === 'schedule_caller_gone') {
+    return 'schedule_unavailable';
+  }
   return issue?.path === 'slotId' && BOOK_REFUSALS.includes(issue.code)
     ? (issue.code as BookingRefusal)
     : null;
@@ -433,8 +457,11 @@ function answerOf(
     return span !== null && slotIdOf(span.start) === slotId;
   });
   if (same) return { status: 'booked', repeated: true, booking: bookingOf(reach, same) };
-  const [other] = own;
-  return other ? refused('schedule_caller_booked', bookingOf(reach, other)) : null;
+  if (own.length === 0) return null;
+  return refused(
+    'schedule_caller_booked',
+    own.map((record) => bookingOf(reach, record)),
+  );
 }
 
 /**
@@ -549,9 +576,11 @@ async function cancelOwn(reach: Reach, bookingId: string): Promise<RecordRow> {
 }
 
 /**
- * Cancels: for a lead or visitor their live future bookings, `bookingId` only narrowing them (an
- * unknown id and another's are the same `schedule_nothing_to_cancel`); for a user the booking
- * `bookingId`, as far as their own store lets them read and update it.
+ * Cancels: for a lead or visitor their live future booking, or of several the one `bookingId` names
+ * (an unknown id and another's are the same `schedule_nothing_to_cancel`); for a user the booking
+ * `bookingId`, as far as their own store lets them read and update it. A lead or visitor with several
+ * who names none cancels nothing (`schedule_several_bookings`, with all of them): they may mean one,
+ * and "another time" is a cancel first.
  */
 export async function cancelBookings(
   caller: BookingCaller,
@@ -573,6 +602,12 @@ export async function cancelBookings(
     (record) => bookingId === undefined || record.id === bookingId,
   );
   if (own.length === 0) return refused('schedule_nothing_to_cancel');
+  if (own.length > 1) {
+    return refused(
+      'schedule_several_bookings',
+      own.map((record) => bookingOf(reach, record)),
+    );
+  }
   const bookings: CallerBooking[] = [];
   for (const { id } of own) bookings.push(bookingOf(reach, await cancelOwn(reach, id)));
   return { status: 'cancelled', bookings };
@@ -591,8 +626,9 @@ const isOver = ({ endsAt }: CallerBooking, now: Date): boolean =>
 export async function liveBooking(caller: BookingCaller, now: Date): Promise<Live | Refused> {
   const reach = await reachOf(caller);
   if (reach === null) return refused('schedule_unavailable');
-  const [own] = await ownBookings(reach, now);
-  return { status: 'live', booking: own ? bookingOf(reach, own) : null };
+  const own = await ownBookings(reach, now);
+  const [booking = null, ...others] = own.map((record) => bookingOf(reach, record));
+  return { status: 'live', booking, ...(others.length > 0 ? { others } : {}) };
 }
 
 /**

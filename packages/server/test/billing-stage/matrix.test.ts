@@ -143,7 +143,8 @@ describe('the classification of the contract', () => {
       formulas.status offline.policy offline.devices offline.devicesAll offline.check settings.module.get
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       schedule.calendars.list
-      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+      inbox.ai.settings.get inbox.leads.settings.get inbox.leads.assessment.get
+      inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
@@ -160,6 +161,7 @@ describe('the classification of the contract', () => {
       'ai.converse',
       'billing.change',
       'billing.checkout',
+      'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
     ];

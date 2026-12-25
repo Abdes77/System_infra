@@ -36,6 +36,11 @@ export type HoldSource = 'manual' | 'ai' | 'calendly';
 export interface HoldCaller {
   kind: 'inbox_lead' | 'website_visitor';
   key: string;
+  /**
+   * Asked under the booking lock when the system books for them: whether the caller is nobody's any
+   * more, as a lead that is part of another by now (`moveCallerHolds`). Plain reads only.
+   */
+  gone?: (tx: TenantWriteTx) => Promise<boolean>;
 }
 
 /** A hold to insert, or, when a hold of `bookingId` exists, its new times and state (a move). */
@@ -67,13 +72,17 @@ export interface HoldOptions {
   /** Refuse a hold on a local day that has `maxPerDay` live holds (`schedule_day_full`). */
   dayLimit: boolean;
   /**
-   * Refuse a hold with a `caller` that has another live hold ending after `now`
-   * (`schedule_caller_booked`).
+   * Refuse a hold with a `caller` that is gone (`schedule_caller_gone`), or has another live hold
+   * ending after `now` (`schedule_caller_booked`).
    */
   callerLimit?: { now: Date };
 }
 
-export type HoldRefusal = 'schedule_slot_taken' | 'schedule_day_full' | 'schedule_caller_booked';
+export type HoldRefusal =
+  | 'schedule_slot_taken'
+  | 'schedule_day_full'
+  | 'schedule_caller_booked'
+  | 'schedule_caller_gone';
 export type HoldResult = { written: true } | { refused: HoldRefusal };
 
 const LOCK = `select bindings from tenant.schedule_settings
@@ -112,8 +121,9 @@ const validDate = (value: unknown): value is Date =>
  * 1. locks the tenant's `tenant.schedule_settings` row `for update` (its version is never
  *    bumped); no row, or a row without a binding, throws `ScheduleBindingError`
  *    `schedule_not_bound`;
- * 2. with `callerLimit` and a `hold.caller`, refuses (`schedule_caller_booked`) when another live
- *    hold of the same caller (kind and key) ends after `callerLimit.now`;
+ * 2. with `callerLimit` and a `hold.caller`, refuses `schedule_caller_gone` when that caller says so,
+ *    and `schedule_caller_booked` when another live hold of the same caller (kind and key) ends
+ *    after `callerLimit.now`;
  * 3. with `refuseOverlap`, refuses (`schedule_slot_taken`) when any other live hold, of any
  *    source, has a buffered span overlapping the new buffered span;
  * 4. with `dayLimit` and a `maxPerDay`, refuses (`schedule_day_full`) when the local day of the
@@ -146,6 +156,7 @@ export async function writeHold(
   const [own] = await tx.query<{ state: string }>(OWN, [tx.tenantId, hold.bookingId]);
 
   if (options.callerLimit && hold.caller) {
+    if (await hold.caller.gone?.(tx)) return { refused: 'schedule_caller_gone' };
     const booked = await tx.query(CALLER_BOOKED, [
       tx.tenantId,
       hold.bookingId,
@@ -205,6 +216,35 @@ export async function writeHold(
     ]);
   }
   return { written: true };
+}
+
+/**
+ * Gives every hold the system made for the caller `from` to `to`, of the same kind, inside the caller's
+ * change: two callers turned out to be one person (the merge of two leads, `inbox/leads/merge.ts`).
+ * No hold is changed otherwise or cancelled, so when both had a future booking, `to` has two, and
+ * books no other while one of them is ahead. A cancelled hold moves too: `writeHold` may take it again.
+ *
+ * Under the booking lock, so a booking for `from` either is written before and moves, or finds that
+ * `from` is gone (`HoldCaller.gone`), if the caller's change says that as well. The lock is taken first
+ * of all locks, as a restore does: call it before the change locks a row of its own. Answers the
+ * booking ids that moved.
+ */
+export async function moveCallerHolds(
+  tx: TenantWriteTx,
+  from: Pick<HoldCaller, 'kind' | 'key'>,
+  to: string,
+): Promise<string[]> {
+  // Asked twice when there is no row: a restore replaces it, and this waited for the old one. A tenant
+  // without a schedule has none, and no holds.
+  const locked = await tx.query(LOCK, [tx.tenantId]);
+  if (locked.length === 0) await tx.query(LOCK, [tx.tenantId]);
+  const moved = await tx.query<{ id: string }>(
+    `update tenant.schedule_holds set caller_key = $4
+      where tenant_id = $1::uuid and caller_kind = $2 and caller_key = $3
+      returning booking_id as id`,
+    [tx.tenantId, from.kind, from.key, to],
+  );
+  return moved.map((row) => row.id).sort();
 }
 
 /** A hold as `holdOf` reads it. */

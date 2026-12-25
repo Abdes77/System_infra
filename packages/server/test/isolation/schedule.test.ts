@@ -1248,6 +1248,30 @@ describe('the inbox AI and the calendars across tenants (design part 37, 5; Q37.
   const CALENDAR = { a: `owner-a-${run}@calendar.test`, b: `owner-b-${run}@calendar.test` };
   let vendor: CalendarFake;
 
+  // The scripted model of these cases answers `inbox.reply` only, and each case counts its calls. The
+  // world binds each tenant's lead map (TINB4S08), with which `inbox.leads.assess` would ask it too:
+  // the map is taken away meanwhile, as for the TINB3 cases of `inbox.test.ts`.
+  const leadBindings = new Map<string, unknown>();
+  const setLeadBinding = (tenantId: string, binding: unknown) =>
+    rowsIn(
+      tenantId,
+      'update tenant.inbox_settings set lead_binding = $2::jsonb where tenant_id = $1::uuid',
+      [JSON.stringify(binding)],
+    );
+  beforeAll(async () => {
+    for (const { ids } of [w.a, w.b]) {
+      const [row] = await rowsIn(
+        ids.tenantId,
+        'select lead_binding from tenant.inbox_settings where tenant_id = $1::uuid',
+      );
+      leadBindings.set(ids.tenantId, row?.lead_binding);
+      await setLeadBinding(ids.tenantId, {});
+    }
+  }, 30_000);
+  afterAll(async () => {
+    for (const [tenantId, binding] of leadBindings) await setLeadBinding(tenantId, binding);
+  });
+
   beforeAll(async () => {
     // The gate is the calendars' from here on: no case below calls Calendly.
     vendor = await startCalendarFake();

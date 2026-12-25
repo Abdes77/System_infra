@@ -65,6 +65,16 @@ describe('quoteIsOnPage', () => {
     expect(quoteIsOnPage('repair and replace', page.text)).toBe(true);
     expect(quoteIsOnPage('repair and replace roof', page.text)).toBe(false);
   });
+
+  it('takes a shorter quote only when the caller lowers the minimum, still as whole words', () => {
+    expect(quoteIsOnPage('roofs', page.text, 1)).toBe(true);
+    expect(quoteIsOnPage('oof', page.text, 1)).toBe(false);
+    expect(quoteIsOnPage('Leak repair', page.text, 2)).toBe(true);
+    expect(quoteIsOnPage('roofs', page.text, 2)).toBe(false);
+    expect(quoteIsOnPage('... !!', page.text, 1)).toBe(false); // no word at all
+    expect(quoteIsOnPage('ann@mail.example', 'Write to Ann@mail.example, please', 1)).toBe(true);
+    expect(quoteIsOnPage('roofs', page.text)).toBe(false); // the default stays three
+  });
 });
 
 describe('moneyAmounts', () => {

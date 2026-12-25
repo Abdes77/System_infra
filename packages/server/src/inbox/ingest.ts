@@ -21,6 +21,9 @@
 //      open one) or a new thread row with the staged placeholder as the conversation id and a new
 //      `conversation_command_id`. The thread row exists before the conversation record, so a
 //      second ingest finds it. A row whose conversation id has a thread row is assigned already.
+//      Another lead that holds one of the keys gets a merge suggestion here (`leads/match.ts`);
+//      the ids of those both channels verify go on to step 5. An email address counts as verified
+//      only once a message of it proved its sender (`verifiedIdentitySql`), this one included.
 //   3. Create the records through `inboxRecords(tenantId).store`, each with its stored id and its
 //      own command id (records.md §6.8, §6.14): the lead, the conversation, the message. A record
 //      that exists is not created again; one a parallel ingest is creating with the same id and
@@ -56,6 +59,12 @@
 // (`ai/reply/job.ts`). It opts nobody out or in, and a start word by
 // email counts only from a proven sender. `inbox_messages.sender_proven` and `seq` are what
 // `lead-scope.ts` judges the tools of a turn by.
+// A merge of leads (`leads/merge.ts`, TINB4S04) may move the identity to another lead between the
+// steps. The statements that run anyway read its lead again, and step 5 locks the identity and
+// compares: moved, the change is rolled back and steps 3 to 5 run again for the lead it has now, with
+// the conversation taken along when it was made for the merged one. So a message never ends on a
+// merged lead, whichever step the merge came after; one nobody merged costs no statement more.
+// Step 5 also queues the merge of a pair whose key both channels verified (step 2 found it).
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
 // the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
@@ -69,7 +78,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { JobContext, JobResult } from '@erp/jobs';
+import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import {
   ConflictError,
   NotFoundError,
@@ -93,10 +102,13 @@ import {
 } from './channels/contract.ts';
 import { channelAdapter } from './channels/registry.ts';
 import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
-import { leadPeople } from './lead-scope.ts';
+import { identityPeople, leadProof } from './lead-scope.ts';
+import { INBOX_LEADS_MERGE_JOB, reasonOf, suggestMerge } from './leads/match.ts';
 import {
+  isVerified,
   type LeadKey,
   leadLockKeys,
+  lockAll,
   normalizeLeadKeys,
   provenKeys,
   resolveLead,
@@ -121,6 +133,10 @@ export const SUBJECT_FROM_TEXT_MAX = 80;
 export const BODY_MAX = 20_000;
 /** The most characters of a `text` field (the record store's limit). */
 const TEXT_MAX = 500;
+/** How long after the message a merge without a member starts, so its last steps are done. */
+const MERGE_DELAY_MS = 30_000;
+/** How often one run follows its identity to another lead before it is left to the retry. */
+const MOVES_MAX = 5;
 
 /**
  * The named test seam of this job: `afterStep`, when set, is called after steps 2, 3 and 4 have
@@ -149,6 +165,8 @@ interface StagedRow {
   payload: unknown;
   /** The adapter's mark: no automatic turn answers it (`stage.ts`). */
   automated: string | null;
+  /** Of an email: whether its sender is proven (`stage.ts`). */
+  senderProven: boolean | null;
 }
 
 /** What step 2 assigned to the message. */
@@ -159,6 +177,8 @@ interface Assignment {
   conversationId: string | null;
   /** Set when this message's conversation is new (the command id of its create). */
   conversationCommandId: string | null;
+  /** The merge suggestions this run wrote whose key the channels of both sides verify. */
+  verifiedSuggestionIds: string[];
 }
 
 /** A record the steps rely on is gone (a member deleted it): detach it and assign again. */
@@ -169,6 +189,21 @@ class RecordGone extends Error {
   ) {
     super(`inbox.ingest: the ${kind} record is gone`);
     this.name = 'RecordGone';
+  }
+}
+
+/** Where a merge moved what this run was storing: the lead of the message's identity now, and … */
+interface Moved {
+  leadId: string;
+  /** … the lead its conversation belongs to now, when the record still names a merged one. */
+  conversationLead: { from: string; to: string } | null;
+}
+
+/** Thrown inside step 5 to roll it back: a merge moved the message's identity or conversation. */
+class LeadMoved extends Error {
+  constructor(readonly moved: Moved) {
+    super('inbox.ingest: a merge moved the lead');
+    this.name = 'LeadMoved';
   }
 }
 
@@ -236,8 +271,54 @@ async function ingestOnce(
   if (!assigned) return;
   if (assigned.blocked) return skip(ctx, messageId, null);
   await ingestHooks.afterStep?.(2, messageId);
-  const leadId = assigned.leadId as string;
-  const conversationId = assigned.conversationId as string;
+  const storing: Storing = {
+    row,
+    channel,
+    message,
+    keys,
+    at,
+    store,
+    bindings,
+    identityId: assigned.identityId,
+    conversationId: assigned.conversationId as string,
+    verifiedSuggestionIds: assigned.verifiedSuggestionIds,
+  };
+  let to: Moved = { leadId: assigned.leadId as string, conversationLead: null };
+  for (let moves = 0; ; moves++) {
+    const moved = await storeUnder(ctx, storing, to, options);
+    if (!moved) return;
+    if (moves >= MOVES_MAX) throw new LeadMoved(moved);
+    to = moved;
+  }
+}
+
+/** What steps 3 to 5 store, read and assigned before them. */
+interface Storing {
+  row: StagedRow;
+  channel: IngestChannel;
+  message: NormalizedInbound;
+  keys: readonly LeadKey[];
+  at: string;
+  store: RecordStore;
+  bindings: InboxBindings;
+  identityId: string;
+  conversationId: string;
+  verifiedSuggestionIds: readonly string[];
+}
+
+/**
+ * Steps 3 to 5 for the lead `to` names. Null when the message is stored (or was already); where a
+ * merge moved it meanwhile otherwise: step 5 wrote nothing then, and these steps run again.
+ */
+async function storeUnder(
+  ctx: JobContext,
+  storing: Storing,
+  to: Moved,
+  options: IngestOptions,
+): Promise<Moved | null> {
+  const { row, channel, message, keys, at, store, bindings, identityId, conversationId } = storing;
+  const { messageId } = row;
+  let { leadId } = to;
 
   // 3. The records, each with its stored id and its own command id.
   checkCut(ctx);
@@ -256,17 +337,32 @@ async function ingestOnce(
   // 4. The conversation's and the lead's latest message and empty fields.
   checkCut(ctx);
   const preview = cut(oneLine(bodyOf(message) ?? ''), PREVIEW_MAX);
-  await updateConversation(store, bindings, conversationId, message, keys, at, preview);
+  const storedLead = await updateConversation(
+    store,
+    bindings,
+    conversationId,
+    message,
+    keys,
+    at,
+    preview,
+    to.conversationLead,
+  );
   // What a website visitor typed or wrote is nothing of a proven person's record (`leadPeople`),
   // and an email or phone they typed is the contact of a lead only while they are alone on it:
   // anything that writes to the lead's address would reach the visitor. The members see it on the
   // conversation.
   const people = UNPROVEN_KEY_CHANNELS.includes(channel.kind)
-    ? await leadPeople(ctx.db, leadId)
+    ? await identityPeople(ctx.db, identityId)
     : null;
+  leadId = people?.leadId ?? leadId;
   if (!people?.proven) {
     const fill = people && people.identities > 1 ? [] : keys;
-    await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview);
+    // An email that proved no sender names nobody on the lead of a verified person (`leadProof`).
+    const mayName = async () =>
+      channel.kind !== 'email' ||
+      row.senderProven === true ||
+      !(await leadProof(ctx.db, leadId)).verified;
+    await updateLead(store, bindings, leadId, channel.kind, message, fill, at, preview, mayName);
   }
   await ingestHooks.afterStep?.(4, messageId);
 
@@ -294,11 +390,11 @@ async function ingestOnce(
   const guarded =
     metaChannelGuard({ channel: channel.kind, pending: [message], ignoreStoryReplies: false }) !==
     null;
-  await finish(
+  return finish(
     ctx,
     messageId,
     conversationId,
-    leadId,
+    { identityId, leadId, conversationLead: storedLead },
     bindings.lead.typeId,
     at,
     notice,
@@ -306,6 +402,7 @@ async function ingestOnce(
     media,
     guarded,
     { externalId: message.sender.externalId, email: channel.kind === 'email' },
+    storing.verifiedSuggestionIds,
   );
 }
 
@@ -374,8 +471,9 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
       received_at: string;
       payload: unknown;
       automated: string | null;
+      sender_proven: boolean | null;
     }>(
-      `select message_id, channel_id, state, command_id, automated,
+      `select message_id, channel_id, state, command_id, automated, sender_proven,
               to_json(coalesce(received_at, created_at)) #>> '{}' as received_at, payload
          from tenant.inbox_messages
         where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'in'`,
@@ -391,6 +489,7 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
     receivedAt: row.received_at,
     payload: row.payload,
     automated: row.automated,
+    senderProven: row.sender_proven,
   };
 }
 
@@ -491,13 +590,6 @@ function messageTime(sentAt: string, receivedAt: string): string {
   return new Date(Number.isNaN(sent) ? received : Math.min(sent, received)).toISOString();
 }
 
-/** Takes the transaction-scoped advisory locks of `names`, in a fixed order (no deadlock). */
-async function lockAll(tx: TenantWriteTx, names: readonly string[]): Promise<void> {
-  for (const name of [...new Set(names)].sort()) {
-    await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [name]);
-  }
-}
-
 /** Step 2: identity, lead and thread, in one change under the advisory locks. */
 async function assignIds(
   ctx: JobContext,
@@ -512,6 +604,7 @@ async function assignIds(
   const threadKey = message.externalThreadId;
   let candidates = 0;
   let newLead = false;
+  let mergeSuggestions = 0;
   try {
     return await commitChange(ctx.db, {
       actor: ctx.actor,
@@ -529,8 +622,10 @@ async function assignIds(
           state: string;
           conversation_id: string;
           conversation_command_id: string | null;
+          sender_proven: boolean | null;
         }>(
-          `select state, conversation_id, conversation_command_id from tenant.inbox_messages
+          `select state, conversation_id, conversation_command_id, sender_proven
+             from tenant.inbox_messages
             where tenant_id = $1::uuid and message_id = $2::uuid for update`,
           [tx.tenantId, row.messageId],
         );
@@ -557,6 +652,7 @@ async function assignIds(
               leadId: identity.lead_id,
               conversationId: staged.conversation_id,
               conversationCommandId: staged.conversation_command_id,
+              verifiedSuggestionIds: [],
             };
           }
         }
@@ -596,6 +692,7 @@ async function assignIds(
             leadId: null,
             conversationId: null,
             conversationCommandId: null,
+            verifiedSuggestionIds: [],
           };
         }
 
@@ -612,13 +709,21 @@ async function assignIds(
         // The open thread (the source's `upsertConversation`); a closed one is never reopened.
         let conversationId: string | null = null;
         let external: string | null = null;
+        let threadOf = identity.id;
         if (threadKey) {
-          const [byKey] = await tx.query<{ conversation_id: string; state: string }>(
-            `select conversation_id, state from tenant.inbox_threads
+          const [byKey] = await tx.query<{
+            conversation_id: string;
+            state: string;
+            identity_id: string;
+          }>(
+            `select conversation_id, state, identity_id from tenant.inbox_threads
               where tenant_id = $1::uuid and channel_id = $2::uuid and external_thread_id = $3`,
             [tx.tenantId, channel.id, threadKey],
           );
-          if (byKey?.state === 'open') conversationId = byKey.conversation_id;
+          if (byKey?.state === 'open') {
+            conversationId = byKey.conversation_id;
+            threadOf = byKey.identity_id;
+          }
           // A closed thread keeps its key; the new conversation is the identity's keyless one.
           else if (!byKey) external = threadKey;
         }
@@ -654,6 +759,26 @@ async function assignIds(
           conversationId = placeholder;
           conversationCommandId = newId();
         }
+
+        // The other leads with one of the keys (design 13 L5). What this email proves is judged as
+        // step 5 stores it: of its sender, in a thread of their own.
+        const verifiedSuggestionIds: string[] = [];
+        const proves =
+          !lead.others.some((other) => other.verified) ||
+          (staged.sender_proven === true && threadOf === identity.id) ||
+          (await isVerified(tx, identity.id));
+        for (const found of lead.others) {
+          const other = { ...found, verified: found.verified && proves };
+          const id = await suggestMerge(tx, {
+            leadId: lead.leadId,
+            otherLeadId: other.leadId,
+            reason: reasonOf(other),
+            keyKind: other.keyKind,
+          });
+          if (!id) continue;
+          mergeSuggestions += 1;
+          if (other.verified) verifiedSuggestionIds.push(id);
+        }
         await tx.query(
           `update tenant.inbox_messages
               set conversation_id = $3::uuid, conversation_command_id = $4::uuid,
@@ -673,6 +798,7 @@ async function assignIds(
           leadId: lead.leadId,
           conversationId,
           conversationCommandId,
+          verifiedSuggestionIds,
         };
       },
       audit: (a) => ({
@@ -682,6 +808,7 @@ async function assignIds(
         newLead,
         newConversation: a.conversationCommandId !== null,
         leadCandidates: candidates,
+        mergeSuggestions,
       }),
       events: (a) => [
         {
@@ -723,12 +850,23 @@ async function skip(ctx: JobContext, messageId: string, errorCode: string | null
   }
 }
 
-/** Step 5: the thread, the lead's state and the row `stored`, with the event, in `ctx.commit`. */
+/** Whose message steps 3 and 4 stored: the identity, its lead then, and the conversation's lead. */
+interface StoredUnder {
+  identityId: string;
+  leadId: string;
+  conversationLead: string | null;
+}
+
+/**
+ * Step 5: the thread, the lead's state and the row `stored`, with the event, in `ctx.commit`. When a
+ * merge moved the identity or the conversation since they were read, nothing is written and the
+ * answer says where to.
+ */
 async function finish(
   ctx: JobContext,
   messageId: string,
   conversationId: string,
-  leadId: string,
+  under: StoredUnder,
   leadTypeId: string,
   at: string,
   notice: ReceivedNotice | null,
@@ -736,7 +874,9 @@ async function finish(
   media: OutboxEvent | null,
   guarded: boolean,
   sender: { externalId: string; email: boolean },
-): Promise<void> {
+  verifiedSuggestionIds: readonly string[],
+): Promise<Moved | null> {
+  const { identityId, leadId } = under;
   try {
     await ctx.commit({
       actor: ctx.actor,
@@ -780,17 +920,28 @@ async function finish(
             returning m.sender_proven`,
           [tx.tenantId, messageId, conversationId, sender.externalId],
         );
-        await tx.query(
-          `insert into tenant.inbox_lead_state
+        // The identity's row is held until this change ends: a merge moved it before, and then its lead
+        // is no longer the one written here, or it does so after, and finds all that was written.
+        const counted = await tx.query(
+          `with own as materialized (
+             select lead_id from tenant.inbox_identities
+              where tenant_id = $1::uuid and id = $5::uuid for no key update)
+           insert into tenant.inbox_lead_state
              (tenant_id, lead_id, type_id, unread_count, last_inbound_at, last_message_at)
-           values ($1::uuid, $2::uuid, $3::uuid, 1, $4::timestamptz, $4::timestamptz)
+           select $1::uuid, own.lead_id, $3::uuid, 1, $4::timestamptz, $4::timestamptz
+             from own where own.lead_id = $2::uuid
            on conflict (tenant_id, lead_id) do update
              set unread_count = tenant.inbox_lead_state.unread_count + 1,
                  last_inbound_at = greatest(tenant.inbox_lead_state.last_inbound_at, excluded.last_inbound_at),
                  last_message_at = greatest(tenant.inbox_lead_state.last_message_at, excluded.last_message_at),
-                 updated_at = now()`,
-          [tx.tenantId, leadId, leadTypeId, at],
+                 updated_at = now()
+           returning lead_id`,
+          [tx.tenantId, leadId, leadTypeId, at, identityId],
         );
+        if (counted.length === 0 || (under.conversationLead ?? leadId) !== leadId) {
+          const moved = await movedOf(tx, under);
+          if (moved) throw new LeadMoved(moved);
+        }
         if (notice) {
           await notify(tx, {
             kind: INBOX_MESSAGE_RECEIVED.key,
@@ -806,10 +957,14 @@ async function finish(
         const refused = word === 'start' && sender.email && placed?.sender_proven !== true;
         return word && !refused ? await applyOptOutWord(tx, conversationId, word) : null;
       },
-      audit: (optOut): Json =>
-        optOut
-          ? { conversationId, leadId, optOut: optOut.change.answer }
-          : { conversationId, leadId },
+      audit: (optOut): Json => ({
+        conversationId,
+        leadId,
+        ...(optOut ? { optOut: optOut.change.answer } : {}),
+        ...(verifiedSuggestionIds.length > 0
+          ? { mergeSuggestionIds: [...verifiedSuggestionIds] }
+          : {}),
+      }),
       events: (optOut) => [
         {
           topic: INBOX_MESSAGE_STORED,
@@ -817,11 +972,48 @@ async function finish(
         },
         ...(media ? [media] : []),
         ...(optOut?.events ?? []),
+        ...verifiedSuggestionIds.map((suggestionId) =>
+          jobEvent(
+            INBOX_LEADS_MERGE_JOB,
+            { suggestionId },
+            { runAt: new Date(Date.now() + MERGE_DELAY_MS) },
+          ),
+        ),
       ],
     });
   } catch (error) {
+    if (error instanceof LeadMoved) return error.moved;
     if (!(error instanceof NotStaged)) throw error;
   }
+  return null;
+}
+
+/**
+ * Where the message belongs now: the identity's lead, and, when the conversation record names a lead
+ * that was merged, the one that lead was merged into. Its identities have moved then (the cursor
+ * holds `proven` from step 2 of the merge on); before that the merge itself takes the conversation
+ * along. A conversation a member gave another lead so follows that lead, never the message's sender.
+ * Null when nothing moved.
+ */
+async function movedOf(tx: TenantWriteTx, under: StoredUnder): Promise<Moved | null> {
+  const [now] = await tx.query<{ lead_id: string | null; into: string | null }>(
+    `select i.lead_id,
+            (select m.keep_lead_id from tenant.inbox_merge_suggestions m
+              where m.tenant_id = $1::uuid
+                and (m.state = 'merged'
+                     or m.state = 'merging' and m.merge_cursor -> 'proven' is not null)
+                and (m.lead_id = $3::uuid or m.other_lead_id = $3::uuid)
+                and m.keep_lead_id <> $3::uuid
+              order by m.id limit 1) as into
+       from tenant.inbox_identities i
+      where i.tenant_id = $1::uuid and i.id = $2::uuid`,
+    [tx.tenantId, under.identityId, under.conversationLead],
+  );
+  // An identity whose lead a member deleted: the next run finds the record gone (`RecordGone`).
+  const leadId = now?.lead_id ?? under.leadId;
+  const from = under.conversationLead;
+  const conversationLead = from && now?.into ? { from, to: now.into } : null;
+  return leadId === under.leadId && !conversationLead ? null : { leadId, conversationLead };
 }
 
 /**
@@ -908,7 +1100,8 @@ async function createOnce(
 
 /**
  * The lead record exists: made by the identity whose `lead_command_id` made the lead id, with
- * that identity's name, keys and channel, so whichever ingest creates it creates the same.
+ * that identity's name, channel and channel keys (never one found in a conversation), so whichever
+ * ingest creates it creates the same.
  */
 async function ensureLead(
   db: TenantDb,
@@ -936,7 +1129,8 @@ async function ensureLead(
     if (!identity) return null;
     const keys = await tx.query<{ kind: string; value: string }>(
       `select kind, value from tenant.inbox_identity_keys
-        where tenant_id = $1::uuid and identity_id = $2::uuid order by kind, value`,
+        where tenant_id = $1::uuid and identity_id = $2::uuid and source = 'channel'
+        order by kind, value`,
       [tx.tenantId, identity.id],
     );
     return { identity, keys };
@@ -1029,12 +1223,12 @@ async function updateLatest(
   typeId: string,
   id: string,
   gone: RecordGone,
-  patchOf: (row: RecordRow) => Record<string, unknown>,
+  patchOf: (row: RecordRow) => Record<string, unknown> | Promise<Record<string, unknown>>,
 ): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     const row = await store.get(typeId, id);
     if (!row) throw gone;
-    const patch = patchOf(row);
+    const patch = await patchOf(row);
     if (Object.keys(patch).length === 0) return;
     try {
       await store.update(typeId, id, {
@@ -1078,6 +1272,10 @@ function fillIfEmpty(
     setIfChanged(values, row, field, value);
 }
 
+/**
+ * Answers the lead the record names after the update; `lead`: a merged lead it may still name, and the
+ * one it belongs to now.
+ */
 async function updateConversation(
   store: RecordStore,
   bindings: InboxBindings,
@@ -1086,8 +1284,10 @@ async function updateConversation(
   keys: readonly LeadKey[],
   at: string,
   preview: string,
-): Promise<void> {
+  lead: Moved['conversationLead'],
+): Promise<string | null> {
   const f = bindings.inbox_conversation.fields;
+  let stored: string | null = null;
   await updateLatest(
     store,
     bindings.inbox_conversation.typeId,
@@ -1095,6 +1295,12 @@ async function updateConversation(
     new RecordGone('conversation', conversationId),
     (row) => {
       const values: Record<string, unknown> = {};
+      const named = row.values[f.lead];
+      stored = typeof named === 'string' ? named : null;
+      if (lead && stored === lead.from) {
+        values[f.lead] = lead.to;
+        stored = lead.to;
+      }
       if (isLatest(row.values[f.last_message_at], at)) {
         setIfChanged(values, row, f.last_message_at, at);
         setIfChanged(values, row, f.last_message_preview, preview);
@@ -1105,6 +1311,7 @@ async function updateConversation(
       return values;
     },
   );
+  return stored;
 }
 
 async function updateLead(
@@ -1116,9 +1323,11 @@ async function updateLead(
   keys: readonly LeadKey[],
   at: string,
   preview: string,
+  /** Whether the sender's name may be the lead's; asked only when the lead has none. */
+  mayName: () => Promise<boolean>,
 ): Promise<void> {
   const f = bindings.lead.fields;
-  await updateLatest(store, bindings.lead.typeId, leadId, new RecordGone('lead', leadId), (row) => {
+  const patchOf = async (row: RecordRow, fill: readonly LeadKey[]) => {
     const values: Record<string, unknown> = {};
     const channels = Array.isArray(row.values[f.channels])
       ? (row.values[f.channels] as string[])
@@ -1132,13 +1341,29 @@ async function updateLead(
       setIfChanged(values, row, f.last_message_preview, preview);
       setIfChanged(values, row, f.last_channel, kind);
     }
-    fillIfEmpty(values, row, f.email, keys.find((k) => k.kind === 'email')?.value);
-    fillIfEmpty(values, row, f.phone, keys.find((k) => k.kind === 'phone')?.value);
+    fillIfEmpty(values, row, f.email, fill.find((k) => k.kind === 'email')?.value);
+    fillIfEmpty(values, row, f.phone, fill.find((k) => k.kind === 'phone')?.value);
     // The stand-in name gives way to the first name a channel tells.
     const name = displayNameOf(message);
-    if (name && row.values[f.name] === inboxText('lead.unknown')) values[f.name] = name;
+    if (name && row.values[f.name] === inboxText('lead.unknown') && (await mayName())) {
+      values[f.name] = name;
+    }
     return values;
-  });
+  };
+  const update = (fill: readonly LeadKey[]) =>
+    updateLatest(store, bindings.lead.typeId, leadId, new RecordGone('lead', leadId), (row) =>
+      patchOf(row, fill),
+    );
+  try {
+    await update(keys);
+  } catch (error) {
+    // A unique email or phone that another lead holds, as one merged into this lead does: the
+    // message is stored without it.
+    const reach = [f.email, f.phone];
+    if (!(error instanceof ValidationError)) throw error;
+    if (!error.issues.some((i) => i.code === 'not_unique' && reach.includes(i.path))) throw error;
+    await update([]);
+  }
 }
 
 /** The message record's values (the bound field ids of `inbox_message`). */
