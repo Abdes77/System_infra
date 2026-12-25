@@ -107,6 +107,10 @@ const built = (change: (r: WireRequest) => object): Recorded => ({
   ...right,
   build: () => ({ ...build(), ...change(build()) }) as WireRequest,
 });
+const waiting = (kind: WireError['class']) => ({
+  ok: false as const,
+  error: { class: kind, code: 'unknown', retryAfterMs: 1000 },
+});
 const asGood = () => ({ ok: true as const, value: { id: '9001', state: 'done' } });
 
 const BUILT = 'request.json is what is built';
@@ -1047,6 +1051,90 @@ describe('a reader that throws or takes an error of Google for done', () => {
         at(json, 'error', 'code') === 404 &&
         at(json, 'error', 'status') === 'NOT_FOUND',
       () => ({ ok: true, value: null }),
+    );
+    expect(failing(entry)).toEqual([OWN_ERRORS]);
+  });
+
+  // Each plant below stumbles over one thing alone: were it not asked any more, nothing would fall.
+
+  it.each<[string, (url: unknown) => boolean]>([
+    ['gone', (url) => url === undefined],
+    ['null', (url) => url === null],
+    ['0', (url) => url === 0],
+    ['"x"', (url) => url === 'x'],
+    ['[]', (url) => Array.isArray(url)],
+    ['{}', (url) => text(url) === '{}'],
+    ['true', (url) => url === true],
+  ])('a reader that throws only when a member is %s falls', (_name, isIt) => {
+    const entry = reader(
+      (r, json) => r.status === 200 && at(json, 'state') === 'done' && isIt(at(json, 'url')),
+      boom,
+    );
+    expect(failing(entry, withUrl)).toEqual([KINDS]);
+  });
+
+  it('a reader that throws at a member deep in a list falls', () => {
+    const deep = { data: [{ id: '9001', button: { url: 'https://example.com/' } }], state: 'done' };
+    const all = changed('answer.json', { answer: { ...ANSWER, body: deep } });
+    expect(failing(right, all)).toEqual([]);
+    const entry = reader((_r, json) => at(json, 'data', 0, 'button', 'url') === null, boom);
+    expect(failing(entry, all)).toEqual([KINDS]);
+  });
+
+  it('a reader that throws at a member of another good answer falls', () => {
+    const all = changed('answer-open.json', {
+      answer: { status: 200, body: { ...good('open'), url: 'https://example.com/' } },
+    });
+    expect(failing(right, all)).toEqual([]);
+    const entry = reader(
+      (_r, json) => at(json, 'state') === 'open' && at(json, 'url') === null,
+      boom,
+    );
+    expect(failing(entry, all)).toEqual([KINDS]);
+  });
+
+  it.each<[string, unknown]>([
+    ['a code of its own', no('unclear', 'no_url')],
+    ['a class of its own', no('gone' as WireError['class'], 'gone')],
+    ['a wait that is no "later"', waiting('unclear')],
+    ['neither good nor an error', {}],
+  ])('a reader that answers a member of another kind with %s falls', (_name, answer) => {
+    const entry = reader(
+      (_r, json) => at(json, 'url') === null,
+      () => answer as WireAnswer<unknown>,
+    );
+    expect(failing(entry, withUrl)).toEqual([KINDS]);
+  });
+
+  /** Whether `json` is the error of the case itself, with words of Google. */
+  const isTheirs = (json: unknown) => typeof reasonOf(json) === 'string';
+
+  it.each([
+    [401, 'UNAUTHENTICATED'],
+    [403, 'PERMISSION_DENIED'],
+    [404, 'NOT_FOUND'],
+    [429, 'RESOURCE_EXHAUSTED'],
+    [400, 'INVALID_ARGUMENT'],
+    [400, 'FAILED_PRECONDITION'],
+  ])('a reader that takes %s %s alone for done falls', (status, word) => {
+    const entry = reader(
+      (r, json) => r.status === status && at(json, 'error', 'status') === word && isTheirs(json),
+      asGood,
+    );
+    expect(failing(entry)).toEqual([OWN_ERRORS]);
+  });
+
+  it.each<[string, (json: unknown) => unknown]>([
+    ['message', (json) => at(json, 'error', 'message')],
+    ['reason', reasonOf],
+    ['metadata', (json) => at(json, 'error', 'details', 0, 'metadata')],
+  ])('a reader that hands on the %s beside a right error falls', (_name, wordsIn) => {
+    const entry = reader(
+      (_r, json) => isTheirs(json) && wordsIn(json) !== undefined,
+      (r) => {
+        const said = text(wordsIn(readJson(r.body))).toLowerCase();
+        return { ...no('unclear', 'unknown'), said };
+      },
     );
     expect(failing(entry)).toEqual([OWN_ERRORS]);
   });

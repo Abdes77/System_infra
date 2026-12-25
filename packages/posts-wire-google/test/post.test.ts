@@ -535,6 +535,16 @@ describe('a picture that was lost on the way', () => {
     expect(() => prepare(plan({ media }), NOTHING_PREPARED)).toThrowError(TypeError);
   });
 
+  it.each([
+    ['undefined', lost],
+    ['null', null as unknown as SendMedia],
+    ['a text', 'Zq9Planted' as unknown as SendMedia],
+  ])('names %s as missing, with fixed words', (_name, one) => {
+    expect(() => publish(plan({ media: [one] }))).toThrowError(
+      new TypeError('a picture of the post is missing'),
+    );
+  });
+
   it('a list without one is a post without a picture', () => {
     expect(bodyOf({ media: [] })).not.toHaveProperty('media');
   });
