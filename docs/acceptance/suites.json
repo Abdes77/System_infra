@@ -12,18 +12,18 @@
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "fail",
-    "exitCode": 1,
-    "seconds": 2333.8,
-    "at": "2026-12-25T11:59:28.484Z",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 2291.6,
+    "at": "2026-12-25T12:39:43.330Z",
     "counts": {
-      "passed": 215,
-      "failed": 1,
+      "passed": 216,
+      "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "      - Expect \"toHaveText\" locator('[data-slot=\"sidebar\"]').first().getByRole('link') with timeout 5000ms\n      - waiting for locator('[data-slot=\"sidebar\"]').first().getByRole('link')\n        14 × locator resolved to 6 elements\n\n\n       99 |     await expect(sidebar(page).getByRole('link', { name, exact: true })).toBeVisible();\n      100 |   }\n    > 101 |   await expect(sidebar(page).getByRole('link')).toHaveText([\n          |                                                 ^\n      102 |     'Today',\n      103 |     'Dashboard',\n      104 |     'Tasks',\n        at /home/user/System_infra/e2e/crm.spec.ts:101:49\n\n    Error Context: .tmp/test-results/crm-sales-a-company-a-cont-3c611-board-the-dashboard-changes-chromium/error-context.md\n\n  1 failed\n    [chromium] › e2e/crm.spec.ts:81:1 › sales: a company, a contact and a deal; the deal moves on the board; the dashboard changes \n  215 passed (38.6m)\n ELIFECYCLE  Command failed with exit code 1."
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n  ✓  215 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (7.5s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n  ✓  216 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (3.7s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad14-08e4-7792-bf61-25eb02ebf61a\",\"key\":\"db.concurrent\"}\n\n  216 passed (37.8m)"
   },
   {
     "id": "test:a11y",
