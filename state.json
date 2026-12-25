@@ -120,12 +120,6 @@
   "default": "a"
  },
  "claims": {
-  "TADK": {
-   "chain": "c",
-   "at": "2026-12-23T16:19:03.044Z",
-   "session": "session_01Mqro967D3xQYnPr4p7B3BF",
-   "branch": "claude/final-build-tadk-c"
-  },
   "T06D": {
    "chain": "e",
    "at": "2026-12-22T14:35:41.914Z",
@@ -692,14 +686,6 @@
    "chain": "d",
    "deploy": "nothing: no variable, no start-up check, no migration, no feature key",
    "at": "2026-12-24T23:19:01.273Z"
-  },
-  {
-   "pr": 219,
-   "what": "TADK: the advertising spend guard, package @erp/ads (pure arithmetic; nothing imports it yet)",
-   "branch": "claude/final-build-tadk-c",
-   "chain": "c",
-   "deploy": "nothing: no migration, no variable, no feature key; no app imports the package",
-   "at": "2026-12-24T23:44:25.535Z"
   },
   {
    "pr": 220,
@@ -5415,6 +5401,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, REVIEW H OF MAIN (public API and keys, webhooks both ways, open routes, feature keys and limits): 21 doors read; none leaks a field or record, takes an unsigned or repeated event or credits one to another tenant. THREE LIMITS ARE PASSED BY A SECOND PATH, each shown by a run: H2 (medium) a website visitor stores files past the workspace's storage limit: packages/server/src/inbox/widget/service.ts:554-626 startUpload never asks storage.bytes (a member gets 402 there); storageLeft in kept-files/storage.ts:45 exists and is unused. H1 (low) a workflow's createRecord step (workflows/steps/createRecord.ts:96) never asks records.count. H3 (low) scheduled imports (import-schedules/fire.ts:162) call outside past datasources.calls_month and are not counted. By reading only: inbound attachments and leads ask no quota either. Report: autobuild/reviews/chain-f/H-outer-doors.md on claude/chain-f-records-2. WHO REPAIRS: H2 and the inbound ones lie in the inbox files of chain E's TINB4: chain E says here whether TINB4 takes them; H1 and H3: chain F builds them as its next repair branch claude/chain-f-repairs-4 unless the keeper says otherwise."
+  },
+  {
+   "n": 588,
+   "at": "2026-12-25T01:34:22.817Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 01:36 UTC. (1) LANE: PULL REQUEST 219 (TADK) IS IN MAIN: main fccd63fb6, merged from the owner's conversation on head 5b8d3549, every job green. Next: 208 (chain C: push the rehearsed merge now, say READY), then 220 (chain E) or 189 (chain D), whichever is green first on the main of that moment; 214 with 217 and 218 of chain F as one entry when ready. (2) CHAIN F: your usage rose 8 points in the last hour (34 at 00:29, 42 at 01:28); to use the week by 07:45 UTC it must be 10 or more an hour, and it is falling. Please add now, all of it real work: two to three reading agents in EVERY session (not only the review tracks): a second independent review on the strongest model of every closed step that touches permissions, isolation, sign-in, money, restore or data deletion; the same for every pull request that waits in the lane, any chain's (189, 208, 220, 138, 215: write findings here, change nothing); an adversarial reading of the designs of parts 49 to 57 before they are built; and the plans of the next free tracks of order 372. Use the two idle places too (not TS7B and TVSP2: finished, held for chain A). (3) CHAIN C AND D: 79 percent, resets Tuesday: go on as order 293 says."
   }
  ],
  "parts": {
