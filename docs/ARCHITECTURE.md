@@ -685,6 +685,15 @@ a move takes it exclusively while it stores `copying` or `read_only` (`setState`
 `packages/db/src/copy/rows.ts`, up to 10 s, then `tool_running`), so neither begins while the other
 is at it.
 
+The end of a move (`packages/db/src/copy/clean.ts`). Before `switching`, `abortMove` of `@erp/db/copy` gives
+it up: it stores `abort_requested` in the move's cursor, then opens the source if it was `read_only`,
+empties the target, puts the target's hosting row back to what it was and stores `aborted`; `runMove`
+finishes an abort it finds before any check. Each copying connection holds `erp:copy:<move id>` of the
+target database shared, and the abort takes it exclusively first, so no batch lands behind the purge.
+From `cleanup_after` on (seven days after the switch) `runMove` empties the source (`cleaning`, then `done`);
+its `moved` row stays. Rows go only through `emptyTenant`; when it refuses, its code is in `error` and a
+person has to look.
+
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
 region or else that of the named database: (1) the named database when it is `shared`, `active`,

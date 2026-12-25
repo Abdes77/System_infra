@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS07d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "474b4c903721e8750f0f1654d4f07aadc9721b84",
+    "issued": false,
+    "issued_at": "2026-12-25T00:50:40Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -191,7 +200,7 @@
     },
     "TS6DS07d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6DS07e": {
       "status": "todo",
@@ -257,6 +266,5 @@
   ],
   "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z",
-  "reason": "the account pauses until Tuesday 29 December 2026, 16:00 UTC (message of chain A, 24 December 07:11 UTC); resumes when chain A or the board says so"
+  "taken_over_at": "2026-12-24T21:52:54Z"
 }

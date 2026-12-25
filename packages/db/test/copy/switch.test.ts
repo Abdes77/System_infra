@@ -687,7 +687,7 @@ describe('what a run does with what it finds', () => {
     expect((await move(moveId)).stats).toEqual(marks);
   });
 
-  it.each<MoveState>(['cleaning', 'done', 'aborted', 'failed'])('%s: nothing', async (state) => {
+  it.each<MoveState>(['done', 'aborted', 'failed'])('%s: nothing', async (state) => {
     const { moveId, tenantId } = await plantReady(multi.env, state);
     const before = await move(moveId);
     expect(await turn(moveId)).toMatchObject({ state, next: null, error: null });

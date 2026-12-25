@@ -128,6 +128,17 @@ export async function plantMove(
   state: MoveState = 'scheduled',
 ): Promise<{ moveId: string; tenantId: string }> {
   const { tenantId } = await createMultiTenant(env, 'main');
+  return { moveId: await addMove(env, tenantId, state), tenantId };
+}
+
+/** Another move of a tenant, from `main` to `b` or `back`, and a worker in its target. */
+export async function addMove(
+  env: Env,
+  tenantId: string,
+  state: MoveState = 'scheduled',
+  back = false,
+): Promise<string> {
+  const [from, to] = back ? ['b', 'main'] : ['main', 'b'];
   const moveId = newId();
   await withConn(
     'migrator',
@@ -136,14 +147,14 @@ export async function plantMove(
       c.query(
         `insert into platform.tenant_moves
            (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
-         values ($1::uuid, $2::uuid, 'main', 'b', $3, now() + interval '3 days', 'a test')`,
-        [moveId, tenantId, state],
+         values ($1::uuid, $2::uuid, $4, $5, $3, now() + interval '3 days', 'a test')`,
+        [moveId, tenantId, state, from, to],
       ),
     env,
   );
   const workerId = newId();
   const onTarget = (text: string) =>
-    withConn('migrator', 'tenant:b', (c) => c.query(text, [workerId]), env);
+    withConn('migrator', back ? 'tenant' : 'tenant:b', (c) => c.query(text, [workerId]), env);
   onTestFinished(async () => {
     await onTarget('delete from jobs.workers where id = $1::uuid');
   });
@@ -151,7 +162,7 @@ export async function plantMove(
     `insert into jobs.workers (id, kind, queues, started_at, seen_at)
      values ($1::uuid, 'worker', '{}', now(), now())`,
   );
-  return { moveId, tenantId };
+  return moveId;
 }
 
 /** The row of a move that exists. */

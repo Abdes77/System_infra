@@ -5,6 +5,7 @@
 // a run that finds it read-only goes on at once, whatever the clock says.
 import type { MoveState } from '../contract.ts';
 import type { Throttle } from './bulk.ts';
+import type { CleanPoint } from './clean.ts';
 import { callHooks } from './hooks.ts';
 import { setHosting, WindowLockError } from './hosting.ts';
 import type { Move, MoveRefusal } from './move.ts';
@@ -67,7 +68,8 @@ export const SWITCH_POINTS = [
 export type MovePoint =
   | (typeof WINDOW_POINTS)[number]
   | (typeof GIVE_UP_POINTS)[number]
-  | (typeof SWITCH_POINTS)[number];
+  | (typeof SWITCH_POINTS)[number]
+  | CleanPoint;
 
 /** The states in which the tenant cannot save. */
 export const keepsOut = (state: MoveState): boolean =>

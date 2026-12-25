@@ -1,7 +1,9 @@
 // The runner of a tenant move (docs/design/part-30.md 2.17 to 2.21): from `scheduled` through its
 // checks, the bulk copy and the catch-up rounds to `ready`, where it keeps the copy fresh until the
-// window; then the window (window.ts) and the switch (switch.ts). Everything a run knows is in the move's row of `platform.tenant_moves`, so a run stopped
-// anywhere is followed by another that goes on: each step may be done twice.
+// window; then the window (window.ts) and the switch (switch.ts); in the end the cleaning, or before
+// the switch the abort (clean.ts). Everything a run knows is in the move's row of
+// `platform.tenant_moves`, so a run stopped anywhere is followed by another that goes on: each step may
+// be done twice.
 //
 // One runner per move, by the session lock `erp:move:<id>` on the platform connection. That
 // connection is a lane (open.ts): it is never replaced, so once it is lost every later statement on it
@@ -16,6 +18,15 @@ import { commandEnv, type Env, loadReportingUrls } from '../env.ts';
 import { databaseUrl } from '../registry.ts';
 import { type CopyProgress, copiedTables, copyTenant, paceOf, type Throttle } from './bulk.ts';
 import { catchUpRound, enough, readHorizon } from './catchup.ts';
+import {
+  abort,
+  askIfGivenUp,
+  clean,
+  cleanupIsDue,
+  isGivenUp,
+  joinCopy,
+  requestAbort,
+} from './clean.ts';
 import { GeneratedFailedError, replayGenerated } from './generated.ts';
 import { type MoveHook, moveHooks } from './hooks.ts';
 import {
@@ -30,6 +41,7 @@ import type { TableName } from './policies.ts';
 import { fitsHosting, ONLINE_LOCK } from './preflight.ts';
 import type { reportingCopySees } from './reporting-copy.ts';
 import {
+  ABORT,
   loadMove,
   MoveBusyError,
   type MoveRow,
@@ -82,12 +94,14 @@ const LAST_PASS = HOUR;
 /** So many lost lanes in a row end a run. */
 const MAX_LOSSES = 5;
 const PARTS_TRIES = 5;
-/** So often the window shows that its runner lives. */
+/** So often the window shows that its runner lives, and a run outside it asks for an abort. */
 const BEAT = 10_000;
 /** The longest pause between two tries of a run that keeps the tenant from saving. */
 const LONGEST_PAUSE = 10_000;
 /** So often such a run asks for the lock of its lost connection, which another run may have by now. */
 const RELOCK_TRIES = 30;
+/** The pause of an abort between two tries for the lock of a runner that is at work. */
+const RUNNER_PAUSE = 1_000;
 
 export interface MoveDeps {
   /** The migrator's URLs; default: the process environment. */
@@ -100,7 +114,7 @@ export interface MoveDeps {
   throttle?: Throttle;
   /**
    * True (the default): the run goes on until the tenant is switched, or something stops it. False:
-   * one unit of work; the window and the switch are one.
+   * one unit of work; the window and the switch are one, and so are a cleaning and an abort.
    */
   wait?: boolean;
   /** The bulk copy ends its unit of work after this time, but copies something in each. */
@@ -135,17 +149,20 @@ export interface MoveLimits {
   passMs?: number;
   /** For the writes of the tenant at each change of its hosting row in the window. */
   windowLock?: Pick<SetHostingOptions, 'lockMs' | 'pauseMs' | 'totalMs'>;
-  /** Between two signs of life in the window. Default 10 s. */
+  /** Between two signs of life in the window, or two looks for an abort outside it. Default 10 s. */
   beatMs?: number;
-  /** Called before each part of the window and the switch. */
+  /** For the last lane of the copy to end, before an abort empties the target. Default 60 s. */
+  copyEndMs?: number;
+  /** Called before each part of the window, the switch, an abort and a cleaning. */
   at?: (point: MovePoint) => Promise<unknown> | undefined;
 }
 
 /**
  * What a move needs next. `window`: what comes after `ready`, at the time of the window; `finish`:
- * what is left to do after the switch.
+ * what is left to do after the switch; `abort`: the rest of an abort. A cleaning is no step: it is due
+ * from `cleanup_after` on.
  */
-export type MoveStep = 'start' | 'copy' | 'round' | 'window' | 'finish';
+export type MoveStep = 'start' | 'copy' | 'round' | 'window' | 'finish' | 'abort';
 
 /** Why a move does not go on: a `Refusal` of the engine, or the code of a hook. */
 export interface MoveRefusal {
@@ -197,6 +214,8 @@ export interface Move {
    * needs no target: a tenant must not stay read-only because that database is away.
    */
   onSource<T>(fn: (lane: SqlRunner) => Promise<T>): Promise<T>;
+  /** The same to the target. It is no lane of the copy: `sides` has those. */
+  onTarget<T>(fn: (lane: SqlRunner) => Promise<T>): Promise<T>;
   /** `setHosting` on the source, by `onSource`. */
   setSource(
     state: HostingState,
@@ -209,6 +228,11 @@ export interface Move {
   readonly hooks: readonly MoveHook[];
   /** Aborted when the run is to stop, or when `lost`. */
   readonly signal: AbortSignal;
+  /**
+   * Aborted when staff asked to give up the move, which a run sees at each commit on the target, and
+   * at each beat. It ends a step of the copy between two batches; the window ends by its own rules.
+   */
+  readonly givenUp: AbortSignal;
   /** The platform connection is gone, and with it the lock: this runner may write nothing more. */
   lost(): boolean;
   at(point: MovePoint): Promise<unknown> | undefined;
@@ -237,6 +261,12 @@ interface SavedCopy {
   /** When the last online pass ended, by the clock of the runner. */
   passAt?: number;
 }
+
+const anySignal = (...signals: (AbortSignal | undefined)[]): AbortSignal =>
+  AbortSignal.any(signals.filter((signal) => signal !== undefined));
+
+/** What ends a step of the copy, and the pause after it. */
+const copySignal = ({ deps, givenUp }: Move): AbortSignal => anySignal(deps.signal, givenUp);
 
 // ---------- from scheduled to copying ----------
 
@@ -354,7 +384,7 @@ async function prepare(move: Move, checked = false): Promise<Turn | undefined> {
   const hosted = await readHosting(lane, tenantId);
   if (hosted?.state !== 'incoming') {
     await saveStats(platform, id, { targetHostingBefore: hosted });
-    await setHosting(lane, tenantId, 'incoming', null, { signal: move.deps.signal });
+    await setHosting(lane, tenantId, 'incoming', null, { signal: copySignal(move) });
   }
   try {
     const { applied } = await replayGenerated({
@@ -426,9 +456,6 @@ async function currentCopy(move: Move, sides: MoveSides): Promise<SavedCopy> {
   return origin;
 }
 
-const anySignal = (...signals: (AbortSignal | undefined)[]): AbortSignal =>
-  AbortSignal.any(signals.filter((signal) => signal !== undefined));
-
 /** The bulk copy from where it is, for one slice. `onSaved` is called after every batch. */
 async function copyBulk(
   move: Move,
@@ -457,7 +484,7 @@ async function copyBulk(
         look();
       },
     },
-    signal: anySignal(slice.signal, deps.signal),
+    signal: anySignal(slice.signal, copySignal(move)),
     save: async (progress) => {
       const rowsCopied = Object.values(progress.rows).reduce((sum, n) => sum + n, 0);
       const stats = { tablesDone: progress.done.length, rowsCopied };
@@ -487,7 +514,7 @@ async function oneRound(
   sides: MoveSides,
   copy: SavedCopy,
   {
-    signal = move.deps.signal,
+    signal = copySignal(move),
     throttle = move.deps.throttle,
     final = false,
   }: { signal?: AbortSignal; throttle?: Throttle; final?: boolean } = {},
@@ -519,7 +546,7 @@ async function within<T>(
   // A longer time does not fit a timer.
   const limit = AbortSignal.timeout(Math.ceil(Math.min(ms, DAY)));
   try {
-    return await work(anySignal(limit, move.deps.signal));
+    return await work(anySignal(limit, copySignal(move)));
   } catch (error) {
     if (limit.aborted && error === limit.reason) return undefined;
     throw error;
@@ -692,6 +719,8 @@ type Outcome = Pick<MoveRun, 'ended'> & Partial<Turn>;
 /** One unit of work by the state of the move; null when there is none in it. */
 async function turnOf(move: Move, onSaved: () => void): Promise<Turn | null> {
   const { state } = move.row;
+  if (state === 'cleaning') return clean(move);
+  if (state === 'switched' && isFinished(move) && cleanupIsDue(move)) return clean(move);
   if (state === 'scheduled') return start(move);
   if (state === 'copying') return copyOn(move, onSaved);
   if (state === 'ready') return windowIsDue(move) ? windowTurn(move) : copyOn(move, onSaved);
@@ -699,9 +728,9 @@ async function turnOf(move: Move, onSaved: () => void): Promise<Turn | null> {
   return null;
 }
 
-/** Shows that this runner lives, while the tenant waits for it. */
-function beating({ inWindow, platform, id }: Move): void {
-  if (inWindow) saveStats(platform, id, {}).catch(() => {});
+/** Shows that this runner lives, while the tenant waits for it; else looks whether it is to stop. */
+function beating({ inWindow, platform, id }: Move, look: () => Promise<void>): void {
+  (inWindow ? saveStats(platform, id, {}) : look()).catch(() => {});
 }
 
 /** Turn after turn, until one ends the run. */
@@ -715,6 +744,7 @@ async function run(move: Move): Promise<Outcome> {
   };
   for (;;) {
     let turn: Turn | null;
+    let aborting = false;
     try {
       const row = await loadMove(platform, id);
       if (!row) throw new Error(`there is no move ${id}`);
@@ -722,10 +752,16 @@ async function run(move: Move): Promise<Outcome> {
       const { state } = row;
       // A tenant that cannot save is not left like that.
       if (deps.signal?.aborted && !keepsOut(state)) return { ended: 'stopped' };
-      const early = state === 'scheduled' || state === 'copying' || state === 'ready';
-      const missing = looked || !early ? undefined : await clientUrlsMissing(move);
-      looked = true;
-      turn = missing ?? (await turnOf(move, onSaved));
+      // Before every check: a deletion of the tenant, which one of them refuses, waits for the abort.
+      aborting = isGivenUp(row);
+      if (aborting) {
+        turn = await abort(move);
+      } else {
+        const early = state === 'scheduled' || state === 'copying' || state === 'ready';
+        const missing = looked || !early ? undefined : await clientUrlsMissing(move);
+        looked = true;
+        turn = missing ?? (await turnOf(move, onSaved));
+      }
       if (!turn) return { ended: null };
       onSaved();
       waits = 0;
@@ -749,6 +785,8 @@ async function run(move: Move): Promise<Outcome> {
         continue;
       }
       if (deps.signal?.aborted && error === deps.signal.reason) return { ended: 'stopped' };
+      // The next turn finds in the row what this one was stopped for.
+      if (!aborting && move.givenUp.aborted && error === move.givenUp.reason) continue;
       if (error instanceof MoveStateError) {
         // The state is as expected, so the connection was not the one that has the lock.
         if (error.found === move.row.state) return { ended: 'lock_lost' };
@@ -769,14 +807,21 @@ async function run(move: Move): Promise<Outcome> {
         throw error;
       }
     }
-    if (!turn.again || deps.wait === false) {
-      return { ended: deps.signal?.aborted ? 'stopped' : null, ...turn };
-    }
+    const stopped = deps.signal?.aborted === true;
+    // A window that was given up because of it, or did not open: the abort follows at once.
+    const abortNext =
+      !turn.again &&
+      !aborting &&
+      !stopped &&
+      deps.wait !== false &&
+      (await askIfGivenUp(platform, id));
+    if (abortNext) continue;
+    if (!turn.again || deps.wait === false) return { ended: stopped ? 'stopped' : null, ...turn };
     const ms = (turn.at ?? 0) - move.now();
     if (ms > 0) {
       // Nothing is read or written for minutes, and a database without connections may sleep.
       await move.closeSides();
-      await pause(deps, ms);
+      await pause({ ...deps, signal: copySignal(move) }, ms);
     }
   }
 }
@@ -815,10 +860,14 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
       }
     },
   };
+  const givenUp = new AbortController();
+  const look = async (): Promise<void> => {
+    if (await askIfGivenUp(platform, moveId)) givenUp.abort(new WindowError(ABORT));
+  };
   /** A lane that commits only while this runner still has its lock. */
   const guarded = ({ query }: SqlRunner): SqlRunner => ({
     async query(text, params) {
-      if (text === 'commit') await platform.query('select 1');
+      if (text === 'commit') await look();
       return query(text, params);
     },
   });
@@ -836,6 +885,7 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
     closing.push(source.close);
     const target = await openCopySide(row.toDatabaseId, env, lanes);
     closing.push(target.close);
+    for (const own of target.lanes) await joinCopy(own, moveId);
     return { source, target: { ...target, lanes: target.lanes.map(guarded) } };
   };
   const open = (row: MoveRow): Move => {
@@ -849,14 +899,15 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
       }
       return sides;
     };
-    const onSource: Move['onSource'] = async (fn) => {
-      const side = await openCopySide(from, env, 1);
+    const on = async <T>(databaseId: string, fn: (lane: SqlRunner) => Promise<T>): Promise<T> => {
+      const side = await openCopySide(databaseId, env, 1);
       try {
         return await fn(guarded(side.lanes[0] as SqlRunner));
       } finally {
         await side.close();
       }
     };
+    const onSource: Move['onSource'] = (fn) => on(from, fn);
     return {
       id,
       row,
@@ -870,6 +921,7 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
       sides: sidesOf,
       closeSides,
       onSource,
+      onTarget: (fn) => on(to, fn),
       setSource: (state, movedTo = null, options = {}) =>
         onSource((lane) => setHosting(lane, tenant, state, movedTo, options)),
       async keepOnlineOut() {
@@ -882,6 +934,7 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
       },
       hooks: deps.hooks ?? moveHooks(),
       signal: anySignal(deps.signal, gone.signal),
+      givenUp: givenUp.signal,
       lost: () => gone.signal.aborted,
       at: (point) => limits.at?.(point),
       prepared: false,
@@ -900,7 +953,7 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
       const row = await loadMove(platform, moveId);
       if (!row) throw new Error(`there is no move ${moveId}`);
       const move = open(row);
-      beat = setInterval(beating, limits.beatMs ?? BEAT, move);
+      beat = setInterval(beating, limits.beatMs ?? BEAT, move, look);
       const { ended, next = null, at, refusals = [] } = await run(move);
       if (ended === 'lock_lost') return LOCK_LOST;
       const { state, error } = (await loadMove(platform, moveId)) ?? row;
@@ -927,17 +980,50 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
 
 /**
  * Takes the move `moveId` as far as it can go, through its window until the tenant is switched, or
- * does one unit of that (`deps.wait: false`), and answers what comes next. A cause that keeps the
- * move from going on is in `error`, there and in the row; an error nobody foresaw is thrown as well,
- * without a URL or a password. In every case the next run goes on from what is stored.
+ * does one unit of that (`deps.wait: false`), and answers what comes next. From `cleanup_after` on it
+ * removes the old copy, and a move with `abort_requested` it gives up before anything else (clean.ts).
+ * A cause that keeps the move from going on is in `error`, there and in the row; an error nobody
+ * foresaw is thrown as well, without a URL or a password. In every case the next run goes on from what
+ * is stored.
  *
  * While the tenant cannot save, a lost platform connection does not end the run: it changes nothing
  * until a new one has shown what is stored, and tries for that until its signal.
  */
-export async function runMove(
+export const runMove = (
   moveId: string,
   deps: MoveDeps = {},
   limits: MoveLimits = {},
+): Promise<MoveRun> => runUntilEnd(moveId, deps, limits);
+
+/**
+ * Gives up the move `moveId` in any state before `switching`: the tenant works on its source, no row
+ * of it stays in the target, and the state is `aborted`. From `switching` on it throws `MoveStateError`
+ * with the state. What it asks for is stored first, so whatever ends this call, the next run of the
+ * move finishes the abort and never copies on. A runner that is at work gives the move up itself, at
+ * its next batch; this waits for its lock, until `deps.signal`.
+ */
+export async function abortMove(
+  moveId: string,
+  deps: MoveDeps = {},
+  limits: MoveLimits = {},
+): Promise<MoveRun> {
+  const lane = await openPlatformLane(commandEnv(undefined, deps.env));
+  let state: MoveState;
+  try {
+    state = await requestAbort(lane.runner, moveId);
+  } finally {
+    await lane.close();
+  }
+  if (state === 'aborted') return { ...NOTHING, state, ended: null };
+  return runUntilEnd(moveId, deps, limits, true);
+}
+
+/** `runMove`; `patient`: while another runner has the move, it waits for its lock. */
+async function runUntilEnd(
+  moveId: string,
+  deps: MoveDeps,
+  limits: MoveLimits,
+  patient = false,
 ): Promise<MoveRun> {
   const { keepDays = 0 } = deps;
   if (!(keepDays >= 0 && keepDays <= 3_650)) {
@@ -949,13 +1035,22 @@ export async function runMove(
   const say = (event: string, detail: object = {}): void =>
     write(`${event} ${JSON.stringify({ move: moveId, ...detail })}`);
   let busy = 0;
+  let waiting = false;
   for (let tries = 1; ; tries++) {
     let result = LOCK_LOST;
     try {
       result = await runOn(moveId, shared);
       if (result.ended === 'busy' && tries === 1) {
-        say('db.move_busy');
-        return result;
+        if (!patient || deps.signal?.aborted) {
+          say('db.move_busy');
+          return result;
+        }
+        if (!waiting) say('db.move_abort_waits');
+        waiting = true;
+        await pause(deps, RUNNER_PAUSE);
+        // The next turn is again the first of this call.
+        tries = 0;
+        continue;
       }
       if (result.ended !== 'busy' && result.ended !== 'lock_lost') return result;
     } catch (error) {

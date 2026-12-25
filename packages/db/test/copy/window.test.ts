@@ -347,7 +347,8 @@ describe('a window that does not open', () => {
       next: 'window',
     });
     await untouched(moveId, tenantId, 'abort_requested');
-    expect(await turn(moveId)).toMatchObject({ state: 'ready', error: 'abort_requested' });
+    // The next run does what they asked for (clean.test.ts).
+    expect(await turn(moveId)).toMatchObject({ state: 'aborted', next: null, error: null });
   });
 });
 

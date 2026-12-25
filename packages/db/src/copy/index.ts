@@ -30,6 +30,7 @@ export {
   WindowLockError,
 } from './hosting.ts';
 export {
+  abortMove,
   type Move,
   type MoveDeps,
   type MoveLimits,
