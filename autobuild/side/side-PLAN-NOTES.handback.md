@@ -200,3 +200,8 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 ## 25 December 20:00 UTC (chain F): four faults found by attack, patches `drafts5/fault-*.patch`
 - DECIDED: `fault-T15IS04a-1`, `-04a-2` and `fault-T15IS06-1.on-757f402829` go into the build of T15IS09 (money, required review); its brief names them. `EL` for Greece and `UK` are refused as `invalid_country`; the text in T15IS13 should say which code is meant (GR, GB).
 - DECIDED: `fault-T15IS16b-1` goes into T15IS16b. It changes `packages/records/src/store/documents.ts` (system writes, T15D's): the step's protect list opens that one file, its required review judges the widened system write, T15D is told through the chain session.
+
+## 25 December 19:50 UTC (chain F): merges 6 and 7
+- Merge 6 (main 67c333883) is finished and joined. T15D with S5a and TAS8 (pull requests 267, 260) lands in main within about an hour: merge 7 takes that main, and ONE independent review covers merges 6 and 7. T15IS07 (tests only) may be built between them.
+- With S5a in main T15IS17 builds the retention of `invoicing_payments` (migration 1522); look for T15D's own rows for the assistant (lock and reopen of a period always ask) beside our finance and invoicing procedures. Take T15D's `not-compared.test.ts`.
+- Send the chain session the reviewed heads of T15IS06 (done: 757f40282) and T15IS09: T15N and T15U wait.
