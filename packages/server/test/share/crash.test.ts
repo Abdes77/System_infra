@@ -2,18 +2,23 @@
 // as Resend does: killed at every point of the table of the step, two runs at once, a provider that
 // never answers and a claim nobody can confirm. Each address gets one mail, and the row never says
 // `sent` of a mail that is not out.
+import { withConn } from '@erp/db/testing';
 import { RUN_LIMIT_MS } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addressHash } from '../../src/email/hash.ts';
+import { sharesExpireRun } from '../../src/jobs/screens-share-expire.ts';
 import { defineScreensShareSend, type SendDeps, shareSendRun } from '../../src/share/send.ts';
 import {
   endShare,
+  publicState,
   recordRecipient,
   releaseRecipient,
+  revokeShare,
   shareMailKey,
   takeRecipient,
 } from '../../src/share/store.ts';
+import { suppress } from '../email/tenant-support.ts';
 import { inTenant, type PrintWorkspace } from '../print/support.ts';
 import { reportEnv } from '../reports/support.ts';
 import {
@@ -32,6 +37,7 @@ import {
   runQueue,
   sendWorkspace,
   setRecipient,
+  setShare,
   settleJobs,
   shareCopy,
   shareLink,
@@ -40,7 +46,7 @@ import {
   toldOf,
   wholeScreen,
 } from './send-support.ts';
-import { auditOf } from './support.ts';
+import { auditOf, eventsOf, personActor } from './support.ts';
 
 /** Seams: the run dies once beside a step of a recipient; `taken` runs after each claim. */
 const seam = vi.hoisted(() => ({
@@ -502,5 +508,217 @@ describe('a claim nobody can confirm', () => {
     expect(await shareSendRun(runContext(ws, id), { cut })).toBeUndefined();
     expect(cut).not.toHaveBeenCalled();
     expect(await statesOf(ws, id)).toEqual(['unconfirmed']);
+  });
+});
+
+describe('a mail nobody answered for', () => {
+  const LAST = { attempt: 5, lastAttempt: true };
+  const HOUR = 60 * 60 * 1000;
+  type Answer = NonNullable<Provider['override']>;
+  /** The provider takes the mail and the connection drops: nobody hears of it. */
+  const takenUnheard: Answer = (res, request) => {
+    provider.accept(request);
+    res.destroy();
+  };
+
+  // The cases above come close to the day's limit of shares of one person.
+  beforeAll(async () => {
+    await inTenant(ws.tenantId, 'delete from tenant.shared_screens where tenant_id = $1::uuid', [
+      ws.tenantId,
+    ]);
+  });
+
+  /** A share whose one mail is out, though its run heard no answer; the lease has ended. */
+  async function unheard() {
+    const guest = outsider();
+    const id = await shareLink(ws, [guest]);
+    provider.override = takenUnheard;
+    expect(await failing(id)).toMatchObject({ code: 'network_error' });
+    provider.override = null;
+    expect(provider.addresses()).toEqual([guest]);
+    expect(await logOf(ws, id)).toEqual([]);
+    await endLeases(ws, id);
+    return { id, guest };
+  }
+  /** The one mail is out, once, and the row says that nobody knows. */
+  async function unconfirmed(id: string, guest: string) {
+    expect(provider.addresses()).toEqual([guest]);
+    expect(await statesOf(ws, id)).toEqual(['unconfirmed']);
+  }
+  const statusesOf = async (id: string) => (await logOf(ws, id)).map((m) => m.status);
+  const platformSql = (text: string, params: unknown[]) =>
+    withConn('migrator', 'platform', (c) => c.query(text, params));
+
+  /** Runs `work` while the workspace is paused. */
+  async function paused(work: () => Promise<void>) {
+    await platformSql(
+      `insert into platform.email_tenant_state (tenant_id, paused_at, paused_reason)
+       values ($1::uuid, now(), 'staff')
+       on conflict (tenant_id) do update set paused_at = now(), paused_reason = 'staff'`,
+      [ws.tenantId],
+    );
+    try {
+      await work();
+    } finally {
+      await platformSql('delete from platform.email_tenant_state where tenant_id = $1::uuid', [
+        ws.tenantId,
+      ]);
+    }
+  }
+  /** Runs `work` while a limit of the workspace is 0. */
+  async function withNone(limit: string, work: () => Promise<void>) {
+    const set = (to: string) =>
+      platformSql(
+        `update platform.tenant_overrides set limits = ${to} where tenant_id = $1::uuid`,
+        [ws.tenantId, limit],
+      );
+    await set('limits || jsonb_build_object($2::text, 0)');
+    try {
+      await work();
+    } finally {
+      await set('limits - $2::text');
+    }
+  }
+
+  it('then 429 on the last attempt: one mail, unconfirmed, and nothing outside the row tells of the mark', async () => {
+    const { id, guest } = await unheard();
+    provider.override = status(429);
+    expect(await run(id, LAST)).toBeUndefined();
+    expect(provider.arrived).toHaveLength(2);
+    await unconfirmed(id, guest);
+    expect(await logOf(ws, id)).toEqual([]);
+    const row = await rowOf(ws, id);
+    expect(row).toMatchObject({ state: 'done', recipients: [{ unanswered: true, tries: 2 }] });
+    expect(publicState(row).recipients).toEqual([{ address: guest, state: 'unconfirmed' }]);
+    const written = [await auditOf(ws.tenantId, id), await eventsOf(ws.tenantId, id)];
+    for (const rows of written) expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(written)).not.toContain('unanswered');
+  });
+
+  it.each<[string, (guest: string, work: () => Promise<void>) => Promise<void>]>([
+    ['suppressed', (guest, work) => suppress(ws.tenantId, guest).then(work)],
+    ['paused', (_guest, work) => paused(work)],
+    ['held', (_guest, work) => withNone('email.external', work)],
+    ['limited', (_guest, work) => withNone('email.perDay', work)],
+  ])('then refused as %s: one mail, unconfirmed', async (refusal, during) => {
+    const { id, guest } = await unheard();
+    await during(guest, async () => {
+      expect(await run(id)).toBeUndefined();
+    });
+    // The later attempt was refused, before the provider was asked again.
+    expect(await statusesOf(id)).toEqual([refusal]);
+    expect(provider.arrived).toHaveLength(1);
+    await unconfirmed(id, guest);
+  });
+
+  it('then a 422: one mail, unconfirmed', async () => {
+    const { id, guest } = await unheard();
+    provider.override = status(422);
+    expect(await run(id)).toBeUndefined();
+    expect(await statusesOf(id)).toEqual(['failed']);
+    await unconfirmed(id, guest);
+  });
+
+  it('then a 429 that gives the lease back, then a 422: the mark stays', async () => {
+    const { id, guest } = await unheard();
+    provider.override = status(429);
+    expect(await failing(id)).toMatchObject({ code: 'provider_429' });
+    expect(await recipientOf(id)).not.toHaveProperty('leaseId');
+    provider.override = status(422);
+    expect(await run(id)).toBeUndefined();
+    await unconfirmed(id, guest);
+  });
+
+  it('a 5xx, then 429 on the last attempt: unconfirmed', async () => {
+    const guest = outsider();
+    const id = await shareLink(ws, [guest]);
+    provider.override = (res, request) => {
+      provider.accept(request);
+      status(500)(res, request);
+    };
+    expect(await failing(id)).toMatchObject({ code: 'provider_500' });
+    expect(await recipientOf(id)).toMatchObject({ state: 'sending', unanswered: true });
+    provider.override = status(429);
+    expect(await run(id, LAST)).toBeUndefined();
+    await unconfirmed(id, guest);
+  });
+
+  it.each<[string, (id: string) => Promise<unknown>, object]>([
+    [
+      'given up',
+      async (id) => {
+        await setRecipient(ws, id, 1, { tries: 8 });
+        await run(id);
+      },
+      { state: 'done', code: null },
+    ],
+    [
+      'ended by the daily job',
+      async (id) => {
+        await setRecipient(ws, id, 1, { leaseUntil: ago(2 * HOUR) });
+        await setShare(ws, id, 'created_at = $3::timestamptz', [ago(25 * HOUR)]);
+        await sharesExpireRun(runContext(ws, id));
+      },
+      { state: 'failed', code: 'timeout' },
+    ],
+    [
+      'taken back',
+      async (id) => {
+        const { userId } = ws.members.sales;
+        await revokeShare(ws.db, personActor(userId), userId, id);
+        await run(id);
+      },
+      { state: 'done', code: 'revoked' },
+    ],
+  ])(
+    'then a refusal whose run is killed before it records, then %s: unconfirmed',
+    async (_name, ending, ended) => {
+      const { id, guest } = await unheard();
+      provider.override = status(422);
+      seam.die = 'before record';
+      expect(await failing(id)).toBeInstanceOf(Killed);
+      expect(await statusesOf(id)).toEqual(['failed']);
+      expect(await statesOf(ws, id)).toEqual(['sending']);
+      await endLeases(ws, id);
+      await ending(id);
+      expect(await rowOf(ws, id)).toMatchObject(ended);
+      expect(provider.arrived).toHaveLength(2);
+      await unconfirmed(id, guest);
+    },
+  );
+
+  it('then a repeat whose run is killed before it records, then given up: sent, as the log says', async () => {
+    const { id, guest } = await unheard();
+    seam.die = 'before record';
+    expect(await failing(id)).toBeInstanceOf(Killed);
+    await endLeases(ws, id);
+    await setRecipient(ws, id, 1, { tries: 8 });
+    expect(await run(id)).toBeUndefined();
+    expect(provider.addresses()).toEqual([guest]);
+    expect(await recipientOf(id)).toMatchObject({ state: 'sent', unanswered: true });
+  });
+
+  it('but a first attempt that was refused itself and killed before it records stays held', async () => {
+    const id = await shareLink(ws, [outsider()]);
+    seam.die = 'before record';
+    await withNone('email.external', async () => {
+      expect(await failing(id)).toBeInstanceOf(Killed);
+    });
+    expect(await statusesOf(id)).toEqual(['held']);
+    await endLeases(ws, id);
+    expect(await run(id)).toBeUndefined();
+    expect(provider.addresses()).toEqual([]);
+    expect(await statesOf(ws, id)).toEqual(['held']);
+    expect(await recipientOf(id)).not.toHaveProperty('unanswered');
+  });
+
+  it('but 429 at every attempt stays failed', async () => {
+    const id = await shareLink(ws, [outsider()]);
+    provider.override = status(429);
+    expect(await runQueue(ws)).toEqual(['failed', 'failed', 'failed', 'failed', 'done']);
+    expect(provider.arrived).toHaveLength(5);
+    expect(provider.addresses()).toEqual([]);
+    expect(await statesOf(ws, id)).toEqual(['failed']);
+    expect(await recipientOf(id)).not.toHaveProperty('unanswered');
   });
 });

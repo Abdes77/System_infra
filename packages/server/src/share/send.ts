@@ -21,6 +21,9 @@
 //   then says that the key was used with another payload, and that counts as sent only when the
 //   earlier attempt is known to be dead (`keyTaken`), which is what the end of the lease says.
 // - What nobody can tell is `unconfirmed`, never sent again.
+// - Killed, or a call nobody answered (a time out, a cut connection, a 5xx), and then refused (429,
+//   a refusal, a pause): `unconfirmed`. The refusal speaks of the later attempt only, so the
+//   recipient stays marked (`unanswered`) and ends as `sent` or `unconfirmed`, never as not sent.
 //
 // A feature that is off ends the job in `@erp/jobs`. Who knows the shape of a checked screen hands
 // in `cut`; no process defines the job without it.
@@ -47,6 +50,7 @@ import {
   endShare,
   giveUpRecipient,
   type MailState,
+  outcomeOf,
   overCode,
   readShare,
   recipientTurn,
@@ -348,12 +352,18 @@ async function sendTaken(
       // After an answer the next run may act at once. After none the lease runs on: the call may
       // still be at work, and what it does must not be taken for a dead attempt's.
       if (/^provider_(429|5\d\d)$/.test(code)) {
-        await releaseRecipient(ctx.db, ctx.actor, ref, { leaseId: taken.leaseId });
+        await releaseRecipient(ctx.db, ctx.actor, ref, {
+          leaseId: taken.leaseId,
+          tookNothing: code === 'provider_429',
+        });
       }
       throw error;
     }
   }
-  await recordRecipient(ctx.db, ctx.actor, ref, { leaseId: taken.leaseId, state });
+  await recordRecipient(ctx.db, ctx.actor, ref, {
+    leaseId: taken.leaseId,
+    state: outcomeOf(taken, state),
+  });
 }
 
 /**

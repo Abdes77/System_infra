@@ -94,6 +94,11 @@ export interface ShareRecipient {
   leaseId?: string;
   leaseUntil?: string;
   tries?: number;
+  /**
+   * An attempt ended without an answer, so the mail may be out: it ends as `sent` or `unconfirmed`
+   * (`outcomeOf`). Never taken away, and in no answer, audit row or event.
+   */
+  unanswered?: true;
   /** When the state last changed. */
   at?: string;
 }
@@ -582,6 +587,14 @@ export async function confirmedState(tx: TenantReadTx, id: string, n: number): P
 }
 
 /**
+ * What a recipient ends as when its last attempt or the message log says `state`: after an attempt
+ * nobody answered for, a refusal speaks of a later attempt only, and the mail may be out.
+ */
+export function outcomeOf(r: { unanswered?: boolean }, state: MailState): MailState {
+  return r.unanswered && state !== 'sent' ? 'unconfirmed' : state;
+}
+
+/**
  * What a run may do with a recipient now: `claim` a queued one; `take_up` one whose run is dead or
  * gave its lease up; `give_up` such a one that may not be sent again; `wait` while a lease runs;
  * nothing with a `final` one.
@@ -676,6 +689,8 @@ export type TakenRecipient =
       taken: true;
       /** An earlier run took it before: its mail may be out. */
       takeUp: boolean;
+      /** One of the attempts before had no answer (`outcomeOf`). */
+      unanswered: boolean;
       leaseId: string;
       messageId: string;
       audience: 'member' | 'external';
@@ -686,6 +701,8 @@ export type TakenRecipient =
 /**
  * Takes a recipient for one attempt of `leaseMs`, in which nobody else sends to it. The first claim
  * fixes when it was, the audience (`o.audience`) and the id of the message; a take-up keeps them.
+ * A take-up from an attempt that neither gave its lease back nor left a row in the message log
+ * marks the recipient `unanswered`.
  */
 export function takeRecipient(
   db: TenantDb,
@@ -703,7 +720,7 @@ export function takeRecipient(
     ref,
     'screen.share_claimed',
     not('gone'),
-    async (_tx, share, r) => {
+    async (tx, share, r) => {
       // The clock after the lock: a lease counts from the moment it is given.
       const now = new Date();
       if (share.state !== 'queued') throw new Answered(not('gone'));
@@ -715,8 +732,15 @@ export function takeRecipient(
       const audience = r.audience ?? o.audience;
       const messageId = r.messageId ?? newId();
       const leaseId = newId();
+      // A row is the truth about the attempt that wrote it, so that one was answered for.
+      const unanswered =
+        r.unanswered === true ||
+        (turn === 'take_up' &&
+          r.leaseId !== undefined &&
+          (await confirmedState(tx, ref.id, ref.n)) === 'unconfirmed');
       const to: ShareRecipient = {
         ...r,
+        ...(unanswered ? { unanswered } : {}),
         state: 'sending',
         audience,
         messageId,
@@ -728,7 +752,14 @@ export function takeRecipient(
       };
       return {
         to,
-        answer: { taken: true, takeUp: turn === 'take_up', leaseId, messageId, audience },
+        answer: {
+          taken: true,
+          takeUp: turn === 'take_up',
+          unanswered,
+          leaseId,
+          messageId,
+          audience,
+        },
         detail: { audience },
       };
     },
@@ -754,22 +785,26 @@ export function recordRecipient(
   });
 }
 
-/** Gives the lease up, so that the next run may act at once; false when it is not its own. */
+/**
+ * Gives the lease up, so that the next run may act at once; false when it is not its own. Unless
+ * the provider `tookNothing` for certain, the recipient is `unanswered` from now on.
+ */
 export function releaseRecipient(
   db: TenantDb,
   actor: Actor,
   ref: RecipientRef,
-  o: { leaseId: string },
+  o: { leaseId: string; tookNothing?: boolean },
 ): Promise<boolean> {
   return changeRecipient(db, actor, ref, 'screen.share_released', false, async (_tx, _share, r) => {
     ownLease(r, o.leaseId);
-    return { to: settled(r, 'sending', r.at ?? new Date().toISOString()), answer: true };
+    const to = settled(r, 'sending', r.at ?? new Date().toISOString());
+    return { to: o.tookNothing ? to : { ...to, unanswered: true }, answer: true };
   });
 }
 
 /**
  * Ends a recipient that may not be sent to again (`recipientTurn` `give_up`) as the message log
- * knows it; null, and nothing written, when it is not at that point.
+ * knows it (`outcomeOf`); null, and nothing written, when it is not at that point.
  */
 export function giveUpRecipient(
   db: TenantDb,
@@ -785,7 +820,7 @@ export function giveUpRecipient(
     async (tx, _share, r) => {
       const now = new Date();
       if (recipientTurn(r, now) !== 'give_up') throw new Answered(null);
-      const state = await confirmedState(tx, ref.id, ref.n);
+      const state = outcomeOf(r, await confirmedState(tx, ref.id, ref.n));
       return { to: settled(r, state, now.toISOString()), answer: state, detail: { status: state } };
     },
   );
@@ -799,7 +834,7 @@ export interface ShareEnd {
 
 /**
  * The recipients of a share that ends at `at`: a queued one is `cancelled`, one at `sending` (its
- * run is dead) becomes what the message log knows of its mail, a final one stays.
+ * run is dead) becomes what the message log knows of its mail (`outcomeOf`), a final one stays.
  */
 async function endedRecipients(
   tx: TenantReadTx,
@@ -810,7 +845,7 @@ async function endedRecipients(
   for (const r of share.recipients) {
     if (r.state === 'queued') ended.push(settled(r, 'cancelled', at));
     else if (r.state !== 'sending') ended.push(r);
-    else ended.push(settled(r, await confirmedState(tx, share.id, r.n), at));
+    else ended.push(settled(r, outcomeOf(r, await confirmedState(tx, share.id, r.n)), at));
   }
   return ended;
 }
