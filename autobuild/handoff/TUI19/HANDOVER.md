@@ -1,13 +1,13 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 25 December 2026, 01:50 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+Written at 25 December 2026, 02:49 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
-- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07, S10a, S08, S09, S10b. Main 3ba862cac is merged (d9a6fbba0, after S10b; K1 `--gate` exit 0 after it). S10c is issued and half built: `unfinished.patch.gz` in this folder (`gunzip -c … | git apply` on the commit that brought it). In it: the page `routes/catalogue/`, its component tests, words, pictures, the browser part. Open then: the staff journey took 54 s of 52 (names leave `fourTimes`, `restore-start` first), the full verify, the report.
+- `node autobuild/ab.mjs status` and `autobuild/state.json` are the truth. Done, reviewed and pushed: S01, S02a, S02b, S03, S04, S05a, S05b, S06, S07, S10a, S08, S09, S10b. Main 3ba862cac is merged (d9a6fbba0, after S10b; K1 `--gate` exit 0 after it). S10c is built and through its first gate (4e65a3d54; verify exit 0, 97,523 passed); its review runs. `unfinished.patch.gz`, when it is in this folder, is what the agent at work has not committed: `gunzip -c … | git apply` on the commit that brought it.
 - Steps run one after the other in the order of `plan.json`; the review of each is by an agent that did not see the work.
 
-- The next three things: (1) S10c: finish, gate, opus review (it also reads the merge d9a6fbba0), gate. (2) S14b moved right after S10c (milestone M4, depends on S10c only; order of chain D, 25 December: nobody sees billing alerts until it is in main); its shapes: `alerts-resolve-contract.md` in this folder (copy of TUI08's 9c53156a4). (3) S11.
+- The next three things: (1) S10c: opus review (it also reads the merge d9a6fbba0 and takes the restore pictures again), gate. (2) S14b moved right after S10c (milestone M4, depends on S10c only; order of chain D, 25 December: nobody sees billing alerts until it is in main); its shapes: `alerts-resolve-contract.md` in this folder (copy of TUI08's 9c53156a4). (3) S11.
 - `Deploy:` none so far: no migration, no variable, no server code changed against main. HUMAN_TODO: nothing from this track so far.
 
 ## How to go on
