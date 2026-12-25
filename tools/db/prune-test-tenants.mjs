@@ -270,7 +270,7 @@ function deleteStrayPlatformRows(platform, ids) {
  * The whole run holds the delete lock of the platform database (`TEST_LOCKS`), so two processes
  * never delete at the same time: with `wait` (default true) it waits for the lock; without, it
  * deletes nothing when another process holds it and returns `{ deleted: 0, failed: 0, left, busy:
- * true }`. Within a group, `parallel` (default 4) tenants are checked, purged and deleted at once,
+ * true }`. With no tenant past both cutoffs it answers at once, without the lock. Within a group, `parallel` (default 4) tenants are checked, purged and deleted at once,
  * each tenant still in its own `purge_tenant` call and its own `deleteTenant`, in the order above.
  */
 export async function deleteClosedTestTenants(options = {}) {
@@ -302,6 +302,11 @@ export async function deleteClosedTestTenants(options = {}) {
     throw new Error(`parallel must be a whole number from 1, got ${parallel}`);
   }
   prepareLocalEnv();
+
+  // Most runs find nothing to delete: no lock and none of the server's modules then (3.5 s).
+  if (countClosed(testPlatformDatabase(), closedMinutes, createdMinutes) === 0) {
+    return { deleted: 0, failed: 0, left: 0 };
+  }
 
   // Loaded only now, after the guard: they read the URLs of the environment.
   const { tenantDatabases, withConn } = await import('../../packages/db/src/testing.ts');

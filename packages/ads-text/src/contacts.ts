@@ -5,13 +5,17 @@ import contactWords from './data/contacts.json' with { type: 'json' };
 import figureWords from './data/figures.json' with { type: 'json' };
 import {
   type FoldedLine,
-  isDigitAt,
+  IS_DIGIT,
+  IS_WORD,
   oneOf,
   type Place,
   placeIn,
   placesInside,
   placesOf,
 } from './match.ts';
+
+/** In a loop over a long line a constant of this file is quicker than an imported one. */
+const [WORD_KIND, DIGIT_KIND] = [IS_WORD, IS_DIGIT];
 
 const BORDER = '(?![\\p{L}\\p{N}\\p{M}])';
 const START = '(?<![\\p{L}\\p{N}\\p{M}])';
@@ -93,22 +97,30 @@ function inOrder(places: readonly Place[]): Place[] {
 
 /** Every character of `BETWEEN`. */
 const JOINS_DIGITS = new Set(".()[]/\\-—−―·•*_~:+'\uFE0F\u20E3,");
+/** Whether a unit is a half of a pair. */
+const isHalf = (unit: number): boolean => (unit & 0xf800) === 0xd800;
 /**
  * Whether `PHONE` can find something: seven digits with only such signs between them, or three digits
  * side by side. It is quicker than the pattern, which stops at every digit.
+ *
+ * Only a digit of one unit counts. NFKC leaves few that are pairs, and those are not digits here,
+ * though `kinds` marks both halves of a pair: to count them would find phone numbers that were not
+ * found before, which is a change of the rules.
  */
-function mayHavePhone(text: string): boolean {
+function mayHavePhone({ text, kinds }: FoldedLine): boolean {
+  if ((kinds.all & DIGIT_KIND) === 0) return false;
   let digits = 0;
   let together = 0;
   let gap = 0;
   for (let at = 0; at < text.length; at++) {
-    if (isDigitAt(text, at)) {
+    if (((kinds.at[at] as number) & DIGIT_KIND) !== 0 && !isHalf(text.charCodeAt(at))) {
       digits += 1;
       together = gap === 0 ? together + 1 : 1;
       gap = 0;
       if (digits === 7 || together === 3) return true;
     } else {
       gap += 1;
+      if (digits === 0) continue;
       if (gap > 3 || !(text[at] === ' ' || JOINS_DIGITS.has(text[at] as string))) digits = 0;
     }
   }
@@ -123,7 +135,7 @@ const THREE_DIGITS = /\d{3}/;
 const LETTER = /\p{L}/u;
 
 export function phoneNumbers(text: string, folded: FoldedLine, isName: boolean): Place[] {
-  const hasDigits = mayHavePhone(folded.text);
+  const hasDigits = mayHavePhone(folded);
   const hasWords = DIGIT_WORD.test(folded.text);
   const rest =
     hasDigits || hasWords
@@ -143,17 +155,10 @@ export function phoneNumbers(text: string, folded: FoldedLine, isName: boolean):
 
 // Web and email addresses
 
-const {
-  domains,
-  commonDomains,
-  spokenDomains,
-  dotWords,
-  pointWords,
-  dotcomWords,
-  shorteners,
-  notDomainEndings,
-  notDomains,
-} = contactWords;
+const { domains, commonDomains, spokenDomains, dotWords, pointWords, dotcomWords, shorteners } =
+  contactWords;
+const NOT_DOMAIN_ENDINGS = new Set(contactWords.notDomainEndings);
+const NOT_DOMAINS = new Set(contactWords.notDomains);
 /** "https://", "www", "hxxp", and "wwwexample". */
 const PREFIX = new RegExp(`\\p{L}://|${START}(?:h(?:tt|xx)ps?${BORDER}|www)`, 'u');
 /** All words, so that the search is linear; those with a full stop inside may be a domain. */
@@ -201,12 +206,12 @@ const LONGEST = 253;
  * is refused too, and wrong anyway. "Node.js", "EE.UU." and "p.ej." are none.
  */
 function isDomain(host: string): boolean {
-  if (notDomains.includes(host)) return false;
+  if (NOT_DOMAINS.has(host)) return false;
   // Any part behind the first: in "example.com.y" the sentence goes on without a space.
   const [, ...labels] = host.split(/[.。]/u);
   return labels.some((label) => {
     const ending = LABEL.exec(label)?.[0];
-    return ending !== undefined && !notDomainEndings.includes(ending);
+    return ending !== undefined && !NOT_DOMAIN_ENDINGS.has(ending);
   });
 }
 
@@ -225,7 +230,7 @@ function disguiseBefore(line: string, word: string, at: number): number {
 }
 
 export function webAddresses(text: string, folded: FoldedLine): Place[] {
-  const { text: line, wordBefore, wordAfter } = folded;
+  const { text: line, wordBefore, wordAfter, kinds } = folded;
   const places: Place[] = [];
   // Most lines have none of these, and need no look at their parts.
   const isAddress = [
@@ -235,9 +240,11 @@ export function webAddresses(text: string, folded: FoldedLine): Place[] {
     /[.。]{2}/.test(line) && ((part: string) => DOTTED.test(part)),
     /[.。]/.test(line) &&
       ((part: string) =>
-        /[.。]/.test(part) && Array.from(part.matchAll(HOST), ([host]) => host).some(isDomain)),
+        /[.。]/.test(part) &&
+        placesOf(part, HOST).some(({ from, to }) => isDomain(part.slice(from, to)))),
   ].filter((test) => test !== false);
-  for (const { 0: part, index } of isAddress.length === 0 ? [] : line.matchAll(/\S+/g)) {
+  for (const { from: index, to } of isAddress.length === 0 ? [] : placesOf(line, /\S+/g)) {
+    const part = line.slice(index, to);
     if (!isAddress.some((test) => test(part))) continue;
     let start = 0;
     let end = part.length;
@@ -246,10 +253,15 @@ export function webAddresses(text: string, folded: FoldedLine): Place[] {
     places.push(placeIn(folded, index + start, index + end));
   }
   const isFound = placesInside(places);
-  let wordStart = 0;
   for (let end = 1; end <= line.length; end++) {
-    if (wordBefore[end - 1] !== 1 && wordAfter[end - 1] === 1) wordStart = end - 1;
     if (wordBefore[end] !== 1 || wordAfter[end] === 1) continue;
+    let wordStart = end - 1;
+    while (
+      ((kinds.at[wordStart - 1] ?? 0) & WORD_KIND) !== 0 &&
+      end - wordStart <= LONGEST_ENDING
+    ) {
+      wordStart -= 1;
+    }
     if (end - wordStart > LONGEST_ENDING) continue;
     const word = line.slice(wordStart, end);
     if (!ENDINGS.has(word)) continue;

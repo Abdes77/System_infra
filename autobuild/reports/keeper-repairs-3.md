@@ -143,15 +143,15 @@ No line of either side was lost. Looked for again, as for 163:
 - New tenant tables: none. New migrations: none.
 - New writers of tenant rows: none. The changed staff procedures (e-mail pause, overrides, presets,
   trials, retention, deletion) write platform rows, which a restore leaves alone.
-- `rollback` of a configuration takes an `expectedVersion` now. Today only the rollback of
-  an upgrade passes one, read in the same call. Checked all the same: the swap publishes the restored configuration above the
-  greatest version the tenant ever had live (`config.republish`), so an old number is refused
-  (`stale_base`). Covered, nothing to change.
+- `rollback` of a configuration takes an `expectedVersion` now. Today only the rollback
+  of an upgrade passes one, read in the same call. Checked all the same: the swap publishes the
+  restored configuration above the greatest version the tenant ever had live
+  (`config.republish`), so an old number is refused (`stale_base`). Covered, nothing to change.
 - The new lock order of staff changes (`tenant-lock.ts`): the restore's change of the sign-in rows
   touches no platform row. It takes members before invitations, the deletion the other way round,
   so the two could wait for each other; only the rule that a tenant with an open restore is not
   deleted keeps them apart (a check, not a lock). At worst one of them ends with a deadlock error
-  and runs again. For the keeper: name `applyTenantAccess` in `tenant-lock.ts`. Read, not run.
+  and runs again. Open as KR3-27. Read, not run.
 
 ## C-4: a role comes back as it was at the point (board order 562, KR3-26)
 
@@ -190,7 +190,7 @@ only this report, the review file and `FINDINGS.md` changed.
 |---|---|
 | `pnpm kpi:k1 --gate` | exit 0; 0 leaks, 3,831 cases, 0 failed; tables 130 of 130, procedures 306 of 306, jobs 69 of 69 |
 | `pnpm verify` | **exit 1**: 110,551 passed, 1 failed, 63 skipped (2,488 files passed, 1 failed, 34 skipped); its typecheck, lint and check steps passed |
-| the restore's own suites, once more | exit 0; 21 files, 196 passed |
+| the restore's own suites, once more | exit 0; 22 files, 206 passed |
 | `pnpm rehearse:tenant-restore` | exit 0; 20,000 records, real run 8.6 s, swap 1,450 ms (limit 10,000 ms) |
 | `pnpm rehearse:restore` | exit 0 |
 | `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0 |

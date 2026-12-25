@@ -1800,6 +1800,8 @@ Correction (review of TINB3S12): past the limit the conversation is not held. Th
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
 
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
+
 ## Inbox AI: a stuck lease or an unanswered conversation
 
 Use this when a customer wrote and the AI did not answer, though the channel is in mode `auto`.
@@ -2000,6 +2002,7 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 | `host_not_allowed` | source or page | The address is not a valid web address, or a page left the site. Check the address typed. |
 | `knowledge_crawl_failed` | source | The run stopped for good (for example a source left `crawling` more than 30 minutes). Press "Read the site now" again. |
 | `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
+| `knowledge_ai_month_limit` | page | The workspace's AI tokens of the month (`ai.tokens_month`) are used up; the page is read again by the first crawl after the month's end (UTC) or after the limit is raised. No crawl starts by itself: press "Read the site now". |
 | `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
 | `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
 
@@ -2253,7 +2256,7 @@ procedures below are.
 
 1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
    `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
-   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
+   `storage.bytes`, `ai.tokens_month`, `import.rows`, `portal.users`, `portal.links` and a whole number above zero (a `storage.bytes`
    value above 2 GiB is accepted).
 2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
    at the tenant's next run.
@@ -2263,8 +2266,8 @@ procedures below are.
 tenant's limits, `0` keeps it in `observe` even after `LIMITS_ENFORCE=1`; `null` leaves it to
 `LIMITS_ENFORCE` again.
 
-**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API and the worker hosting
-projects and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
+**Switch everyone to `enforce`.** Set `LIMITS_ENFORCE=1` in the client API, the worker and the portal project
+(see "Portal fair use (track T20C)" below) and redeploy. Do it only after the `docs/HUMAN_TODO.md` items of track T06C (the two weeks
 of readings, the import dialog, the front-door decision). What then changes, for each tenant
 without its own `limits.enforce`:
 
@@ -2274,11 +2277,43 @@ without its own `limits.enforce`:
   (`Retry-After: 1`); a job refused so is queued again after 1 s without using an attempt;
 - a procedure that would pass a quota with a value (`records.count`, `storage.bytes`,
   `ai.tokens_month`) answers `402 QUOTA_EXCEEDED` `{ key, used, limit }`;
+- a job that would ask a model past `ai.tokens_month` does not: a workflow's AI step fails with
+  `ai_monthly_limit`, an inbox reply is not sent (turn `limit`, one `inbox.handoff` notice a UTC
+  day), a web page of the knowledge base waits with `knowledge_ai_month_limit`;
 - `records.importCsv` refuses a file of more than 200 rows with `use_import_start`
   (`records.importStart` must be used);
 - the client app retries a refused read twice and shows one toast for a refused write.
 
 To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
+
+## Portal fair use (track T20C)
+
+Requests on portal hosts and the ceilings on portal users and public links (`docs/ARCHITECTURE.md`,
+"Portal fair use (track T20C)"). There is no portal screen for a refusal yet (`autobuild/UI_DEFERRED.md`).
+
+**Raise one tenant's limit.** `overrides.setLimit { tenantId, key, value }` (permission `plans.write`)
+with `key` `rate.portal` (requests a minute of one portal visitor), `portal.users` or `portal.links` and
+a whole number above zero. 0 is taken but is not "none": it reads as the default (120, 1,000 and 1,000). It takes effect within 30 s; `value: null` goes back to the plan's value or
+the default.
+
+**Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
+`over.rate.tenant` and `over.portal.users`. `limits.status` (the tenant's own procedure) lists
+`portal.users` with the count and `portal.links` with no count until T20D. It does not show the portal
+process's request buckets.
+
+**Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces, `0` keeps
+the tenant in `observe`, `null` leaves it to `LIMITS_ENFORCE`.
+
+**Switch on.** The portal is a process of its own: `LIMITS_ENFORCE=1` must also be set on the portal's
+hosting project, then redeploy. What then changes:
+
+- from the portal project's variable: a portal visitor over `rate.portal`, or any request once the
+  tenant is over `rate.tenant` there, gets `429 RATE_LIMITED` with `Retry-After` and the `RateLimit-*`
+  headers (the portal has no screen for it yet: nothing retries); work over `db.concurrent` waits up to
+  2 s, then gets `429 TENANT_BUSY` (a sign-in step answers as for an unknown address or a wrong code
+  instead; the visitor asks again);
+- from the client API project's variable, not the portal's (invitations are made in the client app): an
+  admin who invites a portal user at `portal.users` gets `402 QUOTA_EXCEEDED` `{ key, used, limit }`.
 
 ## Rollouts: step by step (track T11E)
 
@@ -2405,7 +2440,7 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 2. A workspace admin sets the company's country with `money.entities.update`. A provisioned company has none. Check it: it cannot be changed after step 4.
 3. Switch `money.packs` on.
 4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
-5. Switch on the finance keys of parts 15, 17 and 18, when they exist.
+5. Switch on `finance.tax` (part 15), and the finance keys of parts 17 and 18 when they exist.
 
 **Refusals**, and what to tell the customer:
 
@@ -3331,3 +3366,112 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Tax setup and VAT checks (track T15K)
+
+Migrations `1500`, `1501` and `1502` add the three tax tables. They run with the other migrations and there is nothing else to run. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
+
+**To make a workspace ready**, in this order:
+
+1. Switch `money.entities` on.
+2. A workspace admin sets the company's country, and its VAT number, with `money.entities.update`.
+3. Switch `money.packs` on.
+4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
+5. Switch `finance.tax` on.
+
+**`pack_not_applied` after this release.** A company whose pack was applied before this release lacks the part `tax`. Call `money.packs.apply` once for each company.
+
+**A changed rate** comes with a new pack version. It is live from its `validFrom` day, with no apply. A code that the new version no longer has is named in `dropped` of `finance.tax.settings.get`. New codes of a company with a limited list are offered after `money.packs.apply`.
+
+**VIES answers `unavailable`.** Nothing is stored and the call counts against the day's cap. Ask again later. What posting does then is decided in T15I (design D13: a valid check up to 365 days old is accepted, otherwise posting is refused).
+
+**`VIES_SOURCE`** is `vies`, `fixture` or `off`. Unset, a hosted environment asks VIES. `off` asks nobody; stored answers still serve. A wrong value fails the VAT check call, never the start of a server.
+
+**`too_many`.** The workspace has used the day's `finance.vatChecksPerDay` calls (default 200). `finance.vat.check` needs no grant, so any member can use them up; each call names the member in the audit log. Stored answers still serve. The count starts again at midnight UTC. Staff can raise `finance.vatChecksPerDay` for a tenant or a plan.
+
+## Review an offered profile (track TIMPL1)
+
+A workspace can offer how the columns of a known system's file map to fields. Staff decide whether that
+becomes a profile every workspace may read (`docs/ARCHITECTURE.md`, "The shelf of learned import profiles
+(track TIMPL1)"). There is no screen yet: these are procedures of the staff API, and they need the staff
+permission `intake.profiles`, which only the role `owner` has. Until track TIMPL is built no workspace can
+make an offer, so the list is empty.
+
+The name of a profile is the name of the system, for example `Known CRM contacts export`, and
+**never a customer**, a person or a workspace: every workspace that uses the profile reads it, and the
+staff audit keeps the name as you typed it.
+
+**Find the offers.** `staff.intakeProfiles.offers {}` lists the open ones, oldest first, 50 a page
+(`nextCursor` goes into `cursor` for the next page). `state` can be `offered`, `published`, `rejected` or
+`withdrawn`. No answer says which workspace an offer came from: judge the columns, not the customer.
+
+**Read one.** `staff.intakeProfiles.offer { offerId }` gives:
+
+- `body`: the tables, each header with the field it goes to. `readable: false` on an open offer means that
+  its text does not fit the format; it cannot be published, so reject it.
+- `unfamiliar`: the headers that are in no dictionary and are no word of the template.
+- `hidden`: how many entries of the offer's own list look like data or are not written as a header is
+  stored. They are not shown. Above 0 the offer cannot be published: reject it with `looks_like_data`.
+- `profiles`: the published profiles that share a table with this offer.
+
+**What `confirmHeaders` means.** With it you say, for each word in `unfamiliar`, "this is the name of a
+column in that system". It must be exactly that list, no word missing and none added. Do **not** confirm a word
+that is the name of a person, a customer, a company, a product or a place, a street, a number in words, or a word
+you cannot explain. This is the only thing that stops such a word: the format refuses e-mail addresses, web addresses,
+phone numbers, dates and long numbers, but not a name. If one word is wrong, reject the whole offer; a
+single header cannot be taken out.
+
+**Publish.** `staff.intakeProfiles.publish { offerId, name, confirmHeaders }` makes a new profile and answers
+with its `profileId` and `version` 1.
+
+**Join a profile that is there.** When `profiles` shows the same system, add `profileId`:
+
+- without `replace` the profile keeps its text and its name; the offer only stands behind it. `name` may be
+  empty. Do this when both texts are the same: the profile then stays when one of the two workspaces withdraws. With
+  a different text the offer does not keep it.
+- with `replace: true` the offer's text, signatures and `name` take the place of the old ones, and `version` goes up by
+  one. The offers that stood behind it before keep the state `published`.
+
+**When `publish` refuses.** `VALIDATION` lists where and a code:
+
+| Code | Meaning |
+| --- | --- |
+| `header_not_confirmed`, `header_not_in_offer` | `confirmHeaders` is not exactly the list: read the offer again |
+| `unknown_template`, `unknown_type`, `unknown_field` | there is no published template of that key, or its newest published version has no such type or field |
+| `signatures_differ`, or any other code at a path that starts with `unfamiliar` or `body` | the offer itself is wrong: reject it |
+| `required`, `too_long`, `invalid_character`, `email`, `url`, `phone` at `name` | choose another name (at most 80 characters; `monday.com` is written `monday`) |
+| `profile_required`, `no_shared_signature` | `replace` without `profileId`; the profile and the offer share no table |
+
+`CONFLICT` with `offer_not_open` means somebody else decided it or the workspace withdrew it, and
+`profile_not_published` that the profile is retired or withdrawn.
+
+**Reject.** `staff.intakeProfiles.reject { offerId, reason }` deletes the offer's text; the workspace can read the
+reason. It cannot be undone. The four reasons:
+
+- `not_a_known_system`: the table is a company's own list, not the export of a system others use;
+- `looks_like_data`: a header is or may be somebody's data;
+- `duplicate`: a published profile says the same already, and you do not let the offer join it;
+- `wrong_mapping`: columns go to the wrong fields.
+
+**Rename.** `staff.intakeProfiles.rename { profileId, name }` works in every state, also for a withdrawn
+profile, because a workspace still sees the name beside its own offer.
+
+**Retire.** `staff.intakeProfiles.retire { profileId }` takes a published profile off the shelf: no workspace gets
+it any more. There is no way back for that profile, and its text stays in the table until its offer is withdrawn or the workspace that made it is deleted. Find
+profiles with `staff.intakeProfiles.list { state }` and read one with `staff.intakeProfiles.get { profileId }`.
+
+**When a workspace withdraws.** Its offer's text is gone at once, and staff have nothing to do. If the offer was
+published, the profile is withdrawn too and its text deleted, unless a published offer of another workspace has the same
+text. The other offers behind a withdrawn profile come back to the open list: judge and publish them again. Deleting
+a workspace does the same for each offer it had published, and then removes all its offers. A restore of a workspace does not
+bring an offer or a withdrawn text back, also not when a deleted workspace is put back from a backup.
+
+**When the deletion of a workspace says `SHELF_BUSY`.** Another change of the shelf held its lock. While the
+operation is `running` (`lifecycle.operations { tenantId }`, `errorCode` `SHELF_BUSY`, `progress.phase` `platform`) there is nothing to do: the
+tick tries again after a minute, five times in all. When it is `failed` with `SHELF_BUSY` (also the alert `lifecycle_failed`), the subscriptions are cancelled and the
+workspace's files and records are gone, and only its platform and sign-in rows are left, so it still stands in the list as closed. Do not
+leave it at that: send `tenants.delete { tenantId, confirmSubdomain }` again. That makes a new operation, which finishes what is left. Its certificate counts only the rows
+and files that the new operation removed; the counts of the first one are in its `progress`. See "Delete a tenant".
+
+Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
+confirmed headers.
