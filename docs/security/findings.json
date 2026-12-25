@@ -1186,5 +1186,16 @@
     "test": "packages/server/test/assistant/permit.test.ts (F-94: a word with a capital beside a name that is there is no part of it)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-95",
+    "title": "An unasked update could change who may export a record",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/access.ts",
+    "fix": "A role can give a named action of a record type a rule of its own (`actions.export`, who may export a record as CSV or PDF; permissions.md 1.3), with `when` and `via` like read, update and delete. The reaction `access` of F-40 looked at those three only, so an unasked `records.update` of a field that such a rule names moved the record into or out of what a role may export. Closed by TAS8S11r (review): the fields of the rule of every named action that allows count as those of read, update and delete do.",
+    "test": "packages/server/test/assistant/reactions.test.ts (F-95: is asked for the condition of a named action too)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/reactions.test.ts"
   }
 ]

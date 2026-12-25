@@ -646,5 +646,11 @@
     "step": "TAS8S11r",
     "severity": "low",
     "fix": "\"Set Acme's owner to Anna Berg ASAP\" made a member called \"Anna Berg ASAP\" the owner although Anna Berg is one too; so did \"Acme TOO\" and \"Acme Friday\" with records. Closed by TAS8S11r: a name of several words without quotation marks is also looked up without its first and without its last word, for records, linked records, people and units, and one of a shorter name means the message is asked."
+  },
+  {
+    "id": "F-95",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "A role can give a named action of a record type a rule of its own (`actions.export`, who may export a record as CSV or PDF; permissions.md 1.3), with `when` and `via` like read, update and delete. The reaction `access` of F-40 looked at those three only, so an unasked `records.update` of a field that such a rule names moved the record into or out of what a role may export. Closed by TAS8S11r (review): the fields of the rule of every named action that allows count as those of read, update and delete do."
   }
 ]

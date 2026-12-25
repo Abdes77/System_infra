@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016RdqYjSRo2FkdS5eJXyPPu",
   "lean": true,
-  "current": {
-    "id": "TAS8S11r",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c9055b6fdc860f263a85458b5e893eb02c851c84",
-    "issued": false,
-    "issued_at": "2026-12-25T00:15:39Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "3bd9a9812050254d965f41e28410c70cf8e65ad4"
-  },
+  "current": null,
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -201,8 +191,15 @@
       "review": "applied"
     },
     "TAS8S11r": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:51:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/contract-frozen.json"
+      ]
     },
     "TAS8S12r": {
       "status": "todo",
@@ -239,5 +236,5 @@
     "at": "2026-12-23T06:59:56Z"
   },
   "taken_over_at": "2026-12-24T23:15:05Z",
-  "reason": "merge of main between the build and the review of TAS8S11r"
+  "reason": "back from the Fable review of TAS8S11r"
 }

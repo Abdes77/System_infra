@@ -1,6 +1,7 @@
 // A save that can change who may see or change a record (docs/contracts/permissions.md 1.3 and 5.7):
 // a role's rule can compare a field of the record with the user ("the owner is me") or follow a
-// link field (`via`), so a new value there moves the record into or out of somebody's sight.
+// link field (`via`), so a new value there moves the record into or out of somebody's sight. The
+// rule of a named action (who may export it) counts in the same way.
 // Changing access is always asked, so such an update is not saved unasked. A new record itself is
 // no change of access, for nobody saw it before; but it changes what is computed of others from it
 // ("customers with open orders"), and with that who may see those.
@@ -21,10 +22,15 @@ function fieldsOf(node: unknown, out: Set<string>): void {
 function decidingFields(roles: readonly RoleRules[], typeId: string): Set<string> {
   const out = new Set<string>();
   for (const rules of roles) {
-    // What `create` asks is judged on a new record only.
-    for (const action of ['read', 'update', 'delete'] as const) {
-      const rule = rules[typeId]?.[action];
-      if (rule?.allow === true) fieldsOf([rule.when, rule.via], out);
+    const ofType = rules[typeId];
+    // What `create` asks is judged on a new record only. A named action (`export`) is a right of
+    // its own on a record that is there, so its condition tells records apart as the others do.
+    const named: unknown = ofType?.actions;
+    const actions = typeof named === 'object' && named !== null ? Object.values(named) : [];
+    for (const rule of [ofType?.read, ofType?.update, ofType?.delete, ...actions]) {
+      if (typeof rule !== 'object' || rule === null) continue;
+      const { allow, when, via } = rule as { allow?: unknown; when?: unknown; via?: unknown };
+      if (allow === true) fieldsOf([when, via], out);
     }
   }
   return out;

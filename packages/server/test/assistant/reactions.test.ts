@@ -570,6 +570,34 @@ describe('F-40: a field that decides who may see a record', () => {
     expect(await reactsTo(plain, DEAL, 'created', [STAGE])).toBe(false);
   }, 60_000);
 
+  it('F-95: is asked for the condition of a named action too', async () => {
+    // Who may export a deal (CSV, PDF) is a right of its own, finer than reading it.
+    for (const rule of [
+      { allow: true, when: isWon },
+      { allow: true, via: [{ field: DEAL_COMPANY }] },
+    ]) {
+      const field = 'when' in rule ? STAGE : DEAL_COMPANY;
+      const as = await contextWith(
+        roleWith('named', {
+          [COMPANY]: { read: { allow: true } },
+          [DEAL]: { read: { allow: true }, actions: { export: rule } },
+        }),
+      );
+      expect(await updated(as, DEAL, [field])).toBe(true);
+      expect(await updated(as, DEAL)).toBe(true);
+      expect(await updated(as, DEAL, [DEAL_NAME])).toBe(false);
+      expect(await updated(as, COMPANY)).toBe(false);
+      expect(await reactsTo(as, DEAL, 'created', [field])).toBe(false);
+    }
+    // A named action that allows nothing tells no record from another.
+    const off = await contextWith(
+      roleWith('refused', {
+        [DEAL]: { read: { allow: true }, actions: { export: { allow: false, when: isWon } } },
+      }),
+    );
+    expect(await updated(off, DEAL, [STAGE])).toBe(false);
+  }, 60_000);
+
   it('is not asked without such a role, nor for the owner of the system', async () => {
     const mine = {
       v: 1,
