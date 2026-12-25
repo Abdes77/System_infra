@@ -242,6 +242,22 @@ describe('merge', () => {
       expect(isDirty(CHANGED, merged.form)).toBe(false);
     }
   });
+
+  it("takes a value put back for the person's own when another one was sent since", () => {
+    // Sent with the switch on and the name changed, no answer; the switch was put back since.
+    const sent = toSettings(edited(DEFAULTS, 'enabled', 'persona.botName'));
+    const form = edited(DEFAULTS, 'persona.botName');
+    expect(touchedKeys(DEFAULTS, form)).toEqual(['persona.botName']);
+    expect(touchedKeys(DEFAULTS, form, [sent])).toEqual(['enabled', 'persona.botName']);
+    // It was stored: only the switch differs from it, and nobody else changed that.
+    const merged = merge(DEFAULTS, sent, form, [sent]);
+    expect(merged.form.values).toMatchObject({ enabled: false, 'persona.botName': 'Robin' });
+    expect(merged.kept).toEqual({ enabled: 'yours' });
+    // Somebody else's settings, which are neither what was loaded nor what was sent.
+    const theirs = structuredClone(DEFAULTS);
+    (theirs.persona as AiSettings).botName = 'Sam';
+    expect(merge(DEFAULTS, theirs, form, [sent]).kept).toEqual({ 'persona.botName': 'both' });
+  });
 });
 
 describe('where an issue stands', () => {

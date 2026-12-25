@@ -10,9 +10,10 @@ import { SECRET_MUTATION } from '../../connections';
 import { channelsQuery } from '../channel-actions';
 import type { ChannelFormProps } from '../kinds';
 import { useConflict } from '../parts/conflict';
-import { answerLost, refusalAt } from '../parts/error-text';
+import { refusalAt } from '../parts/error-text';
 import { Field, type FieldControl } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
+import { INPUT, SELECT } from '../parts/looks';
 import { AS_LOADED, refreshInbox } from '../parts/queries';
 import { isReadOnly } from '../parts/read-only';
 import { SecretField } from '../parts/secret-field';
@@ -31,10 +32,6 @@ import {
   valuesOf,
 } from './mailbox-form';
 import { VerifyState } from './VerifyState';
-
-const INPUT = 'max-md:h-11';
-const SELECT =
-  'h-9 w-full rounded-md border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 max-md:h-11 md:text-sm';
 
 /** The paths whose refusals stand at an input of this form. */
 const PATHS = [
@@ -185,7 +182,7 @@ export function MailboxForm({ channel, me, returnFocus, onClose }: ChannelFormPr
         if (base !== undefined) {
           // Nothing changed: nothing is sent, and the form closes as after a save. Not after a lost
           // answer: that save may have been stored, and `base` does not know.
-          if (!isChanged(values, base) && !answerLost(saving.error)) {
+          if (!isChanged(values, base) && !saving.lost) {
             onClose();
             return;
           }

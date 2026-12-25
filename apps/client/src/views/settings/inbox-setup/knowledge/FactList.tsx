@@ -18,7 +18,8 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api, errorCode, queryClient } from '../../../../api';
 import type { PageMe } from '../../../../page-chunk';
 import { ActionButton } from '../parts/action-button';
-import { refusalsOf, useErrorText } from '../parts/error-text';
+import { answerLost, refusalsOf, useErrorText } from '../parts/error-text';
+import { readAgain } from '../parts/queries';
 import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
 import {
   BASIC,
@@ -119,15 +120,6 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
   const stored = () => queryClient.getQueryData<{ items: Fact[] }>(FACTS_KEY)?.items;
   const focusOn = (...selectors: string[]) => setWanted({ selectors, of: stored() });
 
-  const read = async () => {
-    try {
-      await queryClient.refetchQueries({ queryKey: FACTS_KEY }, { throwOnError: true });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   const run = async (key: string, work: (cache: OwnCache) => Promise<void>) => {
     if (flying.current) return;
     // An answer that comes after somebody else signed in is not theirs.
@@ -161,19 +153,34 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
     );
   };
 
-  /** Says why an action on one fact failed; what may have changed underneath is read first. */
-  const refused = async (fact: Fact, error: unknown) => {
+  /**
+   * Says why an action on one fact failed; what may have changed underneath is read first. An
+   * answer that got lost says nothing of the action: the list just read does.
+   */
+  const refused = async (
+    fact: Fact,
+    error: unknown,
+    went: (now: Fact) => boolean,
+    done: () => void,
+  ) => {
     const code = errorCode(error);
+    const lost = answerLost(error);
     const stale =
+      lost ||
       code === 'CONFLICT' ||
       code === 'NOT_FOUND' ||
       refusalsOf(error).some((r) => r.code === 'feature_off');
-    const wasRead = stale && (await read());
+    const wasRead = stale && (await readAgain(FACTS_KEY));
+    const now = stored()?.find((f) => f.id === fact.id);
+    if (lost && wasRead && now !== undefined && went(now)) return done();
+    if (lost && !wasRead) return tell(fact, `${reasonOf(error)} ${t('notKnown')}`);
     tell(fact, code === 'CONFLICT' && wasRead ? t('knowledge.conflictRead') : reasonOf(error));
   };
 
   const pin = (fact: Fact) =>
     run(`pin ${fact.id}`, async (cache) => {
+      const done = () =>
+        setSaid(t(fact.pinned ? 'knowledge.unpinnedSaid' : 'knowledge.pinnedSaid', fact));
       try {
         putFact(
           cache,
@@ -183,14 +190,22 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
             pinned: !fact.pinned,
           }),
         );
-        setSaid(t(fact.pinned ? 'knowledge.unpinnedSaid' : 'knowledge.pinnedSaid', fact));
+        done();
       } catch (error) {
-        await refused(fact, error);
+        if (cache.mine()) await refused(fact, error, (now) => now.pinned !== fact.pinned, done);
       }
     });
 
   const archive = (fact: Fact) =>
     run(`${fact.archived ? 'restore' : 'archive'} ${fact.id}`, async (cache) => {
+      const done = () => {
+        setSaid(t(fact.archived ? 'knowledge.restoredSaid' : 'knowledge.archivedSaid', fact));
+        focusOn(
+          fact.archived
+            ? `[data-fact="${fact.id}"] [data-slot="fact-title"]`
+            : `[data-category="${fact.category}"] h2`,
+        );
+      };
       try {
         putFact(
           cache,
@@ -200,26 +215,16 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
             archived: !fact.archived,
           }),
         );
-        setSaid(t(fact.archived ? 'knowledge.restoredSaid' : 'knowledge.archivedSaid', fact));
-        focusOn(
-          fact.archived
-            ? `[data-fact="${fact.id}"] [data-slot="fact-title"]`
-            : `[data-category="${fact.category}"] h2`,
-        );
+        done();
       } catch (error) {
-        await refused(fact, error);
+        if (cache.mine()) await refused(fact, error, (now) => now.archived !== fact.archived, done);
       }
     });
 
   const move = ({ fact, direction, steps }: Move) =>
     run(`${direction} ${fact.id}`, async (cache) => {
       let failed: string | undefined;
-      try {
-        for (const step of steps) {
-          // Nor is the next step to be sent under their session.
-          if (!cache.mine()) return;
-          putFact(cache, await api.knowledge.items.update(step));
-        }
+      const done = () => {
         const list = inCategory(stored() ?? [], fact.category);
         setSaid(
           t('knowledge.movedSaid', {
@@ -229,12 +234,26 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
             category: t(CATEGORY_WORDS[fact.category]),
           }),
         );
+      };
+      try {
+        for (const step of steps) {
+          // Nor is the next step to be sent under their session.
+          if (!cache.mine()) return;
+          putFact(cache, await api.knowledge.items.update(step));
+        }
+        done();
       } catch (error) {
-        const wasRead = await read();
-        failed = t(wasRead ? 'knowledge.moveStopped' : 'knowledge.moveFailed', {
-          title: fact.title,
-          reason: reasonOf(error),
-        });
+        if (!cache.mine()) return;
+        const lost = answerLost(error);
+        const wasRead = await readAgain(FACTS_KEY);
+        const isDone = ({ id: of, position }: Step) =>
+          stored()?.some((f) => f.id === of && !f.archived && f.position === position);
+        // The last answer got lost, but the list just read has the fact where it was to go.
+        if (lost && wasRead && steps.every(isDone)) done();
+        else {
+          const says = wasRead ? 'moveStopped' : lost ? 'moveUnknown' : 'moveFailed';
+          failed = t(`knowledge.${says}`, { title: fact.title, reason: reasonOf(error) });
+        }
       }
       // The button pressed, or the other one where the fact is now the first or the last.
       const now = stored() ?? [];

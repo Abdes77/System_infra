@@ -115,9 +115,18 @@ export const withEdit = (form: AiForm, key: EditedKey, value: Value): AiForm => 
   values: { ...form.values, [key]: value },
 });
 
-/** The keys whose value is no longer the one that was loaded. */
-export const touchedKeys = (loaded: AiSettings, form: AiForm): EditedKey[] =>
-  EDITED_KEYS.filter((key) => !same(valueAt(loaded, key), form.values[key]));
+/**
+ * The keys whose value is no longer the one that was loaded. `sent`: settings sent since, whose
+ * answer got lost, so either may be stored; a value put back to the loaded one counts as well.
+ */
+export const touchedKeys = (
+  loaded: AiSettings,
+  form: AiForm,
+  sent: readonly AiSettings[] = [],
+): EditedKey[] =>
+  EDITED_KEYS.filter((key) =>
+    [loaded, ...sent].some((known) => !same(valueAt(known, key), form.values[key])),
+  );
 
 export const isDirty = (loaded: AiSettings, form: AiForm): boolean =>
   touchedKeys(loaded, form).length > 0;
@@ -128,19 +137,22 @@ export type Kept = 'yours' | 'both';
 /**
  * The form after the settings it was made from (`loaded`) were replaced by `fresh`: a field the
  * person touched keeps what they entered and is named in `kept`; every other setting is `fresh`'s.
- * A field where both hold the same is no longer a difference and is not named.
+ * A field where both hold the same is no longer a difference and is not named. `sent` as in
+ * `touchedKeys`.
  */
 export function merge(
   loaded: AiSettings,
   fresh: AiSettings,
   form: AiForm,
+  sent: readonly AiSettings[] = [],
 ): { form: AiForm; kept: Partial<Record<EditedKey, Kept>> } {
   let merged = toForm(fresh);
   const kept: Partial<Record<EditedKey, Kept>> = {};
-  for (const key of touchedKeys(loaded, form)) {
+  for (const key of touchedKeys(loaded, form, sent)) {
     const value = form.values[key];
     if (value === undefined || same(value, merged.values[key])) continue;
-    kept[key] = same(valueAt(loaded, key), merged.values[key]) ? 'yours' : 'both';
+    const known = [loaded, ...sent].some((s) => same(valueAt(s, key), merged.values[key]));
+    kept[key] = known ? 'yours' : 'both';
     merged = withEdit(merged, key, value);
   }
   return { form: merged, kept };

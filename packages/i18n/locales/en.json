@@ -3540,7 +3540,7 @@
       "channel_gone": "This channel was removed. Answer on another one.",
       "channel_disabled": "This channel is switched off. Ask an administrator.",
       "channel_paused": "This channel stayed paused too long. Ask an administrator, then send again.",
-      "channel_unverified": "This mailbox was not confirmed. Ask an administrator.",
+      "channel_unverified": "This mailbox is not verified. Ask an administrator.",
       "secrets_unavailable": "The channel could not sign in. Ask an administrator to connect it again.",
       "message_gone": "The message was deleted before it could be sent.",
       "empty": "The message has no text. Write one and send it.",
@@ -3910,6 +3910,7 @@
     "readOnly": "This workspace is read-only until the payment is made, so nothing can be changed here.",
     "general": "That did not work ({{code}}). Try again.",
     "noAnswer": "The server did not answer. Check your connection and try again.",
+    "notKnown": "It is not known whether the change was made.",
     "errors": {
       "FORBIDDEN": "You may not do this.",
       "NOT_FOUND": "This no longer exists, or you may not open it.",
@@ -4416,14 +4417,14 @@
       "smtpUser": "SMTP user name",
       "smtpPassword": "SMTP password",
       "passwordAgain": "The server changed, so its password is needed again.",
-      "newProof": "After saving, this mailbox has to be proven again: until then no mail is read from it.",
-      "proven": "Proven: the address is yours.",
-      "unproven": "Not proven yet. The mailbox counts as yours once it holds the message we send to its address.",
+      "newProof": "After saving, this mailbox has to be verified again: until then no mail is read from it.",
+      "proven": "Verified: the address is yours.",
+      "unproven": "Not verified yet. The mailbox counts as yours once it holds the message we send to its address.",
       "check": "Check now",
       "send": "Send again",
       "checking": "Checking…",
       "answer": {
-        "verified": "Proven: the address is yours. The mailbox is read from now on.",
+        "verified": "Verified: the address is yours. The mailbox is read from now on.",
         "sent": "A message was sent to the address. Check again in a minute.",
         "pending": "The message is not in the mailbox yet. Check again in a few minutes.",
         "taken": "The message arrived, but another workspace already holds this address.",
@@ -4471,7 +4472,7 @@
         "who": {
           "customer": "Customer",
           "team": "Team",
-          "assistant": "Assistant",
+          "assistant": "AI",
           "system": "System",
           "other": "Unknown"
         }
@@ -4629,7 +4630,8 @@
         "clean": "No unsaved changes.",
         "unsaved": "You have unsaved changes.",
         "saved": "Saved.",
-        "discarded": "Your changes were discarded."
+        "discarded": "Your changes were discarded.",
+        "unsure": "It is not known whether your last changes were saved."
       },
       "discard": "Discard",
       "unreadable": "The stored settings could not be read, so AI replies are off. What you see here are the default settings. Saving replaces what is stored.",
@@ -4644,11 +4646,18 @@
         "yours": "Your change, not saved yet.",
         "both": "Someone else changed this too. Saving replaces their change with yours."
       },
+      "lost": {
+        "reading": "Checking whether your changes were saved…",
+        "unknown": "The settings could not be read, so it is not known whether your changes were saved.",
+        "notStored": "The settings were read again: your changes were not saved.",
+        "changed": "The settings were read again: others are stored than this page knew. What you changed is still here; everything else shows what is stored. Save again to store your changes."
+      },
       "leave": {
         "title": "Leave without saving?",
         "text": "Your changes to the AI settings are not saved. If you leave this page, they are lost.",
         "stay": "Stay on this page",
-        "leave": "Leave without saving"
+        "leave": "Leave without saving",
+        "unsure": "It is not known whether your last changes to the AI settings were saved. If you leave this page, look at it again later."
       },
       "enabled": {
         "label": "Use AI replies",
@@ -4672,7 +4681,7 @@
         "title": "For whom the AI acts",
         "forged": "A message whose sender the receiving mail server calls forged gets no automatic answer and no draft. Your team is notified, and the AI goes on in that conversation once a member of your team has answered.",
         "certain": "The AI looks up, offers, books or cancels meetings only when it is certain who is writing: the customer record belongs to that one person alone, and no waiting message is marked as forged. When it is not certain, it leaves the meeting to your team and still answers, except where the sender is called forged.",
-        "email": "An email address is no proof of who is writing: anybody can put another person’s address into a mail. Only the check by the customer’s own mailbox provider counts, passed on by the provider of your mailbox, and not every provider passes it on in a way we can trust. Without it, the AI leaves meetings asked for by email to your team.",
+        "email": "An email address is no proof of who is writing: anybody can put another person’s address into a mail. Only the check that the provider of your mailbox makes of each mail counts, and not every provider passes it on in a way we can trust. Without it, the AI leaves meetings asked for by email to your team.",
         "visitor": "A visitor of your website chat who only typed an email address or a phone number is not taken for the person it belongs to."
       },
       "manner": {
@@ -5061,7 +5070,7 @@
       "optOut": {
         "title": "Stopping and starting",
         "stop": "A message that is a stop word silences the AI for whoever sends it, on the channel they wrote from. Your team’s own messages still reach them.",
-        "start": "A start word brings the AI back. By email it does so only when the receiving mail provider’s check shows who sent it, which not every provider passes on; otherwise the AI stays silent and your team answers."
+        "start": "A start word brings the AI back. By email it does so only when the check by the provider of your mailbox shows who sent it, which not every provider passes on; otherwise the AI stays silent and your team answers."
       },
       "stopWords": {
         "label": "Stop words",
@@ -5130,6 +5139,7 @@
       "savedSaid": "The fact is saved.",
       "movedSaid": "{{title}} is now {{place}} of {{total}} in {{category}}.",
       "moveStopped": "Moving {{title}} did not finish. {{reason}} The list was read again.",
+      "moveUnknown": "It is not known whether {{title}} was moved. {{reason}} The list could not be read again.",
       "moveFailed": "Moving {{title}} did not finish. {{reason}} The list could not be read again.",
       "conflictRead": "Someone else changed this fact in the meantime. The list was read again; try once more.",
       "archivedTitle": "Archived facts",

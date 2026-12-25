@@ -7,15 +7,8 @@ import { useId, useRef, useState } from 'react';
 import { ActionButton } from '../parts/action-button';
 import type { Refusal } from '../parts/error-text';
 import { Field } from '../parts/field';
-import {
-  KeptNote,
-  Rest,
-  SELECT,
-  SwitchField,
-  type TabProps,
-  TextField,
-  useFocusSoon,
-} from './fields';
+import { SELECT } from '../parts/looks';
+import { KeptNote, Rest, SwitchField, type TabProps, TextField, useFocusSoon } from './fields';
 import type { AiForm } from './form';
 
 /**

@@ -25,6 +25,7 @@ import type { PageMe } from '../../../../page-chunk';
 import type { Channel } from '../kinds';
 import { ActionButton } from '../parts/action-button';
 import { FailedCall } from '../parts/failed-call';
+import { HEAD } from '../parts/looks';
 import { INBOX_KEY } from '../parts/queries';
 import { QueryState } from '../parts/query-state';
 import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
@@ -140,9 +141,6 @@ function Card({ template }: { template: Template }) {
     </li>
   );
 }
-
-const HEAD =
-  'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase';
 
 function Row({ template }: { template: Template }) {
   const row = useRow(template);

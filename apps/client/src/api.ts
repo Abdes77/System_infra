@@ -142,8 +142,7 @@ const interceptors = [
   },
 ];
 
-/** The way to the server under `api`; for a procedure `api` cannot name (`parts/bind-inbox.ts`). */
-export const link = new RPCLink({
+const link = new RPCLink({
   url: () => `${window.location.origin}/api/rpc`,
   headers: () => ({ 'x-build-id': __BUILD_ID__ }),
   interceptors,
@@ -152,12 +151,16 @@ export const link = new RPCLink({
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
 
 /**
- * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,
- * `valueOf`, `toString` and `toJSON` to JavaScript's own functions, so `api.schedule.settings.bind()`
- * sends no request and hands back a function.
+ * `schedule.settings.bind` and `inbox.settings.bind`, each a client of its own, called by its path:
+ * the oRPC client gives the names `bind`, `valueOf`, `toString` and `toJSON` to JavaScript's own
+ * functions, so `api.schedule.settings.bind()` sends no request and hands back a function.
  */
-export const bindSchedule: ContractRouterClient<TenantContract>['schedule']['settings']['bind'] =
-  createORPCClient(link, { path: ['schedule', 'settings', 'bind'] });
+export const bindSchedule: typeof api.schedule.settings.bind = createORPCClient(link, {
+  path: ['schedule', 'settings', 'bind'],
+});
+export const bindInbox: typeof api.inbox.settings.bind = createORPCClient(link, {
+  path: ['inbox', 'settings', 'bind'],
+});
 
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {

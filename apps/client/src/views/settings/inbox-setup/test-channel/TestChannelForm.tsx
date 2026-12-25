@@ -13,7 +13,7 @@ import { channelsQuery } from '../channel-actions';
 import type { Channel, ChannelFormProps } from '../kinds';
 import { ActionButton } from '../parts/action-button';
 import { useConflict } from '../parts/conflict';
-import { answerLost, refusalAt } from '../parts/error-text';
+import { refusalAt } from '../parts/error-text';
 import { Field } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
 import { AS_LOADED, refreshInbox } from '../parts/queries';
@@ -133,7 +133,7 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
     }
     // Nothing changed: nothing is sent, and the form closes as after a save. Not after a lost
     // answer: that save may have been stored, and `base` does not know.
-    if (name.trim() === base.name && !answerLost(saving.error)) {
+    if (name.trim() === base.name && !saving.lost) {
       onClose();
       return;
     }

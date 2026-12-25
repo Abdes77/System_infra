@@ -227,6 +227,22 @@ const PLACES: Place[] = [
     second: secondAi,
   },
   {
+    what: 'reading the AI settings again after an answer that got lost',
+    start: async () => {
+      fake.answers['inbox.ai.settings.set'] = () => {
+        throw refusal();
+      };
+      await openAi();
+      await press(one<HTMLButtonElement>('[data-setting="enabled"] [role="switch"]'));
+      fake.answers['inbox.ai.settings.get'] = holding;
+      await pressOn('[data-action="save"]');
+    },
+    name: 'inbox.ai.settings.get',
+    answer: { ...AI, version: 9 },
+    key: AI_SETTINGS,
+    second: secondAi,
+  },
+  {
     what: 'adding a fact',
     start: async () => {
       await openKnowledge();
@@ -376,6 +392,33 @@ describe('an answer that comes after somebody else signed in', () => {
       await settle();
       expect(queryClient.getQueryData(key)).toEqual(second);
     });
+  });
+
+  // An answer that got lost has the list read again; not under the session of the next person.
+  it.each([
+    ['the AI mode of a channel', 'inbox.channels.list'],
+    ['pausing a channel', 'inbox.channels.list'],
+    ['pinning a fact', 'knowledge.items.list'],
+    ['archiving a fact', 'knowledge.items.list'],
+    ['moving a fact', 'knowledge.items.list'],
+    ['adding a fact', 'knowledge.items.list'],
+  ])('reads nothing for the second person when it is an error: %s', async (what, list) => {
+    const place = PLACES.find((p) => p.what === what) as Place;
+    fake.answers[place.name] = async () => {
+      await late.promise;
+      throw refusal();
+    };
+    await place.start();
+    expect(callsOf(place.name)).toHaveLength(1);
+    await leave();
+    // The second person has read their list by now, so one more reading would show here.
+    const reading = vi.fn(async () => place.second);
+    await queryClient.fetchQuery({ queryKey: place.key, queryFn: reading });
+    const read = callsOf(list).length;
+    late.release(undefined);
+    await settle();
+    expect(reading).toHaveBeenCalledTimes(1);
+    expect(callsOf(list)).toHaveLength(read);
   });
 
   it('sends no further step of a move under the session of the second person', async () => {

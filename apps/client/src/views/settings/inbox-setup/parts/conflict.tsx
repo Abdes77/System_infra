@@ -16,22 +16,27 @@ export interface Conflict {
 }
 
 /**
- * Watches the error of a save. On `CONFLICT` it runs `read` once, which must reject when the
- * reading fails (`() => query.refetch({ throwOnError: true })`). Hold the save back while the
- * state is `reading` or `failed`: it would only conflict again.
+ * Reads once for each new `error` for which `found` is true, and again when asked. `read` must
+ * reject when the reading fails; `still` tells it, once it has its answer, whether the error is
+ * the last one, so that an answer that comes too late changes nothing.
  */
-export function useConflict(error: unknown, read: () => Promise<unknown>): Conflict {
-  const found = errorCode(error) === 'CONFLICT';
+export function useReadAgain(
+  error: unknown,
+  found: boolean,
+  read: (still: () => boolean) => Promise<unknown>,
+): Conflict {
   const [result, setResult] = useState<{ of: unknown; ok: boolean } | null>(null);
   const reader = useRef(read);
   reader.current = read;
+  const latest = useRef(error);
+  latest.current = error;
   const handled = useRef<unknown>(null);
 
   const run = useRef(async (of: unknown) => {
     setResult(null);
     let ok = true;
     try {
-      await reader.current();
+      await reader.current(() => latest.current === of);
     } catch {
       ok = false;
     }
@@ -52,15 +57,25 @@ export function useConflict(error: unknown, read: () => Promise<unknown>): Confl
   };
 }
 
+/**
+ * Watches the error of a save. On `CONFLICT` it runs `read` once, which must reject when the
+ * reading fails (`() => query.refetch({ throwOnError: true })`). Hold the save back while the
+ * state is `reading` or `failed`: it would only conflict again.
+ */
+export const useConflict = (error: unknown, read: () => Promise<unknown>): Conflict =>
+  useReadAgain(error, errorCode(error) === 'CONFLICT', read);
+
 export function ConflictNote({
   conflict,
   id,
-  readText,
+  slot = 'conflict-note',
+  words = {},
 }: {
   conflict: Conflict;
   id?: string;
-  /** What a form that merges the version just read says instead of "Save again to replace". */
-  readText?: string;
+  slot?: string;
+  /** What it says instead of "Someone else changed this", by its state. */
+  words?: Partial<Record<Exclude<Conflict['state'], 'none'>, string>>;
 }) {
   const { t } = useTranslation('channels');
   // The button that read again keeps the focus while it works, so it stays through `reading`.
@@ -70,14 +85,11 @@ export function ConflictNote({
   const note = useRef<HTMLDivElement>(null);
   useFocusAfter(failed && conflict.state === 'reading', note);
   if (conflict.state === 'none') return null;
+  const says = failed ? 'failed' : conflict.state;
   return (
-    <Alert ref={note} id={id} tabIndex={-1} data-slot="conflict-note" data-state={conflict.state}>
+    <Alert ref={note} id={id} tabIndex={-1} data-slot={slot} data-state={conflict.state}>
       <AlertDescription>
-        <p>
-          {conflict.state === 'read' && readText !== undefined
-            ? readText
-            : t(`conflict.${failed ? 'failed' : conflict.state}`)}
-        </p>
+        <p>{words[says] ?? t(`conflict.${says}`)}</p>
         {failed ? (
           <ActionButton
             variant="outline"

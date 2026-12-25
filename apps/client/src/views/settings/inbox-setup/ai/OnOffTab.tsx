@@ -62,7 +62,8 @@ function ChannelMode({
               working={busy}
               offBecause={readOnlyId}
               onClick={() => {
-                if (channel.aiMode !== mode) void actions.setAiMode(channel, mode);
+                // While it is not known what is stored, the mode shown may not be the stored one.
+                if (channel.aiMode !== mode || note?.unsure) void actions.setAiMode(channel, mode);
               }}
             >
               {t(`list.aiMode.${mode}`)}

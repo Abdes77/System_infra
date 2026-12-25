@@ -37,10 +37,6 @@ interface FieldProps {
   label: string;
 }
 
-/** The look of a native select beside an input. */
-export const SELECT =
-  'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 max-md:h-11 md:text-sm';
-
 /** Gives the focus to what `selector` finds, once the change that draws it is on the screen. */
 export function useFocusSoon(): (selector: string) => void {
   const [wanted, setWanted] = useState<{ selector: string } | null>(null);

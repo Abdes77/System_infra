@@ -8,16 +8,9 @@ import { useId, useRef, useState } from 'react';
 import type { Refusal } from '../parts/error-text';
 import { useErrorText } from '../parts/error-text';
 import { Field } from '../parts/field';
+import { SELECT } from '../parts/looks';
 import { formatAmount, parseAmount } from './BusinessTab';
-import {
-  ChoiceField,
-  KeptNote,
-  Rest,
-  SELECT,
-  SwitchField,
-  type TabProps,
-  TextField,
-} from './fields';
+import { ChoiceField, KeptNote, Rest, SwitchField, type TabProps, TextField } from './fields';
 import type { AiForm, Value } from './form';
 import { NumberField, numberProblems, wholeNumber } from './MoreTab';
 

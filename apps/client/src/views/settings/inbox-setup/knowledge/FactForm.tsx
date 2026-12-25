@@ -2,17 +2,20 @@
 // words, what the AI always has, and the list query. A new fact sends what was entered; a change
 // sends only the fields that were changed, so a save with nothing touched sends nothing (an update
 // marks a website fact as edited). After a `CONFLICT` the fields nobody touched take what was just
-// read, and the next save names that version.
+// read, and the next save names that version. After an answer that got lost the list says whether
+// the save went through; while it cannot be read, a field put back to what the form opened with
+// counts as changed.
 import { useTranslation } from '@erp/i18n';
 import { type OwnCache, ownCache } from '@erp/runtime';
 import { Checkbox, Input, Textarea } from '@erp/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, errorCode, queryClient } from '../../../../api';
-import { SELECT } from '../ai/fields';
 import { useConflict } from '../parts/conflict';
-import { refusalAt } from '../parts/error-text';
+import { answerLost, refusalAt } from '../parts/error-text';
 import { Field } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
+import { SELECT } from '../parts/looks';
+import { readAgain } from '../parts/queries';
 import { useSend } from '../parts/use-send';
 
 export type Fact = Awaited<ReturnType<typeof api.knowledge.items.list>>['items'][number];
@@ -76,6 +79,16 @@ const valuesOf = (fact: Fact | undefined): Values => ({
   content: fact?.content ?? '',
 });
 
+const KEYS = ['category', 'title', 'content'] as const;
+
+const listed = (): Fact[] => queryClient.getQueryData<{ items: Fact[] }>(FACTS_KEY)?.items ?? [];
+
+/** Whether the server holds what was sent; it tidies the white space of a text. */
+const holds = (fact: Fact, sent: Values): boolean => {
+  const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+  return KEYS.every((key) => tidy(fact[key]) === tidy(sent[key]));
+};
+
 const PATHS: ReadonlySet<string> = new Set(['category', 'title', 'content', 'pinned']);
 
 export function FactForm({
@@ -95,18 +108,60 @@ export function FactForm({
   const [values, setValues] = useState(base);
   const [version, setVersion] = useState(fact?.version ?? 0);
   const [pinned, setPinned] = useState(false);
+  /** What was sent since `base` was read, without an answer and without the list read after it. */
+  const [lost, setLost] = useState<Values[]>([]);
+  /** The facts known before the first send without an answer: another one like it is that send's. */
+  const before = useRef<ReadonlySet<string> | null>(null);
   const set = (change: Partial<Values>) => setValues((v) => ({ ...v, ...change }));
   const changes = (): Partial<Values> =>
     Object.fromEntries(
-      (['category', 'title', 'content'] as const)
-        .filter((key) => values[key] !== base[key])
-        .map((key) => [key, values[key]]),
+      KEYS.filter((key) => [base, ...lost].some((known) => values[key] !== known[key])).map(
+        (key) => [key, values[key]],
+      ),
     );
+  /** Takes the fact as just read: a field somebody touched here keeps what was entered. */
+  const rebase = (now: Fact, unanswered: Values[]) => {
+    const read = valuesOf(now);
+    const kept = <K extends keyof Values>(entered: Values, key: K): Values[K] =>
+      [base, ...unanswered].some((known) => entered[key] !== known[key]) ? entered[key] : read[key];
+    setValues((v) => ({
+      category: kept(v, 'category'),
+      title: kept(v, 'title'),
+      content: kept(v, 'content'),
+    }));
+    setBase(read);
+    setVersion(now.version);
+    setLost([]);
+  };
   const save = useSend({
-    mutationFn: () =>
-      fact === undefined
-        ? api.knowledge.items.create({ ...values, ...(pinned ? { pinned } : {}) })
-        : api.knowledge.items.update({ id: fact.id, expectedVersion: version, ...changes() }),
+    mutationFn: async () => {
+      const cache = ownCache(queryClient);
+      const known = before.current ?? new Set(listed().map((f) => f.id));
+      const added = () =>
+        listed().find((f) => !known.has(f.id) && f.pinned === pinned && holds(f, values));
+      // The fact sent before may stand in the list by now: it is not added a second time.
+      if (fact === undefined && lost.length > 0) {
+        await queryClient.refetchQueries({ queryKey: FACTS_KEY }, { throwOnError: true });
+        const there = cache.mine() ? added() : undefined;
+        if (there) return there;
+      }
+      try {
+        return await (fact === undefined
+          ? api.knowledge.items.create({ ...values, ...(pinned ? { pinned } : {}) })
+          : api.knowledge.items.update({ id: fact.id, expectedVersion: version, ...changes() }));
+      } catch (error) {
+        if (!answerLost(error) || !cache.mine()) throw error;
+        const read = await readAgain(FACTS_KEY);
+        const now = fact === undefined ? added() : listed().find((f) => f.id === fact.id);
+        // It went through: the fact in the list is the answer that got lost.
+        if (read && now && now.version !== version && holds(now, values)) return now;
+        if (!read) {
+          before.current = known;
+          setLost((all) => [...all, values]);
+        } else if (fact !== undefined && now) rebase(now, [...lost, values]);
+        throw error;
+      }
+    },
     // An answer that comes after somebody else signed in is not theirs.
     onMutate: () => ownCache(queryClient),
     onSuccess: (saved, _input, cache) => {
@@ -121,18 +176,8 @@ export function FactForm({
   });
   const conflict = useConflict(save.error, async () => {
     await queryClient.refetchQueries({ queryKey: FACTS_KEY }, { throwOnError: true });
-    const now = queryClient
-      .getQueryData<{ items: Fact[] }>(FACTS_KEY)
-      ?.items.find((f) => f.id === fact?.id);
-    if (now === undefined) return;
-    const read = valuesOf(now);
-    setValues((v) => ({
-      category: v.category === base.category ? read.category : v.category,
-      title: v.title === base.title ? read.title : v.title,
-      content: v.content === base.content ? read.content : v.content,
-    }));
-    setBase(read);
-    setVersion(now.version);
+    const now = listed().find((f) => f.id === fact?.id);
+    if (now !== undefined) rebase(now, lost);
   });
 
   return (

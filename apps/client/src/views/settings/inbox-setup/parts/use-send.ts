@@ -1,7 +1,9 @@
 // Sending a change once. React draws "working" only after the press, so two quick presses would
 // both get through on `isPending` alone: a ref holds the second one back.
 import { type DefaultError, type UseMutationOptions, useMutation } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { errorCode } from '../../../../api';
+import { answerLost } from './error-text';
 
 export interface Send<TData, TVariables> {
   /**
@@ -13,6 +15,12 @@ export interface Send<TData, TVariables> {
   working: boolean;
   /** Why the last one was refused; null while working and after a success. */
   error: unknown;
+  /**
+   * An answer got lost since what this form knows was last read or saved, so the server may hold
+   * what was sent: "nothing changed" is not certain. Over with a success, and with a `CONFLICT`,
+   * after which the current version is read (`useConflict`); a refusal of another kind leaves it.
+   */
+  lost: boolean;
   data: TData | undefined;
   /** Forgets the last answer and its error. */
   clear: () => void;
@@ -29,9 +37,13 @@ export function useSend<TData, TVariables = void, TStarted = unknown>(
   options: UseMutationOptions<TData, DefaultError, TVariables, TStarted>,
 ): Send<TData, TVariables> {
   const flying = useRef(false);
+  const [lost, setLost] = useState(false);
   const mutation = useMutation({
     ...options,
     onSettled: async (...args) => {
+      const error = args[1];
+      if (error === null || errorCode(error) === 'CONFLICT') setLost(false);
+      else if (answerLost(error)) setLost(true);
       try {
         await options.onSettled?.(...args);
       } finally {
@@ -47,6 +59,7 @@ export function useSend<TData, TVariables = void, TStarted = unknown>(
     },
     working: mutation.isPending,
     error: mutation.error,
+    lost,
     data: mutation.data,
     clear: mutation.reset,
   };

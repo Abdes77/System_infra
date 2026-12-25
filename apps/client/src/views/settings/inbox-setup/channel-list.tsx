@@ -29,6 +29,7 @@ import {
 import { CHANNEL_KINDS, type Channel, form, isInPlan, kindWord } from './kinds';
 import { VerifyState } from './mailbox/VerifyState';
 import { NewToken } from './meta/NewToken';
+import { HEAD } from './parts/looks';
 import { AS_LOADED, inboxSettingsQuery } from './parts/queries';
 import { QueryState } from './parts/query-state';
 import { isReadOnly, ReadOnlyNote } from './parts/read-only';
@@ -230,9 +231,6 @@ function ChannelCard(props: RowProps) {
     </li>
   );
 }
-
-const HEAD =
-  'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase';
 
 export function ChannelList({ me }: { me: PageMe }) {
   const { t } = useTranslation('channels');

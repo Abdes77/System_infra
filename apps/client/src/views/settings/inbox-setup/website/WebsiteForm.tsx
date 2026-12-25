@@ -21,7 +21,7 @@ import { channelsQuery } from '../channel-actions';
 import type { Channel, ChannelFormProps } from '../kinds';
 import { ActionButton } from '../parts/action-button';
 import { useConflict } from '../parts/conflict';
-import { answerLost, type Refusal, refusalAt } from '../parts/error-text';
+import { type Refusal, refusalAt } from '../parts/error-text';
 import { Field } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
 import { AS_LOADED, refreshInbox } from '../parts/queries';
@@ -193,7 +193,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
     const asStored =
       greeting.trim() === greetingOf(base).trim() &&
       JSON.stringify(all) === JSON.stringify(sitesOf(base));
-    if (asStored && name.trim() === base.name && !answerLost(saving.error)) {
+    if (asStored && name.trim() === base.name && !saving.lost) {
       onClose();
       return;
     }

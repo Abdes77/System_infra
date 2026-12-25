@@ -2758,3 +2758,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | KEEPER7 (before: main fccd63fb6) | K6 | navigation p95 80.4 ms; shell 320.82 kB gzip | target met; visited p95 80.4 ms, hovered p95 58 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 63.6 ms; shell 321.96 kB gzip | target met; visited p95 63.6 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | KEEPER7 (after: 3a0be8f90) | K6 | navigation p95 83.5 ms; shell 321.96 kB gzip | target met; visited p95 83.5 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI18S22 (second run) | K6 | navigation p95 57.7 ms; shell 325.28 kB gzip | target met; visited p95 57.7 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts; the first run recorded nothing: e2e/perf/warm-start.spec.ts red once (docs/DECISIONS.md) |

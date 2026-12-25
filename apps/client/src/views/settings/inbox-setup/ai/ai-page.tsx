@@ -1,8 +1,10 @@
 // The AI replies page (QU18.12): one form for all of the AI's settings, in tabs. `set` replaces
 // every setting at one version, so the page has one "Save" and one "Discard"; what each tab edits
 // stands in `form.ts`, the tabs in `tabs.ts`. When someone else saved in the meantime, what the
-// person changed stays and is marked, and everything else shows the new settings. A chunk of its
-// own; the route's loader waits for `loadData`.
+// person changed stays and is marked, and everything else shows the new settings. After a save whose
+// answer got lost the settings are read again too: until they could be, the page claims neither that
+// it was saved nor that nothing is unsaved. A chunk of its own; the route's loader waits for
+// `loadData`.
 import { useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import {
@@ -24,14 +26,15 @@ import { loadFresh } from '../../../../page-data';
 import { channelsQuery } from '../channel-actions';
 import { mayOpen } from '../parts/access';
 import { ActionButton } from '../parts/action-button';
-import { ConflictNote, useConflict } from '../parts/conflict';
-import { type Refusal, refusalsOf } from '../parts/error-text';
+import { ConflictNote, useConflict, useReadAgain } from '../parts/conflict';
+import { answerLost, type Refusal, refusalsOf } from '../parts/error-text';
 import { FailedCall } from '../parts/failed-call';
 import { PageFrame } from '../parts/page-frame';
 import { AS_LOADED, INBOX_KEY } from '../parts/queries';
 import { QueryState } from '../parts/query-state';
 import { Question } from '../parts/question';
 import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
+import { useFocusAfter } from '../parts/use-focus-after';
 import { useSend } from '../parts/use-send';
 import type { SetupPage, SetupPageProps } from '../routes';
 import type { TabProps } from './fields';
@@ -40,6 +43,7 @@ import {
   type AiForm,
   type AiSettings,
   type EditedKey,
+  isDirty,
   type Kept,
   keyOfPath,
   merge,
@@ -72,19 +76,19 @@ const asksFirst = ({ current, next }: { current: Place; next: Place }) =>
 type Place = { pathname: string };
 
 /** Asks before unsaved changes are left: in the app with a dialog, else with the browser's own. */
-function LeaveQuestion({ dirty }: { dirty: boolean }) {
+function LeaveQuestion({ dirty, unsure }: { dirty: boolean; unsure: boolean }) {
   const { t } = useTranslation('channels');
   const leaving = useBlocker({
     shouldBlockFn: asksFirst,
     enableBeforeUnload: true,
-    disabled: !dirty,
+    disabled: !dirty && !unsure,
     withResolver: true,
   });
   return (
     <Question
       open={leaving.status === 'blocked'}
       title={t('ai.leave.title')}
-      text={t('ai.leave.text')}
+      text={t(dirty ? 'ai.leave.text' : 'ai.leave.unsure')}
       stay={t('ai.leave.stay')}
       go={t('ai.leave.leave')}
       elsewhere='[data-slot="setup-title"]'
@@ -94,22 +98,59 @@ function LeaveQuestion({ dirty }: { dirty: boolean }) {
   );
 }
 
+/** Settings that were sent and got no answer. `discarded`: the person gave them up since. */
+interface Lost {
+  settings: AiSettings;
+  error: unknown;
+  discarded: boolean;
+}
+
 interface State {
   /** The answer the form was made from; a save names its version. */
   loaded: AiAnswer;
   form: AiForm;
   kept: Partial<Record<EditedKey, Kept>>;
+  /** What the server may hold in place of `loaded`; empty once the settings were read again. */
+  lost: readonly Lost[];
 }
 
-const start = (loaded: AiAnswer): State => ({ loaded, form: toForm(loaded.settings), kept: {} });
+const start = (loaded: AiAnswer): State => ({
+  loaded,
+  form: toForm(loaded.settings),
+  kept: {},
+  lost: [],
+});
 
 /** The state after a conflict: a field marked `both` stays so through a second one. */
 function afterConflict(state: State, fresh: AiAnswer): State {
-  const { form, kept } = merge(state.loaded.settings, fresh.settings, state.form);
+  const sent = state.lost.filter((l) => !l.discarded).map((l) => l.settings);
+  const { form, kept } = merge(state.loaded.settings, fresh.settings, state.form, sent);
   for (const key of Object.keys(kept) as EditedKey[]) {
     if (state.kept[key] === 'both') kept[key] = 'both';
   }
-  return { loaded: fresh, form, kept };
+  return { loaded: fresh, form, kept, lost: [] };
+}
+
+/**
+ * The state after an answer that got lost, by the settings as just read, and what became of the
+ * save: `stored` (or what the form holds is stored all the same), `notStored`, `changed` (the server
+ * holds something else again), or `discarded` when the person gave it up and it is not stored.
+ */
+type Outcome = 'stored' | 'notStored' | 'changed' | 'discarded';
+function afterLost(state: State, fresh: AiAnswer): { state: State; outcome: Outcome } {
+  const last = state.lost.at(-1);
+  if (fresh.version === state.loaded.version) {
+    const outcome = last?.discarded ? 'discarded' : 'notStored';
+    return { state: { ...state, loaded: fresh, lost: [] }, outcome };
+  }
+  const next = afterConflict(state, fresh);
+  const readable = fresh.issues.length === 0;
+  const stored = last !== undefined && !isDirty(fresh.settings, toForm(last.settings));
+  const clean = !isDirty(fresh.settings, next.form);
+  if (readable && (stored || (clean && !last?.discarded))) {
+    return { state: { ...next, kept: {} }, outcome: 'stored' };
+  }
+  return { state: next, outcome: clean && last?.discarded ? 'discarded' : 'changed' };
 }
 
 /** What the tabs themselves refuse to send. */
@@ -144,6 +185,13 @@ function AiSettingsForm({
       await cache.cancelQueries({ queryKey: aiSettingsQuery().queryKey });
       cache.setQueryData<AiAnswer>(aiSettingsQuery().queryKey, { ...answer, issues: [] });
     },
+    onError: (error, { settings }) => {
+      if (!answerLost(error)) return;
+      setState((now) => ({
+        ...now,
+        lost: [...now.lost, { settings, error, discarded: false }],
+      }));
+    },
   });
   const conflict = useConflict(saving.error, async () => {
     const cache = ownCache(queryClient);
@@ -152,10 +200,36 @@ function AiSettingsForm({
     setState((now) => afterConflict(now, fresh));
   });
 
+  // Until the settings could be read after a lost answer, "nothing changed" is not certain.
+  const unsure = state.lost.length > 0;
+  const lostError = state.lost.at(-1)?.error ?? null;
+  const latest = useRef(state);
+  latest.current = state;
+  // What the last lost save turned out to be, for as long as its error stands.
+  const [turnedOut, setTurnedOut] = useState<{ of: unknown; text: string } | null>(null);
+  const looking = useReadAgain(lostError, unsure, async (still) => {
+    const cache = ownCache(queryClient);
+    const fresh = await api.inbox.ai.settings.get();
+    // A later save was answered, or its own reading is on its way.
+    if (!still()) return;
+    cache.setQueryData<AiAnswer>(aiSettingsQuery().queryKey, fresh);
+    const { outcome } = afterLost(latest.current, fresh);
+    setState((now) => afterLost(now, fresh).state);
+    if (outcome === 'notStored' || outcome === 'changed') {
+      setTurnedOut({ of: lostError, text: `ai.lost.${outcome}` });
+      return;
+    }
+    if (saving.error === lostError) saving.clear();
+    setDone(outcome === 'stored' ? 'saved' : 'discarded');
+  });
+  const stateLine = useRef<HTMLParagraphElement>(null);
+  useFocusAfter(looking.state === 'reading', stateLine);
+
   const touched = touchedKeys(state.loaded.settings, state.form);
   const dirty = touched.length > 0;
   // Newer settings, read for another reason, take the place of a form nobody changed.
-  if (!dirty && !saving.working && stored.version > state.loaded.version) setState(start(stored));
+  if (!dirty && !unsure && !saving.working && stored.version > state.loaded.version)
+    setState(start(stored));
 
   const readOnly = isReadOnly(me);
   const readOnlyId = readOnly ? `${base}-read-only` : undefined;
@@ -243,18 +317,24 @@ function AiSettingsForm({
         loaded: { ...answer, issues: [] },
         form: merge(settings, answer.settings, now.form).form,
         kept: {},
+        lost: [],
       }));
       setDone('saved');
     });
   };
   const discard = () => {
-    saving.clear();
     setHeld(0);
-    setState(start(state.loaded));
+    setState((now) => ({
+      ...start(now.loaded),
+      lost: now.lost.map((sent) => ({ ...sent, discarded: true })),
+    }));
     setDone('discarded');
+    // What was sent before may be stored: only the server can say what "discarded" leaves.
+    if (unsure) looking.readAgain();
+    else saving.clear();
   };
 
-  const nothing = !dirty && !unreadable;
+  const nothing = !dirty && !unreadable && !unsure;
   const waits = clash && conflict.state !== 'read';
   const saveOff =
     readOnlyId ?? (waits ? `${base}-conflict` : nothing ? `${base}-state` : undefined);
@@ -326,24 +406,42 @@ function AiSettingsForm({
       </Tabs>
       {/* Always in view, and with it what became of the last save. */}
       <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t bg-background py-3">
-        <div className="w-full empty:hidden">
+        <div className="flex w-full flex-col gap-2 empty:hidden">
           {clash ? (
-            <ConflictNote id={`${base}-conflict`} conflict={conflict} readText={t('ai.conflict')} />
+            <ConflictNote
+              id={`${base}-conflict`}
+              conflict={conflict}
+              words={{ read: t('ai.conflict') }}
+            />
           ) : (
-            <FailedCall error={saving.error} shown={shown} />
+            <>
+              <FailedCall error={saving.error} shown={shown} />
+              <ConflictNote
+                slot="lost-note"
+                conflict={looking}
+                words={{ reading: t('ai.lost.reading'), failed: t('ai.lost.unknown') }}
+              />
+              {turnedOut !== null && turnedOut.of === saving.error ? (
+                <p role="status" data-slot="lost-said" className="m-0 text-sm">
+                  {t(turnedOut.text)}
+                </p>
+              ) : null}
+            </>
           )}
         </div>
         <p
+          ref={stateLine}
           id={`${base}-state`}
           role="status"
+          tabIndex={-1}
           data-slot="save-state"
           data-dirty={dirty || undefined}
           className={cn(
-            'm-0 me-auto text-sm',
+            'm-0 me-auto text-sm outline-none',
             dirty ? 'font-semibold text-foreground' : 'text-muted-foreground',
           )}
         >
-          {t(`ai.state.${dirty ? 'unsaved' : (done ?? 'clean')}`)}
+          {t(`ai.state.${dirty ? 'unsaved' : unsure ? 'unsure' : (done ?? 'clean')}`)}
         </p>
         <div className="flex gap-2">
           <ActionButton
@@ -366,7 +464,7 @@ function AiSettingsForm({
           </ActionButton>
         </div>
       </div>
-      <LeaveQuestion dirty={dirty} />
+      <LeaveQuestion dirty={dirty} unsure={unsure} />
       <Question
         open={asking}
         title={t('ai.replace.title')}

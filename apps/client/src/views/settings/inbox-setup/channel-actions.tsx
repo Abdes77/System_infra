@@ -18,8 +18,8 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { api, errorCode, queryClient } from '../../../api';
 import type { Channel } from './kinds';
 import { ActionButton } from './parts/action-button';
-import { refusalsOf, useErrorText } from './parts/error-text';
-import { INBOX_KEY, refreshInbox } from './parts/queries';
+import { answerLost, refusalsOf, useErrorText } from './parts/error-text';
+import { INBOX_KEY, readAgain, refreshInbox } from './parts/queries';
 
 export const channelsQuery = () => ({
   queryKey: [...INBOX_KEY, 'channels'],
@@ -33,6 +33,15 @@ export type Action = 'pause' | 'resume' | 'off' | 'test' | 'remove' | 'aiMode';
 export interface Note {
   text: string;
   failed: boolean;
+  /** The answer got lost and the list could not be read since: the row may show the old state. */
+  unsure?: boolean;
+}
+
+/** What an action asked for, to find in the list when its answer got lost. */
+interface Asked {
+  went: (now: Channel | undefined) => boolean;
+  /** Says that it is done and has the others read again. */
+  done: () => Promise<unknown>;
 }
 
 const STATUS_OF = { pause: 'paused', resume: 'active', off: 'disabled' } as const;
@@ -94,8 +103,8 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     cache.setQueryData<ChannelList>(channelsQuery().queryKey, (list) =>
       list === undefined ? list : { items: change(list.items) },
     );
-  const note = (id: string, text: string, failed: boolean) =>
-    setNotes((all) => ({ ...all, [id]: { text, failed } }));
+  const note = (id: string, text: string, failed: boolean, unsure = false) =>
+    setNotes((all) => ({ ...all, [id]: { text, failed, unsure } }));
 
   /** The words of a refused action. */
   const refusedText = (error: unknown): string =>
@@ -110,31 +119,34 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
       })
       .join(' ');
 
-  /** Says why an action failed; what may have changed underneath is read again first. */
-  const refused = async (channel: Channel, error: unknown) => {
+  /**
+   * Says why an action failed; what may have changed underneath is read again first. An answer that
+   * got lost says nothing of the action: the list just read does.
+   */
+  const refused = async (channel: Channel, error: unknown, asked: Asked | null) => {
     const code = errorCode(error);
     const codes = refusalsOf(error).map((r) => r.code);
-    const stale = code === 'CONFLICT' || code === 'NOT_FOUND' || codes.includes('feature_off');
-    let read = true;
-    if (stale) {
-      try {
-        await queryClient.refetchQueries(
-          { queryKey: channelsQuery().queryKey },
-          { throwOnError: true },
-        );
-      } catch {
-        read = false;
-      }
+    const lost = asked !== null && answerLost(error);
+    // Whatever refused this press, the one before it may have gone through unseen.
+    const unsure = lost || notes[channel.id]?.unsure === true;
+    const stale =
+      unsure || code === 'CONFLICT' || code === 'NOT_FOUND' || codes.includes('feature_off');
+    const read = stale && (await readAgain(channelsQuery().queryKey));
+    const now = current()?.items.find((c) => c.id === channel.id);
+    if (lost && read && asked.went(now)) {
+      await asked.done();
+      return;
     }
-    const text = code === 'CONFLICT' && read ? t('list.conflictRead') : refusedText(error);
-    const there = current()?.items.some((c) => c.id === channel.id) ?? false;
-    if (there) note(channel.id, text, true);
+    const reason = code === 'CONFLICT' && read ? t('list.conflictRead') : refusedText(error);
+    const text = unsure && !read ? `${reason} ${t('notKnown')}` : reason;
+    if (now !== undefined) note(channel.id, text, true, unsure && !read);
     else setSaid(`${channel.name}: ${text}`);
   };
 
   const run = async (
     channel: Channel,
     action: Action,
+    asked: Asked | null,
     work: (cache: OwnCache) => Promise<void>,
   ) => {
     if (flying.current.has(channel.id)) return;
@@ -147,7 +159,7 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     try {
       await work(cache);
     } catch (error) {
-      await refused(channel, error);
+      if (cache.mine()) await refused(channel, error, asked);
     } finally {
       flying.current.delete(channel.id);
       setBusy((all) => without(all, channel.id));
@@ -173,15 +185,21 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     setStatus(channel: Channel, action: 'pause' | 'resume' | 'off') {
       press(channel);
       const status: SetStatus = STATUS_OF[action];
-      return run(channel, action, async (cache) => {
+      const asked: Asked = {
+        went: (now) => now?.status === status,
+        done: () => {
+          note(channel.id, t(`list.done.${action}`), false);
+          return refreshInbox(runtime);
+        },
+      };
+      return run(channel, action, asked, async (cache) => {
         const changed = await api.inbox.channels.update({
           id: channel.id,
           expectedVersion: channel.version,
           status,
         });
         put(cache, (items) => items.map((c) => (c.id === changed.id ? changed : c)));
-        note(channel.id, t(`list.done.${action}`), false);
-        await refreshInbox(runtime);
+        await asked.done();
       });
     },
 
@@ -191,21 +209,27 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
      */
     setAiMode(channel: Channel, aiMode: Channel['aiMode']) {
       press(channel);
-      return run(channel, 'aiMode', async (cache) => {
+      const asked: Asked = {
+        went: (now) => now?.aiMode === aiMode,
+        done: async () => {
+          note(channel.id, t('ai.channels.saved'), false);
+          if (runtime !== queryClient) await runtime.invalidateQueries({ queryKey: INBOX_KEY });
+        },
+      };
+      return run(channel, 'aiMode', asked, async (cache) => {
         const changed = await api.inbox.channels.update({
           id: channel.id,
           expectedVersion: channel.version,
           aiMode,
         });
         put(cache, (items) => items.map((c) => (c.id === changed.id ? changed : c)));
-        note(channel.id, t('ai.channels.saved'), false);
-        if (runtime !== queryClient) await runtime.invalidateQueries({ queryKey: INBOX_KEY });
+        await asked.done();
       });
     },
 
     test(channel: Channel) {
       press(channel);
-      return run(channel, 'test', async () => {
+      return run(channel, 'test', null, async () => {
         const { ok, code } = await api.inbox.channels.test({ id: channel.id });
         if (ok) {
           note(channel.id, t('list.testPassed'), false);
@@ -231,16 +255,22 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
       // The version the question was asked about: what someone else changed while it stood open
       // is a `CONFLICT`, never removed unseen.
       const channel = removing;
-      return run(channel, 'remove', async (cache) => {
+      const asked: Asked = {
+        went: (now) => now === undefined,
+        done: () => {
+          setSaid(t('list.removed', { name: channel.name }));
+          return refreshInbox(runtime);
+        },
+      };
+      return run(channel, 'remove', asked, async (cache) => {
         try {
           await api.inbox.channels.remove({ id: channel.id, expectedVersion: channel.version });
           if (after.current) after.current.removed = true;
           put(cache, (items) => items.filter((c) => c.id !== channel.id));
-          setSaid(t('list.removed', { name: channel.name }));
         } finally {
           setRemoving(null);
         }
-        await refreshInbox(runtime);
+        await asked.done();
       });
     },
     /** The focus after the question: the list's title once the row is gone, else the opener. */

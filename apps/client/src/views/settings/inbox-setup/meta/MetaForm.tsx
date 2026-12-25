@@ -11,11 +11,12 @@ import { SECRET_MUTATION } from '../../connections';
 import { channelsQuery } from '../channel-actions';
 import type { Channel, ChannelFormProps } from '../kinds';
 import { useConflict } from '../parts/conflict';
-import { answerLost, type Refusal, refusalsOf } from '../parts/error-text';
+import { type Refusal, refusalsOf } from '../parts/error-text';
 import { FailedCall } from '../parts/failed-call';
 import { Field, type FieldControl } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
 import { Loading } from '../parts/loading';
+import { INPUT, SELECT } from '../parts/looks';
 import { AS_LOADED, refreshInbox } from '../parts/queries';
 import { Question } from '../parts/question';
 import { isReadOnly } from '../parts/read-only';
@@ -31,10 +32,6 @@ import {
   TOKEN_OF,
 } from './meta-flow';
 import { connectionsQuery, refreshConnected } from './meta-queries';
-
-const INPUT = 'max-md:h-11';
-const SELECT =
-  'h-9 w-full rounded-md border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 max-md:h-11 md:text-sm';
 
 /** The connection an existing channel uses knows its account ids; the list of connections not. */
 function prefill(channels: readonly Channel[], connectionId: string) {
@@ -341,7 +338,7 @@ function EditMeta({ channel, me, returnFocus, onClose }: ChannelFormProps & { ch
       // Nothing changed: nothing is sent, and the form closes as after a save. Not after a lost
       // answer: that save may have been stored, and `base` does not know.
       onSubmit={() => {
-        if (name.trim() === base.name && !answerLost(saving.error)) onClose();
+        if (name.trim() === base.name && !saving.lost) onClose();
         else saving.send(name.trim(), onClose);
       }}
     >
