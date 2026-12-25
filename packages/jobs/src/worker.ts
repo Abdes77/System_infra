@@ -124,14 +124,15 @@ export interface StartWorkerOptions {
   /**
    * Test seam: the ids of the tenant databases to serve, asked for at the start and every
    * `DATABASES_EVERY_MS` after (default: `queueDatabases()` for `role`, with
-   * `queueDatabasesUnlisted()` opened before the first answer). An answer that rejects, or does not come within 30 seconds, changes nothing. An id
-   * has no kind here, so it is opened as a shared database.
+   * `queueDatabasesUnlisted()` opened before the first answer). An answer that rejects, or does not
+   * come within 30 seconds, changes nothing. An id has no kind here, so it is opened as a shared
+   * database.
    */
   databases?: () => Promise<readonly string[]>;
   /**
    * Test seam: a fixed list of tenant databases of the environment or the registry, never asked
-   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test that passes `schema` names that
-   * database.
+   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test that
+   * passes `schema` names that database.
    */
   databaseIds?: readonly string[];
   /** Test seam: the pause between two looks at `databases` (default `DATABASES_EVERY_MS`). */
