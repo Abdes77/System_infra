@@ -1,0 +1,18 @@
+{
+ "step": "TADMS16d",
+ "at": "2026-12-25T15:18:00.882Z",
+ "exit": 0,
+ "seconds": 3204,
+ "files": 2559,
+ "tests": 112792,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "8139547db0f8a8b333fdc60a3e8e810d183444f217994d57e3e4fb50eb0ed643",
+ "code": {
+  "packages/server/src/advertising/managed/identity-rules.ts": "24af8344be1aaa038869a99555ccdacebd8476227c0e32c5340e71a69b8854b8",
+  "packages/server/src/advertising/managed/identity-store.ts": "e12c5c694d3112d5ef5b128e37aadb6f26e3a3073112cb550c3e6e3f241b597f",
+  "packages/server/src/advertising/managed/request.ts": "339a4a94f776fad7db5d8ae17bd3d49290b3db7dd3ee0ab8861363a76a1cf99f",
+  "packages/server/test/advertising/managed/identity-rules.test.ts": "cec2787895762f57bec7d7fd87dd2d314ba5a484a0a033f881c2c6ca4b1fa850",
+  "packages/server/test/advertising/managed/identity-store.test.ts": "0b138c7aae593c0e589020ca985bf2dc781a93fb5c15b23854d1fbfddb74916f"
+ }
+}

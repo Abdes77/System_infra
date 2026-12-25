@@ -277,8 +277,11 @@ export async function lockRequest(tx: Tx, platform: RequestPlatform): Promise<Re
   return row ? fromDb(row) : null;
 }
 
-/** Writes these columns of a row the caller has locked. */
-async function write(
+/**
+ * Writes these columns of a row the caller has locked. It checks nothing: beside this file only
+ * `identity-store.ts` uses it, for the columns of the Page.
+ */
+export async function write(
   tx: Tx,
   platform: RequestPlatform,
   patch: Partial<RequestRow>,
