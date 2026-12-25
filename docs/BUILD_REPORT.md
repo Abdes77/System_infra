@@ -7757,7 +7757,7 @@ feature `intake.core`, off and in no plan. Described in `docs/ARCHITECTURE.md`, 
 | TIMPS1S10c | The whole path, and no value beside staging | done |
 | TIMPS1S11 | The independent review | done, review passed |
 | TIMPS1S11b | What a restore does to the versions an import remembers | done, review passed |
-| TIMPS1S12 | Acceptance and documents, with two repairs | this section |
+| TIMPS1S12, confirmed by TIMPS1S12a | Acceptance and documents, with two repairs | this section |
 
 **Repaired by the reviews at the end.**
 
@@ -7769,7 +7769,7 @@ feature `intake.core`, off and in no plan. Described in `docs/ARCHITECTURE.md`, 
   committed while an import was being settled could be answered with a write it had just taken back.
 - S12, from the independent isolation review ("safe to merge", no must): a page opened before a restore could save its
   plan over one it never saw; and a restore could loosen `ai.sends`, what an import may send to the AI provider. Both were
-  shown by a failing test first. Three further points of that review are open: TIMPS1-F3, F4 and F5 in `autobuild/FINDINGS.md`.
+  shown by a failing test first. Four further points of that review are open: TIMPS1-F3 to F6 in `autobuild/FINDINGS.md`.
 
 | Command (TIMPS1S12, 25 December 2026, on main 1d977f9e2 merged) | Result |
 | --- | --- |

@@ -64,7 +64,10 @@ const count = z.number().int();
 export const intakePlanOutputSchema = z.object({
   /** Null until one is proposed or saved. */
   plan: planSchema.nullable(),
-  /** 0 before the first plan; one more with every save. */
+  /**
+   * One more with every save. Never read it as "there is a plan": a restore of the workspace raises it,
+   * also in a project without one (`plan` is null then).
+   */
   planVersion: count,
   /**
    * Every table that can be imported, with the type the plan gives it, also when nothing is open;

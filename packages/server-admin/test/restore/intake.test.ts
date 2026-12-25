@@ -363,12 +363,21 @@ const PLAN = { version: 1, objects: [] };
 
 type Sends = 'off' | 'names' | 'examples' | 'rows';
 const SENDS = { module: INTAKE_MODULE, key: AI_SENDS_KEY };
+/** When A's administrator made it stricter. */
+let setAt: string | undefined;
 /** The tenant's own row of the setting, or none. */
 const sendsRow = async (tenant: RestoreTestTenant) =>
   (
-    await sql<{ value: Sends | null; cleared: boolean; version: number; by: string | null }>(
+    await sql<{
+      value: Sends | null;
+      cleared: boolean;
+      version: number;
+      by: string | null;
+      at: string;
+    }>(
       tenant,
-      `select value, cleared_at is not null as cleared, version, updated_by::text as by
+      `select value, cleared_at is not null as cleared, version, updated_by::text as by,
+              date_trunc('milliseconds', updated_at)::text as at
          from tenant.module_settings
         where tenant_id = $1::uuid and module = '${INTAKE_MODULE}' and key = '${AI_SENDS_KEY}'`,
     )
@@ -680,6 +689,7 @@ beforeAll(async () => {
   // A had no value of its own, C a stricter one, E and F the loosest.
   await Promise.all([setSends(a, 'off'), setSends(c, 'rows'), setSends(e, 'off')]);
   await setSends(f, null);
+  setAt = (await sendsRow(a))?.at;
   // D went on: a corrected file in the place of the old one, a file taken out, another name.
   await send('firms new.csv', [...firms, ['Cog', 'info@cog.example']]);
   expect(await collected()).toMatchObject({ state: 'done', replaced: { count: 1 } });
@@ -951,7 +961,13 @@ describe('what may leave for the AI provider after a restore', () => {
     // A: nothing of its own, then `off`. C: `names`, then `rows`.
     expect({ a: await sendsNow(a), c: await sendsNow(c) }).toEqual({ a: 'off', c: 'names' });
     // As its administrator set it, at the version the restore gave every setting of the tenant.
-    expect(await sendsRow(a)).toEqual({ value: 'off', cleared: false, version: 2, by: a.ownerId });
+    expect(await sendsRow(a)).toEqual({
+      value: 'off',
+      cleared: false,
+      version: 2,
+      by: a.ownerId,
+      at: setAt,
+    });
     expect(await sendsRow(c)).toMatchObject({ value: 'names', version: 3 });
     // A form from before the restore cannot loosen it.
     const save = setTenantValue(
@@ -970,6 +986,10 @@ describe('what may leave for the AI provider after a restore', () => {
     [null, 'rows', null],
     ['rows', null, null],
     ['off', null, 'off'],
+    // The default is `examples`, the preset stricter: so the preset has to be asked.
+    ['examples', null, null],
+    // As strict as each other: the row stays as the restore gave it.
+    ['names', null, 'names'],
     [null, null, null],
     ['examples', 'examples', 'examples'],
   ];

@@ -2791,3 +2791,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 36 ms, p95 2311 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-25 | S066 | K5 | signup 6 s; provisioning 1.18 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 71 ms; shell 326.92 kB gzip | target met; visited p95 71 ms, hovered p95 60.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPS1S12a | K3 | list p95 26.6 ms; total 681.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 21 ms, p95 1086 ms; queue empty after 37 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | S066 | K5 | signup 4.98 s; provisioning 1.03 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 54.4 ms; shell 326.92 kB gzip | target met; visited p95 54.4 ms, hovered p95 37.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPS1S12a | K3 | list p95 35.3 ms; total 657.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 19 ms, p95 782 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | S066 | K5 | signup 5.68 s; provisioning 1.04 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 61.4 ms; shell 326.92 kB gzip | target met; visited p95 61.4 ms, hovered p95 36.1 ms; browser test e2e/perf/navigation.spec.ts |
