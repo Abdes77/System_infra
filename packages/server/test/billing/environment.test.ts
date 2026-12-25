@@ -42,6 +42,14 @@ describe('the Stripe stand-in fallback', () => {
     },
   );
 
+  // A hosted function is killed after 30 seconds: a call that waited longer would leave its event claimed.
+  it('one call to Stripe, repeats included, gives up before a hosted function ends', () => {
+    const client = createStripeClient({ key: 'sk_test_none' });
+    const of = (field: string) =>
+      Number((client as unknown as { getApiField(name: string): unknown }).getApiField(field));
+    expect(of('timeout') * (1 + of('maxNetworkRetries'))).toBeLessThan(28_000);
+  });
+
   it('refuses a webhook signed with the public stand-in secret in a hosted environment', async () => {
     withoutKeys('staging');
     const payload = JSON.stringify({ id: 'evt_forged', type: 'invoice.paid', data: {} });

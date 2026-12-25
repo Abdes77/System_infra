@@ -3409,13 +3409,11 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   at work. The handlers are each safe to run twice and beside themselves. No run saves what an
   event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
   (an event that says the end is saved as it is); the non-payment clock starts when the
-  subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
-  still open after an attempt (never for the first payment of a Checkout that did not go
-  through; also after the subscription ended, unless the workspace runs on another one), and it is cleared only by proof that nothing is owed: no invoice of the workspace's
-  own subscription is open after an attempt or written off by Stripe itself (`settled`; the table
-  of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24"); an update of the subscription
-  that reads `active` is an occasion to look, too. A second subscription of the customer gets no
-  row while the workspace runs on one. After either write Stripe is asked once more, because another event may
+  failed payment is owed there (`failureOwed`), and it is cleared only by proof that nothing is owed
+  (`settled`): no invoice of the workspace's own subscriptions is open after an attempt or written
+  off by Stripe itself. The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24". Own
+  is a subscription with a row here; the first row is made only for one that runs and names the
+  workspace in its metadata, while the workspace runs on no other. After either write Stripe is asked once more, because another event may
   have been applied in between; a read that fails releases the event. An event that is never done stays in the claims table and
   raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
   changed: a build that still calls it records an event before its work, and does not see claims.

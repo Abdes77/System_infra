@@ -274,14 +274,27 @@ describe('when a failure of an ended subscription starts the clock', () => {
     const made = await endedUnpaid();
     const { tenantId, invoice } = made;
     const declined = await rig.mock.decline(await (await payerOf(made)).comeBack());
-    // It gets a row by its own end, and still the workspace never ran on it.
+    // The workspace never ran on it: it gets no row, by its end neither.
     await rig.mock.cancel(declined.subscription.id);
-    expect(await subscriptionsOf(tenantId)).toHaveLength(2);
+    expect(await subscriptionsOf(tenantId)).toHaveLength(1);
     await done(about('invoice.payment_failed', declined.invoice.id));
     expect(await clockOf(tenantId)).toBeNull();
     await done(about('invoice.payment_failed', invoice));
     expect(await clockOf(tenantId)).not.toBeNull();
     await rig.mock.payInvoice(invoice);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('the attach of a paid new subscription clears the clock by itself, when its payment event was lost', async () => {
+    const made = await endedUnpaid();
+    const { tenantId, invoice } = made;
+    await done(about('invoice.payment_failed', invoice));
+    expect(await clockOf(tenantId)).not.toBeNull();
+    const id = await (await payerOf(made)).comeBack();
+    const from = rig.held.length;
+    await rig.hold(() => rig.mock.pay(id));
+    const events = rig.held.slice(from).map((p) => JSON.parse(p) as { id: string; type: string });
+    await done(events.find((e) => e.type === 'checkout.session.completed') as { id: string });
     expect(await clockOf(tenantId)).toBeNull();
   });
 
