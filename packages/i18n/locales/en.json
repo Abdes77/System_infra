@@ -3133,7 +3133,8 @@
         "since": "Connected since {{day}}. Renewed by itself.",
         "sinceRefused": "Connected since {{day}}.",
         "until": "Access until {{time}}",
-        "lost": "The connection to {{vendor}} was lost"
+        "lost": "The connection to {{vendor}} was lost",
+        "unreachable": "{{vendor}} has not been reachable since {{day}}. We keep trying. You do not have to do anything."
       },
       "reason": {
         "oauth_no_refresh_token": "{{vendor}} gave no way to renew the access.",

@@ -35,7 +35,7 @@ F=[
 ('a part never ends',C,"maxBytes: options.fileBytes ?? DOCUMENT_FILE_BYTES","maxBytes: DOCUMENT_FILE_BYTES",doc,WHOLE),
 ('a next part begins at the start',C,"        after: c.after,\n      });","        after: null,\n      });",doc,WHOLE),
 ('what a page adds is counted before it is kept',C,"      adds = { files: 0, documents: 0, versions: 0 };\n      await input.save();","      await input.save();",doc,WHOLE),
-('the end of the archive is written twice',RT,"      if (input.tail && !file.ended) {","      if (input.tail) {",doc,WHOLE),
+('the end of the archive is written twice',RT,"      if (!file.ended) {\n        if (input.tail)","      if (!file.ended || input.tail) {\n        if (input.tail)",doc,WHOLE+'|slept past'),
 # files
 ('the hash is not compared',C,"if (data.byteLength !== Number(r.bytes) || sha256 !== r.sha256) {","if (data.byteLength !== Number(r.bytes)) {",doc,'cannot be kept'),
 ('the size and hash are not compared',C,"if (data.byteLength !== Number(r.bytes) || sha256 !== r.sha256) {","if (sha256 === '') {",doc,'cannot be kept'),
@@ -59,8 +59,8 @@ F=[
 ('a runner that lost its lease closes the tenant',D,"    await stillHeld();\n","",line,'slept past its lease'),
 # earlier releases
 ('one of an earlier release goes over the line without documents',D,"if (c.filesRemoved === null && c.documents?.step !== 'done') {","if (c.filesRemoved === null && c.documents?.step === 'files') {",doc,'earlier release'),
-('past the line in objects nobody looks',D,"            if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };\n            await endWrites","            await endWrites",doc,'earlier release'),
-('past the line in purge nobody looks',D,"          if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };\n          await endWrites","          await endWrites",doc,'earlier release'),
+('past the line in objects nobody looks',D,"            await endWrites(tenantId);\n            if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };\n","            await endWrites(tenantId);\n",doc,'earlier release'),
+('past the line in purge nobody looks',D,"          // After it: nothing is posted between the look and the first row that goes.\n          if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };\n","",doc,'earlier release'),
 # how long
 ('the years count from the posting',C,"new Date(Date.UTC(new Date(iso).getUTCFullYear() + 2, 0, 1)).toISOString()","new Date(Date.UTC(new Date(iso).getUTCFullYear() + 1, 0, 1)).toISOString()",doc,'how long'),
 ('years changed meanwhile count from the month',RT,"expiresAfter(file.countedFrom ?? file.periodTo, Number(row.years))","expiresAfter(file.periodTo, Number(row.years))",doc,'how long'),
@@ -69,7 +69,7 @@ F=[
 ('the other kinds take the form of a bundle',O,"`^retained/${UUID}/(?:${BUNDLE_KIND}/","`^retained/${UUID}/(?:[a-z]+/",st,'keys'),
 # the check
 ('no answer in the check is an error',D,"            await save();\n            return { wait: new Date(now.getTime() + NOTICE_WAIT_MS) };","            throw error;",line,'no answer'),
-('every error in the check is a wait',D,"if (!(error instanceof LifecycleError) || error.code !== 'posted_unreadable')\n              throw error;","if (error === null) throw error;",line,'closing|holder|check'),
+('every error in the check is a wait',D,"if (!(error instanceof LifecycleError) || error.code !== 'posted_unreadable')\n              throw error;","if (error === null) throw error;",line,'another failure|closing|holder|check'),
 ('documents does not look first',D,"          if (!pastLine(c)) {\n            const look","          if (c.phase === 'retain') {\n            const look",line,'between the two looks'),
 # staff are asked
 ('staff are not asked',PD,"if (posted > 0 && input.confirmPostedDocuments !== posted) {","if (posted < 0) {",line,'asks staff'),
@@ -98,6 +98,19 @@ F=[
 ('M4 the rows are locked in another order',RP,"includes('id') ? 'id' : 'ctid'","includes('id') ? 'ctid' : 'ctid'",gp,'lockedGuardPrints'),
 ('M4 the number of deleted rows is not compared',RP,"    if (deleted(table) !== Number(print.split(':', 1)[0])) return table;\n","",gp,'guardTableRewound'),
 ('M4 the rows are not compared',RP,"    if ((await fingerprint(query, table, tenantId, [])) !== print) return table;\n","",gp,'guardTableRewound'),
+# repairs of the review (index 69 on)
+('M1 no save before the finish of a file without a tail',RT,"      if (!file.ended) {\n        if (input.tail)","      if (input.tail ? !file.ended : !file.writer) {\n        if (input.tail)",doc,'slept past'),
+('M1 no save before the finish, and the finished file is not compared',RT,"      if (!file.ended) {\n        if (input.tail)","      if (input.tail ? !file.ended : !file.writer) {\n        if (input.tail)",doc,'slept past'),
+('M1 a file that is ended is read on',RT,"let whole = file.ended === true;","let whole = false;",doc,'slept past'),
+('M1 a finished file is registered by one that is not the holder',RT,"    if (!file.ended) {\n      // Still","    if (file.ended && !file.ended) {\n      // Still",doc,'slept past'),
+('M1 the size of the finished file is not compared',C,"  if (answer.done.bytes !== c.file?.writer?.bytes) throw notWhole();\n","",doc,'slept past'),
+('Y1 the registry row is not compared',RT,"    throw new RetainedMismatchError();\n","",doc,'slept past'),
+('Y1 a mismatch is tried again as any error',C,"throw error instanceof RetainedMismatchError ? notWhole() : error;","throw error;",doc,'slept past'),
+('S1 the mark alone is proof',C," and o.cursor->>'filesRemoved' is not null","",doc,'between its line and its last look'),
+('Y2 the look in purge comes before the end of the writes',D,"          await endWrites(tenantId);\n          // After it: nothing is posted between the look and the first row that goes.\n          if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };\n","          if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };\n          await endWrites(tenantId);\n",doc,'did not end the writes'),
+('Y3 an unreadable configuration has types all the same',C,"JSON.stringify(types ?? null)","JSON.stringify(types ?? [])",doc,'readable configuration'),
+('Y5 a document without a time is not named',C,"new DocumentsStop(DOCUMENTS_INCOMPLETE, [first.id])","new DocumentsStop(DOCUMENTS_INCOMPLETE, [])",doc,'without a time'),
+('the tables passed before the tail are looked at again for ever',D,"                // As above: the tables passed on the way here, though the tail itself kept nothing yet.\n                await save();\n","",T+'delete.test.ts','no slice has room'),
 ]
 CHECK=sys.argv[1:]==['check']
 only=range(len(F)) if CHECK or not sys.argv[1:] else [int(x) for x in sys.argv[1:]]
@@ -108,14 +121,21 @@ for i in only:
     if s.count(a)!=1:
         print('NO FIT',i,what,s.count(a)); bad+=1; continue
     n=s.replace(a,b)
+    if what.startswith('M1 no save before the finish, and'):
+        both=[(C,"  if (answer.done.bytes !== c.file?.writer?.bytes) throw notWhole();\n")]
+    else: both=[]
     if n==s: print('NO CHANGE',i,what); bad+=1; continue
     if CHECK: continue
+    kept2=[(g,open(g).read()) for g,_ in both]
+    for (g,x),(_,t2) in zip(both,kept2): assert t2.count(x)==1; open(g,'w').write(t2.replace(x,''))
     open(f,'w').write(n)
     try:
         r=subprocess.run(['pnpm','test',t,'-t',k],cwd=W,capture_output=True,text=True,timeout=560)
         out=re.sub(r'\x1b\[[0-9;]*m','',r.stdout+r.stderr)
     except subprocess.TimeoutExpired: print(i,'TIMEOUT',what,flush=True); continue
-    finally: open(f,'w').write(s)
+    finally:
+        open(f,'w').write(s)
+        for g,t2 in kept2: open(g,'w').write(t2)
     fails=sorted(set(re.findall(r'FAIL\s+(?:\|node\|\s+)?(.*)',out)))
     tests=re.findall(r'Tests .*',out)
     print(i,'RED' if fails and tests else 'GREEN' if r.returncode==0 else 'ERROR?',what,'|',tests,flush=True)

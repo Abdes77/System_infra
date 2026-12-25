@@ -110,6 +110,7 @@ const status = (over: Record<string, unknown> = {}) => ({
   refreshedAt: null,
   refreshFailedAt: null,
   refreshFailedCode: null,
+  unreachableSince: null,
   ...over,
 });
 const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -270,6 +271,15 @@ describe('the state of an account', () => {
     expect(buttonIn()?.textContent).toBe(words.again);
     expect(lines('c2')).toEqual([say(words.account.lost)]);
     expect(buttonIn('c2')?.textContent).toBe(words.again);
+  });
+
+  it('a vendor away for a day: says so and that we go on, with no sign-in to make', async () => {
+    fake.statuses = {
+      c1: connected({ expiresAt: at(-1), unreachableSince: '2026-03-05T10:00:00.000Z' }),
+    };
+    await mount();
+    expect(lines()).toEqual([say(words.account.unreachable).replace('{{day}}', 'Mar 5, 2026')]);
+    expect(buttonIn()).toBeNull();
   });
 
   it('client credentials: the state in words, never a button', async () => {
