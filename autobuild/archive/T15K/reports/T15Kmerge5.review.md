@@ -1,4 +1,4 @@
-VERDICT: CHANGES REQUESTED
+VERDICT: APPROVED
 
 Covers 25e9849a251e9e4a249b9b14df8781d9168fd19c: the merge d2001516e (parents a2f89e5ea and b069e2035) and the one-word commit on top.
 The changes asked for are in documents only (finding 1). Code, tests, migrations and the frozen contract `docs/contracts/tenancy.md` are right as they stand and need no second look for this.
@@ -25,7 +25,9 @@ Read: the uncommitted diff on 25e9849a2 (BUILD_REPORT 105 and 6955, three DECISI
 - **Finding 2** is left as main has it and is stated in DECISIONS. **Finding 6** stays open (T15K-F8). Both are fair.
 - **The readings match the logs.** Merged: K1 0 leaks, 3,882 cases, 133/133, 315/315, 69/69, 368 s (from the two dates); K2 23,854 of 23,854, 129 s. Main alone: K1 3,831 cases, 357 s; K2 23,830, 128 s. All four exit 0, and the two suites are over their limits on main as well.
 
-Still wrong:
+Now (25 December 2026): A and B are repaired in 553057fe2 and 1519ac313, read again in `T15Kmerge6.review.md`; the verdict is therefore approved, and what follows is how it stood before.
+
+Still wrong at the second look:
 
 - **A. Low, must be repaired. `docs/BUILD_REPORT.md:6963`.** "The rows T15K of `autobuild/FABLE_OWED.md` name five" is false since this diff adds a sixth row (merge 5). The same paragraph ends at `T15Kmerge4`; this review is missing. DECISIONS' "they are made" is true once this is done.
 - **B. Nit. `docs/BUILD_REPORT.md:6961`** names `T15Kmerge2` for the merged contract text; the text now in the file was reviewed here.
