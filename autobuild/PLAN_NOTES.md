@@ -28,6 +28,10 @@ Put into the check-in's prompt: "Before you start any agent, read the first sect
    point 2 run on opus, high, as printed, with the owed line in `FABLE_OWED.md` (step, kind, commit, "79 %, reset 31 December 21:00 UTC"); the lines of point 5 wait.
    After the reset only while the week is under 70 %, one Fable review for each change.
 
+8. **The chain session of chain E is `session_01LiNex3EWvEKm6pVDSwp3dq`** since 25 December 2026, 11:16 UTC (board lines 878 and 888). Every report goes there with
+   `send_message` and its id, never to `@parent` and never to `session_01LiNex1M42LrVkP4TRdz6q8`, which `CHAIN_E.md` of this branch still names.
+   The board is over 1 MB now: this branch's `coord.mjs` cannot read it before main is merged; `git show origin/claude/coord:state.json` can.
+
 ## Free or waiting
 
 33 steps, 13 free (02d added on 24 December 2026: campaigns for visits), no free one depends on a waiting one. `validate`: no errors, no warnings. No free step needs a platform name, so none is guessed.
