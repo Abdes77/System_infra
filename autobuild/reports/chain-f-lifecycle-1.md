@@ -406,3 +406,77 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
 - To say at the hand-over: export files made before the deploy hold the hashes until their 7 days are over; the retained audit archive (staff only) holds staff ids whole; the workspace's own audit log still shows a staff member's id by contract.
 - 09:20 UTC: independent review (opus): no secret, sealed box, token hash or staff id left; CHANGES for two documents and three tests that proved too little. Repaired in cbeb327193 (also: no link to a finished file of an older rule, `EXPORT_RULE`); 20 faults planted by this session, all red. Second look PASS (23 faults, 22 caught); the one missed (an export under way with another number) has its test now, seen red. Main 25691b4a5 merged; `alert-rules.test.ts` counts 14 parts, one rule of main and one of this branch.
 - Left: the comment of `lifecycle.exportLink` in `api-contract-admin/src/contract.ts` does not name the new reason for `export_expired` (chain D works in that file); a second look by nobody at the last small commit (tests and a comment only).
+
+## Hand-over of S4: posted documents hold off the automatic deletion (written 25 December, 09:25 UTC)
+
+**Begin when** track T15D (`claude/final-build-t15d`) is in main. Not before: its `countPostedDocuments` is not in main, and its
+commit cannot be taken alone (it also changes `packages/records/src/store/rights.ts`, permissions). Start from main, after bundle 2 is
+in. Until S4 is in main and reviewed, `lifecycle.auto_delete` is on for no account.
+
+**What** (owner's question C11F-1, its default): an account with at least one posted or reversed financial document is never deleted
+by itself. Staff may still delete it by hand, as today. A draft holds nothing off.
+
+**Where**
+1. `packages/server-admin/src/lifecycle/delete.ts`, function `mayDelete`, at the comment `POSTED DOCUMENTS (step S4)`, inside
+   `if (automatic)`. New refusal code `posted_documents` (type `DeletionLook`; how it ends: `refusedAs`, as `switched_off` does, not a
+   failure). The answer is a parameter of `mayDelete`, not a read inside it: `mayDelete` also runs inside the platform transaction of
+   `beginRemoval`, where a second connection could wait for the row this one holds, and no SQL may join the two schemas.
+2. The read: `getTenantDb(tenantId, 'admin').read(countPostedDocuments)` from `@erp/records` (a dependency already; T15D exports it from
+   `packages/records/src/index.ts`). In all three callers: `check`, `retain`, and `beginRemoval` right BEFORE its transaction. An error or
+   anything that is no number counts as "has documents": do not delete, and let the tick try again later.
+3. The maker of automatic deletions (`lifecycle/auto.ts`, `createAutoDeletions`: it queues them and sends the notice): it must ask too, before it queues.
+   Otherwise the last look refuses, a new operation is made, and the customer is told again and again of a deletion that never comes.
+   Ask only for the accounts it is about to queue, one read each.
+4. The alert `deletion_due` (`lifecycle/alert-rules.ts`) must not announce such an account; staff need one quiet alert or line that says which closed accounts are
+   kept for their documents.
+5. Texts: RUNBOOK "Why an automatic deletion ended without deleting" (new row `posted_documents`), RUNBOOK line "It is off for every
+   tenant, and it stays off for now", HUMAN_TODO 12.T11F-2, ARCHITECTURE and THREAT_MODEL of this step. Lift "for no account yet" only
+   when the chain session says so.
+
+**To find out first**
+- Can a document still be posted in a closed account (a job, an API key, the portal)? If so, one posted between the read and the mark
+  slips through: then the posting must refuse a closed account under the tenant's row, or the count must be asked again after the mark
+  and before the first removal. Prove it either way.
+- `countPostedDocuments` reads the document tables of the registry (`TYPED_TABLES` with `document`). Is every table with a
+  `tenant_fn.document_guard` trigger in it? Write that as a test on the catalog, so that a later table (purchases) cannot be forgotten.
+- Invoices kept as ordinary records of an own type (before part 15) are seen by nothing. C11F-1 says so; keep it in RUNBOOK.
+
+**Tests** (each red first, faults planted after)
+- `packages/server-admin/test/lifecycle/line.test.ts`: `mayDelete` with a posted, a reversed, a draft and no document; a read that throws;
+  staff's own deletion with a posted one goes on; one posted between look 1 and look 2 stops at look 2 with nothing removed.
+- The test of the hourly maker and of `deletion_due`: no operation, no notice email and no alert for such an account; one for its neighbour
+  without documents.
+- `packages/server/test/isolation/lifecycle`: another tenant's posted document holds nothing off.
+- Rows to post with: `closedInvoice`, `draftInvoice` in T15D's `packages/records/test/documents` helpers.
+
+**In the same step, small**
+- Index on `platform.staff_audit` for `keyOffSinceSql` (`operations.ts`): a migration, outside a transaction (`concurrently`), a file of its own.
+  **Ask the chain session for the number first.**
+- `plans.setFeature` refuses `lifecycle.auto_delete` (only the account's own switch counts), and `overrides.setFeature` asks for a reason for
+  this key. Both files are TUI08's (`claude/final-build-tui08`): only after it is in main. It changes the staff contract: independent review.
+- `emailProviderConfigured` (`packages/server/src/adapters/email-provider.ts`) also says yes for `FAKE_INBOX_DIR` in production: then no notice
+  goes out though it counts as sent. Make it count outside production only.
+
+**Review:** isolation and deletion: one independent review on fable at high of the whole diff, with planted faults. Then full verify and K1 (or
+the bundle's). Deploy line: one migration (the index), no variable; nothing starts by itself, the key stays off.
+
+**For T15D itself, whichever of the two is second in main:** its new tables and columns need their lines in
+`packages/server-admin/src/lifecycle/export-columns.ts` (HOWTO "Add a tenant table", point 5), else `export-secrets.test.ts` is red and invoices
+would be missing from a customer's export.
+
+## Hand-over of the `kpi:lifecycle` run (written 25 December, 09:35 UTC)
+
+**Why:** S1, S2 and the export changed what these two readings measure, and nobody has measured them since. The last readings (23 December, before
+this work): KL3 list p95 61.1 ms, longest deletion transaction 67.9 ms; KL4 passed in 150 s, slices up to about 12.6 s.
+**When:** once, on the head of bundle 2, or on main after it. It does not wait for S4 or T15D (S4 adds one read per look: run KL3 again after it).
+**How:** on a machine with PostgreSQL started and nothing else running:
+1. `pnpm kpi:k3` when `node tools/kpi/k3-ready.mjs` fails: it makes the 2,000,000 records in `erp_perf`. There is no such database in this
+   session's container, so nothing was run here. Local only; never against a hosted database.
+2. `pnpm kpi:lifecycle --only KL3 --gate`, then `pnpm kpi:lifecycle --only KL4 --gate`. KL5 (`rehearse:archive`) is not touched by this work.
+   It cleans up after itself and writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md`: commit both.
+**Limits** (`tools/kpi/lifecycle.mjs`): KL3 list p95 at most 300 ms, no deletion transaction over 2 s; KL4 no slice over 15 s, counts equal, at most
+256 MB a slice. The time limits of the acceptance entries are 50 s and 265 s (`tools/accept/suites.json`).
+**What to look at:** KL4's slices. Every column is named now and staff ids are replaced: the reviewer read 200,000 staff audit rows in 2.2 s against
+1.1 s before, rows without a staff id cost nothing extra. A slice ends by its budget, so more work should mean more slices, not longer ones.
+KL4 compares with the lists `DERIVED_TABLES` and `PLATFORM_TABLES`; a difference in the counts would be a real fault, not a reason to change the limit.
+**Files:** `tools/kpi/lifecycle.mjs`, `tools/perf/lifecycle-run.ts`; code measured: `packages/server-admin/src/lifecycle/{export,export-columns,delete}.ts`.
