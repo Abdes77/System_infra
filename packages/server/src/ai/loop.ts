@@ -196,6 +196,11 @@ const rowOf = (row: RecordRow, fieldIds?: readonly string[]) => ({
 interface Noting {
   /** The records the answer drew on. */
   grounds: GroundsCollector;
+  /**
+   * What was cut to fit: `open` are the cursors of cut lists that were not read on yet, `lost` says
+   * that something was left out which no cursor reaches (values, groups).
+   */
+  cut: { open: Set<string>; lost: boolean };
   /** The answer is stored: the records behind its `totals` calls are noted too. */
   stored: boolean;
   /**
@@ -276,23 +281,30 @@ async function runTool(
       case 'list_records': {
         const { fieldIds, ...query } = parsed.data as z.infer<typeof listInput>;
         const limit = Math.min(Math.max(query.limit ?? LIST_LIMIT, 1), LIST_LIMIT);
-        const { page, output } = await boundedPage(limit, async (limit) => {
+        const { page, output, cut } = await boundedPage(limit, async (limit) => {
           const { rows, nextCursor } = await ctx.store.list({ ...query, limit });
           return { rows: rows.map((row) => rowOf(row, fieldIds)), nextCursor };
         });
         if (pastBound(noting, page.rows)) return result(tooManyRecords(), true);
         const given = boundedResult(result(output));
         // Rows that are not given are no grounds.
-        if (!given.isError) note(noting, page.rows);
+        if (given.isError) return given;
+        note(noting, page.rows);
+        // The page after a cut one is the rest of it: until its end is read, the list is a part.
+        const goesOn = query.cursor !== undefined && noting.cut.open.delete(query.cursor);
+        if (cut === 'lost') noting.cut.lost = true;
+        if ((cut || goesOn) && page.nextCursor) noting.cut.open.add(page.nextCursor);
         return given;
       }
       default: {
         const query = parsed.data as z.infer<typeof schemas.totalsQuerySchema>;
-        if (!noting.stored) return result(boundedTotals(await ctx.store.totals(query)));
-        const totals = await groundedTotals(ctx, query, noting);
-        return totals === undefined
-          ? result(tooManyRecords(), true)
-          : result(boundedTotals(totals));
+        const totals = noting.stored
+          ? await groundedTotals(ctx, query, noting)
+          : await ctx.store.totals(query);
+        if (totals === undefined) return result(tooManyRecords(), true);
+        const shown = boundedTotals(totals);
+        if (shown !== totals) noting.cut.lost = true;
+        return result(shown);
       }
     }
   } catch (error) {
@@ -327,6 +339,12 @@ export interface AskOutcome {
    * and, with display on, those behind its `totals` calls.
    */
   grounds: Grounds;
+  /**
+   * The answer may rest on a part: a list, a record or totals were cut to fit (`./bound.ts`) and the
+   * rest was not read. False for a page that is only as long as the model asked for. Not shown to
+   * the reader yet (docs/DECISIONS.md, repairs 13).
+   */
+  partial: boolean;
   /** More distinct records were read than the grounds keep. */
   groundsOverflow: boolean;
   /**
@@ -406,7 +424,8 @@ export async function runAsk(
   const conversation: ModelMessage[] = messages.map((m) => ({ role: m.role, content: m.content }));
   const grounds = collectGrounds();
   const parts: ComponentPart[] = [];
-  const noting: Noting = { grounds, stored: display };
+  const cut: Noting['cut'] = { open: new Set(), lost: false };
+  const noting: Noting = { grounds, stored: display, cut };
   if (display && options.proposals) {
     const { max, workflows, prior } = options.proposals;
     const all = collectGrounds();
@@ -440,6 +459,7 @@ export async function runAsk(
       model,
       parts: stopped === 'done' ? parts : [],
       grounds: read.grounds,
+      partial: cut.lost || cut.open.size > 0,
       groundsOverflow: read.overflow,
       proposals: stopped === 'done' ? (proposals?.drafts ?? []) : [],
     };

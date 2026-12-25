@@ -73,12 +73,14 @@ function cutRow<R extends ShownRow>(row: R, room: number): R & { valuesLeftOut: 
 /**
  * A page of rows that fits. `read` reads the page with at most `limit` rows; a page that is too
  * large with its cursor is read again with the number that fitted, so that the cursor given is the store's own and
- * goes on after the last row the model has. `rows` are the page's rows, `output` is what the model is given.
+ * goes on after the last row the model has. `rows` are the page's rows, `output` is what the model is
+ * given. `cut`: `rows` when the rest can be read with the cursor, `lost` when values, or the cursor
+ * itself, were left out.
  */
 export async function boundedPage<R extends ShownRow, P extends ShownPage<R>>(
   limit: number,
   read: (limit: number) => Promise<P>,
-): Promise<{ page: P; output: object }> {
+): Promise<{ page: P; output: object; cut: 'rows' | 'lost' | null }> {
   let asked = limit;
   for (;;) {
     const page = await read(asked);
@@ -89,7 +91,7 @@ export async function boundedPage<R extends ShownRow, P extends ShownPage<R>>(
     if (kept >= rows.length && !cursorFits) {
       const note =
         'More rows follow, but the place to go on from is too long to give: sort by another field, or ask for less with a filter.';
-      return { page, output: { rows, note } };
+      return { page, output: { rows, note }, cut: 'lost' };
     }
     if (kept >= rows.length) {
       const note =
@@ -97,6 +99,7 @@ export async function boundedPage<R extends ShownRow, P extends ShownPage<R>>(
       return {
         page,
         output: { rows, nextCursor, ...(asked < limit && nextCursor ? { note } : {}) },
+        cut: asked < limit && nextCursor ? 'rows' : null,
       };
     }
     if (asked <= 1 || rows.length <= 1) {
@@ -105,7 +108,8 @@ export async function boundedPage<R extends ShownRow, P extends ShownPage<R>>(
         : 'More rows follow, but the place to go on from is too long to give: sort by another field.';
       const note = `The answer was cut to fit: only one record is shown, without all of its values (valuesLeftOut says how many are missing). Name the fields you need in fieldIds. ${next}`;
       const shown = rows.slice(0, 1).map((row) => cutRow(row, room));
-      return { page, output: { rows: shown, ...(cursorFits ? { nextCursor } : {}), note } };
+      const output = { rows: shown, ...(cursorFits ? { nextCursor } : {}), note };
+      return { page, output, cut: 'lost' };
     }
     // Fewer each time, so this ends; a row may have grown between two reads.
     asked = Math.max(1, Math.min(kept, asked - 1));
