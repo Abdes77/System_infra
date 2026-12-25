@@ -21,7 +21,6 @@ import {
   isMemberRole,
   parseConfigDoc,
   roleDelegationIssues,
-  toSchemaView,
 } from '@erp/config';
 import {
   applyDraftOps,
@@ -30,7 +29,6 @@ import {
   getDraft,
   holderAttributes,
   type LoadedConfig,
-  lastFieldTypesIn,
   listVersions,
   loadConfigInput,
   type PreviewOptions,
@@ -41,12 +39,13 @@ import {
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
 import { grantsOf, type RoleDef } from '@erp/permissions';
 import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
-import { fieldsWithValues, typesWrittenByOthers } from '@erp/records';
+import { typesWrittenByOthers } from '@erp/records';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { listTenantMembers } from '../auth/index.ts';
 import { featureIssue, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { reusedFieldIssues } from '../reused-fields.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import {
   publishedHolder,
@@ -156,42 +155,6 @@ function managersOf(effective: EffectiveConfig): string[] {
     )
     .map((o) => o.id)
     .sort();
-}
-
-/**
- * The fields the write makes live under the id of a field that was removed, with another type, while
- * records still hold what was written under the old one (review G of chain F, G9). `changeIssues`
- * (configuration.md §4.4) compares neighbouring versions only, so it does not see them; every sort,
- * filter and save of such a record would fail. Removing a field keeps its values, so the same field
- * can come back with them; with no value left the id may take any type. The records are read only
- * for a field added with a type its id did not have last.
- */
-async function reusedFieldIssues(
-  tx: Parameters<typeof lastFieldTypesIn>[0],
-  was: EffectiveConfig,
-  now: EffectiveConfig,
-): Promise<ValidationIssue[]> {
-  const known = new Set(was.objects.map((o) => o.id));
-  const added = now.objects.flatMap((o) => (o.kind === 'field' && !known.has(o.id) ? [o] : []));
-  if (added.length === 0) return [];
-  const last = await lastFieldTypesIn(
-    tx,
-    added.map((f) => f.id),
-  );
-  const changed = added.filter((f) => last.has(f.id) && last.get(f.id) !== f.body.type);
-  if (changed.length === 0) return [];
-  const issues: ValidationIssue[] = [];
-  for (const type of toSchemaView(now).types) {
-    const ids = changed.filter((f) => f.body.typeId === type.id).map((f) => f.id);
-    for (const id of await fieldsWithValues(tx, type, ids)) {
-      issues.push({
-        path: `objects.${id}`,
-        code: 'type_changed',
-        message: `Records still hold the values of the removed field with this id, whose type was ${last.get(id)}. Add the field as a new one, or bring it back with its old type.`,
-      });
-    }
-  }
-  return issues;
 }
 
 /**
