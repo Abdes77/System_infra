@@ -62,6 +62,12 @@ An operator schedules, plans, runs, watches and aborts moves from the terminal, 
 its floor of 30 s. A cleaning stopped by a `MoveSafetyError` is not tried again by `--watch`; `run --id` does it.
 
 What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b.md`.
+- **From TS6DS07d and its review.** `runMove` answers `next: null` for a `switched` move that waits for its cleaning: the
+  watch reads `cleanup_after` itself. `next` may be `abort`. A person looks after the codes of `MoveSafetyError` and
+  `not_hosted`: `--watch` skips a `cleaning` move whose `error` is one of them (`runMove` would try it again each time);
+  `copy_running` and `window_lock` are tried again. With `wait: false` a runner that meets an abort in the bulk copy may
+  end with `next: 'copy'`: the abort is then done by the next run, never read it as "the copy goes on". A cleaning looks
+  only at `signal`, not at `sliceMs`.
 
 ## Read
 

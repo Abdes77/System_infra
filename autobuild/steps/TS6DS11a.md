@@ -40,6 +40,8 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
   transactions are short).
 - The staff API does not import `@erp/db/copy` (the engine and its owner connections stay out of the apps);
   `pnpm check` proves it by the rule of TS6DS01a.
+- From the review of TS6DS07d: nothing takes `abort_requested` out of a cursor, and this step adds no "undo cancel": a
+  running runner would end each of its turns at once.
 
 ## Read
 

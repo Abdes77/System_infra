@@ -62,6 +62,8 @@ wrote is rewritten.
   `openCopySide`, `setHosting`); and for TS10B: a tenant move is refused while a type is `copying`, `switching`,
   `reverting` or a column `filling`, generated migrations of a moving tenant wait, and its jobs should not start a
   copy while the tenant has an open move.
+- Runbook, for operators (finding TS6C-L2-1, order 615): until the repair is in main nobody seals a `dispatch` credential
+  (`set-credential`) for a hosted database, because one key ring opens every role's credential.
 
 ## Read
 
