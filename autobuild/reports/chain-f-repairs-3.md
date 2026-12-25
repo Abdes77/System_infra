@@ -52,4 +52,10 @@ vitest leaves a case at its time limit, but the case's code runs on. `signin: 12
 
 Between the full verify and the merge only `cross-cutting.test.ts` and documents changed. No full verify ran on the merged head: it would have ended after the account's limit. GitHub's run is still to come.
 
+## Proof of chain F's bundle 1 (tree 1754d59c5, 04:30 to 05:23 UTC)
+
+- K1 gate: 0 leaks, 3,945 cases. Browser specs of sign-in, support, tenants, device wipe: 26 passed.
+- Full verify: exit 1; 112,840 passed, 2 failed, 2,650 s. (1) `intake-profiles/review.test.ts` called `support.start` without `staffId`: repaired in the bundle (709dca747), passes at 96f13ec54. (2) `isolation/experiments.test.ts`, "attack 6": no leak. It lists all tables and then searches each; another test file dropped its scratch queue in between. Repaired here: a table of a scratch queue that no longer exists is skipped, every other error still fails the case.
+- At 96f13ec54 `lifecycle/line.test.ts`, "the key switched off first", failed once in ten runs: nobody was seen waiting at the lock within 4 s. Cause not found; told to the chain session.
+
 Next branch, after pull request 138 is in main and on the chain session's word: C-3, J-3 and the suspicion of section 3 of review C, all three in chain F's records. Their briefs are not in this repository, because it is public; the chain session has their main points.

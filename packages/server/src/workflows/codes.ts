@@ -63,6 +63,8 @@ export const RUN_ERROR_CODES = [
   'ai_unavailable_route',
   /** The tenant used up its AI requests of the UTC day (`limits.aiRequests`, shared with chat). */
   'ai_daily_limit',
+  /** The tenant used up its AI tokens of the UTC month (the quota `ai.tokens_month`). */
+  'ai_monthly_limit',
   /** The model provider refused an AI step's request for what it is (a 4xx it would repeat). */
   'ai_request_refused',
 ] as const;
