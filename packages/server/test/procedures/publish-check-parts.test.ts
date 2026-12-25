@@ -59,9 +59,8 @@ async function judged(before: ConfigStack, after: ConfigStack, held?: ConfigStac
     before,
     after,
     roleIdsOf: async () => [ROLE],
-    inTransaction: async () => {
-      throw new Error('no transaction here');
-    },
+    // A tenant without versions or records: what the check of reused ids (`reusedFieldIssues`) reads.
+    inTransaction: async (run) => run({ tenantId: id(9), query: async () => [] }),
     neverHeld: async (ids) => {
       asked.push('neverHeld');
       return [...ids];
@@ -69,6 +68,10 @@ async function judged(before: ConfigStack, after: ConfigStack, held?: ConfigStac
     lastFields: async () => {
       asked.push('lastFields');
       return new Map(held === undefined ? [] : [[SECRET, [held]]]);
+    },
+    lastHeld: async () => {
+      asked.push('lastHeld');
+      return new Map();
     },
   };
   const check = publishCheck({ userId: USER, staffId: null }, {}, {} as TenantDb);
