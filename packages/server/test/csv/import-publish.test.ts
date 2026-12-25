@@ -14,12 +14,15 @@ import { answer, crmWorkspace, DEAL, NAME, type Workspace } from '../procedures/
 
 const hooks = vi.hoisted(() => ({
   writes: 0,
+  /** Between the import's decision to write row n and the write itself. */
+  beforeWrite: null as null | ((n: number) => Promise<void>),
   afterWrite: null as null | ((writes: number) => Promise<void>),
 }));
 
 vi.mock('../../src/procedures/csv-import.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/procedures/csv-import.ts')>();
   const writeRow: typeof real.writeRow = async (...args) => {
+    await hooks.beforeWrite?.(hooks.writes + 1);
     const done = await real.writeRow(...args);
     hooks.writes += 1;
     await hooks.afterWrite?.(hooks.writes);
@@ -49,6 +52,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   hooks.writes = 0;
+  hooks.beforeWrite = null;
   hooks.afterWrite = null;
 });
 
@@ -95,13 +99,12 @@ async function rowsNamed(tag: string): Promise<Record<string, unknown>[]> {
   return rows.map((r) => r.values).filter((v) => String(v[NAME]).startsWith(`${tag} `));
 }
 
-/** Publishes after the row `at` of the import, and lets the import look at the version again. */
+/** Publishes after the row `at` of the import, and runs the publish's jobs. */
 function publishAfter(at: number, ops: unknown[]): void {
   hooks.afterWrite = async (n) => {
     if (n !== at) return;
     await change(ws.db, ops);
     await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
-    await new Promise((resolve) => setTimeout(resolve, 300));
   };
 }
 
@@ -142,4 +145,36 @@ it('a column whose field is gone stops the import: the rows before stay, the rep
     errors: [{ row: 4, field: 'x_gone', message: 'schema_changed' }],
   });
   expect(await rowsNamed('Stopped')).toHaveLength(2);
+}, 120_000);
+
+it('a publish between the last look at the configuration and the write rolls that write back', async () => {
+  const code = newId();
+  const twice = newId();
+  await change(ws.db, [add(code, 'x_code2', { type: 'text' })]);
+  let published = false;
+  hooks.beforeWrite = async (n) => {
+    if (n !== 4 || published) return;
+    published = true;
+    await change(ws.db, [
+      add(twice, 'x_twice2', { type: 'number', computed: { formula: 'probability * 2' } }),
+      { op: 'update', id: code, body: body('x_code2', { type: 'text', unique: true }) },
+    ]);
+    await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+  };
+  // The row under way (the fourth) repeats a value: by the old form it would be a double for good.
+  const res = await importOf(
+    'name,stage,probability,x_code2',
+    ['A', 'B', 'C', 'A', 'D'].map((c, i) => `Between ${i},lead,${i + 1},${c}`),
+  );
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  expect(published).toBe(true);
+  expect(res.data).toMatchObject({
+    created: 4,
+    failed: 1,
+    errors: [{ row: 5, field: 'x_code2' }],
+  });
+  await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+  const rows = await rowsNamed('Between');
+  expect(rows.map((v) => v[code]).sort()).toEqual(['A', 'B', 'C', 'D']);
+  expect(rows.map((v) => v[twice]).sort()).toEqual([10, 2, 4, 6]);
 }, 120_000);

@@ -31,13 +31,21 @@
 // the import writes through the request's store.
 // A configuration published while `importCsv` writes (review G of chain F, G8): the request's store
 // knows the schema of its start, and the jobs of the publish pass each record once, so a row written
-// with the old schema after them would have no computed value and no unique key. So the import reads
-// the published version again, at most every `VERSION_CHECK_MS`, and only when it moved builds the
-// access again and reads the header with it. When the file no longer fits (its type, a column or the
-// right is gone), the rows written stay, no further row is written, and the report names the first
-// row that was left out with `schema_changed`; the rows left out count as failed.
-import { publishedVersionIn } from '@erp/config/server';
-import { commitChange, ForbiddenError, getTenantDb, type TenantDb, ValidationError } from '@erp/db';
+// with the old schema after them would have no computed value and no unique key. So every write of
+// the import asks for the published version first, in its own transaction, with a lock a publish
+// waits for (`onVersion`). When it moved, that row's write rolls back, the access is built again,
+// the header is read with it, and the same row is written once more. When the file no longer fits
+// (its type, a column or the right is gone), the rows written stay, no further row is written, and
+// the report names the first row that was left out with `schema_changed`; the rows left out count
+// as failed.
+import {
+  commitChange,
+  ForbiddenError,
+  getTenantDb,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import {
@@ -407,8 +415,16 @@ export const csvProcedures = {
         cols: HeaderColumn[],
       ) => {
         const locked = lockedFields(now.rule);
+        const { store: plain, storeDeps, configVersion } = access;
         return {
-          store: access.store,
+          store:
+            input.dryRun || !ctx.freshAccess || !storeDeps
+              ? plain
+              : createRecordStore({
+                  ...storeDeps,
+                  db: ctx.db,
+                  beforeWrite: onVersion(configVersion),
+                }),
           type: now.type,
           columns: cols,
           keyOf: fieldKeys(now.type),
@@ -420,30 +436,8 @@ export const csvProcedures = {
       const dry = input.dryRun
         ? dryRowOf(ctx, type, rule, writer.locked, writer.entities)
         : undefined;
-      let version = ctx.configVersion;
-      let checkedAt = Date.now();
-      let created = 0;
-      let updated = 0;
-      for (const [index, cells] of body.entries()) {
-        const rowNumber = index + 2;
-        if (isBlankRow(cells)) continue;
-        if (!input.dryRun && ctx.freshAccess && Date.now() - checkedAt >= VERSION_CHECK_MS) {
-          const published = (await ctx.db.read(publishedVersionIn)) ?? 0;
-          checkedAt = Date.now();
-          if (published !== version) {
-            const access = tenantContext(await ctx.freshAccess());
-            version = access.configVersion;
-            const next = columnsNow(access, input.typeId, input.mode, header);
-            if (!next.fits) {
-              // Kept also when the rows before filled the list: it says why the import stopped.
-              found.length = Math.min(found.length, IMPORT_MAX_ERRORS - 1);
-              fail(rowNumber, next.field, 'schema_changed');
-              failed += body.slice(index).filter((row) => !isBlankRow(row)).length;
-              break;
-            }
-            writer = await writerOf(access, next, next.columns);
-          }
-        }
+      /** Reads and writes one row, with `writer`; throws `ConfigMoved` when another one is due. */
+      const importRow = async (rowNumber: number, cells: string[]): Promise<void> => {
         const { store: rows, keyOf, locked, entities } = writer;
         const parsed = resolveEntities(
           readRow(writer.columns, cells, keyOf),
@@ -455,16 +449,60 @@ export const csvProcedures = {
         if (parsed.errors.length > 0) {
           failed += 1;
           for (const e of parsed.errors) fail(rowNumber, e.field, e.message);
-          continue;
+          return;
         }
         try {
           const done = await writeRow(rows, writer.type, input.mode, parsed, { dry });
           if (done === 'updated') updated += 1;
           else if (done === 'created') created += 1;
         } catch (error) {
+          if (error instanceof ConfigMoved) throw error;
           failed += 1;
           for (const e of rowErrors(error, keyOf)) fail(rowNumber, e.field, e.message);
         }
+      };
+      /**
+       * The row whose write found another configuration, by the one published now; null once it was
+       * written or refused, else the import stops: the file no longer fits (`field`: the first
+       * column that is gone), or publishes kept coming.
+       */
+      const again = async (
+        freshAccess: NonNullable<TenantContext['freshAccess']>,
+        rowNumber: number,
+        cells: string[],
+      ): Promise<{ field: string | null } | null> => {
+        for (let turn = 0; turn < MOVES_MAX; turn += 1) {
+          const access = tenantContext(await freshAccess());
+          const next = columnsNow(access, input.typeId, input.mode, header);
+          if (!next.fits) return { field: next.field };
+          writer = await writerOf(access, next, next.columns);
+          try {
+            await importRow(rowNumber, cells);
+            return null;
+          } catch (error) {
+            if (!(error instanceof ConfigMoved)) throw error;
+          }
+        }
+        return { field: null };
+      };
+      let created = 0;
+      let updated = 0;
+      for (const [index, cells] of body.entries()) {
+        const rowNumber = index + 2;
+        if (isBlankRow(cells)) continue;
+        try {
+          await importRow(rowNumber, cells);
+          continue;
+        } catch (error) {
+          if (!(error instanceof ConfigMoved) || !ctx.freshAccess) throw error;
+        }
+        const stopped = await again(ctx.freshAccess, rowNumber, cells);
+        if (stopped === null) continue;
+        // Kept also when the rows before filled the list: it says why the import stopped.
+        found.length = Math.min(found.length, IMPORT_MAX_ERRORS - 1);
+        fail(rowNumber, stopped.field, 'schema_changed');
+        failed += body.slice(index).filter((row) => !isBlankRow(row)).length;
+        break;
       }
       return result(created, updated);
     }),
@@ -561,8 +599,33 @@ type ImportStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 /** The states of an import that is not finished. */
 const ACTIVE: ReadonlySet<string> = new Set(['queued', 'running']);
 
-/** How often `importCsv` asks, while it writes, whether another configuration was published. */
-export const VERSION_CHECK_MS = 250;
+/** How often one row of `importCsv` is tried again because the configuration moved once more. */
+const MOVES_MAX = 5;
+
+/** Rolls back a write of `importCsv` judged by a configuration that is no longer the published one. */
+class ConfigMoved extends Error {
+  constructor() {
+    super('another configuration was published');
+    this.name = 'ConfigMoved';
+  }
+}
+
+/**
+ * The first statement of each write of `importCsv`: `version` is still the published one, else
+ * `ConfigMoved`. `for key share`: a publish locks this row first (`for update`), so one that comes
+ * now waits until the write has committed and its jobs then find the record; one under way is
+ * waited for, and the version read is the one it leaves.
+ */
+function onVersion(version: number): (tx: TenantWriteTx) => Promise<void> {
+  return async (tx) => {
+    const [state] = await tx.query<{ published_version: number }>(
+      `select published_version from tenant.config_state
+        where tenant_id = $1::uuid for key share`,
+      [tx.tenantId],
+    );
+    if (Number(state?.published_version ?? 0) !== version) throw new ConfigMoved();
+  };
+}
 
 /** The type of an import and the caller's rule on it; refused when they may not write it at all. */
 function importTarget(ctx: TenantContext, typeId: string, mode: ImportMode) {
