@@ -5,4 +5,5 @@
 - Main b0f3c081f is merged (362b85f53: typecheck, lint, check and 30,754 targeted tests green). Next: `node autobuild/ab.mjs start` (TS9CS07; `resume` first if paused), then the loop of autobuild/ORCHESTRATOR.md. TS9CS09 gets a Fable reading beside their review (autobuild/FABLE_OWED.md) while the account's Fable usage is under 70 %.
 - Seen in the TS9CS05d review: `pnpm kpi:k1` red in 2 of 4 runs on lifecycle.test.ts line 1097 (`queued` for `running`), likely cause and repair in autobuild/FINDINGS.md, TS9C-R7 (not this track's code). If a full verify is red in that case only: record it, run once more.
 - To change a later brief: `ab.mjs pause` before the gate that closes a step, then edit, `replan`, `resume`, `next`.
+- Fable (board orders 871, 874, 877, passed on by the chain session at 11:08 UTC): only the one required independent review of a change to tenant isolation, sign-in or permissions before the merge. For this track that is the single reading beside TS9CS09; no other step gets one. Everything else on Opus at high.
 - At closing: delete this folder.
