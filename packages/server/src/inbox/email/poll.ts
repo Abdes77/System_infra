@@ -57,13 +57,12 @@ import { platformFrom } from '../../adapters/email.ts';
 import { MailSocketError } from '../../adapters/mail-socket.ts';
 import { scrubError } from '../../adapters/scrub.ts';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
-import { INBOX_CHANNEL_ERROR } from '../../notifications/kinds.ts';
-import { notify } from '../../notifications/notify.ts';
 import { tenantAdmins } from '../../tenant-admins.ts';
 import { readBinding } from '../binding.ts';
 import type { NormalizedInbound } from '../channels/contract.ts';
 import { openChannelSecrets } from '../channels/secrets.ts';
 import { ROUTE_TAKEN_CODE } from '../routes.ts';
+import { notifyChannelError } from '../signals.ts';
 import { stageInbound } from '../stage.ts';
 import { channelLoopToken } from './adapter.ts';
 import { domainOf, normalizeAddress } from './addresses.ts';
@@ -713,11 +712,7 @@ async function finishRun(ctx: JobContext, outcomes: ChannelOutcome[], now: Date)
         );
         changed.push({ channelId, status: 'error', code: outcome.code });
         if (row.status !== 'error') {
-          await notify(tx, {
-            kind: INBOX_CHANNEL_ERROR.key,
-            userIds: admins,
-            subject: { channelId, code: outcome.code },
-          });
+          await notifyChannelError(tx, admins, { channelId, code: outcome.code });
         }
       }
       return changed;

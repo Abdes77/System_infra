@@ -78,11 +78,14 @@ export interface RunMeetings {
   readonly cancelled: Set<string>;
   /** The live ones a tool's answer told the model of, those it booked included. */
   readonly named: Set<string>;
+  /** The times (slot ids) a website visitor picked that a person has to confirm: staff must hear of it. */
+  readonly toConfirm: Set<string>;
 }
 export const runMeetings = (): RunMeetings => ({
   made: new Set(),
   cancelled: new Set(),
   named: new Set(),
+  toConfirm: new Set(),
 });
 
 /** The conversation of a run, with what it takes to act for its lead's bookings. */

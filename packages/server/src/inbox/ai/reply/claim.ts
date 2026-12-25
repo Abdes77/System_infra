@@ -17,6 +17,7 @@
 import { commitChange, type TenantDb, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
 import { leadPaused } from '../../handoff/locks.ts';
+import { strangerMailSql } from '../../leads-resolve.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { SAFETY_NOTICE } from './cannot-answer.ts';
 
@@ -37,6 +38,42 @@ export const replyHooks: { now: () => Date; modelBudgetMs: number | null } = {
   now: () => new Date(),
   modelBudgetMs: null,
 };
+
+/** The waiting messages of a turn that somebody else than the thread's person wrote. */
+export interface WaitingStrangers {
+  /** Their message ids; empty in almost every turn. */
+  readonly ids: ReadonlySet<string>;
+  /** Whether nothing else waits: the turn has nobody to answer. */
+  readonly only: boolean;
+  /** The last message that was looked at: the claim's `seq`. */
+  readonly through: number;
+}
+
+/**
+ * Which of the messages after `handled` through `seq` of the conversation a stranger wrote into it
+ * (`strangerMailSql`). Asked once per turn, under its claim: what the turn does with a waiting message
+ * follows from this answer alone.
+ */
+export async function waitingStrangers(
+  db: TenantDb,
+  conversationId: string,
+  handled: number,
+  seq: number,
+): Promise<WaitingStrangers> {
+  const found = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select m.message_id as id from tenant.inbox_messages m
+        where m.tenant_id = $1::uuid and m.conversation_id = $2::uuid
+          and m.seq > $3 and m.seq <= $4 and ${strangerMailSql('m')}`,
+      [tx.tenantId, conversationId, handled, seq],
+    ),
+  );
+  return {
+    ids: new Set(found.map((m) => m.id)),
+    only: found.length >= seq - handled,
+    through: seq,
+  };
+}
 
 /** What the gates read of one conversation, in the run's tenant. */
 export interface ReplyGate {

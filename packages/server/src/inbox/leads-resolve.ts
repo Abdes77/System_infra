@@ -112,11 +112,24 @@ export const emailIdentitySql = (identity: string): string =>
 export const provenMailSql = (message: string): string =>
   `(${message}.direction = 'in' and ${message}.sender_proven is true and ${message}.seq is not null)`;
 
-/** An SQL condition: an email of the conversation `thread` (of `tenant.inbox_threads`) is proven. */
+/** An SQL condition: an email of the conversation of the row `thread` (a thread's or a message's) is proven. */
 export const provenThreadSql = (thread: string): string =>
   `exists (select 1 from tenant.inbox_messages pm
             where pm.tenant_id = ${thread}.tenant_id
               and pm.conversation_id = ${thread}.conversation_id and ${provenMailSql('pm')})`;
+
+/**
+ * An SQL condition: the row `message` of `tenant.inbox_messages` is an email somebody else than the
+ * person of its conversation may have written, because whoever knows a Message-ID of theirs can write
+ * into it (TINB4S08f): it came from another address (`other_sender`), or it proves no sender in a
+ * conversation whose person has written one that does. The one definition of a stranger: the AI does
+ * nothing at such a message's word (`ai/reply/job.ts`), and no assessment hears it (`unheardMail`). A
+ * conversation in which nobody proved anything and one address alone writes (a contact form, a mailbox
+ * whose provider's word is not believed) has none.
+ */
+export const strangerMailSql = (message: string): string =>
+  `(${message}.direction = 'in' and (${message}.other_sender is true
+      or ${message}.sender_proven is not true and ${provenThreadSql(message)}))`;
 
 /**
  * An SQL condition: the row `identity` of `tenant.inbox_identities` is a person whose address is

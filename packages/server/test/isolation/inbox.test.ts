@@ -58,6 +58,8 @@
 // TINB4S08d adds, at the end of this file, whether the sender of a message is proven
 // (`inbox.leads.timeline`, `inbox.messages.list`), and which facts of a lead nobody confirmed
 // (`inbox.leads.assessment.get`).
+// TINB4S08f adds who counts as a stranger in an email thread (`waitingStrangers`) and the limit of the
+// AI's bookings for website visitors (`visitorLimit`): both read rows of their own tenant alone.
 //
 // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
 // latest message came on the test channel, conversations that are `open` and inbound messages,
@@ -88,7 +90,7 @@ import { setMailSocketForTests } from '../../src/adapters/mail-socket.ts';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
-import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
+import { replyHooks, waitingStrangers } from '../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
 import type { InboxBindings } from '../../src/inbox/binding.ts';
 import type { InboundAttachment, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
@@ -118,6 +120,7 @@ import { signWidgetToken, WIDGET_TOKEN_TTL_SECONDS } from '../../src/inbox/widge
 import { registerServerJobs } from '../../src/index.ts';
 import type { TenantState } from '../../src/middleware/tenant-state.ts';
 import { INBOX_META_HOOK_PATH, INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
+import { AI_VISITOR_MEETINGS_PER_DAY, visitorLimit } from '../../src/schedule/holds.ts';
 import { signInAs, type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { formsOf, foundIn, type Needle } from '../connectors/needles.ts';
 import { TEST_BUSINESS } from '../inbox/ai/fixtures.ts';
@@ -3256,5 +3259,65 @@ describe('whether the sender of a message is proven, across tenants (TINB4S08d)'
     for (const who of [a.owner, member]) {
       expect(await unconfirmed(who, b.ids.inboxLeadId)).toEqual({ status: 404, named: false });
     }
+  });
+});
+
+describe('strangers and visitors, across tenants (TINB4S08f)', () => {
+  it("TINB4S08f: only the tenant's own messages say who is a stranger in a thread, whatever ids another tenant writes", async () => {
+    const { a, b } = w;
+    const conversationId = newId();
+    /** An email of the conversation at place `seq`, as the ingest leaves it. */
+    const wrote = (db: TenantDb, seq: number, proven: boolean | null, other: boolean | null) =>
+      inChange(db, async (tx) => {
+        const messageId = newId();
+        await tx.query(
+          `insert into tenant.inbox_messages
+             (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state,
+              command_id, seq, sender_proven, other_sender)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'in', 'stored', $6::uuid, $7,
+                   $8, $9)`,
+          [
+            tx.tenantId,
+            messageId,
+            bindings.inbox_message.typeId,
+            conversationId,
+            newId(),
+            newId(),
+            seq,
+            proven,
+            other,
+          ],
+        );
+        return messageId;
+      });
+    const found = async (db: TenantDb) =>
+      [...(await waitingStrangers(db, conversationId, 0, 3)).ids].sort();
+    const own = await wrote(a.db, 1, null, false);
+    // B's rows name A's very conversation: a proven mail, which would make A's a stranger's, and one.
+    await wrote(b.db, 1, true, false);
+    const theirs = [await wrote(b.db, 2, null, false), await wrote(b.db, 3, false, true)].sort();
+    expect(await found(a.db)).toEqual([]);
+    expect(await found(b.db)).toEqual(theirs);
+    // Control: a proven one of A's own.
+    await wrote(a.db, 2, true, false);
+    expect(await found(a.db)).toEqual([own]);
+  });
+
+  it("TINB4S08f: another tenant's meetings use up no limit of the AI's bookings for website visitors", async () => {
+    const { a, b } = w;
+    const key = 'a1'.repeat(32);
+    await inChange(b.db, (tx) =>
+      tx.query(
+        `insert into tenant.schedule_holds
+           (tenant_id, booking_id, type_id, starts_at, ends_at, state, source, visitor_keys)
+         select $1::uuid, gen_random_uuid(), $2::uuid, now() + n * interval '1 day',
+                now() + n * interval '1 day' + interval '1 hour', 'cancelled', 'ai', array[$3]
+           from generate_series(400, 399 + $4::int) n`,
+        [tx.tenantId, newId(), key, AI_VISITOR_MEETINGS_PER_DAY],
+      ),
+    );
+    const limited = (db: TenantDb) => db.read((tx) => visitorLimit(tx, [key]));
+    expect(await limited(a.db)).toBe(false);
+    expect(await limited(b.db)).toBe(true);
   });
 });

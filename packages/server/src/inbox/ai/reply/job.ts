@@ -65,6 +65,9 @@
 // of `meeting.ts`), also when its gate does not hold any more (`leftOver`).
 // Bundle 4: a conversation the AI leaves alone only because a waiting message is marked `automated` (a
 // forged sender) is told to staff too (`toldOfMarked`).
+// TINB4S08f: what somebody else than the thread's person wrote into an email thread (`strangerMailSql`
+// of `../../leads-resolve.ts`) is answered by nobody but staff, who are told. When the customer's own
+// mail waits beside it the turn answers that alone, and is not told of the other (`waitingStrangers`).
 import { platformApi, type TenantDb, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -94,9 +97,12 @@ import {
   optedOutWaiting,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
+  type ReplyGate,
   readGate,
   releaseLease,
   replyHooks,
+  type WaitingStrangers,
+  waitingStrangers,
 } from './claim.ts';
 import {
   commitTurn,
@@ -108,6 +114,7 @@ import {
   TurnLost,
   tellEmergency,
   tellMeeting,
+  tellStranger,
   tellUnanswered,
   turnOutcome,
 } from './commit.ts';
@@ -226,6 +233,21 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   if (claimed.kind === 'gone') return leftOver(ctx, conversationId, features);
   const claim = claimed.claim;
 
+  // Who wrote what waits. Outside the turn's own failure handling below, which hands over.
+  let strangers: WaitingStrangers;
+  try {
+    const { handledThroughSeq } = gate;
+    strangers = await waitingStrangers(ctx.db, conversationId, handledThroughSeq, claim.seq);
+    if (strangers.only) {
+      await leaveToStaff(ctx, gate, claim, settings, features, strangers);
+      return repeated ? leftOver(ctx, conversationId, features) : undefined;
+    }
+    if (strangers.ids.size > 0) await toldOfStranger(ctx, await ownRecords(ctx), claim, false);
+  } catch (error) {
+    await releaseLease(ctx, claim);
+    throw error;
+  }
+
   let records: InboxRecords | null = null;
   let decision: TurnDecision;
   /** Set while the model is asked: what fails then is the model's answer. */
@@ -243,7 +265,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       const context = await readContext(ctx.db, records, {
         conversationId,
         channelKind: gate.channelKind as ChannelKind,
-        unanswered: claim.seq - gate.handledThroughSeq,
+        unanswered: claim.seq - gate.handledThroughSeq - strangers.ids.size,
+        strangers,
         settings,
         // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
         knowledge: features.includes('knowledge.core'),
@@ -268,8 +291,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
           : settings;
       if (target) await showPresence(ctx, target, presence, 'on');
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
-      const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
-      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
+      const signal = modelSignal(ctx);
       const leads = await assessedLeads(ctx.db, runtime);
       cause = 'unreachable';
       decision = await decideTurn(
@@ -518,6 +540,87 @@ async function toldOfMarked(ctx: JobContext, conversationId: string): Promise<vo
   const records = await ownRecords(ctx);
   const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
   await tellUnanswered(ctx, conversationId, 'marked', notice);
+}
+
+/** The time a model call of the run may take: its budget, and the run's own signal. */
+const modelSignal = (ctx: JobContext): AbortSignal =>
+  AbortSignal.any([
+    ctx.signal,
+    AbortSignal.timeout(replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS),
+  ]);
+
+/** Staff are told that a stranger wrote into the conversation (`tellStranger`), before the messages count as handled. */
+async function toldOfStranger(
+  ctx: JobContext,
+  records: InboxRecords,
+  { conversationId, seq }: ReplyClaim,
+  emergency: boolean,
+): Promise<void> {
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await tellStranger(ctx, conversationId, emergency ? seq : null, notice);
+}
+
+/**
+ * The turn of a claim in which only strangers wrote (`waitingStrangers`; TINB4S08f): nothing is written
+ * to the customer, nothing held, handed over or done in their name, and staff are told. The model is
+ * asked as after hours: only for an emergency, whatever else it writes or calls is dropped, and it gets
+ * no tool of a provider. The messages then count as handled, so the customer's next one is answered as
+ * always. A model that fails is asked again by the next attempt, staff being told at the first; the
+ * last one, or the daily limit, ends it.
+ */
+async function leaveToStaff(
+  ctx: JobContext,
+  gate: ReplyGate,
+  claim: ReplyClaim,
+  settings: InboxAiSettings,
+  features: readonly string[],
+  strangers: WaitingStrangers,
+): Promise<void> {
+  const records = await ownRecords(ctx);
+  const context = await readContext(ctx.db, records, {
+    conversationId: claim.conversationId,
+    channelKind: gate.channelKind as ChannelKind,
+    unanswered: strangers.ids.size,
+    strangers,
+    settings,
+  });
+  let emergency = false;
+  let failure: unknown;
+  let decision = plainDecision('silent');
+  if (context) {
+    try {
+      const { tokens, model, promptVersion } = await decideTurn(
+        ctx.tenantId,
+        {
+          ...context,
+          situation: { ...describeSituation(context.input), afterHours: 'stay_silent' },
+        },
+        claim.aiMode,
+        modelSignal(ctx),
+        routeOf(features),
+        { db: ctx.db, features },
+        {
+          lastAttempt: ctx.lastAttempt,
+          onEmergency: () => {
+            emergency = true;
+          },
+        },
+      );
+      decision = plainDecision('silent', { tokens, model, promptVersion });
+    } catch (error) {
+      failure = error;
+    }
+  }
+  await toldOfStranger(ctx, records, claim, emergency);
+  if (failure !== undefined && !emergency) throw failure;
+  // Like any turn whose conversation or lead cannot be read: the messages wait for a later run.
+  if (!context) return releaseLease(ctx, claim);
+  try {
+    await commitTurn(ctx, records, claim, decision);
+  } catch (error) {
+    if (!(error instanceof TurnLost)) throw error;
+    await releaseLease(ctx, claim);
+  }
 }
 
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */

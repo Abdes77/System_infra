@@ -1015,20 +1015,22 @@ async function finish(
           [tx.tenantId, conversationId, at, guarded],
         );
         // The message's place in the thread. A proven sender proves nothing for the person of the
-        // thread when somebody else wrote into it (an email names the thread by a Message-ID).
+        // thread when somebody else wrote into it (an email names the thread by a Message-ID), which
+        // `other_sender` says of a mail nobody proved too (`strangerMailSql`).
         const [placed] = await tx.query<{ sender_proven: boolean | null }>(
           `update tenant.inbox_messages m
               set seq = t.message_seq,
                   sender_proven = case when m.sender_proven
                                        then coalesce(i.external_id = $4, false)
-                                       else m.sender_proven end
+                                       else m.sender_proven end,
+                  other_sender = case when $5::boolean then i.external_id is distinct from $4 end
              from tenant.inbox_threads t
              left join tenant.inbox_identities i
                on i.tenant_id = t.tenant_id and i.id = t.identity_id
             where m.tenant_id = $1::uuid and m.message_id = $2::uuid
               and t.tenant_id = $1::uuid and t.conversation_id = $3::uuid
             returning m.sender_proven`,
-          [tx.tenantId, messageId, conversationId, sender.externalId],
+          [tx.tenantId, messageId, conversationId, sender.externalId, sender.email],
         );
         // The identity's row is held until this change ends: a merge moved it before, and then its lead
         // is no longer the one written here, or it does so after, and finds all that was written.

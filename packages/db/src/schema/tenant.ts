@@ -1559,6 +1559,8 @@ export const inboxMessages = tenantSchema.table(
     seq: integer('seq'),
     // How many more times it was queued on the day of `queued_at` (3636), for the channel's limit.
     sentAgain: integer('sent_again').notNull().default(0),
+    // Inbound email only (3637): it came from another address than the person of its conversation.
+    otherSender: boolean('other_sender'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.messageId] }),
@@ -1992,6 +1994,8 @@ export const scheduleHolds = tenantSchema.table(
     callerKey: text('caller_key'),
     /** The code of a write to the outside calendar that failed for good. */
     calendarErrorCode: text('calendar_error_code'),
+    /** SHA-256 (hex) of each contact detail of a website visitor the AI booked for (3734); else null. */
+    visitorKeys: text('visitor_keys').array(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.bookingId] }),
@@ -2032,6 +2036,12 @@ export const scheduleHolds = tenantSchema.table(
     index('schedule_holds_caller_idx')
       .on(t.tenantId, t.callerKind, t.callerKey, t.endsAt)
       .where(sql`${t.callerKey} is not null and ${t.state} <> 'cancelled'`),
+    check(
+      'schedule_holds_visitor_keys_check',
+      sql`cardinality(${t.visitorKeys}) between 1 and 2
+        and ${t.visitorKeys}[1] ~ '^[0-9a-f]{64}$'
+        and (cardinality(${t.visitorKeys}) = 1 or ${t.visitorKeys}[2] ~ '^[0-9a-f]{64}$')`,
+    ),
   ],
 );
 

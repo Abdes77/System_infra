@@ -218,7 +218,14 @@ export const INBOX_HANDOFF = defineNotificationKind({
   bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
 
-const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out', 'more', 'more_messages'];
+const UNANSWERED_CAUSES = [
+  'limit',
+  'unreachable',
+  'opted_out',
+  'other_sender',
+  'more',
+  'more_messages',
+];
 
 /** The `cause` of a stored `inbox.unanswered`, or undefined. */
 const unansweredCause = (subject: unknown): string | undefined => {
@@ -228,8 +235,8 @@ const unansweredCause = (subject: unknown): string | undefined => {
 
 /**
  * A customer's message stands unanswered and why (TINB4S06d): the tenant's daily AI limit is used
- * up, the AI could not be reached to the reply job's last attempt, or the writer opted out of the
- * AI's answers. Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
+ * up, the AI could not be reached to the reply job's last attempt, the writer opted out of the
+ * AI's answers, or somebody else than the customer wrote into their thread (TINB4S08f). Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
  * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
  * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of
  * the lead's live booking.

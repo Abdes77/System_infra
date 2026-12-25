@@ -21,7 +21,9 @@
 // nothing and may name anybody, so without a cap one flood of them would be one email to staff each; and
 // counted with the others it would hold back the notice of every ordinary customer for as long as it
 // lasts. No model reads such a mail, so nothing is held back that is known to be an emergency. Both share
-// one closing notice.
+// one closing notice. The mails of strangers in a customer's thread (`other_sender`, TINB4S08f) count
+// with the forged ones: whoever sends one can send any number too. An emergency the model finds in one
+// is told past the cap, once an hour and conversation (`emergencyTold`).
 //
 // The recipients are worked out with no transaction open, before the change that notifies: the
 // conversation's assignee when they may read it now (`recipientAccess`: a member of the tenant now,
@@ -191,6 +193,18 @@ export async function notifyHandoff(
   });
 }
 
+/** Whether staff were told of an emergency in this conversation within the hour (`notifyHandoff`). */
+export async function emergencyTold(tx: TenantWriteTx, conversationId: string): Promise<boolean> {
+  const told = await tx.query(
+    `select 1 from tenant.notifications
+      where tenant_id = $1::uuid and kind = $2 and record_id = $3::uuid
+        and created_at > clock_timestamp() - interval '1 hour' and subject ? 'emergencySeq'
+      limit 1`,
+    [tx.tenantId, INBOX_HANDOFF.key, conversationId],
+  );
+  return told.length > 0;
+}
+
 /**
  * `notice` without the members who were told at once, within the hour, of an emergency in messages
  * that still stand unanswered: the handover that follows is about the same messages, so it does not
@@ -219,14 +233,19 @@ export async function notToldYet(
 /**
  * Why a customer's message stands unanswered, as staff are told. `marked`: a message its adapter
  * marked `automated` (a forged sender) waits in the conversation, so no turn starts there.
+ * `other_sender`: somebody else than the customer may have written it (`strangerMailSql`), so the AI
+ * does nothing at its word (TINB4S08f).
  */
-export type UnansweredCause = CannotAnswerCause | 'opted_out' | 'marked';
+export type UnansweredCause = CannotAnswerCause | 'opted_out' | 'marked' | 'other_sender';
+
+/** The causes of messages that are not known to be the customer's: they have a cap of their own. */
+const NOT_THE_CUSTOMER: readonly UnansweredCause[] = ['marked', 'other_sender'];
 
 /** The most notices of an `UnansweredCause` a tenant's website chats raise one by one within an hour. */
 export const CHAT_NOTICES_PER_HOUR = 5;
 /**
- * The same for the conversations of all other channels together: as many of the cause `marked`, and as
- * many of all other causes.
+ * The same for the conversations of all other channels together: as many of the causes `marked` and
+ * `other_sender`, and as many of all other causes.
  */
 export const MESSAGE_NOTICES_PER_HOUR = 30;
 
@@ -303,7 +322,7 @@ const websiteChatSql = (conversation: string): string =>
 
 /**
  * The cap of the conversation's channels when they raised all their notices of the hour, those of forged
- * mail (`marked`) and those of every other cause each counted without the other; else null. Two
+ * mail (`NOT_THE_CUSTOMER`) and those of every other cause each counted without the other; else null. Two
  * runs cannot both take the last one: from here to the end of the change this run holds the tenant's
  * lock, which others wait for after their thread's row lock.
  */
@@ -323,11 +342,18 @@ async function capReached(
     `select count(*)::int as n
        from (select distinct record_id, subject->>'cause' from tenant.notifications
               where tenant_id = $1::uuid and record_id is not null
-                and kind in ($2, $4) and (subject->>'cause' = 'marked') = $5::boolean
+                and kind in ($2, $4) and (subject->>'cause' = any($5::text[])) = $6::boolean
                 and created_at > clock_timestamp() - interval '1 hour'
                 and not subject ? 'window') told (conversation_id, cause)
       where ${websiteChatSql('told.conversation_id')} = $3::boolean`,
-    [tx.tenantId, INBOX_UNANSWERED.key, cap.website, INBOX_HANDOFF.key, cause === 'marked'],
+    [
+      tx.tenantId,
+      INBOX_UNANSWERED.key,
+      cap.website,
+      INBOX_HANDOFF.key,
+      NOT_THE_CUSTOMER,
+      NOT_THE_CUSTOMER.includes(cause),
+    ],
   );
   return Number(raised?.n ?? 0) >= cap.perHour ? cap : null;
 }

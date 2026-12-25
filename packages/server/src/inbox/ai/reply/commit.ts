@@ -48,6 +48,7 @@ import {
 import { markedOnly, type ReplyClaim } from './claim.ts';
 import { plainDecision, type TurnDecision } from './generate.ts';
 import {
+  emergencyTold,
   type HandoffNotice,
   type MeetingNews,
   notifyHandoff,
@@ -565,6 +566,29 @@ export async function tellEmergency(
 }
 
 /**
+ * Staff are told that a stranger wrote into the conversation (`strangerMailSql`): as of any message
+ * that stands unanswered, or, with the `emergencySeq` of messages in which the model found an
+ * emergency, at once by `inbox.handoff`. No handover follows that one, so it is raised once an hour: a
+ * stranger who goes on is not one email to staff each.
+ */
+export async function tellStranger(
+  ctx: { db: JobContext['db']; actor: Actor },
+  conversationId: string,
+  emergencySeq: number | null,
+  notice: HandoffNotice,
+): Promise<void> {
+  if (emergencySeq === null) {
+    await tellUnanswered(ctx, conversationId, 'other_sender', notice);
+    return;
+  }
+  if (notice.userIds.length === 0) return;
+  await tellStaff(ctx, conversationId, 'other_sender', {
+    told: (tx) => emergencyTold(tx, conversationId),
+    tell: (tx) => notifyHandoff(tx, notice, conversationId, emergencySeq),
+  });
+}
+
+/**
  * Staff are told, in a change of its own, what became of a meeting whose turn did not reach the
  * customer (`notifyMeeting`), also while a member holds the lead: they are who has to know. False when
  * nobody could be told.
@@ -593,7 +617,7 @@ export async function tellMeeting(
   });
 }
 
-/** The change of `tellUnanswered` and `tellEmergency`, under the thread's row lock. */
+/** The change of `tellUnanswered`, `tellEmergency` and `tellStranger`, under the thread's row lock. */
 async function tellStaff(
   ctx: { db: JobContext['db']; actor: Actor },
   conversationId: string,

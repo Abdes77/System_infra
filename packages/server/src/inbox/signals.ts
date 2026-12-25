@@ -38,7 +38,7 @@
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { GET_MANY_IDS_MAX } from '@erp/records';
 import { INBOX_CHANNEL_ERROR } from '../notifications/kinds.ts';
-import { notify } from '../notifications/notify.ts';
+import { MAX_RECIPIENTS, notify } from '../notifications/notify.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
 import { readAiSettings } from './ai/settings.ts';
 import {
@@ -299,6 +299,27 @@ export function revokesConnection(kind: ChannelKind, code: string): boolean {
   return graphFailureKind(classification) === 'connection_revoked';
 }
 
+/**
+ * Tells the administrators that a channel went into an error (`inbox.channel.error`), in the change
+ * that marks it. `notify` takes `MAX_RECIPIENTS` at a time and throws for more, which would undo the
+ * mark too, so a workspace with more is told in groups (TINB4S08f). The signals, the reconcile of the
+ * routes and the poll of the mailboxes all tell them here.
+ */
+export async function notifyChannelError(
+  tx: TenantWriteTx,
+  admins: readonly string[],
+  subject: { channelId: string; code: string },
+): Promise<void> {
+  const userIds = [...new Set(admins)];
+  for (let from = 0; from < userIds.length; from += MAX_RECIPIENTS) {
+    await notify(tx, {
+      kind: INBOX_CHANNEL_ERROR.key,
+      userIds: userIds.slice(from, from + MAX_RECIPIENTS),
+      subject,
+    });
+  }
+}
+
 /** The channel row a signal changes, locked. */
 async function lockChannel(
   tx: TenantWriteTx,
@@ -357,11 +378,7 @@ async function setChannelError(
             where tenant_id = $1::uuid and id = $2::uuid`,
           [tx.tenantId, channelId, code],
         );
-        await notify(tx, {
-          kind: INBOX_CHANNEL_ERROR.key,
-          userIds: admins,
-          subject: { channelId, code },
-        });
+        await notifyChannelError(tx, admins, { channelId, code });
         return 'applied';
       },
       audit: () => ({ channelId, status: 'error', code }),

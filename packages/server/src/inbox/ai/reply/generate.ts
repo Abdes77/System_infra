@@ -41,7 +41,7 @@ import { updateLeadFieldsTool } from '../../leads/fields.ts';
 import type { InboxLeadSettings } from '../../leads/settings.ts';
 import { unconfirmedFields } from '../../leads/unconfirmed.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
-import { type LeadKey, normalizeEmailKey } from '../../leads-resolve.ts';
+import { type LeadKey, normalizeEmailKey, strangerMailSql } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
 import { inboxText } from '../../text.ts';
 import type { NotAFitCategory, TurnAction, TurnHistoryItem, TurnInput } from '../contract.ts';
@@ -55,7 +55,7 @@ import { turnTools } from '../tools/definitions.ts';
 import { LOOK_UP_FACTS_OPTIONS } from '../tools/knowledge.ts';
 import { type ProvidedTurn, providedForTurn, type TurnLeadRecord } from '../tools/providers.ts';
 import type { CannotAnswerCause } from './cannot-answer.ts';
-import { replyHooks } from './claim.ts';
+import { replyHooks, type WaitingStrangers } from './claim.ts';
 import { type RunMeetings, runMeetings } from './meeting.ts';
 
 /** What a turn is built from, read through the system store before the model is asked. */
@@ -102,6 +102,8 @@ interface MessageState {
   hidden: boolean;
   /** Whether it came by email and proves no sender (`inbox_messages.sender_proven`). */
   unproven: boolean;
+  /** Whether somebody else than the thread's person may have written it (`strangerMailSql`). */
+  stranger: boolean;
 }
 
 async function messageStates(
@@ -116,11 +118,13 @@ async function messageStates(
       handled: number;
       hidden: boolean;
       unproven: boolean;
+      stranger: boolean;
     }>(
       `select m.message_id as id, m.seq, coalesce(t.handled_through_seq, 0) as handled,
               (m.direction = 'in' and (m.automated is not null or m.state = 'staged')) as hidden,
               (m.direction = 'in' and m.sender_proven is not true
-                 and coalesce(c.kind, i.channel_kind, 'email') = 'email') as unproven
+                 and coalesce(c.kind, i.channel_kind, 'email') = 'email') as unproven,
+              ${strangerMailSql('m')} as stranger
          from tenant.inbox_messages m
          left join tenant.inbox_threads t
            on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
@@ -210,6 +214,12 @@ export async function readContext(
     knowledge?: boolean;
     /** Whether playbooks are on for the turn (`knowledge.playbooks`, TKNW2S07). */
     playbooks?: boolean;
+    /**
+     * The waiting messages a stranger wrote (`waitingStrangers`), which `unanswered` does not count:
+     * the turn is not told of them. With `only`, `unanswered` counts nothing else and the turn is told
+     * them: it looks for an emergency (`leaveToStaff` of `./job.ts`).
+     */
+    strangers?: WaitingStrangers;
   },
 ): Promise<ReplyContext | null> {
   const { store, bindings: b } = records;
@@ -234,6 +244,8 @@ export async function readContext(
   );
   /** Newest first, as the timeline gives them. */
   const all: KeptMessage[] = [];
+  /** `all` without what strangers wrote into the person's threads: no turn answers or repeats them. */
+  const heard: KeptMessage[] = [];
   for (const entry of page.items) {
     const state = states.get(entry.row.id);
     // What bears a forged sender is no word of this person, also once a member dealt with it; what is
@@ -241,7 +253,25 @@ export async function readContext(
     if (state?.hidden) continue;
     const item = historyItem(b, entry, input.channelKind);
     if (!item) continue;
-    all.push({ item, conversationId: String(entry.row.values[conversationField] ?? ''), state });
+    const kept = {
+      item,
+      conversationId: String(entry.row.values[conversationField] ?? ''),
+      state,
+    };
+    all.push(kept);
+    // What waited when the turn began was judged then (`waitingStrangers`), so that a proof that came
+    // since does not take away what the turn counted.
+    const { strangers } = input;
+    const waited =
+      strangers !== undefined &&
+      state !== undefined &&
+      state.seq !== null &&
+      state.seq > state.handled &&
+      state.seq <= strangers.through;
+    const stranger = waited
+      ? strangers.ids.has(entry.row.id) && !strangers.only
+      : state?.stranger === true;
+    if (!stranger) heard.push(kept);
   }
   // Asked after everything above was read: what came since, a tool finds when it asks again.
   const theirs = () => leadIsTheirs(db, conversation.id, lead.id);
@@ -300,7 +330,7 @@ export async function readContext(
       name: scope.whole ? name : scope.name,
       channels: Array.isArray(channels) ? channels.filter(isChannelKind) : [],
     },
-    ...toldOf(all, input),
+    ...toldOf(heard, input),
     settings: input.settings,
     firstReply,
     ...(facts === null ? {} : { coreFacts: facts }),
@@ -605,7 +635,9 @@ export async function decideTurn(
     emergency,
     ...(knowledge ? { facts: seen } : {}),
   });
-  const handoff = emergency || actions.some((a) => a.type === 'handoff_to_human');
+  // A time a person has to confirm is a request for one, whether the model hands over or not.
+  const toConfirm = meetings.toConfirm.size > 0;
+  const handoff = emergency || toConfirm || actions.some((a) => a.type === 'handoff_to_human');
   const end = actions.find((a) => a.type === 'end_conversation');
   const stop = end?.type === 'end_conversation' && end.disposition === 'stop_replying';
 
@@ -627,7 +659,7 @@ export async function decideTurn(
   } else if (guard.reply.kind === 'after_hours_message' && !emergency) {
     text = situation.afterHoursMessage;
   }
-  if (emergency && text === null) return handOverWithNotice(mode, spent);
+  if ((emergency || toConfirm) && text === null) return handOverWithNotice(mode, spent);
   if (handoff) outcome = 'handoff';
   else if (marked) outcome = 'not_a_fit';
   else if (end) outcome = 'ended';
