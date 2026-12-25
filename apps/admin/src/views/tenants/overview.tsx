@@ -138,7 +138,8 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
         </Fact>
         <Fact label={t('overview.plan')}>{tenant.planName || tenant.planKey}</Fact>
         <Fact label={t('overview.billing')}>
-          {billing.locked
+          {/* A closed workspace is locked too, whether it owes something or not. */}
+          {billing.locked && billing.pastDueSince
             ? t('overview.locked')
             : billing.pastDueSince
               ? t('overview.pastDue', { since: when(billing.pastDueSince, i18n.language) })

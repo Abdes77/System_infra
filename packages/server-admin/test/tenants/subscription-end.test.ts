@@ -73,6 +73,8 @@ describe('a subscription that is over or set to end', () => {
       await tenantWith(
         { status: 'canceled', canceledAt: at(-90), endedAt: at(-60) },
         { status: 'canceled', canceledAt: at(-30), endedAt: at(-2) },
+        // He came back, and the first payment never came: that is no subscription.
+        { status: 'incomplete_expired', endedAt: at(-1) },
       ),
     );
     expect(said).toEqual({ ended: true, at: at(-2).toISOString() });

@@ -555,7 +555,8 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
               ? t('page.stateNoSubscription')
               : cancelled
                 ? t('page.stateCancelled', cancelled)
-                : t('page.stateOk');
+                : // Nobody but the payer is told whether there is a subscription at all.
+                  t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
   // After an ended trial there are no payment details yet to update.
   const payer = data.payer
     ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {

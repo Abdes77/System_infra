@@ -216,7 +216,7 @@ describe('who sees what in each state', () => {
   });
 
   it.each<[StateName, string]>([
-    ['active', 'Your subscription is paid up.'],
+    ['active', 'No payment is overdue for this workspace.'],
     ['cardless', 'Your workspace is in a free trial.'],
     ['card', 'Your workspace is in a free trial.'],
     ['pastDue', 'A payment has been overdue since'],
@@ -445,11 +445,11 @@ describe('a subscription that is over or set to end (review E3)', () => {
   );
 
   it.each<[string, object, string]>([
-    ['a paying workspace, and an answer without the fields', paid, 'stateOk'],
+    ['a paying workspace, and an answer without the fields', paid, 'stateNothingDue'],
     [
       'a free workspace, or one billed outside Stripe',
       { ...paid, seats: { used: 3, limit: null } },
-      'stateOk',
+      'stateNothingDue',
     ],
     ['a running trial without a card', STATES.cardless(), 'stateTrial'],
     ['a running trial with a card', STATES.card(), 'stateTrial'],
@@ -458,7 +458,7 @@ describe('a subscription that is over or set to end (review E3)', () => {
       { ...STATES.trialEnded(), subscribed: false },
       'stateTrialEnded',
     ],
-  ])('%s: a member reads what he read before', async (_name, status, key) => {
+  ])('%s: a member reads only what is true of it', async (_name, status, key) => {
     as('member', status);
     await open();
     expect(slot('billing-state')).toBe(en.billing.page[key]);

@@ -53,7 +53,13 @@ async function said(billing: Partial<Billing>): Promise<string | null | undefine
 
 describe('the billing line of the overview', () => {
   it.each<[string, Partial<Billing>, string]>([
-    ['a paying, free or trial customer, or an older server', {}, 'In good standing'],
+    ['a paying, free or trial customer, or an older server', {}, 'No payment is overdue'],
+    ['closed, and nothing is owed', { locked: true }, 'No payment is overdue'],
+    [
+      'closed after its subscription ended',
+      { locked: true, subscription: { ended: true, at: AT } },
+      `No subscription any more (ended ${time})`,
+    ],
     [
       'ended',
       { subscription: { ended: true, at: AT } },

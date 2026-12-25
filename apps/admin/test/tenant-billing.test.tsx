@@ -818,7 +818,7 @@ describe('the stage form', () => {
     expect(stages()).toEqual([]);
     expect(formProblem()).toBe(tx('billingTab.issue.unread'));
     // The page keeps what it had and says that it may be old.
-    expect(slot('billing-state')).toBe('Paid');
+    expect(slot('billing-state')).toBe('No payment is overdue');
     expect(host().querySelector('[data-slot="refresh-failed"]')).not.toBeNull();
   });
 });
@@ -1448,7 +1448,7 @@ describe('the states', () => {
     expect(host().querySelector('[role="alert"]')?.textContent).toBe(tx('billingTab.failed'));
     link.answer = answer;
     await click(button(host(), tx('pageParts.retry')));
-    expect(slot('billing-state')).toBe('Paid');
+    expect(slot('billing-state')).toBe('No payment is overdue');
   });
 
   it('no permission', async () => {
