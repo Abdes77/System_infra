@@ -540,7 +540,7 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   setup();
 }
 
-/** The data calls of the six pages made so far: `[call, count]` of those made. */
+/** The data calls of the seven pages made so far: `[call, count]` of those made. */
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
 /** Switches the email page to a tab: Radix switches on `mousedown` (button 0), not on `click`. */

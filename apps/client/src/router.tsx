@@ -1,7 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
 // `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` and `/settings/scheduling` (lazy chunks of their own), `/settings/device`, the pages of `views/settings/data-in-pages.tsx` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
-import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {

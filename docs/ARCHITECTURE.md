@@ -11961,6 +11961,7 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
 ## Setting up the company and bringing data in (track TUI06)
 
 Screens for what was built before without one. No migration, no variable and no new feature key.
