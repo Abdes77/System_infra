@@ -59,7 +59,7 @@ export function paramsNeeds(
 }
 
 /** What an item shows: one cell for most, `from` and `to` for a period. */
-interface ItemValue {
+export interface ItemValue {
   label: string;
   /** The printed values; a period has two. */
   texts: string[];
@@ -69,7 +69,7 @@ interface ItemValue {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-function itemValue(item: ParamsItem, ctx: PrintCtx): ItemValue {
+export function itemValue(item: ParamsItem, ctx: PrintCtx): ItemValue {
   const empty = ctx.format({ type: 'text' }, null);
   const title = (key: string) => (item.label ? pickText(item.label, ctx.lang) : ctx.t(key));
   const scope = ctx.scope;
@@ -148,7 +148,7 @@ function itemValue(item: ParamsItem, ctx: PrintCtx): ItemValue {
   }
 }
 
-function printParams(settings: ParamsSettings, ctx: PrintCtx): DocNode {
+export function printParams(settings: ParamsSettings, ctx: PrintCtx): DocNode {
   const rows: { label: string; value: string }[] = [];
   for (const item of settings.items) {
     const v = itemValue(item, ctx);

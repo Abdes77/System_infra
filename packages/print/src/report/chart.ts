@@ -58,7 +58,7 @@ export function chartNeeds(
 
 type Key = string | number | boolean | null;
 
-interface ChartModel {
+export interface ChartModel {
   title: string;
   measure: MeasureColumn;
   groupField: ReturnType<typeof reportField>;
@@ -70,7 +70,7 @@ interface ChartModel {
   computedAt: string | undefined;
 }
 
-function chartModel(settings: ChartSettings, ctx: PrintCtx): ChartModel {
+export function chartModel(settings: ChartSettings, ctx: PrintCtx): ChartModel {
   const needs = chartNeeds(settings, ctx.scope, ctxEnv(ctx));
   const result = needs ? ctx.totals(needs) : null;
   const measure = measureColumn(ctx.recordTypes, settings.typeId, settings.measure);
@@ -151,7 +151,7 @@ function chartModel(settings: ChartSettings, ctx: PrintCtx): ChartModel {
   };
 }
 
-function printChart(settings: ChartSettings, ctx: PrintCtx): DocNode {
+export function printChart(settings: ChartSettings, ctx: PrintCtx): DocNode {
   const model = chartModel(settings, ctx);
   const content: DocNode[] = [];
   if (model.categories.length > 0) {

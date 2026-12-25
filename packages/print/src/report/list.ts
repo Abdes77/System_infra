@@ -55,7 +55,7 @@ export function listNeed(
   };
 }
 
-interface ListModel {
+export interface ListModel {
   title: string;
   columns: (ReportField | undefined)[];
   rows: RecordRow[];
@@ -64,7 +64,7 @@ interface ListModel {
   cap: number;
 }
 
-function listModel(settings: ListSettings, ctx: PrintCtx): ListModel {
+export function listModel(settings: ListSettings, ctx: PrintCtx): ListModel {
   const need = listNeed(settings, ctx.scope, ctxEnv(ctx));
   const cap = listCap(ctx.scope);
   const rows = (need ? ctx.list(need) : null) ?? [];
@@ -93,7 +93,7 @@ const isMoney = (v: unknown): v is { amount: number; currency: string } =>
   typeof (v as { amount?: unknown }).amount === 'number' &&
   typeof (v as { currency?: unknown }).currency === 'string';
 
-function printList(settings: ListSettings, ctx: PrintCtx): DocNode {
+export function printList(settings: ListSettings, ctx: PrintCtx): DocNode {
   const model = listModel(settings, ctx);
   const rows = model.rows.slice(0, PRINT_LIMITS.tableRows);
   const content: DocNode[] = [

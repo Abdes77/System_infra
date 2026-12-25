@@ -1,5 +1,7 @@
 // @erp/print/report: the pure halves of the report blocks (design part 10, 2.22 to 2.25 and 4.3).
 // No screen here: a screen block wraps these in `@erp/blocks`, the export job (server) walks them.
+// A page takes the models from `@erp/print/report/screen` (./screen.ts), which loads no parser;
+// a model or a print half a screen needs goes there too.
 //
 // The pattern, as `report.table` (./table.ts, the exemplar) shows it; every other type copies it:
 //
@@ -30,8 +32,8 @@
 // - Texts on paper and in sheets come from `ctx.t` with keys `reports:<key>`, in English in the
 //   server's paper catalog (`packages/server/src/print/locales/en.json`, `reports`).
 // - Calculated columns (`report.table`, design 2.24): ./calc.ts is the only file here that loads
-//   the formula parser and checker (`planCalculated`); `evalCalculated` evaluates the plans on
-//   one row of measures. Columns with issues print empty and are counted (`calculatedInvalid` of
+//   the formula parser and checker (`planCalculated`); `evalCalculated` (./calc-eval.ts) evaluates
+//   the plans on one row of measures. Columns with issues print empty and are counted (`calculatedInvalid` of
 //   `buildReportSheets`, `calculatedIssues` for a PDF), the paper text `reports:calculatedInvalid`.
 // - Tests to copy: packages/print/test/report/table.test.ts (settings, needs with `report: true`,
 //   print, sheet, hidden column, null totals, `computedAt`, `thenBy`), with the fake context of

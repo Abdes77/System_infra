@@ -35,6 +35,8 @@ export type DocNode =
       widths?: number[];
       foot?: string[][];
       header?: boolean;
+      /** How many first columns name the row (a screen's row headers); paper ignores it. */
+      headerColumns?: number;
     }
   | { kind: 'stack'; children: DocNode[] }
   | { kind: 'row'; children: DocNode[]; gapMm?: number }

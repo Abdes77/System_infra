@@ -5,8 +5,10 @@
 import type { Expr } from '@erp/records/expr';
 import { describe, expect, it } from 'vitest';
 import type { DocNode, XlsxSheet } from '../../src/model.ts';
+import { planCalculated } from '../../src/report/calc.ts';
 import type { TableSettings } from '../../src/report/settings/table.ts';
 import { reportTable, tableNeeds } from '../../src/report/table.ts';
+import { printTable, tableCalcMeasures } from '../../src/report/table-model.ts';
 import {
   buildTree,
   collectNeeds,
@@ -624,5 +626,46 @@ describe('tableNeeds', () => {
     expect(needs?.groups.report).toBe(true);
     expect(needs?.foot?.report).toBe(true);
     expect(tableNeeds(parse(), SCOPE, env)?.foot).toBeNull();
+  });
+});
+
+describe('printTable with the plans as an argument', () => {
+  const answer = (): PrintTotalsResult => ({
+    groups: [{ key: OPEN, values: [2] }],
+    truncated: false,
+  });
+  const withCalc = parse({
+    calculated: [{ key: 'twice', label: { en: 'Twice' }, formula: 'n * 2', format: 'number' }],
+  });
+
+  it('prints a table without calculated columns without plans', () => {
+    expect(printTable(parse(), ctx(answer))).toEqual(reportTable.print(parse(), ctx(answer), {}));
+  });
+
+  it('prints as the definition does when the plans are given', () => {
+    const plans = planCalculated(
+      withCalc.calculated ?? [],
+      tableCalcMeasures(withCalc, REPORT_TYPES),
+    );
+    const doc = printTable(withCalc, ctx(answer), plans);
+    expect(doc).toEqual(reportTable.print(withCalc, ctx(answer), {}));
+    expect(JSON.stringify(doc)).toContain('["Open","2","4"]');
+  });
+
+  it('throws for calculated columns without their plans', () => {
+    expect(() => printTable(withCalc, ctx(answer))).toThrow('plans');
+    expect(() => printTable(withCalc, ctx(answer), [])).toThrow('plans');
+    const other = planCalculated(
+      [{ key: 'other', label: { en: 'O' }, formula: 'n', format: 'number' }],
+      tableCalcMeasures(withCalc, REPORT_TYPES),
+    );
+    expect(() => printTable(withCalc, ctx(answer), other)).toThrow('plans');
+  });
+
+  it('says how many first columns name the row', () => {
+    const one = printed(parse(), ctx(answer)).table;
+    expect(one.headerColumns).toBe(1);
+    const two = parse({ thenBy: { field: D.owner } });
+    expect(printed(two, ctx(answer)).table.headerColumns).toBe(2);
   });
 });
