@@ -11307,3 +11307,10 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TUI09S08 (review): The composer takes Escape on the window while its list, hint or "Cancel" is there (as `FormulaEditor`): a drawer listens on the document in the capture phase, so it closed with the text in it.
 - TUI09S08 (review): Line ends of a stored body stay as they are until something is typed, then they are those of the text area (`\n`); an untouched body is sent unchanged.
 - TUI09S08 (review): What is half typed is dropped when the user of the page changes (the block's key holds the user id).
+- TUI09S09: "Reply" needs `compose`; the menu with "Edit" and "Delete" on the own comments does not (the brief ties only "Reply" to it). A pending comment offers neither.
+- TUI09S09: The comment under an open editor stays in the list when newer entries would push it out, and, shown as deleted, when somebody else deleted it: the editor closes only by the person, so typed text is never taken away. Saving then answers "This comment no longer exists" or "can no longer be answered".
+- TUI09S09: An editor that another one replaces keeps its text until it is opened again, sent or cancelled; while a changed editor is open Escape does nothing and does not reach the drawer, "Cancel" closes it.
+- TUI09S09: A refused delete stays in its dialog with its own two sentences ("You cannot delete this comment.", "The comment could not be deleted."); only `NOT_FOUND` closes it and is said above the list.
+- TUI09S09: A status line says "Comment added", "Comment changed" or "Comment deleted", for a screen reader only, as the editor or dialog that did it is gone.
+- TUI09S09: The menu button shows the character U+22EF: `@erp/blocks` has no icon library and none was added.
+- TUI09S09: The composer asks for nobody at `@[`: the token of a member who left, which an edited body keeps, opened "No people match".

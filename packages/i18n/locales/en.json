@@ -756,9 +756,27 @@
           "too_long": "A comment can have at most {{max}} characters.",
           "too_many_mentions": "A comment can mention at most {{max}} different people.",
           "invalid_parent": "This comment can no longer be answered.",
+          "gone": "This comment no longer exists.",
           "forbidden": "You cannot comment here.",
           "other": "The comment could not be saved."
         }
+      },
+      "actions": {
+        "reply": "Reply",
+        "menu": "Actions for the comment of {{name}}",
+        "edit": "Edit",
+        "delete": "Delete",
+        "editLabel": "Edit your comment",
+        "replyLabel": "Write a reply",
+        "save": "Save",
+        "send": "Post reply",
+        "changed": "Comment changed",
+        "deleted": "Comment deleted"
+      },
+      "delete": {
+        "title": "Delete this comment?",
+        "forbidden": "You cannot delete this comment.",
+        "other": "The comment could not be deleted."
       },
       "settings": {
         "typeId": "Record type",

@@ -1,11 +1,12 @@
 // The timeline block in the page: what happened to a record, newest first, in the look of mock-up
 // 24 ("Latest activity"). It reads the comments and events (`useTimeline`) and the field changes
 // (`useRecordHistory`), each by its own pages; what shows and which one loads next is decided in
-// `entries.ts`. With `compose` a comment is written above the list.
+// `entries.ts`. With `compose` a comment is written above the list, and a comment is answered under
+// it; the own ones are changed and deleted. Where the focus goes afterwards is decided here.
 import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button, Card, Skeleton } from '@erp/ui';
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import {
   type BlockDataError,
@@ -16,9 +17,20 @@ import {
   useTimeline,
 } from '../../hooks.ts';
 import { resolveRecordId } from '../form/model.ts';
+import { CommentEditor, type Editors, useEditors, withTarget } from './CommentActions.tsx';
 import { Composer, type ComposerKept, useComposerState } from './Composer.tsx';
-import { EntryItem } from './Entry.tsx';
-import { arrange, changeFeed, commentFeed, type Feed, peopleIn, showMore } from './entries.ts';
+import { DeleteDialog } from './DeleteDialog.tsx';
+import { EntryItem, type EntryTools } from './Entry.tsx';
+import {
+  arrange,
+  type CommentEntry,
+  changeFeed,
+  commentFeed,
+  type Feed,
+  peopleIn,
+  showMore,
+  type Thread,
+} from './entries.ts';
 import type { TimelineSettings } from './settings.ts';
 
 function Notice({ id, children }: { id: string; children: string }) {
@@ -65,6 +77,7 @@ function RecordTimeline(props: TimelineProps) {
   const [limit, setLimit] = useState(props.settings.pageSize);
   const offersHistory = useBlockRuntime().useRecordHistory !== undefined;
   const writing = useComposerState();
+  const editors = useEditors();
   return (
     <Timeline
       key={String(offersHistory)}
@@ -72,6 +85,7 @@ function RecordTimeline(props: TimelineProps) {
       limit={limit}
       setLimit={setLimit}
       writing={writing}
+      editors={editors}
     />
   );
 }
@@ -96,6 +110,43 @@ function useStanding(error: BlockDataError | null, loading: boolean): Standing {
   return fault ?? (loading ? 'loading' : 'ready');
 }
 
+/** Where the focus goes once the screen shows what was done. */
+interface FocusTo {
+  /** The entry that was acted on. */
+  id: string;
+  /** Its button that was used, when the focus goes back to it. */
+  opener?: 'reply' | 'menu';
+  /** The entries that followed it then, in the order of the page: the next one still there. */
+  after: string[];
+}
+
+/** The ids of the entries that follow `id` in the page. */
+function following(root: HTMLElement | null, id: string): string[] {
+  const ids = [...(root?.querySelectorAll<HTMLElement>('[data-entry-id]') ?? [])].map(
+    (e) => e.dataset.entryId ?? '',
+  );
+  const at = ids.indexOf(id);
+  return at < 0 ? [] : ids.slice(at + 1);
+}
+
+/** The opener, else the next entry, else the composer, else the heading of the list. */
+function focusAfter(root: HTMLElement, to: FocusTo): void {
+  const find = (selector: string): HTMLElement | null => root.querySelector(selector);
+  const entry = (id: string) => find(`[data-entry-id="${CSS.escape(id)}"]`);
+  const opener = to.opener
+    ? find(`[data-slot="timeline-${to.opener}"][data-comment="${CSS.escape(to.id)}"]`)
+    : null;
+  const target =
+    opener ??
+    to.after.map(entry).find((e) => e !== null) ??
+    find('[data-compose] textarea') ??
+    find('h3');
+  target?.focus();
+}
+
+const shows = (threads: readonly Thread[], id: string) =>
+  threads.some((t) => t.entry.id === id || t.replies.some((r) => r.id === id));
+
 /** A feed as the list draws it: its loaded entries, how it stands, and its calls. */
 interface Source extends Feed {
   standing: Standing;
@@ -113,7 +164,13 @@ function Timeline({
   limit,
   setLimit,
   writing,
-}: TimelineProps & { limit: number; setLimit(limit: number): void; writing: ComposerKept }) {
+  editors,
+}: TimelineProps & {
+  limit: number;
+  setLimit(limit: number): void;
+  writing: ComposerKept;
+  editors: Editors;
+}) {
   const { t, i18n } = useTranslation('records');
   const headingId = useId();
   const { comments, events, changes, pageSize } = settings;
@@ -122,9 +179,24 @@ function Timeline({
   const commentsStand = useStanding(timeline.error, timeline.status === 'pending');
   const changesStand = useStanding(history?.error ?? null, history?.isLoading ?? false);
 
+  const section = useRef<HTMLElement>(null);
+  const [deleting, setDeleting] = useState<CommentEntry | null>(null);
+  /** What the last edit, reply or delete came to; a comment that is gone is said for all to see. */
+  const [said, setSaid] = useState<'added' | 'changed' | 'deleted' | 'gone' | null>(null);
+  const [focusTo, setFocusTo] = useState<FocusTo | null>(null);
+  const afterDelete = useRef<FocusTo | null>(null);
+  useLayoutEffect(() => {
+    if (!focusTo) return;
+    setFocusTo(null);
+    if (section.current) focusAfter(section.current, focusTo);
+  }, [focusTo]);
+
+  const editor = editors.open;
   const sources: Source[] = [
     {
-      ...commentFeed(timeline, { comments, events }),
+      // The comment under an open editor stays, also once somebody else has deleted it: what is
+      // typed is never taken away.
+      ...commentFeed(withTarget(timeline, editor?.comment), { comments, events }),
       standing: commentsStand,
       failedText: t(comments ? 'timeline.failed.comments' : 'timeline.failed.events'),
       loadMore: timeline.loadMore,
@@ -140,11 +212,18 @@ function Timeline({
       refetch: history.refetch,
     });
   }
-  const { threads, hidden, next } = arrange(sources, limit);
+  let view = arrange(sources, limit);
+  // New activity does not push the comment with the open editor out of the list.
+  for (let n = limit + 1; editor && view.hidden && !shows(view.threads, editor.comment.id); n++) {
+    view = arrange(sources, n);
+  }
+  const { threads, hidden, next } = view;
   const names = usePeopleNames(peopleIn(threads));
 
   // The feeds are read apart: one that says the record is not to be read speaks for them all.
-  if (sources.some((s) => s.standing === 'gone')) {
+  const gone = sources.some((s) => s.standing === 'gone');
+  if (gone && deleting) setDeleting(null);
+  if (gone) {
     return <Notice id={id}>{t('detail.notFound')}</Notice>;
   }
   const loading = sources.some((s) => s.standing === 'loading');
@@ -156,23 +235,128 @@ function Timeline({
     setLimit(step.limit);
     sources.find((s) => s.name === step.load)?.loadMore();
   };
+  const canWrite = comments && timeline.available;
+
+  const open = (kind: 'reply' | 'edit', comment: CommentEntry) => {
+    setSaid(null);
+    editors.start(kind, comment, names);
+  };
+  /** Closes the editor `key`; the focus goes back to what opened it, if it is still in there. */
+  const close = (key: number, came: 'added' | 'changed' | null = null) => {
+    const now = editors.current();
+    if (now?.key !== key) return;
+    const active = document.activeElement;
+    const within = active?.closest('[data-slot="timeline-editor"]');
+    if (came === null || !active || active === document.body || within) {
+      setFocusTo({
+        id: now.comment.id,
+        opener: now.kind === 'reply' ? 'reply' : 'menu',
+        after: following(section.current, now.comment.id),
+      });
+    }
+    setSaid(came);
+    editors.close(now);
+  };
+  /** A write of a comment: one that answers `NOT_FOUND` says so and reads the list again. */
+  const writeOr = async <T,>(write: Promise<T>): Promise<T> => {
+    try {
+      return await write;
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code !== 'NOT_FOUND') throw error;
+      timeline.refetch();
+      throw { code: 'NOT_FOUND', reason: 'gone' };
+    }
+  };
+  const tools: EntryTools = {
+    canReply: settings.compose && canWrite,
+    onReply: (comment) => open('reply', comment),
+    onEdit: (comment) => open('edit', comment),
+    onDelete: (comment) => {
+      setSaid(null);
+      setDeleting(comment);
+    },
+    editor:
+      editor && canWrite && (editor.kind === 'edit' || settings.compose)
+        ? {
+            kind: editor.kind,
+            commentId: editor.comment.id,
+            node: (
+              <CommentEditor
+                key={editor.key}
+                editor={editor}
+                kept={editors.kept(editor.key)}
+                onCancel={() => close(editor.key)}
+                onReply={async (body) => {
+                  await writeOr(
+                    timeline.post({
+                      typeId: type.id,
+                      recordId,
+                      body,
+                      parentId: editor.comment.id,
+                    }),
+                  );
+                  close(editor.key, 'added');
+                }}
+                onEdit={async (body) => {
+                  await writeOr(timeline.edit(editor.comment.id, body));
+                  close(editor.key, 'changed');
+                }}
+              />
+            ),
+          }
+        : null,
+  };
+  const remove = async (comment: CommentEntry) => {
+    // Read before the write: the list changes as it starts.
+    const to = { id: comment.id, after: following(section.current, comment.id) };
+    try {
+      await writeOr(timeline.remove(comment.id));
+      setSaid('deleted');
+    } catch (error) {
+      if ((error as { reason?: unknown } | null)?.reason !== 'gone') throw error;
+      setSaid('gone');
+    }
+    afterDelete.current = to;
+    setDeleting(null);
+  };
+
   return (
-    <section data-slot="timeline-block" data-block-id={id} aria-labelledby={headingId}>
+    <section
+      ref={section}
+      data-slot="timeline-block"
+      data-block-id={id}
+      aria-labelledby={headingId}
+    >
       <Card className="gap-3.5 p-5 shadow-none">
-        <h3 id={headingId} className="text-base font-bold">
+        <h3 id={headingId} tabIndex={-1} className="text-base font-bold">
           {pickText(settings.title ?? {}, i18n.language) || t('timeline.title')}
         </h3>
         {/* Only where the comments are read: a refusal of them takes the writing away too. */}
-        {settings.compose && comments && timeline.available ? (
-          <Composer
-            kept={writing}
-            label={t('timeline.compose.label')}
-            submitLabel={t('timeline.compose.submit')}
-            onSubmit={async (body) => {
-              await timeline.post({ typeId: type.id, recordId, body });
-            }}
-          />
+        {settings.compose && canWrite ? (
+          <div data-compose="">
+            <Composer
+              kept={writing}
+              label={t('timeline.compose.label')}
+              submitLabel={t('timeline.compose.submit')}
+              onSubmit={async (body) => {
+                await timeline.post({ typeId: type.id, recordId, body });
+              }}
+            />
+          </div>
         ) : null}
+        <p
+          role="status"
+          data-slot="timeline-said"
+          className={said === 'gone' ? 'text-sm text-destructive' : 'sr-only'}
+        >
+          {said === 'gone'
+            ? t('timeline.compose.refused.gone')
+            : said === 'added'
+              ? t('timeline.compose.added')
+              : said
+                ? t(`timeline.actions.${said}`)
+                : ''}
+        </p>
         {failed.map((s) => (
           <Failed key={s.name} name={s.name} text={s.failedText} retry={s.refetch} />
         ))}
@@ -181,7 +365,7 @@ function Timeline({
         {threads.length > 0 ? (
           <ol className="flex flex-col gap-3.5">
             {threads.map((thread) => (
-              <EntryItem key={thread.entry.id} thread={thread} names={names} />
+              <EntryItem key={thread.entry.id} thread={thread} names={names} tools={tools} />
             ))}
           </ol>
         ) : null}
@@ -197,6 +381,20 @@ function Timeline({
           </Button>
         ) : null}
       </Card>
+      {deleting && canWrite ? (
+        <DeleteDialog
+          comment={deleting}
+          names={names}
+          onDelete={() => remove(deleting)}
+          onClose={() => setDeleting(null)}
+          onClosed={() => {
+            // Given up: back to the menu of the comment. Deleted: on to what follows it.
+            const to = afterDelete.current ?? { id: deleting.id, opener: 'menu', after: [] };
+            afterDelete.current = null;
+            setFocusTo(to);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

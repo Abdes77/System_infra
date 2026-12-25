@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { filesKey, filesText, formatDateTime, type WidgetField } from '../../fields/format.ts';
 import { FieldValue } from '../../fields/index.ts';
 import { parseBody } from './body.ts';
+import { CommentActions } from './CommentActions.tsx';
 import type { CommentEntry, Entry, FieldChange, Thread } from './entries.ts';
 
 /** The names of the shown people by id, as `usePeopleNames` gave them. */
@@ -65,23 +66,41 @@ function Body({ comment, names }: { comment: CommentEntry; names: Names }) {
   );
 }
 
+/** What a person can do to the shown comments. */
+export interface EntryTools {
+  /** The editor that is open in the block, if one is. */
+  editor: { kind: 'reply' | 'edit'; commentId: string; node: ReactNode } | null;
+  /** Whether comments may be answered here. */
+  canReply: boolean;
+  onReply(comment: CommentEntry): void;
+  onEdit(comment: CommentEntry): void;
+  onDelete(comment: CommentEntry): void;
+}
+
 function Comment({
   comment,
   names,
   alone,
+  tools,
 }: {
   comment: CommentEntry;
   names: Names;
   /** A reply whose comment does not show above it. */
   alone?: boolean;
+  tools: EntryTools;
 }) {
   const { t } = useTranslation('records');
   const nameOf = useNameOf(names);
+  const editing =
+    tools.editor?.kind === 'edit' && tools.editor.commentId === comment.id
+      ? tools.editor.node
+      : null;
   if (comment.deleted) {
     return (
       <>
         <p className="text-muted-foreground">{t('timeline.deleted')}</p>
         <When at={comment.at} />
+        {editing}
       </>
     );
   }
@@ -95,8 +114,15 @@ function Comment({
           </span>
         ) : null}
       </p>
-      <Body comment={comment} names={names} />
+      {editing ?? <Body comment={comment} names={names} />}
       <When at={comment.at} edited={comment.editedAt !== null} />
+      {editing ? null : (
+        <CommentActions
+          comment={comment}
+          author={nameOf(comment.author.id, comment.author.name)}
+          tools={tools}
+        />
+      )}
     </>
   );
 }
@@ -227,10 +253,10 @@ function Change({ entry, names }: { entry: Extract<Entry, { kind: 'change' }>; n
   );
 }
 
-function content(entry: Entry, names: Names, alone: boolean): ReactNode {
+function content(entry: Entry, names: Names, alone: boolean, tools: EntryTools): ReactNode {
   switch (entry.kind) {
     case 'comment':
-      return <Comment comment={entry.comment} names={names} alone={alone} />;
+      return <Comment comment={entry.comment} names={names} alone={alone} tools={tools} />;
     case 'event':
       return (
         <>
@@ -247,10 +273,12 @@ function content(entry: Entry, names: Names, alone: boolean): ReactNode {
 export function EntryItem({
   thread,
   names,
+  tools,
   reply = false,
 }: {
   thread: Thread;
   names: Names;
+  tools: EntryTools;
   /** The item is a reply under its comment. */
   reply?: boolean;
 }) {
@@ -261,18 +289,30 @@ export function EntryItem({
       data-slot="timeline-entry"
       data-kind={entry.kind}
       data-entry-id={entry.id}
-      className="relative flex gap-2.5"
+      // The focus is put here when the comment before this one is deleted.
+      tabIndex={-1}
+      className="relative flex gap-2.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-chart-1" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm [overflow-wrap:anywhere]">
-        {content(entry, names, alone)}
+        {content(entry, names, alone, tools)}
         {replies.length > 0 ? (
           <ul data-slot="timeline-replies" className="mt-2 flex flex-col gap-3">
             {replies.map((r) => (
-              <EntryItem key={r.id} thread={{ entry: r, replies: [] }} names={names} reply />
+              <EntryItem
+                key={r.id}
+                thread={{ entry: r, replies: [] }}
+                names={names}
+                tools={tools}
+                reply
+              />
             ))}
           </ul>
         ) : null}
+        {/* Under the replies: the new one will stand there. */}
+        {tools.editor?.kind === 'reply' && tools.editor.commentId === entry.id
+          ? tools.editor.node
+          : null}
       </div>
     </li>
   );

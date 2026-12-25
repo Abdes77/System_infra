@@ -36,6 +36,7 @@ type Refusal =
   | 'too_long'
   | 'too_many_mentions'
   | 'invalid_parent'
+  | 'gone'
   | 'forbidden'
   | 'other';
 
@@ -46,6 +47,7 @@ function refusalOf(error: unknown): Refusal {
     case 'too_long':
     case 'too_many_mentions':
     case 'invalid_parent':
+    case 'gone':
       return reason;
     default:
       return code === 'FORBIDDEN' ? 'forbidden' : 'other';
@@ -79,6 +81,8 @@ export interface ComposerProps {
   onSubmit(body: string): Promise<void>;
   /** Shows "Cancel"; Escape calls it too while no list is open. */
   onCancel?(): void;
+  /** With "Cancel": Escape does not call it, and still goes no further than this editor. */
+  keepOnEscape?: boolean;
   autoFocus?: boolean;
   /** The state, when it outlives the composer; `initial` is then not read. */
   kept?: ComposerKept;
@@ -108,7 +112,14 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
   const word = lookup ? queryAt(shown.text, caret) : null;
   const at = word === null ? null : caret - word.length - 1;
   // An `@` of a mention that is already there (a name may hold one too) asks for nobody.
-  const asking = focused && !sending && at !== null && at !== dismissed && !inMention(shown, at);
+  // Nor does the token `@[…]` of somebody who has left, which an edited body keeps.
+  const asking =
+    focused &&
+    !sending &&
+    at !== null &&
+    at !== dismissed &&
+    !word?.startsWith('[') &&
+    !inMention(shown, at);
   const found = usePeople(asking ? (word ?? '') : '');
   const people = asking && word ? found.people : [];
   const open = people.length > 0;
@@ -140,8 +151,12 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
         ? limit(refusal)
         : t(`timeline.compose.refused.${refusal}`);
 
+  // The caret starts behind a text that is there already.
   useEffect(() => {
-    if (props.autoFocus) area.current?.focus();
+    const field = area.current;
+    if (!props.autoFocus || !field) return;
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
   }, [props.autoFocus]);
 
   // A chosen mention puts the caret behind it, once the new text is in the field.
@@ -192,17 +207,19 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
 
   // Escape belongs to the list, then to "Cancel". A drawer or a window listens on the document while
   // the event goes down and would close with the text in it, so it is stopped one step earlier, on
-  // the window (as `FormulaEditor` does).
+  // the window (as `FormulaEditor` does). With "Cancel" its buttons keep it too.
   useEffect(() => {
     const listed = open || note !== '';
-    const { onCancel } = props;
+    const { onCancel, keepOnEscape } = props;
     if (!listed && !onCancel) return;
     const stop = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || inComposition(e) || e.target !== area.current) return;
+      if (e.key !== 'Escape' || inComposition(e)) return;
+      const ours = onCancel ? root.current?.contains(e.target as Node) : e.target === area.current;
+      if (!ours) return;
       e.preventDefault();
       e.stopPropagation();
       if (listed) setDismissed(at);
-      else onCancel?.();
+      else if (!keepOnEscape) onCancel?.();
     };
     window.addEventListener('keydown', stop, true);
     return () => window.removeEventListener('keydown', stop, true);

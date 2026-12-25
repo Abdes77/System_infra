@@ -170,6 +170,9 @@ export interface TimelineRuntime {
   askedNames: (readonly string[])[];
   /** What `useTimeline` posts with; a test makes it refuse, wait or call a client. */
   post: ReturnType<typeof vi.fn<TimelineAccess['post']>>;
+  /** What `useTimeline` edits and removes with; they change nothing unless a test makes them. */
+  edit: ReturnType<typeof vi.fn<TimelineAccess['edit']>>;
+  remove: ReturnType<typeof vi.fn<TimelineAccess['remove']>>;
   /** The members the lookup knows; a word of a name starting with the search finds them. */
   members: Person[];
   /** How the lookup stands. */
@@ -200,6 +203,8 @@ export function timelineRuntime(
     askedHistory: [],
     askedNames: [],
     post: vi.fn<TimelineAccess['post']>(async (input) => comment('posted', 0, input)),
+    edit: vi.fn<TimelineAccess['edit']>(async (id, body) => comment(id, 0, { body, mine: true })),
+    remove: vi.fn<TimelineAccess['remove']>(async () => {}),
     members: [
       { id: SARA, name: 'Sara K.' },
       { id: BEN, name: 'Ben Okafor' },
@@ -265,8 +270,8 @@ export function timelineRuntime(
           return { ...state, status, error, entries: error ? entries : state.entries };
         },
         post: (input) => out.post(input),
-        edit: unused,
-        remove: unused,
+        edit: (id, body) => out.edit(id, body),
+        remove: (id) => out.remove(id),
       },
       ...(history
         ? {
