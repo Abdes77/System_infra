@@ -243,7 +243,6 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
       [
         input.key,
         cleanName(input.name),
-        // Sent as text: the driver would encode a `jsonb` parameter once more.
         JSON.stringify(description),
         input.public,
         input.sort,

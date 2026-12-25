@@ -506,6 +506,39 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
+    // Neither table names a tenant in a column the catalog check knows (whole.ts): the entries of
+    // `readFingerprint` (world.ts) are made by hand.
+    it("a payment alert about B, and a payment page of B's signup, are changes of B", async () => {
+      const sub = `sub_k1_${newId()}`;
+      const before = await fingerprint(w.b);
+      try {
+        await withConn('client', 'platform', async (c) => {
+          await c.query(
+            `select platform_api.billing_unattached_open($1::uuid, $2::text, null, 'other_customer')`,
+            [w.b.ids.tenantId, sub],
+          );
+          await c.query(
+            'select platform_api.signup_checkout_store($1::uuid, 0, $2::text, $3::text)',
+            [w.b.ids.signupId, 'cs_k1_page', '0'.repeat(64)],
+          );
+        });
+        expect(changed(before, await fingerprint(w.b)).sort()).toEqual([
+          'platform.alerts',
+          'platform.signup_checkouts',
+        ]);
+      } finally {
+        await withConn('migrator', 'platform', async (c) => {
+          await c.query('delete from platform.alerts where key = $1', [
+            `billing_unattached:${sub}`,
+          ]);
+          await c.query('delete from platform.signup_checkouts where signup_id = $1::uuid', [
+            w.b.ids.signupId,
+          ]);
+        });
+      }
+      await bUnchanged();
+    });
+
     it("platform function signup_mark_trial: with B's started signup (no offer) learns false and writes nothing", async () => {
       await rolledBack('client', async (c) => {
         const was = await writesOf(c);

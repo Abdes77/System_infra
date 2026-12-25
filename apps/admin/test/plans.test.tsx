@@ -83,6 +83,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 const { PlanPage, PlansPage } = await import('../src/routes/plans/page');
+const { forgetStaff } = await import('../src/staff-session');
 
 const plan = (over: Partial<Plan>): Plan => ({
   key: 'standard',
@@ -448,6 +449,33 @@ describe('a new plan and a change of one', () => {
     await save();
     expect(page.client.getQueryState(['tenants', 'plans'])?.isInvalidated).toBe(true);
   });
+
+  it.each(['save', 'setLimit'] as const)(
+    'what `%s` answers after the session ended goes into no cache',
+    async (call) => {
+      await drawPlan('quiet');
+      // Everything the cache ever holds: the page may read the plan again right after.
+      const held: (string | undefined)[] = [];
+      page.client
+        .getQueryCache()
+        .subscribe(({ query }) => held.push(JSON.stringify(query.state.data)));
+      fake[call].mockImplementationOnce(async () => {
+        forgetStaff(page.client);
+        return { ...find('quiet'), name: 'Answered to the first' };
+      });
+      if (call === 'save') {
+        await openContent();
+        await type(field(dialog(), label('name')), 'Silent');
+        await save();
+      } else {
+        await choose(field(page.host, label('newLimit')), 'workflows.active');
+        await type(field(page.host, label('value')), '4');
+        await click(button(page.host, label('addLimit')));
+      }
+      expect(fake[call]).toHaveBeenCalledTimes(1);
+      expect(held.filter((data) => data?.includes('Answered to the first'))).toEqual([]);
+    },
+  );
 
   it.each([
     ['a feature', 'setFeature'],

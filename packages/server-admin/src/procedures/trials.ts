@@ -230,8 +230,6 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
       // Left out: an edit keeps the stored ones. `[]` is a decision of staff; a missing guard is not.
       const given = input.featuresOff ?? existing?.featuresOff ?? TRIAL_DEFAULTS.featuresOff;
       const featuresOff = [...new Set(given)].sort();
-      // Sent as text: the driver encodes a `jsonb` parameter once more, and a trial reads nothing of
-      // limits that are stored as one JSON string (how a save before TUI08S06's repair left them).
       const limits = JSON.stringify(withTrialGuards(input.limits ?? existing?.limits ?? {}));
       const offerId = input.id ?? newId();
       if (input.id === undefined) {
