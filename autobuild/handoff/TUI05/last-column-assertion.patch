@@ -1,0 +1,25 @@
+diff --git a/e2e/a11y/views.spec.ts b/e2e/a11y/views.spec.ts
+index 949e30c89f..20b5c9d50e 100644
+--- a/e2e/a11y/views.spec.ts
++++ b/e2e/a11y/views.spec.ts
+@@ -269,6 +269,20 @@ test('QU05.66: a view is built in its tab, a column moved by keys, and the previ
+     texts(rows.slice(0, 10), NAME),
+   );
+   expect(await columns(records.locator('thead th'))).toEqual([NAME, STAGE]);
++  // Narrower than its table, the preview scrolls until the end of the last column is in sight: the
++  // card of the list, which cuts what is wider than itself, is as wide as the table.
++  const [cell, card, region] = await records.evaluate((el) => {
++    el.style.width = '6rem';
++    el.scrollLeft = el.scrollWidth;
++    const right = (sel: string) => el.querySelector(sel)?.getBoundingClientRect().right ?? 0;
++    const ends = [right('thead th:last-child'), right('[data-slot="list-card"]')];
++    const scrolls = el.scrollWidth > el.clientWidth;
++    const end = scrolls ? el.getBoundingClientRect().right : 0;
++    el.style.width = '';
++    return [...ends, end] as [number, number, number];
++  });
++  expect(card).toBeGreaterThanOrEqual(cell);
++  expect(region).toBeGreaterThanOrEqual(cell - 1);
+   await expect(preview.locator('[data-slot="view-totals"] tbody tr')).toHaveText(
+     byStage.map((g) => `${label(g.key)}${g.values[0]}`),
+   );
