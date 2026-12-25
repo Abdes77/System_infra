@@ -7,7 +7,7 @@ import { commentOf, isPostUrn, organizationIdOf, videoUrn } from './ids.ts';
 import { readJson } from './json.ts';
 import { at } from './read.ts';
 
-/** Members that name whom a request acts for, in a body or in an object right below its head. */
+/** Members that name whom a request acts for, wherever they stand in a body. */
 const OWNERS = ['author', 'owner', 'actor', 'organizationalEntity', 'organization'];
 
 function decoded(text: string): string | null {
@@ -120,9 +120,17 @@ function placeOf(
   return plainPost && isComment ? { urn: at(body, 'actor') } : null;
 }
 
-/** Every organisation that address and body name as the one acted for. */
+/**
+ * Every organisation that address and body name as the one acted for, at any depth: a change can carry an
+ * author in its `$set`, several things at once one in each element. Texts are not searched.
+ */
 function namedIn(query: ReadonlyMap<string, string>, body: unknown): string[] {
-  const holders = [body, ...(typeof body === 'object' && body !== null ? Object.values(body) : [])];
+  const holders: unknown[] = [body];
+  // The list grows while it is walked, so no depth is too much for it.
+  for (const holder of holders) {
+    if (typeof holder !== 'object' || holder === null) continue;
+    for (const inner of Object.values(holder)) holders.push(inner);
+  }
   return [...query.values(), ...holders.flatMap((x) => OWNERS.map((name) => at(x, name)))]
     .map(organizationIdOf)
     .filter((id) => id !== null);
@@ -132,9 +140,13 @@ export const accountOf: PostWire['accountOf'] = (r) => {
   const parts = ADDRESS.exec(r.url);
   // An upload goes to an address that LinkedIn handed out for it, and names nobody.
   if (r.uploadOf !== undefined || parts === null) return null;
+  // Only an upload sends a file. It would go out in the place of the body that is read here.
+  if (r.bodyOf !== undefined) return null;
   const query = membersOf(parts[2]);
   if (query === null) return null;
   const body = jsonOf(r);
+  // Whom a body that cannot be read names, nobody knows, also where `account` is carried beside it.
+  if (r.body !== undefined && body === undefined) return null;
   const path = (parts[1] as string).split('/');
   // The names are ours and stand plain; the two values are encoded.
   const place = placeOf(

@@ -138,6 +138,9 @@ describe('a post that is missing', () => {
     ['a count that is no number', { count: 'x' }, UNKNOWN],
     ['no count', { count: undefined }, ZEROS],
     ['a longer count', { count: 100 }, ZEROS],
+    ['a total of more rows than are given', { total: 2 }, UNKNOWN],
+    ['a total that is no number', { total: 'x' }, UNKNOWN],
+    ['a total of the rows that are given', { total: 1 }, ZEROS],
   ])('with %s', (_name, paging, expected) => {
     expect(values(told([row(share(2))], paging), [share(1), share(2)])).toEqual([expected, VALUES]);
   });

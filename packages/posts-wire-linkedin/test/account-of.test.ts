@@ -143,6 +143,40 @@ describe('a request that carries its account', () => {
   });
 });
 
+describe('what a body says of another organisation is never passed over', () => {
+  const change = CARRIED['a change'] as WireRequest;
+  const end = CARRIED['the end of an upload'] as WireRequest;
+  const answer = NAMED['an answer to a comment'] as WireRequest;
+
+  it.each<[string, WireRequest, object]>([
+    ['the author in a change', change, { patch: { $set: { author: urn('8') } } }],
+    [
+      'the actor in one of several answers',
+      answer,
+      { actor: urn(OWN), elements: [{ actor: urn(OWN) }, { actor: urn('8') }] },
+    ],
+  ])('%s is a TypeError', (_name, r, body) => {
+    expect(() => accountOf({ ...r, body: JSON.stringify(body) })).toThrow(TypeError);
+    const own = JSON.stringify(body).replace(urn('8'), urn(OWN));
+    expect(accountOf({ ...r, body: own })).toBe(OWN);
+  });
+
+  it.each<[string, string]>([
+    ['with an owner twice', `{"owner":"${urn('8')}","owner":"x"}`],
+    ['that is cut', `{"owner":"${urn('8')}"`],
+    ['that is empty', ''],
+  ])('a body %s makes a request that carries its account null', (_name, body) => {
+    for (const r of [change, end]) expect(accountOf({ ...r, body })).toBeNull();
+  });
+
+  it('a file in the place of the body makes any request null', () => {
+    const bodyOf = { mediaId: 'm1', from: 0, to: 1 };
+    for (const r of [...Object.values(NAMED), ...Object.values(CARRIED)]) {
+      expect(accountOf({ ...r, bodyOf })).toBeNull();
+    }
+  });
+});
+
 it('the list of accounts and an upload are for no account', () => {
   for (const r of [accounts(null), accounts('names:7=1')]) expect(accountOf(r)).toBeNull();
   expect(accountOf({ ...accounts(null), account: OWN })).toBeNull();

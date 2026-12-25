@@ -66,7 +66,10 @@ function figuresIn(json: unknown, ids: readonly string[]): FigureRow[] | null {
   // "Shares that are not returned in the list of elements can be assumed to have counts of 0 for all
   // statistics": only where the list is whole and holds nothing else. No page shows a request for both
   // kinds, and a row of a post nobody asked for could be the missing one under its other URN.
-  const isWhole = page.next === null && page.items.length < count;
+  // Nor is it whole when LinkedIn counts more rows than it gives (`total`, which other pages of it show).
+  const total = at(json, 'paging', 'total');
+  const isAll = total === undefined || (wholeOf(total) ?? Infinity) <= page.items.length;
+  const isWhole = page.next === null && page.items.length < count && isAll;
   const isOurs = [...rows.keys()].every((id) => ids.includes(id));
   const missing = isOneKind && isWhole && isOurs ? 0 : null;
   const { figures: keys } = rulesOf('linkedin');

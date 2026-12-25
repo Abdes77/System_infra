@@ -4,17 +4,7 @@
   "started_at": "2026-12-24T23:54:46Z",
   "runner": "016RdqYiekRyqCdXyACGjXB7",
   "lean": true,
-  "current": {
-    "id": "TPO11S14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7e536cbbd9c946ef956be36acdfd99dfc372701b",
-    "issued": true,
-    "issued_at": "2026-12-25T12:51:26Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "5e16769512cb2f884918662b6155a4af0910d0d1"
-  },
+  "current": null,
   "steps": {
     "TPO11S01a": {
       "status": "done",
@@ -101,8 +91,12 @@
       "attempts": 0
     },
     "TPO11S14": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:59:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO11S15": {
       "status": "todo",
