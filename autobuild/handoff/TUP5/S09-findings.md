@@ -1,7 +1,8 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 20:45 UTC. First copy. No source file is changed yet, no planted fault is in the tree,
-`autobuild/handoff/TUP5/S09-wip.patch` is empty for that reason. Nothing here is a report: `autobuild/reports/TUP5S09.md` does not exist yet.
+Written 25 December 2026, 20:46 UTC. Second copy. No planted fault is in the tree. `autobuild/handoff/TUP5/S09-wip.patch` holds the
+repair of findings 3 and 4 (the check, two fixtures, its test); `pnpm exec vitest run tools/checks/test/personal-tables.test.ts`
+(30 cases) and `node tools/checks/personal-tables.mjs` (7334 files) are green on it; the full verify has not run on it. Nothing here is a report: `autobuild/reports/TUP5S09.md` does not exist yet.
 
 ## Done so far
 
@@ -12,7 +13,8 @@ Written 25 December 2026, 20:45 UTC. First copy. No source file is changed yet, 
   lifecycle/export.ts, procedures/personal-switch.ts, restore/engine.ts `reportTotals`), both contracts' changes, apps/client/src/api.ts,
   packages/runtime/src/data/cache.ts lines 600 to 834, `git show --remerge-diff 035d69ad3 -- apps packages tools` whole (17 files).
 - Ran, green: `pnpm test packages/server/test/export packages/server/test/jobs/accounts.test.ts packages/server/test/personal`
-  (15 files, 194 tests, exit 0). Running when this was written: server-admin export-delete, logs, restore; then packages/db/test,
+  (15 files, 194 tests, exit 0); `pnpm test packages/server-admin/test/export-delete packages/server-admin/test/logs
+  packages/server-admin/test/restore` (33 files, 288 tests, exit 0). Running when this was written: packages/db/test; then
   config, api-contract, records owner, billing, client-functions (script in the scratchpad, log first.log; not kept).
 - `node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 ... TUP5S10a`: passes, no review was dropped, so no line
   `Reviewed here:` is owed.
@@ -38,11 +40,17 @@ Written 25 December 2026, 20:45 UTC. First copy. No source file is changed yet, 
 3. **The check does not hold the files that may name a table to `ownRows`.** tools/checks/personal-tables.mjs, lines 525 to 533:
    `statements` is true only inside the two personal folders. A statement on a personal table in packages/db/src/personal.ts,
    tenant-tables.ts, schema/tenant.ts or copy/policies.ts passes, and the list "What it cannot see" (lines 17 to 30) does not say so.
-   Planned: a probe, then either a rule (in a naming file a text that is more than the bare name is a statement) with a fixture, or
-   the line in the list. State: only read, not probed.
+   State: **proven and repaired.** Probe: a `select` on `personal_users` by tenant alone, added to a copy of personal.ts and to
+   tenant-tables.ts, passed the check (exit 0). Repair: in a naming file a text that is more than a table's bare name is a statement
+   and is held to `ownRows`/`ownColumns`; fixture `naming-statement`, case "a file that may name the tables holds no statement that
+   goes by nobody". The case "the files that may name a table, by their full path" had a statement in three naming files and asserted
+   a pass: its three files now hold the bare names (the stricter rule, not a looser test; to be said under `Deviations:`).
 4. **The check takes the condition of another table.** Same file, `takesOwn` (line 394): `ownRows('personal_users', who)` in a
-   statement that names `personal_page_shares` passes; there the column `user_id` would be the person a page is shown to. Planned:
-   probe, then the rule or the line in the list. State: only read, not probed.
+   statement that names `personal_page_shares` passes; there the column `user_id` would be the person a page is shown to.
+   State: **proven and repaired.** Probe: exit 0 before. Repair: `takesOwn` answers `yes` only when the table asked for is one the
+   template names (a table that is no plain text cannot be judged and passes: added to "What it cannot see"); fixture `other-table`,
+   case "the condition and the columns are those of the table the statement names". The list "What it cannot see" also gained: the
+   statements on every table of a list (export, restore, move, deletion), a Drizzle statement in the file that defines the tables.
 5. **An old `gone_since` outlives a return.** packages/server/src/personal/sweep.ts, `sweepOne` (lines 144 to 163 of the file):
    the date is cleared only by a run that meets the user as a member, and `markPersonal` never clears it. Removed, marked, back and
    removed again before a run noted the return: the next run counts 30 days from the first date. To be judged with the new cases
