@@ -113,9 +113,9 @@ const GROUPS = {
   S23: ['S22', 'S23'],
 };
 // The kB a step may add to the client's first load, in the order of the plan (TUI01B-DESIGN.md, section 7); together 3.0.
-const BUDGET = { S10: 0.4, S11: 0, S11b: 0.4, S12: 0.2, S13: 0.1, S14: 0.4, S14b: 0.1, S15: 0.3, S17: 0.1, S18: 0.1, S19: 0.2, S20: 0.5, S21: 0.2 };
-// The first load of the start commit was read as 344.13 to 345.5 kB; S10 states its own reading, which must lie there.
-const START = [343, 346.5];
+const BUDGET = { S10: 0.4, S11: -1.8, S11b: 0.4, S12: 0.2, S13: 0.1, S14: 0.4, S14b: 0.1, S15: 0.3, S17: 0.1, S18: 0.1, S19: 0.2, S20: 0.5, S21: 0.2 };
+// The first load of the start commit with main 67c333883b was read as 347.96 kB; S10 states its own reading, which must lie there.
+const START = [347.5, 348.4];
 const SHELL_NOW = `${HANDOFF}/shell-now.json`;
 // The "Shell:" line of a step: of its review when `review`, else of its report.
 const shellLine = (step, review) => {

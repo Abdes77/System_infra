@@ -32,7 +32,7 @@ How the steps fit together, the shared pieces and the working rules: `autobuild/
 | Id | Target | Measured by |
 | --- | --- | --- |
 | K1, K2 | 0 leaks; 100 % | S22 |
-| K6 | navigation p95 at most 150 ms, first load at most 350 kB gzip; all steps together add at most 3.0 kB, each its budget | each client step, S22 |
+| K6 | navigation p95 at most 150 ms, first load at most 350 kB gzip; 347.96 kB before part B; S11 takes at least 1.8 kB off, all steps together add at most 1.2 kB, each its budget | each client step, S22 |
 | KTUI01B1 | Sign-in browser suite (`pnpm test:second-factor`): every test passes three times in a row, each time in at most 420 s (75 to 85 s before) | S22 |
 | KTUI01B2 | 0 serious or critical accessibility findings on the new screens, 1280 and 390 px, English and `ar-XB` | S21, S22 |
 | KTUI01B3 | No test lost or newly skipped; `test:e2e` under 2,400 s (2,291.6 s and 2,136.9 s before; part B adds at most 40 s: S10 30, S20 10) | S22 |

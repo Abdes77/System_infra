@@ -164,11 +164,11 @@ A tab on `/login`, `/login/password` or in a second factor does nothing when som
   - **Before `ab.mjs next` starts a new group**: `node autobuild/steps/tui01-checks.mjs group-ok <last step of the group before>`. It wants a green record of the group's last finished step whose code is that of a commit from that step's last one on. S13, S17, S18, S20 and S21 ask it again in their gates, so a missing proof cannot pass; a red one there is yours to repair, not the builder's.
     `full` keeps a copy of the record in autobuild/handoff/TUI01/`<step>`-full.json for the day `.tmp` is lost; commit it with the gate.
   - **Your duty before `ab.mjs finish`, because no step comes after S23**: `node autobuild/steps/tui01-checks.mjs group-ok TUI01S23` must exit 0. When S23's review was dropped or S23 is blocked, run `full` as above, repair, and only then finish.
-- **First load.** At most 350 kB, and each step has a budget; together they are 3.0 kB, because about 4.5 kB is left:
+- **First load.** At most 350 kB, and each step has a budget. With main 67c333883b the reading before part B is 347.96 kB, so only 2.0 kB is left: S11 takes at least 1.8 kB off (the sign-in page becomes a late chunk), and all steps together add at most 1.2 kB:
 
   | S10 | S11 | S11b | S12 | S13 | S14 | S14b | S15 | S17 | S18 | S19 | S20 | S21 |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-  | 0.4 | 0 | 0.4 | 0.2 | 0.1 | 0.4 | 0.1 | 0.3 | 0.1 | 0.1 | 0.2 | 0.5 | 0.2 |
+  | 0.4 | -1.8 | 0.4 | 0.2 | 0.1 | 0.4 | 0.1 | 0.3 | 0.1 | 0.1 | 0.2 | 0.5 | 0.2 |
 
   The report has the line `Shell: <before> -> <after> kB` of `pnpm bundle:report`; a reviewer who changed code writes the line anew in the review. The check `shell <step>` compares "after" with the build, and takes "before" from the last step that autobuild/state.json calls done (its review's line only when that review was not dropped), not from yours: the report of a blocked step counts for nothing.
   *For the track session*: after each merge of main, each repair outside a step and each step finished by rescue children, run `node autobuild/steps/tui01-checks.mjs shell-now` and commit autobuild/handoff/TUI01/shell-now.json. It builds, reads and records the first load, and the next step's "before" is that reading, so nobody pays for main's growth. Is less than the sum of the budgets still to come left under 350 kB, replan the budgets.
