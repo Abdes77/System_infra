@@ -27,7 +27,7 @@
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
-import { notify } from '../../notifications/notify.ts';
+import { notifyAll } from '../../notifications/notify.ts';
 import { tenantAdmins } from '../../tenant-admins.ts';
 import { type ConnectorDef, getConnector } from '../registry.ts';
 import { openSecrets, SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
@@ -447,7 +447,7 @@ export async function markRefreshFailed(
       );
       const turned = before.refresh_failed_at === null;
       if (turned) {
-        await notify(tx, {
+        await notifyAll(tx, {
           kind: CONNECTIONS_OAUTH_FAILED.key,
           userIds: admins,
           subject: { connectionId: id, code },

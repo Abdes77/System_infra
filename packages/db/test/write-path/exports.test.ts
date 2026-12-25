@@ -198,6 +198,10 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
+  // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
+  // back; it hands out no row and no handle.
+  'tenantRowsLeft',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',

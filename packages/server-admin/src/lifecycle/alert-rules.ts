@@ -57,6 +57,8 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'stripe_cancel_failed',
   'no_store',
   'cursor_lost',
+  'purge_refused',
+  'rows_left',
   'deletion_running',
   'no_primary_key',
   'too_many_attempts',

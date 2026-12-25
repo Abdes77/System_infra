@@ -76,6 +76,10 @@ vi.mock('@erp/db', async (original) => {
     purgeTenantData: async (tenantId: string) => {
       fakes.events.push(`purge:${tenantId}`);
     },
+    tenantRowsLeft: async (tenantId: string) => {
+      fakes.events.push(`look:${tenantId}`);
+      return [];
+    },
   };
 });
 
@@ -241,6 +245,7 @@ describe('the object store in the tenant deletion', () => {
       `objects:${TENANT}`,
       `purge:${TENANT.toUpperCase()}`,
       'platform',
+      `look:${TENANT.toUpperCase()}`,
     ]);
   });
 
@@ -258,6 +263,6 @@ describe('the object store in the tenant deletion', () => {
   it('deletes the rows when there is no object store', async () => {
     fakes.store = null;
     await deleteTenant(TENANT);
-    expect(fakes.events).toEqual([`purge:${TENANT}`, 'platform']);
+    expect(fakes.events).toEqual([`purge:${TENANT}`, 'platform', `look:${TENANT}`]);
   });
 });
