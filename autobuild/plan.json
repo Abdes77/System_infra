@@ -60,7 +60,9 @@
     "packages/experiment-rules/src",
     "packages/api-contract-admin/src",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ]
   },
   "fable": "Fable is not among the models, so no attempt, retry or third review reaches it. The one required review (COORDINATION.md section 13) is that of TAB4S07b; tab4-checks.mjs fable on|skip|off sets its model.",
@@ -333,7 +335,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -405,7 +409,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -477,7 +483,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -549,7 +557,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -621,7 +631,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -697,7 +709,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -773,7 +787,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -853,7 +869,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -928,7 +946,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1008,7 +1028,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1085,7 +1107,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1161,7 +1185,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1240,7 +1266,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1316,7 +1344,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1393,7 +1423,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1479,7 +1511,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1565,7 +1599,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1650,6 +1686,8 @@
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
     "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql",
     "autobuild/UI_DEFERRED.md"
    ],
    "skip_verify": true
@@ -1732,7 +1770,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },
@@ -1818,7 +1858,9 @@
     "packages/server-admin/test/experiments/propose/memory-home.ts",
     "packages/server-admin/test/experiments/propose/stories.test.ts",
     "packages/db/migrations/platform/4330_experiment_proposals.sql",
-    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
    ],
    "skip_verify": true
   },

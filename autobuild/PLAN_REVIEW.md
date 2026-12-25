@@ -160,3 +160,4 @@ Two adversarial readings, 22 findings, corrected on the copy while TAB4S02a was 
 | 12 S | right | The tests of S02b use kinds, ids and a time of their own; the file of TAB4S02a takes no lock and is not changed. |
 - TAB6's point on TAB4S03d (25 December 2026): the age of past figures counts from the end of the goal's window. The brief had it so; it now says it, with a case for a goal of 30 days.
 - TAB4S02a's full verify was ended by our own limit of 2,700 s against a hang (exit 124). Full runs now take 2,200 to 3,350 s here: the limit of tab4-checks.mjs `verify-run` is 5,400 s, and it ends the whole family of processes, also those in a group of their own.
+- Independent reading of TAB4S02a (25 December 2026, no MUST): two checks changed by 4332 and 4333 (an answered proposal has its version; the codes are bounded by size, not by 40), and the store of TAB4S02b lets no database error out.
