@@ -1411,6 +1411,19 @@ person's right to use the connection and the project at the start of a read and 
 Proof: `packages/server/test/intake/sources/harden.test.ts`, the kit (`kit.ts`, `cases.ts`, `cases-extra.ts`),
 `run.test.ts`, `pipedrive-connector.test.ts`; all against a made-up vendor.
 
+**Airtable (track TIMPVA).** A token sees every base it was given, so a read can bring in more than a person meant
+to move. A sign-in is one person's grant, and until TIMPVH whoever may build workflows can call it through a step.
+With `intake.airtable_token` alone a token connection works for a direct call although the source is off. A grant wider
+than asked is stored as it comes; only the test of the connection fails. A refresh ends the previous tokens, so a wrong
+refresh can end the grant, and so does a refresh whose answer is lost: the used token is sent again, is refused and the
+connection is marked. The line on OAuth refresh above says that a rotated token is always stored; that does not hold
+there (it is another track's line, so it is said here). A wrong client secret on our side marks connections as signed
+out for good (G3; repaired on claude/chain-f-repairs-7, not in this branch until main has it). A refresh during a call
+reports a sound connection as signed out (G1: repaired on claude/chain-f-repairs-7, not in this branch until main has it). A page through a sign-in holds the server's one thread for seconds
+(G7: repaired on claude/final-build-timpvg (taken back on claude/chain-f-repairs-7), not in this branch until main has it). A pasted token that can write is not noticed: reading only is then held by our code alone. No revoke
+address is named. Our own client secret is not cleaned from what Airtable writes back, so a secret it wrote into a
+cell would be shown to a customer's staff, and it holds for every customer (TIMPVAS04-F3, open).
+
 ## The assistant proposes, the person confirms (track T13B)
 
 Added by T13BS07 (design `docs/design/part-13.md`, 2.27, 2.28, 5.2 and 5.4). With `ai.actions` on (it

@@ -6924,3 +6924,49 @@ Deploy: no migration, no variable, no start-up check, no online step.
 - Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
   for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
   again, so 5984's statement has to be sent again after the next release.
+
+## Final build, track TIMPVA
+
+Airtable as the second source: two connectors (`airtable_signin`, `airtable`), the source `airtable`, its columns and
+cells, its files and a live check (`docs/ARCHITECTURE.md`, "Reading from Airtable (track TIMPVA)"). Nothing changes for
+people using the app: `intake.airtable` and `intake.airtable_token` are off and nothing starts a read. No screen. No
+answer of Airtable's service was ever seen.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVAS01 | Facts of the vendor, `SourceFake.cursorNames`, the made-up Airtable | done | not run, the gate's phases |
+| TIMPVAS02 | The two connectors and their keys | done | exit 1, red in four files outside the track; covered by the run of TIMPVAS04 |
+| TIMPVAS03a | Columns and cells | done | not run, covered by TIMPVAS04 |
+| TIMPVAS03 | The source `airtable` | done | not run, covered by TIMPVAS04 |
+| TIMPVAS03b | The list of files | done | not run, covered by TIMPVAS04 |
+| TIMPVAS04a | Harden: signing in, refreshing, switches, tenants, the direct call | done | not run, covered by TIMPVAS04 |
+| TIMPVAS04 | Harden: requests, answers, cursors, limits, secrets | done | exit 0, 4263 s, 97,466 tests |
+| TIMPVAS05 | Acceptance and documents, the live check file | done | exit 0, 4291 s, 97,469 tests (second attempt) |
+
+| Command (TIMPVAS05) | Result |
+| --- | --- |
+| `env -u INTAKE_AIRTABLE_TOKEN pnpm test:live intake-airtable` | exit 0 in 13 s, skipped with one line: no token |
+| `pnpm test packages/server/test/intake/sources` | exit 0 in 109 s: 18 files, 1,323 tests |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 in 25 s |
+| `K6_STEP=TIMPVAS05 pnpm kpi:k6 --gate` | exit 0 in 159 s: navigation p95 90.1 ms, shell 319.87 kB gzip |
+| `taskset -c 0-2 pnpm verify`, after the step's own tests and the three phases | exit 0 in 4291 s: 97,469 tests, 97,405 passed, 0 failed, 64 skipped |
+| `tsc --noEmit` over the live test file | exit 0 (not run in the first attempt, which the gate turned down for two type errors in that file) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 485 rows, 0 missing, 0 repeated; 8 pages, 16 stops (fake only) | target met |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0, of 581 requests (fake only) | target met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 3 planted (fake only) | target met; the client secret written by the vendor into a cell is not cleaned (TIMPVAS04-F3, open) |
+| K6 bundle | at most 320.0 kB (319.8 kB at `b069e2035`) | 319.87 kB; navigation p95 90.1 ms | target met |
+
+Not verified:
+
+- **No live answer of Airtable was ever seen.** The live check has not been run with a token; what it must settle is
+  `docs/HUMAN_TODO.md`, 12.TIMPVA-3. It may not be run before the terms are answered (12.TIMPVA-1). Its code was tried
+  once, in a temporary copy, against the made-up Airtable.
+- The terms of Airtable were read as a web page; its general terms of service were not read.
+- The faults of shared code (G1 to G7, F3) are in "Known gaps" of the architecture.
+
+Deploy: nothing to migrate, two optional variables (`OAUTH_AIRTABLE_CLIENT_ID`, `OAUTH_AIRTABLE_CLIENT_SECRET`).
+
+Frozen clauses changed: none.

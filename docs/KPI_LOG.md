@@ -2572,3 +2572,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 65.8 ms; shell 319.89 kB gzip | target met; visited p95 65.8 ms, hovered p95 36.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 2052 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S081 | K6 | navigation p95 60.8 ms; shell 321.44 kB gzip | target met; visited p95 60.8 ms, hovered p95 41.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVAS05 | K6 | navigation p95 90.1 ms; shell 319.87 kB gzip | target met; visited p95 90.1 ms, hovered p95 67.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVAS05 | KIMP20 | 100 %: 485 rows, 0 missing, 0 repeated; 8 pages, 16 stops | target met; fake only: Airtable was not called; from .tmp/intake-sources/airtable.json of pnpm test packages/server/test/intake/sources |
+| 2026-12-25 | TIMPVAS05 | KIMP21 | 0 of 581 requests other than reading; 0 import_* operations that build another | target met; fake only: Airtable was not called |
+| 2026-12-25 | TIMPVAS05 | KIMP22 | 0 of 3 planted secrets found in pages, codes, call records and audit rows | target met; fake only: Airtable was not called; the client secret written into a cell is not among them (TIMPVAS04-F3) |

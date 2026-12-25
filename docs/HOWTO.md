@@ -588,6 +588,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
    `offsetLists`) and `<source>.test.ts`, which calls `sourceCases(source, fake)` and adds the vendor's own cases:
    the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
    `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
+   A query name that looks like an offset but carries the vendor's opaque cursor is declared in
+   `SourceFake.cursorNames` with its reason, or the case `row-deleted` takes it for a place by number.
 5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
    `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
    plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
@@ -648,6 +650,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
 | `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
+| `pnpm test:live intake-airtable` | tests both kinds of Airtable connection, reads lists, pages and one page of files with `INTAKE_AIRTABLE_TOKEN`, asks what is not confirmed about the service, and prints counts and statuses only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVA-1) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |

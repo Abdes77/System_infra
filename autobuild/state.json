@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPVAS05",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "8cf8de8a64d85996d947043b2af477fb6578bf5d",
     "issued": false,
-    "issued_at": "2026-12-25T12:44:07Z"
+    "issued_at": "2026-12-25T14:16:48Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPVAS01": {
@@ -71,7 +73,7 @@
     },
     "TIMPVAS05": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     }
   },
   "known": [
@@ -84,8 +86,16 @@
     "TIMPVAS04",
     "TIMPVAS05"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01F4yhDKKk2dHFHbDJvsKos1",
   "runner_started_at": "2026-12-25T00:01:56Z",
   "taken_over_at": "2026-12-25T12:44:14Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "last_failure": {
+    "id": "TIMPVAS05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/live/intake-airtable.live.test.ts\"]}' > .tmp/va-ts-TIMPVAS05.json && pnpm exec tsc --noEmit -p .tmp/va-ts-TIMPVAS05.json\" exited with code 1 (twice in a row). Last output:\npackages/server/test/live/intake-airtable.live.test.ts(220,13): error TS7022: 'got' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.\npackages/server/test/live/intake-airtable.live.test.ts(225,41): error TS7006: Parameter 'item' implicitly has an 'any' type.",
+    "log": "autobuild/logs/TIMPVAS05.build.1.log",
+    "at": "2026-12-25T14:16:48Z"
+  }
 }

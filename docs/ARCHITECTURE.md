@@ -11241,3 +11241,143 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### Who may import what
 
 `sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Reading from Airtable (track TIMPVA)
+
+The second source of the runner in "Reading from a connected platform (track TIMPV1)". It reads every table of every
+base a person allowed, as tables of text cells, and writes nothing. No migration, procedure, job or screen; nothing
+in the app starts a read, and both keys are off. No answer of Airtable's service was ever seen: its pages were read,
+and everything is proven against a made-up Airtable. Code: `connectors/types/airtable.ts` (the requests),
+`intake/sources/airtable.ts` (which tables, how one is read, files) and `intake/sources/airtable-cells.ts` (columns
+and cells), all under `packages/server/src/`.
+
+**Two entries, two keys.** `airtable_signin` (feature `intake.airtable`, which is also the source's) signs in with
+OAuth, PKCE and the client as `Basic`, asking for `data.records:read` and `schema.bases:read`. `airtable` (feature
+`intake.airtable_token`) takes a pasted personal access token. It has a key of its own because Airtable's developer
+terms forbid an integration a user's personal token. A read through the source needs `connectors.core`, the source's
+key and the connector's (and `connectors.oauth` for the sign-in).
+
+**Operations**, all GET to `api.airtable.com/v0`, no URL taken, every id and offset checked by pattern:
+
+| Operation | Path | Gives |
+| --- | --- | --- |
+| `import_account`, `current_user` (the test) | `/meta/whoami` | the account's id only; the test also refuses `scopes` other than the two asked for, where Airtable names them |
+| `import_bases` | `/meta/bases` | bases with `permissionLevel`, 1,000 at a time with an offset |
+| `import_tables` | `/meta/bases/<base>/tables` | all tables of a base with their fields, in one answer |
+| `import_page` | `/<base>/<table>` | at most 100 records with `returnFieldsByFieldId=true`; no view, field list, sort or formula |
+
+An answer that spells a letter, digit or one of `-._~+/=` as a `\u` escape is `bad_answer` as a whole.
+
+**Objects and their key.** Each table is an object `<base id>:<table id>`, labelled `<base name>: <table name>`,
+`idField` `id`, `count` null, `changes: 'full'`. The list gives the tables of one base a page (two calls: the page of
+bases again, then the tables).
+
+**Cells.** A field is keyed by its id, its column is its name. `id` and `createdTime` are columns of their own.
+Money fields get a `_currency` column, people fields `_name` and `_email` columns. A computed field is read as its
+result type; a failed computed value is empty and counted; attachments are their file names in the cell. A field
+missing from a row is an empty cell. Several values are joined with `|`.
+
+**The cursor.** Of `read`: the vendor's offset, unchanged. Of `objects`: `n`, the vendor's offset of the page of
+bases, the bases of it still to be given and, when another page follows, `page`, a SHA-256 of the sorted ids of its
+bases; if they are others when asked again, the answer is `cursor_expired`. Of `files`: the same, plus the base, the
+tables still to come, the current table, its attachment fields, its offset, the page size and the number of starts.
+
+**Why the order does not matter.** Without `sort` or `view` the order of records is arbitrary, so nothing rests on
+it: no row is counted or compared. A stopped read goes on only with the vendor's offset. An offset that is not taken
+(422 or 400) is `cursor_expired` and the object is read anew. A record or table that comes twice is handed on twice;
+the caller stores by id and key.
+
+**Pace, and the two ways a month ends.** `read`: 500 ms between pages, 100 records, at most 2 calls and 6 s each.
+That is at most 2 calls a second for one object read by itself. When the month's calls are spent Airtable answers 429
+with `PUBLIC_API_BILLING_LIMIT_EXCEEDED`; the operation says `quota_spent`, but today the runner sees only the status,
+so it is `rate_limited` first and `quota_spent` after an hour of refusals. TIMPVH makes it say so at once.
+
+**Why `full`.** A formula on `LAST_MODIFIED_TIME()` could filter a read, but no page of Airtable says that it works in
+`filterByFormula`, how exact it is or in which zone; it is blank for records never edited, does not move for computed
+fields and says nothing of deletions. A wrong filter loses changes without a word; a full read costs one call for 100
+records. So `since` is ignored and `changedAt` is always null.
+
+**Files.** `files` gives every attachment of every table, id `<base>:<table>:<record>:<attachment>`, at most two calls
+a page. A page too large or not in time is asked again with half the records, and one that holds more than 1,000 files
+likewise. A table whose offset dies is started again from its first page (three starts), so a file may be listed twice
+under one id. The link of an attachment ends after 2 hours, so its bytes need the record again.
+
+**Notice codes**, each with what it means to a person:
+
+| Code | Meaning |
+| --- | --- |
+| `no_bases` | Airtable lists no base. A company setting can block the app this way |
+| `base_gone` | a base that was listed is not there any more |
+| `base_not_readable` | a base could not be listed (no right, or its answer could not be read) |
+| `base_too_large` | a base has too many tables, or too large a description, to read |
+| `base_unavailable` | a base did not answer in time or Airtable failed; worth asking again |
+| `table_not_readable` | a table could not be read (in the list of files) |
+| `table_too_large` | the description of a table, or one record of it, is too large to read (in the list of files) |
+| `table_unavailable` | a table did not answer; worth asking again |
+| `files_left_out` | one record holds more than 1,000 files; the rest are not listed |
+| `file_broken` | an attachment is missing what is needed to list it |
+| `field_broken` | a field is set up wrongly in Airtable and was left out |
+| `field_left_out` | a button or sort field has no value to read |
+| `field_unknown` | a field of a type we do not know is read as text |
+| `too_many_fields` | the table has more columns than can be read; the last ones are left out |
+| `percent_as_fraction` | 50 % reads as 0.5 |
+| `duration_in_seconds` | a duration reads as seconds |
+| `currency_not_read` | the currency of an amount could not be told from its symbol |
+| `error_cells` | a formula in Airtable failed for some cells; they are empty |
+| `ai_not_ready` | an AI text was not made yet in some cells; they are empty |
+| `odd_cells` | some values did not fit their column's kind |
+
+**Known limits.**
+- No revoke address is named: removing a connection deletes our tokens, and the person ends the grant in Airtable.
+- An offset outside 1 to 4,096 printable characters is `bad_answer`; nothing says how long one lives.
+- The list of bases is whole only as long as Airtable's offset names the last base given, as its one example does.
+- `n` of the files cursor counts the pages of all tables (limit 200,000); past it the list ends with `bad_answer`.
+- A pasted token that may write is not noticed: Airtable names the rights for a sign-in only.
+- No pace holds over several objects, lists or workspaces.
+
+**Known gaps** (the findings of autobuild/FINDINGS.md):
+
+| Finding | What a person would see | Who closes it |
+| --- | --- | --- |
+| TIMPVAS04a-G1 | a sound sign-in is reported as signed out when a refresh runs during a read | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
+| TIMPVAS04a-G2 | after a refresh whose answer was lost, reads fail as signed out and nobody is told; only a new sign-in helps | open: shared sign-in code (`connectors/oauth/refresh.ts`) |
+| TIMPVAS04a-G3 | a wrong client secret or an odd refusal marks a sound connection signed out for good | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
+| TIMPVAS04a-G4 | with `intake.airtable_token` off a new token is still taken and stored; calls are refused | open: shared connection code |
+| TIMPVAS04a-G5 | a sign-in that gave fewer or more rights ends as if all were well; only the test of the connection fails | open: shared sign-in code |
+| TIMPVAS04a-G6 | signed in again as another person, a read could go on across two accounts | TIMPVW: keep the account's id with the state |
+| TIMPVAS04a-G7 | a large page through a sign-in holds the server's one thread for seconds | repaired on claude/final-build-timpvg (taken back on claude/chain-f-repairs-7), not in this branch until main has it |
+| TIMPVAS04a-N1 | a token answer with more than 100 scope names fails the sign-in | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
+| TIMPVAS04a-N2 | a token the vendor repeats in `scope` would be kept in the clear with the connection and the audit row | repaired on claude/chain-f-repairs-7, not in this branch until main has it |
+| TIMPVAS04-F3 | our client secret, written by the vendor into a cell, a name or an offset, comes out whole | open: `secretsOf` in `connectors/call.ts` |
+
+**For TIMPVW** (the job that reads):
+- `changedAt` is always null, so a row is staged always and its hash decides.
+- The lists other than rows (`objects`, `fields`, `files`) have no pace, give no wait and never say `quota_spent`: wait
+  `maxCalls` times `minIntervalMs` (1 s) between two questions and 30 s after `rate_limited`, count the refusals, and
+  know the cost: `objects` two calls a base, `files` those and as many calls as reading the tables with attachments
+  again; a Free workspace has 1,000 calls a month.
+- Read one object of a connection at a time, with 500 ms between two.
+- `not_allowed` (or `not_found`) on one table is of that table only: go on with the next. Only `signed_out`,
+  `connection_off`, `rate_limited` and `quota_spent` are about the whole connection.
+- A list without items and with `base_not_readable` is not "nothing to import". `base_unavailable` and
+  `table_unavailable` are worth asking again.
+- After `cursor_expired` start the object again from nothing but keep `read.size`, a fixed number of times for one
+  object (proposed 3), then stop with the code; the same number bounds a list.
+- A file may be listed twice under one id. An absent record is a deletion only after a read that ended.
+- `signed_out` can come while the connection is sound (a refresh in the middle of a read, G1: repaired on claude/chain-f-repairs-7, not in this branch until main has it), so until this
+  branch has the repair, try once more after the refresh before a run ends. It can also come without anybody's doing
+  (a refresh whose answer was lost, G2).
+- Keep `account().id` with the state, ask it at the start of a slice and start anew when it is another (G6).
+- Hand `openSource` the features of now at every slice.
+- `refused` can also mean that the server has no client id or secret set up; a customer needs no words for that,
+  staff do.
+- Nothing paces all workspaces together (Airtable's terms call more than 15 calls a second excessive).
+
+**For TIMPVH:** `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (Q40.227), so
+`quota_spent` comes at once when the runner reads it. Every `import_*` operation needs `sources: ['import']`, which
+closes the known gaps of the direct call (H15: a workflow step can read a page with a colleague's sign-in, or with a
+pasted token although `intake.airtable` is off). Whether `connections.create` and `connections.test` should take a
+pasted token without `intake.airtable` has to be decided there.
+
+Proof: `packages/server/test/intake/sources/airtable*.test.ts`, the kit, and `live intake-airtable`, which has not
+been run with a token (`docs/HUMAN_TODO.md`, 12.TIMPVA-1 and 12.TIMPVA-3).
