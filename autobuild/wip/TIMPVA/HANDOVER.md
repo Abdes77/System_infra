@@ -34,3 +34,4 @@ Read `autobuild/state.json` first; this file says what the state does not.
   `.tmp/va-verify-TIMPVAS02.exit`. Green: report line "Verify: exit 0", then the gate. The review is done already.
 - Beside it: review of TIMPVAS03 (worktree `va-s03`), build of TIMPVAS03b (worktree `va-s03b`); both test after it.
 - Two faults of `connectors/call.ts` are repaired on `claude/chain-f-repairs-7` (chain session, 02:41 UTC), not here.
+- `TIMPVAS03b.patch`: the list of files, written on top of `TIMPVAS03.patch`, not tested yet.
