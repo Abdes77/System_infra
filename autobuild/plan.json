@@ -1559,7 +1559,7 @@
      "timeout_s": 60
     },
     {
-     "cmd": "if grep -nE 'files: *undefined' packages/server/test/intake/sources/airtable.test.ts; then echo 'the kit still runs without the files'; exit 1; fi",
+     "cmd": "if grep -nE 'files: *(_|undefined)' packages/server/test/intake/sources/airtable.test.ts; then echo 'the kit still runs without the files'; exit 1; fi; grep -qF 'sourceCases(airtable, airtableFake)' packages/server/test/intake/sources/airtable.test.ts || { echo 'the kit does not get the whole fake'; exit 1; }",
      "timeout_s": 60
     },
     {
@@ -1912,7 +1912,7 @@
      "timeout_s": 300
     },
     {
-     "cmd": "mkdir -p .tmp && rm -f .tmp/va-TIMPVAS04a.json && pnpm exec vitest run packages/server/test/intake/sources packages/server/test/connectors --reporter=json --outputFile=.tmp/va-TIMPVAS04a.json >/dev/null; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/va-TIMPVAS04a.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);const want={'packages/server/test/intake/sources/airtable-signin-harden.test.ts': ['H10', 'H11', 'H13', 'H15'], 'packages/server/test/intake/sources/airtable-files.test.ts': [], 'packages/server/test/intake/sources/airtable.test.ts': [], 'packages/server/test/intake/sources/airtable-connector.test.ts': [], 'packages/server/test/intake/sources/airtable-cells.test.ts': [], 'packages/server/test/intake/sources/airtable-fake.test.ts': []};for(const [f,ds] of Object.entries(want)){const own=j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed');if(own.length===0)bad.push('no passing test in '+f);for(const d of ds)if(own.some((a)=>a.ancestorTitles.some((x)=>x===d||x.startsWith(d+' ')))===false)bad.push('no passing test in the describe '+d)}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+     "cmd": "mkdir -p .tmp && rm -f .tmp/va-TIMPVAS04a.json && pnpm exec vitest run packages/server/test/intake/sources packages/server/test/connectors --reporter=json --outputFile=.tmp/va-TIMPVAS04a.json >/dev/null; node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/va-TIMPVAS04a.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);const want={'packages/server/test/intake/sources/airtable-signin-harden.test.ts': ['connector', 'H10', 'H11', 'H13', 'H15'], 'packages/server/test/intake/sources/airtable-files.test.ts': [], 'packages/server/test/intake/sources/airtable.test.ts': [], 'packages/server/test/intake/sources/airtable-connector.test.ts': [], 'packages/server/test/intake/sources/airtable-cells.test.ts': [], 'packages/server/test/intake/sources/airtable-fake.test.ts': []};for(const [f,ds] of Object.entries(want)){const own=j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed');if(own.length===0)bad.push('no passing test in '+f);for(const d of ds)if(own.some((a)=>a.ancestorTitles.some((x)=>x===d||x.startsWith(d+' ')))===false)bad.push('no passing test in the describe '+d)}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
      "timeout_s": 900
     },
     {
@@ -1920,7 +1920,11 @@
      "timeout_s": 60
     },
     {
-     "cmd": "for n in 10 11 13 15; do grep -qE \"^[|] *H$n( |[|])\" autobuild/reports/TIMPVAS04a.md || { echo \"no row H$n\"; exit 1; }; done; for h in '## Looked at' '## Findings' 'Open at high: 0'; do grep -qxF -- \"$h\" autobuild/reports/TIMPVAS04a.md || { echo \"no line $h\"; exit 1; }; done; grep -q '^Known limits:' autobuild/reports/TIMPVAS04a.md || { echo 'no line Known limits:'; exit 1; }",
+     "cmd": "for n in 10 11 13 15; do grep -qE \"^[|] *H$n( |[|])\" autobuild/reports/TIMPVAS04a.md || { echo \"no row H$n\"; exit 1; }; done; for h in '## Looked at' '## Known gaps' '## Findings' 'Open at high: 0'; do grep -qxF -- \"$h\" autobuild/reports/TIMPVAS04a.md || { echo \"no line $h\"; exit 1; }; done; grep -q '^Known limits:' autobuild/reports/TIMPVAS04a.md || { echo 'no line Known limits:'; exit 1; }",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node -e \"const fs=require('fs');const read=(f)=>fs.readFileSync(f,'utf8');const lines=(f)=>read(f).split(String.fromCharCode(10));const report=lines('autobuild/reports/TIMPVAS04a.md');const found=lines('autobuild/FINDINGS.md');const names=JSON.parse(read('.tmp/va-TIMPVAS04a.json')).testResults.filter((r)=>String(r.name).endsWith('/airtable-signin-harden.test.ts')).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed').map((a)=>a.title);const bad=[];for(const g of ['G1','G7']){if(found.some((l)=>l.startsWith('- TIMPVAS04a-'+g+', ')&&l.includes('claude/chain-f-repairs-7'))===false)bad.push(g+': no line in FINDINGS.md that names claude/chain-f-repairs-7');if(names.some((t)=>t.startsWith('known gap: '+g+' ')))bad.push(g+': repaired on another branch, so no test of the fault')}for(const t of names)if(t.startsWith('known gap:')&&t.endsWith('(turn round when repaired)')===false)bad.push('does not say that it is to be turned round: '+t);for(const n of [2,3,4,5,6]){const g='G'+n;const row=report.map((l)=>l.split('|').map((c)=>c.trim())).find((c)=>c[1]===g);const said=row===undefined?'':row[2];const shown=said.startsWith('shown');if(shown===false&&said.startsWith('not shown')===false){bad.push('no row '+g+' that says shown or not shown');continue}if(names.some((t)=>t.startsWith('known gap: '+g+' '))!==shown)bad.push(g+': the test and the report disagree');if(found.some((l)=>l.startsWith('- TIMPVAS04a-'+g+', '))!==shown)bad.push(g+': FINDINGS.md and the report disagree')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
      "timeout_s": 60
     },
     {
@@ -2310,6 +2314,10 @@
     },
     {
      "cmd": "for n in 1 2 3 4 5 6 7 8 9 12 14; do grep -qE \"^[|] *H$n( |[|])\" autobuild/reports/TIMPVAS04.md || { echo \"no row H$n\"; exit 1; }; done; for h in '## Looked at' '## Findings' 'Open at high: 0'; do grep -qxF -- \"$h\" autobuild/reports/TIMPVAS04.md || { echo \"no line $h\"; exit 1; }; done; grep -q '^Known limits:' autobuild/reports/TIMPVAS04.md || { echo 'no line Known limits:'; exit 1; }",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/va-TIMPVAS04.json','utf8'));const bad=j.testResults.filter((r)=>['files','harden','signin-harden'].some((x)=>String(r.name).endsWith('/airtable-'+x+'.test.ts'))).flatMap((r)=>r.assertionResults).map((a)=>a.title).filter((t)=>t.startsWith('known gap:')&&t.endsWith('(turn round when repaired)')===false);if(bad.length){console.error('does not say that it is to be turned round: '+bad.join('; '));process.exit(1)}\"",
      "timeout_s": 60
     },
     {
@@ -2724,6 +2732,10 @@
     },
     {
      "cmd": "for h in '## Reading from Airtable (track TIMPVA)'; do grep -qxF -- \"$h\" docs/ARCHITECTURE.md || { echo \"docs/ARCHITECTURE.md lacks $h\"; exit 1; }; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "for g in $(grep -oE '^- TIMPVAS04a-G[1-7]' autobuild/FINDINGS.md | cut -c3- | sort -u); do grep -qE \"^[|] *$g( |[|])\" docs/ARCHITECTURE.md || { echo \"docs/ARCHITECTURE.md has no row $g\"; exit 1; }; done; grep -qF 'before the new one is deployed' docs/HUMAN_TODO.md || { echo 'HUMAN_TODO does not say when the secret may change'; exit 1; }; for g in G1 G7; do grep -E \"^[|] *TIMPVAS04a-$g( |[|])\" docs/ARCHITECTURE.md | grep -qF 'claude/chain-f-repairs-7' || { echo \"the row $g of docs/ARCHITECTURE.md does not name the branch of its repair\"; exit 1; }; done; for f in THREAT_MODEL HUMAN_TODO; do grep -qF 'claude/chain-f-repairs-7' docs/$f.md || { echo \"docs/$f.md does not name the branch of the repairs\"; exit 1; }; done",
      "timeout_s": 60
     },
     {
