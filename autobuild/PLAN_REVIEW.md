@@ -108,3 +108,5 @@ Not taken as proposed:
 - **`/me/accounts`** without `fields` answers tokens: S04, with a test. **Insight ids** and **mentions**: S11; S05, S10.
 - Three questions more (`fb_mention_signs`, `fb_comment_hidden`, `fb_comment_object`), one less: 60, of them 46 for the live tool, 14 by hand (S13, S15). `open.json`, the checks and `plan.json` read none of these numbers.
 - `granted_me` stays: its halves stand on two pages, the whole on none.
+
+Third reading, 25 December 2026: subcode 492 (a lost role on one Page, by Meta's error-handling guide) is `refused`, `role_missing` and no dead sign-in: S05 repairs `errors.ts`; three more questions for the live check. `facts` for Facebook placed in S11. S14 follows TPO9S09c (stage `accounts`, pages of lists, `mediaId`, three cases with the ids `p` and `c`), and S08 reads a look by a made-up id without throwing.

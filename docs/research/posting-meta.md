@@ -140,7 +140,7 @@ API with Unified Login the pages that have a column for it name a "Business Inte
 
 ### facts
 
-The read of the day's limit; `ig.limit` is the same request.
+The read of the day's limit at Instagram; `ig.limit` is the same request. Page, day and `Confirmed` below are of this form, the only one with recorded files. The Facebook form stands under "Fields".
 
 - Method and path: `GET /<IG_USER_ID>/content_publishing_limit`
 - Fields:
@@ -150,6 +150,7 @@ The read of the day's limit; `ig.limit` is the same request.
   - Other pages: "Instagram accounts are limited to 100 API-published posts within a 24-hour moving period. Carousels count as a single post." and, lower on the same page (I1), "Accounts are limited to 50 published posts within a 24-hour period." I6: "can only publish 50 posts within a 24 hour moving period".
   - The page's example request asks `fields=quota_usage,rate_limit_settings`, a name its table does not have; its answer shows `config`, as the table does.
   - Token on this page: Facebook User access token (Facebook Login).
+  - **The Facebook form** (one Page asked for by its id; read on 2026-12-25, https://developers.facebook.com/docs/graph-api/reference/page , https://developers.facebook.com/documentation/pages-api/manage-pages.md ): `GET /<page-id>?fields=id`; `id` "numeric string", "The ID representing a Facebook Page." The guide asks `/page_id` with other `fields`; an answer with `id` alone is not shown (on the live list, `fb_page_one`): `{"id":"3001"}`. Must be there: `id`. Needs `pages_read_engagement`, `pages_read_user_content`, `pages_show_list`, and "All users requesting access to a Page using permissions must be able to perform the MODERATE task on the Page being queried." So an answer proves that the Page is there, and an error does not prove that it is gone. Without `fields` or with `access_token` in it a token could come back.
 - Answer: `{"data":[{"quota_usage":2,"config":{"quota_total":50,"quota_duration":86400}}]}`
 - Must be there: `data.0.quota_usage`, `data.0.config.quota_total`
 - Page: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit.md
@@ -689,8 +690,8 @@ The shape (EH, IE): `{"error":{"message":"Text","type":"OAuthException","code":3
 | `80002` | any | "There have been too many calls to this Instagram account. Wait a bit and try again." | later | `rate` | page, user accounts, RL | 2026-12-24 | RL: once a limit is reached, "any subsequent requests made by your app will fail": the request was not carried out |
 | `9/2207042` | 2207042 | "You reached maximum number of posts that is allowed to be published by Content Publishing API." | later | `quota` | IE | 2026-12-24 | the maximum was reached before this post, so it was not published; the page says to try again "the following day" |
 | `9007/2207027` | 2207027 | "The media is not ready for publishing, please wait for a moment" | later | `not_ready`, 60,000 ms | IE | 2026-12-24 | "not ready for publishing": nothing was published by this call. "Check the container status and publish when its status is `FINISHED`"; the state is asked at most once a minute (I1) |
-| `102` | any but those below | "API Session": "the login status or access token has expired, been revoked, or is otherwise invalid"; "Session key invalid or no longer valid" | sign_in | `signed_out` | EH, `subscribed_apps`, page, user permissions | 2026-12-24 | without a valid session nobody was asking; the page says "Get a new access token" |
-| `190` | any but 2069032 | "Access token has expired"; "Invalid OAuth 2.0 Access Token" | sign_in | `signed_out` | EH and every page with a table of errors | 2026-12-24 | as 102 |
+| `102` | any but 492 | "API Session": "the login status or access token has expired, been revoked, or is otherwise invalid"; "Session key invalid or no longer valid" | sign_in | `signed_out` | EH, `subscribed_apps`, page, user permissions | 2026-12-24 | without a valid session nobody was asking; the page says "Get a new access token" |
+| `190` | any but 492 and 2069032 | "Access token has expired"; "Invalid OAuth 2.0 Access Token" | sign_in | `signed_out` | EH and every page with a table of errors | 2026-12-24 | as 102 |
 | `190/2069032` | 2069032 | "A Page access token is required for this call." | refused | `wrong_token` | PE | 2026-12-24 | our mistake: signing in again gives the same kind of token |
 | `458` | (a subcode of 102 or 190) | "The User has not logged into your app. Reauthenticate the User." | sign_in | `signed_out` | EH | 2026-12-24 | the page asks for a new sign-in |
 | `459` | (a subcode; a code of its own at F6, comment, user accounts, user permissions) | "The session is invalid because the user has been checkpointed"; "The User needs to log in at https://www.facebook.com or https://m.facebook.com to correct an issue." | sign_in | `signed_out` | EH, F6, comment, `video/comments`, user accounts, user permissions | 2026-12-24 | the session is invalid; the person has to act |
@@ -699,7 +700,7 @@ The shape (EH, IE): `{"error":{"message":"Text","type":"OAuthException","code":3
 | `464` | (a subcode) | "Unconfirmed User": "The User needs to log in" at Facebook "to correct an issue" | sign_in | `signed_out` | EH | 2026-12-24 | as 459. As a code of its own on no page read |
 | `467` | (a subcode) | "Access token has expired, been revoked, or is otherwise invalid." | sign_in | `signed_out` | EH | 2026-12-24 | as 190. As a code of its own on no page read |
 | `483` | none | "The session is invalid because the user is in consent app blocking" | sign_in | `signed_out` | user accounts | 2026-12-24 | the session is invalid, as 459; not in TPO10S03 |
-| `492` | (a subcode) | "User associated with the Page access token does not have an appropriate role on the Page." | sign_in | `signed_out` | EH | 2026-12-24 | "Invalid Session": this sign-in is of no use for this Page any more, somebody with a role has to sign in |
+| `102/492`, `190/492` | 492 | "User associated with the Page access token does not have an appropriate role on the Page." | refused | `role_missing`; on a `DELETE` `by_hand` | EH | 2026-12-25 | it speaks of the person's role on **this one Page**, not of the sign-in, which can still hold for other Pages: `sign_in` ("the sign-in is dead") would say too much, and signing in again gives nobody a role. EH names it "Invalid Session" and says for `OAuthException` and 102 "If a subcode is present, see the subcode"; the code it comes beside is printed nowhere: on the live list (`fb_role_lost`, `fb_role_others`). Beside 10 or 200 their row holds |
 | `104` | any | "Incorrect signature" | refused | `wrong_proof` | F3, `video_reels`, F6, F7, the lists of comments, `subscribed_apps`, user permissions | 2026-12-24 | the request was not accepted as ours. No page says that the sign-in is dead: a wrong secret on our side as `sign_in` would sign out every customer. Not in TPO10S03 |
 | `3` | any | "Capability or permissions issue." | refused | `no_right`; on a `DELETE` `by_hand` | EH | 2026-12-24 | the app may not make this call |
 | `10` | any | "Permission is either not granted or has been removed." | refused | `no_right`; on a `DELETE` `by_hand` | EH | 2026-12-24 | as said; at `ig.figures` it can also be "Not enough viewers for the media to show insights" (I5, stories only) |
@@ -768,7 +769,7 @@ Names of the pages: see "Pages read" (`F…`, `I…` as there; EH, RL, PE, IE, V
 1. **803 on a `DELETE`** is `refused`, `gone_or_no_right`, not `not_found`: `not_found` after a removal is booked as removed, and the only page that shows 803 shows it to one who lost access.
 2. **`debug_info`** gets the code `upload`, not `media`: the message in I1's sample is "unauthorized user request", which is a matter of rights and not of the file. The class stays.
 3. **104** is added: `refused`, `wrong_proof` (it would be `unclear`, and a post nobody accepted would be looked for).
-4. **483** is added: `sign_in`. 458, 460, 492 are named; as subcodes of 102 and 190 they are `sign_in` anyway.
+4. **483** is added: `sign_in`. 458 and 460 are named; as subcodes of 102 and 190 they are `sign_in` anyway. **492** is not: `refused`, `role_missing` (corrected on 2026-12-25, built in TPO10S05).
 5. **2874008, 2932001, 2932004, 2932010** are added: `refused`, `no_figures`.
 6. **`estimated_time_to_regain_access` 0** is no wait of 0.
 7. 368: the page says "Wait and retry the operation."; the class stays `refused`, see its row. 36001 and 24/2207008: the message and the advice differ; the classes stay.
@@ -879,6 +880,9 @@ careful value under "Pages that differ" or in the request's section holds. The c
 - accounts_fields: Does `/me/accounts` with a person's token answer our list of fields, the joined Instagram account included? (by hand)
 - accounts_limit: Does `/me/accounts` take `limit=100` and give the rest by `after`? (by hand)
 - accounts_tasks: Does a Page of the new kind answer `tasks` with `CREATE_CONTENT` or one of the `PROFILE_PLUS_…` names? (by hand)
+- fb_page_one: Does `GET /<page>` with `fields=id` and the Page's token answer the Page's own id? (live tool)
+- fb_role_lost: Does a call with the Page's token answer the subcode 492, beside code 190 or 102, once its person has lost the role on that Page? (by hand)
+- fb_role_others: Does the same sign-in still work for the person's other Pages then? (by hand)
 - granted_me: Does `/me/permissions` with a person's token answer `permission` and `status` for each permission asked for? (by hand)
 - fb_figures_value: Does `/<post>/insights` answer each metric at `data[].values[0].value`? (live tool)
 - fb_figures_empty: Does a post without figures yet answer an empty `data`, neither 0 nor an error? (live tool)
