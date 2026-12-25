@@ -3,19 +3,20 @@
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
 
-## Where it stands (25 December 2026, 03:20 UTC)
-- **ALL CODE IS ON THE BRANCH, READ AND REVIEWED, merged with main fccd63fb6.** S01 to S05 are closed by their gates; S06 to S16c, the
-  sign-in repairs, the texts for a cancelled subscription, and opening a closed workspace again are written and reviewed (reports in
-  `autobuild/reports`, the last ones `TUI08-{signin-repairs,ended,reopen,merge}.review.md`), but their gates have not run: the plan
-  shows 5 of 28. The run is PAUSED. Not written: S17, S18 (closing).
-- The one full verify on this head starts at 03:20. Its result is in the newest commit of this folder; no line about it here means: not known to be green.
+## Where it stands (25 December 2026, 03:30 UTC)
+- S01 to S05 are closed by their gates. **19 steps are built and reviewed, all on the branch, merged with main f4948a84c**; their gates have not run and the
+  run is PAUSED (plan: 5 of 28). By the chain session's ruling the branch lands AS ONE pull request; its text is `PR_BODY.md` beside this file.
+- Reviews in `autobuild/reports`: S06 `S06-review-report.md` here and `TUI08-trial-limits.review.md`; S07a `TUI08S07a.review.md`; S07b `TUI08S07b.review.md`; S08 `TUI08S08.review.md`; S09 `TUI08S09.review.md`; S10 `TUI08S10.review.md`; S11 `TUI08S11.review.md`; S12a `TUI08S12a.review.md`; S12c `TUI08S12c.review.md`; S12d `TUI08S12d.review.md`; S12 `TUI08S12.review.md`; S14 `TUI08S14.review.md`; S12b `TUI08S12b.review.md`; S13a `TUI08S13a.review.md`; S13b `TUI08S13b.review.md`; S13c `TUI08S13c.review.md`; S13 `TUI08S13.review.md`; S15 `TUI08S15.review.md`; S16 `TUI08S16.review.md`.
+  Later repairs: `TUI08-{chain-f-money,debt-settled,fixed-dates,signup-plan,second-reading-*,signin-repairs,ended,reopen,merge}.review.md`.
+- **Four steps are NOT done:** S16b (main has no shell registry: nothing to change, three lines for the shell are owed), S16c (pictures of every screen), S17 (acceptance:
+  only the verify and K1 below), S18 (documents: being written, come as a commit). Commit e6aefe5a1 says "S06 to S16c"; right is S06 to S16.
+- The full verify runs since 03:23 on 33c48b7f0 (code). Its result comes in the next commit of this folder; no line here means: not known to be green.
 
 ## Owed
 1. A green `pnpm verify`, then `pnpm kpi:k1 --gate`, each alone on a quiet machine; then K1 on the chain's machine and the pull request.
-2. The steps through their gates in the plan's order, or the chain session's ruling to land the branch as one.
-3. Not run on this tree: the whole browser suite, `test:a11y`, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`, slow tests
-   (`stack.slow.test.ts` "drops the old month" is red on plain main too). Nothing was checked against the real Stripe.
-4. Known, not repaired: a cancellation to a day other than the period's end still reads as paid (needs a migration); in `reopen.ts`
+2. Not run on this tree: the whole browser suite and `test:a11y` (GitHub's `e2e` on the pull request is that run), slow tests (`stack.slow.test.ts` "drops the old
+   month" is red on plain main too), K2, K6, `bundle:report` (main 318.81 kB, at most 2 kB more), `kpi:billing`. Nothing was checked against the real Stripe.
+3. Known, not repaired: a cancellation to a day other than the period's end still reads as paid (needs a migration); in `reopen.ts`
    `removalBegun` is to be replaced by the one of chain F's lifecycle branch; a deadlock is possible between `billing_subscription_save` and a
    deletion (one of the two fails and is repeated; by reading only).
 

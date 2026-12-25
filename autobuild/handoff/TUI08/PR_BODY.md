@@ -1,0 +1,53 @@
+<!-- Title: Final build, TUI08: plans, trials, billing, limits and module settings (part 59) -->
+Branch `claude/final-build-tui08`. Verify and K1: **VERIFY_LINE**
+
+## What it is
+**For staff:** pages for plans (content, price key, limits), billing policies, trial offers, a workspace's plan and billing tabs, extending a trial with a reason, the limits report, presets of module settings; opening a closed workspace again; closing a payment alert with a note (procedures; its page is TUI19's).
+**For customers:** usage, billing (plan, seats, a preview the server computes, confirm), days left of a trial and "Add payment", one settings form for every module that shows where each value comes from, signup with an offer's terms and a code step.
+**Repairs on the server that main needs:**
+- A workspace or signup is charged once for one checkout; a second payment is cancelled, with an alert for staff.
+- A payment event is recorded as done only after it took effect, so a failed one is applied when Stripe sends it again. On main it is lost.
+- An older state from Stripe is never written over a newer one; a plan change never overwrites what happened meanwhile.
+- A subscription belongs to the buyer it names or to nobody. On main, that of a deleted workspace can become another one's with the same Stripe customer.
+- The overdue clock stops when nothing is owed, and only then.
+- Limits of trial offers and descriptions of plans, stored as a string by older code, are read and repaired (5984).
+- Signup asks for the second step and the terms like `/login`, shows whose session it is, and lets nothing of the person before stay on the page.
+
+## Deploy (the numbered steps: docs/RUNBOOK.md, "The whole release of track TUI08 in its order")
+0. Before: in Stripe's test mode, check 9.TUI08-1 (10) of docs/HUMAN_TODO.md: `payment_link` is empty on a payment page of our own. Needs a test key.
+1. Platform migrations 5980 to 5989 FIRST (`pnpm db:migrate`, PostgreSQL 16 or later). Without 5989 nobody gets from the list of workspaces into one.
+2. Add `invoice.voided` to the events of the webhook endpoint in the Stripe dashboard.
+3. New code everywhere, the job worker too. No price change at Stripe from here until one day after step 4.
+   - Beside old servers that do not know `platform.tenant_operations`: delete no workspace and open no closed one until step 4 is done.
+   - **Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed accounts were looked through: within the hour every account closed 23 days ago or longer gets its notice.**
+4. Stop every server of the old version. Do not go back to the old code.
+5. `pnpm db:repair-5984 --target ...`
+6. The two read-only queries ("Look yourself"); the next day step 5 and these again, and the queries for "one day after the release". Failed deliveries at Stripe up to the stop: "Events an old server lost".
+7. From that day, every working day: the query for open payment alerts ("Every working day"). Nobody is told of them otherwise until TUI19.
+8. When both queries of step 6 give no row: ask Claude Code for the migration that keeps it so.
+
+**A workspace whose trial ended without payment:** 30 days read-only, then closed; a notice from day 23 after closing, deletion from day 30.
+**No real customer pays before this is in main.** No bank debit at Stripe (1.TUI08-2); no yearly plan beside a monthly one before check 9.TUI08-1 (1.TUI08-5); refunds are made by hand.
+
+## For the owner
+docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59-1 (a plan that is not public), C59-2 (a customer who owes money and buys again), C59-3 (opening a closed workspace again), C6-1 (access after a subscription ended).
+
+## Not verified
+- The whole browser suite and `test:a11y` did not run on this tree: GitHub's `e2e` on this pull request is that run. New journeys: `e2e/admin/plans-billing.spec.ts`, `plans-offers.spec.ts`, `e2e/plan-and-settings.spec.ts`; alone, on a busy machine, they took 22 to 36 s against their 30 s.
+- K2, K6, the first load, `kpi:billing` and the slow tests did not run on this tree. `packages/server-admin/test/lifecycle/stack.slow.test.ts:478` is red on plain main too.
+- Nothing was checked against the real Stripe, only against its written pages and `tools/stripe-mock`.
+- No set of pictures of the screens yet (step S16c).
+
+## Known, owed
+- A subscription cancelled to a day other than the period's end still reads as paid (needs a migration). Its other ends are said truly.
+- After a subscription has ended, access stays as it was, and seats and trial limits become "no limit": question C6-1, nothing built. The pages say that there is no subscription.
+- `removalBegun` in `procedures/reopen.ts` is replaced by the one of chain F's lifecycle branch when that lands.
+- The entries of the customer's pages move to the shell's registry when TUI01 brings it (S16b).
+- `autobuild/FABLE_OWED.md` lists the money and sign-in parts for a reading on a stronger model.
+
+## Reviews
+Every step S06 to S16 and every later repair was read by an agent that did not build it: `autobuild/reports/TUI08*.review.md`. The sign-in parts have an independent security review (`TUI08-signin-repairs.review.md`), the merge with main one of its own (`TUI08-merge.review.md`).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Mqro97SAawujznrhY568RP
