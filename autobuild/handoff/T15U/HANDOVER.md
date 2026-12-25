@@ -3,7 +3,12 @@
 - Branch `claude/final-build-t15u-f`. Merged: T15I `757f40282`, main `67c333883`; the merge review is approved
   (`autobuild/reports/T15Umerge3.review.md`). Seven of 19 steps are done. No full `pnpm verify` has finished on the merged head.
 - `T15US05.draft.patch`: the builder's work on T15US05 (migrations 1540 and 1544, template fields, tests), made against
-  `ad7087a1c5`. **Unreviewed, not gated, its full verify had not ended.** T15N must not build on it.
+  `ad7087a1c5`. **Unreviewed.** T15N must not build on it.
+- 21:56 UTC: the builder finished, its full verify ended with exit 0 (6703 s). The gate then **failed attempt 1**: the builder had
+  changed `tools/seed/template-intake.test.ts`, which is protected for the step (`City` now matches the new company field
+  `city`; the edit is in local commit `5d9a81e3b3` and is one line: `['City', 'text', null]` to `['City', 'text', 'city']`).
+  The gate put the file back, so that test is red with the draft. Attempt 2 is issued, not started. Settle by the rules of
+  `autobuild/PLANNING.md` on `protect` (a reviewer may correct a protected file, named in the report).
 - If the branch has no `T15US05` commit: apply the patch (`git apply --index`), read the brief `autobuild/steps/T15US05.md`,
   let the step be finished, gated and independently reviewed (isolation and guards), then delete this directory.
 - Then merge main `c235e15c79` or newer (T15D with TAS8: a new procedure needs its assistant rule row, docs/HOWTO.md),
