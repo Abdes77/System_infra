@@ -154,7 +154,7 @@ Run 51790037962 on 55b4bd86f was red in two cases, both from the bundle; both ar
 The repair of the MP3 was reviewed by an agent that did not see the work: changes needed. It counted the places inside
 frames and tags too, so it refused real recordings of some encoders (one `must`), and another kind behind a tag with a
 footer went around it. Both are repaired, tests first; 22 encoder files, up to 1.44 MB, are read as before the bundle's
-repair. A file with more than 50,000 bytes `ff` behind its sound is now refused.
+repair. A file with more than 50,000 bytes `ff` behind its sound is now refused. The same reviewer read the repair: sound, one low point (E1-F6).
 
 A third fault was found here, in a test of T06D: two locks taken in the other order than `meter_open` takes them
 (3 deadlocks in 10 runs under load, 0 in 9 after the repair). The product is not affected.
