@@ -28,6 +28,7 @@ wire's fixtures of these operations in short; do not open the JSON files one by 
 - `src/wire.ts`, `src/registry.ts` and `src/account-of.ts` of `packages/ads-wire-meta` never change (`untouched`).
 - **Cases come before the code they judge.** Files under `protect` are frozen for your step. One that is wrong:
   `STATUS: BLOCKED` with what is wrong and why.
+- Write no `URL.canParse` (board order 679): in our Node it answers false for good for a host with an umlaut after about 5,000 calls. Use `new URL` in a try. The two lines of `main` (`src/media.ts`, `test/conformance/run.ts`) are repaired by another chain: leave them.
 - Ids are text, never numbers. Money is whole minor units. Days are `YYYY-MM-DD` in the account's zone. Code below `P`
   is pure: no clock (`ctx.now`), no chance, no network, no `process.env` but where a brief says so.
 - `pnpm check` refuses the words company, contact and deal as an identifier or in a string of `packages/*/src`

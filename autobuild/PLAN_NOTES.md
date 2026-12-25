@@ -175,3 +175,5 @@ For the chain session to pass on; nothing here was sent by this agent. TADS as r
 27. An account **without** a limit (`limitMinor` null) counts as "leaves 0", so the caps fit and a start is claimed; at Meta no limit means no end. Please: no managed start before a limit was applied, at Meta 15 minutes after the first; and a start our check refuses waits, it does not end.
 28. Figures can be behind the count although the count is read first (`figureDelayMinutes` 60 at Meta): 1,150.00 to spend, count 1,000.00, figures 950.00: share 200.00, limit 1,200.00, 50.00 too much. Take the count of a reading at least that much older. (Ours had the same gap.)
 29. A lowering cap below one whole unit (0.40; 0 in a new account, which is "no limit" at Meta) is refused by us, `share_used_up`: please do not write it but pause at once, else every 60 minutes one is refused with an alarm.
+
+**Order changed, 25 December 2026** (chain session: do not build on the cap's contract until TADS has answered the five cases, points 25 to 29): S04c, then the merge of `main`, then S04g, then S04d. S04g no longer needs S04d and protects no `cap.ts`.

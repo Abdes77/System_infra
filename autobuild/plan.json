@@ -874,6 +874,65 @@
       "skip_verify": true
     },
     {
+      "id": "TADF2S04g",
+      "title": "[after TADH, in main] The door over every request, and the text limits",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two functions of the merged door over all recorded requests, with the expected answers in the brief, and one small pure file: sonnet at medium with an opus review that looks for a request the door lets through and should not.",
+      "depends_on": [
+        "TADF2S04b",
+        "TADF2S04c",
+        "TADF2S04h"
+      ],
+      "covers": [
+        "Q41.1550",
+        "Q41.1552"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf2-checks.mjs needs TADH TADK",
+        "node autobuild/steps/tadf2-checks.mjs untouched",
+        "node autobuild/steps/tadf2-checks.mjs scope TADF2S04g",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04g 'For the screens:' 'Rule 14:' 'Provides:' 'The door refuses:'",
+        "node autobuild/steps/tadf2-checks.mjs verified TADF2S04g",
+        "node autobuild/steps/tadf2-checks.mjs types",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/merged.test.ts packages/server/test/advertising/platforms/meta/texts.test.ts",
+        "pnpm test packages/server/test/advertising/platforms/meta",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf2-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/meta/cases",
+        "packages/server/test/advertising/platforms/meta/fields.json",
+        "packages/ads",
+        "packages/ads-text",
+        "packages/ads-wire-meta",
+        "packages/server/src/advertising/transport",
+        "packages/server/src/advertising/platforms/meta/countries.ts",
+        "packages/server/src/advertising/platforms/meta/names.ts",
+        "packages/server/src/advertising/platforms/meta/fresh.ts",
+        "packages/server/src/advertising/platforms/meta/person.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADF2S04d",
       "title": "[free] Pure pieces: the account's limit",
       "milestone": "M1",
@@ -929,67 +988,6 @@
         "packages/server/test/advertising/platforms/meta/fields.json",
         "packages/ads-wire-meta",
         "packages/server/test/advertising/platforms/meta/cases/order.test.ts"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TADF2S04g",
-      "title": "[after TADH, in main] The door over every request, and the text limits",
-      "milestone": "M1",
-      "kind": "test",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Two functions of the merged door over all recorded requests, with the expected answers in the brief, and one small pure file: sonnet at medium with an opus review that looks for a request the door lets through and should not.",
-      "depends_on": [
-        "TADF2S04b",
-        "TADF2S04c",
-        "TADF2S04d",
-        "TADF2S04h"
-      ],
-      "covers": [
-        "Q41.1550",
-        "Q41.1552"
-      ],
-      "checks": [
-        "node autobuild/steps/tadf2-checks.mjs needs TADH TADK",
-        "node autobuild/steps/tadf2-checks.mjs untouched",
-        "node autobuild/steps/tadf2-checks.mjs scope TADF2S04g",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S04g 'For the screens:' 'Rule 14:' 'Provides:' 'The door refuses:'",
-        "node autobuild/steps/tadf2-checks.mjs verified TADF2S04g",
-        "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/merged.test.ts packages/server/test/advertising/platforms/meta/texts.test.ts",
-        "pnpm test packages/server/test/advertising/platforms/meta",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "autobuild/steps/tadf2-checks.mjs",
-        "autobuild/specs",
-        "packages/server/test/advertising/platforms/meta/cases",
-        "packages/server/test/advertising/platforms/meta/fields.json",
-        "packages/ads",
-        "packages/ads-text",
-        "packages/ads-wire-meta",
-        "packages/server/src/advertising/transport",
-        "packages/server/src/advertising/platforms/meta/countries.ts",
-        "packages/server/src/advertising/platforms/meta/names.ts",
-        "packages/server/src/advertising/platforms/meta/fresh.ts",
-        "packages/server/src/advertising/platforms/meta/person.ts",
-        "packages/server/src/advertising/platforms/meta/cap.ts"
       ],
       "skip_verify": true
     },
