@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016RdqYjSk8pGBf5cNjvpq4C",
   "lean": true,
-  "current": {
-    "id": "T12HS03b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "67e82d002e3e4920de7fd4d83265ad1857b7163f",
-    "issued": false,
-    "issued_at": "2026-12-25T18:53:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -156,8 +147,16 @@
       "review": "applied"
     },
     "T12HS03b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T20:04:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/kpi/payments.mjs",
+        "tools/kpi/test/payments-clock.test.ts"
+      ]
     }
   },
   "known": [
@@ -192,5 +191,6 @@
     "T12HS19"
   ],
   "watchdog": "trig_01ASCpkdMoH1kVLoAZGyJw7S",
-  "runner_started_at": "2026-12-25T01:57:29Z"
+  "runner_started_at": "2026-12-25T01:57:29Z",
+  "reason": "the worker bundle of KWS20, then the full verify"
 }
