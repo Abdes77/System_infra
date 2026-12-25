@@ -12,8 +12,11 @@
 // The parser works in memory without a pause, and some made-up files of the allowed size keep it
 // busy for several seconds. So it reads through `TurnBlob`, which lets the other requests of the
 // process run in between and ends the work after `MAX_READS` pieces (the same on every machine) or
-// `MAX_WORK_MS` of its own time. It also ends a file that starts with more than `MAX_TAGS` ID3 tags:
-// the parser unpacks each with an allowance of its own, whatever kind of sound follows them.
+// `MAX_WORK_MS` of its own time. That time is processor time of this thread, not time on the clock:
+// on a machine with ten busy processes a processor the clock ran 700 ms while two minutes of a
+// browser's recording were read in 65 ms of work, and the recording was refused. It also ends a
+// file that starts with more than `MAX_TAGS` ID3 tags: the parser unpacks each with an allowance of
+// its own, whatever kind of sound follows them.
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { fileTypeFromBuffer } from 'file-type';
 import { type IFormat, parseBlob, TrackType } from 'music-metadata';
@@ -28,11 +31,15 @@ export const MAX_SOUND_BYTES_PER_SECOND = 50_000;
 
 /** The pieces a parser may read; two minutes of WebM as a browser records it are about 12,400. */
 const MAX_READS = 40_000;
-/** The parser's own time, for work without many reads; two minutes take about a tenth of a second. */
+/**
+ * The parser's own time, for work without many reads, in processor time (`workedMs`); two minutes
+ * take about a tenth of a second.
+ */
 const MAX_WORK_MS = 700;
 /**
- * The fewest turns before the time counts. The clock also runs while a busy machine gives this process
- * no processor; time that is gone after a few turns says something about the machine, not the file.
+ * The fewest turns before the time counts. The same work takes more processor time where the
+ * processors are shared (measured: 1.6 times); time that is gone after a few turns says something
+ * about the machine, not the file.
  */
 const MIN_TURNS = 12;
 /** How long the parser works before the other requests get their turn. */
@@ -145,6 +152,15 @@ async function formatOf(bytes: Uint8Array, contentType: SoundType): Promise<IFor
   }
 }
 
+/**
+ * The processor time this thread has used, in milliseconds: it stands still while another process
+ * has the processor. Node before 22.19 knows only the time of the whole process.
+ */
+function workedMs(): number {
+  const { user, system } = process.threadCpuUsage?.() ?? process.cpuUsage();
+  return (user + system) / 1000;
+}
+
 /** The bytes as the parser reads them, piece by piece: here it pauses, and here it is stopped. */
 class TurnBlob extends Blob {
   readonly #bytes: Uint8Array;
@@ -155,7 +171,9 @@ class TurnBlob extends Blob {
   #formats = 0;
   #turns = 0;
   #worked = 0;
+  /** When the parser last got its turn: on the clock, for the next pause, and in processor time. */
   #since = performance.now();
+  #workedAt = workedMs();
 
   constructor(bytes: Uint8Array, contentType: SoundType, stop: AbortController) {
     super();
@@ -204,14 +222,18 @@ class TurnBlob extends Blob {
     return false;
   }
 
-  /** Only the time between two pauses counts: a busy server refuses nobody's sound. */
+  /**
+   * Only the processor time between two pauses counts: neither the other requests' turns nor the
+   * time another process had the processor, so a busy server refuses nobody's sound.
+   */
   async #turn(): Promise<void> {
     this.#turns += 1;
-    this.#worked += performance.now() - this.#since;
+    this.#worked += workedMs() - this.#workedAt;
     if (this.#worked > MAX_WORK_MS && this.#turns >= MIN_TURNS) this.#stop.abort();
     this.#stop.signal.throwIfAborted();
     await nextTurn();
     this.#since = performance.now();
+    this.#workedAt = workedMs();
   }
 }
 

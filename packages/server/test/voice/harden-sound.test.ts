@@ -356,6 +356,25 @@ describe('files made to cost', () => {
       Array.from({ length: 8 }, (_, i) => (i % 4 ? 'audio/webm 60' : 'sound_kind')),
     );
   }, 30_000);
+
+  it('a machine that gives this process a fiftieth of a processor refuses no recording: the work is counted in processor time', async () => {
+    // Two minutes as a browser records them: about 12,400 pieces and 40 to 90 ms of work. With ten
+    // busy processes a processor the clock ran over 700 ms meanwhile, and the recording was refused
+    // (the review of the merge of main). Here the clock runs fifty times as fast as the work.
+    const recording = webm({ seconds: 120, blockBytes: 80 });
+    const real = performance.now.bind(performance);
+    const from = real();
+    const clock = vi
+      .spyOn(performance, 'now')
+      .mockImplementation(() => from + (real() - from) * 50);
+    try {
+      expect(await outcome(recording)).toBe('audio/webm 120');
+      // Live: on that clock the reading took longer than a file may work.
+      expect(performance.now() - from).toBeGreaterThan(700);
+    } finally {
+      clock.mockRestore();
+    }
+  }, 30_000);
 });
 
 // ---------- headers that lie ----------

@@ -32,6 +32,30 @@ let ws: Awaited<ReturnType<typeof seedTenant>>;
 const speaker = `speaker-${newId()}@example.test`;
 /** A file of another kind, to be there as before. */
 const attachment = { id: newId(), bytes: Buffer.from('an ordinary file') };
+/**
+ * Rows of the dated log tables (T11A), where a database writes its log once it is switched: in
+ * each, one about a recording and one about something else. This run writes the other two tables.
+ */
+const dated = {
+  audit: { recording: newId(), other: newId() },
+  event: { recording: newId(), other: newId() },
+};
+/** Writes one row of each dated log table: an audit row about `kind`, an event of `topic`. */
+const logged = (ids: { audit: string; event: string }, kind: string, topic: string) =>
+  Promise.all([
+    asMigrator(
+      ws.tenantId,
+      `insert into tenant.audit_log_v2 (tenant_id, id, action, object_kind, object_id)
+       values ($1::uuid, $2::uuid, $3, $4, $1::uuid::text)`,
+      [ws.tenantId, ids.audit, topic, kind],
+    ),
+    asMigrator(
+      ws.tenantId,
+      `insert into tenant.outbox_v2 (tenant_id, id, topic, payload, processed_at)
+       values ($1::uuid, $2::uuid, $3, '{}'::jsonb, now())`,
+      [ws.tenantId, ids.event, topic],
+    ),
+  ]);
 
 beforeAll(async () => {
   vi.stubEnv('FILES_S3_BUCKET', '');
@@ -82,6 +106,7 @@ const countsOf = (entries: Map<string, Buffer>) =>
 it('holds neither the bytes of a recording nor a line about it, and everything else', async () => {
   const client = testApp().as(await signInAs(speaker, ws.host), ws.host);
   await setKeeping(ws.tenantId, true);
+  await logged({ audit: dated.audit.other, event: dated.event.other }, 'note', 'note.kept');
   const before = await exported();
 
   const sound = wav(1);
@@ -105,6 +130,12 @@ it('holds neither the bytes of a recording nor a line about it, and everything e
     [ws.tenantId],
   );
   expect(events?.n).toBe(5);
+  // The same in the dated tables, as a switched database has them.
+  await logged(
+    { audit: dated.audit.recording, event: dated.event.recording },
+    'voice_recording',
+    'voice.recording.kept',
+  );
 
   const after = await exported();
   expect([...after.keys()].filter((name) => name.includes('voice_recordings'))).toEqual([]);
@@ -115,6 +146,16 @@ it('holds neither the bytes of a recording nor a line about it, and everything e
   }
   for (const about of [MARKER, 'voice_recording', 'voice.recording']) {
     expect(text).not.toContain(about);
+  }
+  // The dated tables are in the archive, without their rows about a recording.
+  for (const [table, ids] of [
+    ['audit_log_v2', dated.audit],
+    ['outbox_v2', dated.event],
+  ] as const) {
+    const held = tableLines(after, table).map((r) => r.id);
+    expect(held, table).toContain(ids.other);
+    expect(held, table).not.toContain(ids.recording);
+    expect(text, table).not.toContain(ids.recording);
   }
 
   // The same entries as without a recording, and in each table of the workspace the same rows.
