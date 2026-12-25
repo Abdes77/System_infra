@@ -1,0 +1,1475 @@
+{
+  "version": 1,
+  "project": "erp-final-TS7E",
+  "branch": "claude/final-build-ts7e",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiKxpg1JxujGJq9GFo",
+  "requirements": {
+    "Q31.60": "Marks: the platform tables of the region sync and triggers on every table the runtime, billing state, seats and host lookup read; EU tenants leave none; the statements of an EU request pinned",
+    "Q31.61": "Platform functions: claim, snapshot, settle, reconcile, setup; inbound usage, sessions, events; tenancy §3 rows",
+    "Q31.62": "Region store: schema region with functions, safe in any order and twice; regionStore in @erp/db; tenancy §1.4",
+    "Q31.63": "Sender: signed deliveries within a minute, back-off, hourly full round at 5,000 tenants, heartbeat, regionSyncNow, a stop without a deployment",
+    "Q31.64": "Receiver: POST /api/internal/region/apply, only the control plane’s signature, regional deployments only",
+    "Q31.65": "Provisioning’s tenant part runs in the region; withCrossRegion is gone; tenancy §4.1",
+    "Q31.66": "Request path from the copies with REGION_READS=copies, a stored switch per tenant and for all; KRG6: 0 platform statements; 503 for managing procedures; tenancy §4.1, §4.2",
+    "Q31.67": "Sessions checked in the region with the same refusals; copies follow sign-in, sign-out and member changes at once; tenancy §6.10",
+    "Q31.68": "Usage, touches, sign-outs and events go back to the control plane, signed, repeatable",
+    "Q31.69": "Loops and the cron of a region work with the platform away",
+    "Q31.70": "pnpm kpi:regions, pnpm region:status, one browser test",
+    "Q31.71": "The isolation cases of design 5.5 and the repairs of the reviews; K1 0, K2 100 %",
+    "Q31.72": "Documents, added lines only"
+  },
+  "kpis": [
+    {
+      "id": "KRG2",
+      "name": "Region guard",
+      "target": "100 % of its cases, now without an exception",
+      "how": "pnpm test packages/server/test/isolation/regions.test.ts",
+      "step": "TS7ES11"
+    },
+    {
+      "id": "KRG3",
+      "name": "North American signup",
+      "target": "passes, the tenant part made in the region",
+      "how": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
+      "step": "TS7ES06b"
+    },
+    {
+      "id": "KRG4",
+      "name": "Delivery",
+      "target": "change to copy at most 65 s with the 60 s cron; delivery at most 5 s at p95",
+      "how": "pnpm kpi:regions --gate --quick in the gate of TS7ES10a; the full run with --log in TS7ES12",
+      "step": "TS7ES12"
+    },
+    {
+      "id": "KRG5",
+      "name": "Control plane away",
+      "target": "0 failed of at least 1,000 reads and saves over 10 minutes",
+      "how": "pnpm kpi:regions --gate --log, full run in TS7ES12, half with refused and half with silent connections (--quick: 1 minute, in the gates before)",
+      "step": "TS7ES12"
+    },
+    {
+      "id": "KRG6",
+      "name": "Platform reads on the request path",
+      "target": "0",
+      "how": "pnpm test packages/server/test/regions/no-platform-reads.test.ts",
+      "step": "TS7ES08c"
+    },
+    {
+      "id": "KRG7",
+      "name": "Removals reach the region",
+      "target": "within 65 s; at once after tenants.close",
+      "how": "pnpm kpi:regions --gate, as KRG4, read from the answer of a process that did not take the delivery",
+      "step": "TS7ES12"
+    },
+    {
+      "id": "KRG10",
+      "name": "5,000 regional tenants",
+      "target": "a full round of deliveries within 60 minutes with answers after 100 ms and 100 fresh marks a minute beside it",
+      "how": "pnpm test packages/server/test/regions/sender-scale.test.ts and pnpm kpi:regions --gate",
+      "step": "TS7ES12"
+    },
+    {
+      "id": "KRG11",
+      "name": "Cost for the EU",
+      "target": "no statement more per ordinary request; at most 1 ms more per session insert (median)",
+      "how": "pnpm test packages/server/test/regions/eu-statements.test.ts (numbers fixed before the first migration of the track) and pnpm kpi:regions --gate",
+      "step": "TS7ES12"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; every tenant table and procedure covered",
+      "how": "pnpm kpi:k1 --gate in the gates of TS7ES02b, TS7ES03b, TS7ES03c, TS7ES06b, TS7ES08b and TS7ES11, and in the strict run",
+      "step": "TS7ES11"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate in TS7ES08a, TS7ES08b, TS7ES11 and the strict run",
+      "step": "TS7ES11"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate with the six migrations, and in the strict run",
+      "step": "TS7ES03b"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7",
+      "target": "not worse than main",
+      "how": "pnpm kpi:k3 --gate and pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7; the gate compares with main’s autobuild/kpi.json",
+      "step": "TS7ES12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The platform side: marks and functions"
+    },
+    {
+      "id": "M2",
+      "title": "Copies, delivery and provisioning in the region, joined on real processes"
+    },
+    {
+      "id": "M3",
+      "title": "The region answers by itself: reads, sessions, reports, measured with the control plane cut"
+    },
+    {
+      "id": "M4",
+      "title": "Attacks and repairs, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TS7ES01",
+      "title": "Marks: the platform notes what a region must be told",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Triggers on the tables of every sign-in and tenant change: one that is missing or that fails breaks removals or sign-in; Fable reviews because it decides whether a revoked right reaches a region.",
+      "depends_on": [],
+      "covers": [
+        "Q31.60"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions/triggers.test.ts packages/db/test/regions/marks.test.ts packages/server/test/regions/eu-statements.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/security packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES01.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES02a",
+      "title": "Platform functions: the queue of what a region must be told",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Definer functions with leases, folding and exact settling under concurrency: a removal lost here keeps a revoked session alive in a region; Fable review: tenant isolation and a frozen clause.",
+      "depends_on": [
+        "TS7ES01"
+      ],
+      "covers": [
+        "Q31.61"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions/queue-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/security",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES02a.review.md\"",
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES02a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES02b",
+      "title": "Platform functions: the present state of one tenant for its region",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Definer functions the client role may call that read members, sessions and sealed credentials of tenants; Fable review: tenant isolation and a frozen clause.",
+      "depends_on": [
+        "TS7ES02a"
+      ],
+      "covers": [
+        "Q31.61"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions/snapshot-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/security",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES02b.review.md\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES02b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES02c",
+      "title": "Platform functions: what a region reports back",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lets another deployment change billed usage and lengthen sessions, repeatable without counting twice; Fable review: isolation and sign-in.",
+      "depends_on": [
+        "TS7ES02b"
+      ],
+      "covers": [
+        "Q31.61",
+        "Q31.68"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions/report-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/security",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES02c.review.md\"",
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES02c.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "packages/db/migrations/platform/3123_region_snapshot_functions.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES03a",
+      "title": "The region store: the tables, and applying a delivery",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The copies sign-in will be checked against, written in any order by repeated messages: the hardest rules of the track are in one SQL function; Fable review: isolation and sign-in.",
+      "depends_on": [
+        "TS7ES02b",
+        "TS7ES02c"
+      ],
+      "covers": [
+        "Q31.62"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions/store.test.ts packages/db/test/regions/store-catalog.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts packages/db/test/security packages/db/test/tenant-tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES03a.review.md\"",
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES03a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
+        "packages/db/migrations/platform/3124_region_report_functions.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES03b",
+      "title": "The region store: usage, what is owed to the control plane, shared data, cleaning",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Quotas and billed usage are counted from two sides here, and what a region owes must survive a cut at any point; Fable review: tenant isolation.",
+      "depends_on": [
+        "TS7ES03a"
+      ],
+      "covers": [
+        "Q31.62",
+        "Q31.68"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts packages/db/test/security packages/db/test/tenant-tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TS7ES03b pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES03b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
+        "packages/db/migrations/platform/3124_region_report_functions.sql",
+        "packages/db/migrations/tenant/3121_region_store.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES03c",
+      "title": "regionStore: the home database from TypeScript",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Opens a tenant database by a new way and repeats the billing rules in TypeScript, on which locking a tenant depends; Fable review: tenant isolation.",
+      "depends_on": [
+        "TS7ES03b"
+      ],
+      "covers": [
+        "Q31.62",
+        "Q31.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/regions packages/db/test/write-path",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES03c.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES04",
+      "title": "The sender: marks become signed deliveries",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrent delivery with leases, back-off and a time budget across three packages, proven at 5,000 tenants; no right is decided here, so an Opus review.",
+      "depends_on": [
+        "TS7ES02b"
+      ],
+      "covers": [
+        "Q31.63"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/regions packages/server-admin/test/tenants packages/server-admin/test/lifecycle",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES04.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/regions",
+        "packages/db/migrations",
+        "packages/server/test/regions/eu-statements.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES05",
+      "title": "The receiver: a region takes signed orders",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An open route that takes orders about sessions, members and tenants from outside; Fable review: isolation and sign-in.",
+      "depends_on": [
+        "TS7ES03c",
+        "TS7ES04"
+      ],
+      "covers": [
+        "Q31.64"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/regions/apply-route.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES05.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/regions",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES06a",
+      "title": "Provisioning in two halves",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Takes the signup of every customer apart without changing it, in sign-in hooks, the audit log and the grant of the owner’s admin role; Fable review: sign-in and permissions.",
+      "depends_on": [
+        "TS7ES01"
+      ],
+      "covers": [
+        "Q31.65"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/provision-tenant.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/regions packages/server/test/signup packages/server-admin/test/tenants",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES06a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/server/test/regions/provision.test.ts",
+        "packages/server/test/signup"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES06b",
+      "title": "A regional workspace is made in its region; the guard has no exception left",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins sender, receiver and provisioning on real processes and removes the one exception of the region guard; Fable review: tenant isolation and a frozen clause.",
+      "depends_on": [
+        "TS7ES04",
+        "TS7ES05",
+        "TS7ES06a"
+      ],
+      "covers": [
+        "Q31.65",
+        "Q31.64"
+      ],
+      "checks": [
+        "test ! -e packages/db/src/region-scope.ts",
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/regions packages/db/test/regions packages/server-admin/test/tenants packages/server/test/signup tools/dev/test/regions-stack.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 600
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES06b.review.md\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES06b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/regions",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES07a",
+      "title": "Tenant data answered in the region, with a switch",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes where every caller of platformApi gets tenant state, with a switch per tenant and two frozen clauses; Fable review: tenant isolation.",
+      "depends_on": [
+        "TS7ES03c"
+      ],
+      "covers": [
+        "Q31.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/regions/region-reads.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/regions packages/server/test/request-path packages/server/test/tenant-domain packages/server/test/limits",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES07a.review.md\"",
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES07a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/registry.ts",
+        "packages/server/test/regions/eu-statements.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES07b",
+      "title": "Shared platform data in the region, and pnpm region:switch",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A command that decides when a region trusts its copies, and shared data kept and renewed there; no right of a person is decided, so an Opus review.",
+      "depends_on": [
+        "TS7ES07a",
+        "TS7ES04"
+      ],
+      "covers": [
+        "Q31.66",
+        "Q31.63"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/regions packages/server/test/regions tools/regions/test",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES07b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/server/test/regions/eu-statements.test.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES07c",
+      "title": "Database addresses and loops without the platform",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides which database a client process opens and what the role check may pass over; Fable review: tenant isolation.",
+      "depends_on": [
+        "TS7ES07a",
+        "TS7ES05"
+      ],
+      "covers": [
+        "Q31.66",
+        "Q31.69"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/registry packages/db/test/regions packages/db/test/hosting packages/db/test/role-safety packages/jobs/test tools/standby/test/hosting.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/regions packages/server/test/signup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES07c.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/server/test/regions/eu-statements.test.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES08a",
+      "title": "Sessions are checked in the region",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A second way to accept a session cookie must refuse everything the first refuses; Fable review: sign-in.",
+      "depends_on": [
+        "TS7ES07c",
+        "TS7ES05"
+      ],
+      "covers": [
+        "Q31.67"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/regions/session.test.ts packages/server/test/regions/session-parity.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/auth packages/server/test/request-path",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 600
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES08a.review.md\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES08a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/server/test/auth",
+        "packages/db/migrations",
+        "packages/server/test/regions/eu-statements.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES08b",
+      "title": "Copies follow what happens in the region",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Touches each place where a session or a membership begins or ends, and decides when a sign-in fails; Fable review: sign-in and permissions.",
+      "depends_on": [
+        "TS7ES08a"
+      ],
+      "covers": [
+        "Q31.67"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth packages/server/test/regions packages/server/test/handoff.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES08b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/server/test/regions/eu-statements.test.ts",
+        "packages/server/test/auth",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES08c",
+      "title": "Working while the platform is away: refused or silent",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Time limits on every platform connection of a region and the last platform reads of a request (KRG6); sign-in runs over the same connections, so a Fable review.",
+      "depends_on": [
+        "TS7ES08b",
+        "TS7ES07b"
+      ],
+      "covers": [
+        "Q31.66",
+        "Q31.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/regions/no-platform-reads.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/auth packages/server/test/regions packages/db/test/regions tools/regions/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES08c.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/server/test/regions/eu-statements.test.ts",
+        "packages/server/test/auth",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES09",
+      "title": "Reports to the control plane, and the regional cron",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An open route that lengthens sessions and writes billed usage, and a cron that must work while the EU is away: across packages, so opus at high; Fable review: sign-in and isolation.",
+      "depends_on": [
+        "TS7ES05",
+        "TS7ES07b",
+        "TS7ES08c"
+      ],
+      "covers": [
+        "Q31.68",
+        "Q31.69"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/regions/push.test.ts packages/server/test/regions/regional-cron.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/jobs/test packages/server/test/background",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES09.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/regions",
+        "packages/server/test/regions/eu-statements.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES10a",
+      "title": "Measures: pnpm kpi:regions and pnpm region:status",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Runs five processes and a cut database and must measure what it claims; an Opus reviewer checks that each number can fail.",
+      "depends_on": [
+        "TS7ES06b",
+        "TS7ES08c",
+        "TS7ES09"
+      ],
+      "covers": [
+        "Q31.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/kpi/test/regions.test.ts tools/regions/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:regions --gate --quick",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES10a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES10b",
+      "title": "One browser test: working while the EU is away",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The whole as a customer meets it, on real processes with a browser; seams need judgment, no right is decided, so an Opus review.",
+      "depends_on": [
+        "TS7ES10a"
+      ],
+      "covers": [
+        "Q31.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e:regions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test tools/checks/test/e2e-gate tools/dev/test/regions-stack.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES10b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES11",
+      "title": "Isolation cases, and what the reviews left open",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks that must really attack, and the one review that reads an order and a request from end to end (REQUIREMENTS section 12); Fable review: isolation, sign-in, permissions.",
+      "depends_on": [
+        "TS7ES10b"
+      ],
+      "covers": [
+        "Q31.71"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
+          "timeout_s": 600
+        },
+        "for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do grep -q \"regions: case $n \" packages/server/test/isolation/regions.test.ts || { echo \"case $n is missing\"; exit 1; }; done",
+        {
+          "cmd": "pnpm test packages/db/test/regions packages/server/test/regions packages/server-admin/test/tenants packages/jobs/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch --unshallow origin",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:regions --gate --quick",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES11.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
+        "packages/db/migrations/platform/3124_region_report_functions.sql",
+        "packages/db/migrations/tenant/3121_region_store.sql",
+        "packages/db/migrations/tenant/3125_region_store_functions.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES12",
+      "title": "Acceptance: run and record",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records and computes every changed timeout and KPI against main, so no review.",
+      "depends_on": [
+        "TS7ES11"
+      ],
+      "covers": [
+        "Q31.60",
+        "Q31.61",
+        "Q31.62",
+        "Q31.63",
+        "Q31.64",
+        "Q31.65",
+        "Q31.66",
+        "Q31.67",
+        "Q31.68",
+        "Q31.69",
+        "Q31.70",
+        "Q31.71"
+      ],
+      "checks": [
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES12.md",
+        "node -e \"const j=require('./.tmp/verify/vitest.json');process.exit(j.success&&j.testResults.length>1200?0:1)\"",
+        "node -e \"const t=1e3*require('child_process').execSync('git log -1 --format=%ct');const o=require('./docs/acceptance/suites.json');const n='regions-guard regions-signup regions-messages registry hosting test:replica standby rehearse:standby test:pwa kpi:k1 kpi:k2 kpi:k4 frozen:reviewed e2e-gate:reviewed test:e2e'.split(' ');const b=n.filter(i=>!o.some(s=>s.id===i&&Date.parse(s.at)>t&&s.result==='pass'));if(b.length){console.error('not pass: '+b.join(', '));process.exit(1)}\"",
+        "node -e \"const x=require('child_process').execSync,f=p=>JSON.parse(require('fs').readFileSync(p)),n=f('tools/accept/suites.json').suites,w=JSON.parse(x('git show HEAD:tools/accept/suites.json')).suites,m=f('docs/acceptance/suites.json'),b=[];if(n.length!==w.length)b.push('suites added or removed');for(const s of n){const o=w.find(o=>o.id===s.id),k=m.find(k=>k.id===s.id);if(!o||s.minPassed!==o.minPassed||s.command!==o.command||s.extras!==o.extras){b.push(s.id+' changed');continue}if(o.timeout===s.timeout)continue;if(s.timeout>o.timeout&&s.id!=='regions-guard')b.push(s.id+' raised');if(!k||k.result!=='pass'||s.timeout<1.5*k.seconds)b.push(s.id+' under 1.5 x measured')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
+        "node -e \"const x=require('child_process').execSync,r=p=>require('fs').readFileSync(p,'utf8'),n=JSON.parse(r('autobuild/kpi.json')),w=JSON.parse(x('git show origin/main:autobuild/kpi.json')),t=r('autobuild/reports/TS7ES12.md'),b=[];for(const k of ['K3','K5','K6','K7']){const l=t.split('\\n').find(l=>l.startsWith(k+': '));if(!l){b.push(k+' has no line in the report');continue}if(l.includes('not measured'))continue;const a=n[k],o=w[k];if(!a||!a.pass)b.push(k+' misses its target');else if(k==='K7'?a.value<o.value:k==='K6'?a.value.navP95Ms>o.value.navP95Ms*1.25+5||a.value.shellKb>o.value.shellKb+0.5:a.value>o.value*1.25+0.5)b.push(k+' is worse than main')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
+        "grep -q \"^Test time: \" autobuild/reports/TS7ES12.md",
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "pnpm test tools/accept/test",
+          "timeout_s": 900
+        },
+        "for k in KRG2 KRG3 KRG4 KRG5 KRG6 KRG7 KRG10 KRG11; do grep -Eq \"^\\|[^|]*\\| *TS7ES12 *\\| *$k *\\|\" docs/KPI_LOG.md || { echo \"no row of TS7ES12 for $k\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e:regions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "tools/db",
+        "tools/dev",
+        "tools/regions",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "package.json",
+        "playwright.config.ts",
+        "docs/contracts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES13",
+      "title": "Documents of track TS7E, added lines only",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what the code and the reports say; the gate counts removed lines and headings, and an Opus reviewer compares every sentence with the code.",
+      "depends_on": [
+        "TS7ES12"
+      ],
+      "covers": [
+        "Q31.72"
+      ],
+      "checks": [
+        "B=$(git merge-base HEAD origin/main); git diff --numstat $B -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md | awk '$2>0{b=1;print}END{exit b}'",
+        "for h in \"Switch a region to its copies\" \"Deliveries to a region are late\" \"The EU is unreachable: what North American customers can do\" \"Change a signing key\" \"The home database was restored or switched over\"; do grep -q \"^## $h\" docs/RUNBOOK.md || { echo \"$h\"; exit 1; }; done",
+        "grep -q \"Regional copies\" docs/ARCHITECTURE.md && grep -q \"^## Read platform data on the request path\" docs/HOWTO.md && grep -q \"9.TS7E-1\" docs/HUMAN_TODO.md && grep -q \"^## Final build, track TS7E\" docs/BUILD_REPORT.md",
+        "node tools/checks/report.mjs",
+        "node tools/checks/runbook.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "tools",
+        "package.json",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "docs/acceptance",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

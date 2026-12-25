@@ -1,0 +1,43 @@
+# TS7ES09 · Reports to the control plane, and the regional cron
+
+## Outcome
+Usage, session touches, sign-outs and first openings made in a region reach the control plane; the region's cron keeps its copies clean and works while the EU is away (Q31.68, Q31.69; design 2.29, 2.30).
+
+## Read
+- autobuild/SPEC.md "Corrections" C7, C8, C12, C14, C23, C24, C27, C29; docs/design/part-31.md 2.29, 2.30, 5.5
+- packages/server/src/regions/{sync-sweep,apply-route,endpoints}.ts, cron.ts, routes/cron.ts and each job of `jobs`; packages/jobs/src/{run,schedules,drain}.ts
+- `region_report` in packages/db/migrations/platform/3124_region_report_functions.sql; `push_take`, `push_done`, `lease_take` in packages/db/migrations/tenant/3125_region_store_functions.sql; tools/regions/tcp-gate.mjs
+
+## Owns
+- packages/server/src/regions/{push,usage-route}.ts (new), routes/index.ts, routes/cron.ts, the jobs that must not stop the call; .env.example
+- packages/server/test/regions/{push,regional-cron}.test.ts; packages/server/test/isolation/regions.test.ts (delivery and cases)
+
+## Do not change
+- apply-route.ts; packages/db/migrations/**; packages/*/test/contract/**
+
+## Interfaces
+- `regionPushPass(budgetMs)`, regional only, beside the drain: every call sends touches, ended sessions and events; usage once an hour. The reason for every minute: a policy may end an idle session after 15 minutes, and an hourly push would let the platform's row run out under someone who is working. One envelope of kind `usage`, `tenantId` null, body `{ usage, touches, ended, events }` (the `p_report` of `region_report`, at most 1,000 each), signed with `REGION_SIGNING_KEY` (one `<kid>:<key>`), to `CONTROL_PLANE_URL/api/internal/region/usage`; more rows, another envelope with a later `issuedAt`. `push_done` only after `200` with `{ result: 'applied' }`. One push at a time per region: `lease_take('push', 60)` before `push_take`, so older values never travel under a newer time.
+- `POST /api/internal/region/usage`, control plane only (`404` elsewhere and without a fit `REGION_PUBLIC_KEYS`): `regionPublicKeys` with the key id of the signature gives one region and only its keys; `verifyEnvelope` with these keys, `expectTo` the control plane and `expectFrom` that region. A kind other than `usage` is `400`; a region named in the body is never read. Then one call of `region_report` (`stale`: `409`, and the region sends again with a new time). A failure is `500`, and the repeat adds nothing.
+- The regional cron also calls `region.housekeeping()` and `sharedRefresh`, and its own `REGION_SYNC_HEARTBEAT_URL` while `last_delivery` is less than 2 hours old (the round comes every hour); older: `region.copies_stale` once per call. The copies go on being served without a limit of age, by choice (C27).
+- Sweep and cursors come from the region store (TS7ES07a). A job that needs the platform (domains, email domains, billing advance, rates) fails alone: one log line per job and call, the next job runs, and after the first `isDbUnavailable` of a call the platform jobs are left out for the rest of it, so a silent platform does not use up the 20 s.
+
+## Rules
+- The code wins over this brief in names and paths, the requirement stays; say each difference in the report. Track TS6B is not merged: use nothing of it. Existing code first (autobuild/RULES.md, builder rule 14).
+- New lines at the end of docs/DECISIONS.md start `- TS7ES09: ` (choices this brief left open); never open that file whole (`tail -n 20`). Shared documents and lists get added lines only.
+- A missing, empty or unfit variable never stops a hosted app from starting. Each new variable goes into .env.example with one sentence. No log line, error or answer holds a key, a token, a sealed value or a URL with a password. No hosted service is touched.
+- Tests run beside the whole suite: own tenants, own databases (`regionScratch`, `twoRegions`), moved clocks instead of sleeps, no file over 20 seconds unless this brief says so. Long output goes to `.tmp/`. Stop every server you start.
+- The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
+
+## Done when
+- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- push.test.ts: a push repeated, cut off before the answer, and sent twice at once changes no total; two passes at once send one after the other; usage written during `push_take` goes with the next push; touches survive a refused one; usage of a day begun in the control plane; a touch keeps a session with a 15-minute limit alive for 2 hours of a moved clock on both sides; a sign-out made while the EU was away ends the platform's row; nothing of the push marks a delivery back
+- the route refuses: an unsigned body, a signed envelope of another kind, the control plane's own key, region A's key with region B's name, an older time, a foreign tenant's rows (skipped, the others applied), any call in a regional deployment; a key id under two regions closes it
+- regional-cron.test.ts, with the platform refused and with it silent (`stall`): the outbox of North American tenants is delivered, jobs and housekeeping run, the answer comes within 20 s; no delivery for 2 hours stops the heartbeat; the platform back: the next call pushes what waited
+- `DELIVERIES` has the route; `pnpm test packages/server/test/isolation/regions.test.ts packages/jobs/test packages/server/test/background` exits 0
+
+## Out of scope
+Measuring (TS7ES10a).
+
+## For the reviewer
+- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- With region A's private key, what can be changed in the control plane? It must be its own tenants' usage and unrevoked sessions, no more. Is any row lost or counted twice when the process dies between each two lines of the push?

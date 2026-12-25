@@ -1,0 +1,46 @@
+# TS7ES07c · Database addresses and loops without the platform
+
+## Outcome
+A regional process, also one just started, opens its tenants' databases, walks its tenants and passes its health check while the platform database is away (Q31.66, Q31.69; KRG5's base).
+
+## Read
+- autobuild/SPEC.md "Corrections" C5, C16; docs/design/part-31.md 2.19, 2.27, 2.30
+- packages/db/src/{registry,tenant-db,region-sweep,role-safety,queue,region-reads,region-store}.ts; packages/server/src/routes/health.ts; packages/jobs/src/{run,schedules}.ts
+- packages/db/test/registry/*.test.ts, packages/db/test/regions/{role-safety,guard}.test.ts
+
+## Owns
+- packages/db/src/{registry,tenant-db,region-sweep,role-safety,region-reads}.ts; packages/server/src/routes/health.ts, procedures/signup.ts (the source in two calls)
+- packages/db/test/regions/home-only.test.ts, packages/server/test/regions/health-home.test.ts (new)
+
+## Do not change
+- `guardRegion` and the order guard, then connection; packages/*/test/contract/**; existing cases of the files under Read
+
+## Interfaces
+- In copies mode `databases_list`, `database_region` and `database_endpoint` come from the region store, so `registry.ts` keeps its caches and rules. The credential is still opened with `DATABASE_SECRET_KEYS`; nothing is stored opened. A database missing from the copy is unknown, never asked of the platform.
+- Copies mode here is the rule of TS7ES07a, decided at each call: `all` of the stored switch for the three above, also the tenant's own entry for `databaseIdOf`, which then asks the platform.
+- `regionsOffered` asks which databases take new tenants, of every region: its two calls in procedures/signup.ts pass `platformApi(undefined, undefined, { source: 'platform' })`, since a signup is made in the control plane.
+- `databaseIdOf`, client role: `region.tenant_database`, cached 60 s (Q31.66's `setTenantDatabaseSource` is not needed: the source is chosen per call like every other). `TenantMovedError` and `TenantNotHostedError` look it up again as today.
+- The home database itself is opened by its environment URL first, so no circle: the store never asks the registry when that URL is set.
+- `assertSafeDbRole('client')` in copies mode: a platform that does not answer is logged (`db.role_unchecked`) and refuses nothing; an unsafe role on it still refuses. `GET /api/health` in copies mode pings the home database and says `{ ok: true, region, controlPlane: 'reachable' | 'unreachable' }` with `200`; the switch-over reads `ok` and `region` only.
+
+## Rules
+- The code wins over this brief in names and paths, the requirement stays; say each difference in the report. Track TS6B is not merged: use nothing of it. Existing code first (autobuild/RULES.md, builder rule 14).
+- New lines at the end of docs/DECISIONS.md start `- TS7ES07c: ` (choices this brief left open); never open that file whole (`tail -n 20`). Shared documents and lists get added lines only.
+- A missing, empty or unfit variable never stops a hosted app from starting. Each new variable goes into .env.example with one sentence. No log line, error or answer holds a key, a token, a sealed value or a URL with a password. No hosted service is touched.
+- Tests run beside the whole suite: own tenants, own databases (`regionScratch`, `twoRegions`), moved clocks instead of sleeps, no file over 20 seconds unless this brief says so. Long output goes to `.tmp/`. Stop every server you start.
+- The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
+
+## Done when
+- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- home-only.test.ts: with the platform URL at a closed port and all caches empty, a tenant in `na1` and one in a second North American database are read and written, `sweepLocalTenants`, `localDatabaseIds` and `localDispatchIds` answer; after 6 minutes of a moved clock (credential cache over) still so
+- a changed credential reaches a running process by a `databases` delivery; a database of another region in the copy is refused by the guard; a retired one is not opened; `signup.regions` answers the same in copies mode as before
+- health-home.test.ts: `200` with the platform away, `503` with the home database away, unsafe role `503`; EU answers unchanged byte for byte
+- `pnpm test packages/db/test/registry packages/db/test/regions packages/db/test/hosting packages/db/test/role-safety packages/jobs/test tools/standby/test/hosting.test.ts` exits 0
+- `pnpm test:contract packages/db/test/contract` and eu-statements.test.ts (`pnpm test packages/server/test/regions packages/server/test/signup`) exit 0
+
+## Out of scope
+Sessions; the cron's own jobs (TS7ES09).
+
+## For the reviewer
+- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- Does the guard still decide from a region nobody but the control plane can write? What happens to a tenant whose copy names a database that the copy of the databases does not hold?

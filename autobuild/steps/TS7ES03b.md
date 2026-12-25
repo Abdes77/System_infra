@@ -1,0 +1,50 @@
+# TS7ES03b · The region store: usage, what is owed to the control plane, shared data, cleaning
+
+## Outcome
+The home database counts usage, keeps what still has to be reported until it was taken, holds platform data of no tenant, and cleans itself (Q31.62; design 2.27, 2.29, 3.5).
+
+## Read
+- autobuild/SPEC.md "Corrections" C5 to C8, C23, C26; docs/design/part-31.md 2.27, 2.29, 3.5
+- packages/db/migrations/tenant/3121_region_store.sql and autobuild/reports/TS7ES03a.md; `usage_add`, `usage_now` (0620), and TS7ES02c's `region_report`
+- packages/db/test/regions/{store,store-catalog}.test.ts
+
+## Owns
+- packages/db/migrations/tenant/3125_region_store_functions.sql; packages/db/test/regions/store-usage.test.ts (new), store-catalog.test.ts; packages/db/test/client-role.extras.json; packages/server/test/isolation-inputs/definer-functions.ts (an entry per function: definer-temp-types.test.ts fails without); docs/DECISIONS.md
+
+## Do not change
+- 3121 and every other migration; packages/*/test/contract/**
+
+## Interfaces
+By the rules for functions of TS7ES03a (search path, grant, tenant set and put back, `directory` for many tenants):
+- `usage_add(p_batch jsonb)` as `platform_api.usage_add`, into `usage`, with `set` kept
+- `usage_now(p_tenant_id)` returns the columns of `platform_api.usage_now` by its rule, over one list of days made of the copy's day rows and the region's own: with an own row of a `set` metric that row replaces the copy's of the day; otherwise the day is the copy's `value` minus its `seen` plus the own `value`; without an own row the copy's `value`. The month is that of this database's clock, so a new month starts at zero also with the control plane away
+- `event_add(p_tenant_id, p_event)`
+- `push_take(p_kind text, p_limit int)` for `usage` (rows whose `value` differs from `pushed`), `touches`, `ended` (not `pushed`), `events`: returns the items of `region_report` as jsonb, times as text with their microseconds, and leaves the rows; `push_done(p_kind text, p_rows jsonb)` gets the same items back unchanged (never through a `Date`) and stamps or removes exactly the values sent, so a push cut off is sent again and a touch or count made meanwhile stays
+- `lease_take(p_key text, p_seconds int)` boolean and `lease_end(p_key text)` over `state`: one holder at a time (the push, TS7ES09)
+- `databases_list()` (no retired ones), `database_region(p_id text)` (retired ones too), `database_endpoint(p_id text)`: columns and rules of the platform's functions of these names (3000, 3113), with `accepts_new` false and `touched_at` null, which the copy does not hold: who may take new tenants is asked of the platform (TS7ES07c)
+- `shared_get(p_key)`, `shared_put(p_key, p_value)`, `template_get(p_template_id, p_version)`, `template_put(p_template_id, p_version, p_doc)` (overwrites, other than in the design: TS7ES07b reads copies again once a day), `shared_due(p_shared_seconds int, p_template_seconds int, p_limit int)` (keys of `shared` and ids with versions of `templates` whose `fetched_at` is older, oldest first: TS7ES07b renews them), `state_get(p_key)`, `state_set(p_key, p_value)`
+- `housekeeping()`: inbox older than 7 days; ended or removed rows older than 1 day, but never one the push still owes; expired sessions without a touch the push owes; usage older than 40 days; of a tenant removed for a day every row in every table, once its usage is pushed
+
+## Rules
+- The code wins over this brief in names and paths, the requirement stays; say each difference in the report. Track TS6B is not merged: use nothing of it. Existing code first (autobuild/RULES.md, builder rule 14).
+- New lines at the end of docs/DECISIONS.md start `- TS7ES03b: ` (choices this brief left open); never open that file whole (`tail -n 20`). Shared documents and lists get added lines only.
+- No log line, error or answer holds a key, a token, a sealed value or a URL with a password. No hosted service is touched.
+- Tests run beside the whole suite: own tenants, own databases (`regionScratch`, `twoRegions`), moved clocks instead of sleeps, no file over 20 seconds unless this brief says so. Long output goes to `.tmp/`. Stop every server you start.
+- A migration committed by an earlier step is never edited: a repair is a new file. Your own may be edited inside this step only; then rebuild the local databases (docs/HOWTO.md "Add a migration").
+- The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
+
+## Done when
+- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- `pnpm db:migrate` twice, `pnpm db:migrate --target regions` and `pnpm check:migrations` exit 0
+- store-usage.test.ts, usage: the same answer as the platform's `usage_now` for a tenant counted partly there, partly here; a `set` metric and an added one before a report, after it, and after the next `tenant` body (one number each time); a month change with no delivery
+- store-usage.test.ts, push and leases: `push_done` with a touch and a count made meanwhile; a push taken and never settled is taken again; two holders of a lease
+- a case for every other function, `shared_due` with fresh and old entries of both kinds and `database_region` of a retired one among them; `housekeeping` keeps rows under a day and rows the push owes, and a day after `removed` no table holds a row of the tenant; with tenant A set, a batch of A and B leaves `app.tenant_id` at A
+- `pnpm test packages/db/test/regions packages/db/test/security` exits 0; the catalog test covers the new functions
+- `pnpm kpi:k1 --gate` exits 0; `K4_STEP=TS7ES03b pnpm kpi:k4 --gate` exits 0 with the six migrations of this track held back at its start
+
+## Out of scope
+TypeScript that calls the functions (TS7ES03c).
+
+## For the reviewer
+- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- Compare `usage_now` with 0620 line by line, then follow one count through add, push, report, delivery: is it ever counted twice or lost? Take the process away between any two calls of the push. List the functions of schema `region`: which has no test?

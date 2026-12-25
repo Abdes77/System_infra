@@ -1,0 +1,48 @@
+# TS7ES02c · Platform functions: what a region reports back
+
+## Outcome
+The control plane can take a region's usage, session extensions, sign-outs and first-open events in one step, only for tenants of that region, and a report sent twice or late changes nothing (Q31.61, third part; design 2.29).
+
+## Read
+- autobuild/SPEC.md "Corrections" C3, C7, C8, C23; docs/design/part-31.md 2.29, 3.4
+- packages/db/migrations/platform/{3120_region_sync,3122_region_queue_functions,3123_region_snapshot_functions}.sql; `usage_add`, `funnel_track` (0090), `signin_session_touch` (0501); packages/server/src/usage-sweep.ts (the metrics written with `set`)
+- how TS7ES02a and 02b wired their functions: their reports in autobuild/reports
+
+## Owns
+- packages/db/migrations/platform/3124_region_report_functions.sql; packages/db/src/{contract,platform-api}.ts (added lines)
+- packages/db/test/regions/report-functions.test.ts; the same wiring and contract files as TS7ES02b
+
+## Do not change
+- 3120, 3122, 3123; packages/*/test/contract/**
+
+## Interfaces
+- `platform_api.region_report(p_region text, p_issued_at timestamptz, p_report jsonb)` returns `applied` or `stale`, for `erp_client` only (taken from `erp_admin` by name, as in 4101; the parts from both). `p_report` is `{usage, touches, ended, events}`, each at most 1,000 items (`INVALID_LIMIT`). In one transaction, under one advisory lock per region, it runs `region_inbound_accept` (design 3.4; false: `stale`, nothing changes), then the four below; it sets `erp.region_quiet`, so nothing it writes is sent back. A report that was slow can therefore never write its older values over a newer one, and one that fails leaves nothing, not even its time.
+The parts have no grant and take only tenants served by `p_region`; other items are skipped:
+- usage, items `{tenantId, day, metric, value, set}`; `value` is the region's own total of that day. `set` true (`seats`, `records`, `storage_bytes`): `usage_daily.value = value`, and `region_usage_seen` is not written. `set` false: `usage_daily.value` grows by `value` minus what `region_usage_seen` holds, which then becomes `value`. So usage counted in the control plane earlier that day is kept, and a repeat adds 0. The same checks as `usage_add`
+- touches, items `{tenantId, sessionId, expiresAt}`: the time is cut to `absolute_expires_at` and to `idle_seconds` from the database's now, and taken when it is later than the row's; not for a support session, not for a row that does not exist. A row whose expiry has passed while the region was cut off is extended all the same
+- ended, items `{tenantId, sessionId}`: the sessions signed out in the region are deleted; no revocation is written
+- events, items `{tenantId, event}` through `funnel_track`; only `workspace_first_opened`
+
+## Rules
+- The code wins over this brief in names and paths, the requirement stays; say each difference in the report. Track TS6B is not merged: use nothing of it. Existing code first (autobuild/RULES.md, builder rule 14).
+- New lines at the end of docs/DECISIONS.md start `- TS7ES02c: ` (choices this brief left open); never open that file whole (`tail -n 20`). Shared documents and lists get added lines only.
+- No log line, error or answer holds a key, a token, a sealed value or a URL with a password. No hosted service is touched.
+- A contract change follows docs/HOWTO.md "How to change a frozen contract": only the clause named here, `pnpm contract:record`, then its `- CONTRACT` line with `review: autobuild/reports/TS7ES02c.review.md`.
+- Tests run beside the whole suite: own tenants, own databases (`regionScratch`, `twoRegions`), moved clocks instead of sleeps, no file over 20 seconds unless this brief says so. Long output goes to `.tmp/`. Stop every server you start.
+- A migration committed by an earlier step is never edited: a repair is a new file. Your own may be edited inside this step only; then rebuild the local databases (docs/HOWTO.md "Add a migration").
+- The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
+
+## Done when
+- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- `pnpm db:migrate` exits 0 twice
+- report-functions.test.ts: the same report twice, and with a later time, gives the same tables; usage of a day that already had a platform total; a `set` metric reported twice; a smaller value later (the region lost rows) never makes the day negative; a report held back until a newer one is applied changes nothing; two callers at once; a failure in the last part leaves the time and every table as before
+- sessions: a support session and a deleted session are not extended, and an expiry past a limit is cut to it; after a policy shortened the idle limit no report leaves `expires_at` later than the smaller of now plus the limit and the total limit; an ended session is gone
+- another region's tenant is skipped (a case `regions: …`); a report with all four parts leaves no row in `region_marks`, `region_pending` or `region_revocations`
+- extras, `SURFACE`, isolation inputs, tenancy §3 row with its `- CONTRACT` line; `pnpm test:contract packages/db/test/contract` exits 0
+
+## Out of scope
+The route and the push (TS7ES09).
+
+## For the reviewer
+- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- These functions let a region lengthen sessions and move usage that is billed. Try to extend a revoked, a support or a foreign session, to lower or raise another tenant's usage, and to win with two calls at once.
