@@ -83,7 +83,7 @@ or of a person outside the scope, no reply and no record field carries it, and t
 ## Owns
 
 - `packages/server/test/isolation/inbox.test.ts` (added cases), `packages/permissions/test/matrix/part-36*.ts`
-- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration (`3636_…` or the next free one; `3630` to `3636` are used, and what TINB4S08f took) for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
+- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration (`3636_…` or the next free one; `3630` to `3637` and `3734` are used) for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
 - `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (one item per open finding), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change

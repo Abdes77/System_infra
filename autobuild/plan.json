@@ -1851,8 +1851,6 @@
         "packages/server/test/inbox/leads/unconfirmed-facts.test.ts",
         "packages/server/test/inbox/leads/forged-sender.test.ts",
         "packages/server/test/procedures/inbox-send-rights.test.ts",
-        "packages/server/test/inbox/ai/stranger-in-thread.test.ts",
-        "packages/server/test/inbox/ai/visitor-bookings.test.ts",
         "packages/server/test/inbox/many-admins.test.ts"
       ]
     },

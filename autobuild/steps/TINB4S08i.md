@@ -14,14 +14,14 @@
    A send that is tried again and then arrives gives no notice. A provider that says only later that a message was not delivered is treated as the failed send it is, where the code hears of it today; where it does not, say so in the report.
 2. **A run that died for good.** A meeting booked by a turn whose worker died in its last attempt is found by the sweep, without another message of the customer, by the check TINB4S08e built (`openMeetings`), called and not written again: bounded per run, only of the run's
    tenant, and never for a turn that is still running or was written. What the reply job does with such a meeting, the sweep does.
-3. **The points the review of TINB4S08e left open** (`autobuild/reports/TINB4S08e.review.md`, F-TINB4-S08e-5 to -8, all low; the builder has their details from the orchestrator): each repaired by cause with a test that was red before, and the guards named there each get
+3. **The points the reviews of TINB4S08e and TINB4S08f left open** (their `.review.md` in `autobuild/reports/`; F-TINB4-S08e-5 to -8 and F-TINB4-S08f-3 to -5, all low; the builder has their details from the orchestrator): each repaired by cause with a test that was red before, and the guards named there each get
    a test that fails without them. One that turns out not to hold is said so, with the run that shows it.
 4. `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` say 1 to 3; the lines in `autobuild/FINDINGS.md` are closed by the orchestrator.
 
 ## Owns
 
-- The source files named under Read, a text in `packages/server/src/inbox/locales/en.json` and what its check asks for, `docs/{ARCHITECTURE,DECISIONS}.md`; an index only as a new additive migration (the next free number of `36xx`)
-- `packages/server/test/inbox/unsent-meeting.test.ts` (new, at most 20 s); `packages/server/test/inbox/ai/lost-turn.test.ts`: added cases only; `packages/server/test/isolation/inbox.test.ts`: added cases only
+- The source files named under Read, `inbox/ai/reply/{claim,generate}.ts` and `schedule/booking-callers.ts` as far as point 3 needs them, a text in `packages/server/src/inbox/locales/en.json` and what its check asks for, `docs/{ARCHITECTURE,DECISIONS}.md`; an index only as a new additive migration (the next free number of `36xx`)
+- `packages/server/test/inbox/unsent-meeting.test.ts` (new, at most 20 s); `packages/server/test/inbox/ai/{lost-turn,stranger-in-thread,visitor-bookings}.test.ts`: added cases only (these three with `unsent-meeting.test.ts` stay under 45 s together); `packages/server/test/isolation/inbox.test.ts`: added cases only
 
 ## Do not change
 
