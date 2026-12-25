@@ -88,7 +88,7 @@ The owner's words, after an audit of what was built: "building everything with h
   4. a hand-coded page, only for what cannot be a block (the builder itself, signing in, the editors of workflows, formulas and translations, and the like), with its reason written down.
 - **A module's settings are values of the settings registry**, shown by the one block that draws their form. No module gets its own settings table or its own settings form for values the registry can hold.
 - **A module's own data and operations reach the blocks by name.** A module registers the views of its data and the operations a person may run; a page chooses among them in its configuration. Configuration never names a procedure and never carries code.
-- **The hand-coded screens are counted, and the number may only go down.** The screens coded before this rule are converted (part 60). Nothing that works is dropped: a converted screen keeps its address and does what it did.
+- **The screens coded by hand although blocks could make them are counted, and that number may only go down.** A screen that cannot be a block is listed with its reason. The screens coded before this rule are converted (part 60). Nothing that works is dropped: a converted screen keeps its address and does what it did.
 
 ## 5. Versions and rollout
 

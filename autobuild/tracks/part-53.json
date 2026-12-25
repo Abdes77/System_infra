@@ -9,7 +9,9 @@
     "TIP1",
     "TIP2",
     "TIP8",
-    "TIP14"
+    "TIP14",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tfin1",
@@ -94,7 +96,9 @@
     "T18V",
     "TBUY6",
     "TIP8",
-    "TIP14"
+    "TIP14",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tfin6",
@@ -106,7 +110,10 @@
    "name": "Links to outside accounting systems behind an adapter, beside the platform's own accounting: a test before switching on, one voucher per entry, blocked entries corrected and repeated (B: 12.08, 12.09)",
    "needs": [
     "T18A",
-    "TBUY6"
+    "TBUY6",
+    "TBLK4",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tfin7",
@@ -139,7 +146,9 @@
     "TFIN13",
     "T15S",
     "TBUY6",
-    "TIP8"
+    "TIP8",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tfin9",
