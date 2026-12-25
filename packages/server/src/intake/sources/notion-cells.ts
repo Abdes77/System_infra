@@ -7,6 +7,7 @@
 // A value is found by the id of its property, never by its name, and read by its own `type`: a
 // column that was changed meanwhile gives what still fits the field, and counts the rest. The values
 // of a column cut at 25 are `gaps`; their notice stands in the row until `fill` closes the gap.
+import { parseUrl } from '@erp/egress';
 import { fromLocal } from '@erp/formula/dates';
 import { cellOf, choiceCell, cleanText, hasOption, isoTime, uniqueColumns } from './cells.ts';
 import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
@@ -481,7 +482,7 @@ function isAddress(name: string, file: Record<string, unknown>): boolean {
     if (typeof url !== 'string' || url === '') return false;
     // The host as it is written too: the parser writes `bücher.example` as `xn--…`.
     const written = WRITTEN_HOST.exec(url)?.[1] ?? '';
-    const hosts = [URL.canParse(url) ? new URL(url).host : '', written.toLowerCase()];
+    const hosts = [parseUrl(url)?.host ?? '', written.toLowerCase()];
     // The bare host is found in a name with `www.` and in one without.
     return name === url || hosts.map(bare).some((host) => host !== '' && lower.includes(host));
   });
