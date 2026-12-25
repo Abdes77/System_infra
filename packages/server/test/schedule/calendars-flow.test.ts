@@ -48,7 +48,7 @@ import { registerScheduleJobs } from '../../src/schedule/jobs.ts';
 import { scheduleRecords } from '../../src/schedule/records.ts';
 import { testApp } from '../../src/testing.ts';
 import { callTools, type GenerateResult, say } from '../inbox/ai/conversations.ts';
-import { TEST_BUSINESS } from '../inbox/ai/fixtures.ts';
+import { sameHoursOn, TEST_BUSINESS } from '../inbox/ai/fixtures.ts';
 import { INBOX, type RawEmailOptions, rawEmail } from '../inbox/email/fixtures.ts';
 import {
   addChannel,
@@ -1033,9 +1033,18 @@ describe('a handover with a live booking', () => {
   });
 
   // TINB4's merge with the booking tools: after hours the model is asked only for an emergency.
-  it.each(['silent', 'auto_reply'])(
-    'after hours (%s) a turn has no booking tool: the customer would not hear of the meeting',
-    async (afterHoursMode) => {
+  // The week is closed on every day, and the clock is set: one Wednesday in Denver at noon and at
+  // 9 in the evening, years ahead so that the customer's message is always past the debounce.
+  const closed = sameHoursOn([], '09:00', '17:00');
+  it.each([
+    ['silent', '2099-06-03T18:00:00Z'],
+    ['silent', '2099-06-04T03:00:00Z'],
+    ['auto_reply', '2099-06-03T18:00:00Z'],
+    ['auto_reply', '2099-06-04T03:00:00Z'],
+  ])(
+    'after hours (%s, at %s) a turn has no booking tool: the customer would not hear of the meeting',
+    async (afterHoursMode, at) => {
+      replyHooks.now = () => new Date(at);
       const hours = (value: object) =>
         inChange(w.t.db, (tx) =>
           tx.query(
@@ -1044,9 +1053,10 @@ describe('a handover with a live booking', () => {
             [tx.tenantId, JSON.stringify(value)],
           ),
         );
-      const conversationId = await writes(w, `closed-${afterHoursMode}`);
+      const from = `closed-${afterHoursMode}-${Date.parse(at)}`;
+      const conversationId = await writes(w, from);
       const tools: string[] = [];
-      await hours({ weekly: {}, usFederalHolidays: false, afterHoursMode });
+      await hours({ weekly: closed, usFederalHolidays: false, afterHoursMode });
       try {
         await reply(w, conversationId, [
           (options) => {
