@@ -99,3 +99,25 @@ them; nobody has tried them.
   `setEndDay` as in force there, also when the answer says done: the ad group's `EndDate` then reads as null.
   `WireObject` does not show this member, so go by the ad groups read back: without the new `endDay` on
   every one of them there is no end, and the campaign is paused on the day itself. Live check: TADB-4.
+
+## 8. Asked by TADS (its plan of 25 December 2026, `cd34e15db`; planned there, not built)
+
+- **The cap of an account.** The binding gives `capCounter(ctx, facts)`, a read step whose `keep` holds
+  `{ counterMinor, limitMinor }`. The limit it sets is `facts.cap.counterMinor + moreMinor`, the counter of the
+  reading the change was worked out from, **never** a live counter plus the rest: what was spent since that
+  reading would be let out twice. Every changing step of `set_account_cap` says its `limitMinor`; the core
+  sends no cap step without it or above its own figure. `capAvailable` without `capCounter` throws at start-up.
+  This replaces "spent plus `moreMinor`" wherever this wire's plan or TADB2's spec says it.
+- **The wire as it stands cannot give that counter.** It has no `setAccountCap`, and `cap` of `getAccount` is
+  always null, because no answer of Microsoft's about an account holds one. By the pages the only source is an
+  insertion order (`InsertionOrders/Search`: `BudgetSpent` for the counter, `SpendCapAmount` for the limit), and
+  only for an account with monthly invoicing (`docs/research/advertising-wire-microsoft.md`, "Insertion
+  orders"). So: `capAvailable` is false for every other account, and for all until TADB2 has built the read
+  and the change of an insertion order, fixtures first.
+- What TADB2 has to look at there, not tried by anybody: `BudgetSpent` belongs to one order, so by our reading
+  it starts anew with the next one, and the core then sends nothing until a new reading; an order cannot start
+  on the day it is made; a change goes through `PendingChanges`, so it is in force only when it is read back;
+  how old `BudgetSpent` may be is not on the pages we read. The amount does not include tax (section 4).
+- **Kinds of ids.** TADS's sweep over the requests of all wires found one kind missing for Microsoft:
+  `extension`, the phone extension (`createPhone`, `attachPhone`). It is in TADS's step 07b; the binding names
+  that id with this kind in `objects`.
