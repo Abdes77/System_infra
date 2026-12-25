@@ -1,13 +1,14 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:09 UTC. Thirteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:10 UTC. Fourteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
 (b) the repair of finding 1 (packages/server-admin/src/lifecycle/export.ts `ROWS_KEPT_OUT`, `hiddenFromTenant` exported by
 packages/db/src/index.ts and named in packages/db/test/write-path/exports.test.ts) with the new case
 packages/server-admin/test/export-delete/personal-layer.test.ts: green with the repair, red without it (see finding 1);
-(c) packages/server/test/personal/attacks.test.ts, new, seven cases since 21:08 (the seventh, `attack no access: config,
+(c) packages/server/test/personal/attacks.test.ts, new, nine cases since 21:09 (two `attack unpaid: restricted|shut, …`, see
+finding 9; 9 passed; lint of the file ok, typecheck not run again after them); seven cases since 21:08 (the seventh, `attack no access: config,
 permissionsVersion, configVersion and accessDigest are the same with and without rows of the part`, is green: 7 passed; typecheck not
 run again after it), green alone: `node autobuild/steps/tup5-checks.mjs cases
 packages/server/test/personal/attacks.test.ts 'attack 14=1' 'attack 16=2' 'attack two companies=1' 'attack leaver=2'` passes
@@ -154,6 +155,17 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
    `portal/`, `knowledge/`, `shell/`, `voice/`. None imports personal code today. Not yet decided folder by folder.
 8. `memberContext` (packages/server/src/personal/caller.ts line 92) tells a portal visitor by `'portalUser' in ctx` and an API key
    by `ctx.apiKey`. Not yet checked: whether `main` brought another kind of caller with `user` and `session` set (device, voice).
+
+9. **Choice 4 of the brief (the job's account `records`), judged:** `sweepRun` (packages/server/src/personal/sweep.ts) reads the
+   runtime, the membership and the access, and writes only through `ctx.commit`: the note `gone_since`, the batches of a forgetting,
+   the stamp, and each part's `sweep`; its one event is `personal.swept`, which nobody listens to (sweep.test.ts asserts
+   `subscribersOf('personal.swept')` empty). Nothing in it starts, sends or spends, so `records` fits the rule of
+   packages/jobs/src/account.ts ("deletes personal data when its time has come"); the parts of TUP1 to TUP4 must keep to it.
+   `tenantMember` reads the sign-in library's store and no stage, so a member of a `restricted` or `shut` account is never read as
+   gone. No case showed it: written, `attack unpaid: %s, the real job goes on: a member is never read as gone, and what a leaver left
+   goes when its time has come` (restricted, shut; the real job through `runJob`, sent as its schedule sends it). Planted
+   (`account: 'records'` taken out of packages/server/src/jobs/personal-sweep.ts): both red; restored. Not covered by it: the
+   schedule's own pass (`runSchedules`), because `jobs.schedules` is one row for every test file running at once. State: proven.
 
 ## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
 

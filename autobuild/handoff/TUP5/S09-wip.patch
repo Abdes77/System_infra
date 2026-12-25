@@ -219,10 +219,10 @@ index 0000000000..732640e165
 +}, 120_000);
 diff --git a/packages/server/test/personal/attacks.test.ts b/packages/server/test/personal/attacks.test.ts
 new file mode 100644
-index 0000000000..c6fb4eb076
+index 0000000000..0469cb9472
 --- /dev/null
 +++ b/packages/server/test/personal/attacks.test.ts
-@@ -0,0 +1,425 @@
+@@ -0,0 +1,478 @@
 +// The attacks of the independent review of the personal layer (track TUP5S09; the numbers are those
 +// of docs/design/part-47.md section 9) that no earlier step has a case for. The others stand in the
 +// files of their steps: matrix.test.ts, caller.test.ts, audit-quiet.test.ts, sweep.test.ts,
@@ -235,10 +235,12 @@ index 0000000000..c6fb4eb076
 +import type { PersonalAnswer } from '@erp/api-contract';
 +import { ownColumns, ownRows, type PersonalUser, personalUser } from '@erp/db';
 +import { withConn } from '@erp/db/testing';
++import { jobByName, runJob } from '@erp/jobs';
 +import { resetJobs } from '@erp/jobs/testing';
 +import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 +import { accessDigest } from '../../src/ai/access.ts';
 +import { permissionsVersion } from '../../src/context.ts';
++import { PERSONAL_SWEEP_JOB, registerPersonalSweepJob } from '../../src/jobs/personal-sweep.ts';
 +import { PERSONAL_PARTS, type PersonalPartEntry } from '../../src/personal/parts.ts';
 +import { usePersonalSwitch } from '../../src/testing.ts';
 +import { removeSupportStaff } from '../support/staff-member.ts';
@@ -247,6 +249,7 @@ index 0000000000..c6fb4eb076
 +  addMembers,
 +  dropQueue,
 +  hasRow,
++  leaver,
 +  NOW,
 +  openQueue,
 +  runSweep,
@@ -266,10 +269,11 @@ index 0000000000..c6fb4eb076
 +const check = join(repo, 'tools', 'checks', 'personal-tables.mjs');
 +
 +let w: PersonalWorld;
++let queue: Awaited<ReturnType<typeof openQueue>>['queue'];
 +beforeAll(async () => {
 +  w = await createPersonalWorld();
 +  resetJobs();
-+  await openQueue();
++  queue = (await openQueue()).queue;
 +}, 240_000);
 +afterAll(async () => {
 +  await dropQueue();
@@ -644,6 +648,55 @@ index 0000000000..c6fb4eb076
 +        sweptAt: day(73).toISOString(),
 +        things: ['other'],
 +      });
++    },
++    CASE_MS,
++  );
++});
++
++describe('attack unpaid: a workspace that does not pay', () => {
++  /** Unpaid for so long that the workspace is read-only (`restricted`) or shut. */
++  async function unpaid(t: SweepTenant, stage: 'restricted' | 'shut'): Promise<void> {
++    const since = new Date(Date.now() - (stage === 'restricted' ? 20 : 40) * DAY);
++    await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `insert into platform.tenant_billing (tenant_id, past_due_since) values ($1::uuid, $2)
++         on conflict (tenant_id) do update
++           set past_due_since = excluded.past_due_since, updated_at = now()`,
++        [t.tenantId, since],
++      ),
++    );
++  }
++
++  it.each(['restricted', 'shut'] as const)(
++    'attack unpaid: %s, the real job goes on: a member is never read as gone, and what a leaver left goes when its time has come',
++    async (stage) => {
++      registerPersonalSweepJob();
++      expect(jobByName(PERSONAL_SWEEP_JOB)).toMatchObject({ account: 'records', feature: 'core' });
++      const t = await sweepTenant();
++      const gone = await leaver(t, { goneSince: new Date(Date.now() - 31 * DAY) });
++      const lately = await leaver(t, { goneSince: new Date(Date.now() - 29 * DAY) });
++      await writeThings(t, t.member, ['kept']);
++      await unpaid(t, stage);
++
++      // As its schedule sends it: no event, no reference.
++      await queue.send('bulk', {
++        v: 1,
++        job: PERSONAL_SWEEP_JOB,
++        tenantId: t.tenantId,
++        ref: null,
++        n: 0,
++      });
++      const [job] = await queue.fetch('bulk', { batchSize: 1, tenantIds: [t.tenantId] });
++      expect(job).toBeDefined();
++      expect(await runJob(job as NonNullable<typeof job>, { queue })).toBe('done');
++
++      const state = await stateOf(t);
++      // Not paying is not leaving: the member's row stays, without a date, and their things too.
++      expect(state[t.member]).toMatchObject({ goneSince: null, things: ['kept'] });
++      expect(state[t.member]?.sweptAt).not.toBeNull();
++      // The write passes in this stage: who left 31 days ago is forgotten, who left 29 days ago is not.
++      expect(await hasRow(t, gone)).toBe(false);
++      expect(await hasRow(t, lately)).toBe(true);
 +    },
 +    CASE_MS,
 +  );
