@@ -263,6 +263,17 @@ export function handoffPolicy(
   return policyOf(tenantId, features ? { ...deps, tenantFeatures: async () => features } : deps);
 }
 
+/** The person's address when it is verified, else null; read now, through the library. */
+export async function verifiedEmail(userId: string, auth?: ClientAuth): Promise<string | null> {
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  const user = (await context.internalAdapter.findUserById(userId)) as {
+    email?: string | null;
+    emailVerified?: boolean | null;
+  } | null;
+  const email = user?.email?.trim() ?? '';
+  return user?.emailVerified === true && email !== '' ? email : null;
+}
+
 /**
  * True when the user is not asked for more than an invited person may do: their address is
  * verified and the tenant holds an open (pending, unexpired) invitation for exactly that address
@@ -273,14 +284,8 @@ export async function invitedHere(
   userId: string,
   auth?: ClientAuth,
 ): Promise<boolean> {
-  const context = await instanceOf(auth ?? createAuth()).$context;
-  const user = (await context.internalAdapter.findUserById(userId)) as {
-    email?: string | null;
-    emailVerified?: boolean | null;
-  } | null;
-  const email = user?.email?.trim() ?? '';
-  if (!user || user.emailVerified !== true || email === '') return false;
-  return platformApi().signin_invitation_open(tenantId, email);
+  const email = await verifiedEmail(userId, auth);
+  return email !== null && platformApi().signin_invitation_open(tenantId, email);
 }
 
 /** Whether the person's address is verified, read now through the library. */

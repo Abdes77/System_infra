@@ -53,6 +53,7 @@ export {
   organizationHost,
   sessionProof,
   supportSessionEnd,
+  verifiedEmail,
 } from './handoff.ts';
 export {
   CODE_SECONDS,

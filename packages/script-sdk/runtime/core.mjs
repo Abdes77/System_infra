@@ -241,7 +241,12 @@ function createLog() {
       if (truncated) return;
       let cut;
       try {
-        cut = cutBytes(values.map(formatValue).join(' '), LOG_LINE_BYTES);
+        // Put together by hand: a script may have replaced the methods of arrays.
+        let text = '';
+        for (let i = 0; i < values.length; i++) {
+          text += `${i === 0 ? '' : ' '}${formatValue(values[i])}`;
+        }
+        cut = cutBytes(text, LOG_LINE_BYTES);
       } catch {
         cut = { text: '[unprintable]', bytes: 13 };
       }

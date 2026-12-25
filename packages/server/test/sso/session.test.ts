@@ -540,6 +540,64 @@ describe('membership (design 2.19)', () => {
     }
   });
 
+  it('an invitation taken back while its person signs on holds no seat for them any more', async () => {
+    const c = await connect(ws);
+    const [used] = await sql(
+      `select (select count(*) from auth.member where organization_id = $1::uuid)::int
+            + (select count(*) from auth.invitation
+                where organization_id = $1::uuid and status = 'pending' and expires_at > now())::int as n`,
+      [ws.tenantId],
+    );
+    const invite = `insert into auth.invitation
+        (id, organization_id, email, role, status, expires_at, inviter_id)
+       values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`;
+    const invitation = newId();
+    const email = `${unique('back')}@example.test`;
+    const { userId } = await findOrCreatePerson({ email });
+    await sql(invite, [invitation, ws.tenantId, email, ws.members.admin.userId]);
+    try {
+      await override('limits', { seats: Number(used?.n) + 1 });
+      // Whoever holds the lock of the seats takes the invitation back and gives the seat away.
+      const signOn = await withConn('migrator', 'platform', async (holder) => {
+        await holder.query('begin');
+        const [lock] = await holder.query(
+          `select pg_advisory_xact_lock(hashtextextended('auth.seats:' || $1::text, 0)),
+                  pg_backend_pid() as pid`,
+          [ws.tenantId],
+        );
+        const going = ensureMembership(ws.tenantId, userId, c).then(
+          (value) => ({ value }),
+          (reason: unknown) => ({ reason }),
+        );
+        await vi.waitFor(
+          async () => {
+            const waiting = await sql(
+              'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+              [lock?.pid],
+            );
+            expect(waiting).toHaveLength(1);
+          },
+          { timeout: 15_000, interval: 50 },
+        );
+        await sql(`update auth.invitation set status = 'canceled' where id = $1::uuid`, [
+          invitation,
+        ]);
+        await sql(invite, [
+          newId(),
+          ws.tenantId,
+          `${unique('next')}@example.test`,
+          ws.members.admin.userId,
+        ]);
+        await holder.query('commit');
+        return going;
+      });
+      expect(signOn).toEqual({ reason: refused('seat_limit') });
+      expect(await isMember(ws.tenantId, userId)).toBe(false);
+    } finally {
+      await override('limits', {});
+    }
+  }, 30_000);
+
   it('a workspace that is read-only or shut for an unpaid bill takes nobody', async () => {
     const c = await connect(ws);
     const userId = await person();
