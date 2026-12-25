@@ -2,18 +2,30 @@
 
 Independent review of main `b069e2035` (the working tree differs from it in documents only).
 The reviewer did not see the work being made. Nothing in the product, the tests or git was
-changed. The review has two parts: the first (sections 1 to 5) and the gaps it named, closed
-afterwards on the coordinator's order (section 6, and the changed rows and sections marked
-"second part"). Four throw-away vitest files ran under the shared lock, each alone (seven runs
-in all), and were deleted from the tree afterwards; their texts are kept in
-`/tmp/claude-0/s/418002599696/scratchpad/review-a/`.
+changed. The review has three parts: the first (sections 1 to 5); the gaps it named, closed
+afterwards on the coordinator's order (section 6, and the rows and sections marked "second
+part"); and what was still unread after that, read on the coordinator's last order (section 7,
+and the rows marked "third part"). Four throw-away vitest files ran under the shared lock,
+each alone (seven runs in all), and were deleted from the tree afterwards. The third part ran
+five throw-away scripts without the shared database and without vitest (section 7.5). Their
+texts are kept in `/tmp/claude-0/s/418002599696/scratchpad/review-a/`.
 
-Result: **2 proven findings, both low** (F-A1 the staff pointer through the admin rebuild;
-F-A2 a comment written on a record removed between the check and the write). Neither lets one
-tenant reach another. Of the three suspicions of the first part, one became F-A2, two were
-dropped as findings by their runs (kept as hardening notes). Of the 57 owed lines: 40 stand,
-1 stands for tenant isolation and carries F-A2 (T07C S03), 6 stand in part (the part not read
-is named), 10 were skipped by order (7 browser steps of T21C, 3 plan reviews).
+Result: **5 proven findings: 1 medium, 4 low.** None lets one tenant reach another.
+
+- F-A1 (low): the staff pointer written through the admin rebuild.
+- F-A2 (low): a comment written on a record removed between the check and the write.
+- F-A3 (medium, third part): in a template upgrade, a dropped unit of a role rule that comes
+  back makes the rule wider than the template's and the tenant's own.
+- F-A4 (low, third part): a switch-over rebuilds no pointer for a waiting staff job; a tenant
+  restore in flight stays where it is until staff resume it.
+- F-A5 (low, third part): the fence of a switch-over neither sees nor ends an open session
+  of `erp_finder_import`; it writes on the old primary after the fence.
+
+Of the three suspicions of the first part, one became F-A2, two were dropped as findings by
+their runs (kept as hardening notes). Of the 57 owed lines: 43 stand; 3 stand for tenant
+isolation and carry a low finding (T07C S03 with F-A2, TS7A S06 with F-A5, TS7A S11 with
+F-A4); 1 is a finding (T04 S16, F-A3); 10 were skipped by order (7 browser steps of T21C,
+3 plan reviews). No line stands only in part any more.
 
 ## 1. Checks of the whole database (catalog of `erp_dev`, 199 migrations applied)
 
@@ -39,11 +51,11 @@ Read-only catalog queries, run through the lock. All pass.
 
 | Track | Step | Verdict | Read |
 | --- | --- | --- | --- |
-| T04 | S15 | stands (in part) | `packages/config/src/server/tenant-store.ts:100-175`, `loader.ts:70-160, 250-300` (caches keyed by template id and version, or by tenant, version, audience, features, roles); the kind checks themselves not read. Second part: `packages/config/src/server/object-store.ts` read by statement (every statement names `tx.tenantId`, every write is one `commitChange`, every read `db.read`); `packages/config/test/contract/format.test.ts` rerun, 158 passed. The kind checks (`format/`, `ops.ts`) still not read. |
-| T04 | S16 | stands (in part) | same files; the merge logic (`packages/config/src/merge.ts`, `diff.ts`) not read. Second part: `packages/config/src/diff.ts:1-60, 100-135, 186-335` (`planUpgrade` is pure: the layers and the document of one tenant in, a plan out; a choice may only name an item merged in that plan) and `packages/server-admin/src/config/upgrade.ts:150-240` read (each tenant is opened by its own handle, planned with its own entry of the choices only, written with one `commitVersion`); `packages/config/test/upgrade-merge.test.ts` rerun, 11 passed. `merge.ts` (1,986 lines, pure) read by outline only. |
+| T04 | S15 | stands (third part) | `packages/config/src/server/tenant-store.ts:100-175`, `loader.ts:70-160, 250-300` (caches keyed by template id and version, or by tenant, version, audience, features, roles). Second part: `packages/config/src/server/object-store.ts` read by statement (every statement names `tx.tenantId`, every write is one `commitChange`, every read `db.read`); `packages/config/test/contract/format.test.ts` rerun, 158 passed. Third part: the kind checks read: `format/stack.ts:1-120, 236-330, 598-615` (`patchedObject`, `lay`, `entryIssues`, the permanent changes), `ops.ts` whole, `object-store.ts:540-566, 586-722` (publish, rollback, `commitVersion`). Every commit and publish goes through `stackIssues` and `changeIssues` and is refused on any issue (a rollback puts back a version that passed them when it was published, with its own pins, and runs the caller's publish check); a changed kind, key, field type, column or audience is such an issue; a tenant cannot write under a template key (`reserved_key`). Section 7.1. `format/schema.ts` and `refs.ts` read by search only. |
+| T04 | S16 | **finding F-A3** (third part) | Second part: `packages/config/src/diff.ts:1-60, 100-135, 186-335` (`planUpgrade` is pure: the layers and the document of one tenant in, a plan out; a choice may only name an item merged in that plan) and `packages/server-admin/src/config/upgrade.ts:150-240` (each tenant is opened by its own handle, planned with its own entry of the choices only, written with one `commitVersion`); `packages/config/test/upgrade-merge.test.ts` rerun, 11 passed. Third part: `packages/config/src/merge.ts:1-400, 786-808, 1036-1132, 1341-1514, 1752-1822` read, the rest by outline. No reach across tenants, and without a staff choice no rule is lost. With the choice `drop` on one unit of a role rule that comes back, the rule gets wider: F-A3. Section 7.1. |
 | T04 | S17 | stands | `packages/db/online/0401_config_overrides.ts`, statements of `packages/config/src/server/convert.ts` (every one names `tx.tenantId`, state row locked `for update`) |
 | T10P | S03 | stands | `packages/print/src/html/escape.ts` (whole). Second part: `html/build.ts` read whole (every text through `escapeHtml`, every number through a clamp, every name through an own-key lookup, images only as `data:` of four raster types with checked base64); `packages/print/test/escape.test.ts` rerun, 189 passed |
-| T10P | S09 | stands (in part) | Second part: `packages/server/src/adapters/pdf.ts:1-215` (the Gotenberg path: the form holds the three documents, paper numbers, `pdfa` and embeds only; the address is `PDF_RENDERER_URL` of the operator; `redirect: 'error'`), `html/build.ts:42-45, 340-351, 430-480` (the policy `default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:` in the document, the header and the footer; no element or attribute that loads), `svg/serialize.ts:60-80`; `packages/print/test/html.test.ts` rerun, 36 passed. Not rerun: the Chromium run itself (`render.spec.ts`, `tools/print/hostile.mjs`), a browser suite |
+| T10P | S09 | stands (third part) | Second part: `packages/server/src/adapters/pdf.ts:1-215` (the Gotenberg path: the form holds the three documents, paper numbers, `pdfa` and embeds only; the address is `PDF_RENDERER_URL` of the operator; `redirect: 'error'`), `html/build.ts:42-45, 340-351, 430-480` (the policy `default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:` in the document, the header and the footer; no element or attribute that loads), `svg/serialize.ts:60-80`; `packages/print/test/html.test.ts` rerun, 36 passed. Third part: `tools/print/renderer.mjs:1-60`, `tools/print/hostile.mjs:1-60`, `e2e/print/lockdown.spec.ts:1-40` and `tools/print/Dockerfile` read; the hostile document sent through the stand-in on a port of its own: a PDF came back, 30 requests were stopped, the canary saw 0 connections (section 7.3). The hosted image was not run (no container here); its flags were read. |
 | TOBS | 02 | stands | `packages/jobs/src/report.ts` (whole); see suspicion S2 |
 | TOBS | 03 | stands | wiring in `packages/server-admin/src/jobs/index.ts:14`, `packages/jobs/src/run.ts:180, 446-449`, `worker.ts:118-152`, `drain.ts:97`; the K1 cases not rerun. Second part: `packages/server-admin/test/report/jobs-report.test.ts` rerun, 1 passed. |
 | TOBS | 04 | stands | `packages/server-admin/src/app.ts:403-435` (cron reports through `reportableError`). Second part: `app.ts:255-263, 305-313, 479-507` read (the oRPC interceptor and `onError` hand the error to `reportError` of the server with the request id only; an answer below 500 is not reported); `packages/server-admin/test/report/api-report.test.ts` rerun, 6 passed |
@@ -63,7 +75,7 @@ Read-only catalog queries, run through the lock. All pass.
 | T06A | S05 | stands | `packages/records/src/store/totals.ts`, `totals-memory.ts` (whole) |
 | T06A | S06 | stands | `packages/server/src/context.ts:85-130, 200-340` (one memory; key = tenant, type, config version, SHA-256 of every statement part, parameters and sorted hidden fields; 60 s) |
 | T21C | S01 | stands | `packages/server/src/device/check.ts` (whole): ids checked only through the caller's `getMany` |
-| T21C | S02b, S06c, S09d, S09e, S09f, S10a, S13a | skipped by order (7 lines) | browser code of the offline flow; the coordinator's order for the second part says to skip it; already second-looked on Fable on 23 December per `FABLE_OWED.md` |
+| T21C | S02b, S06c, S09d, S09e, S09f, S10a, S13a | skipped by order (7 lines) | browser code of the offline flow; the coordinator's order for the second part says to skip it; the list of owed lines records a second look on 23 December |
 | T02B | S03 | stands | `packages/records/src/sql/field-sql.ts` (whole), the `tableOf` seam in the store, `org.ts` as above |
 | T02B | S04 | stands | Second part: `packages/server/test/isolation/tables.test.ts` rerun on the split layout, 520 passed; see also section 6.5 |
 | T02B | S07 | stands | `packages/db/src/records-split.ts:1-200` and its three `tenantDbFor(…, 'migrator')` sites (639, 935, 1013); no raw pool, no security switched off |
@@ -71,7 +83,9 @@ Read-only catalog queries, run through the lock. All pass.
 | T02B | S17 | stands | Second part: `packages/server-admin/src/procedures/record-storage.ts` (whole), `tenant-access.ts` (`staffTenantDb`: the tenant's `staff_access.storage_read` row is committed before a handle is given), contract `api-contract-admin/src/contract.ts:1093-1095` (`tenants.read`). One read transaction on the handle of the tenant asked for; counts and open index fields only, no record value; an unknown tenant is `NOT_FOUND`. `packages/server-admin/test/record-storage.test.ts` rerun, 6 passed (one case: never the rows of another tenant) |
 | T02B | S18a | stands | `packages/db/migrations/tenant/0250_records_storage_state.sql` (guard trigger, invoker, tenant from the setting) and the copy statements of `records-split.ts:1-200` |
 | T02B | S20 | stands | Second part: `packages/server/test/isolation/record-storage.test.ts` rerun, 7 passed |
-| TS7A | S03, S06, S11 | stands (in part, 3 lines) | `packages/db/migrations/tenant/3101_standby.sql` (two one-row tables, `standby.beat` definer with a fixed path, no tenant rows); switch-over code not read again (done on Fable 22 December). Second part: `packages/db/test/migrate/standby-refusal.test.ts` rerun, 3 passed; the switch-over code still not read again. |
+| TS7A | S03 | stands (third part) | `packages/db/migrations/tenant/3101_standby.sql` (two one-row tables, `standby.beat` definer with a fixed path, no tenant rows). Second part: `packages/db/test/migrate/standby-refusal.test.ts` rerun, 3 passed. Third part: `tools/standby/roles.mjs:1-130` (what each side's role must have, read from the catalog; the tool makes no role) and `tools/standby/setup.mjs:128-175, 246-360` (the guard: a primary is never overwritten, a database with tenant rows is refused; the standby is fenced and emptied in one transaction that re-reads its role; the subscription is made disabled and enabled only when its slot is in the primary's own database, so two swapped source addresses cannot fill a standby with another database's tenants). Section 7.2. |
+| TS7A | S06 | stands for tenant isolation; carries **F-A5** (third part) | `tools/standby/fence.mjs` (whole), `tools/standby/switch.mjs:1-80, 294-348, 417-535, 705-942` (preflight, fence, final beat, detach, sequences, the re-check and `open`). A planned switch has one owner at every moment and loses no write of the application roles; an open session of `erp_finder_import` is outside the fence's lists: F-A5. Section 7.2. |
+| TS7A | S11 | stands for tenant isolation; carries **F-A4** (third part) | `tools/standby/switch.mjs:536-704, 1150-1485` (cleaning of the old primary, the state file and `--resume`, the stage loop), `tables.mjs:1-75`, `after-switch.mjs:1-40`, `docs/RUNBOOK.md` ("Giving a switch up", "Switch back to the first region", the steps of a disaster switch), `packages/server/src/feed/since.ts:90-127`. Jobs and live updates come over whole for tenants; the waiting staff job does not: F-A4. Section 7.2. |
 | TS7D | plan review | skipped by order | plan document; the coordinator's order for the second part says to skip it |
 | TS7D | S01 | stands | `packages/regions/src/sign.ts`, `envelope.ts`, `keys.ts`, `read.ts`, `seen.ts` (whole): size before parsing, one data-dependent exit before `crypto.verify`, no text comparison of signatures, canonical base64url, recipient and time inside the signed bytes |
 | TS9A | S01, S02, S03, S05, S07 | stands (5 lines) | `packages/db/src/tenant-db.ts` (all 1184 lines): `transactionOn` prologue, `routedTransaction`, the one rerun on main, `runWriteTransaction` refuses a reporting handle. Second part: `packages/db/src/reporting.ts` read whole, see 6.2. |
@@ -181,6 +195,105 @@ except the finding below.
   `for key share` until the commit) and answer `NotFoundError` when it is gone. Add the case
   above as a test. It touches permissions: independent review needed.
 
+### F-A3 (medium, third part): a dropped unit of a role rule that comes back makes the rule wider
+
+- **Where.** `packages/config/src/merge.ts:1776-1800` (`rebasePatch`: the rule of a record
+  type that the template removed is "added again whole, with the tenant's changes", and the
+  loop that follows removes from it each unit staff dropped: `setPath(holder, ref,
+  undefined)`). Reached through `apps/admin/src/routes/upgrades/choices.ts:17` (for a unit
+  with the status `gone` the choices are `tenant` and `drop`) and
+  `packages/server-admin/src/config/upgrade.ts:150-240`. The earlier repair of this place is
+  recorded in `docs/DECISIONS.md:1393` and tested for an action only
+  (`packages/config/test/merge.test.ts:941-980`, `read`).
+- **Scenario.** A template role has a rule for a record type with `fields: { F: 'hidden' }`
+  (or `actions: { export: { allow: false } }`, or `tags`). The tenant changed two units of
+  that rule: the field to `readonly` and, say, `read`. The next template version removes the
+  rule (the role allows nothing on the type any more). In the upgrade staff keep the
+  tenant's `read` and choose `drop` for the field unit, to take the template's side there.
+  The rule comes back from the old template with the tenant's `read`, and the field's entry
+  is removed. By `packages/permissions/src/contract.ts:57-78` a field without an entry is
+  visible and editable, an absent `tags` restricts nothing and an absent `export` is the
+  role's `read`. So the role now sees and edits a field that was hidden in the old template,
+  read-only at the tenant, and out of reach in the new template. For an action
+  (`read`, `update`) the same removal is the narrowest value, which is why the existing test
+  passes. The plan carries no issue, so the upgrade is committed.
+- **Impact.** Inside one tenant: a role gets more than any side of the merge gave it, on a
+  choice that reads as the narrowing one. It needs a template that removes a role's type rule,
+  a tenant that changed two or more units of that rule, and a staff choice `drop` on one of
+  them and not on all. No reach across tenants.
+- **Proof.** Two pure scripts (no database): `/tmp/claude-0/s/418002599696/scratchpad/review-a/m1-drop-field.ts` through
+  `planUpgrade` on the fixture `packages/config/fixtures/v2/apps-template-v1.json`: with
+  `drop` on `/rules/<type>/fields/<field>` the rule after the upgrade is `{ read, update }`
+  with no `fields`, and `plan.issues` is empty. `/tmp/claude-0/s/418002599696/scratchpad/review-a/m2-drop-units.ts` through
+  `rebasePatch` and `buildAccessPolicy` (`packages/permissions/src/policy.ts:288`): field
+  case: template `hidden: [F]`, tenant `readonly: [F]`, new template no access, after the
+  upgrade without a choice `readonly: [F]`, with `drop`: `hidden: [], readonly: []`. Action
+  case: `export` forbidden in the template and at the tenant, with `drop` of
+  `/rules/<type>/actions` it is absent, so as `read`: allowed. The `tags` unit takes the same
+  code path and was not run.
+- **Smallest repair.** In that loop write the narrowest value in place of removing: `'hidden'`
+  for a dropped field unit, and for a dropped `tags` or `actions` unit `'hidden'` or
+  `{ allow: false }` for every key the template's old rule or the tenant's rule had
+  (`export` among them). Or refuse `drop` for such a unit unless every unit of that rule is
+  dropped. Add the three cases beside `merge.test.ts:963`. It changes permissions:
+  independent review needed.
+
+### F-A4 (low, third part): a switch-over rebuilds no pointer for a waiting staff job
+
+- **Where.** `tools/standby/tables.mjs` (`STANDBY_SKIP` holds `jobs.due`: the pointers are
+  not copied), `tools/standby/after-switch.mjs` (`DEFAULT_AFTER_SWITCH = 'jobs:rebuild,
+  feed:reset -- --all'`), `tools/jobs/rebuild.ts:62` (`--staff` or the client role, never
+  both). `docs/RUNBOOK.md:1729` says that after `pnpm standby:switch` nothing is left to run
+  by hand; `docs/RUNBOOK.md:330-342` names both rebuilds for a lost queue.
+- **Scenario.** A tenant restore is in flight (its job `staff.tenant_restore.run` waits in
+  the outbox for its next pass) when a planned or a disaster switch runs. The outbox row and
+  the run's row arrive on the new primary; the pointer does not, and the rebuild of the
+  switch writes pointers for the client role only. The run stays in its phase until staff
+  notice and run `pnpm jobs:rebuild --staff` or `pnpm tenant:restore resume --run <id>`.
+- **Impact.** One tenant's restore stops half-way without a message; no data of another
+  tenant, nothing written twice. Today the restore is the only staff job.
+- **Proof.** Link by link, not by a whole switch. `/tmp/claude-0/s/418002599696/scratchpad/review-a/m3-after-switch.mts`
+  (pure): `jobs.due` is not copied, `tenant.outbox_v2` and `platform.tenant_restore_runs`
+  are, the default commands are `jobs:rebuild` and `feed:reset -- --all`, the rebuild runs as
+  the client role, no command names `--staff`. The existing test
+  `packages/jobs/test/rebuild.test.ts` (rerun in the second part, 2 passed) asserts that the
+  client rebuild writes no pointer for the staff row and that only `role: 'admin'` does.
+- **Smallest repair.** Repair F-A1 first (the admin rebuild is its trigger and would then run
+  at every switch). Then add `jobs:rebuild -- --staff`, run with the admin project's
+  variables, to the default commands and to the expectation in
+  `tools/standby/test/hosting.test.ts:360`; until then one line in the runbook's switch steps.
+
+### F-A5 (low, third part): an open session of `erp_finder_import` writes past the fence
+
+- **Where.** `tools/standby/fence.mjs`: `SWITCH_APPLICATION_ROLES` is `erp_client`,
+  `erp_admin`, `erp_dispatch`, `erp_ops`. `endApplicationBackends` ends only sessions of
+  these roles and `openApplicationRoles` (the check after the fence and the re-check in
+  `open`) looks at these roles only. `erp_finder_import`
+  (`packages/db/migrations/platform/3902_finder_import_role.sql`, a login role that writes
+  the shared place catalogue) is in neither list, and no file of `tools/standby` names it.
+- **Scenario.** A catalogue import runs while a planned switch starts. The fence takes
+  `CONNECT` from every role but three, so a new import connection is refused; the open one is
+  left alone and goes on writing on the old primary. What it writes after the final beat is
+  not on the new primary: the import ends without an error and the new primary holds a part
+  of the release. By reading only, not run: the set-up of a standby ends sessions through the
+  same list (`setup.mjs`, `endOpenConnections`), so such a session could write a row after
+  the tables were emptied.
+- **Impact.** The shared catalogue only (no tenant rows, no platform secrets; it can be
+  imported again). It breaks the statement the switch rests on: after the fence nothing
+  writes on the old primary.
+- **Proof.** `/tmp/claude-0/s/418002599696/scratchpad/review-a/m4-fence-roles.mts` on a private throw-away PostgreSQL (the
+  helper of the standby tests, `tools/standby/pg-local.mjs`; the shared database was not
+  touched): two open sessions, `erp_client` and `erp_finder_import`, each wrote a row; then
+  `fenceDatabase` and `endApplicationBackends` as the stage `fence` runs them, and
+  `endApplicationBackends` once more as the final beat does. One session was ended, the check
+  found no application role open, the client's next write was refused (42501), the import
+  session's next write was written, a new import connection was refused, and the one session
+  left on the database was `erp_finder_import`.
+- **Smallest repair.** End every session on the database whose role is not in `FENCE_ALLOWED`
+  (and is not the tool's own), in place of the sessions of a list of names; check the same in
+  `openApplicationRoles`. Or, smaller, add the role to `SWITCH_APPLICATION_ROLES`. Add the
+  case to the fence test.
+
 ## 4. The three suspicions of the first part (second part: each run)
 
 - **S1 (queue): dropped as a finding, kept as a hardening note.** `CLAIM_DUE`
@@ -216,18 +329,22 @@ except the finding below.
   `packages/jobs/test/report.test.ts` was not rerun.
 - **S3 (T07C): proven, now F-A2** (section 3).
 
-## 5. Not looked at (as it stands after the second part)
+## 5. Not looked at (as it stands after the third part)
 
 - Skipped by order: the browser code of T21C (7 lines) and the three plan reviews (TS7D, TS9M,
   TVSP).
-- Still not read: the body of `packages/config/src/merge.ts` and the kind checks of
-  `packages/config/src/format/` and `ops.ts` (T04 S15/S16; their tests were rerun), the
-  switch-over code of TS7A (done on Fable on 22 December), `logs.ts` beyond the outbox
-  source, purge migration 0003, `world.ts` outside the changes of the TVSPS05a commit.
-- Not rerun: the Chromium render suite of T10PS09 and every other browser suite; every
-  `*.slow.test.ts`; `pnpm verify`. Of the existing suites, 18 files were rerun (6.5): one for
-  every line that stood in part or was not judged, and six more. For the other lines that
-  stand by reading, 26 files were queued and not run for want of time on the shared lock.
+- Read in the third part, so no longer open: the body of `packages/config/src/merge.ts`, the
+  kind checks, the switch-over code of TS7A (section 7).
+- Still not read: `packages/config/src/format/schema.ts` and `refs.ts` line by line (searched
+  only), the parts of `merge.ts` for kinds other than roles beyond their outline (pages,
+  navigation, views: units of layout, not of access), the hosting stages of the switch (the
+  Vercel driver, `hosting.mjs`), `tools/standby/seeds.mjs` and `cleanup.mjs` beyond the
+  functions `switch.mjs` calls, `logs.ts` beyond the outbox source, purge migration 0003,
+  `world.ts` outside the changes of the TVSPS05a commit.
+- Not run: a whole switch between two private clusters (the `*.slow.test.ts` files of
+  `tools/standby` do that and run on every head), the hosted renderer image, every browser
+  suite, `pnpm verify`. Of the existing suites, 18 files were rerun (6.5); 26 more were
+  queued and, by order, stay unrun here: they run on every head.
 - The sweep of 6.1 judged the tenant-keyed call sites by the expression handed in and by the
   entry point it comes from, not by following every variable at each of the 1,689 lines.
 - The fuzz of 6.3 covers JSON storage and the values the store accepts; table-storage types
@@ -347,3 +464,112 @@ for more than 20 minutes one full `pnpm verify` of another session held it; the 
 took 110 minutes, and the runner was stopped then (no test was cut off while running).
 
 T10PS09 and T02BS17, not judged in the first part, are judged in the table of section 2.
+
+## 7. Third part: what was still unread
+
+Read above all. No vitest and no shared database: five throw-away scripts ran with `tsx`
+(7.5). The 26 queued files of 6.5 stay unrun, by order.
+
+### 7.1 The merge of a template upgrade and the kind checks (T04 S15, S16)
+
+The question: can a merge or an upgrade give one tenant's or one role's definition a wider
+reach, or lose a rule without a word?
+
+- **Across tenants: no.** `planUpgrade` and `rebasePatch` are pure: the layers and the
+  document of one tenant go in, a plan comes out. The staff upgrade opens each tenant by its
+  own handle, gives the plan that tenant's own choices only, and writes with one
+  `commitVersion`. A published template version cannot be changed or deleted (trigger in
+  `packages/db/migrations/platform/0002_platform_tables.sql:137-166`; the store updates
+  drafts only), so a stack that was valid cannot go stale under a tenant.
+- **A rule lost without a word: no.** The merge works unit by unit. A unit only the template
+  changed takes the template's value; one only the tenant changed keeps the tenant's; one
+  both changed is shown as `both`, one whose place the template removed as `gone`. Without a
+  staff choice the tenant's value is kept. A patch that no longer applies would leave the
+  template's object live without the tenant's narrowing, but that is the issue `stale_patch`,
+  and `commitVersion`, `publish` and the staff upgrade refuse a stack with any issue, without
+  exception. A rollback puts back a version that passed these checks when it was published,
+  with the pins it had then, and template versions do not change afterwards.
+- **By design, worth knowing:** when the template removes a role's rule for a type and the
+  tenant had changed one unit of it, the whole rule stays at that tenant. The template's
+  narrowing does not reach that tenant until staff decide; it is shown to them as `gone`.
+- **Wider through a choice: yes, F-A3** (section 3): `drop` on a `fields`, `tags` or `actions`
+  unit of such a rule removes the entry, and for these three an absent entry is the widest
+  value.
+- **Kind checks.** An object keeps its kind, key, field type, storage column and a role its
+  audience for good (`permanentChanges`, `format/stack.ts:255-330`); a tenant document cannot
+  write under a template's key or a template under a tenant's (`reserved_key`, `ops.ts`);
+  an operation takes the kind and the key of an object from the object below, so it cannot
+  change them, and a document that does is refused (`kind_changed`). A patch that would not give
+  the body back exactly is stored as the whole body (`patchOf`), never as a near miss.
+
+### 7.2 The switch-over (TS7A S03, S06, S11)
+
+The standby moves a whole database, every tenant in it at once; there is no move of one
+tenant. The questions, for a planned switch and for a disaster switch:
+
+- **Two owners at once.** Planned: no. The fence is one transaction on the old primary that
+  takes `CONNECT` from everyone but three roles and refuses to go on when an application role
+  can still connect; the sessions are ended, and ended once more before the final beat; the
+  stage `open` connects to the old primary again and refuses to open the standby when an
+  application role may connect there (or accepts "no server answers" only for a pair this
+  run itself fenced). The standby is fenced from its set-up until `open`, and `open` checks
+  in the same transaction that the subscription is gone and that the roles are safe. With
+  several pairs every pair is fenced before the first is opened. The gap is F-A5. Disaster:
+  by design the fence is tried and the standby opened either way; an old primary that is up
+  and not fenced "may still take writes", the report says so in words and the runbook tells
+  the operator to stop its writers. That is the documented price of the mode, not a finding.
+- **A write lost between copy and switch.** Planned: none of the application roles. The
+  preflight refuses a standby that lags, lacks a migration or does not copy a table; the
+  final beat is written on the primary after the last application session ended and waited
+  for on the standby before the subscription is dropped. Sequences are raised past the
+  highest copied value by a margin, with row security off, so that a hidden row cannot make
+  the maximum smaller. Disaster: what was written after "data up to" is lost and a number may
+  be issued twice; the report says both.
+- **Jobs.** The queue's own tables and the pointers are not copied; the outbox is. The
+  rebuild after the switch writes one pointer for each waiting outbox row, per tenant, under
+  that tenant's own handle. A job cut off by the fence rolled back and runs once on the new
+  primary; one that finished is marked in the copied outbox. A job with an outside effect
+  (a sent mail) cut off before its mark runs again, as after any crash. The waiting staff
+  job gets no pointer: F-A4.
+- **Live updates.** The change feed and the stored totals are not copied; `feed:reset -- --all`
+  raises every tenant's epoch, and a cursor of another epoch, or one ahead of the new
+  database's horizon, is answered with `reset` (`feed/since.ts:117-122`): the browser reads
+  again. Between `open` and that command a cursor can get an empty answer; nothing of
+  another tenant, and it reads everything again after the reset. Without a hosting target
+  the stages `hosting`, `after` and `health` are recorded as skipped and both commands are
+  left to the operator; the plan says so.
+- **A rollback.** A switch can be given up until the first `open`: the old primary is opened
+  again by hand, the state file deleted, the standby rebuilt; the standby was never open, so
+  there is still one owner. After `open` the way is `--resume`; the set-up refuses to
+  overwrite a primary. The way back is a new standby on the old primary and a planned switch;
+  the cleaning of the old primary refuses the database that became primary last
+  (`cleanupDecision`), so swapped variables cannot empty the live one.
+- **Roles and set-up (S03).** The tool makes no role; it reads what each role has and names
+  what is missing. `erp_replicator` bypasses row security on both sides, as copying every
+  tenant needs; it is a role of the operator, not of the application.
+
+### 7.3 The renderer's wall (T10P S09)
+
+The hostile document of the lock-down suite (written by hand, without a content policy, 27
+ways out aimed at a canary) was sent through the stand-in renderer on a port of its own: a
+PDF of 48 kB came back, the stand-in stopped 30 requests, the canary saw 0 connections and
+0 requests. The hosted image (`tools/print/Dockerfile`) was read, not run: JavaScript off,
+only `file:///tmp/` allowed, a dead proxy, no download from an address, no webhook, basic
+auth on. With the second part (the built HTML carries the policy three times and escapes
+every text) the line stands.
+
+### 7.4 The lines that stood in part
+
+T04 S15 stands; T04 S16 is F-A3; T10P S09 stands; TS7A S03 stands; TS7A S06 and S11 stand
+for tenant isolation and carry F-A5 and F-A4. Section 2 has the rows.
+
+### 7.5 What ran in the third part
+
+All in `/tmp/claude-0/s/418002599696/scratchpad/review-a/`, none in the tree, none on the shared database:
+
+- `m1-drop-field.ts`, `m2-drop-units.ts`: pure, F-A3.
+- `m3-after-switch.mts`: pure, F-A4.
+- `m4-fence-roles.mts`: a private PostgreSQL under `.tmp/standby/` (ignored by git), started
+  and removed by the script, F-A5.
+- `m5-lockdown.mts`: the stand-in renderer on a port of its own and a canary, stopped by the
+  script, 7.3.
