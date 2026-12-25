@@ -1,0 +1,1127 @@
+[
+  {
+    "name": "Google: a cut at noon",
+    "why": "Q41.112: 12:30 is the same day, so x = 0 and `previousMaxMinor` is the old budget, 1,000. The row of the 10th keeps the higher budget.",
+    "tags": ["same-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 950 },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 950,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 1000 },
+      "edits": ["2027-01-10T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a raise ten minutes before midnight",
+    "why": "Q41.112: 00:20 is the 11th. x = 1,000 milli-days: 1,000 + 2,000 x 1,000 / 2,000 = 2,000. Both days get the higher budget.",
+    "tags": ["crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+      "at": {
+        "sentAt": "2027-01-10T23:50:00Z",
+        "confirmedAt": "2027-01-10T23:50:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 2000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 2000 },
+        { "day": "2027-01-11", "maxMinor": 2000 }
+      ],
+      "since": { "day": "2027-01-11", "previousMaxMinor": 2000 },
+      "edits": ["2027-01-10T23:50:00Z"]
+    }
+  },
+  {
+    "name": "Google: a raise that works in February",
+    "why": "Q41.112: over the edge of a month x = 30,400 - 1,000 x 28 days left = 2,400. 1,000 + 1,500 x 2,400 / 2,000 = 2,800.",
+    "tags": ["crosses-month", "crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-31", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+      "at": {
+        "sentAt": "2027-01-31T23:45:00Z",
+        "confirmedAt": "2027-01-31T23:45:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-31", "maxMinor": 1500 },
+        { "day": "2027-02-01", "maxMinor": 1500 }
+      ],
+      "since": { "day": "2027-02-01", "previousMaxMinor": 2800 },
+      "edits": ["2027-01-31T23:45:00Z"]
+    }
+  },
+  {
+    "name": "Google: a raise that works in March",
+    "why": "Q41.112: 30,400 - 31,000 is below 0, so x = 0: `previousMaxMinor` 1,000.",
+    "tags": ["crosses-month"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-03-10",
+        "days": [{ "day": "2027-02-28", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+      "at": {
+        "sentAt": "2027-02-28T23:45:00Z",
+        "confirmedAt": "2027-02-28T23:45:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-03-10",
+      "days": [
+        { "day": "2027-02-28", "maxMinor": 1500 },
+        { "day": "2027-03-01", "maxMinor": 1500 }
+      ],
+      "since": { "day": "2027-03-01", "previousMaxMinor": 1000 },
+      "edits": ["2027-02-28T23:45:00Z"]
+    }
+  },
+  {
+    "name": "Microsoft: sent in January, confirmed on 2 February",
+    "why": "Q41.112: February has 28,000, 27 days are left from the 2nd: x = 1,000. 1,000 + 1,500 x 1,000 / 2,000 = 1,750. Every day from 30 January on gets the higher budget.",
+    "tags": ["crosses-month", "two-days"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-30", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+      "at": {
+        "sentAt": "2027-01-30T10:00:00Z",
+        "confirmedAt": "2027-02-02T10:00:00Z",
+        "platform": "microsoft",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-30", "maxMinor": 1500 },
+        { "day": "2027-01-31", "maxMinor": 1500 },
+        { "day": "2027-02-01", "maxMinor": 1500 },
+        { "day": "2027-02-02", "maxMinor": 1500 }
+      ],
+      "since": { "day": "2027-02-02", "previousMaxMinor": 1750 },
+      "edits": ["2027-02-02T10:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a raise confirmed two days later",
+    "why": "Q41.112: from the 12th to the 14th x = 2,000: 1,000 + 2,000 x 2,000 / 2,000 = 3,000.",
+    "tags": ["two-days"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-11", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+      "at": {
+        "sentAt": "2027-01-12T10:00:00Z",
+        "confirmedAt": "2027-01-14T10:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 2000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-11", "maxMinor": 1000 },
+        { "day": "2027-01-12", "maxMinor": 2000 },
+        { "day": "2027-01-13", "maxMinor": 2000 },
+        { "day": "2027-01-14", "maxMinor": 2000 }
+      ],
+      "since": { "day": "2027-01-14", "previousMaxMinor": 3000 },
+      "edits": ["2027-01-14T10:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a pause",
+    "why": "Q41.112: a status change moves neither `since` nor `edits`; today keeps its highest budget, 1,000.",
+    "tags": ["status"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": { "day": "2027-01-05", "previousMaxMinor": 800 },
+        "edits": ["2027-01-10T08:00:00Z"]
+      },
+      "action": { "kind": "set_status", "objectId": "c", "planKey": null, "status": "paused" },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "paused",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-05", "previousMaxMinor": 800 },
+      "edits": ["2027-01-10T08:00:00Z"]
+    }
+  },
+  {
+    "name": "Microsoft: a start that works after midnight",
+    "why": "Q41.112: 23:30 + 60 minutes is the 11th. Both days get the higher of 0 before and 1,000 after; `since` stays null.",
+    "tags": ["status", "crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "paused",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_status", "objectId": "c", "planKey": null, "status": "active" },
+      "at": {
+        "sentAt": "2027-01-10T23:30:00Z",
+        "confirmedAt": "2027-01-10T23:30:00Z",
+        "platform": "microsoft",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-10", "maxMinor": 1000 },
+        { "day": "2027-01-11", "maxMinor": 1000 }
+      ],
+      "since": null,
+      "edits": []
+    }
+  },
+  {
+    "name": "Meta: a pause that works after midnight",
+    "why": "Q41.112: 23:30 + 30 minutes is the first instant of the 11th, so the old budget still counts on it.",
+    "tags": ["status", "crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-10", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_status", "objectId": "c", "planKey": null, "status": "paused" },
+      "at": {
+        "sentAt": "2027-01-10T23:30:00Z",
+        "confirmedAt": "2027-01-10T23:30:00Z",
+        "platform": "meta",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "paused",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-10", "maxMinor": 1000 },
+        { "day": "2027-01-11", "maxMinor": 1000 }
+      ],
+      "since": null,
+      "edits": []
+    }
+  },
+  {
+    "name": "Google: the end day moved nearer",
+    "why": "Q41.112: at Google a moved end day starts the month anew, with `endDayMoved`; `p` is the budget in force, 1,000. It adds nothing to `edits`.",
+    "tags": ["end-day", "google-end-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": ["2027-01-10T08:00:00Z"]
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-08"
+      },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-08",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 1000, "endDayMoved": true },
+      "edits": ["2027-01-10T08:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: the end day moved ten minutes before midnight",
+    "why": "Q41.112 with the new budget = the old one: x = 1,000, 1,000 + 1,000 x 1,000 / 2,000 = 1,500.",
+    "tags": ["google-end-day", "crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-12"
+      },
+      "at": {
+        "sentAt": "2027-01-10T23:50:00Z",
+        "confirmedAt": "2027-01-10T23:50:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-12",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 },
+        { "day": "2027-01-11", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-11", "previousMaxMinor": 1500, "endDayMoved": true },
+      "edits": []
+    }
+  },
+  {
+    "name": "Microsoft: the end day moved later",
+    "why": "Q41.112: only at Google does an end day write `since`; here nothing but the end day changes.",
+    "tags": ["end-day", "end-day-elsewhere"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-12"
+      },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "microsoft",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-12",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": null,
+      "edits": []
+    }
+  },
+  {
+    "name": "Meta: the end day moved nearer",
+    "why": "Q41.112: `since` stays as the budget change of today left it, without `endDayMoved`.",
+    "tags": ["end-day", "end-day-elsewhere"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": { "day": "2027-01-10", "previousMaxMinor": 700 },
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-08"
+      },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "meta",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-08",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 700 },
+      "edits": []
+    }
+  },
+  {
+    "name": "Google: edits older than a day fall away",
+    "why": "Q41.112: the edit 24 hours and a second before goes, the one exactly 24 hours before is not older than that and stays.",
+    "tags": ["edits-trimmed", "same-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": ["2027-01-09T11:59:59Z", "2027-01-09T12:00:00Z", "2027-01-10T08:00:00Z"]
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1100 },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1100,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1100 }
+      ],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 1000 },
+      "edits": ["2027-01-09T12:00:00Z", "2027-01-10T08:00:00Z", "2027-01-10T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a budget change of a paused item",
+    "why": "Q41.112: not active, so 0 is in force before and after: the row of the 10th is 0 and `previousMaxMinor` 0 (rule 5d counts then).",
+    "tags": ["paused-item"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "paused",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-08", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "paused",
+      "dailyMinor": 2000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [{ "day": "2027-01-08", "maxMinor": 1000 }, { "day": "2027-01-10", "maxMinor": 0 }],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 0 },
+      "edits": ["2027-01-10T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a budget change of an item paused today",
+    "why": "Q41.112: nothing is in force now, but `previousMaxMinor` is at least the row of today, 1,000. The pause may not work yet, so the row of today goes up to the new budget, 2,000 (decision 30).",
+    "tags": ["paused-item"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "paused",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-10", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "paused",
+      "dailyMinor": 2000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [{ "day": "2027-01-10", "maxMinor": 2000 }],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 1000 },
+      "edits": ["2027-01-10T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a new bid",
+    "why": "Q41.112: other actions return the item unchanged, no row for the 11th.",
+    "tags": ["other-action"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_bid",
+        "objectId": "c",
+        "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 200 }
+      },
+      "at": {
+        "sentAt": "2027-01-10T23:50:00Z",
+        "confirmedAt": "2027-01-10T23:50:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": null,
+      "edits": []
+    }
+  },
+  {
+    "name": "Meta: a raise that works in a new week",
+    "why": "Q41.112: Sunday the 17th has its whole week left: x = 7,000 - 7,000 = 0. `previousMaxMinor` 1,000.",
+    "tags": ["crosses-week"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-16", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+      "at": {
+        "sentAt": "2027-01-16T23:50:00Z",
+        "confirmedAt": "2027-01-16T23:50:00Z",
+        "platform": "meta",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 2000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-16", "maxMinor": 2000 },
+        { "day": "2027-01-17", "maxMinor": 2000 }
+      ],
+      "since": { "day": "2027-01-17", "previousMaxMinor": 1000 },
+      "edits": ["2027-01-16T23:50:00Z"]
+    }
+  },
+  {
+    "name": "Meta: a raise that works after midnight in the same week",
+    "why": "Q41.112: x = 1,000: 2,000 x 1,000 / 1,750 = 1,142.86, rounded up 1,143. 1,000 + 1,143.",
+    "tags": ["crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-12", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+      "at": {
+        "sentAt": "2027-01-12T23:50:00Z",
+        "confirmedAt": "2027-01-12T23:50:00Z",
+        "platform": "meta",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 2000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-12", "maxMinor": 2000 },
+        { "day": "2027-01-13", "maxMinor": 2000 }
+      ],
+      "since": { "day": "2027-01-13", "previousMaxMinor": 2143 },
+      "edits": ["2027-01-12T23:50:00Z"]
+    }
+  },
+  {
+    "name": "Meta: sent on Friday, confirmed on Monday",
+    "why": "Q41.112: Monday has 6 days of its week left: x = 7,000 - 6,000 = 1,000, not the 3,000 between the days. 1,000 + 1,143.",
+    "tags": ["crosses-week", "two-days"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-15", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 2000 },
+      "at": {
+        "sentAt": "2027-01-15T12:00:00Z",
+        "confirmedAt": "2027-01-18T12:00:00Z",
+        "platform": "meta",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 2000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-15", "maxMinor": 2000 },
+        { "day": "2027-01-16", "maxMinor": 2000 },
+        { "day": "2027-01-17", "maxMinor": 2000 },
+        { "day": "2027-01-18", "maxMinor": 2000 }
+      ],
+      "since": { "day": "2027-01-18", "previousMaxMinor": 2143 },
+      "edits": ["2027-01-18T12:00:00Z"]
+    }
+  },
+  {
+    "name": "LinkedIn: a cut that works in a new week",
+    "why": "Q41.112: weeks start on Monday here, the 18th: x = 0. The old budget may still count on the 18th, so its row is 1,000.",
+    "tags": ["crosses-week"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-17", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 800 },
+      "at": {
+        "sentAt": "2027-01-17T23:30:00Z",
+        "confirmedAt": "2027-01-17T23:30:00Z",
+        "platform": "linkedin",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 800,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-17", "maxMinor": 1000 },
+        { "day": "2027-01-18", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-18", "previousMaxMinor": 1000 },
+      "edits": ["2027-01-17T23:30:00Z"]
+    }
+  },
+  {
+    "name": "TikTok: a raise that works after midnight",
+    "why": "Q41.112: 60 minutes, x = 1,000: 1,000 + 1,500 x 1,000 / 1,250 = 2,200.",
+    "tags": ["crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-12", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+      "at": {
+        "sentAt": "2027-01-12T23:30:00Z",
+        "confirmedAt": "2027-01-12T23:30:00Z",
+        "platform": "tiktok",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-12", "maxMinor": 1500 },
+        { "day": "2027-01-13", "maxMinor": 1500 }
+      ],
+      "since": { "day": "2027-01-13", "previousMaxMinor": 2200 },
+      "edits": ["2027-01-12T23:30:00Z"]
+    }
+  },
+  {
+    "name": "Amazon: a raise late in the evening in New York",
+    "why": "Q41.112: it is 23:30 of the 10th there; + 60 minutes is the 11th. x = 1,000: 1,000 + 1,500 / 2 = 1,750.",
+    "tags": ["crosses-midnight"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+      "at": {
+        "sentAt": "2027-01-11T04:30:00Z",
+        "confirmedAt": "2027-01-11T04:30:00Z",
+        "platform": "amazon",
+        "timeZone": "America/New_York"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1500 },
+        { "day": "2027-01-11", "maxMinor": 1500 }
+      ],
+      "since": { "day": "2027-01-11", "previousMaxMinor": 1750 },
+      "edits": ["2027-01-11T04:30:00Z"]
+    }
+  },
+  {
+    "name": "Google: a cut three days after a moved end day",
+    "why": "Q41.112: a budget change writes a new `since` without `endDayMoved` (E11).",
+    "tags": ["budget-after-moved-end-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-13", "maxMinor": 1000 },
+          { "day": "2027-01-14", "maxMinor": 1000 },
+          { "day": "2027-01-15", "maxMinor": 1000 },
+          { "day": "2027-01-16", "maxMinor": 1000 }
+        ],
+        "since": { "day": "2027-01-13", "previousMaxMinor": 1000, "endDayMoved": true },
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 900 },
+      "at": {
+        "sentAt": "2027-01-16T12:00:00Z",
+        "confirmedAt": "2027-01-16T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 900,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-13", "maxMinor": 1000 },
+        { "day": "2027-01-14", "maxMinor": 1000 },
+        { "day": "2027-01-15", "maxMinor": 1000 },
+        { "day": "2027-01-16", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-16", "previousMaxMinor": 1000 },
+      "edits": ["2027-01-16T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a cut on the day of a moved end day",
+    "why": "Q41.112: `previousMaxMinor` never falls on one day: the 1,500 of the present `since` stays; the member goes.",
+    "tags": ["budget-after-moved-end-day", "same-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": { "day": "2027-01-10", "previousMaxMinor": 1500, "endDayMoved": true },
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 950 },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 950,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 1500 },
+      "edits": ["2027-01-10T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: the end day moved on the day of a cut",
+    "why": "Q41.112: 950 is in force, but the highest budget of the day stays in `previousMaxMinor`: 1,000, now with `endDayMoved`.",
+    "tags": ["end-day-on-the-day-of-a-cut", "google-end-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 950,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          { "day": "2027-01-09", "maxMinor": 1000 },
+          { "day": "2027-01-10", "maxMinor": 1000 }
+        ],
+        "since": { "day": "2027-01-10", "previousMaxMinor": 1000 },
+        "edits": ["2027-01-10T12:00:00Z"]
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-08"
+      },
+      "at": {
+        "sentAt": "2027-01-10T14:00:00Z",
+        "confirmedAt": "2027-01-10T14:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 950,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-08",
+      "days": [
+        { "day": "2027-01-09", "maxMinor": 1000 },
+        { "day": "2027-01-10", "maxMinor": 1000 }
+      ],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 1000, "endDayMoved": true },
+      "edits": ["2027-01-10T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Google: a budget change of a removed item",
+    "why": "Q41.112: a removed item is not active, so 0 is in force before and after. 12:30 is the same day, so x = 0. The 10th has no row, so it gets one of 0, and `previousMaxMinor` is the highest of 0 in force and no row: 0.",
+    "tags": ["removed-item", "same-day"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "removed",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [{ "day": "2027-01-08", "maxMinor": 1000 }],
+        "since": null,
+        "edits": []
+      },
+      "action": { "kind": "set_budget", "objectId": "c", "fromMinor": 1000, "toMinor": 1500 },
+      "at": {
+        "sentAt": "2027-01-10T12:00:00Z",
+        "confirmedAt": "2027-01-10T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "removed",
+      "dailyMinor": 1500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [{ "day": "2027-01-08", "maxMinor": 1000 }, { "day": "2027-01-10", "maxMinor": 0 }],
+      "since": { "day": "2027-01-10", "previousMaxMinor": 0 },
+      "edits": ["2027-01-10T12:00:00Z"]
+    }
+  }
+]

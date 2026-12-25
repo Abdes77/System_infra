@@ -1,0 +1,73 @@
+{
+  "page": "https://developers.google.com/google-ads/api/reference/rpc/v26/LeadFormAsset",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Every question the contract has and Google can ask, in the order of the input. Google's help does not list the city; the definition does. No page says what `finalUrls` does on a lead form (research, section 7).",
+  "context": {},
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "headline": "Free roof check",
+    "description": "We look at your roof and tell you what it needs.",
+    "privacyUrl": "https://www.example.com/privacy",
+    "thankYouUrl": "https://www.example.com/thank-you",
+    "fields": ["full_name", "email", "phone", "postal_code", "city"],
+    "notify": {
+      "url": "https://app.example.com/hooks/google-leads/example",
+      "key": "example-form-key-0001"
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/assets:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operations": [
+        {
+          "create": {
+            "name": "Example Roofing [abcdefgh2345]",
+            "finalUrls": ["https://www.example.com/thank-you"],
+            "leadFormAsset": {
+              "businessName": "Example Roofing",
+              "callToActionType": "LEARN_MORE",
+              "callToActionDescription": "Free roof check",
+              "headline": "Free roof check",
+              "description": "We look at your roof and tell you what it needs.",
+              "privacyPolicyUrl": "https://www.example.com/privacy",
+              "fields": [
+                {
+                  "inputType": "FULL_NAME"
+                },
+                {
+                  "inputType": "EMAIL"
+                },
+                {
+                  "inputType": "PHONE_NUMBER"
+                },
+                {
+                  "inputType": "POSTAL_CODE"
+                },
+                {
+                  "inputType": "CITY"
+                }
+              ],
+              "postSubmitCallToActionType": "VISIT_SITE",
+              "deliveryMethods": [
+                {
+                  "webhook": {
+                    "advertiserWebhookUrl": "https://app.example.com/hooks/google-leads/example",
+                    "googleSecret": "example-form-key-0001"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -198,7 +198,8 @@ export function onEvent(topic: string, job: JobDef): void {
 /**
  * Runs `job` once per active tenant every `everySeconds` (60 or more). `mayWait: true` (default
  * false) only for a job that does nothing unless somebody wrote to the tenant's data since its last
- * run, or whose repair may come an hour late; never for work from outside or from the calendar.
+ * run, or whose repair may come late (up to two hours, finding TS6C-L2-2); never for work from
+ * outside or from the calendar.
  */
 export function defineSchedule(def: {
   name: string;

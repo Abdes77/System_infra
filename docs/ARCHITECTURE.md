@@ -29,9 +29,11 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
+| `packages/ads-text` | the checker of the text of an ad: platform limits, style, claims, forbidden content and facts, as data (track TADW, "Ad text" below) | pure (only `server` imports it) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
 | `packages/intake-files` | the readers of the files a customer has (CSV, Excel, vCard, JSON, zip) into tables of text cells, inside fixed limits (track TIMPR, section 6k) | server (Node only; no app or package imports it yet) |
+| `packages/ads-wire-microsoft` | requests to Microsoft Advertising's REST interface, version 13, and the reading of its answers and report files; opens no connection (track TADB, section 6m) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -40,6 +42,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
+| `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -54,14 +57,18 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+ads-text      -> (none)
 automations   -> (none)
 experiment-rules -> ads-signals
+ads           -> money, workflow (canonical only)
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 intake-files  -> (none)
 experiments   -> (none)
+ads-wire-microsoft -> (none)
+ads-wire-google -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 intake        -> money             (track TIMPK, section 6j)
@@ -76,7 +83,7 @@ blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
-              + tax (T15T), einvoice (T15X)
+              + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
@@ -141,6 +148,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
   imports it yet (track T18L is the first).
+- `packages/ads-wire-google` imports no workspace package, only `@noble/hashes` and `libphonenumber-js`; it
+  opens no connection; no package imports it yet (TADG2 is the first) (`.dependency-cruiser.cjs`,
+  `packages/ads-wire-google/test/imports.test.ts`, track TADG).
 - `packages/purchasing` imports nothing and has no dependency; no package may import it yet, only
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track T17P); like every
   folder it may import `@erp/script-sdk` types through the loop that grants that to all, and
@@ -172,6 +182,13 @@ Further rules, each enforced by a check in `pnpm verify`:
   `server`, `apps/client` or `apps/admin` (`.dependency-cruiser.cjs`, track TIMPR, section 6k); TIMPS adds
   the rule that lets `server` import it. It is Node only. `packages/intake-files/test/imports.test.ts`
   keeps `src` to its own files, `node:` modules and the packages of its own `package.json`.
+- `packages/ads-wire-microsoft` imports no workspace package; no package imports it yet, and none may, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADB; TADB2 lets `server`
+  import it); its runtime dependencies are `@noble/hashes`, `csv-parse`, `fflate` and `libphonenumber-js`.
+- `packages/ads` imports only `@erp/money` and `@erp/workflow/canonical` of the workspace (beside `zod`, `@noble/hashes`
+  and `get-east-asian-width`); no package may import it yet, only `apps/client` and `apps/admin` through the loops of
+  `.dependency-cruiser.cjs` (track TADK); like purchasing it may import `@erp/script-sdk` types through the loop, and
+  `packages/ads/test/imports.test.ts` keeps `src` to these; the server core (TADS) lets `server` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -236,6 +253,21 @@ reason (`healthRouteWith(ping)` in `packages/server/src/routes/health.ts`, `Admi
 `packages/server-admin/src/app.ts`; an unsafe role answers its reason and makes no ping); and
 503 `{ ok: false, reason: 'database-unavailable' }` when the database does not answer. The
 uptime monitors read this route (section 15, "Nightly copies and recovery").
+
+**One JSON encoding.** Every connection the product opens itself (the platform pool behind
+`platformApi` and `authDb`, the tenant pools and reporting copies, the snapshot pools, the
+migration connection, the seeds, the standby commands and the test helpers) takes the types
+`JSON_TYPES` of `packages/db/src/json-types.ts`: a text given for a `json` or `jsonb` parameter is
+sent as the JSON text it is, any other value is encoded once. So `$1`, `$1::jsonb` and
+`$1::text::jsonb` store the same for `JSON.stringify(x)`, and a text that is no JSON is refused by
+the database; to store a JSON string, pass `JSON.stringify(text)`. The driver's default would
+encode the text again and store a JSON string. The check `json-types`
+(`tools/checks/json-types.mjs`) refuses a `postgres(` call without the types, with a short list of
+tools that send no JSON; `packages/db/test/json-encoding.test.ts` holds what each kind of
+connection stores. pg-boss opens its own connections with another driver, which also sends a text
+as it is. Rows that staff saved before (`platform.plans.description`,
+`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` and `billing_state` of
+`platformApi` and the staff readers accept both forms until those rows are repaired.
 
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
@@ -932,8 +964,9 @@ and `pnpm db:databases list` (the last two the client worker's note only).
 
 **`mayWait`.** A schedule with `mayWait` does not wake a sleeping database (`docs/HOWTO.md`, "Add a
 schedule"). It is claimed when the lane opens, after a touch, and 60 minutes after its last claim.
-With 60 minutes asleep and 10 idle before the next sleep it can really wait about 70 minutes, not
-the hour HOWTO names. Five have it: `records.counts`, `limits.measure`, `records.index.fill`,
+With 60 minutes asleep and 10 idle before the next sleep it waits about 70 minutes after the last
+write, and just under two hours at the most, when jobs of the worker keep the database open for a
+while first. That is more than some of them promise (finding TS6C-L2-2). Five have it: `records.counts`, `limits.measure`, `records.index.fill`,
 `inbox.sweep`, `schedule.holds.sweep`.
 
 **What still wakes or keeps awake a dedicated database:**
@@ -1360,7 +1393,8 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
 Track T15J adds three values and six types to that list: the values are `determineSaleTax`,
 `nexusPeriod` and `nexusStatus`; the types are `SaleTaxInput`, `SaleTaxResult`, `NexusRuleInput`,
 `NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes twenty values in all while `starter.ts`
-exists (T15K removes it). `determine.ts` and `calculate.ts` are unchanged. The callers will be T15I
+exists (T15K removes it). The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
+In track T15J `determine.ts` and `calculate.ts` were unchanged. The callers will be T15I
 (invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
 yet, so the app does not use the new code.
 
@@ -1402,8 +1436,14 @@ yet, so the app does not use the new code.
   `vat_number_invalid`); a missing or same buyer country is domestic; two different member states
   with a buyer number (refused as `vat_number_invalid` when it carries the seller's own prefix or
   `vatValid` is `false`, `vat_number_unchecked` unless it is `true`) give `K` (goods) or `AE`
-  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
-  buyer country's code of the same rate class (`no_code_for_country`); a buyer outside the EU gets
+  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or, for goods and for a service with `servicePlace: 'customer'`,
+  with an `oss` registration the buyer country's code of the same rate class (`no_code_for_country`).
+  `servicePlace` is optional and `supplier` when absent: a general service to a consumer abroad keeps
+  the seller's code. An answer of this rule may carry `warnings`, a list that is absent when empty:
+  `rate_class_from_other_country` (every `oss` answer), `local_registration_not_used` (the seller has a
+  `vat` registration in the buyer's country) and `no_oss_registration` (a service taxed at the customer
+  with the line's own code, for want of an `oss` registration); in a `domestic` answer the last two are
+  left out when the chosen code is one of the buyer's country and the seller is registered there; a buyer outside the EU gets
   `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
   is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
   `RangeError`, a missing part of the input `TypeError`; the input is never changed.
@@ -1422,8 +1462,8 @@ yet, so the app does not use the new code.
   blank, a blank tax class is refused, `regionHasSalesTax` must be given for a US region, the
   registrations follow the check of `1501_tax_registrations.sql` and a hole in them is a
   `TypeError`). Regime `eu_vat` goes through `determineTax` unchanged (the seller's registrations
-  without `us_sales_tax`, the buyer's country and number, `item.supply`) and its answer becomes
-  `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
+  without `us_sales_tax`, the buyer's country and number, `item.supply`, `item.servicePlace`) and its
+  answer, warnings included, becomes `engine: 'pack'`; the tax class, region, postal code and flag change nothing there. Regime
   `us_sales_tax` decides in this order: a seller outside the US is `regime_not_supported`; a buyer
   country `null` counts as `US`; a buyer abroad is `us_export` (engine `none`), except a digital class
   sold to an EU consumer (no number, or `vatValid: false`), which is `regime_not_supported`; a US
@@ -1433,8 +1473,8 @@ yet, so the app does not use the new code.
   the tax. Every `none` answer carries `US_NT`, the pack's "no tax collected" code, read through
   `find('US', { category: 'O' })` (`null` when absent). `US_DIGITAL_TAX_CLASSES` is
   `electronically_supplied_services`, `software_as_a_service` and `digital_goods`, the ids the US pack
-  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult` so
-  `determine.ts` stays unchanged; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
+  must use. `DetermineReason` and `DetermineIssue` are derived from `DetermineResult`, so
+  they follow `determine.ts`; `checkSaleInput` and `US_DIGITAL_TAX_CLASSES` are exported from the
   file for tests only. The caller passes the registrations valid on the tax day and sets the supply
   from the pack's tax class.
 - `nexus.ts` (track T15J): `NexusRuleInput`, `NexusPeriodKind`, `NexusRange`, `NexusTotal`,
@@ -2262,6 +2302,71 @@ The reader hands on what a file says. These are left to whoever shows, stores or
 `pnpm test packages/intake-files`: the fixed files of `test/fixtures` (made by `test/make-fixtures.ts`)
 and the hostile cases of `test/cases`, the tests of each reader, the limits, the attack files of
 `test/attack`, and KIMP10 over 2,000 damaged copies, which prints three figures.
+
+## 6m. Wire: Microsoft Advertising (track TADB)
+
+`packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`) holds pure functions that write the requests to
+Microsoft Advertising's REST interface, version 13, and read its answers and report files. It opens no
+connection and holds no credential: a request names its secrets, and the server adds them at the gate. It
+follows the contract `src/wire.ts` (the same bytes as `autobuild/specs/part-41/wire.ts.txt`) and was built
+from `docs/research/advertising-wire-microsoft.md`; nothing was sent to Microsoft. `WIRE_NOTES` says for each
+of the 31 operations what it refuses, what it does not send and what is not confirmed (22 are not): read it
+before a call. `createCampaign` cannot set places, so a new campaign advertises worldwide until
+`microsoftTargeting` has set them; it may be set active only after `readTargets` shows a wanted place in force
+and the intent `PeopleIn`. No app or package imports it yet.
+
+The exports of `src/index.ts` (besides the types of the contract and of the side operations):
+
+- `wire`: the `AdsWire` of the contract (22 operations, `manager.createAccount` and `manager.findAccounts`,
+  `accountOf`, `hosts`, `maxResults` 350, `leadHook` null).
+- `microsoftTargeting`: `setTargets`, `readTargets`, `setIntent`, `placesFileUrl`, `placesFile`.
+- `microsoftCall`: `createPhone`, `attachPhone`.
+- `WIRE_NOTES`: page, day read, `confirmed` and note of each operation.
+- `IMAGE_LIMITS`: the limits of a picture.
+
+## 6l. Google Ads wire (track TADG)
+
+A wire is the part of a platform connection that only writes requests and reads answers. It sends nothing:
+every call leaves the server through the gate (`packages/egress`), which alone adds the credential, holds the
+limits of size and lets a request out only to the hosts it was told. So everything that can spend money or
+send personal data can be tested without a connection.
+`packages/ads-wire-google` (`@erp/ads-wire-google`) does this for Google Ads API `v26`
+(`googleads.googleapis.com`) and Data Manager API `v1` (`datamanager.googleapis.com`). It reads no clock
+(`ctx.now` is handed in) and takes no random value. Its entry `src/index.ts` exports `wire` (an `AdsWire`:
+`operations`, `manager`, `leadHook`, `accountOf`), `googleAds`, `WIRE_NOTES`, `IMAGE_LIMITS` and the types of
+`src/wire.ts` (the frozen contract). Google was never called: what each shape rests on is
+`docs/research/advertising-wire-google.md`, and `WIRE_NOTES` says per operation what a caller must know.
+
+- **Request frame and `accountOf`.** `src/request.ts` is the only place that makes a request: the address, the
+  placeholder `{{secret:oauthAccessToken}}`, `login-customer-id` and the size of the body (262,144 bytes).
+  No request asks for another secret, so none names a developer token. A request names a larger limit where
+  it needs one: figures, search terms, leads and keywords an answer of up to 8,388,608 bytes
+  (`maxResponseBytes`), `uploadImage` a body of up to 6,291,456 (`maxRequestBytes`). Whoever sends it hands
+  these to the gate; today the gate takes no body over 262,144 bytes (`EgressPolicy.maxRequestBytes` is TADH's,
+  `docs/design/part-41.md`). `accountOf` reads the account from the
+  finished request alone (the address for Google Ads, the destination for Data Manager) and throws for what
+  it cannot name for certain; it gives `null` only for the list of reachable accounts.
+- **Ids** (`src/ids.ts`) are opaque to callers. A campaign is `<campaign>~<budget>~<S, P, D or O>`, an ad
+  group a number or `g<number>` (an asset group), an ad `<ad group>~<ad>` or `g<number>~ad`, a keyword
+  `<ad group>~<criterion>`.
+- **Refusals** (`src/refuse.ts`). When Google cannot do an operation, or the wire will not send it, nothing
+  is thrown: `build` makes a harmless read on the same account and `parse` answers class `invalid`, outcome
+  `not_applied`, whatever Google says. A `TypeError` is only for an input that breaks the contract.
+- **Errors** (`src/errors.ts`). `parse` never throws; a success answer it cannot read is class `unknown`, an
+  error answer it cannot read gets the class of its HTTP status. `outcome` is `not_applied` only when Google
+  certainly did nothing; a status 200 with an `error` in it is `unknown`. Tokens are cut out of messages.
+- **Operations.** 25 of an account, 3 of our manager account and the lead notification. Performance Max makes
+  ad group and ad in one request (`googleAds.createAssetGroup`). Not possible, and refused: an account cap
+  through `setAccountCap` and closing an account (`closeAccount`); Local Services (`localServices`), political
+  advertising, the kinds `feed` and `product`, every entry of `targeting.targets`, and in `createLeadForm` the question
+  `message`. Absent: identities, reports by job, video upload, `getLead`, money moved between accounts.
+- **Side operations** (`googleAds`): `createAssetGroup`, `linkCampaignAssets` (lead form and phone number of
+  Performance Max), `accountCapFor` (only proposes: a first account budget, or a new limit for the running one)
+  and `readAccountBudget`.
+- **Fixtures and conformance.** `test/fixtures/<operation>/` holds `build`, `answer` and `error` files, each
+  naming Google's page, the day read and `confirmed`. `test/conformance.test.ts` runs every operation over
+  them, checks that the names a request uses are in Google's definition (`test/fixtures/v26-fields.json`) and
+  prints KAD14 (33 of 33 operations). `test/attacks.test.ts` holds the hostile cases.
 
 ## 7. Permissions
 
@@ -10448,6 +10553,7 @@ Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the o
 - `tax-provider.ts`: the contract, the input checks, `reversedLineTax`, `normalizeTaxRate` and the pure rule `taxProviderChoice`.
 - `tax-provider-fake.ts` with `fixtures/tax-provider-fake.json`: the fake driver and its invented fixture.
 - `tax-provider-stripe.ts`: the Stripe Tax driver.
+- `stripe-decimals.ts`: how many decimals Stripe's amounts have per currency, and the conversions `toStripe` and `fromStripe`; written so that billing and the staff credits can use it too (TUI08 and the keeper take them over).
 - `tax-provider-choice.ts`: `taxProviderAdapter`, `assertTaxProviderConfig` and `setTaxProviderForTests`.
 - `tax-provider.type-cases.ts`: eight `@ts-expect-error` lines that pin the types.
 
@@ -10458,9 +10564,9 @@ Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the o
 | `unavailable` | the provider cannot answer now: network, timeout, 401 (wrong or rotated platform key), 429, 5xx, 409, a body that is not JSON (`bad_json`), a missing or invalid key | retry later: the invoice stays a draft and T15U's job retries it; nothing is posted with a guessed rate |
 | `invalid_address` | the provider cannot place the address (Stripe `customer_tax_location_invalid`) | ask for a corrected address; retrying gives the same answer |
 | `not_registered` | the account does not collect tax where the address is (Stripe `stripe_tax_inactive` on a 4xx, or only `not_collecting` entries on a taxable line) | the tenant must register or switch Stripe Tax on; not retried |
-| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, other 4xx | a fault to look at; retrying gives the same answer |
+| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, an amount that cannot be converted exactly (`amount_not_exact`, `amount_out_of_range`, `amount_currency_unknown`), other 4xx | a fault to look at; retrying gives the same answer |
 
-The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
+The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`, `amount_not_exact`, `amount_out_of_range`, `amount_currency_unknown`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
 
 **Input checks.** Before any call each driver runs `taxAccountProblem`, `taxRequestProblem`, `taxRecordProblem` or `taxReverseProblem`; the first problem found gives `rejected` with `bad_input: <field> must be <rule>` (the field and the rule only). A request has 1 to `TAX_MAX_LINES` (100) lines. `normalizeTaxRate` turns a decimal percent into a canonical text ("06.50" to "6.5", above 100 refused). `reversedLineTax(lineTax, amount, lineAmount)` is the tax of a partial reversal: `lineTax x amount / lineAmount` rounded half away from zero (`roundHalfAway` of `@erp/money`), exact beyond 2^53; it throws a `RangeError` on a bad figure. The fake and the Stripe driver both use it.
 
@@ -10468,7 +10574,7 @@ The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_j
 
 **The fake.** `fakeTaxProvider(opts)` serves local work and tests with no network. Its figures come from `fixtures/tax-provider-fake.json`, which says it is invented (CA, NY, WA, TX; no tax data): the state rate plus the county, city and district of the longest matching postal-code prefix, each entry's tax `amount x rate / 100` rounded half away from zero on BigInt. The store is a folder per account under `FAKE_TAX_DIR` (default `.tmp/tax-provider`) with `calc/`, `refs/` and `tx/`; a reference is claimed by an exclusive hard link, so repeats and races give one transaction id. Switches make it fail on purpose: the instance's `unavailable` and `unavailable_n`, and the folder's `switches.json` (`{ "unavailable": true }` or `{ "unavailable_n": 2 }`, one marker per failure under `.switches-used/`). Registrations are per account (`acct_fakeWestCoast01` collects in CA and WA, `acct_fakeEastCoast01` in NY; any other account collects in the fixture's `default` states); `not_registered` is decided on the address alone. The tax date must lie within 31 days either side of today (UTC); a calculation expires 90 days after it is made. `txcd_00000000` is nontaxable (the fixture refuses to load if it lists it as exempt). Every breakdown entry has `code` null and `region` the state code.
 
-**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and two line-item reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items`. `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the line-item reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines first and sends the tax from `reversedLineTax`.
+**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and three reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items` and `GET /v1/tax/transactions/{id}` (for its currency). `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines and its currency first and sends the tax from `reversedLineTax`, computed in our minor units. Callers give and get our minor units; Stripe's amounts have two decimals in thirteen currencies that `@erp/money` keeps whole (HUF, IDR, COP and others), so amounts are converted on the way out and on the way in. One that cannot be converted exactly is `rejected`, never rounded: `amount_not_exact` (a tax of 7.25 HUF), `amount_out_of_range`, or `amount_currency_unknown` (CLF, IQD, IRR, KPW, LYD, SLL, SYP, UYI, UYW; no amount is sent). The fake driver knows none of these refusals.
 
 **What it logs.** Nothing. Neither driver writes a console line, an audit row or a call record of its own; the key, the address and the account appear in no detail, error or log (the leak test of `tax-provider-stripe.test.ts` checks this).
 
@@ -11331,3 +11437,209 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### Who may import what
 
 `sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Ad text (track TADW)
+
+`packages/ads-text` (`@erp/ads-text`) judges the text of an ad. `packages/server/src/ai/ads-text` holds the AI task
+`ads.text`, which writes texts and gives out only what the checker passes (design `docs/design/part-41.md` 14.7).
+Nothing calls `writeAdTexts` yet (track TADA will), the feature `advertising.text` is off, and there is no screen,
+table, procedure or job.
+
+**The package.** Pure and deterministic: no workspace package, no Node built-in, one runtime dependency
+(`get-east-asian-width`, MIT); `test/imports.test.ts` holds that. `src/index.ts` gives `checkAdText`,
+`lengthRules`, `textLength` and `CHECKED_LANGUAGES` (`en`, `es`). `checkAdText` takes the platform, kind, language,
+categories, the text and the facts, and returns a list of issues. A text with an issue of severity `error` is never
+sent.
+
+**Frozen types** (`src/types.ts`, design 14.7 word for word): `AdsPlatform` (`google`, `meta`, `microsoft`,
+`tiktok`, `linkedin`, `amazon`), `TextKind` (`search`, `performance_max`, `demand_gen`, `feed`), `TextField`,
+`Category` (`housing`, `employment`, `credit`, `political`), `AdText`, `TextRule` (`length`, `words`, `style`),
+`TextIssueCode`, `TextIssue`, `TextFacts` (`proven`, `brands`, `otherBrands`) and `RuleSource` (`page`, `read`,
+`confirmed`).
+
+**Rule files** (`src/rules/`): `length.google.json`, `length.linkedin.json`, `length.meta.json`,
+`length.microsoft.json`, `length.tiktok.json`, `style.json`, `words.en.json` and `words.es.json`, together 149
+rules, each with its `source`; 30 of them have `confirmed: false`. What the checker needs besides the rules is data
+in `src/data/` (`acronyms`, `contacts`, `figures`, `lookalikes`, `small-words`). Amazon has no length rule, so a
+text for it is `not_supported`. Where each rule comes from: `docs/research/advertising-text-rules.md`.
+
+**Order of the checks.** A platform and kind without length rules, or a language other than English and Spanish
+(read by its first part, `es-MX` as `es`), gives the one issue `not_supported`. Otherwise every line of
+`headlines`, `longHeadlines`, `descriptions`, `primaryTexts`, `paths` and `businessName` gets, in this order:
+length; empty; a field the platform does not take; hidden characters; style; claims, forbidden content and figures;
+brands that must not be named; swear words hidden by asterisks; words the checker cannot read; planted signs
+(braces, signs of an address in a path, framed characters, star ratings). Then the text as a whole: number of
+lines, repeated lines, words split over two lines, the category `political`. Issues are ordered by field, line,
+place, code and rule. A word is looked for in every way a reader may read the line (look-alike letters, signs for
+letters, letters pulled apart). Of the word lists a `businessName` is checked for `platform_name` and `shocking`
+only, and its figures are not judged.
+
+**What a proven claim lifts.** A place that lies inside one entry of `facts.proven` or one own brand of
+`facts.brands`, word for word, lifts the rules with `unlessProven: true` (superlatives and credentials, words of a
+price or a number, the terms of a credit, lasting warranties) and the figures (`price_unproven`,
+`number_unproven`, `credit_terms_missing`). It does not lift any other guarantee, money or health results, words
+about who the reader is, preferences, political words, platform names, forbidden products or shocking words. A
+claim or own brand of one bare word such as "licensed" or "Best" lifts no word, and a bare number lifts nothing. Two claims do not add up
+to one. An own brand or a proven claim may also be written in another script, which is refused otherwise.
+
+**`writeAdTexts(db, actor, input)`**, in short:
+
+1. The category `political`, the platform and kind, the language and the business name are checked without a
+   model: `not_valid`, and no request is counted.
+2. No tenant state, the feature `advertising.text` off, or billing stage `restricted` or `shut`: `ai_off`. The
+   daily allowance used up: `allowance`. One call counts as one request.
+3. The first try goes to the tenant's route with `maxRetries: 0` and no tool. The input is cut to
+   `ADS_TEXT_INPUT_LIMITS`, loses what a person would not see, and stands as escaped JSON between `<brief>`
+   markers. The answer is parsed again with the schema. A refusal is `refused`; an answer outside the shape is a
+   failed try.
+4. The code puts in `businessName`: the business's name if it passes, else the first own brand that does, else,
+   when the name is only too long, its first words, else `not_valid`.
+5. Each text goes through `checkAdText`. A text that repeats an earlier one or another variant, and a line that
+   copies seven words in a row of the system prompt, are errors; a missing text has failed.
+6. The failed texts are asked again together, at most twice, in a message that begins `<repair n>`.
+7. After that, wrong lines are dropped where the field keeps its smallest number, lines beyond the largest number
+   are cut, and the text is checked again; a text still in error is left out.
+8. At least one right text: `{ ok: true, texts }` with `tries` and the warnings; else `not_valid` with at most 50
+   issues. No returned text has an error.
+
+**Time and usage.** The whole call has 17,000 ms (`ADS_TEXT_TOTAL_MS`), because a run of a job has 20 s; no repair
+starts with less than 4,000 ms left. When no answer came at all (time or provider) it throws
+`ModelUnavailableError('provider')`, so that the job is tried again; a route that is not set up is `ai_off`. Any
+other error is thrown again with its name and status only, because the original may hold the prompt. `ai_requests`
+and the tokens of each try (as far as an error carries them) are written with `writeUsage` in a `finally`. No log
+line holds input or text, no tenant row is written, and it is never called inside a transaction. The task row
+(`ai/tasks.ts`): model `default`, effort `high`, 8,000 output tokens.
+
+**Evaluation.** `packages/server/test/ai-eval/cases/ads.text/` holds 121 cases: 60 quality briefs for the first
+try, 20 more quality cases, 30 injection, 5 canary and 6 permission. `ads-text/case.ts` loads them, `run.ts` runs
+one through the real `writeAdTexts`, `check.ts` judges it, `ads-text.test.ts` is the suite, and
+`pnpm ai:eval --task ads.text` (`eval.ts`) writes a report. The answers to the 60 briefs are **recorded answers**:
+an agent that saw only the rendered request wrote each, and nobody edited one. `recorded/round-<n>/manifest.json`
+holds for each request its number, case id and SHA-256; the test of the newest round fails as soon as today's code
+renders another request. There were two rounds: 53 of 60 and 58 of 60 when recorded; with the rules added by
+TADWS12b the second reads 57. The prompt was changed after round 1 and is measured on the same briefs, so
+it was tuned on what it is measured on; the live run `TADW-1` (`docs/HUMAN_TODO.md`) is the independent figure.
+
+**KAD9** (`node tools/kpi/ads-text.mjs --gate`, on the stand-in): KAD9a, texts inside the length limits after the
+loop (target 100 %); KAD9b, briefs right at the first try, from recorded answers (at least 95 %; 57 of 60); KAD9c,
+texts with an error that were given out (0). KAD9a and KAD9c hold whatever a model answers, because the code
+enforces them.
+
+**Files.** `packages/ads-text/**`, `packages/server/src/ai/ads-text/{index,types,input,prompt,repair}.ts`,
+`packages/server/test/ai-eval/{cases/ads.text,ads-text}/**`, `packages/server/test/ai-eval/ads-text*.test.ts`,
+`tools/kpi/ads-text.mjs`.
+
+## The kernel of advertising (track TADK)
+
+`packages/ads` (`@erp/ads`; design part 41, 14.4 and 14.5; autobuild/SPEC.md Q41.101 to Q41.134) decides whether real
+money can be spent past a limit. It is arithmetic and data only: no clock, no randomness, no input or output, no
+database and no connection; `now` is a member of the input. No app or package imports it yet; the server core (TADS) is
+the first that will. Money is in minor units with a currency; a day is a local day of the account's zone.
+
+**What the package holds.** The plan format and its checks (`checkPlan`, `planHash`, `CAPABILITIES`), the difference
+between a plan and what runs (`planChanges`, `planVersionProblems`), change keys, markers and landing addresses
+(`changeKey`, `objectMarker`, `parseLanding`, `landingUrl`), the spending guard (`guardChanges`), the watchdog
+(`watchSpend`), the cost and budget functions (`worstCase`, `itemAfter`, `largestDaily`, `largestBudget`,
+`largestMovableDaily`, `fundedUntil`) and, under `@erp/ads/simulate`, a simulated platform **for tests only**
+(`src/index.ts` does not reach it, and a test keeps it so).
+
+**What the guard adds up.** For each account and for the tenant, for this month and the next:
+
+- per item (a campaign; at LinkedIn its ad group holds budget and end day): settled days with the figures read, open
+  days with what the platform's published rules still allow (the day factor times the highest budget of the day, under
+  the cap of the week or the month where there is one, and at most what is left of a lifetime budget; `src/spend.ts`);
+- everything in flight and every change allowed earlier in the same list, each as worked and as not worked, and a
+  change as taken by the platform now and 60 minutes later;
+- then the account against its limit (`month_cap`, `next_month_cap`), the accounts converted at the given rates,
+  rounded up and added against the tenant's budget (`total_cap`, `next_total_cap`), and for a managed account all that
+  managed accounts ever spent plus what may still be spent up to the end days against the money received (`funds`).
+
+A raise is refused with every reason that applies, and nobody can lift a refusal for money. Broken data refuse every
+raise and never hold back a pause. `worstCase` is the same sum for the real next month, and it is exported.
+
+**Why a lower budget can cost more.** Google and Microsoft allow the rest of the month anew after every budget change
+(the new budget times the days left, whatever was spent before), Meta the rest of the week (plus 25 % of the budget);
+TikTok, LinkedIn and Amazon publish no limit for the rest. At Google a moved end day does the same, nearer or later. A campaign that spent early may so spend more after a small cut. Example (case E4):
+Google, 1,000 a day, 16,000 read for the 1st to the 8th, cut to 950 on the 10th: the month can cost 40,900, without the
+cut 30,400. Such a change is judged like a raise. While nobody knows when the last change worked (a campaign "in
+doubt", `isInDoubt` in `src/guard.ts`), every change that starts a week or a month anew is judged by the caps; at
+Google that holds for the rest of a month in which an end day was moved. Then a harmless cut can be refused at a full
+limit, and over a limit (as after a tenant lowers it) no cut is small enough: every cut is refused, `largestBudget` is
+0, and the caller pauses. A pause is never refused.
+
+**How the total is summed at a month end, and why a raise waits then.** The total of a month is the sum of every
+account's own month. Between the first and the last midnight of the tenant's accounts they stand in two months. For the
+later month each account gives its figure of that month. For the older one, what the accounts that have left it spent
+there is not in the input, so that total is not known (unless none of them ever spent anything), and a raise or start
+that can cost something in it in an account still there is refused with `total_cap` and `worstCase` null. It ends by itself
+at that account's midnight, at most 26 hours after the first one. The watchdog keeps adding each account's own present
+month, so nobody is paused only because a month turns.
+
+**Why a campaign without an end day counts next month as the dearest.** The guard looks at this month and the next, but
+a campaign that runs on costs 28 budgets in one month and 31 in another. So in `next` an item that may run, has a daily
+budget and has no end day, or one more than 35 days ahead, counts at least as in the dearest month there can be: 30.4
+budgets at Google, 31 at Microsoft and Amazon, 35 at Meta (36.25 with an end day), 33.5 at TikTok, 35 at LinkedIn (62
+with an end day). That touches people's campaigns in connected accounts, not the ones the kernel starts. A verdict's
+`worstCase.accountNextMinor` shows this figure; the exported `worstCase` shows the real next month.
+
+**Four functions beside the design.** `itemAfter` (the item after a change; the only writer of `since`),
+`largestBudget` (the largest budget an item can be given now, with an optional `endDay`), `largestMovableDaily` and
+`planVersionProblems` (what a next version of a plan changes that `planChanges` cannot see). **At Google a budget is
+planned with `largestMovableDaily`, not `largestDaily`**: with `largestDaily` the guard refuses every later move of the
+end day in a month of 30 or 31 days. With `moveBy: 3` it is 87 % of `largestDaily` (Google, a limit of 60,000) and holds whatever was spent, for a
+campaign alone in its account whose budget is not changed in that month and whose end day is moved once a month, on one
+of its days 1 to `moveBy`, early enough on that day to work on it (60 minutes on the way counted). With `moveBy: 3` an
+end day planned 35 days ahead is then moved in time. It looks at the account limit only, not at the total or the funds. A running campaign whose move is refused: ask
+`largestBudget` with that `endDay`, send the cut, and once it is confirmed the move, on the same local day.
+
+**What the caller of the guard and the watchdog owes** (Q41.110 and the reviews). The functions cannot see what is left
+out or wrong:
+
+- `days` holds, for each local day since `from`, the highest budget of all changes sent, each worked or lost (not one
+  applied after the other); while a change is in flight these are the `days` of
+  `itemAfter(item, action, { sentAt, confirmedAt: now, … })`. `since` is written by `itemAfter` alone, kept with
+  `endDayMoved`, and never set to null before its week and its month are over.
+- An item stays in the input, with its rows, until its last day is settled, a removed one too; a campaign seen for the
+  first time gets a row for every day since `from` on which it may have run; `figuresReadAt` is set only after a
+  complete read. An ad, ad group or keyword that is switched on is an item with `dailyMinor` 0 and
+  `lifetimeLeftMinor` 0 beside its campaign, and `parentId` is filled in the live state.
+- `from` should reach back to the first day of the platform's week in which the month begins (Meta, LinkedIn), else a
+  raise can be refused and the watchdog answer `near` in the first days of a month (nothing is overspent).
+- A change is sent at once and reaches the platform at most 60 minutes after its verdict; one not sent by then is
+  judged anew. A change sent again after a lost answer is **one** change for `itemAfter`: `sentAt` of the first attempt
+  that may have worked, `confirmedAt` the last instant of the last. A refused second attempt is read back 60 seconds
+  later at the earliest.
+- **Ask `watchSpend` once more, with the raise in `inFlight`, before a raise is sent**, and do not send it when an
+  account gets `pause`: at a platform that does not keep its month or week only this holds the limit.
+- Exchange rates: per currency the highest rate already fixed for a month an account stands in or a later one, plus
+  10 %, rounded up. Beyond that margin only the watchdog holds the total.
+- A connected account is read once, completely, before anything is raised for the tenant (until then every raise has
+  `no_figures`), and the watchdog is asked after that reading.
+- A malformed account makes the watchdog pause all accounts of the tenant, because the total cannot be shown to hold.
+  Check the input before the call (whole amounts in their bounds, days that exist, one row per item and day, one entry
+  per id, IANA zone names) and alarm staff when an account is not computable (Q41.116).
+- At LinkedIn neither budget nor end day is changed while the ad group of a campaign is still to be made. A campaign
+  whose budget was lowered while it was paused is started only on a day after `since.day`. End days are moved to
+  earlier days first (`fundedUntil`).
+
+**What the caller of `planChanges` and `planVersionProblems` owes.** `planVersionProblems` is run against **every saved
+version** before a new one is saved. Its problem `dates` at the `startDay` of a campaign that already runs with that day
+is passed over. A last day that is over is not sent: the caller pauses the campaign. At Google a nearer end day can be
+refused by the guard: then the campaign is paused on the plan's last day. A new ad group in a running campaign gets the
+earliest of the plan's, the account's and the campaign's present end day, so each later move of the end day must reach
+every ad group. `account_unknown` from `planChanges` names an object of a platform that is none of the six: stop it by
+hand and tell staff. A list of problems can be very long: cut it before showing it.
+
+**How it is proven.** Fixed cases written before the code (`test/fixtures`), a second plain writing of the cost
+(`test/reference`), and KAD1 (`node tools/kpi/ads-kernel.mjs`): 100,000 generated histories in which a stand-in of the
+server (`test/kad1/pipeline.ts`) plays on the simulated platform, checked against what the platform really spent
+(account and month, total and month, funds, stop, a dead system, same answer, no doubles), with the watchdog dead in
+about half of them; eleven planted faults that each must be found; 2,000 histories of the watchdog alone; and an
+independent proof with its own days, constants and platforms (`test/independent`). How to read a failure:
+`docs/HOWTO.md`, "Read a failing KAD1 history".
+
+**What they cannot prove** (design 4.10). A platform that breaks its own published rule (Microsoft says "usually";
+figures can be corrected later): the watchdog bounds the harm, and the difference is our loss, not the tenant's debt. A
+rule read wrong or changed since: KAD1's simulator takes the day factor and the delays from `CAPABILITIES`, so a wrong
+number there is invisible to it. A value with `confirmed: false`. A rate that rises by more than the margin. A person
+who starts a campaign in a connected account after its last reading: no guard can see it before the next one.

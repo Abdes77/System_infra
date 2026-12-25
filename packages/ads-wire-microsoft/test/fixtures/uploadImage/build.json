@@ -1,0 +1,37 @@
+{
+  "operation": "uploadImage",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/image?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "name": "van",
+    "mime": "image/jpeg",
+    "bytes": { "$base64": "/9j/4AAQSkZJRg==" },
+    "url": null,
+    "uploadUrl": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Media",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "AccountId": "9000000101",
+      "Media": [
+        {
+          "Type": "Image",
+          "MediaType": "GenericImage",
+          "Text": "van",
+          "Data": "/9j/4AAQSkZJRg=="
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

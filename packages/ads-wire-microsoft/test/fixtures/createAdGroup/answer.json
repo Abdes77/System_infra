@@ -1,0 +1,51 @@
+{
+  "operation": "createAdGroup",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadgroups?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdGroupIds": ["9000000401"],
+      "InheritedBidStrategyTypes": null,
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "id": "9000000401"
+    }
+  }
+}

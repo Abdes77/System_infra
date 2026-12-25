@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/asset",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The headline is read for a form without a name. The end of a full page is the last id, not Google's page token.",
+  "context": {},
+  "input": {
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT asset.id, asset.name, asset.lead_form_asset.headline FROM asset WHERE asset.type = 'LEAD_FORM' AND asset.id > 0 ORDER BY asset.id LIMIT 500"
+    }
+  }
+}

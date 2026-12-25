@@ -54,6 +54,13 @@ export interface MayWaitTimes {
  * by itself, with its own `claimedAt`: a common one would let `records.index.fill`, whose period
  * is the longest sleep, lose its turn to the others after every wake. A claim at the very time of
  * the opening or the touch counts as one after it.
+ *
+ * Known: writes up to 60 s after a touch send none of their own (`touch.ts` of @erp/db), so one
+ * that lands after the claim waits for the next claim, after the next touch or opening or
+ * `MAX_SLEEP_MS`. That is about 70 minutes when the burst was the last activity, and just under two
+ * hours at the most: when the worker's own jobs, which touch nothing, keep the lane open for a while
+ * and it sleeps then. Pointers do not wait. It is more than some of these jobs promise: a known
+ * defect, finding TS6C-L2-2, which also says why one more claim after each write is no repair.
  */
 export function mayWaitDue(now: number, times: MayWaitTimes): boolean {
   const { openedAt, touchedAt, claimedAt } = times;

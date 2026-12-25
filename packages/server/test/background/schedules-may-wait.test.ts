@@ -1,6 +1,6 @@
 // TS6CS03: which of the product's schedules carry `mayWait` (docs/HOWTO.md "Add a schedule"): a
 // sleeping dedicated database never wakes for these, so each stands here only because its handler
-// does nothing, or a repair that may come an hour late, unless somebody wrote to the tenant's
+// does nothing, or a repair that may come late, unless somebody wrote to the tenant's
 // data. Whoever adds one reads the handler first and names it here.
 import { registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';

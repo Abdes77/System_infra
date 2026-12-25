@@ -292,10 +292,28 @@ describe('the registry form of the copy tools', () => {
       );
     const list = node({ BACKUP_DATABASES: `a=${superUrl(one)}` }, true);
     expect([list.status, list.stdout]).toEqual([0, 'a\n']);
-    // The hook does bite: the sealed credential needs seal.ts, which then cannot be loaded.
+    // The hook does bite: the registry form asks for TypeScript, which then cannot be loaded.
     const { BACKUP_STORE, BACKUP_HEARTBEAT_URL, ...registry } = env();
-    expect(node(registry, true).stdout).toContain('loads-typescript');
+    expect(node(registry, true).stderr).toContain('loads-typescript');
     expect(node(registry, false).stdout).toBe('platform|ded-1|main\n');
+    // Without its loader the platform is not lost: a restore refuses, it does not go on unchecked.
+    const before = liveCounts(target);
+    const restore = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        pathToFileURL(join(dir, 'register.mjs')).href,
+        resolve('tools/backup/restore.mjs'),
+        ...['--name', 'main', '--to', superUrl(target)],
+      ],
+      { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', ...env() } },
+    );
+    const text = restore.stdout + restore.stderr;
+    seen.push(text);
+    expect(restore.status).toBe(1);
+    expect(text).toContain('the registry form needs tsx');
+    expect(text).not.toContain('sources could not be checked');
+    expect(liveCounts(target)).toEqual(before);
   });
 
   it('registry-restore-down: a restore by name works while the platform is unreachable', async () => {

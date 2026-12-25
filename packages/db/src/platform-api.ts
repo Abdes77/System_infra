@@ -53,6 +53,7 @@ import type {
 import { PlatformApiError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_SUBDOMAIN',
@@ -128,6 +129,16 @@ export function setStaffChangeWaitForTests(ms: number | null): number {
 /** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
 const LOCK_NOT_AVAILABLE = '55P03';
 
+/**
+ * A document of `platform.plans.description` or `platform.trial_offers.limits`. Servers before
+ * `JSON_TYPES` (json-types.ts) stored what staff saved there as a JSON string, and such a row stays
+ * as it is until it is saved again or repaired. Read so until the repair of those rows (migration
+ * 5984 of track TUI08) has run, or run again, after the last old server stopped; the staff readers
+ * (server-admin procedures/plans.ts and trials.ts) keep the same tolerance as long.
+ */
+const objectOf = <T>(value: unknown): T | null =>
+  (typeof value === 'string' ? JSON.parse(value) : (value ?? null)) as T | null;
+
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
@@ -137,7 +148,12 @@ function poolOf(role: DbRole, env?: Env): Sql {
   const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
-    sql = postgres(platformUrl, { max: 4, idle_timeout: 20, onnotice: () => {} });
+    sql = postgres(platformUrl, {
+      max: 4,
+      idle_timeout: 20,
+      onnotice: () => {},
+      types: JSON_TYPES,
+    });
     pools.set(platformUrl, sql);
   }
   return sql;
@@ -408,7 +424,8 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   }
   const first = async (text: string, params?: unknown[]): Promise<Row | null> =>
     (await rows(text, params))[0] ?? null;
-  // A jsonb argument travels as text and is cast in SQL, so the driver never encodes it twice.
+  // A jsonb argument travels as text and is cast in SQL. `$n::jsonb` stores the same since every
+  // connection takes `JSON_TYPES` (json-types.ts).
   const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
   // A text[] argument travels as a JSON array (text) and becomes an array in SQL.
   const textArray = (n: number): string =>
@@ -461,7 +478,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         reminderDays: r.reminder_days as number[],
         readonlyFeatures: r.readonly_features as string[] | null,
         trialFeaturesOff: r.trial_features_off as string[] | null,
-        trialLimits: r.trial_limits as Record<string, number> | null,
+        trialLimits: objectOf<Record<string, number>>(r.trial_limits),
       };
       return state;
     },
@@ -474,7 +491,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         (r): PublicPlan => ({
           key: r.key as string,
           name: r.name as string,
-          description: r.description as Record<string, string>,
+          description: objectOf<Record<string, string>>(r.description) ?? {},
           seatMin: r.seat_min as number,
           seatMax: r.seat_max as number | null,
           sort: r.sort as number,

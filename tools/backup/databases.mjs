@@ -6,7 +6,6 @@
 // `draining`). The address of each is BACKUP_DATABASE_URL_<ID>, else its sealed `backup` credential
 // opened with DATABASE_SECRET_KEYS.
 import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 // A registry id (as `pnpm db:databases` accepts it): it has no `-`, so two ids never share a name.
@@ -149,15 +148,16 @@ const isPostgresUrl = (url) => /^postgres(ql)?:\/\//.test(url);
 
 /** The tenant databases that hold tenant data, each with its sealed `backup` credential or null. */
 async function readRegistry(url) {
+  // Not `RegistryUnreadable`: a restore takes that for a lost platform and goes on without its sources.
+  const { openRegistry } = await loadTypeScript('./registry-connection.ts').catch((e) => {
+    throw new BackupError(
+      `the registry form needs tsx, which could not load registry-connection.ts: ${e?.message ?? e}; ` +
+        'install the packages of the repository, or give BACKUP_DATABASES as a list',
+    );
+  });
   let sql;
   try {
-    sql = postgres(url, {
-      max: 1,
-      connect_timeout: 15,
-      prepare: false,
-      onnotice: () => {},
-      connection: { application_name: 'erp-backup' },
-    });
+    sql = openRegistry(url);
     // The tables, not platform_api: the backup role holds pg_read_all_data and needs no EXECUTE.
     return await sql`
       select d.id, c.sealed
@@ -174,13 +174,14 @@ async function readRegistry(url) {
   }
 }
 
-// seal.ts is TypeScript that plain node cannot load (packages/db/src/contract.ts), and only the
-// registry form needs it, so it is loaded through tsx when the first credential is opened.
-async function loadSeal() {
+// Plain node cannot load TypeScript (packages/db/src/contract.ts), and only the registry form needs
+// it: its connection carries the product's JSON types and seal.ts opens a credential. So these are
+// loaded through tsx when they are asked for, never by the list form.
+async function loadTypeScript(path) {
   const { tsImport } = await import('tsx/esm/api');
-  const file = fileURLToPath(new URL('../../packages/db/src/seal.ts', import.meta.url));
-  return tsImport(file, import.meta.url);
+  return tsImport(fileURLToPath(new URL(path, import.meta.url)), import.meta.url);
 }
+const loadSeal = () => loadTypeScript('../../packages/db/src/seal.ts');
 
 /** The address of one registry database; throws with a text that holds no secret of its own. */
 async function addressOf({ id, sealed }, env, seal) {
