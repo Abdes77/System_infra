@@ -4,37 +4,36 @@
 // least NOTICE_LEAD_DAYS before the day.
 //
 // Once per operation: a `queued` automatic deletion (`requested_by` null, `reason` `automatic`)
-// without `notice_sent_at` and without `progress.notice` gets one email, platform mail counted for
+// without `notice_sent_at` that its switch does not hold (`switchedOffSql`) gets one email, platform mail counted for
 // its tenant, with the idempotency key `lifecycle-notice:<operation id>` (a retry never sends
 // twice). The mail names the day `max(not_before, now + 7 days)`; once it went, `notice_sent_at`
 // is set and `not_before` becomes at least that day, so the deletion never comes sooner than the
-// mail says. A failed send changes nothing: the next hour tries again, and the day moves with it.
-// A tenant without a billing user, or whose user has no usable address, gets no email: the
-// operation's `progress.notice` says `no_billing_user` (a code, never an address), and the
-// deletion's `check` phase accepts that instead of a sent notice.
+// mail says. A failed send changes nothing but `progress.noticeTriedAt`:
+// the next hour tries again, and the day moves with it. Those never tried go first, then the one
+// tried longest ago, so addresses that are always refused never fill every run and hide others.
+// When no email can leave this process (`canSendEmail`) nothing is sent or marked.
+// A tenant without a billing user, or whose user has no usable address (`canBeToldSql`), gets no
+// email and is not deleted by itself: the hourly part makes no operation for it (`auto.ts`), and one
+// made before waits here, outside the limit, until there is an address. Then it is told and has its
+// 7 full days; the mark `progress.notice` of an earlier release goes.
 //
 // The words come from `locales/en.json` through `catalogText`, rendered as `platformNoticeMessage`
 // renders the alert email; the values are the workspace's name and subdomain, the day and the
 // years the audit log is kept.
 import { type AuthDb, authDb } from '@erp/db';
 import { tenantDomain } from '@erp/server';
-import { scrubError, sendEmail } from '@erp/server/adapters';
+import { canSendEmail, scrubError, sendEmail } from '@erp/server/adapters';
 import {
   catalogText,
   platformNoticeMessage,
   plausibleAddress,
   type TextCatalog,
 } from '@erp/server/emails';
-import { userEmail } from '../auth/tenant-data.ts';
+import { canBeToldSql, userEmail } from '../auth/tenant-data.ts';
 import { workspaceOrigin } from '../procedures/support.ts';
-import {
-  AUTOMATIC_REASON,
-  DEFAULT_AUDIT_KEEP_YEARS,
-  NO_BILLING_USER,
-  NOTICE_LEAD_MS,
-} from './delete.ts';
+import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from './delete.ts';
 import en from './locales/en.json' with { type: 'json' };
-import type { LifecyclePartContext } from './operations.ts';
+import { type LifecyclePartContext, switchedOffSql } from './operations.ts';
 
 /** The time a send needs at least; with less left the rest waits for the next hour. */
 const SEND_RESERVE_MS = 3_000;
@@ -71,6 +70,7 @@ export interface NoticeDeps {
 export interface NoticeReport {
   sent: number;
   failed: number;
+  /** Left alone because the address went away between the query and the send. */
   noBillingUser: number;
   /** Notices left for the next hour because the budget ended. */
   stopped: boolean;
@@ -97,6 +97,7 @@ export async function sendDeletionNotices(
   const db = deps.db ?? authDb('admin');
   const send = deps.send ?? sendEmail;
   const report: NoticeReport = { sent: 0, failed: 0, noBillingUser: 0, stopped: false };
+  if (!canSendEmail()) return report;
   const pending = await db.query<Pending>(
     `select o.id::text as id, o.tenant_id::text as tenant_id,
             to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as not_before,
@@ -108,10 +109,11 @@ export async function sendDeletionNotices(
        left join platform.tenant_retention r on r.tenant_id = o.tenant_id
       where o.kind = 'delete' and o.state = 'queued'
         and o.requested_by is null and o.reason = $2
-        and o.notice_sent_at is null and not (o.progress ? 'notice')
+        and o.notice_sent_at is null and not ${switchedOffSql('o')}
         and t.status = 'closed'
+        and ${canBeToldSql('o.tenant_id')}
         and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
-      order by o.created_at, o.id
+      order by o.progress->>'noticeTriedAt' nulls first, o.created_at, o.id
       limit ${NOTICE_BATCH}`,
     [ctx.tenantIds ? [...ctx.tenantIds] : null, AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS],
   );
@@ -122,12 +124,6 @@ export async function sendDeletionNotices(
     }
     const email = op.billing_user_id ? await userEmail(db, op.billing_user_id) : null;
     if (!plausibleAddress(email)) {
-      await db.query(
-        `update platform.tenant_operations
-            set progress = progress || jsonb_build_object('notice', $2::text)
-          where id = $1::uuid and notice_sent_at is null`,
-        [op.id, NO_BILLING_USER],
-      );
       report.noBillingUser += 1;
       continue;
     }
@@ -155,11 +151,17 @@ export async function sendDeletionNotices(
     } catch (error) {
       report.failed += 1;
       console.error(`lifecycle: notice.send_failed operation ${op.id} ${scrubError(error)}`);
+      await db.query(
+        `update platform.tenant_operations
+            set progress = progress || jsonb_build_object('noticeTriedAt', $2::text)
+          where id = $1::uuid and notice_sent_at is null`,
+        [op.id, ctx.now.toISOString()],
+      );
       continue;
     }
     await db.query(
       `update platform.tenant_operations
-          set notice_sent_at = $2::timestamptz,
+          set notice_sent_at = $2::timestamptz, progress = progress - 'notice' - 'noticeTriedAt',
               not_before = greatest(not_before, $3::timestamptz)
         where id = $1::uuid and notice_sent_at is null and state in ('queued', 'running')`,
       [op.id, ctx.now.toISOString(), deleteAt.toISOString()],

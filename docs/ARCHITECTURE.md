@@ -3211,7 +3211,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   the tables, columns and endpoints both instances really generate. Email texts live in
   `packages/server/src/emails/locales/en.json`. Sessions last 30 days, cookies are
   host-only, ids come from `newId()`. Users cannot create organizations; an organization is
-  created only by provisioning. The member limit is the tenant's seat limit. Better Auth's own
+  created only by provisioning. The member limit is the tenant's seat limit; the seats are counted
+  and the invitation or membership is written in one transaction under a lock of the tenant's seats
+  (`auth/seats.ts`), so requests at one moment do not pass it together. Better Auth's own
   roles are ignored: access comes from `tenant.user_roles`. Users created by server code
   (`findOrCreateUser`: provisioning, seeds) start with an unproven address; their first
   sign-in by code makes the library reserve a `verification` row under a key it derives
@@ -3268,7 +3270,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   The redeem route reads it with `handoff_staff` and writes the tenant's `tenant.staff_access` row
   through `commitChange` (audit `staff_access.start`, event `staff_access.started`) before the
   session is created; when that row cannot be written, or the hand-off has no staff name, there
-  is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
+  is no session. `support.start` names who typed the reason (`staffId`): when the session is another
+  staff member's by then (two people, one browser), it answers `CONFLICT` `other_staff`, writes
+  nothing, and the console reads `me` again. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
 - Every sign-in method (track T05: password, authenticator, passkey, Google, Microsoft, the tenant's policy, the session rule and the carried hand-off proof) is described in the section "Every sign-in method (track T05)" at the end of this document; where it differs from the statements above, that section is the built state.
@@ -4240,7 +4244,7 @@ Playwright; an install that hangs is cut and tried again. The workflow `.github/
 the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
 (`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
-`tests`, a matrix of three shards (`node tools/verify.mjs --only test --shard <n>/3`; Vitest's own
+`tests`, a matrix of five shards (`node tools/verify.mjs --only test --shard <n>/5`; Vitest's own
 `--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
 that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
 `deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
@@ -7092,6 +7096,13 @@ never followed; 5xx, 429 and network failures are `SandboxUnavailableError`. The
 limits) and `outbound.mjs` (lets a script reach only its run's own API host); the owner deploys both
 (`docs/HUMAN_TODO.md`, 9.T19A-2). Tests use `packages/script-sandbox/test/fake-dispatch.ts`.
 
+**What a run says of itself.** A script may replace any built-in, so the runtime hands its answer over as finished JSON
+text made of primitives (`runText` in `core.mjs`), and nothing the script changed is asked on the way. Its process is
+still the script's: it can write an answer of its own. Both adapters therefore cut a run's answer to the run's limits
+(`src/claims.ts`: 200 log lines, 2 kB a line, 16 kB, `limits.calls`, 1 MB of output, no error beside an `ok`), and
+`dispatch.mjs` passes on no time and no `timeout` that the user Worker claims. Within the limits `status`, `logs` and
+`calls` are the script's word; nothing that must be true may rest on them.
+
 **Tables.** `platform.scripts` and `platform.script_versions` hold scripts and their immutable versions;
 `platform.script_tenant_policy` the per-tenant rules; `platform.script_settings` the platform-wide settings (no tenant
 column); `platform.script_deployments` where a version is deployed; `platform.script_operations` the staff operations
@@ -7358,7 +7369,10 @@ no screen.
   `createApp` mounts one limiter per row after the build check and before the open routes, so a
   flood is refused before the host stage and any database read. The address comes from `clientIp`
   of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
-  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The sign-in
+  limits of both instances count by `countedAddress` (`network.ts`: the same
+  settings, no `x-real-ip`), which `withClientAddress` (`auth/rate-limit.ts`) hands to the library;
+  without a usable address they share one count. The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
   webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
   the platform did not yet remove from reports.
 - **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts
@@ -7367,7 +7381,9 @@ no screen.
 - **Facts.** `packages/server/src/health/facts.ts` gathers them from existing code: `pingDb` and
   `assertSafeDbRole` for the database, `queue.stats()` for the lag, `failures.list` of the queue for
   the dead jobs of the last hour (the `staff` queue left out), the production predicate of
-  `domain.ts` for the missing settings. Each database read has a 5 s deadline, and the databases are
+  `domain.ts` for the missing settings, `signInWithoutAddress` (`auth/rate-limit.ts`, handed in by
+  `routes/index.ts`) for sign-in requests counted without a client address (null in a local run and
+  in the portal, whose bundle holds no member sign-in). Each database read has a 5 s deadline, and the databases are
   read in parallel. The migrations fact is left null in the client API.
 - **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
   for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
