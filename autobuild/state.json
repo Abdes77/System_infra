@@ -7,10 +7,11 @@
   "current": {
     "id": "TADSS25a",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "fcc9b7a72659975c70eb9629679a04fb09082c50",
-    "issued": true,
-    "issued_at": "2026-12-25T05:45:41Z"
+    "issued": false,
+    "issued_at": "2026-12-25T08:28:47Z",
+    "idle": 0
   },
   "steps": {
     "TADSS07a": {
@@ -362,7 +363,7 @@
     },
     "TADSS25a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TADSS02d": {
       "status": "todo",
@@ -463,7 +464,15 @@
     "TADSS33",
     "TADSS32"
   ],
-  "watchdog": "trig_01CSGNTCkrEJ95HuphqidXRf",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-25T01:38:14Z"
+  "taken_over_at": "2026-12-25T08:30:04Z",
+  "last_failure": {
+    "id": "TADSS25a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TADS-contract.md; autobuild/steps/TADSS04b.md; autobuild/steps/TADSS07b.md; autobuild/steps/TADSS07d.md; autobuild/steps/TADSS10c.md; autobuild/steps/TADSS12b.md; autobuild/steps/TADSS13b.md; autobuild/steps/TADSS14.md; autobuild/steps/TADSS15c.md; autobuild/steps/TADSS16.md; autobuild/steps/TADSS16b.md; autobuild/steps/TADSS17.md; autobuild/steps/TADSS18a.md; autobuild/steps/TADSS19c.md; autobuild/steps/TADSS19d.md; autobuild/steps/TADSS20b.md; autobuild/steps/TADSS22b.md; autobuild/steps/TADSS23.md; autobuild/steps/TADSS24a.md; autobuild/steps/TADSS24b.md; autobuild/steps/TADSS26b.md; autobuild/steps/TADSS27.md; autobuild/steps/TADSS31.md; autobuild/steps/TADSS32.md; autobuild/steps/TADSS33.md; autobuild/steps/tads-checks.mjs (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 48a6fb99aa67631d093428f37990c2970c2cf797 (git show 48a6fb99aa67631d093428f37990c2970c2cf797:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-25T08:28:47Z"
+  }
 }
