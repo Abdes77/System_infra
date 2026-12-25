@@ -1,9 +1,13 @@
 // The jobs of invoicing (docs/design/part-15.md 4.6). Listed in `registerServerJobs()`
 // (`../jobs/index.ts`); a second call changes nothing.
 import { defineJob, type JobDef, jobByName, onEvent } from '@erp/jobs';
+import { registerRecordReaction } from '../assistant/reactions.ts';
+import { invoicingReact } from './reaction.ts';
 import { INVOICING_RECALC_JOB, type RecalcOptions, recalcInvoices } from './recalc.ts';
 
 export { INVOICING_RECALC_JOB };
+
+registerRecordReaction('invoicing.recalc', invoicingReact);
 
 /**
  * `invoicing.recalc` on every `record.*` event; its own continuation starts it too. On `automation`,

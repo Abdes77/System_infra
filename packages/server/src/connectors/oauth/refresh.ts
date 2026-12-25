@@ -37,6 +37,7 @@ import { getConnector, oauthFlowUsable } from '../registry.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionNotFoundError, readConnection } from '../store.ts';
 import {
+  clientSecretValues,
   OAUTH_TIMEOUT_MS,
   oauthClient,
   readTokenAnswer,
@@ -349,7 +350,10 @@ export async function refreshConnection(
     const requested =
       flow === 'code' && now !== null && now.scopes.length > 0 ? now.scopes : granted;
     const answer = readTokenAnswer(res, new Date(), requested, undefined, {
-      sent: [client.secret, ...(grant.type === 'refresh_token' ? [grant.refreshToken] : [])],
+      sent: [
+        ...clientSecretValues(def),
+        ...(grant.type === 'refresh_token' ? [grant.refreshToken] : []),
+      ],
       refresh: true,
     });
     if (!answer.ok) {

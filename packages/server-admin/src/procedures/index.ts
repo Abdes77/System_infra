@@ -8,6 +8,7 @@ import {
   advertisingManagersList,
   advertisingManagersSetCredential,
 } from './advertising/managers.ts';
+import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
@@ -313,6 +314,7 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
   lifecycle: {
     retention: lifecycleRetention,
     setRetention: lifecycleSetRetention,

@@ -3064,6 +3064,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
+| `assistant` (feature `assistant.core`, no grant) | `settingsGet`, `settingsSet` (track TAS8, docs/design/part-46.md section 3: the caller's own switch, `{ askBeforeSaving, speakAnswers }`, `true` and `false` without a row; `settingsSet` takes one or both and keeps the other, is `FORBIDDEN` for a support session and a preview, and writes nothing when nothing changes) |
 | `design` (feature `design.packs`, grant `customize`) | `settingsGet`, `settingsSet` (the workspace's own design pack, `{ pack: string \| null }` with `null` following the platform default; both answer `{ pack, effective, platform, packs }`; an unknown key is `VALIDATION` `unknown_pack`; QDSN.3, QDSN.6, TDSNS08) |
 | `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
@@ -3617,6 +3618,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
+| `assistantSwitch.get`, `set` (the assistant's stop for everyone, `on`, `ask_always`, `read_only` or `off`, with a reason; `assistantMode()` of `packages/server/src/assistant/mode.ts` follows within 10 s, and answers `off` once it could not read the mode for 5 minutes; track TAS8) | `jobs.manage` (owner) |
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |
@@ -4015,8 +4017,8 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 - **Key off.** A waiting automatic operation gets the mark `progress.paused` and stays `queued`. *Paused* has one definition, `pausedDeletionSql` of `@erp/db` (`queued`, no `requested_by`, reason `automatic`, the mark present), used by the tick, the hourly part, the alerts, the archive drop and the restore guard; a paused operation holds up none of them. Once the key is on again the hourly part ends it `switched_off` and makes a new one, with a new notice, in one transaction. A key switched off and on again counts as off for every operation made before (`keyOffSinceSql` reads the switch from `platform.staff_audit`). The key is read from `platform.tenant_overrides` alone (`autoDeleteOnSql`), not from the plan.
 - **The clock.** When the tick's time and the platform database's are more than 5 minutes apart, the part only withdraws (cancels for a tenant no longer closed, marks for a key that is off) and reports `skipped: 'clock'`.
 - **No ops store** (production without `OPS_S3_BUCKET`): the part makes no operation and sends no notice and reports `skipped: 'no_store'`: the deletion could not keep the audit rows and would end `no_store`. Without a mail provider likewise, `skipped: 'no_mail'`. While an account waits, both are logged and reported as errors.
-- **Cancel codes that are no hold:** `not_closed`, `extended`, `switched_off`, `not_due`. Any other holds until the tenant is closed again.
-- **Financial documents.** Nothing here knows a customer's invoice: it is a record of a type the customer made. A question about posted documents has its named place in `mayDelete`, for automatic deletions only, and asks nothing yet; it is connected after T15D. Until then the key is given to no tenant, and never to a plan (`docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it").
+- **Cancel codes that are no hold:** `not_closed`, `extended`, `switched_off`, `not_due`. Any other, `posted_documents` included, holds until the tenant is closed again.
+- **Financial documents.** A tenant with a posted or reversed document in a document table of the registry (`anyPostedDocuments` of `@erp/records`, read with `getTenantDb`: whether there is one, not how many, so many invoices make no slow answer) is never deleted by itself. `autoDeletions` asks before it makes an operation, and writes it `cancelled` `posted_documents` at once instead (the hold, and what the alert reads); the notice asks before it is sent; `mayDelete` gets the answer as an argument at every look, for the line read before the platform transaction opens. Right after the line `closeTenantUnless` (`packages/db/src/purge.ts`) ends the tenant's writes and asks once more in one transaction, after the writes under way: the runner's checkpoint under its lease is the last step before the commit, so one that lost its lease closes nothing; a document posted meanwhile undoes the closing, and the runner takes its mark back and ends `posted_documents`, so a refusal never leaves a tenant closed to writes. When that transaction fails, `closeTenantUnless` asks the database in a second one, always rolled back, whether a write is let in. If so it throws `TenantNotClosedError`: the runner takes its mark back and throws the cause, the next try comes to the line anew, and a fifth failure ends `failed` without a mark, so the tenant can be reopened. If not, or without an answer, the closing may have been committed: the mark stays. In the hourly part a question waits 5 s at most, and a database that hung or could not be reached is not asked again in that run (`lifecycle/posted-asks.ts`, `databaseSkipped`); the databases take turns in the batch of 500, so none fills it; the making of deletions leaves 5 s of the tick to the notices. No answer is never a yes: the look throws `posted_unreadable`, and the operation is tried again and at last ends `failed`. Deletions by staff do not ask. An invoice that is a record of a type the customer made is not recognised, so staff check a tenant before they give it the key. Until S4 is reviewed the key is given to no tenant, and never to a plan (`docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it").
 
 **Staff procedures** (eleven; `adminContract`, each with the feature `admin.core`):
 
@@ -4026,7 +4028,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 | `lifecycle.archives` | `audit.read` |
 | `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
 
-The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one) and `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
 
 ## 14. Client platform
 
@@ -11887,9 +11889,9 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 
 **Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything ask again whether the tenant may be deleted, see "The line" below), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export, but not for a paused automatic deletion.
 
-**The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
+**The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end, but for an automatic one before its first removal: it asks once more for posted documents while it ends the tenant's writes (below, and "Financial documents" in section 13), and takes its mark back when there is one, or when that failed and the tenant is proven to be open still. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
 
-**No write past the line (chain F, repairs 22).** Right after the mark the runner calls `closeTenantToChanges` (`packages/db/src/purge.ts`; owner function `tenant_fn.close_tenant_writes`, migration `tenant/1136`): it takes the tenant's hosting lock whole, so it waits for the writes under way (2 s at most, then the tick tries again), and sets the tenant's row of `hosting.tenants` to `read_only`. `hosting.enter`, the first statement of every write of an app role, then refuses it with `TENANT_MOVING` in every process, whatever database id that process still holds; reads go on. The tail of the audit log is written after it, so no audit row can come later. The call is repeated in each slice of `purge` and before `platform` (there a tenant that was still open goes back to the look for late rows), for a deletion that began with an earlier release. The row stays when the deletion fails and after it is done; `staffTenantDb` and the request of a restore then answer `CONFLICT` `deletion_begun`. The certificate and the entry of the deletion that ends `done` count what it and every earlier failed one past the line removed and kept (`removedInAll`). Only the owner opens it again (`docs/RUNBOOK.md`, "A deleted workspace put back").
+**No write past the line (chain F, repairs 22).** Right after the mark the runner calls `closeTenantToChanges`, for an automatic deletion `closeTenantUnless`, which closes and counts the posted documents in one transaction (both `packages/db/src/purge.ts`; owner function `tenant_fn.close_tenant_writes`, migration `tenant/1136`): it takes the tenant's hosting lock whole, so it waits for the writes under way (2 s at most, then the tick tries again), and sets the tenant's row of `hosting.tenants` to `read_only`. `hosting.enter`, the first statement of every write of an app role, then refuses it with `TENANT_MOVING` in every process, whatever database id that process still holds; reads go on. The tail of the audit log is written after it, so no audit row can come later. The call is repeated in each slice of `purge` and before `platform` (there a tenant that was still open goes back to the look for late rows), for a deletion that began with an earlier release. The row stays when the deletion fails and after it is done; `staffTenantDb` and the request of a restore then answer `CONFLICT` `deletion_begun`. The certificate and the entry of the deletion that ends `done` count what it and every earlier failed one past the line removed and kept (`removedInAll`). Only the owner opens it again (`docs/RUNBOOK.md`, "A deleted workspace put back").
 
 ## The AI's part in mapping a file (track TIMPA)
 
@@ -12925,6 +12927,64 @@ not bring its modules into the first load. `tools/bundle/test/blocks-side-effect
 track made; the older table of the Connections page has plain heads. A hand-entered rate set again without a note keeps
 its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
 without one has an empty note.
+
+## Posted documents (track T15D)
+
+The guarantee "a posted document never changes", and what posting a document needs. No procedure posts a document yet and no template uses the tables (track T15I). The attacks, the accepted rest and what is not protected (the setting guards against mistakes, not against SQL run as the client role) are in `docs/THREAT_MODEL.md`, "Posted documents (track T15D)".
+
+### Typed, document and line tables
+
+A **typed table** is a record table with real columns, made by a migration. A **document table** is one whose rows are `draft`, `posted` or `reversed` by the column `status`; a **line table** has rows that each belong to one document. The three invoice tables are `tenant.rt_invoice` (document, area `sales`), `tenant.rt_invoice_line` (lines) and `tenant.rt_invoice_tax` (lines that only the system makes).
+
+The registry `TYPED_TABLES` is in `packages/records/src/model/typed-tables.ts`, one file per module under `typed-tables/`. It says for each column its kind and whether it is a system or an operational column (a system column that still changes after posting); `rows: 'system'` marks rows only the system makes; `mapAll` asks a record type on the table for a field on every column that is not `optional`, and only a template layer may bring such a type (`optional` is for a column added after the first release). A table holds one type; the parent field of a line type is a `reference` to the document's type with `onDelete: 'cascade'`; a system column takes no formula and no default formula. On a document or line table `stored: true` is refused; a formula that reads an operational field of its record (on a document table also `updatedAt` or `updatedBy`) is computed when read, and the other formulas of the record itself are stored by the writes until the posting and by the posting.
+
+### The guards
+
+Migrations `1510` (functions) and `1515` (repair) hold the rules for `erp_client` and `erp_admin`; the owner `erp_migrator` passes. A trigger raises a code as its message.
+
+| Function | Trigger arguments | Holds |
+| --- | --- | --- |
+| `tenant_fn.document_guard` | area, date column, entity column, system columns, operational columns | a row is inserted as a draft; a system column changes only with the setting `erp.document_write`; posting needs company, date, number, `posted_at` and an open period; a posted row changes in operational columns only (besides `version`, `updated_at` and `updated_by`), and may go to `reversed`; no `DELETE` |
+| `tenant_fn.document_line_guard` | document table, parent column, system columns | the document is a draft, locked `for share` (also with the setting); no `DELETE` |
+| `tenant_fn.period_guard` | area, date column, entity column | a dated row is not written into a locked period (attached to no table yet; not ready for `DELETE`) |
+
+Codes: `DOCUMENT_POSTED`, `PERIOD_LOCKED`, `DOCUMENT_SYSTEM_COLUMN`, `DOCUMENT_PARENT`, `DOCUMENT_TRANSITION`, `DOCUMENT_DELETE`; an update that changes `tenant_id` is refused with `42501`. The store turns the first four into `ValidationError` (`document_posted`, `period_locked`, `system_column`, `document_parent`).
+
+### The store
+
+A sent value of a system column is dropped (`dropSystem`, like a computed value). `create`, `update` and `remove` of a system-row type are `ForbiddenError`; a write to a document that is not a draft, or to a line of one, is `document_posted`; `document_parent` when the caller cannot read the line's document. A number that exists is `number_taken` (index `<table>_number_key`); a value refused by a check named `<table>_<column>_check` is `unknown_option` or `invalid_format` at its field. `checkWrite` (`store/rights.ts`, a create or update tried without writing) answers the same refusals from short reads, without a lock, so the write decides again; it reports a sent system value as `read_only_field` instead of dropping it, and leaves unique values such as `number_taken` to the write. `setRecordOwner` (`store/owner.ts`) is `ForbiddenError` on a system-row type and `document_posted` on a document that is not a draft or a line of one. `checkNumbers` (`store/numbering.ts`) asks nothing about documents: it refuses the day of a create that no fiscal number can be taken for, and skips a field numbered at posting. The delete rules, stored formulas and number fill leave a posted document and its lines as they are, and end.
+
+### System writes
+
+`packages/records/src/store/documents.ts`, exported from `@erp/records/system`: `lockDocument`, `readChildren`, `writeSystemColumns` (one row), `writeSystemRows` (up to 1,000 rows of one document), `insertSystemRows`, `replaceSystemRows` and `takePostingNumber`. Each works in the transaction it is given and switches the setting on around its own statements. They ask no policy and write no audit row and no event: the caller's `commitChange` must audit each row written and return its `record.created`, `record.updated` or `record.deleted` event, on which workflows, rollups and the stored totals (which follow the change log) depend. `fillEmpty` is the one way to write a user field: only an empty one, on a draft or a line of one, never the document's date or company or a line's parent.
+
+Lock order, everywhere: the document (`lockDocument`), then its lines, all in id order, then the company, then the number counter. The store takes the document before a line too. A change that writes several documents locks all of them first, in id order.
+
+`countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table; `anyPostedDocuments(tx)` says whether there is one. The automatic deletion of an account asks the second (section 13, "Financial documents"). `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`) has no entry for these tables yet (track T15I adds them in T15IS17, before anything can post).
+
+### Numbers at posting
+
+A field with `autoNumber.at: 'post'` (the column `number` of a document table only) gets no number at create. `takePostingNumber` takes it in the change that posts, from a counter row locked until that change ends, so a refused posting gives it back. `money.numbering.setNext` refuses a raise that would open a gap once a posted or reversed document stands in the scope (`gap_free`).
+
+### Period locks
+
+`tenant.period_locks` holds per company and area (`sales`, `purchases`, `inventory`, `ledger`, `all`) the last closed day. `assertPeriodOpen` (`packages/server/src/finance/periods.ts`) takes the company's row `for key share` and then reads the locks; a lock takes it `for update`, so neither passes the other. The guards hold the same rule. Feature `finance.periods`, in no plan.
+
+| Procedure | Who | What |
+| --- | --- | --- |
+| `finance.periods.list` | every member | the locks |
+| `finance.periods.lock` | `customize` | moves the lock forward to the last day of a fiscal period |
+| `finance.periods.reopen` | `customize` | moves it back, with a reason |
+
+The page for them is deferred (`autobuild/UI_DEFERRED.md`).
+
+### Stored files
+
+`tenant.document_renders` holds one file per document and kind, written once (the app roles cannot change or delete the row). `storeDocumentFile` writes the object, its `file_objects` row (kind `document`) and the render row; it refuses a draft or unknown document (`not_posted`) and a second file of a kind (`already_rendered`). `renderDownloadAllowed` asks for the record and for every field the file shows, with the caller's rights. No procedure serves these files yet (`packages/server/src/finance/renders.ts`).
+
+### Restore and check
+
+In a tenant restore, the invoice tables and `document_renders` are of kind `guard` (the run is refused while their rows differ from the snapshot), `period_locks` is `keep`. `tools/documents/typed-check.mjs` lists tenants whose published configuration breaks the registry rule.
 
 ## Large record types: the staff side (track TS10S)
 
@@ -14043,60 +14103,99 @@ then the code, then the rule file `packages/posts/src/rules/google_business.json
 **Live check.** `tools/posts/live-google.mjs` asks the open questions on a place of our own
 (`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Google.
 
-## Posted documents (track T15D)
+## The assistant: what it may do (track TAS8)
 
-The guarantee "a posted document never changes", and what posting a document needs. No procedure posts a document yet and no template uses the tables (track T15I). The attacks, the accepted rest and what is not protected (the setting guards against mistakes, not against SQL run as the client role) are in `docs/THREAT_MODEL.md`, "Posted documents (track T15D)".
+The design is `docs/design/part-46.md` (D2 to D6, 4.1); the contract clause is 5.7 of
+`docs/contracts/permissions.md`. No model is called by this track. Its code is in
+`packages/server/src/assistant/`. Neighbouring files in that folder (`screens*.ts`, `files/`) belong
+to the sections "Screens made of blocks (track TAS10)" and the files given to the assistant (TAS9).
 
-### Typed, document and line tables
+**Two doors, one gate.** A request of `/api/rpc/*` and an action of the assistant both reach a
+procedure through `gateProcedure` (`middleware/gate.ts`): non-payment stage, feature key, access of
+the member, grant, quota, in this order. `rpcStage` calls it at the end of `authorizeProcedure`
+(`middleware/rpc.ts`). The assistant calls it from `callAsUser` (`assistant/run.ts`) and then runs
+the same handler with `call`. The gate judges neither the address (`meta.scope`) nor lazy access, so
+`runAction` answers `NOT_FOUND` for any procedure that is not of scope `tenant` or loads its access
+lazily. It refuses a support session, a preview header, an API key and a portal visitor before that.
 
-A **typed table** is a record table with real columns, made by a migration. A **document table** is one whose rows are `draft`, `posted` or `reversed` by the column `status`; a **line table** has rows that each belong to one document. The three invoice tables are `tenant.rt_invoice` (document, area `sales`), `tenant.rt_invoice_line` (lines) and `tenant.rt_invoice_tax` (lines that only the system makes).
+**Rules and classes.** `assistant/rules/<group>.ts` holds one row for every procedure of the client
+contract (`rules/types.ts`, `defineRules`). The class is `read` (runs), `write` (saved, can be seen
+and changed back; asked, or unasked with a permit), `always` (asked every time) or `never` (not
+offered; `why`, and a `page` where there is one). `tools/checks/assistant-actions.mjs` fails for a
+procedure without a row, a class that is too weak and a reader of record events that registers no
+reaction (`docs/HOWTO.md`). `write` is a closed list (`WRITE_ROWS`); only `records.create` and
+`records.update` have `covers`, so only they can ever run unasked.
 
-The registry `TYPED_TABLES` is in `packages/records/src/model/typed-tables.ts`, one file per module under `typed-tables/`. It says for each column its kind and whether it is a system or an operational column (a system column that still changes after posting); `rows: 'system'` marks rows only the system makes; `mapAll` asks a record type on the table for a field on every column that is not `optional`, and only a template layer may bring such a type (`optional` is for a column added after the first release). A table holds one type; the parent field of a line type is a `reference` to the document's type with `onDelete: 'cascade'`; a system column takes no formula and no default formula. On a document or line table `stored: true` is refused; a formula that reads an operational field of its record (on a document table also `updatedAt` or `updatedBy`) is computed when read, and the other formulas of the record itself are stored by the writes until the posting and by the posting.
+**Finding and running.**
 
-### The guards
+- `findActions(ctx, { query, limit })` (`find.ts`): at most 10 rows the user passes at the gate now,
+  no `never` row. No model and no database; the quota is not asked here.
+- `runAction(ctx, path, input, approval)` (`run.ts`) never throws. It answers
+  `{ ok: true, output, grounds }` or `{ ok: false, code, issues? }`. The codes are those of the
+  request path (`TENANT_BUSY` comes from the same `busyRefusal`) and two of its own, `NOT_APPROVED`
+  and `ASSISTANT_OFF`; a `CONFLICT` leaves out the stored record (`current`).
+- `forModel(output)`: JSON text for a model, neutralised, texts cut at 500 characters and the whole
+  at 8,000.
 
-Migrations `1510` (functions) and `1515` (repair) hold the rules for `erp_client` and `erp_admin`; the owner `erp_migrator` passes. A trigger raises a code as its message.
+**The approval of `runAction`.** `none` runs `read` rows only. `confirmed` runs any offered row, and
+the caller promises that this user confirmed exactly this input. `permit` runs `read` rows and
+`write` rows with `covers`, and the caller promises that `decide` said `run`. `runAction` also asks
+the switch (below).
 
-| Function | Trigger arguments | Holds |
+**Grounds and cards.** A `read` row says which record ids its output holds (`none`, a function, or
+`overflow`); a row behind a grant and every saving row answer `overflow`. `Grounds` has one type,
+declared in `ai/grounds.ts`; `rules/types.ts` imports it and hands it on. `cardOf(ctx, path, input)`
+(`card.ts`) draws the card from the input alone, with names read with the caller's rights at that
+moment, and is never stored; an input naming something the caller cannot read gives `hidden`.
+`statementOf(card, lang)` makes one sentence of it, or null when it is longer than 400 characters.
+
+**The permit, the decision and reactions.**
+
+- `permit-forms.ts` is a closed table of sentences (en, sv, de, ar). `permit.ts` reads the message
+  as exactly one of them, with free text and new names in quotation marks and one order per message.
+  Every other message gives no permit, and the change is asked.
+- `typedParts(text, ranges)` marks where text the user did not type goes on. `namesIn` lists the
+  names to look up, `resolveNames`, `resolveName` and `resolvePerson` (`resolve.ts`) look them up
+  with the caller's rights, and `readPermit` makes the `Permit`, only when the model's answer
+  (`PermitAnswer`) says exactly what the code read.
+- `decide` (`decide.ts`) is pure and answers `run`, `ask` or `refuse`. `run` for a `write` needs:
+  mode `on`, the feature `assistant.autosave`, the user's own switch off, a covering permit entry,
+  nothing reacting, fewer than 20 unasked saves in the turn and the day's count (200) not used up.
+  `takeCovered` checks an entry and uses it up in one step; `permitCovers` only looks.
+- `reactsTo(ctx, typeId, event, fieldIds?)` (`reactions.ts`) is true when anything registered may act
+  on the save; the optional `fieldIds` names the saved fields. A failure counts as yes, and so does
+  a process where a name of `REACTION_NAMES` did not register.
+
+| Registered name | File | Says yes |
 | --- | --- | --- |
-| `tenant_fn.document_guard` | area, date column, entity column, system columns, operational columns | a row is inserted as a draft; a system column changes only with the setting `erp.document_write`; posting needs company, date, number, `posted_at` and an open period; a posted row changes in operational columns only (besides `version`, `updated_at` and `updated_by`), and may go to `reversed`; no `DELETE` |
-| `tenant_fn.document_line_guard` | document table, parent column, system columns | the document is a draft, locked `for share` (also with the setting); no `DELETE` |
-| `tenant_fn.period_guard` | area, date column, entity column | a dated row is not written into a locked period (attached to no table yet; not ready for `DELETE`) |
+| `access` | `assistant/access.ts` | a role rule reads a field of the save, or a computed field decides access |
+| `api.keys` | `assistant/api-keys.ts` | a working API key can read the type |
+| `formula.recompute` | `jobs/formula-recompute.ts` | never (writes computed values only) |
+| `inbox` | `inbox/sweep.ts` | for the types the inbox is bound to |
+| `records.links.apply` | `jobs/record-jobs.ts` | never |
+| `schedule` | `schedule/sweep.ts` | for the types scheduling is bound to |
+| `schedule.calendars` | `schedule/calendars/sync.ts` | a booking goes into a calendar outside |
+| `totals.check`, `totals.sync` | `jobs/totals-check.ts`, `jobs/totals-sync.ts` | never (sums reach nobody) |
+| `webhooks` | `webhooks/reaction.ts` (also from `payload.ts`, `events.ts`, `jobs/webhooks-fanout.ts`) | an endpoint, active or paused, wants the event; for an update also one that wants new records, or a delivery of the type that still waits |
+| `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
 
-Codes: `DOCUMENT_POSTED`, `PERIOD_LOCKED`, `DOCUMENT_SYSTEM_COLUMN`, `DOCUMENT_PARENT`, `DOCUMENT_TRANSITION`, `DOCUMENT_DELETE`; an update that changes `tenant_id` is refused with `42501`. The store turns the first four into `ValidationError` (`document_posted`, `period_locked`, `system_column`, `document_parent`).
+**The switch and the stop for all.**
 
-### The store
+- `tenant.assistant_settings` (migration `4600`): one row per user, `ask_before_saving` (default
+  true) and `speak_answers`, through `assistant.settingsGet` and `.settingsSet` (feature
+  `assistant.core`). "Do not ask" is refused without `assistant.autosave`.
+- `platform.assistant_switch` (migration `4601`): one row, the mode `on`, `ask_always`, `read_only`
+  or `off`. Staff set it with `assistantSwitch.set`; the client API reads it through
+  `platform_api.assistant_mode()` with `assistantMode()` (`mode.ts`). Operation: `docs/RUNBOOK.md`,
+  "Stop the assistant for everybody (track TAS8)".
 
-A sent value of a system column is dropped (`dropSystem`, like a computed value). `create`, `update` and `remove` of a system-row type are `ForbiddenError`; a write to a document that is not a draft, or to a line of one, is `document_posted`; `document_parent` when the caller cannot read the line's document. A number that exists is `number_taken` (index `<table>_number_key`); a value refused by a check named `<table>_<column>_check` is `unknown_option` or `invalid_format` at its field. `checkWrite` (`store/rights.ts`, a create or update tried without writing) answers the same refusals from short reads, without a lock, so the write decides again; it reports a sent system value as `read_only_field` instead of dropping it, and leaves unique values such as `number_taken` to the write. `setRecordOwner` (`store/owner.ts`) is `ForbiddenError` on a system-row type and `document_posted` on a document that is not a draft or a line of one. `checkNumbers` (`store/numbering.ts`) asks nothing about documents: it refuses the day of a create that no fiscal number can be taken for, and skips a field numbered at posting. The delete rules, stored formulas and number fill leave a posted document and its lines as they are, and end.
+**For TAS1.** TAS1 imports from `assistant/index.ts`: `findActions`, `runAction`, `forModel`,
+`cardOf`, `statementOf`, `typedParts`, `PermitAnswer`, `PermitSchema`, `namesIn`, `resolveNames`,
+`readPermit`, `decide`, `takeCovered`, `savesKey`, `SAVES_PER_TURN`, `SAVES_PER_DAY`, `reactsTo`
+and `assistantMode`. It calls `countDailyKey(savesKey(tenantId, userId), SAVES_PER_DAY)`
+(`ai-limit.ts`) only after `decide` first said `run` with `dayAllowed: true`. Nothing in the product
+calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, not through
+`runAction`.
 
-### System writes
-
-`packages/records/src/store/documents.ts`, exported from `@erp/records/system`: `lockDocument`, `readChildren`, `writeSystemColumns` (one row), `writeSystemRows` (up to 1,000 rows of one document), `insertSystemRows`, `replaceSystemRows` and `takePostingNumber`. Each works in the transaction it is given and switches the setting on around its own statements. They ask no policy and write no audit row and no event: the caller's `commitChange` must audit each row written and return its `record.created`, `record.updated` or `record.deleted` event, on which workflows, rollups and the stored totals (which follow the change log) depend. `fillEmpty` is the one way to write a user field: only an empty one, on a draft or a line of one, never the document's date or company or a line's parent.
-
-Lock order, everywhere: the document (`lockDocument`), then its lines, all in id order, then the company, then the number counter. The store takes the document before a line too. A change that writes several documents locks all of them first, in id order.
-
-`countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table. Nothing calls it yet: the automatic deletion of an account has to ask it (order 573), and `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`) has no entry for these tables yet (track T15I adds them in T15IS17, before anything can post).
-
-### Numbers at posting
-
-A field with `autoNumber.at: 'post'` (the column `number` of a document table only) gets no number at create. `takePostingNumber` takes it in the change that posts, from a counter row locked until that change ends, so a refused posting gives it back. `money.numbering.setNext` refuses a raise that would open a gap once a posted or reversed document stands in the scope (`gap_free`).
-
-### Period locks
-
-`tenant.period_locks` holds per company and area (`sales`, `purchases`, `inventory`, `ledger`, `all`) the last closed day. `assertPeriodOpen` (`packages/server/src/finance/periods.ts`) takes the company's row `for key share` and then reads the locks; a lock takes it `for update`, so neither passes the other. The guards hold the same rule. Feature `finance.periods`, in no plan.
-
-| Procedure | Who | What |
-| --- | --- | --- |
-| `finance.periods.list` | every member | the locks |
-| `finance.periods.lock` | `customize` | moves the lock forward to the last day of a fiscal period |
-| `finance.periods.reopen` | `customize` | moves it back, with a reason |
-
-The page for them is deferred (`autobuild/UI_DEFERRED.md`).
-
-### Stored files
-
-`tenant.document_renders` holds one file per document and kind, written once (the app roles cannot change or delete the row). `storeDocumentFile` writes the object, its `file_objects` row (kind `document`) and the render row; it refuses a draft or unknown document (`not_posted`) and a second file of a kind (`already_rendered`). `renderDownloadAllowed` asks for the record and for every field the file shows, with the caller's rights. No procedure serves these files yet (`packages/server/src/finance/renders.ts`).
-
-### Restore and check
-
-In a tenant restore, the invoice tables and `document_renders` are of kind `guard` (the run is refused while their rows differ from the snapshot), `period_locks` is `keep`. `tools/documents/typed-check.mjs` lists tenants whose published configuration breaks the registry rule.
+**Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
+`detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).

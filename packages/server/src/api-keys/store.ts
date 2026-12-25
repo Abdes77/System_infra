@@ -123,6 +123,18 @@ export async function listApiKeys(db: TenantDb): Promise<ApiKeyInfo[]> {
   return rows.map(infoOf);
 }
 
+/** The roles the tenant's keys that still work act with, each once. */
+export async function rolesOfWorkingKeys(db: TenantDb): Promise<string[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ role_id: string }>(
+      `select distinct role_id::text as role_id
+         from tenant.api_keys where tenant_id = $1::uuid and ${USABLE}`,
+      [tx.tenantId],
+    ),
+  );
+  return rows.map((row) => row.role_id);
+}
+
 /** What the audit entry of each write holds. */
 const auditOf = (key: ApiKeyInfo) => ({
   name: key.name,
