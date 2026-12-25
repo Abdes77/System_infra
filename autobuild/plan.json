@@ -16,7 +16,7 @@
     "Screens: this track builds none. The platform picker, the token field and the list to choose from are shared by all vendors, and nothing in the app can start a read before TIMPVW, to which board orders 471 and 507 give them. TIMPVDS01a writes that as a line of docs/DECISIONS.md; the owed screens stand in docs/BUILD_REPORT.md and in the closing report, never in autobuild/UI_DEFERRED.md.",
     "Verify: a full run takes 55 to 75 minutes here (3,371 to 4,234 s measured by TIMPVG on 24 December), longer than the gate's 1,000 s, so every step has skip_verify. TIMPVDS02, TIMPVDS04 and TIMPVDS05a prove one full run each from its result file and the report line (autobuild/CHAIN_C.md difference 8). The run of TIMPVDS02 covers TIMPVDS01a and 01b, that of TIMPVDS04 covers TIMPVDS03a to 03d (board order 159: steps that own different files, each reviewed, may share one full run on the commit that holds them all).",
     "A full run that is red only in files outside the track ends the step with STATUS: BLOCKED and the readings in its report. The chain session then repeats the run alone, with no new builder, and has the copy and the report line written from it.",
-    "Before TIMPVDS05a the chain session merges main, so that its full run is also the closing run; the checks for removed lines and catalog texts compare with the main that is merged in. TIMPVDS05b changes documents only.",
+    "Before TIMPVDS05a the chain session merges main, so that its full run is also the closing run; the checks for removed lines and catalog texts compare with the main that is merged in. TIMPVDS05b changes documents only. After the merge it builds main's shell with pnpm bundle:report in a worktree at the merge base and writes .tmp/mo-shell-main.json as {\"commit\",\"shellKb\"}, which the K6 check of TIMPVDS05a reads (autobuild/MERGE_NOTES.md, section 3).",
     "After TIMPVDS01a the second review changed the plan: rows that move and long boards are a step of their own (TIMPVDS03c), and subitems, levels and the cases of the kit are TIMPVDS03d. The lines TIMPVDS01a wrote in docs/DECISIONS.md name the older order; TIMPVDS01b adds a line that says so.",
     "TIMPVDS01b adds the development package graphql 17.1.0 (MIT, no dependencies) for one test: nobody may ask the vendor whether a query is valid. tools/checks/pins.mjs gets its line because that check refuses an unlisted catalog entry. After its commit every other checkout of this branch runs pnpm install.",
     "Order: each step uses the files of the one before, so no two are independent.",
@@ -72,8 +72,8 @@
     {
       "id": "K6",
       "name": "Bundle",
-      "target": "shell at most 2 kB above main (texts of the connector and its notices); navigation p95 at most 150 ms, shell at most 350 kB gzip",
-      "how": "K6_STEP=TIMPVDS05a pnpm kpi:k6 --gate, once; the gate compares its row with autobuild/kpi.json, and the shell with that of the main merged in (at most 2 kB more, for the texts)",
+      "target": "SPEC: not worse than at the start. Gate: shell at most 2 kB above main (texts of the connector and its notices), stated as a difference and never as met when it is over 0; navigation p95 at most 150 ms, shell at most 350 kB gzip",
+      "how": "K6_STEP=TIMPVDS05a pnpm kpi:k6 --gate, once; the gate compares its row with autobuild/kpi.json, and the shell with main's own, built at the merge base (.tmp/mo-shell-main.json)",
       "step": "TIMPVDS05a"
     }
   ],
@@ -1067,7 +1067,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "for w in '## Looked at' '## Findings' 'Known limits:' 'Open at high: 0'; do grep -qF -- \"$w\" autobuild/reports/TIMPVDS04.md || { echo \"autobuild/reports/TIMPVDS04.md lacks $w\"; exit 1; }; done",
+          "cmd": "for w in '## Looked at' '## Findings' 'Known limits:'; do grep -qF -- \"$w\" autobuild/reports/TIMPVDS04.md || { echo \"autobuild/reports/TIMPVDS04.md lacks $w\"; exit 1; }; done; grep -qxF 'Open at high: 0' autobuild/reports/TIMPVDS04.md || { echo 'no line Open at high: 0'; exit 1; }",
           "timeout_s": 60
         },
         {
@@ -1201,7 +1201,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "env -u INTAKE_MONDAY_TOKEN pnpm test:live intake-monday",
+          "cmd": "mkdir -p .tmp; env -u INTAKE_MONDAY_TOKEN pnpm test:live intake-monday > .tmp/mo-live.txt 2>&1; s=$?; cat .tmp/mo-live.txt; test $s = 0 && grep -qF 'live intake-monday: skipped, INTAKE_MONDAY_TOKEN is not set' .tmp/mo-live.txt",
           "timeout_s": 180
         },
         {
@@ -1221,11 +1221,19 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node -e \"const fs=require('fs');const git=(...a)=>require('child_process').execFileSync('git',a,{encoding:'utf8'});const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const was=JSON.parse(git('show',git('merge-base','origin/main','HEAD').trim()+':autobuild/kpi.json')).K6;const row=fs.readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10)).filter((l)=>l.includes('| TIMPVDS05a | K6 |')).at(-1)||'';const n=/navigation p95 ([0-9.]+) ms; shell ([0-9.]+) kB/.exec(row);const bad=[];if(n===null)bad.push('no K6 row of TIMPVDS05a');else if(Number(n[1])!==k.value.navP95Ms||Number(n[2])!==k.value.shellKb)bad.push('the last K6 row and autobuild/kpi.json differ');if(k.pass!==true||(k.value.navP95Ms<=150&&k.value.shellKb<=350)===false)bad.push('K6 is not at target');if((k.value.shellKb<=was.value.shellKb+2)===false)bad.push('the shell grew from '+was.value.shellKb+' to '+k.value.shellKb+' kB, more than 2');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "b=$(git merge-base origin/main HEAD) && test -n \"$b\" && test \"$b\" != b069e2035d6d9f1ce5a3ecde15fcf144e3bffd26 || { echo 'main was not merged'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const git=(...a)=>require('child_process').execFileSync('git',a,{encoding:'utf8'});const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const main=JSON.parse(fs.readFileSync('.tmp/mo-shell-main.json','utf8'));if(main.commit!==git('merge-base','origin/main','HEAD').trim())throw new Error('.tmp/mo-shell-main.json is of another main');const was={value:main};const row=fs.readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10)).filter((l)=>l.includes('| TIMPVDS05a | K6 |')).at(-1)||'';const n=/navigation p95 ([0-9.]+) ms; shell ([0-9.]+) kB/.exec(row);const bad=[];if(n===null)bad.push('no K6 row of TIMPVDS05a');else if(Number(n[1])!==k.value.navP95Ms||Number(n[2])!==k.value.shellKb)bad.push('the last K6 row and autobuild/kpi.json differ');if(k.pass!==true||(k.value.navP95Ms<=150&&k.value.shellKb<=350)===false)bad.push('K6 is not at target');if((k.value.shellKb<=was.value.shellKb+2)===false)bad.push('the shell grew from '+was.value.shellKb+' to '+k.value.shellKb+' kB, more than 2');const by=k.value.shellKb-main.shellKb;const line='Shell against main: '+(by<0?'-':'+')+Math.abs(by).toFixed(2)+' kB gzip (main '+Number(main.shellKb).toFixed(2)+', here '+k.value.shellKb.toFixed(2)+')';if(fs.readFileSync('autobuild/reports/TIMPVDS05a.md','utf8').split(String.fromCharCode(10)).includes(line)===false)bad.push('the report has no line '+line);if(/^- TIMPVDS05a: .*K6/m.test(fs.readFileSync('docs/DECISIONS.md','utf8'))===false)bad.push('docs/DECISIONS.md has no line of TIMPVDS05a on K6');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         },
         {
           "cmd": "grep -q '^INTAKE_MONDAY_TOKEN=$' .env.example || { echo 'no INTAKE_MONDAY_TOKEN'; exit 1; }; for k in KIMP20 KIMP21 KIMP22 K6; do grep -qE \"[|] TIMPVDS05a [|] $k [|]\" docs/KPI_LOG.md || { echo \"no row $k\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('.tmp/intake-sources/monday.json','utf8'));const f=(x)=>x.toLocaleString('en-US');const want={KIMP20:['100 % ('+f(k.rows)+' rows read, 0 missing, 0 repeated; '+f(k.pages)+' pages, '+f(k.stops)+' stops)'],KIMP21:['0 requests other than GET','badRequests 0, badBuilds 0'],KIMP22:['0 planted secrets found ('+f(k.planted)+' planted)']};const log=fs.readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10));const bad=[];for(const [id,texts] of Object.entries(want)){const row=log.filter((l)=>l.includes('| TIMPVDS05a | '+id+' |')).at(-1)||'';for(const t of [...texts,'fake only: monday.com was not called'])if(row.includes(t)===false)bad.push(id+' lacks: '+t)}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         },
         {
@@ -1245,7 +1253,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS05a.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS05a.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS05a.json','utf8'));const bad=[];if((j.numTotalTests>=90000&&j.testResults.length>=2150)===false)bad.push('only '+j.numTotalTests+' tests in '+j.testResults.length+' files: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-long.test.ts','packages/server/test/intake/sources/monday-subitems.test.ts','packages/server/test/intake/sources/monday-cases.test.ts','packages/server/test/intake/sources/monday.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed'&&r.assertionResults.some((a)=>a.status==='passed'))===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS05a.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS04[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS04');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS05a.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS05a.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS05a.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS05a.json','utf8'));const bad=[];if((j.numTotalTests>=90000&&j.testResults.length>=2150)===false)bad.push('only '+j.numTotalTests+' tests in '+j.testResults.length+' files: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-long.test.ts','packages/server/test/intake/sources/monday-subitems.test.ts','packages/server/test/intake/sources/monday-cases.test.ts','packages/server/test/intake/sources/monday.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed'&&r.assertionResults.some((a)=>a.status==='passed'))===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS05a.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS04[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS04');const m=Number(require('child_process').execFileSync('git',['log','-1','--first-parent','--merges','--format=%ct'],{encoding:'utf8'}));if((j.startTime>m*1000)===false)bad.push('the run is older than the merge of main');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS05a.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         }
       ],
@@ -1366,7 +1374,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "mkdir -p .tmp; awk '/^## Connected platforms: monday.com/{p=1;next} /^## /{p=0} p' docs/HUMAN_TODO.md > .tmp/mo-todo.txt; for i in 1 2 3 4 5 6; do grep -qF -- \"12.TIMPVD-$i \" .tmp/mo-todo.txt || { echo \"no 12.TIMPVD-$i\"; exit 1; }; done; grep -m1 '^12[.]TIMPVD-' .tmp/mo-todo.txt | grep -qF '12.TIMPVD-1 ' || { echo 'the item about the terms is not the first'; exit 1; }; for w in 'https://monday.com/l/legal/tos/' '2027-04' 'pnpm test:live intake-monday'; do grep -qF -- \"$w\" .tmp/mo-todo.txt || { echo \"HUMAN_TODO.md lacks $w\"; exit 1; }; done; grep -qF -- 'pnpm test:live intake-monday' docs/HOWTO.md || { echo 'no live command in HOWTO.md'; exit 1; }",
+          "cmd": "mkdir -p .tmp; awk '/^## Connected platforms: monday.com/{p=1;next} /^## /{p=0} p' docs/HUMAN_TODO.md > .tmp/mo-todo.txt; for i in 1 2 3 4 5 6; do grep -qF -- \"12.TIMPVD-$i \" .tmp/mo-todo.txt || { echo \"no 12.TIMPVD-$i\"; exit 1; }; done; grep -m1 '^12[.]TIMPVD-' .tmp/mo-todo.txt | grep -qF '12.TIMPVD-1 ' || { echo 'the item about the terms is not the first'; exit 1; }; for w in 'https://monday.com/l/legal/tos/' '2027-04' 'TIMPVG' 'TIMPVH' 'pnpm test:live intake-monday'; do grep -qF -- \"$w\" .tmp/mo-todo.txt || { echo \"HUMAN_TODO.md lacks $w\"; exit 1; }; done; grep -qF -- 'pnpm test:live intake-monday' docs/HOWTO.md || { echo 'no live command in HOWTO.md'; exit 1; }; awk '/^12[.]TIMPVD-/{if(n&&!c)bad=1;n++;c=0} /Confirm:/{c=1} END{exit (bad||!c||n<6)}' .tmp/mo-todo.txt || { echo 'an item has no Confirm: line'; exit 1; }",
           "timeout_s": 60
         },
         {
