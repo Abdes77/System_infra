@@ -635,6 +635,20 @@ describe('what the reads do beside the order', () => {
     },
   );
 
+  it('a read refused before offline use began is not answered by the device after', async () => {
+    const offline = fakeOffline();
+    offline.store(KEYS.record, row('a', { title: 'stored' }));
+    const api = fakeApi();
+    const { client, render } = await mount(api, undefined, <RecordProbe />);
+    api.get.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    await did(() => client.refetchQueries({ queryKey: KEYS.record }));
+    await did(() => render(<RecordProbe />, offline.runtime));
+    api.get.mockRejectedValue(networkFailure());
+    await did(() => offline.connection.set('offline'));
+    await did(() => client.refetchQueries({ queryKey: KEYS.record }));
+    expect(seen.record).toMatchObject({ status: 'error', row: null });
+  });
+
   it('a record the server no longer has is not brought back from the device', async () => {
     const offline = fakeOffline();
     offline.store(KEYS.record, row('a', { title: 'stored' }));

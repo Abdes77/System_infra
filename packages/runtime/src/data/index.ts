@@ -6,6 +6,7 @@ export {
   feedPolling,
   followConnection,
   followOwner,
+  followRefusals,
   leaveTo,
   onOtherUser,
   ownCache,

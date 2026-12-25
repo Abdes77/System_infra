@@ -19,11 +19,11 @@ import {
   useTotals,
 } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
-import { type QueryClient, useQuery } from '@tanstack/react-query';
-import { act, type ReactNode } from 'react';
+import { QueryClient, useQuery } from '@tanstack/react-query';
+import { act, memo, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listKey, personKey, recordKey } from '../../src/data/keys.ts';
+import { listKey, personKey, printPreviewKey, recordKey } from '../../src/data/keys.ts';
 import { createRuntimeQueryClient, type RuntimeApi, RuntimeDataProvider } from '../../src/index.ts';
 import {
   actions,
@@ -280,6 +280,19 @@ describe.each(READERS)('$name after a refusal', (reader) => {
     },
   );
 
+  it('stays an error while it is read again, however long the server takes', async () => {
+    await start();
+    says[reader.asks] = refuse('FORBIDDEN');
+    await again();
+    const slow = deferred<unknown>();
+    says[reader.asks] = () => slow.promise;
+    await again();
+    expect(shown).toMatchObject({ shows: false, status: 'error', ...code('FORBIDDEN') });
+    slow.reject(new FakeApiError('FORBIDDEN'));
+    await flush();
+    expect(shown).toMatchObject({ shows: false, status: 'error' });
+  });
+
   it('shows the answer again once the server gives one', async () => {
     const answer = says[reader.asks] as Say;
     await start();
@@ -369,6 +382,39 @@ describe('what was read about the same thing', () => {
     expect((calls.list?.mock.calls.length ?? 0) - (asked ?? 0)).toBe(3);
   });
 
+  it('names go from a component nothing else draws anew, also while they are asked again', async () => {
+    let names: Record<string, string> = {};
+    const Names = memo(() => {
+      names = usePeopleNames(['u2']);
+      return null;
+    });
+    let search: (query: string) => void = () => {};
+    function Search() {
+      const [query, set] = useState('');
+      search = set;
+      usePeople(query);
+      return null;
+    }
+    await mount(
+      <>
+        <Names />
+        <Search />
+      </>,
+    );
+    expect(names).toEqual({ u2: 'Secret' });
+    const slow = deferred<unknown>();
+    let asked = 0;
+    says.people = () => {
+      asked += 1;
+      if (asked > 1) return slow.promise;
+      throw new FakeApiError('FORBIDDEN');
+    };
+    await act(async () => search('sec'));
+    await flush();
+    expect(asked).toBe(2);
+    expect(names).toEqual({});
+  });
+
   it('a refused read of people takes the names already known along', async () => {
     let names: Record<string, string> = {};
     let query = '';
@@ -401,6 +447,109 @@ describe('what was read about the same thing', () => {
     says.people = refuse('INTERNAL_SERVER_ERROR');
     await tick(POLL * 2);
     expect(names).toEqual({});
+    await act(async () => root.unmount());
+  });
+
+  const refetchRecord = (client: QueryClient) =>
+    act(async () => {
+      await client.refetchQueries({ queryKey: recordKey('t1', 'task', 'a') });
+    });
+  const ROWS = { pages: [{ rows: [row('a', { title: 'Secret' })], nextCursor: null }] };
+
+  it('what is on screen of the type goes when its new read fails', async () => {
+    const { client } = await mount(<Readers names={['useRecords', 'useLabels', 'useRecord']} />);
+    says.get = refuse('FORBIDDEN');
+    says.list = fail(new TypeError('Failed to fetch'));
+    says.labels = refuse('INTERNAL_SERVER_ERROR');
+    await refetchRecord(client);
+    await flush();
+    expect(holds(client, 'Secret')).toEqual([]);
+  });
+
+  it('an answer that was under way at the refusal is asked for once more', async () => {
+    const { client } = await mount(<Readers names={['useRecords', 'useRecord']} />);
+    const early = deferred<unknown>();
+    says.list = () => early.promise;
+    await act(async () => void client.refetchQueries({ queryKey: LIST }));
+    says.get = refuse('FORBIDDEN');
+    await refetchRecord(client);
+    expect(calls.list).toHaveBeenCalledTimes(2);
+    says.list = () => ({ rows: [], nextCursor: null });
+    early.resolve({ rows: [row('a', { title: 'Secret' })], nextCursor: null });
+    await flush();
+    await flush();
+    expect(calls.list).toHaveBeenCalledTimes(3);
+    expect(client.getQueryData(LIST)).toMatchObject({ pages: [{ rows: [] }] });
+  });
+
+  it('follows up again when a read is refused after an answer in between', async () => {
+    const { client } = await mount(<Readers names={['useRecord']} />);
+    const other = listKey('t1', { typeId: 'task', limit: 5 });
+    const answer = says.get as Say;
+    for (let round = 0; round < 2; round += 1) {
+      client.setQueryData(other, { ...ROWS, pageParams: [undefined] });
+      says.get = refuse('FORBIDDEN');
+      await refetchRecord(client);
+      expect(client.getQueryData(other)).toBeUndefined();
+      // Refused again and again, it leaves alone what was read since.
+      client.setQueryData(other, { ...ROWS, pageParams: [undefined] });
+      await refetchRecord(client);
+      expect(client.getQueryData(other)).toBeDefined();
+      says.get = answer;
+      await refetchRecord(client);
+    }
+  });
+
+  it('a record answered with null takes its rows off screen along, and its printed view', async () => {
+    const { client } = await mount(<Readers names={['useRecord']} />);
+    const other = listKey('t1', { typeId: 'task', limit: 5 });
+    const printed = (recordId: string) =>
+      printPreviewKey('t1', { pageId: 'p', recordId, lang: null, timeZone: 'UTC' });
+    client.setQueryData(other, { ...ROWS, pageParams: [undefined] });
+    client.setQueryData(printed('a'), { doc: 'a' });
+    client.setQueryData(printed('b'), { doc: 'b' });
+    says.get = () => null;
+    await refetchRecord(client);
+    expect(client.getQueryData(other)).toBeUndefined();
+    expect(client.getQueryData(printed('a'))).toBeUndefined();
+    expect(client.getQueryData(printed('b'))).toBeDefined();
+  });
+
+  it('several reads refused one after the other repeat none of each other', async () => {
+    const all = ['useRecords', 'useRecord', 'useLabels', 'useTotals'];
+    const { client } = await mount(<Readers names={all} />);
+    const names = ['list', 'get', 'labels', 'totals'];
+    names.forEach((name, i) => {
+      says[name] = () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new FakeApiError('FORBIDDEN')), 10 * (i + 1));
+        });
+    });
+    await act(async () => void client.refetchQueries({ queryKey: ['records'] }));
+    await tick(200);
+    for (const name of names) expect(calls[name], name).toHaveBeenCalledTimes(2);
+  });
+
+  it('works in a client that was given to the provider, and leaves its `me` alone', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const api = makeApi();
+    const root = createRoot(document.createElement('div'));
+    drawn = [];
+    await act(async () =>
+      root.render(
+        <RuntimeDataProvider api={api} queryClient={client}>
+          <Readers names={['useRecords']} />
+        </RuntimeDataProvider>,
+      ),
+    );
+    await flush();
+    says.list = refuse('FORBIDDEN');
+    vi.mocked(api.me.get).mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    expect(client.getQueryData(LIST)).toBeUndefined();
+    expect(client.getQueryData(['me'])).toBeDefined();
     await act(async () => root.unmount());
   });
 

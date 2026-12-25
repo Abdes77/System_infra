@@ -4,7 +4,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { PageView, RuntimeShell } from '../../src/index.ts';
-import { fakeApi, row } from '../data/helpers.tsx';
+import { FakeApiError, fakeApi, row } from '../data/helpers.tsx';
 import { config, h1, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
 
 let app: MountedApp | undefined;
@@ -93,6 +93,18 @@ describe('prefetch of a page from its navigation item', () => {
     await settle();
     expect(h1()).toBe('Home');
     expect(document.body.textContent).toContain('rows block');
+  });
+
+  it('does not ask again at every hover for what the server refused', async () => {
+    const api = await mount();
+    api.list.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    for (let hover = 0; hover < 3; hover += 1) {
+      await act(async () => {
+        link('/p/home')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      });
+      await settle();
+    }
+    expect(api.list).toHaveBeenCalledTimes(1);
   });
 
   it('also runs on focus', async () => {

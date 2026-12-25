@@ -7,7 +7,7 @@
 // hides them and the next boot the server confirmed replaces them all.
 import type { RecordRow } from '@erp/records/model';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import { isWithheld, noteLocalAnswer, queryOf, wasRefused } from '../data/cache.ts';
+import { isWithheld, noteLocalAnswer } from '../data/cache.ts';
 import { ME_KEY } from '../data/keys.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import {
@@ -219,9 +219,6 @@ export function makeBoot(parts: BootParts): DeviceBoot {
       // `me` comes from the answer; the configuration is the app's (`config`).
       if (entry.kind === 'me' || entry.kind === 'config') continue;
       if (client.getQueryState(entry.queryKey)?.data !== undefined) continue;
-      // The server refused it since this device was confirmed: its word is the newer one.
-      const known = queryOf(client, entry.queryKey);
-      if (known && wasRefused(known)) continue;
       const data = checked(entry);
       if (data === undefined) {
         gone.push(entry.queryKey);

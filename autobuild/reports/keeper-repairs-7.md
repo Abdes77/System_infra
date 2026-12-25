@@ -12,4 +12,8 @@ State: built, waits for its independent review.
 
 ## Item 2: the last answer after a refused read (order 528)
 
-State: half done. In place: `followRefusals` in `packages/runtime/src/data/cache.ts` (what the server refuses leaves the query cache in that tick, with what was read about the same thing), its tests `packages/runtime/test/data/after-refusal.test.tsx` (54 of 86 red on main). Open: two cases of `totals-stored.test.tsx`, blocks and search on screen, K6, the independent review, the checks.
+State: built, first review "accept with points", the points repaired, second look under way. Open: K6 before and after, browser suites, `pnpm verify`.
+
+- Reproduced (red on main): useRecords, useLabels, usePeople, useComputed, useDataSourceRows, the search box; the blocks list, board and calendar draw the old rows, a list draws refused labels. useRecord, useTotals and useTimeline keep the data too, but the detail and figure blocks draw none of it. TUI10's reading holds everywhere.
+- Repair: `followRefusals` in `packages/runtime/src/data/cache.ts`.
+- First review: 13 plants red, 14 green; three medium points (flicker between error and loading, relatives kept when their new read fails, an answer under way trusted). Repaired, each with a test; 17 plants of the builder on top, all red but one that changes nothing.

@@ -297,6 +297,10 @@ export function noteLocalAnswer(
   if (device) deviceHeld.add(query);
 }
 
+/** True when the server refused `query` within the last `ms`. */
+export const refusedWithin = (query: Query, ms: number): boolean =>
+  refused.has(query) && Date.now() - query.state.errorUpdatedAt < ms;
+
 /** The server answered `query` with an error: after a refusal nothing kept may answer for it. */
 export function noteServerError(query: Query, error: unknown): void {
   if (REFUSALS.has(errorCodeOf(error) ?? '')) refused.add(query);
@@ -329,6 +333,13 @@ export const isWithheld = (query: Query, offline: OfflineRuntime): boolean =>
 
 /** Queries whose last refusal, or `null` for a record, was followed up already (`followUp`). */
 const followed = new WeakSet<Query>();
+/**
+ * Queries on screen that may hold what a related refusal took away, until the server answered them
+ * since: with the fetch that was under way at the refusal, whose answer may be from before it.
+ */
+const doubted = new WeakMap<Query, Promise<unknown> | undefined>();
+/** Queries that lost their data here, with the last failure of their read. */
+const lost = new WeakMap<Query, Error>();
 /** Clients `followRefusals` watches, and how often it took names of people from them. */
 const watched = new WeakMap<QueryClient, { count: number; listeners: Set<() => void> }>();
 
@@ -342,13 +353,19 @@ export function onNamesForgotten(client: QueryClient, listener: () => void): () 
   return () => void listeners?.delete(listener);
 }
 
+/** Takes the data out of `query`, whose read failed with `error`. */
+function drop(query: Query, error: Error): void {
+  lost.set(query, error);
+  if (query.state.data !== undefined) query.setState({ data: undefined });
+}
+
 /**
  * Watches the answers of `client` from now on, whoever reads (a hook, a prefetch, a view's own
  * query), with offline use and without. An answer that says the user may not have what was asked
  * (`REFUSALS`) takes the query's data in that same tick: nothing shows it beside the refusal, and
- * no failure after it can bring it back, for it is not there. The time of the last answer stays,
- * so a repeated read of it goes from `error` to `error` and not over `pending`. A failure that
- * refuses nothing (no network, a fault of the server) leaves the data as it is.
+ * no failure after it can bring it back, for it is not there. A failure that refuses nothing (no
+ * network, a fault of the server) leaves the data as it is, unless something related was refused
+ * and the server has not said since what is left (`followUp`).
  * `me` is left alone: its refusal is the app's matter. Safe to call again.
  */
 export function followRefusals(client: QueryClient): void {
@@ -357,30 +374,55 @@ export function followRefusals(client: QueryClient): void {
   client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || isMe(event.query)) return;
     const { query, action } = event;
-    if (action.type === 'error') {
+    if (action.type === 'fetch') {
+      // TanStack Query calls a read without data `pending`: a refused one that is repeated would
+      // change between the refusal and "loading" at every poll.
+      const error = lost.get(query);
+      if (error && query.state.data === undefined) query.setState({ status: 'error', error });
+    } else if (action.type === 'error') {
       const code = errorCodeOf(action.error) ?? '';
-      if (!REFUSALS.has(code)) return;
-      refused.add(query);
-      if (query.state.data !== undefined) query.setState({ data: undefined });
-      // A refused filter says nothing of the other reads.
-      if (code !== 'VALIDATION') followUp(client, query);
-    } else if (action.type === 'success') {
-      // A record that is not there (any more) is answered with `null`, not with an error.
-      const gone = action.data === null && query.queryKey[3] === 'record';
-      if (action.manual) {
-        // Removed here: the lists were put right with it.
-        if (gone) followed.add(query);
-      } else if (answeredByServer(query)) {
-        if (gone) followUp(client, query);
-        else followed.delete(query);
-      }
-    }
+      if (REFUSALS.has(code)) {
+        refused.add(query);
+        drop(query, action.error);
+        // A refused filter says nothing of the other reads.
+        if (code !== 'VALIDATION') followUp(client, query);
+      } else if (doubted.has(query) || lost.has(query)) drop(query, action.error);
+    } else if (action.type === 'success') answered(client, query, action);
   });
+}
+
+/** `query` took an answer, or (`manual`) a value put there by this browser. */
+function answered(
+  client: QueryClient,
+  query: Query,
+  { data, manual }: { data: unknown; manual?: boolean },
+): void {
+  lost.delete(query);
+  // A record that is not there (any more) is answered with `null`, not with an error.
+  const gone = data === null && query.queryKey[3] === 'record';
+  if (manual) {
+    // Removed here: the lists were put right with it.
+    if (gone) followed.add(query);
+    return;
+  }
+  if (!answeredByServer(query)) return;
+  const early = doubted.get(query);
+  if (early !== undefined && early === query.promise) {
+    // Asked before the refusal: asked once more, when this fetch is over.
+    doubted.set(query, undefined);
+    queueMicrotask(() => {
+      if (query.isActive()) void query.fetch().catch(() => undefined);
+      else client.getQueryCache().remove(query);
+    });
+  } else doubted.delete(query);
+  if (gone) followUp(client, query);
+  else followed.delete(query);
 }
 
 /**
  * What else was read about the subject of `query` (`sameSubject`), once per refusal: off screen it
  * is forgotten, on screen it is read again now, so that the server says of each what is left of it.
+ * Until it does, their data stays on screen; it goes when that read fails.
  */
 function followUp(client: QueryClient, query: Query): void {
   if (followed.has(query)) return;
@@ -390,9 +432,13 @@ function followUp(client: QueryClient, query: Query): void {
   const cache = client.getQueryCache();
   let names = false;
   for (const other of cache.getAll()) {
-    if (other === query || other.isActive() || !isRelated(other.queryKey)) continue;
+    if (other === query || refused.has(other) || !isRelated(other.queryKey)) continue;
+    if (other.isActive()) {
+      doubted.set(other, other.state.fetchStatus === 'idle' ? undefined : other.promise);
+      continue;
+    }
     if (other.state.data === undefined) continue;
-    // Emptied first: an observer may hold on to the query it showed before (`placeholderData`).
+    // Emptied first: `useNames` still holds the query it showed before (`placeholderData`).
     other.setState({ data: undefined });
     cache.remove(other);
     names ||= other.queryKey[0] === 'people';
@@ -402,7 +448,7 @@ function followUp(client: QueryClient, query: Query): void {
       type: 'active',
       predicate: (other) => other !== query && !refused.has(other) && isRelated(other.queryKey),
     },
-    // A read under way was asked in the same moment; several refusals at once repeat none.
+    // A read under way is waited for (`doubted`): it may be refused itself, as in a burst of them.
     { cancelRefetch: false },
   );
   const watch = watched.get(client);
