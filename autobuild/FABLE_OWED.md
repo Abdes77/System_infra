@@ -563,3 +563,4 @@ Planned on Opus at high; the commits are filled in at closing.
 - TADH TADH-merge-main: review of the merge of `main`, with the repair of migration 4100's scan (was owed to Fable, ran on opus high) — commits: 2d45ccf3b
 - TADH TADH-merge-main-2: independent review of the merge of `main` 21abb65dc, with the repair of the first hop of a sign-in (`routes/oauth-callback.ts`: 503 or 429 while the tenant's database refuses) and the second look at that repair (was owed to Fable, ran on opus high) — commits: f5c4e8d62 and the commit "TADH: review of the second merge of main"
 - TADH TADH-merge-main-3: independent review of the second merge of `main` 0f71ee659 (was owed to Fable, ran on opus high) — commits: b57175db7
+- TS6D TS6DS10b: independent review of the notice (a sweep that writes into every due tenant, and the tenant procedure `hosting.notice`; isolation) (was owed to Fable, ran on opus high) — commits: 7e698089a a7350930e 

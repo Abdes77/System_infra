@@ -1,4 +1,4 @@
-# TS6D: hand-over (chain E, kept current; last change 25 December 2026, 08:15 UTC)
+# TS6D: hand-over (chain E, kept current; last change 25 December 2026, 10:45 UTC)
 
 Branch `claude/final-build-ts6d-e` (chain E's copy of `claude/final-build-ts6d`; nothing goes to the old branch). Another session
 goes on with `node autobuild/ab.mjs takeover --lean`, then `start`; the same one with `resume`, then `start`. The rules:
@@ -6,10 +6,10 @@ goes on with `node autobuild/ab.mjs takeover --lean`, then `start`; the same one
 
 ## State
 
-- Every step up to TS6DS08b is done, reviewed and pushed (21 of 35): the engine, the abort, the cleaning, the jobs in a window, the hooks,
+- Every step up to TS6DS08b, and TS6DS10b, is done, reviewed and pushed (22 of 35): the engine, the abort, the cleaning, the jobs in a window, the hooks,
   the command `pnpm db:move`. `autobuild/state.json` says which step is open.
 - `main` is merged up to b069e2035 (T11F included); both merges were reviewed on Fable (`autobuild/reports/TS6D-merge-main.review.md`).
-- Next in plan order: 10b, 10c, 10d, 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
+- Next in plan order: 10c, 10d, 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
 
 ## To do between steps
 
