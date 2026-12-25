@@ -7,11 +7,13 @@
 // answers `again` (the debounce). `runJobsUntilIdle` never waits for a delayed job, so the test
 // moves `replyHooks.now` past the wait and runs the handler again with the same event
 // (`jobContext`-style), as the queue would after `afterSeconds`. Reading per conversation: the
-// wall time from the stored message to the end of its own first run (taken when that run of the
-// registered `inbox.reply` returns; TINB3S10 review: the end of `runJobsUntilIdle` charged every
-// conversation with the harness's one-at-a-time run of the later reply runs and of the
-// `workflows.trigger` runs that follow), plus the second run's time to the queued reply, plus the
-// wait seconds.
+// wall time from before its message was stored to the end of its own first run (taken when that run
+// of the registered `inbox.reply` returns; TINB3S10 review: the end of `runJobsUntilIdle` charged
+// every conversation with the harness's one-at-a-time run of the later reply runs and of the
+// `workflows.trigger` runs that follow), plus the seconds that run asked to wait, plus the second
+// run's time to the queued reply (when a batch lasts longer than the wait, that run came due in the
+// harness itself and is read there). The product asks for the rest of the wait only, so the time a
+// message stood in the harness's queue is part of its wait and is not counted beside it.
 //
 // The harness runs one job after another. On a busy machine a message's first run can come after its
 // wait is over; the product then answers in that run and never says `again`. The reading of such a
@@ -59,8 +61,15 @@ function p95(samples: readonly number[]): number {
 
 let t: InboxTenant;
 let channel: StageChannel;
-/** Stored event id -> its first `inbox.reply` run, and whether any run of it ended (`done`). */
-const firstRuns = new Map<string, { at: number; again: boolean; ended: boolean }>();
+/**
+ * Stored event id -> its first `inbox.reply` run: when it returned, the seconds it asked to wait
+ * (null when it ended), the milliseconds its later runs in the harness took and asked to wait, and
+ * whether any run of the event ended (`done`).
+ */
+const firstRuns = new Map<
+  string,
+  { at: number; wait: number | null; later: number; ended: boolean }
+>();
 
 beforeAll(async () => {
   resetJobs();
@@ -69,12 +78,19 @@ beforeAll(async () => {
   if (!reply) throw new Error(`${INBOX_REPLY_JOB} is not registered`);
   const handler = reply.handler;
   reply.handler = async (ctx) => {
+    const began = Date.now();
     const result = await handler(ctx);
     if (ctx.event) {
-      const again = result !== undefined && 'again' in result;
+      const again = result !== undefined && 'again' in result ? result.again : null;
+      // Without seconds the queue would run it at once.
+      const wait = again && (again.afterSeconds ?? 0);
       const first = firstRuns.get(ctx.event.id);
-      if (!first) firstRuns.set(ctx.event.id, { at: Date.now(), again, ended: !again });
-      else if (!again) first.ended = true;
+      if (!first) {
+        firstRuns.set(ctx.event.id, { at: Date.now(), wait, later: 0, ended: wait === null });
+      } else if (!first.ended) {
+        first.later += Date.now() - began + (wait ?? 0) * 1000;
+        first.ended = wait === null;
+      }
     }
     return result;
   };
@@ -227,21 +243,21 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
             [conversationId],
           );
         // Never before the customer had their time to write more.
-        if (!first.again) {
-          expect(
-            first.at - stagedAt,
-            'the first run ended before the wait was over',
-          ).toBeGreaterThanOrEqual(WAIT_SECONDS * 1000);
-        }
+        const waited = first.at - stagedAt + (first.wait ?? 0) * 1000;
+        expect(waited, 'a reply before the wait was over').toBeGreaterThanOrEqual(
+          WAIT_SECONDS * 1000,
+        );
         // A run that ended left its reply: the run below must not make up for one that was lost.
         if (first.ended && (await replied()).length === 0) {
           missing += 1;
           lost.push(messageId);
           continue;
         }
+        // The run that answers: this one, unless the delayed run came due in the harness and did.
+        const answered = first.ended;
         const started = performance.now();
         expect(await runReply(rerunContext(event))).toBeUndefined();
-        const turn = performance.now() - started;
+        const turn = first.later + (answered ? 0 : performance.now() - started);
         const out = await replied();
         const queuedAt = out[0]?.queued_at;
         if (!queuedAt) {
@@ -250,12 +266,7 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
           continue;
         }
         if (out.length > 1) double += out.length - 1;
-        const toFirstRun = first.at - new Date(event.created_at).getTime();
-        samples.push(
-          first.again
-            ? toFirstRun + turn + WAIT_SECONDS * 1000
-            : new Date(queuedAt).getTime() - stagedAt,
-        );
+        samples.push(first.wait === null ? new Date(queuedAt).getTime() - stagedAt : waited + turn);
       }
     }
     // A second pass of every delayed run would change nothing: no conversation has two turns.
