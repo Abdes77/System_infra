@@ -24,3 +24,15 @@ Left, for the chain:
 - `/stripe/webhook` falls under the general limit of 100 a minute per client address, which now also counts behind an appending proxy.
 
 Not in this branch: C-3 (chain E), C-4 (the keeper).
+
+## Hand-over, 25 December, 02:12 UTC
+
+Done: all repairs of the table, the two staff forms and the SSO count, pushed; draft pull request #223; main fccd63fb6 is merged in.
+Reviewed: independent reading of ae4ac4497 says "may ship" with low findings only, answered in a9b983db8 (three tests, one line of THREAT_MODEL).
+Checks: the changed tests, typecheck, lint and `pnpm check` pass. `node tools/checks/frozen.mjs --reviewed` passes; it needs the whole history (`git fetch --unshallow origin main`).
+Open, in this order:
+1. The reviewer's second part, planted faults on a9b983db8, was started 02:07; its report goes to `autobuild/reports/chain-f-repairs-3.review.md`. If it is lost, start one new independent reviewer on the whole diff.
+2. A full verify of the last commit: none has completed yet. GitHub runs it on #223.
+3. Browser specs `support`, `device/wipe`, `signin`, `admin/tenants`; last green (support, device/wipe) before ae4ac4497.
+4. `pnpm kpi:k1 --gate`.
+5. Report to chain F's chain session; no lane, no merge. C-3 waits for its word.
