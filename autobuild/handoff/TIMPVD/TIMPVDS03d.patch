@@ -1,0 +1,1175 @@
+diff --git a/autobuild/handoff/TIMPVD/NOTICES.md b/autobuild/handoff/TIMPVD/NOTICES.md
+new file mode 100644
+index 0000000000..b39b0ba717
+--- /dev/null
++++ b/autobuild/handoff/TIMPVD/NOTICES.md
+@@ -0,0 +1,53 @@
++# What the source `monday` says, for the screens of TIMPVW
++
++Written by TIMPVDS03d. Sources: `packages/server/src/intake/sources/monday*.ts`.
++
++A notice is `{ code, object?, column?, count }`, never a cell's text. Its sentence is `connectors:importNotices.<code>` (en and ar-XB), with
++`{{count}}` where it helps. `objects` and `fields` give notices with the list, `read` with each page: add up those of `read` by `code` and
++`column`. `object` is a board's id, or `<parent>.<child>` for its subitems.
++
++| Code | Question, about | What the person should do |
++|---|---|---|
++| `boards_left_out` | objects | nothing; documents and custom objects are not boards of items |
++| `calls_needed` | objects, object | check the plan's calls a day before starting; see below |
++| `columns_calculated` | fields, object | build the calculation here if needed |
++| `columns_held_elsewhere` | fields, object | nothing; the subitems are a table of their own |
++| `columns_with_files` | fields, object | save the files from monday.com if needed |
++| `column_type_unknown` | fields, column | look at the column after the import |
++| `links_to_several_boards` | fields, column | connect the linked records after the import; see below |
++| `number_unit` | fields, column | set the currency or unit of the field |
++| `settings_unreadable` | fields, column (objects for the subitems column) | check choices, links or the table of subitems |
++| `too_many_fields` | fields, object | remove columns in monday.com and read again |
++| `option_unknown` | read, column | add the choice to the field, or correct the cells |
++| `cells_calculated` | read, column | nothing; the parts are imported as subitems |
++| `cell_unreadable` | read, column | check the cells in monday.com |
++| `teams_left_out` | read, column | add a person in place of the team if needed |
++| `ids_cut` | read, column | add the missing links, people or tags after the import |
++| `rows_moved` | read, object | "at most" so many are missing (edited or deleted rows count too); import again when quiet |
++| `rows_not_compared` | read, object | compare with the board in monday.com |
++| `board_too_long` | read, object; then `too_large` | divide the board into smaller groups or boards, import again |
++| `subitems_not_given` | read, object | import again if those subitems should be there |
++| `subitems_not_compared` | read, object (counts parents) | compare their subitems with monday.com |
++| `subitems_without_parent` | read, object | link them by hand |
++
++## The calls a read takes
++
++- A board: one for the fields, one for a first page of 100 rows, then one for each 500 rows or fewer. `calls_needed` gives the number beforehand
++  when the pages alone are over 100. Each dearer row lowers the page, so the number can be higher.
++- Subitems: one for each 100 parents, or fewer, and one for each 100 subitems monday.com cut from its nested list. A parent with many
++  subitems makes the source ask for fewer parents, down to one, for the rest of that object.
++- A board over 100 calls is read group by group. Over 1,500 calls for a group (or a board read as one), or over 250,000 rows, it is refused.
++
++## What TIMPVW has to bound or know
++
++- The vendor limits the calls of a day by plan (Free 200, Basic and Standard 1,000, Pro 10,000 are the design note's figures), and no header
++  shows what is left. The design's "stop at half" can only be held by the caller, which counts its calls against the plan's tier. The tier is
++  `account.tier` of the operation `import_account`; the source's `account` question gives id and name only.
++- After `too_large` the runner keeps the smaller size for the rest of the object, so a read can take far more calls than `calls_needed` said.
++  The pages of cut subitems keep their own smaller limit too.
++- `rows_moved` is "at most". One item with more than 3,000 subitems stops its object with `too_large`.
++- Links: a cell holds the vendor's ids joined by `|`. An item's id is unique in the account, so resolve it over all objects read, not only
++  `refersTo`. A column with two or more target boards has no `refersTo`. An id found nowhere is a row of an archived or hidden board, or one
++  the person of the token cannot see.
++- `parent_item` of a subitem object names rows of the parent board; of a multi-level board, rows of the same object.
++- What changed is `full`: each read of changes costs a whole read.
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index c02aac55db..93a4f6c769 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -2696,6 +2696,29 @@
+     "linkedin_ads": {
+       "name": "⟦ĻíñķéðÍñ Åðš⟧"
+     },
++    "importNotices": {
++      "boards_left_out": "⟦Ɓöáŕðš öƒ áñöţĥéŕ ķíñð, šüçĥ áš ðöçüɱéñţš, ŵéŕé ñöţ ļíšţéð: {{count}}. Öñļý ƀöáŕðš ŵíţĥ íţéɱš çáñ ƀé íɱþöŕţéð.⟧",
++      "calls_needed": "⟦Ŕéáðíñĝ ţĥíš ƀöáŕð ţáķéš áƀöüţ {{count}} ŕéɋüéšţš ţö ɱöñðáý.çöɱ, ŵĥíçĥ çöüñţ áĝáíñšţ ýöüŕ áççöüñţ'š ðáíļý ļíɱíţ. Çĥéçķ ţĥé ļíɱíţ öƒ ýöüŕ þļáñ ƀéƒöŕé ýöü šţáŕţ.⟧",
++      "columns_calculated": "⟦Çöļüɱñš ţĥáţ ɱöñðáý.çöɱ çáļçüļáţéš, šüçĥ áš ƒöŕɱüļáš áñð ɱíŕŕöŕš, áŕé ñöţ íɱþöŕţéð: {{count}}. Ɓüíļð ţĥé çáļçüļáţíöñ áĝáíñ ĥéŕé íƒ ýöü ñééð íţ.⟧",
++      "columns_held_elsewhere": "⟦Çöļüɱñš ţĥáţ ŕéþéáţ ŵĥáţ ţĥé íţéɱ áļŕéáðý ĥöļðš, šüçĥ áš íţš íð, íţš ĥíšţöŕý öŕ íţš šüƀíţéɱš, áŕé ñöţ íɱþöŕţéð áš çöļüɱñš: {{count}}. Šüƀíţéɱš çöɱé áš á ţáƀļé öƒ ţĥéíŕ öŵñ.⟧",
++      "columns_with_files": "⟦Çöļüɱñš ŵíţĥ ƒíļéš öŕ ðöçüɱéñţš áŕé ñöţ íɱþöŕţéð: {{count}}. Šáṽé ţĥöšé ƒíļéš ƒŕöɱ ɱöñðáý.çöɱ íƒ ýöü ñééð ţĥéɱ.⟧",
++      "column_type_unknown": "⟦Ţĥíš çöļüɱñ ĥáš á ţýþé ŵé ðö ñöţ ķñöŵ, šö íţ íš íɱþöŕţéð áš þļáíñ ţéẋţ. Çĥéçķ íţ áƒţéŕ ţĥé íɱþöŕţ.⟧",
++      "links_to_several_boards": "⟦Ţĥíš çöļüɱñ ļíñķš ţö {{count}} ƀöáŕðš, šö íţ íš ñöţ ţíéð ţö öñé öƒ ţĥéɱ. Ţĥé íðš öƒ ţĥé ļíñķéð íţéɱš áŕé ķéþţ; çöññéçţ ţĥéɱ áƒţéŕ ţĥé íɱþöŕţ.⟧",
++      "number_unit": "⟦Ţĥé üñíţ öƒ ţĥíš ñüɱƀéŕ çöļüɱñ íš ñöţ íɱþöŕţéð. Šéţ ţĥé çüŕŕéñçý öŕ üñíţ öƒ ţĥé ƒíéļð ýöüŕšéļƒ.⟧",
++      "settings_unreadable": "⟦Ţĥé šéţţíñĝš öƒ ţĥíš çöļüɱñ çöüļð ñöţ ƀé ŕéáð. Çĥéçķ íţš çĥöíçéš öŕ ļíñķš, áñð íţš ţáƀļé öƒ šüƀíţéɱš, áƒţéŕ ţĥé íɱþöŕţ.⟧",
++      "too_many_fields": "⟦Ţĥíš ƀöáŕð ĥáš ɱöŕé çöļüɱñš ţĥáñ á ţáƀļé çáñ ĥöļð, šö šöɱé ŵéŕé ļéƒţ öüţ: {{count}}. Ŕéɱöṽé çöļüɱñš ýöü ðö ñöţ ñééð íñ ɱöñðáý.çöɱ áñð ŕéáð íţ áĝáíñ.⟧",
++      "option_unknown": "⟦Çéļļš ŵíţĥ á ļáƀéļ ţĥáţ ŵáš ñöţ áɱöñĝ ţĥé çöļüɱñ'š çĥöíçéš ķéþţ ţĥé ļáƀéļ ţĥéý šĥöŵéð: {{count}}. Çĥéçķ ţĥé çĥöíçéš öƒ ţĥé çöļüɱñ.⟧",
++      "cells_calculated": "⟦Çéļļš öƒ þáŕéñţ íţéɱš ţĥáţ ɱöñðáý.çöɱ çáļçüļáţéš ƒŕöɱ ţĥéíŕ šüƀíţéɱš ŵéŕé ļéƒţ éɱþţý: {{count}}. Ţĥé ṽáļüéš öƒ ţĥé šüƀíţéɱš áŕé íɱþöŕţéð.⟧",
++      "cell_unreadable": "⟦Çéļļš ţĥáţ çöüļð ñöţ ƀé ŕéáð ŵéŕé ļéƒţ éɱþţý: {{count}}. Çĥéçķ ţĥéšé çéļļš íñ ɱöñðáý.çöɱ.⟧",
++      "teams_left_out": "⟦Ţéáɱš áñð áššíšţáñţš íñ á þéöþļé çöļüɱñ ŵéŕé ļéƒţ öüţ: {{count}}. Öñļý þéöþļé áŕé íɱþöŕţéð.⟧",
++      "ids_cut": "⟦Šöɱé çéļļš ŵéŕé ţöö ļöñĝ, šö ļíñķš, þéöþļé öŕ ţáĝš ŵéŕé ļéƒţ öüţ: {{count}}. Åðð ţĥéɱ áƒţéŕ ţĥé íɱþöŕţ.⟧",
++      "rows_moved": "⟦Ţĥé ƀöáŕð çĥáñĝéð ŵĥíļé íţ ŵáš ŕéáð, šö áţ ɱöšţ {{count}} íţéɱš ɱáý ƀé ɱíššíñĝ. Íɱþöŕţ íţ áĝáíñ áţ á ɋüíéţ ţíɱé.⟧",
++      "rows_not_compared": "⟦Íţ çöüļð ñöţ ƀé çĥéçķéð ŵĥéţĥéŕ áñý íţéɱš áŕé ɱíššíñĝ: {{count}} íţéɱš ŵéŕé ŕéáð ŵíţĥöüţ á çöüñţ ţö çöɱþáŕé. Çöɱþáŕé ŵíţĥ ţĥé ƀöáŕð íñ ɱöñðáý.çöɱ.⟧",
++      "board_too_long": "⟦Ţĥíš ƀöáŕð íš ţöö ļöñĝ ţö ŕéáð áţ öñçé (áƀöüţ {{count}} ŕéɋüéšţš). Ðíṽíðé íţ íñţö ĝŕöüþš öƒ ƒéŵéŕ íţéɱš, öŕ íñţö šéṽéŕáļ ƀöáŕðš, áñð íɱþöŕţ áĝáíñ.⟧",
++      "subitems_not_given": "⟦Šüƀíţéɱš ţĥáţ ɱöñðáý.çöɱ ðíð ñöţ ĝíṽé ŵĥéñ ášķéð, ƒöŕ éẋáɱþļé ƀéçáüšé ţĥéý ŵéŕé ðéļéţéð öŕ ɱöṽéð ðüŕíñĝ ţĥé íɱþöŕţ: {{count}}. Íɱþöŕţ áĝáíñ íƒ ţĥéý šĥöüļð ƀé ţĥéŕé.⟧",
++      "subitems_not_compared": "⟦Íţéɱš ŵĥöšé ļíšţ öƒ šüƀíţéɱš çöüļð ñöţ ƀé çĥéçķéð: {{count}}. Çöɱþáŕé ţĥéíŕ šüƀíţéɱš ŵíţĥ ɱöñðáý.çöɱ.⟧",
++      "subitems_without_parent": "⟦Šüƀíţéɱš ŵíţĥöüţ á þáŕéñţ íţéɱ ŵéŕé íɱþöŕţéð ŵíţĥöüţ á ļíñķ ţö öñé: {{count}}. Çĥéçķ ţĥéɱ áƒţéŕ ţĥé íɱþöŕţ.⟧"
++    },
+     "menu": "⟦Çöññéçţíöñš⟧",
+     "title": "⟦Çöññéçţíöñš⟧",
+     "intro": "⟦Çöññéçţíöñš ļéţ ţĥíš ŵöŕķšþáçé ţáļķ ţö öüţšíðé šýšţéɱš. Åðð á çöññéçţíöñ, šéţ íţš šéçŕéţš áñð ţéšţ íţ. Šéçŕéţš çáñ ƀé šéţ öŕ çļéáŕéð ƀüţ ñéṽéŕ ŕéáð ƀáçķ.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index a227abb5e4..c6818644fb 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -2696,6 +2696,29 @@
+     "linkedin_ads": {
+       "name": "LinkedIn Ads"
+     },
++    "importNotices": {
++      "boards_left_out": "Boards of another kind, such as documents, were not listed: {{count}}. Only boards with items can be imported.",
++      "calls_needed": "Reading this board takes about {{count}} requests to monday.com, which count against your account's daily limit. Check the limit of your plan before you start.",
++      "columns_calculated": "Columns that monday.com calculates, such as formulas and mirrors, are not imported: {{count}}. Build the calculation again here if you need it.",
++      "columns_held_elsewhere": "Columns that repeat what the item already holds, such as its id, its history or its subitems, are not imported as columns: {{count}}. Subitems come as a table of their own.",
++      "columns_with_files": "Columns with files or documents are not imported: {{count}}. Save those files from monday.com if you need them.",
++      "column_type_unknown": "This column has a type we do not know, so it is imported as plain text. Check it after the import.",
++      "links_to_several_boards": "This column links to {{count}} boards, so it is not tied to one of them. The ids of the linked items are kept; connect them after the import.",
++      "number_unit": "The unit of this number column is not imported. Set the currency or unit of the field yourself.",
++      "settings_unreadable": "The settings of this column could not be read. Check its choices or links, and its table of subitems, after the import.",
++      "too_many_fields": "This board has more columns than a table can hold, so some were left out: {{count}}. Remove columns you do not need in monday.com and read it again.",
++      "option_unknown": "Cells with a label that was not among the column's choices kept the label they showed: {{count}}. Check the choices of the column.",
++      "cells_calculated": "Cells of parent items that monday.com calculates from their subitems were left empty: {{count}}. The values of the subitems are imported.",
++      "cell_unreadable": "Cells that could not be read were left empty: {{count}}. Check these cells in monday.com.",
++      "teams_left_out": "Teams and assistants in a people column were left out: {{count}}. Only people are imported.",
++      "ids_cut": "Some cells were too long, so links, people or tags were left out: {{count}}. Add them after the import.",
++      "rows_moved": "The board changed while it was read, so at most {{count}} items may be missing. Import it again at a quiet time.",
++      "rows_not_compared": "It could not be checked whether any items are missing: {{count}} items were read without a count to compare. Compare with the board in monday.com.",
++      "board_too_long": "This board is too long to read at once (about {{count}} requests). Divide it into groups of fewer items, or into several boards, and import again.",
++      "subitems_not_given": "Subitems that monday.com did not give when asked, for example because they were deleted or moved during the import: {{count}}. Import again if they should be there.",
++      "subitems_not_compared": "Items whose list of subitems could not be checked: {{count}}. Compare their subitems with monday.com.",
++      "subitems_without_parent": "Subitems without a parent item were imported without a link to one: {{count}}. Check them after the import."
++    },
+     "menu": "Connections",
+     "title": "Connections",
+     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
+diff --git a/packages/server/src/intake/sources/monday-subitems.ts b/packages/server/src/intake/sources/monday-subitems.ts
+new file mode 100644
+index 0000000000..ca64d3fdb2
+--- /dev/null
++++ b/packages/server/src/intake/sources/monday-subitems.ts
+@@ -0,0 +1,396 @@
++// The rows of the object `<parent>.<child>` of the source `monday`: the subitems of a classic board.
++// The board of subitems may refuse to be paged itself, so the pages are pages of parents, with their
++// subitems nested in them. monday.ts hands such an object here and lends its helpers.
++//
++// A list the vendor cut. Each parent says which ids it has beside the rows it gives. Ids that did not
++// come wait in the cursor, with nothing else about them, and the next pages ask for them by id before
++// the next parents. No read ends `done` with an id that was neither handed on nor counted.
++//
++// Counting. What rows_moved says, and when a board is read group by group or refused, is counted over
++// the parents as monday-long.ts says; a page of ids counts as a call.
++//
++// Known limits:
++// - At most 1,000 subitems are handed on for a page and 2,000 ids wait, so one item with over 3,000
++//   subitems stops its object with `too_large`.
++// - A subitem that went from a parent not yet read to one already read shows only if the vendor moves
++//   `updated_at` of the parent it left.
++// - Whether the vendor leaves the ids out for every parent without subitems is not known. If it does,
++//   `subitems_not_compared` counts them all, until the live check shows it.
++import type { Json, JsonObject } from '@erp/config';
++import { z } from 'zod';
++import { isoTime } from './cells.ts';
++import {
++  type Outcome,
++  type ReadQuery,
++  SOURCE_LIMITS,
++  type SourceContext,
++  type SourcePage,
++} from './define.ts';
++import {
++  answered,
++  boardIn,
++  capBy,
++  countIn,
++  digestOf,
++  endNotices,
++  failed,
++  good,
++  groupsIn,
++  isDead,
++  listIn,
++  ownBoardIn,
++  pageOf,
++  parsed,
++  waitBefore,
++} from './monday.ts';
++import {
++  askedColumns,
++  childBoardsIn,
++  idText,
++  isObject,
++  type MondayNotice,
++  type NoticeCode,
++  savedTypes,
++  sumNotices,
++} from './monday-cells.ts';
++import {
++  COURSE,
++  type Course,
++  newCourse,
++  type Refused,
++  type Seen,
++  stepAfter,
++  stepAfterDeath,
++} from './monday-long.ts';
++
++/** The most parents of one call. */
++const PARENTS = 100;
++/** The first page of a board asks for this part of the size. */
++const FIRST_PART = 5;
++/** The size at which the limit that the budget allows is asked for. */
++const PAGE = 500;
++/** The ids that may wait in the cursor. */
++const WAITING = 2_000;
++/** The ids of one call, tried one after the other after `too_large`. */
++const ID_LIMITS = [100, 50, 25, 5, 1];
++
++const ID = /^[1-9]\d{0,18}$/;
++
++const PLACE = z
++  .strictObject({
++    object: z.string(),
++    /** The vendor's cursor of the parents, as in monday.ts. */
++    at: z.string().min(1).nullable(),
++    from: z.int(),
++    /** The largest limit a request may have, by the cost of the first page. */
++    cap: z.int().min(1).max(PAGE),
++    /** A digest of the vendor's types of the saved columns of the child board. */
++    types: z.string().min(1),
++    course: COURSE,
++    /** The ids of subitems that did not come with their parent. */
++    ids: z.array(z.string().regex(ID)).max(WAITING),
++    /** How many of them one request asks for. */
++    idLimit: z.int().refine((limit) => ID_LIMITS.includes(limit)),
++    /** No parents are left: the read ends with the last id. */
++    last: z.boolean(),
++  })
++  .refine(({ at, ids, last, course: { refused, group, died } }) =>
++    last
++      ? at === null && ids.length > 0 && !refused
++      : at === null
++        ? refused || group !== null || died > 0
++        : !refused,
++  );
++type Place = z.infer<typeof PLACE>;
++
++/** The parents the next request asks for: `size` is what the runner wants, `cap` what may be paid. */
++const parentsFor = (size: number, cap: number | null): number =>
++  Math.max(
++    1,
++    cap === null
++      ? Math.min(PARENTS, Math.ceil(size / FIRST_PART))
++      : Math.floor((Math.min(PARENTS, cap) * size) / PAGE),
++  );
++
++interface Ids {
++  board: string;
++  child: string;
++}
++
++/** A page of these rows, after which the read goes on at `place`; `null`: it is finished. */
++function pageAt(
++  q: ReadQuery,
++  place: Place | null,
++  rows: readonly JsonObject[],
++  columns: Json | undefined,
++  notices: readonly MondayNotice[],
++  waitMs?: number,
++): Outcome<SourcePage> {
++  const page = pageOf(q, rows, columns);
++  if (!page.ok) return page;
++  const cursor = place === null ? null : JSON.stringify(place);
++  // Only a vendor's cursor full of signs that are written long can reach it.
++  if (cursor !== null && cursor.length >= SOURCE_LIMITS.cursorChars) return failed('too_large');
++  const all = sumNotices([...((page.value.notices ?? []) as MondayNotice[]), ...notices]);
++  return good({
++    ...page.value,
++    cursor,
++    ...(all.length > 0 && { notices: all }),
++    ...(waitMs !== undefined && { waitMs }),
++  });
++}
++
++const counted = (object: string, code: NoticeCode, count: number): MondayNotice[] =>
++  count > 0 ? [{ code, object, count }] : [];
++
++/** The answer for a board that is too long: why, and a place where only `too_large` follows. */
++const tooLong = (q: ReadQuery, place: Place, step: Refused) =>
++  pageAt(
++    q,
++    { ...place, at: null, course: step.course },
++    [],
++    [],
++    [{ code: 'board_too_long', object: q.object, count: step.calls }],
++  );
++
++/** The vendor gives no value for a parent: `null`. A subitem that names none is kept and counted. */
++const parentless = (row: JsonObject): boolean => row.parent_item === null;
++
++/** The next ids that wait, asked for by id. */
++async function readIds(
++  ctx: SourceContext,
++  q: ReadQuery,
++  { child }: Ids,
++  place: Place,
++): Promise<Outcome<SourcePage>> {
++  const asked = place.ids.slice(0, place.idLimit);
++  const input = { ids: asked, child, columns: askedColumns(q.fields) };
++  const given = answered(await ctx.call('import_items', input), asked.length, false);
++  if (!given.ok) {
++    // The runner halves the pages of parents only, so fewer ids are asked for from here.
++    const smaller = ID_LIMITS.find((limit) => limit < asked.length);
++    if (given.code !== 'too_large' || smaller === undefined) return given;
++    return pageAt(q, { ...place, idLimit: smaller }, [], [], []);
++  }
++  if (given.value === null) return failed('bad_answer');
++  const board = boardIn(given.value.child, child);
++  if (!board.ok) return board;
++  const saved = savedTypes(q.fields, board.value.columns);
++  if (!saved.ok) return saved;
++  if (digestOf(saved.value) !== place.types) return failed('cursor_expired');
++  const rows = listIn(given.value.rows, asked.length);
++  if (rows === null) return failed('bad_answer');
++  const wanted = new Set(asked);
++  const found = new Map<string, JsonObject>();
++  for (const row of rows) {
++    const id = idText(row.id);
++    if (id === null || !wanted.has(id) || !isObject(row.board)) return failed('bad_answer');
++    // One that now stands on another board is no longer a subitem of this one.
++    if (row.board.id === child) found.set(id, row);
++  }
++  const ids = place.ids.slice(asked.length);
++  const { course } = place;
++  // Nothing was counted yet by a cursor that is to come.
++  const next: Course = { ...course, calls: course.calls + (course.calls > 0 ? 1 : 0) };
++  const done = place.last && ids.length === 0;
++  const notices = [
++    ...counted(q.object, 'subitems_not_given', asked.length - found.size),
++    ...counted(q.object, 'subitems_without_parent', [...found.values()].filter(parentless).length),
++  ];
++  const waitMs = typeof given.value.waitMs === 'number' ? given.value.waitMs : undefined;
++  return pageAt(
++    q,
++    done ? null : { ...place, ids, course: next },
++    [...found.values()],
++    board.value.columns,
++    notices,
++    waitMs,
++  );
++}
++
++interface Parent {
++  seen: Seen;
++  /** All its subitems; `null`: the vendor does not say. */
++  ids: readonly string[] | null;
++  rows: JsonObject[];
++}
++
++/** One parent of an answer, held against the two boards; `null`: it cannot be believed. */
++function parentIn(one: JsonObject, { board, child }: Ids): Parent | null {
++  const { id: given, board: of, createdAt, updatedAt, ids } = one;
++  const id = idText(given);
++  const rows = listIn(one.rows);
++  // A cursor of another board, taken by the vendor, would give its subitems under this name.
++  if (id === null || of !== board || rows === null) return null;
++  if (ids !== null && !Array.isArray(ids)) return null;
++  const all = ids === null ? null : ids.map((each) => idText(each));
++  if (all?.includes(null)) return null;
++  const listed = all === null ? null : new Set(all as string[]);
++  for (const row of rows) {
++    const own = idText(row.id);
++    if (own === null || (listed !== null && !listed.has(own))) return null;
++    if (!isObject(row.board) || row.board.id !== child) return null;
++    const over = row.parent_item;
++    if (over !== null && !(isObject(over) && idText(over.id) === id)) return null;
++  }
++  return {
++    seen: { id, created: isoTime(createdAt), updated: isoTime(updatedAt), top: true },
++    ids: listed === null ? null : [...listed],
++    rows,
++  };
++}
++
++/** What a page of parents hands on, and the ids that wait after it. */
++function handedOn(
++  q: ReadQuery,
++  parents: readonly Parent[],
++): Outcome<{ rows: JsonObject[]; waiting: string[]; notices: MondayNotice[] }> {
++  const rows = new Map<string, JsonObject>();
++  const listed = new Set<string>();
++  for (const parent of parents) {
++    for (const id of parent.ids ?? []) listed.add(id);
++    for (const row of parent.rows) {
++      const id = idText(row.id) as string;
++      rows.set(id, row);
++      listed.add(id);
++    }
++  }
++  // Fewer parents give fewer; of one alone the rest waits.
++  if (listed.size > SOURCE_LIMITS.pageRows && parents.length > 1) return failed('too_large');
++  const here = [...rows].slice(0, SOURCE_LIMITS.pageRows);
++  const handed = new Set(here.map(([id]) => id));
++  const waiting = [...listed].filter((id) => !handed.has(id));
++  if (waiting.length > WAITING) return failed('too_large');
++  // They are asked for by id, which the connector does for ids of this form only.
++  if (!waiting.every((id) => ID.test(id))) return failed('bad_answer');
++  const handedRows = here.map(([, row]) => row);
++  const unsaid = parents.filter(({ ids }) => ids === null).length;
++  return good({
++    rows: handedRows,
++    waiting,
++    notices: [
++      ...counted(q.object, 'subitems_not_compared', unsaid),
++      ...counted(q.object, 'subitems_without_parent', handedRows.filter(parentless).length),
++    ],
++  });
++}
++
++/** One page of parents, of the whole board or of one of its groups. */
++async function readParents(
++  ctx: SourceContext,
++  q: ReadQuery,
++  of: Ids,
++  place: Place | null,
++): Promise<Outcome<SourcePage>> {
++  const at = place?.at ?? null;
++  const group = place?.course.group ?? null;
++  const limit = parentsFor(q.size, at === null ? null : (place?.cap ?? null));
++  const answer = await ctx.call('import_children', {
++    board: of.board,
++    child: of.child,
++    limit,
++    columns: askedColumns(q.fields),
++    ...(group !== null && { group }),
++    ...(at !== null && { cursor: at }),
++  });
++  const given = answered(answer, limit, place === null);
++  if (!given.ok) {
++    if (given.code !== 'cursor_expired' || place === null || at === null) return given;
++    const step = stepAfterDeath(place.course, limit);
++    if (step === null) return given;
++    if (step.to === 'refused') return tooLong(q, place, step);
++    // One call a page: the next question asks for the first page.
++    return pageAt(q, { ...place, at: null, course: step.course }, [], [], []);
++  }
++  if (given.value === null) return pageAt(q, null, [], [], []);
++
++  const board = ownBoardIn(given.value.board, of.board);
++  if (!board.ok) return board;
++  // A group that is gone has no page: it is passed over.
++  const gone = group !== null && given.value.group_gone === true;
++  const listed = gone ? [] : listIn(given.value.parents, limit);
++  const next = gone ? null : given.value.next;
++  if (listed === null || (next !== null && typeof next !== 'string')) return failed('bad_answer');
++  if (!gone && given.value.group !== (group ?? undefined)) return failed('bad_answer');
++  if (next !== null && next === at) return failed('bad_answer');
++  const columns = listIn(board.value.subtasks);
++  if (columns === null) return failed('bad_answer');
++  // Only the parent says which board holds its subitems.
++  if (!columns.some(({ settings }) => childBoardsIn(settings)?.includes(of.child))) {
++    return failed('not_found');
++  }
++  const parents = listed.map((one) => parentIn(one, of));
++  if (!parents.every((one) => one !== null)) return failed('bad_answer');
++
++  let types = place?.types ?? '';
++  let childColumns: Json | undefined = [];
++  if (!gone) {
++    const child = boardIn(given.value.child, of.child);
++    if (!child.ok) return child;
++    const saved = savedTypes(q.fields, child.value.columns);
++    if (!saved.ok) return saved;
++    types = digestOf(saved.value);
++    if (place !== null && place.types !== types) return failed('cursor_expired');
++    childColumns = child.value.columns;
++  }
++  const groups = groupsIn(board.value.groups);
++  if (groups === null && group !== null) return failed('bad_answer');
++
++  const now = {
++    object: q.object,
++    from: at === null || place === null ? ctx.now.getTime() : place.from,
++    cap: Math.min(place?.cap ?? PAGE, at === null && !gone ? capBy(given.value, limit) : PAGE),
++    types,
++    ids: [],
++    idLimit: place?.idLimit ?? 100,
++    last: false,
++  };
++  const following = parentsFor(q.size, now.cap);
++  const course = place?.course ?? newCourse(countIn(board.value.items_count), ctx.now);
++  const step = stepAfter(course, {
++    rows: [...new Map(parents.map(({ seen }) => [seen.id, seen])).values()],
++    more: next !== null,
++    first: at === null,
++    groups: groups ?? [],
++    levels: false,
++    limit: following,
++  });
++  if (step.to === 'refused') return tooLong(q, { ...now, at: null, course: step.course }, step);
++
++  const asked = { next: following, start: parentsFor(q.size, null), end: 0 }[step.to];
++  const waitMs = waitBefore(given.value, limit, asked);
++  // A first page that only showed the board to be long hands nothing on: its parents come again.
++  const kept = step.to === 'start' && !step.rowsKept ? [] : parents;
++  const handed = handedOn(q, kept);
++  if (!handed.ok) return handed;
++  const { rows, waiting, notices } = handed.value;
++  let onward: Place | null;
++  if (step.to === 'end') {
++    onward = waiting.length === 0 ? null : { ...now, at: null, course, ids: waiting, last: true };
++  } else {
++    const onwards = step.to === 'next' ? (next as string) : null;
++    onward = { ...now, at: onwards, course: step.course, ids: waiting };
++  }
++  return pageAt(q, onward, rows, childColumns, [...notices, ...endNotices(q.object, step)], waitMs);
++}
++
++/** One page of the subitems of a board: ids that wait first, then the next parents. */
++export async function readSubitems(
++  ctx: SourceContext,
++  q: ReadQuery,
++  of: Ids,
++): Promise<Outcome<SourcePage>> {
++  if (q.cursor === null) return readParents(ctx, q, of, null);
++  const read = parsed(PLACE, q.cursor);
++  if (!read.ok) return read;
++  const place = read.value;
++  if (place.object !== q.object) return failed('cursor_expired');
++  if (place.course.refused) return failed('too_large');
++  // They need no cursor of the vendor's, so it may have died meanwhile.
++  if (place.ids.length > 0) return readIds(ctx, q, of, place);
++  if (!isDead(place, ctx.now)) return readParents(ctx, q, of, place);
++  const step = stepAfterDeath(place.course, parentsFor(q.size, place.cap));
++  if (step === null) return failed('cursor_expired');
++  if (step.to === 'refused') return tooLong(q, place, step);
++  return readParents(ctx, q, of, { ...place, at: null, course: step.course });
++}
+diff --git a/packages/server/src/intake/sources/monday.ts b/packages/server/src/intake/sources/monday.ts
+index c125992753..2120407005 100644
+--- a/packages/server/src/intake/sources/monday.ts
++++ b/packages/server/src/intake/sources/monday.ts
+@@ -5,8 +5,8 @@
+ // row nobody reads is noticed by nobody, so what cannot be read whole ends with a code.
+ //
+ // Objects. Every active board, by its id. The subitems of a classic board stand on a hidden board of
+-// their own: `<parent>.<child>`. A multi-level board holds its lower levels itself. The rows of
+-// `<parent>.<child>` are not read here yet: `read` refuses such an object.
++// their own: `<parent>.<child>`, read in monday-subitems.ts. A multi-level board holds its lower
++// levels itself.
+ //
+ // Lists by page number (boards, users) move when an entry comes or goes. So each question also asks
+ // for the ids of the page before, whose last one must be the last one handed on.
+@@ -69,6 +69,7 @@ import {
+   stepAfter,
+   stepAfterDeath,
+ } from './monday-long.ts';
++import { readSubitems } from './monday-subitems.ts';
+ import type { Cell } from './table.ts';
+ 
+ /** Rows of a page, and the largest page the vendor gives. */
+@@ -89,8 +90,8 @@ const BUDGET_PART = 0.8;
+ const MINUTE_MS = 60_000;
+ 
+ type Failure = Extract<Outcome<never>, { ok: false }>;
+-const failed = (code: Failure['code']): Failure => ({ ok: false, code });
+-const good = <T>(value: T): Outcome<T> => ({ ok: true, value });
++export const failed = (code: Failure['code']): Failure => ({ ok: false, code });
++export const good = <T>(value: T): Outcome<T> => ({ ok: true, value });
+ 
+ // ---------- the objects ----------
+ 
+@@ -136,7 +137,7 @@ const PLACE = z
+ export type Place = z.infer<typeof PLACE>;
+ 
+ /** A cursor as it was written here; anything else is `cursor_expired`, and is read anew. */
+-function parsed<T>(schema: z.ZodType<T>, cursor: string): Outcome<T> {
++export function parsed<T>(schema: z.ZodType<T>, cursor: string): Outcome<T> {
+   try {
+     const place = schema.safeParse(JSON.parse(cursor));
+     if (place.success) return good(place.data);
+@@ -155,7 +156,7 @@ export function placeIn(object: string, cursor: string): Outcome<Place> {
+ export const cursorOf = (place: Place): string => JSON.stringify(place);
+ 
+ /** A clock that ran backwards by as much says no more about the cursor than one that ran on. */
+-const isDead = ({ at, from }: Place, now: Date): boolean =>
++export const isDead = ({ at, from }: Place, now: Date): boolean =>
+   at !== null && Math.abs(now.getTime() - from) >= CURSOR_LIFE_MS;
+ 
+ // ---------- one answer ----------
+@@ -165,7 +166,11 @@ const isDead = ({ at, from }: Place, now: Date): boolean =>
+  * rows, finished". `asked`: how many rows were asked for. A field limit goes with fewer of them; at one
+  * only time helps.
+  */
+-function answered(answer: CallOutcome, asked: number, first: boolean): Outcome<JsonObject | null> {
++export function answered(
++  answer: CallOutcome,
++  asked: number,
++  first: boolean,
++): Outcome<JsonObject | null> {
+   if (!answer.ok) return failed(answer.code);
+   const { value } = answer;
+   if (value.empty === true) return first ? good(null) : failed('bad_answer');
+@@ -174,18 +179,21 @@ function answered(answer: CallOutcome, asked: number, first: boolean): Outcome<J
+ }
+ 
+ /** A list of objects; `null` when it is none, or has more of them than were asked for. */
+-function listIn(value: Json | undefined, most = Number.POSITIVE_INFINITY): JsonObject[] | null {
++export function listIn(
++  value: Json | undefined,
++  most = Number.POSITIVE_INFINITY,
++): JsonObject[] | null {
+   if (!Array.isArray(value) || value.length > most) return null;
+   return value.every(isObject) ? (value as JsonObject[]) : null;
+ }
+ 
+ /** The board of an answer, held against the one that was asked for. */
+-function boardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
++export function boardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
+   if (!isObject(value) || value.id !== id) return failed('bad_answer');
+   return value.state === 'active' ? good(value) : failed('not_found');
+ }
+ /** The same for an object of its own: the id of a document or of a board of subitems is none. */
+-function ownBoardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
++export function ownBoardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
+   const board = boardIn(value, id);
+   return board.ok && board.value.type !== 'board' ? failed('not_found') : board;
+ }
+@@ -300,7 +308,7 @@ function objectsOf(board: JsonObject): Outcome<{ items: SourceObject[]; notices:
+ 
+ const textIn = (value: Json | undefined): string =>
+   typeof value === 'string' ? cleanText(value) : '';
+-const countIn = (value: Json | undefined): number | null =>
++export const countIn = (value: Json | undefined): number | null =>
+   Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
+ 
+ // ---------- the rows of a board ----------
+@@ -316,7 +324,7 @@ const numberIn = (value: Json | undefined): number | null =>
+  * The largest limit whose cost, at the price of a row of the first page, stays under eight tenths of
+  * what may be spent. A dearer query is refused, and nobody would ask for less after an HTTP 429.
+  */
+-function capBy({ cost, budget }: JsonObject, asked: number): number {
++export function capBy({ cost, budget }: JsonObject, asked: number): number {
+   const price = (numberIn(cost) ?? 0) / asked;
+   if (!(price > 0)) return PAGE;
+   const most = BUDGET_PART * Math.min(numberIn(budget) ?? SMALLEST_BUDGET, QUERY_POINTS);
+@@ -336,11 +344,11 @@ export function waitBefore(answer: JsonObject, asked: number, next: number): num
+ }
+ 
+ /** One digest for the types of the columns: as text they could fill the cursor. */
+-const digestOf = (types: readonly string[]): string =>
++export const digestOf = (types: readonly string[]): string =>
+   createHash('sha256').update(JSON.stringify(types)).digest('base64url').slice(0, 22);
+ 
+ /** The groups of a board, each once; `null` when one has an id that cannot be asked for. */
+-function groupsIn(value: Json | undefined): string[] | null {
++export function groupsIn(value: Json | undefined): string[] | null {
+   const ids = new Set<string>();
+   for (const { id } of listIn(value) ?? []) {
+     // The connector takes no other: a longer one, or one that looks like a placeholder.
+@@ -367,7 +375,7 @@ const seenIn = (rows: readonly JsonObject[]): Seen[] => {
+ };
+ 
+ /** The rows of a page as cells; one that came twice counts once, as it came last. */
+-function pageOf(
++export function pageOf(
+   q: ReadQuery,
+   rows: readonly JsonObject[],
+   columns: Json | undefined,
+@@ -414,7 +422,7 @@ const tooLong = (q: ReadQuery, place: Place, step: Refused) =>
+   ]);
+ 
+ /** What the end of a read has to say of its rows. */
+-const endNotices = (object: string, step: Step): MondayNotice[] => {
++export const endNotices = (object: string, step: Step): MondayNotice[] => {
+   if (step.to !== 'end') return [];
+   const { moved, notCompared } = step;
+   return [
+@@ -597,11 +605,11 @@ export const monday = defineIntakeSource({
+   async read(ctx, q) {
+     const key = keyIn(q.object);
+     if (key === null) return failed('not_found');
++    // Never rows of the parent under the name of its subitems.
++    if (key.child !== null) return readSubitems(ctx, q, { board: key.board, child: key.child });
+     const read = q.cursor === null ? null : placeIn(q.object, q.cursor);
+     if (read !== null && !read.ok) return read;
+     const place = read?.value ?? null;
+-    // Never rows of the parent under the name of its subitems.
+-    if (key.child !== null) return failed('refused');
+     if (place === null) return readBoard(ctx, q, key.board, null);
+     if (place.course.refused) return failed('too_large');
+     if (!isDead(place, ctx.now)) return readBoard(ctx, q, key.board, place);
+diff --git a/packages/server/test/intake/sources/monday-cases.test.ts b/packages/server/test/intake/sources/monday-cases.test.ts
+new file mode 100644
+index 0000000000..e095e1e166
+--- /dev/null
++++ b/packages/server/test/intake/sources/monday-cases.test.ts
+@@ -0,0 +1,10 @@
++// Every case of the source kit (KIMP20 to KIMP22) for the source `monday`, against the made-up
++// monday.com of fakes/monday.ts. The figures go to .tmp/intake-sources/monday.json.
++import { getIntakeSource } from '../../../src/intake/sources/index.ts';
++import { mondayFake } from './fakes/monday.ts';
++import { sourceCases } from './kit.ts';
++
++const monday = getIntakeSource('monday');
++if (monday === undefined) throw new Error('the source monday is not registered');
++
++sourceCases(monday, mondayFake);
+diff --git a/packages/server/test/intake/sources/monday-subitems.test.ts b/packages/server/test/intake/sources/monday-subitems.test.ts
+new file mode 100644
+index 0000000000..47e47dab41
+--- /dev/null
++++ b/packages/server/test/intake/sources/monday-subitems.test.ts
+@@ -0,0 +1,470 @@
++// The subitems and levels of the source `monday` against the made-up monday.com, through the real
++// runner: nested lists the vendor cuts, ids asked for by id, the guards of a page of parents, long
++// boards of parents, every level of a multi-level board, and every notice with its text.
++import { readFileSync } from 'node:fs';
++import type { Json, JsonObject } from '@erp/config';
++import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import {
++  getIntakeSource,
++  type SourceField,
++  type SourceNotice,
++} from '../../../src/intake/sources/index.ts';
++import { NOTICE_CODES, sumNotices } from '../../../src/intake/sources/monday-cells.ts';
++import { type Asked, BOARDS, JOB_CHILDREN, type MondayWorld, mondayFake } from './fakes/monday.ts';
++import {
++  type Drive,
++  type DriveOptions,
++  prepareKit,
++  type StartedSource,
++  startSource,
++} from './kit.ts';
++
++const found = getIntakeSource('monday');
++if (found === undefined) throw new Error('the source monday is not registered');
++const monday = found;
++
++let s: StartedSource;
++let world: MondayWorld;
++beforeAll(prepareKit, 60_000);
++beforeEach(async () => {
++  s = await startSource(monday, mondayFake);
++  world = s.world as MondayWorld;
++  world.clock.follow(() => s.clock.now());
++});
++afterEach(() => s.close());
++
++const { jobs, jobsChild } = BOARDS;
++const MINUTE = 60_000;
++const job = (n: number): string => String(8_600_000_000 + n);
++const task = (n: number): string => String(8_610_000_000 + n);
++/** The 38 tasks of the fake. */
++const TASKS = Array.from({ length: 38 }, (_, i) => task(i + 1));
++const addTasks = (parent: string, count: number): string[] =>
++  world.addRows(JOB_CHILDREN, count, { parent, old: true });
++
++const askedOf = (...names: Asked['document'][]): JsonObject[] =>
++  world.asked.filter(({ document }) => names.includes(document)).map(({ variables }) => variables);
++const parentLimits = (): Json[] =>
++  askedOf('children', 'children_group').map(({ limit }) => limit ?? null);
++const idCounts = (): number[] => askedOf('items').map(({ ids }) => (ids as Json[]).length);
++
++const stoppedWith = (d: Drive) => (d.end.state === 'stopped' ? d.end.code : d.end.state);
++const counts = (d: Drive) =>
++  Object.fromEntries(
++    sumNotices(d.notices as never).map(({ code, count }: SourceNotice) => [code, count]),
++  );
++const drive = (object: string, options: DriveOptions = {}) =>
++  s.drive(object, { maxPages: 5_000, ...options });
++/** A complete read in which every one of these comes exactly once. */
++async function once(ids: readonly string[], options: DriveOptions = {}): Promise<Drive> {
++  const d = await drive(JOB_CHILDREN, options);
++  expect(stoppedWith(d)).toBe('done');
++  expect(d.log.map(({ id }) => id).sort()).toEqual([...ids].sort());
++  return d;
++}
++const after = (page: number, change: () => void): DriveOptions => ({
++  afterPage: ({ pages }) => {
++    if (pages === page) change();
++  },
++});
++
++/** Changes the data of the answers to these documents. */
++function rewrite(names: readonly Asked['document'][], change: (data: JsonObject) => void): void {
++  world.switches.rewrite = (body, asked) => {
++    if (!names.includes(asked.document)) return body;
++    const copy = structuredClone(body);
++    change(copy.data as JsonObject);
++    return copy;
++  };
++}
++/** The parents of a page as the vendor wrote them. */
++const parentsIn = (data: JsonObject): JsonObject[] => {
++  const [board] = data.boards as JsonObject[];
++  const [group] = (board?.one ?? []) as JsonObject[];
++  return ((group ?? board)?.items_page as { items: JsonObject[] }).items;
++};
++const idsOfLink = (parent: JsonObject) =>
++  (parent.links as JsonObject[])[0] as { subitems_ids: Json[] };
++
++describe('cut lists', () => {
++  it('asks for what a nested list cut without a word left out, in one parent', async () => {
++    world.switches.cutSubitems = 25;
++    const d = await once(TASKS);
++    expect(idCounts()).toEqual([2]);
++    expect(d.notices).toEqual([]);
++  });
++
++  it('asks for them in every parent', async () => {
++    const added = Array.from({ length: 12 }, (_, i) => addTasks(job(i + 1), 30)).flat();
++    world.switches.cutSubitems = 25;
++    const d = await once([...TASKS, ...added]);
++    expect(idCounts().reduce((sum, n) => sum + n, 0)).toBe(398 - 300);
++    expect(d.notices).toEqual([]);
++  });
++
++  it('reads a parent with 501 and one with 1,200, the last 200 ids in two calls', async () => {
++    const added = [...addTasks(job(2), 501), ...addTasks(job(5), 1_200)];
++    const d = await once([...TASKS, ...added]);
++    expect(idCounts()).toEqual([100, 100]);
++    expect(d.notices).toEqual([]);
++  }, 60_000);
++
++  it('asks for fewer ids after too_large, each number once, down to one', async () => {
++    const added = addTasks(job(3), 130);
++    world.switches.cutSubitems = 25;
++    world.fail({ code: 'REQUEST_MAX_COMPLEXITY_EXCEEDED', times: 4, on: ['items'] });
++    await once([...TASKS, ...added]);
++    expect(idCounts().slice(0, 5)).toEqual([100, 50, 25, 5, 1]);
++    expect(new Set(idCounts().slice(4))).toEqual(new Set([1]));
++  }, 60_000);
++
++  it('is too_large when one id is', async () => {
++    addTasks(job(3), 130);
++    world.switches.cutSubitems = 25;
++    world.fail({ code: 'REQUEST_MAX_COMPLEXITY_EXCEEDED', times: 1_000, on: ['items'] });
++    expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('too_large');
++    expect(idCounts().slice(0, 6)).toEqual([100, 50, 25, 5, 1, 1]);
++  });
++
++  it('counts an id that was deleted or moved between the two pages, and goes on', async () => {
++    world.switches.cutSubitems = 1;
++    const d = await once(
++      TASKS.filter((id) => id !== task(2) && id !== task(3)),
++      after(1, () => {
++        world.deleteRow(JOB_CHILDREN, task(2));
++        world.moveRow(task(3), { board: jobs });
++      }),
++    );
++    expect(counts(d)).toEqual({ subitems_not_given: 2 });
++  });
++
++  it('refuses an item nobody asked for', async () => {
++    world.switches.cutSubitems = 1;
++    rewrite(['items'], (data) => {
++      const [first] = data.items as JsonObject[];
++      if (first !== undefined) first.id = '8999999999';
++    });
++    expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('bad_answer');
++  });
++
++  it('refuses a nested subitem whose id its parent does not name', async () => {
++    rewrite(['children'], (data) => {
++      idsOfLink(parentsIn(data)[0] as JsonObject).subitems_ids.pop();
++    });
++    const d = await drive(JOB_CHILDREN);
++    expect(stoppedWith(d)).toBe('bad_answer');
++    expect(d.log).toEqual([]);
++  });
++
++  it('refuses a nested subitem of another board or under another parent', async () => {
++    for (const change of [{ board: { id: jobs } }, { parent_item: { id: job(2) } }]) {
++      rewrite(['children'], (data) => {
++        Object.assign((parentsIn(data)[0]?.subitems as JsonObject[])[0] as JsonObject, change);
++      });
++      expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('bad_answer');
++    }
++  });
++
++  it('keeps and counts a subitem that names no parent', async () => {
++    rewrite(['children'], (data) => {
++      const [first] = parentsIn(data)[0]?.subitems as JsonObject[];
++      if (first !== undefined) first.parent_item = null;
++    });
++    expect(counts(await once(TASKS))).toEqual({ subitems_without_parent: 1 });
++  });
++
++  it('never takes a parent without a list of ids for one without subitems', async () => {
++    // Job 1 with rows, job 2 without.
++    rewrite(['children'], (data) => {
++      for (const parent of parentsIn(data).slice(0, 2)) parent.links = [];
++    });
++    expect(counts(await once(TASKS))).toEqual({ subitems_not_compared: 2 });
++  });
++
++  it('goes on after a stop behind each page and hands every subitem on once', async () => {
++    world.switches.cutSubitems = 1;
++    const d = await once(TASKS, { cut: true });
++    expect(d.pages).toBeGreaterThan(1);
++    expect(d.stops).toBe(d.pages);
++    expect(d.log.length).toBe(38);
++  });
++
++  it('refuses a cursor that the vendor writes too long to keep', async () => {
++    addTasks(job(3), 1_500);
++    rewrite(['children'], (data) => {
++      const [board] = data.boards as JsonObject[];
++      (board?.items_page as JsonObject).cursor = '\u0001'.repeat(16_000);
++    });
++    expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('too_large');
++  }, 60_000);
++
++  it('stops an item with more subitems than can wait', async () => {
++    addTasks(job(3), 3_100);
++    expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('too_large');
++  }, 60_000);
++});
++
++describe('subitems', () => {
++  it('reads null lists under the field limit again with fewer parents, all rows once', async () => {
++    world.switches.parentsAtOnce = 3;
++    await once(TASKS);
++    const limits = parentLimits();
++    expect(limits.slice(0, 6)).toEqual([100, 50, 25, 13, 7, 3]);
++  });
++
++  it('is rate_limited when the field limit is met with one parent', async () => {
++    world.switches.parentsAtOnce = 0;
++    const d = await drive(JOB_CHILDREN);
++    expect(stoppedWith(d)).toBe('rate_limited');
++    expect(d.log).toEqual([]);
++    expect(parentLimits().at(-1)).toBe(1);
++  });
++
++  it('refuses a key that joins a board with the subitems of another, without a row', async () => {
++    const fields = await s.fields(JOB_CHILDREN);
++    const open = await s.open();
++    for (const object of [
++      `${jobs}.${BOARDS.everyTypeChild}`,
++      `${BOARDS.orders}.${jobsChild}`,
++      `${BOARDS.projects}.${jobsChild}`,
++    ]) {
++      expect(await s.page(open, { object, fields })).toEqual({ ok: false, code: 'not_found' });
++    }
++  });
++
++  it('takes no cursor of the board, nor the board one of its subitems', async () => {
++    const open = await s.open();
++    const of = async (object: string) => {
++      const fields: SourceField[] = await s.fields(object);
++      const page = await s.page(open, { object, fields, size: 25 });
++      if (!page.ok) throw new Error(page.code);
++      return { object, fields, cursor: page.value.page.cursor };
++    };
++    const [board, child] = [await of(jobs), await of(JOB_CHILDREN)];
++    const expired = { ok: false, code: 'cursor_expired' };
++    expect(await s.page(open, { ...board, cursor: child.cursor })).toEqual(expired);
++    expect(await s.page(open, { ...child, cursor: board.cursor })).toEqual(expired);
++  });
++
++  it('refuses the parents of another board, and a child board its parent does not name', async () => {
++    rewrite(['children'], (data) => {
++      (parentsIn(data)[0] as JsonObject).board = { id: BOARDS.orders };
++    });
++    expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('bad_answer');
++    rewrite(['children'], (data) => {
++      const [board] = data.boards as JsonObject[];
++      (board as JsonObject).subtasks = [];
++    });
++    expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('not_found');
++  });
++
++  it('says how many parents may be missing by the count of the parent board', async () => {
++    world.addRows(jobs, 150, { old: true });
++    const d = await once(
++      TASKS,
++      after(1, () => world.deleteRow(jobs, job(1))),
++    );
++    expect(counts(d)).toEqual({ rows_moved: 1 });
++  });
++});
++
++describe('child columns', () => {
++  const twoPages = async (change: () => void, options: { cut?: number } = {}) => {
++    world.addRows(jobs, 150, { old: true });
++    world.switches.cutSubitems = options.cut ?? null;
++    return drive(JOB_CHILDREN, after(1, change));
++  };
++
++  it('is read anew when a column of the child board goes, is archived or changes its type', async () => {
++    const changes = [
++      () => world.removeColumn(JOB_CHILDREN, 'date0'),
++      () => world.changeColumn(JOB_CHILDREN, 'date0', { archived: true }),
++      () => world.changeColumn(JOB_CHILDREN, 'status', { type: 'text' }),
++    ];
++    for (const change of changes) {
++      await s.close();
++      s = await startSource(monday, mondayFake);
++      world = s.world as MondayWorld;
++      world.clock.follow(() => s.clock.now());
++      expect(stoppedWith(await twoPages(change))).toBe('cursor_expired');
++    }
++  });
++
++  it('sees such a change on a page of ids too', async () => {
++    const d = await twoPages(() => world.removeColumn(JOB_CHILDREN, 'date0'), { cut: 1 });
++    expect(stoppedWith(d)).toBe('cursor_expired');
++    expect(idCounts().length).toBe(1);
++  });
++
++  it('goes on when a column is added', async () => {
++    const d = await twoPages(() => world.addField(JOB_CHILDREN));
++    expect(stoppedWith(d)).toBe('done');
++    expect(d.log.length).toBe(38);
++  });
++});
++
++describe('long boards', () => {
++  /** 10,512 jobs in two groups, so over 100 calls of 100 parents. */
++  function longJobs(): string[] {
++    world.addRows(jobs, 5_250, { old: true });
++    world.setGroup(jobs, 'second', 'Second');
++    const [first] = world.addRows(jobs, 5_250, { old: true, group: 'second' });
++    return addTasks(first as string, 3);
++  }
++
++  it('reads the subitems by groups, past a wait of 61 minutes', async () => {
++    const added = longJobs();
++    let waited = false;
++    const d = await once([...TASKS, ...added], {
++      afterPage: ({ pages }) => {
++        if (pages !== 4 || waited) return;
++        waited = true;
++        s.clock.advance(61 * MINUTE);
++      },
++    });
++    const grouped = askedOf('children_group');
++    expect(new Set(grouped.map(({ group }) => group))).toEqual(new Set(['topics', 'second']));
++    // The group whose cursor died began anew.
++    expect(grouped.filter((q) => q.cursor === undefined).length).toBe(3);
++    expect(d.notices).toEqual([]);
++  }, 120_000);
++
++  it('takes no empty answer of another group for the end of one', async () => {
++    longJobs();
++    rewrite(['children_group'], (data) => {
++      const [board] = data.boards as JsonObject[];
++      const [group] = board?.one as JsonObject[];
++      Object.assign(group as JsonObject, { id: 'other', items_page: { cursor: null, items: [] } });
++    });
++    expect(stoppedWith(await drive(JOB_CHILDREN))).toBe('bad_answer');
++  }, 60_000);
++});
++
++describe('levels', () => {
++  it('gives every level of a multi-level board once, with its parents', async () => {
++    const d = await drive(BOARDS.projects);
++    expect(stoppedWith(d)).toBe('done');
++    const parents = Object.fromEntries(
++      [...d.rows].map(([id, row]) => [id, row.cells.get('parent_item')]),
++    );
++    expect(parents).toEqual({
++      '8500000001': null,
++      '8500000002': '8500000001',
++      '8500000003': '8500000002',
++      '8500000004': '8500000002',
++      '8500000005': '8500000001',
++      '8500000006': null,
++    });
++    expect(d.log.length).toBe(6);
++  });
++
++  it('makes one row of an id that comes twice', async () => {
++    rewrite(['page_levels'], (data) => {
++      const [board] = data.boards as JsonObject[];
++      const { items } = board?.items_page as { items: JsonObject[] };
++      items.push(structuredClone(items[0] as JsonObject));
++    });
++    const d = await drive(BOARDS.projects);
++    expect(d.log.length).toBe(6);
++  });
++
++  it('has no id twice over all objects of the account', async () => {
++    const all: string[] = [];
++    for (const { key } of mondayFake.objects) {
++      const d = await drive(key);
++      expect(stoppedWith(d)).toBe('done');
++      all.push(...d.log.map(({ id }) => id));
++    }
++    expect(new Set(all).size).toBe(all.length);
++    expect(all.length).toBe(mondayFake.objects.reduce((sum, o) => sum + o.rows.length, 0));
++  }, 60_000);
++});
++
++describe('notices', () => {
++  const given = new Set<string>();
++  const note = (notices: readonly SourceNotice[] = []) => {
++    for (const { code } of notices) given.add(code);
++  };
++  const read = async (object: string, options: DriveOptions = {}) =>
++    note((await drive(object, options)).notices);
++  const fresh = async () => {
++    await s.close();
++    s = await startSource(monday, mondayFake);
++    world = s.world as MondayWorld;
++    world.clock.follow(() => s.clock.now());
++  };
++  const fields = async () => {
++    for (const page of await s.all('fields', BOARDS.everyType)) note(page.notices);
++  };
++  const columns = (data: JsonObject) => (data.boards as JsonObject[])[0]?.columns as JsonObject[];
++
++  it('gives every code', async () => {
++    world.changeBoard(BOARDS.orders, { count: 100_000 });
++    for (const page of await s.all('objects')) note(page.notices);
++    await fields();
++    rewrite(['fields'], (data) => {
++      const status = columns(data).find(({ type }) => type === 'status') as JsonObject;
++      status.settings = '{';
++      columns(data).push(
++        ...Array.from({ length: 600 }, (_, i) => ({ id: `t${i}`, title: `T${i}`, type: 'text' })),
++      );
++    });
++    await fields();
++
++    await fresh();
++    const saved = await s.fields(BOARDS.everyType);
++    world.setLabel(BOARDS.everyType, 'status', { id: 42, label: 'New one', order: 9 });
++    world.editRow('8200000002', {
++      cells: {
++        status: 42,
++        date: { date: 'someday', time: null },
++        connect: Array.from({ length: 6_000 }, (_, i) =>
++          String(9_000_000_000_000_000_000n + BigInt(i)),
++        ),
++      },
++    });
++    await read(BOARDS.everyType, { fields: saved });
++    await read(BOARDS.projects);
++
++    await fresh();
++    await read(
++      BOARDS.orders,
++      after(1, () => world.deleteRow(BOARDS.orders, '8100000001')),
++    );
++    await fresh();
++    world.changeBoard(BOARDS.orders, { count: null });
++    await read(BOARDS.orders);
++    await fresh();
++    world.changeBoard(BOARDS.orders, { count: 300_000 });
++    await read(BOARDS.orders);
++
++    await fresh();
++    world.switches.cutSubitems = 1;
++    rewrite(['children'], (data) => {
++      const [first, second] = parentsIn(data);
++      (second as JsonObject).links = [];
++      const [row] = first?.subitems as JsonObject[];
++      if (row !== undefined) row.parent_item = null;
++    });
++    await read(
++      JOB_CHILDREN,
++      after(1, () => world.deleteRow(JOB_CHILDREN, task(2))),
++    );
++
++    expect([...given].sort()).toEqual([...NOTICE_CODES].sort());
++  }, 120_000);
++
++  it('has a sentence in both catalogs and a line for TIMPVW for every code', () => {
++    const root = new URL('../../../../../', import.meta.url);
++    const text = (path: string) => readFileSync(new URL(path, root), 'utf8');
++    const notes = text('autobuild/handoff/TIMPVD/NOTICES.md');
++    for (const language of ['en', 'ar-XB']) {
++      const file = text(`packages/i18n/locales/${language}.json`);
++      expect(file.split('"importNotices"').length).toBe(2);
++      const sentences = JSON.parse(file).connectors.importNotices as Record<string, string>;
++      for (const code of NOTICE_CODES) expect(sentences[code], `${language} ${code}`).toBeTruthy();
++    }
++    for (const code of NOTICE_CODES) expect(notes).toContain(`| \`${code}\``);
++    expect(notes.trimEnd().split('\n').length).toBeLessThanOrEqual(80);
++  });
++});
