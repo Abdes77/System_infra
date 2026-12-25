@@ -16,10 +16,17 @@
 // it, and A's portal users are outside it.
 import './faults.ts';
 import { createHash } from 'node:crypto';
-import { PlatformApiError, platformApi, resolveTenant, type SigninProof } from '@erp/db';
+import {
+  getTenantDb,
+  PlatformApiError,
+  platformApi,
+  resolveTenant,
+  type SigninProof,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setUserRoles } from '@erp/permissions/server';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   AUTH_ALLOWED,
@@ -42,7 +49,14 @@ import {
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
 } from '../../src/portal/index.ts';
-import { portalApp, seedPortalUser, signInAs, testApp } from '../../src/testing.ts';
+import {
+  portalApp,
+  type SeededTenant,
+  seedPortalUser,
+  seedTenant,
+  signInAs,
+  testApp,
+} from '../../src/testing.ts';
 import { codeBox, cookieOf } from '../auth/support.ts';
 import {
   askForCode,
@@ -68,9 +82,33 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
 const app = testApp();
 let w: World;
 let before: Record<string, string>;
+/** A member of both tenants like the world's, for `network: 1` alone. */
+const inBoth = `k1-net-${newId().replaceAll('-', '').slice(0, 12)}@example.test`;
+
+/**
+ * The code of the case that ran last. When a case meets its time limit vitest goes on to the next
+ * one, but the case's own code runs on and may still change tenant A. So every case of this file is
+ * waited for before the next begins (`ended`), and what it restores at its end is restored by then.
+ */
+let running: Promise<void> = Promise.resolve();
+const it = (name: string, body: () => Promise<void>): void => {
+  test(name, () => {
+    running = body();
+    return running;
+  });
+};
+/** Resolves once the last case's code has ended, however it ended. */
+const ended = (): Promise<void> => running.catch(() => {});
+afterEach(ended);
 
 beforeAll(async () => {
   w = await createWorld(app);
+  const inBothId = await findOrCreateUser(inBoth);
+  for (const { ids } of [w.a, w.b]) {
+    await addOrganizationMember(ids.tenantId, inBothId);
+    const actor = { userId: null, staffId: null, requestId: 'k1-cross-cutting-seed' };
+    await setUserRoles(getTenantDb(ids.tenantId), actor, inBothId, [w.shared.roleId]);
+  }
   before = await fingerprint(w.b);
 }, 180_000);
 
@@ -537,15 +575,15 @@ describe('cross-cutting attacks', () => {
     expect(await sessionsOnA(w.a.ids.ownerId), why).toBe(count);
     expect((await get(w.a.ids.host, path)).status, `${why}: the token is spent`).toBe(404);
   };
-  const tenantSql = async (text: string, params: unknown[]) => {
+  const tenantSql = async (text: string, params: unknown[], tenantId = w.a.ids.tenantId) => {
     const [found] = await withConn('migrator', 'platform', (c) =>
-      c.query('select database_id from platform.tenants where id = $1::uuid', [w.a.ids.tenantId]),
+      c.query('select database_id from platform.tenants where id = $1::uuid', [tenantId]),
     );
     const id = String(found?.database_id ?? 'main');
     const target = id === 'main' ? 'tenant' : (`tenant:${id}` as const);
     await withConn('migrator', target, async (c) => {
       await c.query('begin');
-      await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
       await c.query(text, params);
       await c.query('commit');
     });
@@ -914,18 +952,23 @@ describe('cross-cutting attacks', () => {
     await addOrganizationMember(w.a.ids.tenantId, userId);
     return { email, userId };
   };
-  /** An open invitation of A for `email`, written directly. */
-  const invitationOnA = async (email: string): Promise<string> => {
+  /** An open invitation of a workspace for `email`, written directly. */
+  const invitationTo = async (
+    tenantId: string,
+    inviterId: string,
+    email: string,
+  ): Promise<string> => {
     const id = newId();
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
          values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '2 days', $4::uuid)`,
-        [id, w.a.ids.tenantId, email, w.a.ids.ownerId],
+        [id, tenantId, email, inviterId],
       ),
     );
     return id;
   };
+  const invitationOnA = (email: string) => invitationTo(w.a.ids.tenantId, w.a.ids.ownerId, email);
   const invitationStatus = async (id: string) =>
     String(
       (
@@ -934,104 +977,154 @@ describe('cross-cutting attacks', () => {
         )
       )[0]?.status,
     );
-  const acceptOnA = (invitationId: string, cookie: string) =>
+  const acceptOn = (host: string, invitationId: string, cookie: string) =>
     app.fetch(
-      new Request(`https://${w.a.ids.host}/api/auth/organization/accept-invitation`, {
+      new Request(`https://${host}/api/auth/organization/accept-invitation`, {
         method: 'POST',
-        headers: {
-          origin: `https://${w.a.ids.host}`,
-          'content-type': 'application/json',
-          cookie,
-        },
+        headers: { origin: `https://${host}`, 'content-type': 'application/json', cookie },
         body: JSON.stringify({ invitationId }),
       }),
     );
+  const acceptOnA = (invitationId: string, cookie: string) =>
+    acceptOn(w.a.ids.host, invitationId, cookie);
   const ofScope = (scope: string) =>
     tenantProcedures.filter((p) => (p.meta as { scope?: string }).scope === scope);
 
-  it('signin: 11. a session without a second factor whose user has an authenticator: 401 on every tenant and app procedure and on /organization/accept-invitation', async () => {
-    const start = await fingerprint(w.b);
-    const person = await newMemberOfA('k1-insufficient');
-    const onA = await signInAs(person.email, w.a.ids.host);
-    const onApp = await signInAs(person.email, w.a.ownerApp.host);
-    // Control: before the person has an authenticator both sessions work.
-    const asPersonOnA = { host: w.a.ids.host, cookie: onA.cookie };
-    const asPersonOnApp = { host: w.a.ownerApp.host, cookie: onApp.cookie };
-    expect((await callAs(app, asPersonOnA, 'me.get')).status).toBe(200);
-    expect((await callAs(app, asPersonOnApp, 'tenants.mine')).status).toBe(200);
-    const invited = await invitationOnA(person.email);
-    // The person now has an authenticator; neither session holds a second factor.
-    await withConn('migrator', 'platform', (c) =>
-      c.query('update auth."user" set two_factor_enabled = true where id = $1::uuid', [
-        person.userId,
-      ]),
-    );
-    const tenantScope = ofScope('tenant');
-    const appScope = ofScope('app');
-    expect(tenantScope.length).toBeGreaterThan(20);
-    expect(appScope.length).toBeGreaterThan(0);
-    for (const { path } of tenantScope) {
-      const answer = await callAs(app, asPersonOnA, path);
-      expect(answer.status, path).toBe(401);
+  /** `procedures` in groups, each a case of its own: together they take longer than one case may. */
+  const inGroups = (procedures: readonly { path: string }[]): [string, string[]][] => {
+    const groups: [string, string[]][] = [];
+    for (let i = 0; i < procedures.length; i += 60) {
+      const paths = procedures.slice(i, i + 60).map((p) => p.path);
+      groups.push([`${paths[0]} to ${paths.at(-1)}`, paths]);
     }
-    for (const { path } of appScope) {
-      const answer = await callAs(app, asPersonOnApp, path);
-      expect(answer.status, path).toBe(401);
+    return groups;
+  };
+
+  describe('signin: 11. a session without a second factor whose user has an authenticator', () => {
+    let start: Record<string, string>;
+    let invited: string;
+    let asPersonOnA: { host: string; cookie: string };
+    let asPersonOnApp: { host: string; cookie: string };
+    beforeAll(async () => {
+      start = await fingerprint(w.b);
+      const person = await newMemberOfA('k1-insufficient');
+      const onA = await signInAs(person.email, w.a.ids.host);
+      const onApp = await signInAs(person.email, w.a.ownerApp.host);
+      asPersonOnA = { host: w.a.ids.host, cookie: onA.cookie };
+      asPersonOnApp = { host: w.a.ownerApp.host, cookie: onApp.cookie };
+      // Control: before the person has an authenticator both sessions work.
+      expect((await callAs(app, asPersonOnA, 'me.get')).status).toBe(200);
+      expect((await callAs(app, asPersonOnApp, 'tenants.mine')).status).toBe(200);
+      invited = await invitationOnA(person.email);
+      // The person now has an authenticator; neither session holds a second factor.
+      await withConn('migrator', 'platform', (c) =>
+        c.query('update auth."user" set two_factor_enabled = true where id = $1::uuid', [
+          person.userId,
+        ]),
+      );
+    });
+
+    for (const [group, paths] of inGroups(ofScope('tenant'))) {
+      it(`signin: 11. 401 on every tenant procedure: ${group}`, async () => {
+        for (const path of paths) {
+          expect((await callAs(app, asPersonOnA, path)).status, path).toBe(401);
+        }
+      });
     }
-    const accept = await acceptOnA(invited, onA.cookie);
-    expect(accept.status).toBe(401);
-    expect(await invitationStatus(invited)).toBe('pending');
-    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+
+    it('signin: 11. 401 on every app procedure and on /organization/accept-invitation, and nothing of B changed', async () => {
+      const appScope = ofScope('app');
+      expect(appScope.length).toBeGreaterThan(0);
+      expect(ofScope('tenant').length, 'the procedures of the cases above').toBeGreaterThan(20);
+      for (const { path } of appScope) {
+        expect((await callAs(app, asPersonOnApp, path)).status, path).toBe(401);
+      }
+      const accept = await acceptOnA(invited, asPersonOnA.cookie);
+      expect(accept.status).toBe(401);
+      expect(await invitationStatus(invited)).toBe('pending');
+      expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    });
   });
 
-  it('signin: 12. an enrolment-only session: SIGNIN_REQUIRED on every tenant procedure; refused on /organization/accept-invitation', async () => {
-    const start = await fingerprint(w.b);
-    // A requires a second factor: both sign-in keys (the world's plan), `totp` switched on and a
-    // policy row with `required`.
-    vi.stubEnv('SIGNIN_METHODS', 'totp');
-    await tenantSql(
-      `insert into tenant.signin_policy
-         (tenant_id, methods, second_factor, idle_minutes, remember_idle_days, absolute_hours)
-       values ($1::uuid, '{email-code}', 'required', 720, 30, 2160)`,
-      [w.a.ids.tenantId],
-    );
-    try {
-      const member = await newMemberOfA('k1-pending');
-      const onA = await signInAs(member.email, w.a.ids.host);
-      const [row] = await withConn('migrator', 'platform', (c) =>
-        c.query('select pending, methods from auth.session where token = $1', [
-          tokenOf(onA.cookie),
+  describe('signin: 12. an enrolment-only session', () => {
+    /** A workspace of its own, on A's plan: no other case meets the rule set here. */
+    let c: SeededTenant;
+    let ownerId: string;
+    let owner: { host: string; cookie: string };
+    let asMember: { host: string; cookie: string };
+    let start: Record<string, string>;
+    const invitedEmail = `k1-pending-invited-${newId().replaceAll('-', '').slice(0, 12)}@example.test`;
+    beforeAll(async () => {
+      start = await fingerprint(w.b);
+      const run = newId().replaceAll('-', '').slice(0, 12);
+      const [plan] = await withConn('migrator', 'platform', (conn) =>
+        conn.query<{ plan_key: string }>(
+          'select plan_key from platform.tenants where id = $1::uuid',
+          [w.a.ids.tenantId],
+        ),
+      );
+      const [ownerEmail, memberEmail] = [
+        `k1-c-owner-${run}@example.test`,
+        `k1-c-${run}@example.test`,
+      ];
+      c = await seedTenant({
+        subdomain: `k1c${run}`,
+        plan: String(plan?.plan_key),
+        users: [ownerEmail, memberEmail],
+      });
+      ownerId = String(c.users[ownerEmail]);
+      owner = { host: c.host, cookie: (await signInAs(ownerEmail, c.host)).cookie };
+      // C requires a second factor: both sign-in keys (the world's plan), `totp` switched on and a
+      // policy row with `required`.
+      vi.stubEnv('SIGNIN_METHODS', 'totp');
+      await tenantSql(
+        `insert into tenant.signin_policy
+           (tenant_id, methods, second_factor, idle_minutes, remember_idle_days, absolute_hours)
+         values ($1::uuid, '{email-code}', 'required', 720, 30, 2160)`,
+        [c.tenantId],
+        c.tenantId,
+      );
+      const session = await signInAs(memberEmail, c.host);
+      const [row] = await withConn('migrator', 'platform', (conn) =>
+        conn.query('select pending, methods from auth.session where token = $1', [
+          tokenOf(session.cookie),
         ]),
       );
       expect(row).toMatchObject({ pending: 'second-factor', methods: ['email-code'] });
-      const asMember = { host: w.a.ids.host, cookie: onA.cookie };
-      for (const { path } of ofScope('tenant')) {
-        const answer = await callAs(app, asMember, path);
-        expect(answer.status, path).toBe(403);
-        expect(answer.data, path).toMatchObject({
-          code: 'SIGNIN_REQUIRED',
-          data: { reason: 'second-factor' },
-        });
-        expect(leaksOf(answer.data, w.b), path).toEqual([]);
-      }
+      asMember = { host: c.host, cookie: session.cookie };
+    });
+    afterAll(async () => {
+      await ended();
+      vi.unstubAllEnvs();
+    });
+
+    for (const [group, paths] of inGroups(ofScope('tenant'))) {
+      it(`signin: 12. SIGNIN_REQUIRED on every tenant procedure: ${group}`, async () => {
+        for (const path of paths) {
+          const answer = await callAs(app, asMember, path);
+          expect(answer.status, path).toBe(403);
+          expect(answer.data, path).toMatchObject({
+            code: 'SIGNIN_REQUIRED',
+            data: { reason: 'second-factor' },
+          });
+          expect(leaksOf(answer.data, w.b), path).toEqual([]);
+        }
+      });
+    }
+
+    it('signin: 12. refused on /organization/accept-invitation, while a full session answers, and nothing of B changed', async () => {
       // An invited person's enrolment-only session cannot accept the invitation.
-      const email = `k1-pending-invited-${newId().replaceAll('-', '').slice(0, 12)}@example.test`;
-      const invited = await invitationOnA(email);
-      const onAInvited = await signInAs(email, w.a.ids.host);
-      const accept = await acceptOnA(invited, onAInvited.cookie);
+      const invited = await invitationTo(c.tenantId, ownerId, invitedEmail);
+      const onC = await signInAs(invitedEmail, c.host);
+      const accept = await acceptOn(c.host, invited, onC.cookie);
       expect(accept.status).toBe(403);
       expect(await accept.json()).toMatchObject({ code: 'SIGNIN_REQUIRED' });
       expect(await invitationStatus(invited)).toBe('pending');
-      expect(await isMember(w.a.ids.tenantId, onAInvited.userId)).toBe(false);
-      // Control: a full session of A's owner still answers.
-      expect((await callAs(app, asA(), 'me.get')).status).toBe(200);
-    } finally {
-      vi.unstubAllEnvs();
-      await tenantSql('delete from tenant.signin_policy where tenant_id = $1::uuid', [
-        w.a.ids.tenantId,
-      ]);
-    }
-    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+      expect(await isMember(c.tenantId, onC.userId)).toBe(false);
+      // Control: a full session of the owner still answers.
+      expect((await callAs(app, owner, 'me.get')).status).toBe(200);
+      expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    });
   });
 });
 
@@ -1051,6 +1144,7 @@ describe('cross-cutting attacks: the network allow-list', () => {
     forgetNetworkPolicy(tenantId);
   };
   afterEach(async () => {
+    await ended();
     await noRow(w.a.ids.tenantId);
     await noRow(w.b.ids.tenantId);
   });
@@ -1062,9 +1156,9 @@ describe('cross-cutting attacks: the network allow-list', () => {
 
   it("network: 1. A's list never blocks B, not even for a member of both from one address", async () => {
     const net = randomNetwork();
-    // Fresh sessions: earlier cases end sessions of the world.
-    const onA = await signInAs(w.dual.email, w.a.ids.host);
-    const onB = await signInAs(w.dual.email, w.b.ids.host);
+    // A person and sessions of its own: earlier cases end sessions of the world.
+    const onA = await signInAs(inBoth, w.a.ids.host);
+    const onB = await signInAs(inBoth, w.b.ids.host);
     const start = await fingerprint(w.b);
     await setNetworkPolicy(w.a.ids.tenantId, [net.range]);
     // Control: from this address A's list refuses the member of both, and A's owner.
