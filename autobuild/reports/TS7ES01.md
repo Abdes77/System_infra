@@ -1,8 +1,10 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-Everything this step builds is finished and its own checks pass. One "Done when" item does not hold: no full `pnpm verify` has ended with exit 0. Three ran to their end (runs 4, 5 and 6 below), each red. Run 4 failed on `packages/server/test/inbox/ai/kpi.test.ts` (KINB9), whose repair is main's by now. Runs 5 and 6 failed only on time limits, on a machine about half as fast as the keeper's. The coordinator stopped run 7 and asks for another machine. What is missing is one full verify with exit 0.
+Everything this step builds is finished and every "Done when" item holds. Run 8, on a new machine with nothing beside it, is the first full `pnpm verify` that ended with exit 0. It was the eighth: four ran to their end, and runs 4, 5 and 6 were red. Run 4 failed on `packages/server/test/inbox/ai/kpi.test.ts` (KINB9), for which this branch holds the keeper's repair. Runs 5 and 6 failed only on time limits, on a machine about half as fast as the keeper's. All of those tests passed in run 8.
 
-Verify: exit 1 (run 6, the merged tree 80e664de5e: 5,791 s; 2,647 test files passed, 5 failed, 34 skipped; 114,563 tests passed, 6 failed, 63 skipped)
+Verify: exit 0 (run 8, commit 782f41ec6: 3,582 s; typecheck 126.0 s, lint 26.8 s, check 120.1 s, tests 3,580.8 s; 2,652 test files passed, 0 failed, 34 skipped; 114,571 tests passed, 0 failed, 63 skipped)
+
+The log of run 8 is `.tmp/ts7e-verify-s01-run8.log`, vitest's report `.tmp/ts7e-s01-vitest.json`; both were read again for this report and agree with these figures. Since 782f41ec6 only files under `autobuild/` were committed (`git diff --stat 782f41ec6 HEAD`), and no code, test, migration or other document was changed after the run.
 
 ## Every full verify that was run
 
@@ -15,6 +17,7 @@ Verify: exit 1 (run 6, the merged tree 80e664de5e: 5,791 s; 2,647 test files pas
 | 5 | df2c69e728: the same with the keeper's repair of KINB9 | exit 1, complete, 5,014 s; 97,372 passed, 3 failed | by time: `packages/intake/test/profile-edge.test.ts` (50 tables of 500 columns), `packages/workflow/test/schedule.test.ts` (Europe/Stockholm hour :30, 5,203 ms), `packages/server-admin/test/export-delete/export-delete.test.ts` (records_v2 for a split tenant, 5,012 ms) |
 | 6 | 80e664de5e: main 8a8fd3a7b merged | exit 1, complete, 5,791 s; 114,563 passed, 6 failed | by time: `packages/ads-wire-microsoft/test/report-file.test.ts` (two: 5,861 and 6,386 ms), `packages/server/test/permissions/harden-t12d.test.ts` (5,203 ms), `packages/inbox-widget-client/test/attacks.test.ts` (5,003 ms), `packages/intake/test/profile-edge.test.ts` (10,392 ms of its 10 s), `packages/server-admin/test/export-delete/export-delete.test.ts` (another region's tenant, 5,006 ms) |
 | 7 | fb1edec915 | no result: stopped by the coordinator after 494 s | none up to then |
+| 8 | 782f41ec6, on a new machine | exit 0, complete, 3,582 s; 114,571 passed, 0 failed, 63 skipped | none |
 
 "Present code" below means the code of run 4: migration 3120 and this step's tests are the same after the merge. The merge and its proof are in `TS7E-merge-main-1.md`. On the merged code `packages/db/test/regions` and `packages/server/test/regions` pass (in a run of 36 files, 505 tests, exit 0), all of `packages/server/test/isolation` (3,996 tests, exit 0) and all of `packages/db` with the contract tests (in a run of 458 files, 10,480 tests, exit 0).
 
@@ -25,7 +28,7 @@ In run 4 typecheck, lint and check were ok; the log is `.tmp/ts7e-verify.log`. I
 Run 2 was a real fault of this step, now repaired. Three of the files, run alone (portal, part-03, print), said `fingerprint: compares nothing of platform.region_marks, ...`: the isolation suites want an entry for each new table that names a tenant. The entries were added. Then all of `packages/server/test/isolation` was run: exit 1, 3,873 of 3,874 passed. The one left was case CF-1 of `client-functions.test.ts` (no security definer function in schema `platform`); see Deviations. After the repair that file passed alone, and runs 3 and 4 showed no failure in the isolation folder.
 
 Flaky: `packages/server/test/inbox/ai/kpi.test.ts`, KINB9.
-- Run 3: failed; the log gives p95 8,120 ms, the target is 8,000. Run 4: failed with `expected [] to have a length of 10 but got +0`. Run 2: it passed (7,514 ms).
+- Run 3: failed; the log gives p95 8,120 ms, the target is 8,000. Run 4: failed with `expected [] to have a length of 10 but got +0`. Run 2: it passed (7,514 ms). Run 8, with the keeper's repair: it passed (p95 5,989 ms).
 - Alone on the present code: exit 0, three times out of three.
 - Alone with 6 and with 12 busy processes beside it: exit 1 both times, the message of run 4.
 - The same with the marking triggers switched off in `erp_test` (27 of 28; the one on `auth."user"` stayed on by a quoting mistake): alone exit 0; with 6 busy processes exit 1 (p95 9,154 ms); with 12 exit 1 (the message of run 4). So load makes it fail with and without the triggers. They are all on again.
@@ -33,13 +36,13 @@ Flaky: `packages/server/test/inbox/ai/kpi.test.ts`, KINB9.
 
 ## Done when
 
-- `pnpm verify` exits 0: **does not hold**, see above.
-- `pnpm db:migrate` twice: exit 0, exit 0. `pnpm check:migrations`: exit 0, `migrations ok: 205 migration files`.
-- `eu-statements.test.ts` passes. Its numbers were taken before 3120 existed: the test was written and passed while `ls packages/db/migrations/platform/3120*` found no file (`.tmp/ts7e-eu-before.log`). They are unchanged with 3120. Statements on the platform pool / the tenant pool: list 10/13, get 10/13, create 10/21, update 10/22, `me.get` 10/8.
+- `pnpm verify` exits 0: holds. Run 8 ended with `verify: ok in 3580.9 s` and `EXIT 0 after 3582 s`, one full run. The coordinator started it and states that nothing ran beside it; the log cannot show that. Its log is `.tmp/ts7e-verify-s01-run8.log`, not the `.tmp/ts7e-verify.log` the brief names: that was the log of run 4, on the earlier machine.
+- `pnpm db:migrate` twice: exit 0, exit 0. `pnpm check:migrations`: exit 0, `migrations ok: 205 migration files` before main was merged. Run again after run 8: exit 0 twice (0 files applied) and exit 0, `migrations ok: 213 migration files`.
+- `eu-statements.test.ts` passes. Its numbers were taken before 3120 existed: the test was written and passed while `ls packages/db/migrations/platform/3120*` found no file (`.tmp/ts7e-eu-before.log`, on the earlier machine; that log is not on this one, so the order was not checked a second time). They are unchanged with 3120. Statements on the platform pool / the tenant pool: list 10/13, get 10/13, create 10/21, update 10/22, `me.get` 10/8.
 - `triggers.test.ts` passes (3 cases). It reads the four functions from the catalog, follows functions of `platform_api`, `platform` and `auth` they name, and checks tables for insert, update and delete. It also checks that each column they read through an alias is in a `when`. It is proven to fail for a dropped trigger, a disabled trigger, a new column and a new table read through another function. No table is exempt; three key columns are, with their reasons.
 - `marks.test.ts` passes (24 cases), for `na` and `ca`: every row of the table; staff tables also as `erp_admin`; each column of each `when` changed alone, and the list of columns is compared with the catalog; rollback; opposite orders with `lock_timeout` 1 ms; sign-in at the platform address and of an EU tenant (through `auth_session_insert` as `erp_client`); a signup with an offer; a new picture; another active organization; `na` to `ca`; `deleteTenant` over two regions; `42501` for both roles on all six tables.
 - No cost in the EU: the same changes for an EU tenant leave 0 rows. `explain` shows `Index Scan using tenants_pkey`. A whole call of `region_mark` for an EU tenant reads `tenants` once by index and no other table.
-- `pnpm test packages/db/test/security packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts`, run together with the three test files of this step: exit 0, 11 files, 134 tests. `pnpm test:contract packages/db/test/contract`: exit 0, 7 files, 1,547 tests. Both on the present code, after run 4.
+- `pnpm test packages/db/test/security packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts`, run together with the three test files of this step: exit 0, 11 files, 134 tests. `pnpm test:contract packages/db/test/contract`: exit 0, 7 files, 1,547 tests. Both on the present code, after run 4. Run again after run 8, on the merged code (the 11 files with `pnpm vitest run`, which `pnpm test` calls): exit 0, 11 files, 134 tests; and exit 0, 7 files, 1,547 tests.
 
 ## Deviations:
 
@@ -55,6 +58,7 @@ Flaky: `packages/server/test/inbox/ai/kpi.test.ts`, KINB9.
 Existing code (rule 14): not searched; this is platform-specific code. Existing test helpers were used.
 
 For the reviewer, known limits:
+- `marks.test.ts` has no case for the insert or the delete of a plan or of a trial offer. No tenant can be concerned: the foreign keys of `tenants` and `tenant_billing` want the plan or offer first and refuse its delete while it is in use. `triggers.test.ts` checks that the triggers for both are there.
 - A session begun in a transaction that is still open while its tenant moves to another region is marked for the old region; the hourly round repairs it.
 - `truncate` and `session_replication_role = replica` leave no mark; the head of the migration says so for `truncate` and the standby.
 

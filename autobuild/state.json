@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TS7ES01",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "e01376d6fb3eb43e3a29ffa1800a4220cbc4753d",
-    "issued": true,
-    "issued_at": "2026-12-25T10:08:30Z"
+    "issued": false,
+    "issued_at": "2026-12-25T10:08:30Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TS7ES01": {
