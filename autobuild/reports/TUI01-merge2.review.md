@@ -59,3 +59,16 @@ Single test files run here, all green (232 + 106 tests): client `design-tokens`,
 - Every browser test and every picture: first `e2e/navigation.spec.ts` (changed here and by the merge; it now makes and removes twelve companies in the gallery), `e2e/design-pickers.spec.ts`, `e2e/inbox.spec.ts`, `e2e/a11y/inbox.spec.ts`, `e2e/two-users.spec.ts`, `e2e/device/says-offline.spec.ts`, then the track's own specs on acme, which main's seed now gives the inbox, the meetings and their menu entries.
 - Typecheck of the packages not named above.
 - No server was started, no database command was given, nothing was committed.
+
+## Second merge (0f415bde3)
+
+Commit d8510afde (parents da469ef68 and 0f415bde3, pull request 243: the builder's permissions repair TUI02-F1). Reviewed alone, on 25 December 2026, by the same reviewer. `No changes needed.`
+
+**Verdict: approved.**
+
+- Everything of 243 is there unchanged. Of its thirteen files, eleven are byte for byte main's (`git diff 0f415bde3 d8510afde` is empty for `packages/config/src/server/{contract,object-store,tenant-store}.ts`, `packages/server/src/config-edit-rules.ts`, `packages/server/src/ai/builder-help.ts` and the six test files: `last-held.test.ts`, `builder-help.test.ts`, `block-roles.test.ts`, `builder-access-rules.test.ts`, `builder-last-known.cases.ts`, `builder-portal-roles.test.ts`).
+- `packages/server/src/procedures/builder.ts` differs from main only by our side's entry: the import of `CONFIG_GRANT_KEYS`, the import of `registerShellEntries` and the one call that registers `builder` (place `user`, feature `builder`, right `CONFIG_GRANT_KEYS`). No line of 243 in it is changed or moved.
+- Nothing of our side goes round the new rule. Every server file in which our side differs from main was read (`git diff --name-only 0f415bde3 d8510afde`): in main's handler files it adds a registration of an entry and its import and nothing else; its own files (`shell/**`, `procedures/shell.ts`) write nothing to the draft, to roles or to the database (they read, and keep two maps in memory). Our side has no caller of `applyDraftOps` and no other way to a draft. Its three browser specs that change a draft (`e2e/home.spec.ts`, `e2e/device/wipe.spec.ts`, `e2e/builder-gates.spec.ts`) do it through `builder.draftApply`, which passes the rule, in workspaces the seed gives `builder.role_apps`.
+- `docs/DECISIONS.md`: the only conflict; both sides are kept whole, our section "The shared shell" and after it main's "Repair TUI02-F1" with its seven lines. Compared line by line, one line of main is not in the merged file as main has it: TDSNS15, "the runtime's own navigations", where main (as the merge base) says `ahead` in `TenantShell` and the merged file says `shown`. That is our side's deliberate wording, not a loss: commit 6c6024bf3 of the track ("a page the user has left does not come back while the next one loads") renamed that value in `views/shell.tsx` and corrected the one word in the line; main never changed the line, and no `ahead` is left in the file. Nothing else of the line differs. (It is an edit of an old line of a shared document, made by the track before this merge; it is true to the code.)
+
+Checked here: typecheck of `packages/server` with the merged code, no error. Not run: every test of 243 (all need the database), `pnpm verify`, `pnpm check`, any browser test.
