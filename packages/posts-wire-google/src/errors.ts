@@ -1,9 +1,12 @@
 // What an answer of Google that is no success means (docs/research/posting-google.md, `## Errors`).
 // Only the HTTP status, `error.status`, `error.code` and the quota member decide, and the header
-// `retry-after`; no message of Google or word of the customer goes into an error.
-import type { WireAnswer, WireError, WireErrorClass, WireResponse } from '@erp/posts';
+// `retry-after`; no message of Google or word of the customer goes into an error. A change and a removal
+// have no reader, so their answer is held against the request it belongs to.
+import type { WireAnswer, WireError, WireErrorClass, WireRequest, WireResponse } from '@erp/posts';
+import { normalText } from '@erp/posts';
+import { POSTS_HOST } from './constants.ts';
 import { readJson } from './json.ts';
-import { at } from './read.ts';
+import { at, postName } from './read.ts';
 
 /** Every code of this package. The last three are given by later steps, never by `errorOf`. */
 export const CODES = [
@@ -65,13 +68,8 @@ function waitOf(headers: unknown): number | null {
 const isJsonObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
-/**
- * null: the answer is a success. Never throws.
- *
- * A class speaks of the one request that was answered. In answer to a look, neither `refused` nor
- * `not_found` says anything about the sending before it: the post may have been made all the same.
- */
-export function errorOf(r: WireResponse): WireError | null {
+/** What the answer says by itself; null: a 200 with a JSON object that names no error. */
+function errorIn(r: WireResponse): WireError | null {
   const { status } = r;
   // 200 alone. No page of Google names the status of a good answer; should it be another 2xx, every
   // answer ends `unclear`, a person decides, and the live check shows it at once: the safe side.
@@ -99,6 +97,53 @@ export function errorOf(r: WireResponse): WireError | null {
   const row = ROWS.get(`${status} ${word}`);
   if (row === undefined) return errorFor('unclear', 'unreadable');
   return errorFor(...row, row[1] === 'rate' ? waitOf(r.headers) : null);
+}
+
+const POSTS_ADDRESS = `https://${POSTS_HOST}/v4/`;
+
+/** The place and the post that an address of ours names, or null. */
+function postAt(url: unknown): ReturnType<typeof postName> {
+  if (typeof url !== 'string' || !url.startsWith(POSTS_ADDRESS)) return null;
+  return postName(url.slice(POSTS_ADDRESS.length).split('?')[0]);
+}
+
+/** The words of a post; a member that is missing is a post without words. Null: no text. */
+function wordsOf(json: unknown): string | null {
+  const summary = at(json, 'summary');
+  if (summary === undefined) return '';
+  return typeof summary === 'string' ? normalText(summary) : null;
+}
+
+/** Whether the answer to a change names the post that was asked for, with the words that were sent. */
+function isChanged(json: unknown, sent: WireRequest): boolean {
+  const asked = postAt(sent.url);
+  const named = postName(at(json, 'name'));
+  // The account in front may be another one: a place can move.
+  if (asked === null || named?.place !== asked.place || named.post !== asked.post) return false;
+  const body = typeof sent.body === 'string' ? new TextEncoder().encode(sent.body) : sent.body;
+  const change = body === undefined ? undefined : readJson(body);
+  if (typeof at(change, 'summary') !== 'string') return false;
+  return wordsOf(json) === wordsOf(change);
+}
+
+/**
+ * null: the answer is a success. Never throws.
+ *
+ * A class speaks of the one request that was answered. In answer to a look, neither `refused` nor
+ * `not_found` says anything about the sending before it: the post may have been made all the same.
+ *
+ * `sent`: the request that is answered. A change is done only when the answer names the post and the new
+ * words, a removal only when the answer is exactly the empty object: nothing else proves it.
+ */
+export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
+  const error = errorIn(r);
+  if (error !== null || sent === undefined) return error;
+  const json = readJson(r.body);
+  const isDone =
+    sent.method === 'PATCH'
+      ? isChanged(json, sent)
+      : sent.method !== 'DELETE' || Object.keys(json as object).length === 0;
+  return isDone ? null : errorFor('unclear', 'unreadable');
 }
 
 /** The answer of a reader: `errorOf` first, then what `read` makes of the JSON; null is `unreadable`. */

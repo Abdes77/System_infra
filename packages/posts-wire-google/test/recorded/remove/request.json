@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/delete",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "host": "mybusiness.googleapis.com",
+    "method": "DELETE",
+    "path": "/v4/accounts/1001/locations/2002/localPosts/3003",
+    "query": {},
+    "headers": {
+      "x-goog-api-format-version": "2"
+    }
+  }
+}

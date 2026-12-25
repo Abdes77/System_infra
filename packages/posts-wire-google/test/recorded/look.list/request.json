@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/list",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "host": "mybusiness.googleapis.com",
+    "method": "GET",
+    "path": "/v4/accounts/1001/locations/2002/localPosts",
+    "query": {
+      "pageSize": 100
+    },
+    "headers": {
+      "x-goog-api-format-version": "2"
+    }
+  }
+}

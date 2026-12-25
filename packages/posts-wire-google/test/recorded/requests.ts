@@ -1,9 +1,12 @@
 // What is judged against the recorded answers of `test/recorded/<key>/`. The step that builds a request
 // adds it here and takes its key out of `open.json`.
 import type { SendPlan, WireAccount, WireAnswer, WireRequest, WireResponse } from '@erp/posts';
-import { NO_ACCOUNT_FACTS } from '@erp/posts';
+import { NO_ACCOUNT_FACTS, NOTHING_PREPARED } from '@erp/posts';
 import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
 import { accounts, facts, readAccounts, readFacts } from '../../src/accounts.ts';
+import { edit, remove } from '../../src/change.ts';
+import { errorOf } from '../../src/errors.ts';
+import { look, readLook } from '../../src/look.ts';
 import { publish, readPublish } from '../../src/post.ts';
 import type { RequestKey } from './keys.ts';
 
@@ -35,6 +38,24 @@ const posting = (more: Partial<SendPlan>): Recorded => ({
   build: () => publish(plan(more)),
   read: (r) => readPublish(r, plan(more)),
   needs: ['name'],
+});
+
+const NAME = 'accounts/1001/locations/2002/localPosts/3003';
+
+const looking = (more: Partial<SendPlan>, needs: readonly string[]): Recorded => ({
+  build: () => look(plan(more), NOTHING_PREPARED, null),
+  read: (r) => readLook(r, plan(more), NOTHING_PREPARED, null),
+  needs,
+});
+
+/** A request without a reader of its own. */
+const changing = (build: () => WireRequest, rest: Omit<Recorded, 'build' | 'read'>): Recorded => ({
+  build,
+  read: (r) => {
+    const error = errorOf(r, build());
+    return error === null ? { ok: true, value: null } : { ok: false, error };
+  },
+  ...rest,
 });
 
 export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
@@ -76,4 +97,8 @@ export const REQUESTS: Partial<Record<RequestKey, Recorded>> = {
     text: 'Come and see us.',
     options: { topic: 'event', heading: 'Open day', from: '2027-02-01', to: '2027-02-01' },
   }),
+  'look.one': looking({ externalId: NAME }, ['name', 'state']),
+  'look.list': looking({ linkCode: 'ab12cd' }, ['localPosts', 'localPosts.0.name']),
+  edit: changing(() => edit(PLACE, NAME, 'New words.'), { needs: ['name', 'summary'] }),
+  remove: changing(() => remove(PLACE, NAME), { needs: [], emptyIs: null, emptyOnly: true }),
 };
