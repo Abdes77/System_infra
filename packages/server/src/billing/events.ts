@@ -271,13 +271,40 @@ function invoiceRefs(invoice: Stripe.Invoice): {
   };
 }
 
+/**
+ * A repeat does its work later than the event was sent, and a newer event of the same
+ * subscription may have been applied meanwhile: what counts then is the subscription as Stripe
+ * holds it now, not as the old event shows it. A subscription Stripe no longer knows: the event's.
+ */
+async function subscriptionNow(
+  deps: BillingDeps,
+  subscriptionId: string,
+): Promise<Stripe.Subscription | null> {
+  try {
+    return await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'resource_missing') return null;
+    throw error;
+  }
+}
+
+/** The statuses of a subscription whose last invoice is not paid. */
+const UNPAID = new Set<string>(['past_due', 'unpaid']);
+
 async function invoiceEvent(
   api: PlatformApi,
   deps: BillingDeps,
   invoice: Stripe.Invoice,
   since: Date | null,
+  again: boolean,
 ): Promise<void> {
   const refs = invoiceRefs(invoice);
+  if (again && refs.subscriptionId) {
+    // An old failure repeated after the invoice was paid starts no clock; an old payment
+    // repeated after a newer failure clears none.
+    const now = await subscriptionNow(deps, refs.subscriptionId);
+    if (now && (since !== null) !== UNPAID.has(now.status)) return;
+  }
   const tenantId = await tenantOfSubscription(
     api,
     deps,
@@ -293,8 +320,10 @@ async function invoiceEvent(
 async function subscriptionChanged(
   api: PlatformApi,
   deps: BillingDeps,
-  sub: Stripe.Subscription,
+  event: Stripe.Subscription,
+  again: boolean,
 ): Promise<void> {
+  const sub = (again ? await subscriptionNow(deps, event.id) : null) ?? event;
   const tenantId = await tenantOfSubscription(
     api,
     deps,
@@ -343,7 +372,7 @@ export async function onBillingEvent(
   if (claim === 'done') return false;
   if (claim === 'busy') throw new BillingEventBusy();
   try {
-    await applyEvent(api, deps, event);
+    await applyEvent(api, deps, event, claim === 'again');
   } catch (error) {
     // Its own failure changes nothing: the lease ends the claim then.
     await Promise.resolve()
@@ -355,21 +384,26 @@ export async function onBillingEvent(
   return true;
 }
 
-async function applyEvent(api: PlatformApi, deps: BillingDeps, event: Stripe.Event): Promise<void> {
+async function applyEvent(
+  api: PlatformApi,
+  deps: BillingDeps,
+  event: Stripe.Event,
+  again: boolean,
+): Promise<void> {
   switch (event.type) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       await checkoutCompleted(api, deps, event.data.object);
       break;
     case 'invoice.payment_failed':
-      await invoiceEvent(api, deps, event.data.object, new Date(event.created * 1000));
+      await invoiceEvent(api, deps, event.data.object, new Date(event.created * 1000), again);
       break;
     case 'invoice.paid':
-      await invoiceEvent(api, deps, event.data.object, null);
+      await invoiceEvent(api, deps, event.data.object, null, again);
       break;
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
-      await subscriptionChanged(api, deps, event.data.object);
+      await subscriptionChanged(api, deps, event.data.object, again);
       break;
   }
 }

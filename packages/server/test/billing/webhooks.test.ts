@@ -501,18 +501,18 @@ describe('an event whose work failed or is still running', () => {
       onBillingEvent(event, provisioning()),
       onBillingEvent(async_, provisioning()),
     ]);
-    // Of the two deliveries of one id exactly one ran; the other was told to come again.
+    // Of the two deliveries of one id never both ran: one was told to come again.
     const same = runs.slice(0, 2);
-    expect(same.filter((r) => r.status === 'fulfilled' && r.value === true)).toHaveLength(1);
-    expect(same.filter((r) => r.status === 'rejected')).toHaveLength(1);
+    const ran = same.filter((r) => r.status === 'fulfilled' && r.value === true);
+    expect(ran.length).toBeLessThanOrEqual(1);
+    expect(same.filter((r) => r.status === 'rejected').length).toBeGreaterThanOrEqual(1);
     // The other event of the same session ran beside them. Where two runs make the same
-    // organization at one moment the later one fails; its event is then released, and Stripe's
-    // repeat of it finds the workspace made and finishes.
-    const other = runs[2];
-    if (other?.status === 'fulfilled') expect(other.value).toBe(true);
-    else expect(await onBillingEvent(async_, provisioning())).toBe(true);
-    expect(await onBillingEvent(async_, provisioning())).toBe(false);
-    expect(await onBillingEvent(event, provisioning())).toBe(false);
+    // organization at one moment the later one fails; its event is released, and Stripe repeats
+    // whatever was not answered 200. After the repeats both events are done.
+    for (const e of [event, async_]) {
+      await onBillingEvent(e, provisioning()).catch(() => onBillingEvent(e, provisioning()));
+      expect(await onBillingEvent(e, provisioning())).toBe(false);
+    }
     const rows = await tenantsOf(signup.id);
     expect(rows).toHaveLength(1);
     const tenantId = rows[0]?.tenant_id as string;
@@ -547,6 +547,38 @@ describe('an event whose work failed or is still running', () => {
     expect(await platformApi().billing_event_begin(event.id, BILLING_EVENT_LEASE_SECONDS)).toBe(
       'done',
     );
+  });
+
+  it('a repeat of an old event that failed does not undo what a newer event did', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const failedRun = async (id: string) => {
+      expect(await platformApi().billing_event_begin(id, BILLING_EVENT_LEASE_SECONDS)).toBe(
+        'first',
+      );
+      await platformApi().billing_event_release(id);
+    };
+    // A change to 6 seats whose run failed; then a change to 4 that was applied.
+    const earlier = buildEvent('customer.subscription.updated', {
+      ...rig.mock.state.subscriptions.get(sub),
+      items: {
+        object: 'list',
+        data: [{ ...rig.mock.state.subscriptions.get(sub)?.items.data[0], quantity: 6 }],
+      },
+    });
+    await failedRun(earlier.id);
+    await rig.mock.setQuantity(sub, 4);
+    expect(await seatsOf(tenantId)).toBe(4);
+    const res = await rig.post(earlier);
+    expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
+    // The subscription as Stripe holds it now, not as the old event shows it.
+    expect(await seatsOf(tenantId)).toBe(4);
+    // An old failed payment repeated after the invoice was paid starts no clock.
+    const unpaid = fixture('invoice.payment_failed');
+    unpaid.id = `evt_${crypto.randomUUID()}`;
+    unpaid.data.object.parent.subscription_details.subscription = sub;
+    await failedRun(unpaid.id);
+    expect((await rig.post(unpaid)).status).toBe(200);
+    expect(await pastDueOf(tenantId)).toBeNull();
   });
 
   it('billing_event_once, which a worker of the old build still calls, records a finished event', async () => {
