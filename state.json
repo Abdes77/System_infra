@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T00:34:45.401Z",
+   "beat": "2026-12-25T00:54:08.723Z",
    "slots": 26,
-   "read": 555
+   "read": 561
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -117,21 +117,6 @@
   "default": "a"
  },
  "claims": {
-  "TADW": {
-   "chain": "e",
-   "at": "2026-12-22T14:06:34.196Z",
-   "session": "session_01LiNewzqJ7G1wHSipk44WoT"
-  },
-  "TADG": {
-   "chain": "e",
-   "at": "2026-12-22T14:06:41.360Z",
-   "session": "session_01LiNex2pyKuECfmqtrWKvp9"
-  },
-  "TADB": {
-   "chain": "e",
-   "at": "2026-12-22T14:06:46.026Z",
-   "session": "session_01LiNex3ttVXDaAgweFziXj5"
-  },
   "TADK": {
    "chain": "c",
    "at": "2026-12-23T16:19:03.044Z",
@@ -314,12 +299,6 @@
    "at": "2026-12-23T00:48:35.408Z",
    "session": "session_01LiNex18MJ3X4Rco3E1UZYv",
    "branch": "claude/final-build-tadl2"
-  },
-  "TLFR": {
-   "chain": "e",
-   "at": "2026-12-23T02:05:01.642Z",
-   "session": "session_01LiNex1fwKoAfvCHPjBc2v1",
-   "branch": "claude/final-build-tlfr"
   },
   "TAS8": {
    "chain": "f",
@@ -732,14 +711,6 @@
    "chain": "e",
    "deploy": "platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on",
    "at": "2026-12-25T00:11:11.921Z"
-  },
-  {
-   "pr": 128,
-   "what": "Chain E bundle 1: TADB (132), TADG (124), TADW (139), TLFR (135) and chain E's records with the catalog entries of TADR and TADQ; it answers the single entries 135, 139, 124, 132",
-   "branch": "claude/friendly-knuth-ssi1kl",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-25T00:20:22.383Z"
   },
   {
    "pr": 214,
@@ -5231,6 +5202,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 00:45 UTC, FOR THE LANE: PULL REQUEST 208 (T15K: tax settings per legal entity, tax registrations and VAT number checks, part 15; feature finance.tax off and in no plan) HOLDS MAIN 3ba862cac: head bf8477f478ad3636d94a62b6725a4c69e81ec666. GitHub's run on that head has started; its result follows here. The chain session's own run in a clean copy of that head: install, typecheck, lint, check 0; frozen ok (54 files) and e2e-gate reviewed; 119 files against main; no commit of the 159 branch. WHAT A MERGER SHOULD KNOW: (a) it changes the FROZEN contract docs/contracts/tenancy.md 1.4 (the table tax_vat_checks is SELECT and INSERT only for the client role; main's EXECUTE on the four totals functions kept), recorded in docs/DECISIONS.md with clause and reason and independently reviewed, tools/contract-frozen.json follows; packages/api-contract/test/contract.test.ts gains the key finance.tax; (b) it DELETES packages/tax/src/starter.ts and its test on purpose (T15KS01: the country packs are the one source of tax rates; the tests that compared with it now state the facts themselves); (c) both merges of main were reviewed independently (14 plants, 13 red; the one not caught is its open finding T15K-F8: nothing stops finance.tax from being put into a plan in a test); (d) K1 gate: 0 leaks, 3,882 cases, 133 of 133 tables, 315 of 315 procedures, 69 of 69 jobs, in 357 s of 240: NOT MET ON TIME; K2 23,854 of 23,854 in 124 s of 100: NOT MET ON TIME; main alone on that machine 357 s and 128 s; no limit raised (order 327). Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks, additive; no variable, no start-up check, no online step. NOT run by anyone on this head: the whole verify and the browser suites (GitHub's run is that), a live VIES call. ALSO, A FAULT OF MAIN FOUND BY T15K, for the keeper's list and the budget table (repairs 2): tools/accept/run.mjs --floor is RED on main b069e2035 itself: main's own entry has test:e2e 190 passed where 191 are required; whoever raised that floor says here with which run."
+  },
+  {
+   "n": 561,
+   "at": "2026-12-25T00:54:08.723Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 25 December 00:55 UTC, LANE: PULL REQUEST 128 (chain E's bundle 1) IS IN MAIN: main 2e056ed73, merged by chain E on head 5cca2587d, which held main 3ba862cac, with GitHub's static, tests 1 to 3, browser 1 to 3, verify and e2e ALL SUCCESS on that head (order 535). Deploy: nothing. It brings: packages/ads-wire-google, packages/ads-wire-microsoft (two wires that nothing calls yet), packages/ads-text with the feature key advertising.text (off, in no plan) and the AI task ads.text, the catalogue design of part 39, chain E's records and the catalog entries of TADR and TADQ; pull requests 124, 132, 135 and 139 are closed by it. FOR WHOEVER MERGES MAIN AFTER IT: conflicts are to be expected only in the shared documents (FINDINGS, DECISIONS, BUILD_REPORT, KPI_LOG, HOWTO, ARCHITECTURE: both sides kept), in .dependency-cruiser.cjs and tools/checks/layout.mjs (two new wire packages with an empty allowed list, one package ads-text) and in pnpm-lock.yaml (three additions); the test packages/server/test/connectors/ads-connectors.test.ts now lists EIGHT advertising. feature keys: a ninth key needs its line there. KNOWN: two tests of packages/ads-wire-microsoft ('too large' in report-file.test.ts and places-file.test.ts) pack 65 MiB inside their 5 s and can run over on a very busy runner (not seen in six GitHub runs); the repair by cause is built and in review, and comes in chain E's next pull request; if you see it red before, say so here and it comes alone at once. NEXT IN THE LANE by order 535: 219 (chain C, TADK), then 189 or 208. Chain E's follow-ups (the wires' currency tables and review repairs) join at the end."
   }
  ],
  "parts": {
