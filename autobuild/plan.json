@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmpJ1GQGJhJBS45LGaZ",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYkCG2fnqMmAm5M3G65",
   "requirements": {
     "Q30.20": "Platform migration 3010 creates platform.database_versions as design 3.3; db:migrate passes twice, the migration check passes",
     "Q30.21": "migrationTargets(env): the one ordered list (platform, environment, registry rows preparing/active/draining) with migrator URLs",
@@ -24,7 +24,12 @@
     "Q30.29": "A created database gives the roles exactly what main gives, refuses a wrong id; no credential in any output (KDB10)",
     "Q30.30": "databases.list and databases.update with databases.read and databases.manage (owner), audit rows, DATABASE_IN_USE as CONFLICT, no credential in an answer",
     "Q30.31": "Deferred (owner, 9 December 2026): no page is built; its line stays in autobuild/UI_DEFERRED.md",
-    "Q30.32": "Added lines in ARCHITECTURE, HOWTO, RUNBOOK, HUMAN_TODO (E3 included), BUILD_REPORT and .env.example"
+    "Q30.32": "Added lines in ARCHITECTURE, HOWTO, RUNBOOK, HUMAN_TODO (E3 included), BUILD_REPORT and .env.example",
+    "Q31.42": "From track TS7B (autobuild/specs/TS7B-JOIN.md): the local target regions migrates na1 through its sealed credential; Neon serves region na; no database is registered in an unknown region, and a closing that leaves an open region without a database warns; 'TS6B' leaves OPENING_WAITS_FOR",
+    "Q31.43": "From TS7B: the region guard over every tenant connection this track added, listed with role and reason; one role check, one copy of its SQL",
+    "Q31.44": "From TS7B: the lists of databases side by side, each with one meaning; no client list counts a retired database of another region as its own",
+    "Q31.47": "From TS7B: the CI fixtures of job deploy hold this track's job migrate and are each broken in one place only",
+    "Q31.49": "From TS7B: the isolation cases of the regions, K1 0 leaks and K2 100 % once more on the joined code"
   },
   "kpis": [
     {
@@ -72,7 +77,7 @@
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7",
-      "target": "not worse than before this track (main at b97228fce, with T11F)",
+      "target": "not worse than before this track (main at b069e2035)",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7, once, by the builder",
       "step": "TS6BS15"
     },
@@ -725,20 +730,153 @@
       ]
     },
     {
+      "id": "TS6BS13a",
+      "title": "The join with track TS7B: one way to a regional database, one role check, the guard over this track's connections",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins two tracks at the guard of tenant isolation and at the role check (docs/REQUIREMENTS.md section 12; autobuild/specs/TS7B-JOIN.md asks for opus high), so an opus reviewer who did not see the work reads it.",
+      "depends_on": [
+        "TS6BS13"
+      ],
+      "covers": [
+        "Q31.42",
+        "Q31.43",
+        "Q31.44",
+        "Q31.47",
+        "Q31.49"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs join TS6BS13a",
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup && pnpm db:migrate && pnpm db:migrate --target multi --all",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS13a tools/db/test/regions-target.slow.test.ts:7 packages/db/test/regions/agree.test.ts packages/db/test/regions/env.test.ts packages/db/test/regions/functions.test.ts packages/db/test/regions/guard.test.ts packages/db/test/regions/local-databases.test.ts packages/db/test/regions/placement.test.ts packages/db/test/regions/registry-env.test.ts packages/db/test/regions/role-safety.test.ts packages/db/test/regions/two-regions.test.ts packages/db/test/registry/functions.test.ts packages/db/test/registry/grants.test.ts packages/db/test/registry/hardening.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/placement.test.ts packages/db/test/registry/pools.test.ts packages/db/test/registry/registry.test.ts packages/db/test/registry/seal.test.ts packages/db/test/registry/sealed-path.test.ts packages/db/test/hosting/attempts.test.ts packages/db/test/hosting/catalog.test.ts packages/db/test/hosting/enter.test.ts packages/db/test/hosting/retry.test.ts packages/db/test/hosting/round-trips.test.ts packages/db/test/hosting/transaction.test.ts packages/db/test/role-safety/assert-safe-db-role.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/index.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/local.test.ts packages/db/test/hosts/neon-api.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/neon.test.ts packages/db/test/hosts/postgres.slow.test.ts packages/db/test/hosts/postgres.test.ts packages/db/test/hosts/regions.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/roles.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts tools/db/databases.test.ts tools/checks/test/ci-workflow/ci-workflow.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/check.test.ts packages/db/test/migrate/env.test.ts packages/db/test/migrate/extra.test.ts packages/db/test/migrate/identity.test.ts packages/db/test/migrate/invalid-index.test.ts packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/multi.test.ts packages/db/test/migrate/online.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/migrate/standby-refusal.test.ts packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/generated/registry.slow.test.ts:12 packages/server/test/regions/closed.test.ts packages/server/test/regions/cross-region-callers.test.ts packages/server/test/regions/database-loops.test.ts packages/server/test/regions/handoff.test.ts packages/server/test/regions/host-guard.test.ts packages/server/test/regions/hosting.test.ts packages/server/test/regions/loops.test.ts packages/server/test/regions/pool-guard.test.ts packages/server/test/regions/provision.test.ts packages/server/test/regions/setting.test.ts packages/server/test/regions/unavailable.test.ts packages/server/test/isolation/regions.test.ts packages/jobs/test/region-loops.test.ts packages/jobs/test/region-databases.test.ts packages/server/test/signup/founder.test.ts packages/server/test/signup/provision-resume.test.ts packages/server/test/signup/provision.test.ts packages/server/test/signup/region.test.ts packages/server/test/signup/resume.test.ts packages/server/test/signup/signup-code.test.ts packages/server/test/signup/signup.test.ts packages/server/test/signup/trial-cardless.test.ts packages/server/test/signup/trial.test.ts packages/server-admin/test/tenants/health.test.ts packages/server-admin/test/tenants/list.test.ts packages/server-admin/test/tenants/region-closed.test.ts packages/server-admin/test/tenants/region.test.ts packages/server-admin/test/tenants/tenants.test.ts packages/server-admin/test/databases.test.ts tools/standby/test/regions.test.ts tools/standby/test/migrate.test.ts tools/dev/test/regions-signup.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/test/regions/role-safety.test.ts",
+        "packages/db/test/role-safety",
+        "packages/db/test/hosts/registry-write.slow.test.ts",
+        "tools/regions",
+        "tools/checks/ci-workflow.mjs",
+        "tools/checks/ci-workflow",
+        ".github",
+        "tools/checks/fixtures/ci-workflow/deploy-eu-without-region-check/expect.txt",
+        "tools/checks/fixtures/ci-workflow/deploy-na-before-eu/expect.txt",
+        "tools/checks/fixtures/ci-workflow/deploy-na-other-region/expect.txt",
+        "tools/checks/fixtures/ci-workflow/deploy-na-rewrite-after-build/expect.txt",
+        "tools/checks/fixtures/ci-workflow/deploy-na-without-if/expect.txt",
+        "tools/checks/fixtures/ci-workflow/deploy-na-without-region-check/expect.txt",
+        "tools/checks/fixtures/ci-workflow/deploy-na-without-rewrite/expect.txt"
+      ]
+    },
+    {
+      "id": "TS6BS13b",
+      "title": "Databases only in known regions, Neon's North America, and what still keeps the region closed",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides what may enter the registry that routes tenants and which databases a region's jobs open (tenant isolation, docs/REQUIREMENTS.md section 12); a small migration and several commands, reviewed by an opus agent who did not see the work.",
+      "depends_on": [
+        "TS6BS13a"
+      ],
+      "covers": [
+        "Q31.42",
+        "Q31.44",
+        "Q31.49"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs regions TS6BS13b",
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target multi --all",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS13b packages/db/test/regions/add-database.test.ts:9 packages/db/test/regions/add-database.slow.test.ts:3 packages/db/test/regions/agree.test.ts packages/db/test/regions/env.test.ts packages/db/test/regions/functions.test.ts packages/db/test/regions/guard.test.ts packages/db/test/regions/local-databases.test.ts packages/db/test/regions/placement.test.ts packages/db/test/regions/registry-env.test.ts packages/db/test/regions/role-safety.test.ts packages/db/test/regions/two-regions.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/index.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/local.test.ts packages/db/test/hosts/neon-api.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/neon.test.ts packages/db/test/hosts/postgres.slow.test.ts packages/db/test/hosts/postgres.test.ts packages/db/test/hosts/regions.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/roles.test.ts packages/db/test/generated/registry.slow.test.ts:13 packages/db/test/registry/placement.test.ts packages/db/test/registry/hardening.test.ts packages/db/test/registry/functions.test.ts packages/db/test/registry/registry.test.ts tools/db/databases.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts tools/db/test/regions-target.slow.test.ts:7 tools/regions/test/set.test.ts packages/jobs/test/region-databases.test.ts packages/server/test/isolation/regions.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/fleet/databases.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts tools/standby/test/migrate-all.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/region-scope.ts",
+        "packages/server-admin/src",
+        "packages/db/test/regions/agree.test.ts",
+        "apps",
+        "e2e",
+        ".github"
+      ]
+    },
+    {
       "id": "TS6BS14",
-      "title": "Repairs of the independent security review",
+      "title": "Repairs of the security review: how a database comes into service and stays there, regions, the staff side",
       "milestone": "M5",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Repairs what the one Fable review found (docs/REQUIREMENTS.md section 12; autobuild/COORDINATION.md section 13). That review is a read-only agent the orchestrator starts by hand before this step (autobuild/steps/ORCHESTRATOR_NOTES.md, stop B), so Fable neither builds nor stands in the retry ladder; an opus reviewer reads each repair and each finding called wrong.",
+      "why": "Repairs what the one Fable review found or accepted from the two reading lists, for every way a database comes into service or stays there without the full gate (docs/REQUIREMENTS.md section 12; autobuild/COORDINATION.md section 13). That review is a read-only agent the orchestrator starts by hand before this step (autobuild/steps/ORCHESTRATOR_NOTES.md, stop B), so Fable neither builds nor stands in the retry ladder; the rest is TS6BS14a and TS6BS14b, because the points reach into three sets of files and one context cannot hold them; an opus reviewer reads each repair and each finding called wrong.",
       "depends_on": [
         "TS6BS08",
         "TS6BS09",
         "TS6BS09a",
         "TS6BS09b",
         "TS6BS12",
-        "TS6BS13"
+        "TS6BS13b"
       ],
       "covers": [
         "Q30.25",
@@ -746,7 +884,10 @@
         "Q30.27",
         "Q30.28",
         "Q30.29",
-        "Q30.30"
+        "Q30.30",
+        "Q31.42",
+        "Q31.43",
+        "Q31.44"
       ],
       "checks": [
         "node autobuild/steps/ts6b-checks.mjs findings TS6BS14",
@@ -755,12 +896,103 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14 packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server-admin/test/lifecycle/branch.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14 packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/fleet/databases.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/db/test/isolation-probe.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server-admin/test/lifecycle/branch.test.ts tools/db/databases.test.ts packages/db/test/registry/placement.test.ts packages/db/test/regions/add-database.test.ts packages/db/test/regions/add-database.slow.test.ts packages/db/test/regions/guard.test.ts packages/db/test/regions/local-databases.test.ts packages/db/test/regions/placement.test.ts packages/db/test/regions/role-safety.test.ts packages/server/test/isolation/regions.test.ts tools/db/test/regions-target.slow.test.ts tools/regions/test/set.test.ts",
           "timeout_s": 2400
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "autobuild/reports/TS6B-security-review.md"
+      ]
+    },
+    {
+      "id": "TS6BS14a",
+      "title": "Repairs of the security review: migrations, the release gate, archive runs, the workflows, messages of the commands",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The second third of the repairs (autobuild/PLANNING.md, section 5: up to 32 open points and the review's own findings in three sets of files). It changes what a release does to every database and what a command prints, so an opus reviewer reads it; its gate also runs the two slow lifecycle tests no step ran since the last merge of T11F.",
+      "depends_on": [
+        "TS6BS14"
+      ],
+      "covers": [
+        "Q30.20",
+        "Q30.21",
+        "Q30.22",
+        "Q30.23",
+        "Q30.24",
+        "Q30.27",
+        "Q30.30"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs findings TS6BS14a",
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
           "timeout_s": 600
+        },
+        "node autobuild/steps/ts6b-checks.mjs ci",
+        "node autobuild/steps/ts6b-checks.mjs hourly",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14a packages/db/test/migrate/env.test.ts packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/online.test.ts packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/regions/guard.test.ts packages/server/test/isolation/regions.test.ts tools/db/test/regions-target.slow.test.ts tools/checks/test/ci-workflow/ci-workflow.test.ts tools/standby/test/migrate.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/lifecycle/branch.test.ts tools/standby/test/migrate-all.slow.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/stack.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts packages/db/test/lifecycle/archive-drop.slow.test.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "autobuild/reports/TS6B-security-review.md"
+      ]
+    },
+    {
+      "id": "TS6BS14b",
+      "title": "Repairs of the security review: making and removing a database, the hosts",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The last third of the repairs: what creates and what deletes a database. One accepted path here can delete live data, so it stands alone in one context, and an opus reviewer who did not write it takes every way a removal can stop.",
+      "depends_on": [
+        "TS6BS14a"
+      ],
+      "covers": [
+        "Q30.25",
+        "Q30.26",
+        "Q30.28",
+        "Q30.29"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs findings TS6BS14b",
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14b packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/server-admin/test/databases.test.ts packages/db/test/registry/placement.test.ts packages/db/test/regions/add-database.slow.test.ts packages/db/test/regions/guard.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts tools/db/databases.test.ts",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -785,7 +1017,7 @@
       "effort": "medium",
       "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (full pnpm verify, strict run, readings, caps) and repeats only the cheap parts, so no review.",
       "depends_on": [
-        "TS6BS14"
+        "TS6BS14b"
       ],
       "covers": [
         "Q30.20",
@@ -800,15 +1032,32 @@
         "Q30.29",
         "Q30.30",
         "Q30.31",
-        "Q30.32"
+        "Q30.32",
+        "Q31.42",
+        "Q31.43",
+        "Q31.44",
+        "Q31.47",
+        "Q31.49"
       ],
       "checks": [
         "node autobuild/steps/ts6b-checks.mjs fullrun TS6BS15",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
         "node autobuild/steps/ts6b-checks.mjs suites",
         "node tools/accept/run.mjs --floor",
         "node tools/checks/kpi-log.mjs KDB3 && node tools/checks/kpi-log.mjs KDB4 && node tools/checks/kpi-log.mjs KDB10",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow packages/server/test/isolation packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/regions packages/server/test/regions packages/jobs/test/region-loops.test.ts packages/jobs/test/region-databases.test.ts packages/server-admin/test/tenants tools/regions/test tools/standby/test/regions.test.ts tools/standby/test/migrate.test.ts",
           "timeout_s": 1500
         },
         {
@@ -824,6 +1073,7 @@
         "apps",
         "e2e",
         "tools/db",
+        "tools/regions",
         "tools/neon-mock",
         "tools/kpi",
         "tools/checks",
@@ -846,7 +1096,8 @@
         "TS6BS15"
       ],
       "covers": [
-        "Q30.32"
+        "Q30.32",
+        "Q31.42"
       ],
       "checks": [
         "node autobuild/steps/ts6b-checks.mjs docs",

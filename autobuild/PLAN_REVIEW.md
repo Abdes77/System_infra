@@ -195,3 +195,40 @@ It is a step of its own because it changes a workflow's secrets and the check th
 **For the trunk (TS7C or TS10B).** With a standby, `standby:migrate` leaves the generated phase out, but the hourly workflow does not get `STANDBY_URLS` and would run it on the primary. Not changed here.
 
 **Uncertain.** The merge's review was not finished when this was written. The seconds in docs/acceptance/suites.json are older readings; TS6BS15 measures again.
+
+## Replan for the join with TS7B (24 December 2026)
+
+Track TS7B (tenants in regions, b0c04a8bf) lands before this one and left the join to it (autobuild/specs/TS7B-JOIN.md). Written before the merged tree existed, from b0c04a8bf, main b069e2035 and 484b13803.
+
+**Three new steps.** TS6BS13a (J1: one way to `na1`, one role check, the guard over this track's connections) and TS6BS13b (J2: `na` in `NEON_REGIONS`, no database in an unknown region, findings TS7B-F5 and F6, the answer on F3), as the join file asks. TS6BS14a, the second half of the repairs: two reading agents left 17 open points beside what the security review will find, in two sets of files (creation, registry, removal; migrations, gate, archive, messages, staff), more than one context holds. The review writes its own findings before it opens the two lists.
+
+**Where the join file was corrected** is said in the two briefs: the migration target, `db:databases set` has no `--note`, the numbers of the suites.
+
+**ts6b-checks.mjs.** New: `join`, `regions`; `findings` covers two steps, asks for the files of the join, for every merge review and for a verdict on each open point, and holds a repaired finding to a named test that exists. `docs` asks for the lines of the join. `suites` asks for `regions-guard` and `regions-signup`, and takes a `fail` of `kpi:k1` or `kpi:k2` **by time only** when a complete run passed and the report says so in fixed words (orders 327 and 402). This is the one place where a check accepts something it refused before; every other suite, a failed case and a leak are refused as before.
+
+**Compared with the merge of main, 6a3dca297.** The patch applies; platform migration 3115 is free; one copy of the role check, with `JSON_TYPES`; TS6C is not there; the seven `deploy-*` fixtures still need TS6BS13a; every test file named in plan.json exists but the two `add-database*` files that TS6BS13b makes; 112 suites, 12,594 s core and 15,849 s in all. Not run there: any test, `docs`, `frozen`, K1 and K2 with their seconds.
+
+### Second round: an independent critic (24 December 2026)
+
+Eleven points, each compared with the code of 484b13803 and of the merge of TS7B, af3fe6ef2; all applied, one in another form.
+
+1. `join` and TS6BS13a missed the owner commands' wrapper `connect(`: archive-drop.ts, generated/apply.ts, generated/replay.ts and online.ts were in no list. Added, with `postgres<…>(`; 27 files at 6a3dca297. Not by `\bconnect\(`, which also takes `client.connect()` of mail-socket.ts: the pattern leaves method calls out, so no exception list is needed.
+2. C1's repair refused databases registered `active` before their first migration, as several slow test files do. Of the two ways out the narrower condition was taken: refused only when `platform.database_versions` shows that the database was migrated before. No setup and no assertion changes. The recipe is corrected; what stays open is named in the brief.
+3. to 5. The security prompt bars, by path, the repair briefs, PLAN_REVIEW.md, FINDINGS.md and the reports until its own findings are on the disk; questions 14 to 17 ask without the answer, the repair or a step, and question 3 too, which gave away A5; what needs a step report comes after the lists.
+6. The new `na` case of registry.slow.test.ts needs the file's `tenant()` and `move()` to take a region: `tenants_place` asks for a database of the tenant's region.
+7. TS6BS13b runs the other users of `addDatabase` and `register` in a second test check (two more files than the critic named: registry-rows.slow, migrate-all.slow).
+8. `findings`: the case that proves a repair must be new or changed since the commit the step began at.
+9., 10. A6 and A7 stand in TS6BS14a's column and list of files. The staff side (C2, C5, half of A9) moved there from TS6BS14.
+11. `docs` looks for the five Q31 ids in this track's own section of BUILD_REPORT.md (TS7B's section has the same ids), for the sentence on the warning, and compares the names of `OPENING_WAITS_FOR` in RUNBOOK with the list in the code.
+
+**Added after the review of the merges.** Its finding F2 (`oauthForward` answers 500 for a tenant of another region) goes into `OPENING_WAITS_FOR` in TS6BS13b, by the id FINDINGS.md gives it; `regions` reads the id there, `docs` compares the RUNBOOK with the list. The repair stays out: it lies in packages/server/src/connectors and needs another way to hand on the code, since hop 1 chooses the parameter's name by the connection it may not read.
+
+### Third round: three second readings, and the queue's key ring (25 December 2026)
+
+Three agents read deletion, roles and migrations at 3c9b4882b without the lists (5, 5 and 9 points; nothing was run). Each point was compared with the code before it entered; none had to be dropped.
+
+- **One list.** All stand in autobuild/reports/TS6B-isolation-candidates.md. Doubles are merged, the sharper sequence and the higher severity kept: roles F1 is C2 with the staff half of A9, roles F2 is C4, migrations 1 is C3 (now high), migrations 4 is C1's gate half, deletion 4 is A4. New: C9 to C22, each with the track that caused it. The driver's use of a `user` in a URL's query (C13) was looked up in postgres 4.2.0. C11 rests on an answer of Neon nobody has seen; the list says so.
+- **Verdicts.** `findings` asks for all of C1 to C23. A point ends as `FINDINGS` only with "not this track's: …"; a cause in this track's own code is accepted as a finding, and a low or medium one may still be `left` with its reason. This is stricter than before. `findings review` reads the form of the review alone, so a wrong form is seen at stop B and not by a builder who may not touch the report.
+- **A third repair step, TS6BS14b.** Up to 32 points in three sets of files. TS6BS14: into service and staying there (11 points, most of one cause). TS6BS14a: migrations, gate, workflows (12, several small, five perhaps not this track's). TS6BS14b: making and removing (9, among them C9, the one path that deletes live data). Handing on goes forward only. Every test file the two old gates named stands in one of the three; new in them: isolation-probe, fleet/isolation, tools/db/databases, migrate and online. TS6BS15 depends on TS6BS14b.
+- **One check for C2, C3 and C16** is in TS6BS14's brief as a proposal to weigh, with what speaks against each form (`erp_admin` may write the row; tests set `active` by plain SQL; a trigger sees no checkout). The builder decides with the tests of each point.
+- **The key ring of `dispatch`** (orders 606, 615, 625): autobuild/steps/TS6B-dispatch-keys.md, outside plan.json until pull request 220 is in main; ORCHESTRATOR_NOTES.md has both ways on. The plan entry given there was tried with `validate` on a copy. Two things found while writing it: `pnpm db:create` itself stores a `dispatch` credential for every server, which the rule of order 615 forbids for a hosted one (C23); and without the ring the drain pass of the client and staff projects serves only databases their environment names, so a hosted database that only the registry knows has no background work while no worker is hosted. The brief says both.

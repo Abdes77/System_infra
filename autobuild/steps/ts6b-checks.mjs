@@ -13,21 +13,23 @@
 //   node autobuild/steps/ts6b-checks.mjs ci               the CI job runs both commands; its fixtures exist
 //   node autobuild/steps/ts6b-checks.mjs hourly           the hourly job of the generated tables opens sealed databases
 //   node autobuild/steps/ts6b-checks.mjs frozen           tools/checks/frozen.mjs --reviewed on a full history (T11F's one review that is not here is read in its commit)
-//   node autobuild/steps/ts6b-checks.mjs findings <step>  every finding of the security review is answered
+//   node autobuild/steps/ts6b-checks.mjs join <step>      the join with track TS7B: the target regions, the seven fixtures, the list of connections
+//   node autobuild/steps/ts6b-checks.mjs regions <step>   Neon's North America, migration 3115, what keeps the region closed
+//   node autobuild/steps/ts6b-checks.mjs findings <step>  every finding of the security review is answered (`findings review`: its form alone)
 //   node autobuild/steps/ts6b-checks.mjs fullrun <step>   the record of the builder's full pnpm verify
 //   node autobuild/steps/ts6b-checks.mjs suites           the acceptance suites, their records, the time caps
 //   node autobuild/steps/ts6b-checks.mjs docs             the added lines of Q30.32
 //   node autobuild/steps/ts6b-checks.mjs early            answers ok (named only by the two finished steps)
 // `tests` runs with ERP_SLOW_TESTS=1, so that a named *.slow.test.ts file really runs.
 //
-// What belongs to this track. Another track's branch can be merged here before it is in main (T11F
-// today; TS6A was, until main b97228fce brought it), so "changed since main" is not "changed by
+// What belongs to this track. Another track's branch can be merged here before it is in main (TS7B
+// today; TS6A and T11F were), so "changed since main" is not "changed by
 // this track", and it changes its meaning the day such a track lands. Therefore:
 //   - the files of a step are those of its own commits, never those of a merge (`changedBy`);
 //   - the lines other tracks wrote are read from the heads that were merged in, wherever they are
 //     now (`foreignHeads`): the answer is the same before and after they land in main.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { lanesFor, stopTree } from '../../tools/verify-run.mjs';
@@ -230,6 +232,86 @@ function hourly() {
   finish(bad, 'the hourly job opens sealed databases, and the check has its two fixtures');
 }
 
+/** A workflow in two parts: the lines of its job `deploy`, and every other line. */
+function deployApart(body) {
+  const lines = body.split('\n');
+  const start = lines.indexOf('  deploy:');
+  const after = lines.findIndex((l, i) => i > start && /^ {0,2}[^\s#]/.test(l));
+  const end = after < 0 ? lines.length : after;
+  if (start < 0) return null;
+  return { deploy: lines.slice(start, end).join('\n'), rest: [...lines.slice(0, start), ...lines.slice(end)].join('\n') };
+}
+
+/**
+ * The files of the product, tests aside, that open a tenant database or a credential, or name the
+ * calls that do: `postgres(` with or without a type argument, and the runners' `connect(` of
+ * packages/db/src/migrate.ts (not a method: `client.connect()` of a socket opens no database).
+ */
+function openers() {
+  const calls = 'postgres(<[^(]*>)?\\(|(^|[^.[:alnum:]_])connect\\(|openTenantPool\\(|tenantPool\\(|databaseUrl\\(|openCredential\\(|new PgBoss\\(';
+  return linesOf(git('grep', '-lE', calls, '--', 'packages/*/src/**', 'apps/**')).filter((f) => !/(^|\/)test\//.test(f) && /\.(ts|tsx|mjs)$/.test(f));
+}
+
+/**
+ * TS6BS13a. The case of `pnpm db:migrate --target regions --all` and the role checks are tests of
+ * the gate; here is what no test of theirs sees: that the detour is gone, that a fixture is broken in
+ * its one place only, and that the list of connections leaves out no file.
+ */
+function join13a(step) {
+  const bad = [];
+  if (/MIGRATOR_TENANT_DATABASE_URL_NA1/.test(text('tools/db/regions-target.mjs') ?? 'MIGRATOR_TENANT_DATABASE_URL_NA1')) {
+    bad.push('tools/db/regions-target.mjs still names MIGRATOR_TENANT_DATABASE_URL_NA1: na1 is migrated through its sealed credential');
+  }
+  const copy = deployApart(text('tools/checks/ci-workflow/ci.yml') ?? '');
+  const folder = 'tools/checks/fixtures/ci-workflow';
+  const names = readdirSync(at(folder)).filter((n) => n.startsWith('deploy-')).sort();
+  if (names.length < 7) bad.push(`${folder} holds ${names.length} deploy-* fixtures; there were 7`);
+  for (const name of names) {
+    const own = deployApart(text(`${folder}/${name}/.github/workflows/ci.yml`) ?? '');
+    if (!copy || !own) bad.push(`${folder}/${name}: no job deploy could be read there or in the reviewed copy`);
+    else {
+      if (own.rest !== copy.rest) bad.push(`${folder}/${name} differs from tools/checks/ci-workflow/ci.yml outside job deploy`);
+      if (own.deploy === copy.deploy) bad.push(`${folder}/${name} has the job deploy of the reviewed copy, so it is not broken any more`);
+    }
+  }
+  const own = text(`autobuild/reports/${step}.md`) ?? '';
+  const list = own.split(/^#+ *Connections\b.*$/m)[1]?.split(/^#+ /m)[0];
+  if (list === undefined) bad.push(`autobuild/reports/${step}.md has no part "Connections"`);
+  else for (const file of openers()) if (!list.includes(file)) bad.push(`autobuild/reports/${step}.md, "Connections", leaves out ${file}`);
+  finish(bad, 'na1 is migrated through its credential, each fixture is broken in one place, every opener is listed');
+}
+
+/** TS6BS13b. The staff-visible statements: what still keeps North America closed, and why TS7B-F3 is out of it or not. */
+function regions13b(step) {
+  const bad = [];
+  const set = text('tools/regions/set.mjs') ?? '';
+  const waits = /OPENING_WAITS_FOR = \[([^\]]*)\]/.exec(set)?.[1];
+  const has = (name) => new RegExp(`'${name}'`).test(waits ?? '');
+  if (waits === undefined) bad.push('tools/regions/set.mjs has no list OPENING_WAITS_FOR');
+  else {
+    if (has('TS6B')) bad.push("OPENING_WAITS_FOR still names 'TS6B'");
+    if (!has('TS6C') && !existsSync(at('autobuild/archive/TS6C'))) bad.push("OPENING_WAITS_FOR lost 'TS6C', but track TS6C is not in this tree");
+    for (const name of ['TS7B-F2', 'TS7B-F4']) if (!has(name)) bad.push(`OPENING_WAITS_FOR lost '${name}': this track does not repair it`);
+    // The finding of the merges' review on the first OAuth hop: its id is read where it was recorded.
+    const oauth = /\bTS6B-F\d+\b/.exec((text('autobuild/FINDINGS.md') ?? '').split('\n').find((l) => l.includes('oauthForward') && /\bTS6B-F\d+\b/.test(l)) ?? '')?.[0];
+    if (!oauth) bad.push('autobuild/FINDINGS.md has no TS6B finding that names oauthForward: the orchestrator records it before this step');
+    else {
+      if (!has(oauth)) bad.push(`OPENING_WAITS_FOR does not name '${oauth}' (oauthForward, a tenant of another region gets a 500)`);
+      if (!(text('tools/regions/test/set.test.ts') ?? '').includes(oauth)) bad.push(`tools/regions/test/set.test.ts does not name ${oauth}`);
+    }
+  }
+  const answer = /^[-*]?\s*TS7B-F3: closed by TS6BS09b: (yes|no)\b(.*)$/m.exec(text(`autobuild/reports/${step}.md`) ?? '');
+  if (!answer) bad.push(`autobuild/reports/${step}.md has no line "TS7B-F3: closed by TS6BS09b: yes | <test file> | <case>" or "…: no | <why>"`);
+  else if (answer[1] === 'yes') {
+    const [, file = '', title = ''] = answer[2].split('|').map((p) => p.trim().replace(/^[`"]|[`"]$/g, ''));
+    if (!/\.test\.ts$/.test(file) || !(text(file) ?? '').includes(title) || title.length < 10) bad.push(`TS7B-F3 is called closed, but "${title}" is not a case of "${file}"`);
+    if (has('TS7B-F3')) bad.push("TS7B-F3 is called closed, but OPENING_WAITS_FOR still names it");
+  } else if (!has('TS7B-F3')) bad.push("TS7B-F3 is called open, but OPENING_WAITS_FOR lost it");
+  if (!/\bna: 'aws-us-east-1'/.test(text('packages/db/src/hosts/regions.ts') ?? '')) bad.push("NEON_REGIONS has no entry na: 'aws-us-east-1'");
+  if (!readdirSync(at('packages/db/migrations/platform')).some((f) => /^3115_.*\.sql$/.test(f))) bad.push('there is no platform migration 3115');
+  finish(bad, 'the list that keeps North America closed says what is still open');
+}
+
 /** Every changed frozen contract file has its record line and its review report in this tree. */
 function frozen() {
   fullHistory();
@@ -353,29 +435,105 @@ async function gate([step, ...specs]) {
 }
 
 const SECURITY = 'autobuild/reports/TS6B-security-review.md';
+/** The points of the two reading lists (autobuild/reports/TS6B-hardening-list.md, part (a), and TS6B-isolation-candidates.md). */
+const OPEN_POINTS = [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `A${n}`), ...Array.from({ length: 23 }, (_, i) => `C${i + 1}`)];
+/** The three repair steps, in their order: each hands a finding on to a later one only. */
+const REPAIRS = ['TS6BS14', 'TS6BS14a', 'TS6BS14b'];
 
+/** The commit a step began at: what `next` wrote into the state, else the parent of the step's first own commit. */
+function baseOf(step) {
+  const current = JSON.parse(text('autobuild/state.json') ?? '{}').current;
+  if (current?.id === step && current.base) return current.base;
+  fullHistory();
+  const first = linesOf(git('log', '--first-parent', '--no-merges', '--reverse', '--format=%H', '-E', `--grep=^${step}: `, 'HEAD', '^origin/main'))[0];
+  return first ? `${first}^` : 'HEAD';
+}
+
+/** The cases of a test file that hold `title`, each from its title to the next case or group. */
+function casesWith(body, title) {
+  const lines = body.split('\n');
+  return lines.flatMap((line, i) => {
+    if (!line.includes(title)) return [];
+    const next = lines.findIndex((l, n) => n > i && /^\s*(it|test|describe)[.(]/.test(l));
+    return [lines.slice(i, next < 0 ? lines.length : next).join('\n').trimEnd()];
+  });
+}
+
+/** Whether a case is new since `base`, or its text changed: a case that stood there before proves no repair. */
+function writtenSince(base, file, title) {
+  let before = '';
+  try {
+    before = execFileSync('git', ['show', `${base}:${file}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return true; // the file is new
+  }
+  const old = casesWith(before, title);
+  return casesWith(text(file) ?? '', title).some((c) => !old.includes(c));
+}
+
+/**
+ * The review is complete, and every finding is answered. The repairs are three steps (REPAIRS):
+ * TS6BS14 answers a finding or hands it to a later one, and a later one answers, or hands on, all
+ * that were handed to it. `findings review` looks at the form of the review alone (stop B). A point
+ * that ends as FINDINGS says whose cause it is: one of this track's own code is a finding here.
+ */
 function findings(step) {
   const bad = [];
   const review = text(SECURITY);
   if (review === null) finish([`${SECURITY} is missing: the orchestrator starts that review before this step (autobuild/steps/ORCHESTRATOR_NOTES.md, stop B)`], '');
-  const own = text(`autobuild/reports/${step}.md`);
+  const formOnly = step === 'review';
+  const place = REPAIRS.indexOf(step);
+  if (!formOnly && place < 0) finish([`findings takes review, ${REPAIRS.join(', ')}`], '');
+  const own = formOnly ? '' : text(`autobuild/reports/${step}.md`);
   if (own === null) finish([`autobuild/reports/${step}.md is missing`], '');
-  for (const head of ['Read:', 'Findings:', 'Answers:', 'Not checked:']) {
+  const earlier = REPAIRS.slice(0, Math.max(place, 0)).map((s) => text(`autobuild/reports/${s}.md`) ?? '');
+  for (const head of ['Read:', 'Findings:', 'Answers:', 'Open points:', 'Not checked:']) {
     if (!new RegExp(`^#*\\s*${head}`, 'm').test(review)) bad.push(`${SECURITY} has no part "${head}"`);
   }
-  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts', 'packages/server-admin/src/lifecycle/branch.ts', 'packages/db/src/generated/apply.ts', 'packages/server-admin/src/tenant-access.ts', 'packages/server-admin/src/procedures/export.ts', 'packages/server-admin/src/procedures/lifecycle.ts', 'autobuild/reports/TS6BmergeMain.review.md']) {
+  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts', 'packages/server-admin/src/lifecycle/branch.ts', 'packages/db/src/generated/apply.ts', 'packages/server-admin/src/tenant-access.ts', 'packages/server-admin/src/procedures/export.ts', 'packages/server-admin/src/procedures/lifecycle.ts', 'packages/db/src/regions.ts', 'packages/db/src/region-scope.ts', 'packages/db/src/region-sweep.ts', 'packages/db/src/registry.ts', 'packages/db/src/tenant-db.ts', 'packages/db/src/role-safety.ts', 'packages/db/src/role-check.ts', 'tools/db/regions-target.mjs', 'tools/regions/set.mjs', ...readdirSync(at('autobuild/reports')).filter((f) => /^TS6Bmerge.*\.review\.md$/.test(f)).map((f) => `autobuild/reports/${f}`)]) {
     if (!review.includes(file)) bad.push(`${SECURITY} does not say that ${file} was read`);
   }
   const found = [...review.matchAll(/^[-*]?\s*(F\d+) \| *(critical|high|medium|low)\b/gim)].map((m) => ({ id: m[1], severity: m[2].toLowerCase() }));
   const named = new Set([...review.matchAll(/^[-*]?\s*(F\d+) \|/gm)].map((m) => m[1]));
   if (named.size !== found.length) bad.push(`${SECURITY}: a finding has no severity, or an id stands twice`);
   if (found.length === 0 && !/Findings:\s*\n*\s*none\b/i.test(review)) bad.push(`${SECURITY} has neither a finding nor "none" under "Findings:"`);
-  for (const { id, severity } of found) {
-    const answer = new RegExp(`^[-*]?\\s*${id}: (repaired|wrong|left)\\b`, 'm').exec(own)?.[1];
-    if (!answer) bad.push(`autobuild/reports/${step}.md does not answer ${id}`);
-    else if (answer === 'left' && ['critical', 'high'].includes(severity)) bad.push(`${id} is ${severity} and may not be left`);
+  for (const id of OPEN_POINTS) {
+    const verdict = new RegExp(`^[-*]?\\s*${id} \\| *(accepted as (F\\d+)|no defect|FINDINGS|HUMAN_TODO)\\b(.*)$`, 'm').exec(review);
+    if (!verdict) bad.push(`${SECURITY}, "Open points:", has no verdict on ${id}`);
+    else if (verdict[2] && !named.has(verdict[2])) bad.push(`${SECURITY}: ${id} is accepted as ${verdict[2]}, which is no finding`);
+    else if (verdict[1] === 'FINDINGS' && !/^ *\| *not this track's: *\S.{9,}/.test(verdict[3])) bad.push(`${SECURITY}: ${id} ends as FINDINGS without "not this track's: <whose code, and what the line says>"; a cause in this track's own code is accepted as a finding`);
   }
-  finish(bad, `${found.length} finding(s), each answered`);
+  if (formOnly) return finish(bad, `the review has its parts; ${found.length} finding(s), ${OPEN_POINTS.length} open points judged`);
+  const ANSWERS = `(repaired|wrong|left|not reproduced|${[...REPAIRS].reverse().join('|')})`;
+  const answerOf = (body, id) => new RegExp(`^[-*]?\\s*${id}: ${ANSWERS}\\b(.*)$`, 'm').exec(body);
+  let handed = 0;
+  const base = baseOf(step);
+  for (const { id, severity } of found) {
+    const report = `autobuild/reports/${step}.md`;
+    let answer = answerOf(own, id);
+    // Handed to this step by the last earlier one that answered it; the first step has them all.
+    const before = earlier.map((r) => answerOf(r, id)).filter(Boolean).at(-1);
+    if (before && before[1] !== step) continue;
+    if (answer && REPAIRS.includes(answer[1])) {
+      if (REPAIRS.indexOf(answer[1]) > place) {
+        handed += 1;
+        continue;
+      }
+      answer = null;
+    }
+    if (!answer) {
+      bad.push(`${report} does not answer ${id}`);
+      continue;
+    }
+    if (['left', 'not reproduced'].includes(answer[1]) && ['critical', 'high'].includes(severity)) bad.push(`${id} is ${severity}: it is repaired, or called wrong with the lines that show it`);
+    if (answer[1] === 'repaired') {
+      const [, , test = '', title = ''] = answer[2].split('|').map((p) => p.trim().replace(/^[`"]|[`"]$/g, ''));
+      if (severity === 'low' && /^no test: /.test(test)) continue;
+      if (!/\.test\.ts$/.test(test) || title.length < 10 || !(text(test) ?? '').includes(title)) bad.push(`${id} is called repaired, but "${title}" is not a case of "${test}"`);
+      else if (!writtenSince(base, test, title)) bad.push(`${id} is called repaired, but the case "${title}" of ${test} stood there, word for word, before this step began`);
+    }
+  }
+  finish(bad, `${found.length} finding(s), each answered${handed ? `, ${handed} of them handed on` : ''}; ${OPEN_POINTS.length} open points judged`);
 }
 
 /** The record of the full pnpm verify the builder ran as its last command, newer than the last commit. */
@@ -389,6 +547,28 @@ function fullrun(step) {
   if (record.testResults.length < 1300) bad.push(`only ${record.testResults.length} test files ran; main has over 1,300`);
   if (!/^Verify: exit 0\b/m.test(text(`autobuild/reports/${step}.md`) ?? '')) bad.push(`autobuild/reports/${step}.md has no line that starts "Verify: exit 0"`);
   finish(bad, `${record.testResults.length} test files passed in the full run`);
+}
+
+/**
+ * Orders 327 and 402 of the coordination state: K1 and K2 pass every case on a 4-CPU container and
+ * need longer than their suite's limit there. Only for these two, and only when the limit of the suite
+ * stopped the run (`timedOut`), a complete run counts: the report has its line, and the reading in
+ * autobuild/kpi.json, which only a run to the end writes, meets the target. The gate of TS6BS15 makes
+ * the complete run once more itself (`pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`), whatever the suite
+ * said. A failed case, a leak or a missing reading is refused as before; no limit is changed.
+ */
+function missedOnTime(entry, bad) {
+  const kpi = { 'kpi:k1': 'K1', 'kpi:k2': 'K2' }[entry?.id];
+  if (!kpi || entry.result !== 'fail' || entry.timedOut !== true) return false;
+  const reading = JSON.parse(text('autobuild/kpi.json') ?? '{}')[kpi];
+  // The first words of the reading: "3831 cases, 0 failed", "23830 of 23830 matrix cases pass, 0 fail".
+  const words = String(reading?.detail).split(/;| \(/)[0];
+  const line = new RegExp(`^[-*]?\\s*${entry.id}: missed on time, complete run passed \\| stopped at \\d+ s \\| complete in \\d+(\\.\\d+)? s \\| (.+)$`, 'm').exec(text('autobuild/reports/TS6BS15.md') ?? '');
+  if (reading?.pass !== true) bad.push(`${entry.id} was stopped by its time limit, and autobuild/kpi.json has no complete reading of ${kpi} that meets the target`);
+  if (!line) bad.push(`${entry.id} was stopped by its time limit, and autobuild/reports/TS6BS15.md has no line "${entry.id}: missed on time, complete run passed | stopped at <n> s | complete in <n> s | <reading>"`);
+  else if (!line[2].includes(words)) bad.push(`${entry.id}: the line of the report does not hold the reading of autobuild/kpi.json, "${words}"`);
+  if (Date.parse(entry.at) < Number(git('log', '-1', '--format=%ct')) * 1000) bad.push(`${entry.id} was last run before the last commit`);
+  return true;
 }
 
 function suites() {
@@ -415,8 +595,9 @@ function suites() {
     const entry = entries.find((e) => e.id === id);
     if (entry && suite.timeout < entry.seconds * 1.5) bad.push(`suite ${id}: its timeout ${suite.timeout} s is under 1.5 times the measured ${entry.seconds} s`);
   }
-  for (const id of ['migrate-all', 'hosts', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e']) {
+  for (const id of ['migrate-all', 'hosts', 'regions-guard', 'regions-signup', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e']) {
     const entry = entries.find((e) => e.id === id);
+    if (missedOnTime(entry, bad)) continue;
     if (entry?.result !== 'pass') bad.push(`docs/acceptance/suites.json has no "pass" for ${id}`);
     else if (Date.parse(entry.at) < since) bad.push(`${id} was last run before the last commit`);
   }
@@ -436,11 +617,12 @@ function suites() {
 function docs() {
   const want = {
     'docs/ARCHITECTURE.md': ['migrationTargets', 'platform.database_versions', 'pnpm db:migrate --all', 'pnpm db:versions', 'pnpm db:create', 'DATABASE_ROLES', 'databases.manage', 'servedDatabaseIds', 'standby:migrate --all', 'databases.list'],
-    'docs/HOWTO.md': ['## Create a dedicated database', '## Add a login role', 'DATABASE_ROLES', 'pnpm db:create', 'pnpm db:versions', 'pnpm db:migrate --all'],
+    'docs/HOWTO.md': ['## Create a dedicated database', '## Add a login role', 'DATABASE_ROLES', 'pnpm db:create', 'pnpm db:versions', 'pnpm db:migrate --all', 'NEON_REGIONS', '`--region` must be a row of `platform.regions`'],
     'docs/THREAT_MODEL.md': ['TS6B'],
-    'docs/RUNBOOK.md': ['Create a dedicated database', 'Put no tenant on a database that only the registry knows', 'Create no database while a standby is configured', 'database_not_reached', 'verify-full', 'A database holds a release back', 'Retire and remove a database'],
-    'docs/HUMAN_TODO.md': ['pnpm db:create --host neon', 'pnpm db:create --host postgres --region ca', 'pnpm test:live neon', 'DATABASE_SECRET_KEYS'],
-    'docs/BUILD_REPORT.md': ['## Final build, track TS6B', 'KDB3', 'KDB4'],
+    'autobuild/reports/TS6BS16.md': ['For FINDINGS:', 'purgeTenantBatch', 'TS7B-F3', 'TS7B-F5', 'TS7B-F6'],
+    'docs/RUNBOOK.md': ['Create a dedicated database', 'Put no tenant on a database that only the registry knows', 'Create no database while a standby is configured', 'Store no `dispatch` credential for a hosted database', 'database_not_reached', 'verify-full', 'A database holds a release back', 'Retire and remove a database', 'pnpm db:create --id na1 --kind shared --region na --host neon', '`pnpm db:databases set` now warns when it closes the last database of an open region'],
+    'docs/HUMAN_TODO.md': ['pnpm db:create --host neon', 'pnpm db:create --host postgres --region ca', 'pnpm test:live neon', 'DATABASE_SECRET_KEYS', 'aws-us-east-1'],
+    'docs/BUILD_REPORT.md': ['KDB3', 'KDB4'],
     '.env.example': ['NEON_API_KEY', 'NEON_API_URL', 'db:create'],
   };
   const bad = [];
@@ -448,6 +630,14 @@ function docs() {
     const body = text(file) ?? '';
     for (const p of parts) if (!body.includes(p)) bad.push(`${file} does not say "${p}"`);
   }
+  // TS7B's own section has the same ids, so they are looked for in this track's.
+  const section = (text('docs/BUILD_REPORT.md') ?? '').split(/^## Final build, track TS6B\b.*$/m)[1]?.split(/^## /m)[0];
+  if (section === undefined) bad.push('docs/BUILD_REPORT.md has no section "## Final build, track TS6B"');
+  else for (const id of ['Q31.42', 'Q31.43', 'Q31.44', 'Q31.47', 'Q31.49']) if (!section.includes(id)) bad.push(`docs/BUILD_REPORT.md, "Final build, track TS6B", has no row for ${id}`);
+  // The operator's sentence names what the command of today waits for.
+  const waits = [...(/OPENING_WAITS_FOR = \[([^\]]*)\]/.exec(text('tools/regions/set.mjs') ?? '')?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => `\`${m[1]}\``).join(', ');
+  const said = `Still in \`OPENING_WAITS_FOR\`: ${waits}.`;
+  if (!(text('docs/RUNBOOK.md') ?? '').includes(said)) bad.push(`docs/RUNBOOK.md does not say "${said}"`);
   // Against what other tracks and main wrote, not against the last commit: a reviewer may correct
   // this step's own lines, and TS6A's lines count as theirs before and after TS6A is in main.
   const heads = foreignHeads();
@@ -458,7 +648,7 @@ function docs() {
   finish(bad, 'the lines of Q30.32 are there, no line was changed');
 }
 
-const commands = { ready, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, hourly, frozen, suites, docs };
+const commands = { ready, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), join: () => join13a(rest[0]), regions: () => regions13b(rest[0]), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, hourly, frozen, suites, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) {
   console.error(`usage: node autobuild/steps/ts6b-checks.mjs ${Object.keys(commands).join(' | ')}`);
   process.exit(2);
