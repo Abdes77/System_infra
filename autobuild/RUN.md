@@ -3,7 +3,7 @@
 Chain F builds this track on `claude/final-build-tas5-f`. 19 of 29 steps are done and reviewed (S24 is the last).
 Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`; its independent review is the `.review.md` beside it). Main c235e15c7 is merged too (984fc70ab7, `autobuild/reports/merge-main-c235e15c7.md`; full verify green, 93 minutes). Its independent review: PASS (`.review.md` beside it); M1 is in `autobuild/FINDINGS.md` for TAS8's code, L2 and L3 in the brief of S14r. Next: TAS5S27.
 
-- Left to do before `resume`: `pnpm accept:run --only test:a11y --strict` once, its entry committed before S18 is issued (S20 compares with it; with less than about 70 s of its limit left, tell the chain session first).
+- Before `resume`: nothing is left. `test:a11y` was measured on 25 December, 23:56 UTC: 45 passed in 372.8 s of 566 (S20 compares with this entry).
 - **Do not merge main between S28 and S20:** two checks of S20 measure from the commit of S28.
 - After S16r's gate: copy its line `three parts: <n> passed` and the seconds of each part into the closing merge.
 - Order of the rest: S27, S13r, S18, S19, S28, S20, S25, S14r (independent review), S16r, S17r.
