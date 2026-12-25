@@ -272,12 +272,24 @@ export function policyIssues(
   return issues;
 }
 
-/** `policy` without its parts `drop`; every value stays or becomes looser. */
-export function loosened(policy: PolicyInput, drop: readonly SigninPolicyPart[]): PolicyInput {
+/**
+ * `policy` without its parts `drop`; every value stays or becomes looser. `ssoByRule`: a connection
+ * serves here only because the rule relies on it (`reliesOnSso`). Where the rest of the rule does not,
+ * company sign-on leaves with the part, so the emailed code is accepted instead: whoever came in that
+ * way would be left outside by a rule that was loosened.
+ */
+export function loosened(
+  policy: PolicyInput,
+  drop: readonly SigninPolicyPart[],
+  ssoByRule = false,
+): PolicyInput {
   const next = { ...policy };
   if (drop.includes('secondFactor')) next.secondFactor = 'optional';
   if (drop.includes('ssoRequired')) next.ssoRequired = false;
-  if (drop.includes('methods')) next.methods = [...new Set([...policy.methods, 'email-code'])];
+  const ssoLeaves = ssoByRule && reliesOnSso(toRow(policy)) && !reliesOnSso(toRow(next));
+  if (drop.includes('methods') || ssoLeaves) {
+    next.methods = [...new Set([...policy.methods, 'email-code'])];
+  }
   if (drop.includes('limits')) {
     const usual = fromEffective(DEFAULT_POLICY);
     next.idleMinutes = Math.max(policy.idleMinutes, usual.idleMinutes);
@@ -551,7 +563,9 @@ export const signin = {
       const drop = [...new Set(input.drop)];
       // The row is at this version, so what changes nothing now changes nothing in the transaction.
       const before = fromRow(row);
-      if (JSON.stringify(loosened(before, drop)) === JSON.stringify(before)) {
+      const { features, facts } = await situationOf(t, row);
+      const ssoByRule = facts.ssoActive && !features.includes(FEATURE_SSO);
+      if (JSON.stringify(loosened(before, drop, ssoByRule)) === JSON.stringify(before)) {
         return { version: row.version };
       }
       const written = await commitChange(t.db, {
@@ -567,7 +581,7 @@ export const signin = {
           );
           if (found?.version !== input.version) throw new StaleVersion();
           const old = fromRow(found);
-          const next = loosened(old, drop);
+          const next = loosened(old, drop, ssoByRule);
           await tx.query(
             `update tenant.signin_policy
                 set methods = $2::text[], second_factor = $3, idle_minutes = $4,
@@ -588,7 +602,7 @@ export const signin = {
           return { version: found.version + 1, old, new: next };
         },
         audit: (result) => ({ ...auditOf(result.old, result.new), loosened: drop, ...why }),
-        // Not `signin.policy_changed`: its handler ends sessions, and a looser policy ends none.
+        // Not `signin.policy_changed`: its handler applies the policy, and loosening applies none.
         events: (result) => [
           { topic: 'signin.policy_loosened', payload: { version: result.version } },
         ],

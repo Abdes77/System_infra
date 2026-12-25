@@ -1737,6 +1737,10 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
 - **Taking `signin.policy`, `signin.methods`, `signin.sso` or `signin.network` away** locks the editor
   only. What a workspace saved stays in force: its policy, its network list, and company sign-on where its
   policy requires it or accepts nothing else. An override `false` releases nobody.
+- **Sessions made while a saved policy did not hold** (a plan without the keys, before the release of
+  J-3) keep the limits they were given, at most 90 days. `pnpm signin:rules` lists these workspaces as
+  `policy-without-key`. Where one wants its rule applied at once, its admin ends the members' sessions
+  (`signin.sessionsEnd`), or staff give it `signin.policy` and its admin saves the policy again.
 - **`AUTH_SECRET` changed:** everyone is signed out and every authenticator becomes unusable (its
   secret is encrypted with it); people need a staff removal (below) and enrol again. Change it only
   if it leaked, and announce it.
@@ -2481,8 +2485,11 @@ it, or an admin reports it. Check who
 asks as above. Then, in a support session of an admin, call `signin.policyGet`, note what it shows, and
 `signin.policyLoosen` with `{ version, drop, reason }`. `drop` holds only what is needed: `methods` (the
 emailed code is accepted too), `secondFactor` (no longer required), `ssoRequired` (nobody has to use company
-sign-on) or `limits` (the usual session limits, where longer). It never makes a rule stricter and ends no
-session, and the reason stands in the workspace's audit log. It works without the key `signin.policy` and in
+sign-on) or `limits` (the usual session limits, where longer). It never makes a value stricter and ends no
+session, with one exception: without the key `signin.sso`, dropping what made the rule rely on company
+sign-on ends that way in and its sessions; the emailed code is accepted instead, and those people sign in
+with it. Is a second factor required too, drop `secondFactor` in the same call, or whoever has none stays
+outside. The reason stands in the workspace's audit log. It works without the key `signin.policy` and in
 a read-only or shut workspace; an admin who is still signed in can do the same without a reason.
 
 ### The trusted header
@@ -3060,7 +3067,8 @@ is sealed with the new key when its connection is saved with the client secret e
 Either the break-glass member signs in their usual way (they are not bound by `sso_required`) and,
 if they hold `manageMembers`, switches the connection or the policy off, or staff open a support session of
 an admin and call `signin.policyLoosen` with `drop: ["ssoRequired"]`, or `["ssoRequired", "methods"]` where
-`sso` is the only method (see "A workspace whose sign-in rule nobody can meet" above). Removing the
+`sso` is the only method (see "A workspace whose sign-in rule nobody can meet" above, also for what
+happens without the key `signin.sso`). Removing the
 connection there (`signin.ssoRemove`) also ends the rule's hold, and every session made by it. Switching
 the key `signin.sso` off does not help: a rule that relies on company sign-on keeps it.
 

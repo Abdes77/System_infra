@@ -13,7 +13,7 @@ import { ssoDomainsRecheckRun } from '../../src/jobs/sso-domains-recheck.ts';
 import { forgetNetworkPolicy } from '../../src/network-policy.ts';
 import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections.ts';
 import { setSsoTxtResolverForTests } from '../../src/sso/domains.ts';
-import { testApp } from '../../src/testing.ts';
+import { signInAs, testApp } from '../../src/testing.ts';
 import { randomNetwork, setNetworkPolicy } from '../network/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
@@ -206,7 +206,82 @@ describe('what guards the connection goes on without the keys', () => {
   });
 });
 
+describe('loosening a rule that relied on company sign-on', () => {
+  const loosen = async (drop: string[]) => {
+    const { data } = (await call('signin.policyGet')) as { data: { version: number } };
+    const res = await call('signin.policyLoosen', { version: data.version, drop });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const [row] = await rows<{ methods: string[] }>(
+      w,
+      'select methods from tenant.signin_policy where tenant_id = $1::uuid',
+    );
+    return row?.methods;
+  };
+  const offered = async () =>
+    (await (await getFrom(app, w.host, '/api/signin/options')).json()) as {
+      methods: string[];
+      sso: unknown[];
+    };
+
+  it('without the key, the connection goes with it: the emailed code comes instead, so nobody is left outside', async () => {
+    vi.stubEnv('SIGNIN_METHODS', 'passkey,totp');
+    try {
+      await store({ methods: ['sso', 'passkey'], required: true });
+      const { email, res } = await signIn();
+      const session = { cookie: sessionCookie(res) };
+      expect((await call('me.get', undefined, session)).status).toBe(200);
+      expect((await offered()).methods).not.toContain('email-code');
+      expect(await loosen(['ssoRequired'])).toEqual(['sso', 'passkey', 'email-code']);
+      const now = await offered();
+      expect(now.sso).toEqual([]);
+      expect(now.methods).toContain('email-code');
+      // The sign-on session goes at once, not when a kept copy of the rule runs out; the person comes
+      // in by the code.
+      expect((await call('me.get', undefined, session)).status).toBe(401);
+      expect((await call('me.get', undefined, await signInAs(email, w.host))).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('adds nothing where company sign-on stays, or let nobody in before', async () => {
+    const rule = { methods: ['sso', 'passkey'], required: true };
+    await store(rule);
+    await overrideFeatures(w.tenantId, { ...allKeys(false), 'signin.sso': true });
+    expect(await loosen(['ssoRequired'])).toEqual(rule.methods);
+    await overrideFeatures(w.tenantId, allKeys(false));
+    await store(rule);
+    const status = (to: string) =>
+      rows(w, 'update tenant.sso_connections set status = $2 where tenant_id = $1::uuid', [to]);
+    await status('disabled');
+    try {
+      expect(await loosen(['ssoRequired'])).toEqual(rule.methods);
+    } finally {
+      await status('active');
+    }
+  });
+});
+
 describe('the procedures without the keys', () => {
+  it('a rule with company sign-on as one method of several is not saved without signin.sso', async () => {
+    await overrideFeatures(w.tenantId, { ...allKeys(false), 'signin.policy': true });
+    await store(REQUIRED);
+    const { data } = (await call('signin.policyGet')) as {
+      data: { version: number; policy: object };
+    };
+    const set = (methods: string[]) =>
+      call('signin.policySet', {
+        version: data.version,
+        policy: { ...data.policy, methods, ssoRequired: false },
+        dryRun: true,
+      });
+    expect(await set(['email-code', 'sso'])).toMatchObject({
+      status: 422,
+      data: { data: { issues: [{ path: 'policy.methods', code: 'method_unavailable' }] } },
+    });
+    expect((await set(['email-code'])).status).toBe(200);
+  });
+
   it('read, check and remove what is kept; saving a connection and adding a domain stay locked', async () => {
     await store(REQUIRED);
     const listed = await call('signin.ssoList');

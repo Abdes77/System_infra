@@ -35,10 +35,11 @@ Repair branch (no spec, no claim). Base: chain F's bundle 1 (5db49481b) with mai
   each target. The counts: `policy-without-key`, `network-without-key` and `sso-without-key` are workspaces
   where a rule starts to hold again; `methods`, `second-factor` and `no-method` are those where people would
   be kept outside: agree with them first. Rules that start to hold again bind new sign-ins and, for the
-  accepted methods, every request; the other sessions made meanwhile keep their old limits until the policy
-  is applied (its next save).
-- Open: the independent review of this change and of the contract's clauses
-  (`autobuild/reports/FR17.review.md`); the screens (`autobuild/UI_DEFERRED.md`, J-3). Readiness says nothing
+  accepted methods, every request; the other sessions made meanwhile keep their old limits (at most 90 days)
+  unless the policy is applied: `docs/RUNBOOK.md`, "Sessions made while a saved policy did not hold".
+- After the review (`autobuild/reports/FR17.review.md`): `signin.policyLoosen` leaves nobody outside whose
+  way in was company sign-on held by the rule alone; four tests for faults that no test had caught.
+- Open: the screens (`autobuild/UI_DEFERRED.md`, J-3). Readiness says nothing
   of a production deployment that can send no mail (`RESEND_API_KEY` missing), where the emailed code
   reaches nobody: older than J-3 and not changed here. The alert's call to a hosted client was not tried.
 
@@ -97,7 +98,7 @@ answer proves (`docs/ARCHITECTURE.md`, "Identity rules and the link code").
 - The release ends no open session: they run to their limits. Saving a Google connection `disabled` ends
   those made through single sign-on. People made before by a Google account without an organisation keep
   their account and membership; an administrator removes them.
-- Open: the independent review; the screens (`autobuild/UI_DEFERRED.md`); no real provider was tried:
+- Open: the screens (`autobuild/UI_DEFERRED.md`); no real provider was tried:
   whether Okta sends `email_verified` in the ID token, and which domain Google names in `hd` for a
   secondary one (`docs/HUMAN_TODO.md`, 9.T12E-3); the list of shared issuers holds only Google, personal
   Microsoft accounts, Apple and GitLab.com; the other clouds of Microsoft count as `unknown`.

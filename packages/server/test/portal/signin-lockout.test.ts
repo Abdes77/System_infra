@@ -16,6 +16,7 @@ import {
   PORTAL_CODES_PER_HOUR,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
+  PORTAL_TENANT_CODES_PER_HOUR,
   portalHostFor,
 } from '../../src/portal/index.ts';
 import { portalApp, seedPortalUser, seedTenant, signInAs, testApp } from '../../src/testing.ts';
@@ -260,6 +261,46 @@ describe('the codes one network may use up', () => {
     expect(await codesOf(p.id)).toBe(NETWORK_CODES);
   });
 
+  it('the count is taken under the lock: what was issued while a start waited for it counts', async () => {
+    const p = await person();
+    const [from] = networks(1) as [string];
+    await starts(p.email, [from, from, from]);
+    const events = (await issuedTo(p.id)).map((e) => e.id);
+    for (const id of events) await aged(id, 61);
+    // The holder of the settings row's lock brings the three back into the hour, then lets go.
+    const waiting = await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [w.tenantId]);
+      await c.query('select 1 from tenant.portal_settings where tenant_id = $1::uuid for update', [
+        w.tenantId,
+      ]);
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const asked = start(p.email, from);
+      await vi.waitFor(
+        async () => {
+          const [found] = await withConn('migrator', 'tenant', (d) =>
+            d.query<{ n: number }>(
+              'select count(*)::int as n from pg_locks where not granted and $1 = any(pg_blocking_pids(pid))',
+              [me?.pid],
+            ),
+          );
+          expect(found?.n).toBeGreaterThan(0);
+        },
+        { timeout: 5000, interval: 25 },
+      );
+      for (const table of ['tenant.outbox', 'tenant.outbox_v2']) {
+        await c.query(
+          `update ${table} set created_at = now() where tenant_id = $1::uuid and id = any($2::uuid[])`,
+          [w.tenantId, events],
+        );
+      }
+      await c.query('commit');
+      return asked;
+    });
+    expect(waiting.status).toBe(200);
+    expect(await codesOf(p.id)).toBe(NETWORK_CODES);
+  });
+
   it('a person refused for the network is answered as anybody else, and nothing is logged', async () => {
     const [from] = networks(1) as [string];
     const spent = await person();
@@ -400,6 +441,30 @@ describe('a member gives a portal user their codes back', () => {
     expect((await reset(last.id, on)).status).toBe(200);
     await starts(last.email, ['198.51.100.70'], on);
     expect(await codesOf(last.id, on)).toBe(0);
+  });
+
+  it("gives no more of the tenant's two hundred", async () => {
+    const on = await workspace();
+    const [other, p] = [await person(on), await person(on)];
+    await starts(other.email, networks(1), on);
+    const [event] = await issuedTo(other.id, on);
+    // Copies of that event, as if other networks had asked for other people.
+    const ids = Array.from({ length: PORTAL_TENANT_CODES_PER_HOUR - 2 }, () => newId());
+    for (const table of ['tenant.outbox', 'tenant.outbox_v2']) {
+      await owned(
+        `insert into ${table}
+         select (jsonb_populate_record(o, jsonb_build_object('id', x.id,
+                   'payload', jsonb_build_object('portalUserId', x.id)))).*
+           from ${table} o, unnest($3::uuid[]) as x(id)
+          where o.tenant_id = $1::uuid and o.id = $2::uuid`,
+        [on.tenantId, event?.id, ids],
+        on,
+      );
+    }
+    expect((await reset(p.id, on)).status).toBe(200);
+    // The last of the two hundred, then none.
+    await starts(p.email, networks(2), on);
+    expect(await codesOf(p.id, on)).toBe(1);
   });
 
   it('works three times in an hour, also when asked at once; the refusal says so', async () => {
