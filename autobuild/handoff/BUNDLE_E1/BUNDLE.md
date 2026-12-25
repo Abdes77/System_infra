@@ -34,7 +34,7 @@ security line of `docs/BUILD_REPORT.md`: written again by their tools. Lock file
 | `packages/server-admin/src/tenant-lock.ts` | a comment only: the order of the shelf's lock and the meter's lock |
 | `tools/stripe-mock/server.mjs` | the stand-in keeps the planted objects of TAB2 and the meters of T06D |
 | `tools/contract-frozen.json` | one merge line for `packages/db/test/contract/platform-api.test.ts`; T06D's own merge line became a change record, because one hash can be a merge parent once |
-| `tools/accept/suites.json` | the floor of the browser run: 209, the larger number |
+| `tools/accept/suites.json` | the floor of the browser run: 209, the larger number; raised to 213 after the run below |
 
 Joins that were broken without a conflict, all repaired here (`docs/DECISIONS.md`, "Bundle E1"):
 
@@ -86,7 +86,8 @@ revenue (`should`, E1-F3).
 | frozen `--reviewed`, e2e-gate `--reviewed` | b16596432 | 0 |
 | All tests of the 16 touched packages and apps, and `tools` | b16596432 | 59,476 passed, 3 failed, 3,381 s; the three were tests the join left behind, repaired in 7f0bb9b15 (34 of 34 in their two files) |
 | K1 `--gate` | 7f0bb9b15 | 0 leaks, 4,062 cases, 137 of 137 tables, 322 of 322 procedures, 70 of 70 jobs; 254 s |
-| `pnpm verify` | 7f0bb9b15 | a first run was cut off after 1,004 s by a restart of the machine, with nothing red; it is no result |
+| `pnpm verify`, whole | a6b6c073c (the code of 7f0bb9b15 plus records) | exit 0 in 4,483 s; 127,724 passed, 77 skipped, 2,791 test files. An earlier start was cut off after 1,004 s by a restart of the machine and is no result |
+| `pnpm test:e2e`, whole | a6b6c073c | exit 0 in 2,326 s; 213 passed, none failed, none flaky. The acceptance floor for this suite is now 213 (main has 199) |
 
 T06D's own full runs, on 7611582a68 (its tree with main d4c2ca2bc), as its session reports them: `pnpm verify`
 exit 0 in 2,769 s (111,150 passed, 63 skipped); `pnpm test:e2e` exit 0 in 2,187 s; K1 0 leaks of 3,901 cases in
@@ -116,4 +117,8 @@ reverse order, and one begun before the restore point and committed after it, in
 
 ## Not verified here
 
-Still open when this was pushed: the whole `pnpm verify`, `pnpm test:e2e`, K1. The final head states the outcome.
+- K2 to K7, `kpi:meter`, `rehearse:tenant-restore` and everything against a live vendor were not run on the joined tree.
+- K1 has 0 leaks but took 254 s; the acceptance runner stops it at 240 s: not met on time. No limit was raised.
+- The browser suite took 2,326 s; its limit in the acceptance runner is 2,400 s, so the margin is thin.
+- Of the four callers repaired in b16596432, the test of the ad text was not cleanly seen red before the repair.
+- After b16596432, only the code of two tests changed (7f0bb9b15); after a6b6c073c, only records and the floor above.
