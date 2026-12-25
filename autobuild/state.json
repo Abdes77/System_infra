@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016RdqYjSk8pGBf5cNjvpq4C",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS03b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "67e82d002e3e4920de7fd4d83265ad1857b7163f",
+    "issued": false,
+    "issued_at": "2026-12-25T18:53:39Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -145,6 +154,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T12HS03b": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -179,6 +192,5 @@
     "T12HS19"
   ],
   "watchdog": "trig_01ASCpkdMoH1kVLoAZGyJw7S",
-  "runner_started_at": "2026-12-25T01:57:29Z",
-  "reason": "review notes into S04a, S04c, S09, S12, S19; merge of main"
+  "runner_started_at": "2026-12-25T01:57:29Z"
 }
