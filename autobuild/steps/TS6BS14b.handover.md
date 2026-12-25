@@ -84,3 +84,9 @@ For THREAT_MODEL:
 
 For FINDINGS:
 - For tracks TS6D and TS6E: a move or a restore that fills a database tests `state = 'active'` and the marks in its own statement, or holds `erp:db-create:<id>`, because a removal does not look at `hosting.tenants` again before it drops.
+
+## After the stop (25 December 2026, 20:57 UTC, by the orchestrator)
+
+Item 1 of what is left is done: the 18 gate files with `ERP_SLOW_TESTS=1`, on the code of c6f9be32fd, three runs one after the
+other, each exit 0, 395 tests passed, no unhandled rejection. Left: the decision on a new full `pnpm verify` (only one slow test
+file changed after the last), the report, `findings TS6BS14b`, `frozen`, the gate, the review.
