@@ -5,7 +5,7 @@ import { readCursor, writeCursor } from '../src/cursor.ts';
 import { readFigures, readSearchTerms } from '../src/figures.ts';
 import type { FiguresInput, WireContext, WireOperation, WireResponse } from '../src/wire.ts';
 import { jsonBody, readQuery, unknownNames } from './fields.ts';
-import { CONTEXT, expectRequest, fixturesOf, responseOf } from './fixtures.ts';
+import { CONTEXT, currencyWith, expectRequest, fixturesOf, responseOf } from './fixtures.ts';
 
 type Json = Record<string, unknown>;
 type Level = FiguresInput['level'];
@@ -70,10 +70,12 @@ const termRow = (metrics: Json = METRICS, more: Json = {}): Json => ({
   metrics,
   ...more,
 });
+// The mask of an answer about figures names the cost: one without it is of another question.
+const FIGURES_MASK = 'customer.id,segments.date,metrics.costMicros';
 const readDays = (results: unknown[], ctx: WireContext = CONTEXT) =>
-  readFigures.parse(ctx, figures('account'), answered({ results }));
+  readFigures.parse(ctx, figures('account'), answered({ fieldMask: FIGURES_MASK, results }));
 const readTerms = (results: unknown[], ctx: WireContext = CONTEXT) =>
-  readSearchTerms.parse(ctx, terms(), answered({ results }));
+  readSearchTerms.parse(ctx, terms(), answered({ fieldMask: 'customer.id', results }));
 
 // ---------- the fixtures ----------
 
@@ -181,7 +183,7 @@ describe('the cursor', () => {
   });
 
   it('does not go on with the page it just read', () => {
-    const more = { nextPageToken: 'ExamplePageToken0002' };
+    const more = { fieldMask: FIGURES_MASK, nextPageToken: 'ExamplePageToken0002' };
     const cursor = (stage: string) => writeCursor(stage, more.nextPageToken);
     const why = unreadable('nextPageToken is the one that was sent');
     const input = figures('ad', { cursor: cursor('ad') });
@@ -219,17 +221,18 @@ describe('a cost', () => {
   });
 
   it.each([
-    [0, '499999', 0],
-    [0, '500000', 1],
-    [2, '4999', 0],
-    [2, '5000', 1],
-    [2, '14999', 1],
-    [2, '15000', 2],
-    [3, '499', 0],
-    [3, '500', 1],
-    [3, '1234500', 1235],
-  ])('is rounded half up with %s digits: %s is %s', (currencyDigits, costMicros, spendMinor) => {
-    const ctx = { ...CONTEXT, currencyDigits };
+    [0, '0', 0],
+    [0, '1', 1],
+    [0, '499999', 1],
+    [0, '1000000', 1],
+    [2, '4999', 1],
+    [2, '10000', 1],
+    [2, '10001', 2],
+    [2, '12340000', 1234],
+    [3, '499', 1],
+    [3, '1234001', 1235],
+  ])('is rounded up with %s digits: %s is %s', (currencyDigits, costMicros, spendMinor) => {
+    const ctx = { ...CONTEXT, ...currencyWith(currencyDigits) };
     const metrics = { ...METRICS, costMicros };
     const items = [expect.objectContaining({ spendMinor })];
     const answer = { ok: true, value: { items, nextCursor: null } };
@@ -260,7 +263,7 @@ describe('the other metrics', () => {
     [3, 1.0005, 1001],
   ])('have a value in the currency, with %s digits %s is %s', (currencyDigits, value, minor) => {
     const row = dayRow({ ...METRICS, conversionsValue: value });
-    expect(readDays([row], { ...CONTEXT, currencyDigits })).toMatchObject({
+    expect(readDays([row], { ...CONTEXT, ...currencyWith(currencyDigits) })).toMatchObject({
       ok: true,
       value: { items: [{ valueMinor: minor }] },
     });
@@ -344,12 +347,10 @@ function report(below: (count: number) => number, level: Level, from: string) {
       // The numbers are the same in both stages: only the form of the id tells them apart.
       const number = String(501 + Math.floor(row / 21));
       const day = `2026-12-${String((row % 21) + 1).padStart(2, '0')}`;
-      // Every third cost ends at or beside the half of a unit with 0, 2 or 3 digits.
-      const half = BigInt([500_000, 5_000, 500][below(3)] as number);
+      // Every third cost is a whole number of units with 0, 2 or 3 digits, or a millionth above.
+      const unit = BigInt([1_000_000, 10_000, 1_000][below(3)] as number);
       const micros =
-        below(3) === 0
-          ? BigInt(below(1000)) * half * 2n + half - BigInt(below(2))
-          : BigInt(below(90_000_000));
+        below(3) === 0 ? BigInt(below(1000)) * unit + BigInt(below(2)) : BigInt(below(90_000_000));
       const object = second
         ? { assetGroup: { id: number } }
         : { adGroup: { id: '222' }, adGroupAd: { ad: { id: number } } };
@@ -361,6 +362,7 @@ function report(below: (count: number) => number, level: Level, from: string) {
       spent.push({ id: second ? group : own, day, micros });
     }
     pages.push({
+      fieldMask: FIGURES_MASK,
       ...(results.length > 0 ? { results } : {}),
       ...(page < pageCount - 1 ? { nextPageToken: `${from}-${page + 1}` } : {}),
     });
@@ -377,7 +379,7 @@ it(`loses no row of ${PAGES} generated pages, over both stages, and counts none 
   for (let run = 0; read < PAGES; run += 1) {
     const level = TWO_STAGES[run % 2] as Level;
     const currencyDigits = [0, 2, 3][below(3)] as number;
-    const ctx = { ...CONTEXT, currencyDigits };
+    const ctx = { ...CONTEXT, ...currencyWith(currencyDigits) };
     const google = new Map(
       [level === 'ad' ? 'ad_group_ad' : 'ad_group', 'asset_group'].map((from) => [
         from,
@@ -406,13 +408,13 @@ it(`loses no row of ${PAGES} generated pages, over both stages, and counts none 
       expect(read, 'the pages do not end').toBeLessThan(PAGES + 20);
     } while (cursor !== null);
 
-    // Half up, worked out here again and not with the function of the package.
+    // Up, worked out here again and not with the function of the package.
     const unit = 10n ** BigInt(6 - currencyDigits);
     const wanted = [...google.values()].flatMap(({ spent }) =>
       spent.map(({ id, day, micros }) => ({
         id,
         day,
-        spendMinor: Number((micros * 2n + unit) / (unit * 2n)),
+        spendMinor: Number(micros / unit) + (micros % unit > 0n ? 1 : 0),
       })),
     );
     expect(got).toEqual(wanted);
@@ -430,7 +432,11 @@ it(`loses no row of ${PAGES} generated pages, over both stages, and counts none 
 
 it('reads the second stage also when the first had no rows', () => {
   for (const level of TWO_STAGES) {
-    const answer = readFigures.parse(CONTEXT, figures(level), answered({}));
+    const answer = readFigures.parse(
+      CONTEXT,
+      figures(level),
+      answered({ fieldMask: FIGURES_MASK }),
+    );
     if (!answer.ok) throw new Error(answer.error.message);
     expect(answer.value.items).toEqual([]);
     const next = readCursor(answer.value.nextCursor as string, ['asset_group']);

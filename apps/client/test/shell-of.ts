@@ -1,5 +1,5 @@
 // `me.shell` as the server answers it for a test's user: the entries of the settings pages, each
-// only with its feature and grant (packages/server/src/procedures/*.ts), and the menu entry
+// only with its feature and grant (`null`: every member) (packages/server/src/procedures/*.ts), and the menu entry
 // "Settings" while the list is not empty.
 interface Who {
   features: readonly string[];
@@ -35,12 +35,13 @@ const SETTINGS = [
   ],
   ['imports', 'imports:menu', '/settings/imports', 'imports.scheduled', 'config.edit.workflows'],
   ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
+  ['voice', 'assistant:voice.page.menu', '/settings/voice', 'assistant.voice', null],
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
 ] as const;
 
 export function shellFor({ features, grants }: Who) {
   const settings = SETTINGS.flatMap(([key, labelKey, to, feature, grant]) =>
-    (feature === 'core' || features.includes(feature)) && grants[grant] === true
+    (feature === 'core' || features.includes(feature)) && (grant === null || grants[grant] === true)
       ? [{ key, labelKey, to }]
       : [],
   );

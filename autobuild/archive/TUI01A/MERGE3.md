@@ -65,3 +65,37 @@ Left as it is: `views/settings/parts/PageFrame.tsx` (TUI06) draws its own title,
 - `autobuild/FINDINGS.md`: both sides; TUI06-close-12, 13 and 14 stood twice, the repaired lines stay.
 - `docs/BUILD_REPORT.md`: both sides' sections.
 - Everything else merged by itself.
+
+## Third step: 55b4bd86f (pull request 250, bundle E1: nine tracks)
+
+Not reviewed yet. Merge base `2301e79ba`. "Main" is again the other parent. Twelve conflicts:
+
+- `apps/client/src/router.tsx`: our structure; main's one new route, `/settings/voice`, is found by file now.
+- `apps/client/src/views/shell.tsx`: ours. The bundle added one thing to it, the user-menu entry `voice` (below).
+- `packages/server/src/procedures/settings.ts`: both. Main's `refuseStaffOnRecordings` and its error mapping unchanged, our entry `navigation` kept.
+- `autobuild/kpi.json`: main's.
+- `autobuild/FINDINGS.md`: both, main's lines first; TUI06-close-12, 13 and 14 stand once, as we had them (repaired).
+- `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/HOWTO.md`, `docs/KPI_LOG.md`, `autobuild/FABLE_OWED.md`, `autobuild/UI_DEFERRED.md`: both sides, main's lines first. Compared line by line: nothing either side added is lost. One line for this merge added to `docs/DECISIONS.md`.
+
+Brought over:
+
+| Key | Feature | Right | Before (main) | After |
+| --- | --- | --- | --- | --- |
+| `voice` (Settings, "Voice", order 98) | `assistant.voice` | none: every member | A route, and an entry in the user menu for every member with the feature. | `apps/client/src/screens/settings.voice.tsx`; entry in `packages/server/src/procedures/voice.ts`, as TAS3's own brief wrote down for this case (`autobuild/archive/TAS3/steps/TAS3S06b.md`, "Where it hangs"). |
+
+Who may open the page or call a procedure is as before. **New: with this feature every member has "Settings" in the menu**, also one who has no other setting; it lists "Voice" alone. It is the first entry in Settings without a right. The icon is `message-circle`: the list has no microphone, and none was added. The bundle has no other new route, menu entry or address of the client.
+
+Joins repaired, and existing tests changed:
+
+1. `packages/server/test/shell/entries.test.ts`, `apps/client/test/shell-of.ts`: the new entry, on, off and alone, for each role and each grant.
+2. `apps/client/test/voice-settings.test.tsx`, "shows the not-found page and asks nothing when the feature is off": red, because our not-found page has a head with `data-slot`, and the test allowed none at all. It now allows those of that head only; the calls it forbids are as before.
+3. `e2e/a11y/voice.spec.ts`: goes to the page through Settings (`openSettings`) in place of the user menu.
+4. `docs/ARCHITECTURE.md`, "Browser headers and the page": where the entry stands.
+
+For the reviewer: `procedures/voice.ts` (`git diff 55b4bd86f HEAD` shows only the import and the entry) and `procedures/settings.ts` (only the import and `navigation`); that an entry without a right is meant here, and that a support session, which also sees the entry, still gets neither the switch nor a recording (the page and the server refuse, unchanged). E1-F5 (the voice page does not write late answers through `ownCache`) came with the bundle and is open.
+
+Checked on the merged code: `pnpm db:setup`, `pnpm db:migrate` (11 files applied); `pnpm typecheck`, `pnpm lint`, `node tools/verify.mjs --only check` (42 checks); `e2e-gate.mjs --reviewed`, `report.mjs --extras`; one vitest call over `apps/client/test packages/runtime/test/{nav,assistant} packages/i18n packages/server/test/{shell,assistant,voice}`, `procedures/settings-module`, `billing-stage/matrix`, `crm-template-reach` and `tools/bundle`: 115 files, 2,233 passed, 1 skipped, 1 red (number 2 above), which passes after its repair with the other voice test file (40 passed). In a browser, `e2e/a11y/voice.spec.ts` (changed) and `e2e/skeleton.spec.ts` (a member of gallery, who now has "Settings"): 5 passed. First load of the client: **344.12 kB** of 350.
+
+`frozen.mjs --reviewed` looks for the merge commits that three record lines of the bundle name, so it can pass only once this merge is committed; it was run after the commit.
+
+NOT run: the whole verify, the whole browser suite, `test:pwa`, any KPI.
