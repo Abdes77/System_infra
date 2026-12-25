@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-tup5",
-  "branch": "claude/final-build-tup5-e",
+  "branch": "claude/final-build-tup5-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99PJznzbAJRwRLe4tm",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiYTuMBQvD7vyTe5LA",
   "requirements": {
     "Q47.1": "Whose rows: the branded PersonalUser with one constructor, ownRows and ownColumns, the makers in makers.ts, the named statements that do not go by one user",
     "Q47.2": "The attack from the next desk: a second user of the same tenant and role gets what a wrong id gets, with a control that the owner is served",
