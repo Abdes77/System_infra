@@ -31,7 +31,7 @@ const run = (cmd, args) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', m
 
 /** The requests of the package, by the step that builds them. */
 const KEYS = {
-  TPO12S03: ['accounts', 'places', 'post.standard', 'post.call', 'post.offer', 'post.event'],
+  TPO12S03: ['accounts', 'places', 'place', 'post.standard', 'post.call', 'post.offer', 'post.event'],
   TPO12S05: ['look.one', 'look.list', 'edit', 'remove'],
 };
 const ALL = Object.values(KEYS).flat();
@@ -40,7 +40,7 @@ const ALL = Object.values(KEYS).flat();
 const TESTS = {
   TPO12S02: { 'pure.test.ts': 15, 'request.test.ts': 20, 'read.test.ts': 20, 'recorded.test.ts': 1, 'recorded/run.test.ts': 15 },
   TPO12S02b: { 'errors.test.ts': 40 },
-  TPO12S03: { 'accounts.test.ts': 20, 'account-of.test.ts': 25, 'post.test.ts': 35 },
+  TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 40 },
   TPO12S06b: { 'whole.test.ts': 20, 'broken.test.ts': 10 },
@@ -48,7 +48,7 @@ const TESTS = {
 const ORDER = Object.keys(TESTS);
 
 /** The answers `## Errors` of the research page must have a row for. */
-const CODES = ['401 UNAUTHENTICATED', '403 PERMISSION_DENIED', '403 quota 0', '429 quota 0', '429 RESOURCE_EXHAUSTED', '404 NOT_FOUND', '404 NOT_FOUND at create', '400 INVALID_ARGUMENT', '400 FAILED_PRECONDITION', '409', '408', '5xx', '2xx with error'];
+const CODES = ['401 UNAUTHENTICATED', '403 PERMISSION_DENIED', '403 quota 0', '429 quota 0', '429 RESOURCE_EXHAUSTED', '404 NOT_FOUND', '404 NOT_FOUND at create', '404 NOT_FOUND of a place', '400 INVALID_ARGUMENT', '400 FAILED_PRECONDITION', '409', '408', '5xx', '2xx with error'];
 /** Google's documentation: the only addresses this track opens. */
 const PAGE = /^https:\/\/(?:developers\.google\.com|support\.google\.com|docs\.cloud\.google\.com|google\.aip\.dev)\//;
 /** First cells of the tables `## Limits` and `## States`. */
@@ -86,7 +86,9 @@ function rowNameOf(key, { status, body }) {
   if (error === null || typeof error !== 'object') return null;
   const isNoQuota = Array.isArray(error.details) && error.details.some((d) => d?.metadata?.quota_limit_value === '0');
   if (isNoQuota) return `${status} quota 0`;
-  return `${status} ${error.status}${status === 404 && key.startsWith('post.') ? ' at create' : ''}`;
+  // The page of the plain row speaks of a post: a create and a place asked by its name have rows of their own.
+  const where = key === 'place' ? ' of a place' : key.startsWith('post.') ? ' at create' : '';
+  return `${status} ${error.status}${status === 404 ? where : ''}`;
 }
 /** Every recorded file says of its source what the research page says: its section, or its row in `## Errors`. */
 function marks() {

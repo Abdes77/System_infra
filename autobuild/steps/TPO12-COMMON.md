@@ -26,9 +26,9 @@ Track TPO12 builds `packages/posts-wire-google` (`@erp/posts-wire-google`): pure
     src/index.ts        exports exactly `google`, a `PostWire` (from TPO12S05 on; `export {}` before)
     src/constants.ts    the three hosts            src/json.ts time.ts read.ts request.ts    TPO12S02        src/errors.ts    TPO12S02b
     src/accounts.ts account-of.ts post.ts   TPO12S03       src/look.ts change.ts   TPO12S05
-    test/recorded/<key>/{request,answer*,error*}.json      one folder for each of the 10 keys
+    test/recorded/<key>/{request,answer*,error*}.json      one folder for each of the 11 keys
 
-The keys: `accounts`, `places`, `post.standard`, `post.call`, `post.offer`, `post.event`, `look.one`, `look.list`, `edit`, `remove`.
+The keys: `accounts`, `places`, `place`, `post.standard`, `post.call`, `post.offer`, `post.event`, `look.one`, `look.list`, `edit`, `remove`.
 
 ## 3. Recorded answers (the KPI TPO12-K1)
 
@@ -40,7 +40,7 @@ A step that builds a request adds, in `test/recorded/requests.ts`, `{ build, rea
 
 Where `page`, `read` and `confirmed` come from, all in `docs/research/posting-google.md`; false needs a `note`:
 
-- `request.json`, `answer.json`: the key's section. `error-<case>.json`: **the row of that answer in `## Errors`, never the key's section**; an answer without a row is `false`.
+- `request.json`, `answer.json`: the key's section. **`place` has none until TPO12S06a writes it**: until then page and day come from the brief of TPO12S03, and its `request.json` and `answer.json` are `false`. `error-<case>.json`: **the row of that answer in `## Errors`, never the key's section**; an answer without a row is `false`.
 - `answer-<case>.json` is a variant we made up: always `false`, with a note that says what is made up. The run refuses `true` there.
 - Mode `step` of the check script compares every file with its section or row (the tests of the package may not read `docs/`): a `true` that the row does not have, or another page, fails.
 
