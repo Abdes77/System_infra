@@ -45,6 +45,7 @@ export {
   importScheduleDefinitionSchema,
 } from './contract/import-schedules.ts';
 export { contract, type TenantContract } from './contract/index.ts';
+export { type MeShell, shellSchema } from './contract/me.ts';
 export {
   PORTAL_USER_NAME_MAX,
   PORTAL_USER_STATUSES,
@@ -52,6 +53,7 @@ export {
   type PortalUserRow,
   portalUserRowSchema,
 } from './contract/portal-users.ts';
+export { shellModuleSchema } from './contract/shell.ts';
 export * from './errors.ts';
 export {
   type ContractJson,

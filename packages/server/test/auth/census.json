@@ -56,6 +56,7 @@
   { "model": "verification", "operation": "clearCode", "key": "id" },
   { "model": "verification", "operation": "consumeOne", "key": "id" },
   { "model": "verification", "operation": "count", "key": "identifier" },
+  { "model": "verification", "operation": "countAmount", "key": "identifier" },
   { "model": "verification", "operation": "countRequest", "key": "identifier" },
   { "model": "verification", "operation": "create", "key": "id" },
   { "model": "verification", "operation": "delete", "key": "identifier" },

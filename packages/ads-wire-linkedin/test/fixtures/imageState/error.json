@@ -1,0 +1,31 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: the page shows this message for 403, without a code.",
+  "ctx": {},
+  "input": {
+    "imageId": "C4E10AQFn10_iWtK-xVA"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Accessing this image resource is forbidden. Please check your permissions for this resource",
+      "status": 403
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied",
+      "class": "permission",
+      "code": "403",
+      "message": "Accessing this image resource is forbidden. Please check your permissions for this resource"
+    }
+  }
+}

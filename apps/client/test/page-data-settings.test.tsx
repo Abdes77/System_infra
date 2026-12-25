@@ -12,7 +12,9 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileAppFirst } from './compile-app.ts';
+import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -231,27 +233,28 @@ const GRANTS = {
   'config.edit.roles': false,
   'config.publish': false,
 };
-const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'a@b.c', name: 'A' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: GRANTS,
-  features: [
-    'core',
-    'schedule.core',
-    'org.units',
-    'device.copy',
-    'money.entities',
-    'money.currencies',
-    'imports.scheduled',
-  ],
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  ...over,
-});
+const meOf = (over: Record<string, unknown> = {}) =>
+  withShell({
+    user: { id: 'u1', email: 'a@b.c', name: 'A' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: GRANTS,
+    features: [
+      'core',
+      'schedule.core',
+      'org.units',
+      'device.copy',
+      'money.entities',
+      'money.currencies',
+      'imports.scheduled',
+    ],
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    ...over,
+  });
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
   shell: {
@@ -454,7 +457,7 @@ async function mountApp(path: string, spec: PageSpec = PAGES[0] as PageSpec) {
   const { router } = await import('../src/router.tsx');
   // Settings, Scheduling is a chunk of its own: taken in here, as the other pages' code comes with
   // the router. The wait for such a chunk is page-data-chunks.test.tsx's to prove.
-  await import('../src/views/settings/scheduling.tsx');
+  await import('../src/screens/settings.scheduling.tsx');
   goOn();
   fake.emit = () => emitAppEvent('unauthenticated');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
@@ -559,17 +562,11 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   await import('../src/views/settings/imports.tsx');
 }
 
-beforeAll(async () => {
-  // The first import of the app and of the page held as a chunk compiles them, which takes most
-  // of a test's time limit when nothing is cached. The hook has a limit of its own for it.
-  vi.stubGlobal('__BUILD_ID__', 'test');
-  vi.stubGlobal('__APP_ENV__', 'test');
-  await import('@erp/i18n');
-  await import('react-dom/client');
-  await import('../src/router.tsx');
-  await vi.importActual('../src/views/settings/organisation.tsx');
-  vi.unstubAllGlobals();
-});
+compileAppFirst(
+  () => vi.importActual('../src/views/settings/organisation.tsx'),
+  () => import('../src/screens/settings.staff-access.tsx'),
+  () => import('../src/screens/settings.scheduling.tsx'),
+);
 
 beforeEach(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
@@ -603,8 +600,9 @@ describe('the organisation, staff access, device, billing and legal-entities rou
       const shell = app.shell();
 
       await app.go(spec.path);
-      // Neither the data nor the chunk is there: the welcome page and the shell stay.
-      expect(fake.counts[spec.call], spec.name).toBe(1);
+      // Neither the data nor the chunk is there: the welcome page and the shell stay. The staff
+      // access page's own chunk is not held: its data is asked once the chunk has come.
+      await vi.waitFor(() => expect(fake.counts[spec.call], spec.name).toBe(1));
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();
       expect(app.resolved(), spec.name).toBe('/');

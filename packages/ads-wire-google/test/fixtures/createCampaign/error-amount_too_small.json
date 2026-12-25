@@ -1,0 +1,82 @@
+{
+  "page": "https://developers.google.com/google-ads/api/data/codes-formats",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The refusal of `build-refused-amount_too_small`, whatever came back (Q41.606). Code, field and message are the wire's own.",
+  "context": {
+    "currency": "RSD",
+    "timeZone": "Europe/Belgrade"
+  },
+  "input": {
+    "name": "Spring search [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "search",
+    "goal": "visits",
+    "status": "paused",
+    "dailyMinor": 99,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 250
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        },
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["fr"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": ["free repair", "jobs"],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00302"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "amount_too_small",
+      "message": "The amount is below the smallest one Google bills here.",
+      "retryAfterMs": null,
+      "field": "dailyMinor",
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -47,8 +47,34 @@
     "useAnotherEmail": "Use another email"
   },
   "shell": {
+    "ask": "Ask",
+    "settings": {
+      "menu": "Settings",
+      "all": "All settings",
+      "administration": "Administration"
+    },
+    "modules": {
+      "notInPlan": "Not in your plan",
+      "notInTrial": "Not in the free trial",
+      "locked": "Modules that are not in the plan",
+      "lockedHelp": "Whether a member who could use such a module sees it with a lock, or does not see it at all.",
+      "show": "Show with a lock",
+      "hide": "Hide",
+      "trialNote": "This is part of your plan. It opens when the trial ends and the plan is paid.",
+      "plans": "Plans with this module",
+      "perMonth": "{{price}} per person and month",
+      "perYear": "{{price}} per person and year",
+      "priceOnRequest": "Price on request",
+      "current": "You pay now: {{price}}",
+      "seePlans": "See plans",
+      "ask": "Ask {{name}}",
+      "askAdmin": "Ask your administrator",
+      "loadFailed": "This could not be loaded.",
+      "retry": "Try again"
+    },
     "navigation": {
       "label": "Navigation",
+      "waiting": "Something is waiting",
       "menu": "Navigation",
       "title": "Navigation",
       "intro": "Choose how people move around the workspace. The desktop and the phone are set apart.",
@@ -92,6 +118,7 @@
     "workspaceOpenFailed": "The workspace could not be opened. Try again.",
     "appTitle": "Workspace",
     "welcome": "Welcome to {{name}}",
+    "nothingSetUp": "Nothing has been set up for you here yet. An admin of the workspace can do that.",
     "error": "Something went wrong",
     "blockUnknown": "This block cannot be shown: the block type \"{{type}}\" is unknown.",
     "blockMigrate": "This block cannot be shown: its settings could not be upgraded.",
@@ -279,6 +306,7 @@
     },
     "domain": {
       "menu": "Domain",
+      "about": "Let your workspace answer on your company's own domain, such as app.example.com, instead of its address on the platform.",
       "title": "Custom domain",
       "intro": "Let this workspace answer on your own domain. Enter the domain, create the DNS record shown below at your DNS provider, then verify.",
       "loading": "Loading domains…",
@@ -3483,7 +3511,10 @@
     "origin": {
       "manual": "Written by a person",
       "website": "From the website",
-      "import": "Imported"
+      "import": "Imported",
+      "file": "From a file",
+      "public": "From a public page",
+      "answer": "Answered by the business"
     },
     "sourceStatus": {
       "idle": "Not read yet",
@@ -3535,7 +3566,19 @@
       "tls": "The website has no valid secure connection.",
       "too_many_redirects": "The page sends the reader on too many times.",
       "credentials_in_url": "An address with a user name or password cannot be read.",
-      "too_long": "The address is too long (300 characters at most)."
+      "too_long": "The address is too long (300 characters at most).",
+      "ai_off": "The website was read. Its text was not turned into facts, because the setting \"What the AI may be sent\" is off.",
+      "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
+      "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered."
+    },
+    "settings": {
+      "aiSends": "What the AI may be sent",
+      "aiSendsHelp": "Off: no fact goes to the AI, and the website is not turned into facts. Facts for everyone: only facts everyone may know. Internal facts too: also internal facts, only for the assistant your own people use.",
+      "aiSendsModes": {
+        "off": "Off",
+        "public": "Facts for everyone",
+        "all": "Internal facts too"
+      }
     }
   },
   "limits": {
@@ -3555,6 +3598,9 @@
       "other": "This workspace has reached a usage limit.",
       "datasources": {
         "calls_month": "This month's calls to outside systems are used up. Try again next month, or ask your administrator for a higher limit."
+      },
+      "voice": {
+        "seconds_month": "This workspace has used its voice allowance for this month."
       }
     }
   },
@@ -4916,6 +4962,45 @@
       "formatOption": {
         "json": "JSON",
         "csv": "CSV"
+      }
+    }
+  },
+  "assistant": {
+    "voice": {
+      "keepRecordings": "Keep voice recordings",
+      "keepRecordingsHelp": "When this is on, voice recordings are kept for 30 days and then removed from the app. Only the person who spoke can see and remove them. Administrators can see in the audit log who was recorded and when, but never the sound. A copy of a removed recording can stay in the backup for up to 30 more days. Restoring the workspace to an earlier moment switches this off. When this is off, no recording is kept.",
+      "page": {
+        "menu": "Voice",
+        "title": "Voice",
+        "intro": "See whether this workspace keeps voice recordings, and remove your own.",
+        "support": "Voice recordings are only for the person who spoke. They are not shown while staff are signed in as this person.",
+        "retry": "Try again",
+        "settingHeading": "For the whole workspace",
+        "settingLoading": "Loading the setting…",
+        "settingLoadFailed": "The setting could not be loaded.",
+        "switchingOff": "After you switch this off, no new recordings are kept. The ones already there stay until their last day, unless the person who spoke removes them.",
+        "saving": "Saving…",
+        "saved": "Saved.",
+        "saveFailed": "The change could not be saved.",
+        "conflict": "Someone else changed this setting. You now see the newest value.",
+        "recordings": "Your recordings",
+        "keepingOn": "This workspace keeps voice recordings for 30 days. Only you can see and remove yours. They cannot be played. Administrators can see that you were recorded and when, but never the sound.",
+        "keepingOff": "This workspace keeps no voice recordings.",
+        "keepingOffLeft": "This workspace keeps no new voice recordings. The ones below stay until their last day, unless you remove them.",
+        "loading": "Loading your recordings…",
+        "loadFailed": "Your recordings could not be loaded.",
+        "empty": "You have no kept recordings.",
+        "recorded": "Recorded",
+        "lastDay": "Last day",
+        "loadMore": "Load more",
+        "more": "Recordings now in the list: {{shown}}",
+        "remove": "Remove",
+        "removing": "Removing…",
+        "removeTitle": "Remove this recording?",
+        "removeText": "The recording of {{when}} will be removed from the app. You cannot get it back. A copy can stay in the backup for up to 30 more days.",
+        "removed": "The recording was removed.",
+        "gone": "The recording is no longer there.",
+        "removeFailed": "The recording could not be removed."
       }
     }
   }

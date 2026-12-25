@@ -27,6 +27,7 @@ const EXPERIMENT_TABLE_RIGHTS: Readonly<Record<string, readonly string[]>> = {
   experiment_events: [],
   experiment_index: [],
   experiment_switches: [],
+  experiment_totals: [],
   experiment_units: [],
   experiments: [],
 };

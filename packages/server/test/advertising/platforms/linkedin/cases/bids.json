@@ -1,0 +1,1148 @@
+{
+  "about": "Which bid leaves for which goal (Q41.1592; money). The wire guesses the goal from the strategy; the binding sends only what gives the same three fields as creating with that goal. given.goal null: a person's campaign. expect.sent is the bid that is given to setBid, or null; expect.refused the code, or null. The amounts are minor units: 450 for one click, 6,000 for one lead.",
+  "cases": [
+    {
+      "id": "bids-1",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: as many leads as possible",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-2",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: a target cost",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-3",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: as many clicks as possible becomes what the create sends",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "why": "createAdGroup writes MAX_LEAD for max_clicks without a limit and the goal leads; setBid writes MAX_LEAD only for max_conversions."
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-4",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: a limit for one click",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-5",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: a limit for one click",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-6",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: a limit for one click",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-7",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: a limit for one click",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-8",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: a limit for one click",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-9",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: as many clicks as possible",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-10",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: as many results as possible becomes what the create sends",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "why": "createAdGroup writes MAX_CLICK for max_conversions with this goal; setBid would write MAX_LEAD."
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-11",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: a target cost",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        },
+        "why": "setBid would write the fields of the goal leads."
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-12",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: as many clicks as possible",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-13",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: as many results as possible becomes what the create sends",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "why": "createAdGroup writes MAX_CLICK for max_conversions with this goal; setBid would write MAX_LEAD."
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-14",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: a target cost",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        },
+        "why": "setBid would write the fields of the goal leads."
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-15",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: as many clicks as possible",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-16",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: as many results as possible becomes what the create sends",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "why": "createAdGroup writes MAX_CLICK for max_conversions with this goal; setBid would write MAX_LEAD."
+      },
+      "expect": {
+        "sent": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        },
+        "refused": null
+      }
+    },
+    {
+      "id": "bids-17",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: a target cost",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        },
+        "why": "setBid would write the fields of the goal leads."
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-18",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: as many clicks as possible",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-19",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: as many results as possible",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-20",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: a target cost",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-21",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: max_clicks with a target, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-22",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: max_clicks with a limit and a target, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-23",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: max_clicks with a limit of 0, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 0
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-24",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: max_conversions with a limit for one click, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-25",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: max_conversions with a target, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-26",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: target_cost without its target, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-27",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: target_cost with a target of 0, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 0,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-28",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "leads: target_cost with a limit for one click, which no row has",
+      "given": {
+        "goal": "leads",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-29",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: max_clicks with a target, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-30",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: max_clicks with a limit and a target, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-31",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: max_clicks with a limit of 0, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 0
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-32",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: max_conversions with a limit for one click, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-33",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: max_conversions with a target, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-34",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: target_cost without its target, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-35",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: target_cost with a target of 0, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 0,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-36",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "visits: target_cost with a limit for one click, which no row has",
+      "given": {
+        "goal": "visits",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-37",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: max_clicks with a target, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-38",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: max_clicks with a limit and a target, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-39",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: max_clicks with a limit of 0, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 0
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-40",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: max_conversions with a limit for one click, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-41",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: max_conversions with a target, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-42",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: target_cost without its target, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-43",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: target_cost with a target of 0, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 0,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-44",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "calls: target_cost with a limit for one click, which no row has",
+      "given": {
+        "goal": "calls",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-45",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: max_clicks with a target, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-46",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: max_clicks with a limit and a target, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-47",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: max_clicks with a limit of 0, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 0
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-48",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: max_conversions with a limit for one click, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-49",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: max_conversions with a target, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-50",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: target_cost without its target, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-51",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: target_cost with a target of 0, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 0,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-52",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "sales: target_cost with a limit for one click, which no row has",
+      "given": {
+        "goal": "sales",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-53",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: max_clicks with a target, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-54",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: max_clicks with a limit and a target, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-55",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: max_clicks with a limit of 0, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_clicks",
+          "targetMinor": null,
+          "maxClickMinor": 0
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-56",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: max_conversions with a limit for one click, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": null,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-57",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: max_conversions with a target, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "max_conversions",
+          "targetMinor": 6000,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-58",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: target_cost without its target, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": null,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-59",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: target_cost with a target of 0, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 0,
+          "maxClickMinor": null
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    },
+    {
+      "id": "bids-60",
+      "step": "TADL2S06a",
+      "from": "Q41.1592",
+      "title": "no goal known: target_cost with a limit for one click, which no row has",
+      "given": {
+        "goal": null,
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 6000,
+          "maxClickMinor": 450
+        }
+      },
+      "expect": {
+        "sent": null,
+        "refused": "bid_not_for_goal"
+      }
+    }
+  ]
+}
