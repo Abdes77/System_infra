@@ -116,12 +116,13 @@ it('hands the page of the list of accounts to the request and to the reading', (
 });
 
 it('is unclear, and never throws, when a plan has lost its account after a sending', () => {
-  const lost = { ...plan, account: null as never };
-  const answered = google.readPublish(post('LIVE'), lost, { kind: 'prepared' } as never);
-  expect(answered).toEqual({
-    ok: false,
-    error: { class: 'unclear', code: 'unreadable', retryAfterMs: null },
-  });
+  for (const lost of [{ ...plan, account: null as never }, null as never]) {
+    const answered = google.readPublish(post('LIVE'), lost, { kind: 'prepared' } as never);
+    expect(answered).toEqual({
+      ok: false,
+      error: { class: 'unclear', code: 'unreadable', retryAfterMs: null },
+    });
+  }
   const facts = google.readFacts?.(post('LIVE'), null as never);
   expect(facts?.ok).toBe(false);
 });

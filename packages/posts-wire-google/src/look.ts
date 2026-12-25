@@ -70,14 +70,16 @@ function holdsWhole(link: string, code: string): boolean {
  * The address that holds our code as a whole; else one that holds it at all; else the first one there is.
  * An offer has its own in another member.
  */
-function linkOf(entry: unknown, code: string | null): string | null {
+function linkOf(entry: unknown, code: unknown): string | null {
   const links = [
     webAddress(at(entry, 'callToAction', 'url')),
     webAddress(at(entry, 'offer', 'redeemOnlineUrl')),
   ].filter((link) => link !== null);
-  if (code === null) return links[0] ?? null;
-  const whole = links.find((link) => holdsWhole(link, code));
-  return whole ?? links.find((link) => link.includes(code)) ?? links[0] ?? null;
+  // A reader never throws: a code that is no text is none, and a pattern is made only of one that stands
+  // in an address, so it is never longer than that.
+  const holding = typeof code === 'string' ? links.filter((link) => link.includes(code)) : [];
+  const whole = holding.find((link) => holdsWhole(link, code as string));
+  return whole ?? holding[0] ?? links[0] ?? null;
 }
 
 /** An entry of the list; null: it cannot be read, and may be the post that is looked for. */

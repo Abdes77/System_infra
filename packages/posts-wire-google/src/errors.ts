@@ -133,32 +133,37 @@ function isChanged(json: unknown, sent: WireRequest): boolean {
  * `not_found` says anything about the sending before it: the post may have been made all the same.
  *
  * `sent`: the request that is answered. A change is done only when the answer names the post and the new
- * words, a removal only when the answer is exactly the empty object and the request names a post of ours:
- * nothing else proves it. A `sent` that is no request of the wire is `unclear` too.
+ * words, a removal only when the answer is exactly the empty object: nothing else proves it. A `sent` that
+ * is no request of the wire is never done, and never `not_found` either: after a removal that means the
+ * post is gone, and a 404 to another address says nothing of a post of ours.
  */
 export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
   const error = errorIn(r);
-  if (error !== null || sent === undefined) return error;
-  return isDone(r, sent) ? null : errorFor('unclear', 'unreadable');
+  if (sent === undefined || (error !== null && error.class !== 'not_found')) return error;
+  if (!isOfWire(sent)) return errorFor('unclear', 'unreadable');
+  return error !== null || isDone(r, sent) ? error : errorFor('unclear', 'unreadable');
 }
 
-/** Whether a good answer proves that `sent` was done. `errorIn` has found a JSON object in `r`. */
-function isDone(r: WireResponse, sent: unknown): boolean {
-  if (!isJsonObject(sent)) return false;
-  const request = sent as unknown as WireRequest;
-  const json = readJson(r.body);
-  switch (request.method) {
-    case 'PATCH':
-      return isChanged(json, request);
-    case 'DELETE':
-      return postAt(request.url) !== null && Object.keys(json as object).length === 0;
+/** Whether `sent` is a request with a method of the wire, and a change or a removal is one of a post. */
+function isOfWire(sent: unknown): sent is WireRequest {
+  switch (at(sent, 'method')) {
     case 'GET':
     case 'POST':
-      // Read and create have readers of their own.
       return true;
+    case 'PATCH':
+    case 'DELETE':
+      return postAt(at(sent, 'url')) !== null;
     default:
       return false;
   }
+}
+
+/** Whether a good answer proves that `sent` was done. `errorIn` has found a JSON object in `r`. */
+function isDone(r: WireResponse, sent: WireRequest): boolean {
+  const json = readJson(r.body);
+  if (sent.method === 'PATCH') return isChanged(json, sent);
+  // Read and create have readers of their own.
+  return sent.method !== 'DELETE' || Object.keys(json as object).length === 0;
 }
 
 /** The answer of a reader: `errorOf` first, then what `read` makes of the JSON; null is `unreadable`. */

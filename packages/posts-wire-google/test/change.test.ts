@@ -260,6 +260,24 @@ describe('what a second reading found', () => {
     },
   );
 
+  it.each([
+    ['null', null],
+    ['a list', []],
+    ['a removal at another host', { ...removed, url: 'https://example.com/v4/x' }],
+    ['a removal of the whole list', { ...removed, url: URL_OF_POST.replace(/\/73$/, '') }],
+    ['a removal without an address', { ...removed, url: undefined }],
+    ['a change at another host', { ...changed, url: 'https://example.com/v4/x' }],
+    ['a method that is none of ours', { ...removed, method: 'PUT' }],
+  ])('never takes a 404 for a post that is gone when sent is %s', (_name, sent) => {
+    const gone = { error: { code: 404, status: 'NOT_FOUND' } };
+    expect(said(sent as unknown as WireRequest, gone, 404)).toEqual(UNREADABLE);
+    expect(said(removed, gone, 404)?.class).toBe('not_found');
+    expect(said(changed, gone, 404)?.class).toBe('not_found');
+    // Every other error speaks of the answer alone.
+    const lost = { error: { code: 401, status: 'UNAUTHENTICATED' } };
+    expect(said(sent as unknown as WireRequest, lost, 401)?.class).toBe('sign_in');
+  });
+
   it('is unclear for a change at an address that is not ours', () => {
     const url = changed.url.replace('mybusiness.googleapis.com', 'example.com');
     expect(said({ ...changed, url }, post())).toEqual(UNREADABLE);

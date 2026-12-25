@@ -465,6 +465,7 @@ describe('what a second reading found', () => {
     ['a digit before', `https://shop.example.com/a?u=1${CODE}`],
     ['a letter before', `https://shop.example.com/a?u=x${CODE}`],
     ['a letter of another alphabet behind', `${LINK}\u00e9`],
+    ['a letter of another alphabet before', `https://shop.example.com/a?u=\u00e9${CODE}`],
   ])('prefers the address with the code as a whole over one with %s', (_name, longer) => {
     for (const [button, redeem] of [
       [longer, LINK],
@@ -492,6 +493,16 @@ describe('what a second reading found', () => {
       offer: { redeemOnlineUrl: link },
     };
     expect(one(more, t).link).toBe(link);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['a number that stands in an address', 77],
+    ['an object', {}],
+    ['longer than any pattern', CODE.repeat(5_000_000)],
+  ])('never throws for a plan whose code is %s', (_name, linkCode) => {
+    const more = { callToAction: { url: OTHER_LINK }, offer: { redeemOnlineUrl: LINK } };
+    expect(one(more, plan({ linkCode: linkCode as string })).link).toBe(OTHER_LINK);
   });
 
   it('tells all of 101 entries on a page', () => {

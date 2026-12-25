@@ -208,7 +208,7 @@ export function readPublish(r: WireResponse, t: SendPlan): WireAnswer<PublishAns
     // make the caller begin anew.
     return error.class === 'not_found' ? failed('refused', 'place_gone') : { ok: false, error };
   }
-  const made = postOf(readJson(r.body), t.account);
+  const made = postOf(readJson(r.body), at(t, 'account') as WireAccount);
   if (made === null) return failed('unclear', 'unreadable');
   // Any state but a public one: the post exists, and its id is kept for the look.
   const value: PublishAnswer =
