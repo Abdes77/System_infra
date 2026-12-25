@@ -30,7 +30,10 @@ Written 25 December 2026, 02:15 UTC. Branch `claude/final-build-tws11`; everythi
 - K1 was not measured on the merged code yet: `pnpm kpi:k1 --gate` at closing. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session.
 - After S06b the special case of the pictures in `lifecycle/export.ts` and `storedPictureIds` go away: take main's file again.
 
+- Next merge takes main f4948a84c or later (order 705): a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commit carried: 43b7ef9c6, the same as main's.
+
 ## Owed
+- `pnpm kpi:k1 --gate` on the merged code; the stronger-model reviews (Fable row below).
 - TWS11-S06-1 and TWS11-S06-5 are OURS (ruling of 18:58 UTC, replaces the one of 18:57): step S06b, brief `TWS11S06b.md` beside this file; NOT in the plan yet. At the next pause (before the gate that closes S07b's review): copy it to `autobuild/steps/`, put the step before S07 (opus, high), take the procedure out of S10f (it becomes a screen only, with hide, show again and remove), and give S09c a line: a picture a person hid or removed after the point of a restore stays so.
 - For the pull request: how large a staff export can grow by the website's pictures (at most 60 shown a website, plus hidden ones), and that another tenant's files cannot come in: the store builds the key from the exported tenant. The review did NOT plant that fault; plant it at closing (read by the row's `object_key`), see the test red, name it.
 - Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a to S06); add each later step's commits.
@@ -41,6 +44,7 @@ Written 25 December 2026, 02:15 UTC. Branch `claude/final-build-tws11`; everythi
 - `Deploy:` migrations platform 4578 and tenant 4540 to 4543, 4545 to 4548 (S08 adds 4549), run in the normal way; no new paid resource; feature keys start off; TWS18's `SITES_SIGNING_KEY` is needed only when its door is used. HUMAN_TODO: nothing yet.
 
 ## Traps
+- `packages/intake/test/plan-size.test.ts` "cut in under 2 s": red by its milliseconds alone is a known case (repair: claude/chain-d-repairs-2).
 - Red by chance, known: the list "Unsteady" in `TWS11-common.md`; also `profile.test.ts` "writes the first profile" (`555` in random ids). A red verify is never written as passed: one row in FINDINGS, run again.
 - Before a full verify or K1/K2 (rule since 16:30 UTC): prune (`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`) or rebuild, then `vacuum analyze`; CPU count and tenant count before and after stand beside the result. KINB9 red: which line (166: a missing answer, not time; board order 398). Rebuild the local `erp_test` (`.tmp/session/fresh-db.sh`, not in git: drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`). None after 23:15 UTC. One at a time.
 - After a container restart: `pg_ctlcluster 16 main start`.
