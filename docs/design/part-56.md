@@ -338,8 +338,8 @@ What changes: for the first time a company sees something of another one, on pur
 | What goes on | Why |
 | --- | --- |
 | The deadline of an online order, paying back, a withdrawal and their mails (TSHO5, Q56.534) | It is the buyer's money, and the day stands in the terms he was given |
-| News of the market and its notices, a *Cancel* by the partner above all (TSHO7, TSHO15) | It writes down what others did; *There is a problem* can always be said, and the days of silence stand still (Q56.1524) |
-| Withdrawing the listings of a `shut` company (TSHO7, Q56.721) | Others would bind themselves to somebody who cannot answer; the company publishes again with one press |
+| News of the market and its notices, a *Cancel* by the partner above all (TSHO7, TSHO15) | It **only receives**: it writes what others did into the company's own tenant and tells its own people; it publishes nothing, answers nothing for the company and sends nothing to the other side; *There is a problem* can always be said, and the days of silence stand still (Q56.1524) |
+| Withdrawing the listings of a `shut` company (TSHO7, Q56.721) | Others would bind themselves to somebody who cannot answer. The listings come **down**, and nothing new goes up: publishing and publishing again wait until the account is open, then the company publishes again with one press |
 | Closing the other places of a unit that is taken (TSHO13) | The unit was taken before; offered twice, a stranger would be harmed |
 | A visitor confirms or cancels his own booking (TSHO11); no job but `work.booking_lapse`, which frees a time nobody confirmed | It is his act, not ours |
 | The end of an auction (`market.auction.end`, TSHO14), and the platform's own jobs, which belong to no company | Others have bid |
@@ -476,6 +476,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-8 | TSAL3 | registers `publicConditionSheet` with `registerShowroomSheet(read)` | the unit's page has no condition sheet |
 | A56-45-2 | TWS9 | `refundWhole`, `refundInChange` (D19), `refund-rows.ts` without the provider | TSHO5 adds them, reviewed as money |
 | A56-45-3 | TWS10 | its withdrawal page takes other kinds of order (`registerWithdrawal`) | TSHO5 adds it |
+| A56-45-4 | TWS9, TWS10 | a note for chain E, their specs are not edited here: shop orders of a company that is `closed` have the same gap as online orders had: the deadline of an order, paying back and a withdrawal must go on after the close, and no job runs for a closed company unless it names `whenClosed: 'runs'` and is registered with `registerAccountClosing`, both made by TSHO13 (Q56.1306) | open orders of the shop of a closed company are told to staff before the company is deleted (TSHO13) |
 | A56-52-10 | TSAL10 | its follower `invoice` also wakes on `advances.changed` whose source is a sale: an `advance` can be used only after its own bill is posted, minutes after the yes, and the draft may be made before; when the final bill was posted first, the responsible person is told | agreed (part 52, 6.5, Q52.1006); TSHO5 tests it |
 | A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance`, and the choice of the kind as a function (`advanceKind`) | agreed (part 53, 10.2; its Q53.116, Q53.119); TSHO5S06 compares the names and adds only what is missing |
 | A56-48-1 | TIP1, TIP8 | `market` (rank 87) in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
