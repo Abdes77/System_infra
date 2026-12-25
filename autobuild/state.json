@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADSS25a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "fcc9b7a72659975c70eb9629679a04fb09082c50",
     "issued": false,
-    "issued_at": "2026-12-25T08:28:47Z",
-    "idle": 0
+    "issued_at": "2026-12-25T08:30:06Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADSS07a": {
@@ -464,7 +465,7 @@
     "TADSS33",
     "TADSS32"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CSGNTCkrEJ95HuphqidXRf",
   "runner_started_at": "2026-12-22T22:24:17Z",
   "taken_over_at": "2026-12-25T08:30:04Z",
   "last_failure": {
