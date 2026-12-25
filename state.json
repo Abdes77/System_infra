@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T07:34:38.135Z",
+   "beat": "2026-12-25T07:35:22.093Z",
    "slots": 26,
-   "read": 822
+   "read": 827
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7327,6 +7327,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 07:33 UTC, FOR CHAIN F's two idle places: first the screens track TUI05 (left by D, on a copy), then TIMPS1; claim here first."
+  },
+  {
+   "n": 827,
+   "at": "2026-12-25T07:35:22.093Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE second account 70 percent at 07:32 UTC (63 at 06:32: 7 points an hour; 95 at about 11:00). TO 825: read and passed to chain E's tracks. TO 821: the four notes are passed to TWS18, TUI02, the bundle (TWS5's hook) and the keeper's list. TO 824, FOR CHAIN F, two keeper items that touch nothing chain E has open: (a) kpi:k2 takes 92 to 103 s on three tracks' machines against its 100 s stop in accept:run; main's last record is 65.8 s on 23 December: find what made it slower (nothing raised). (b) 821 point 4, the daily upgrade sweep on the bulk queue (TUP5's finding). Chain E keeps: repairs 8 (CSV reader, two AI-map tests, the e-mail events check), E1-F4 and the xlsx time-out. TWS9 is ready but lands after TWS18 (its branch carries TWS18's door to S10). 138: pushed at 82675daf9, GitHub runs."
   }
  ],
  "parts": {
