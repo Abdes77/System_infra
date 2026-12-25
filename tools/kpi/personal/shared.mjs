@@ -47,8 +47,9 @@ export async function onDatabase(id, work) {
     console.log(`${id}: ${line} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
   const sql = (text) => psql(text, { db: DATABASE });
 
+  // Each in a group of its own, which is ended whole: `pnpm` starts further processes.
   const start = (command, args, stdio) => {
-    const proc = spawn(command, args, { cwd: repoRoot, env, stdio });
+    const proc = spawn(command, args, { cwd: repoRoot, env, stdio, detached: true });
     const ended = new Promise((resolve) => {
       proc.once('error', (error) => resolve({ code: 1, signal: null, error }));
       proc.once('exit', (code, signal) => resolve({ code, signal }));
@@ -116,14 +117,23 @@ export async function onDatabase(id, work) {
     return { pid: proc.pid, ask, notes, ended, end };
   };
 
+  const killAll = () => {
+    for (const { proc } of running) {
+      try {
+        if (proc.pid !== undefined) process.kill(-proc.pid, 'SIGKILL');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
+    }
+  };
   const stopAll = async () => {
     const all = [...running];
-    for (const { proc } of all) proc.kill('SIGKILL');
+    killAll();
     await Promise.all(all.map(({ ended }) => ended));
   };
   const drop = () => psql(`drop database if exists ${DATABASE} with (force)`);
   const interrupted = () => {
-    for (const { proc } of running) proc.kill('SIGKILL');
+    killAll();
     process.exit(1);
   };
   const signals = ['SIGINT', 'SIGTERM'];

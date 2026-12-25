@@ -16,10 +16,14 @@ import {
   PERSONAL_FIELDS,
   PERSONAL_KEEP_VISIBLE,
   PERSONAL_LAYOUT,
+  PERSONAL_MODULE,
   PERSONAL_OFF_FOR,
   PERSONAL_PAGES,
 } from '../../src/personal/settings.ts';
+import type { PersonalSwitch } from '../../src/personal/switch.ts';
+import * as switchModule from '../../src/personal/switch.ts';
 import { config as configProcedures, readOnlyView } from '../../src/procedures/config.ts';
+import { moduleSettingsFor } from '../../src/settings-module/resolver.ts';
 import { usePersonalSwitch } from '../../src/testing.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { countStatements } from '../support/statements.ts';
@@ -217,7 +221,14 @@ describe('config.resolved and what the user made of the app', () => {
     expect(new Set(asked.map(({ tx }) => tx)).size).toBe(1);
     for (const { who, ctx: given } of asked) {
       expect({ ...who }).toEqual({ tenantId: w.owner.tenantId, userId });
-      expect(given).toBe(ctx);
+      // The request's own context, whose reads go into the transaction that is open already.
+      const { db, ...rest } = given;
+      const { db: whole, ...request } = ctx;
+      expect(db.tenantId).toBe(whole.tenantId);
+      expect(Object.keys(rest)).toEqual(Object.keys(request));
+      for (const [key, value] of Object.entries(request)) {
+        expect(rest[key as keyof typeof rest], key).toBe(value);
+      }
     }
     expect(answer).toEqual({
       ...{ can: EVERYTHING, keep: [], fields: [field] },
@@ -430,6 +441,53 @@ describe('config.resolved and what the user made of the app', () => {
     }
     const off = without(ctx, ...PARTS);
     expect(await transactions((db) => load(like(off, { db })))).toEqual({ opened: 0, open: 0 });
+  });
+
+  it('load: a part that asks the settings, or reads, waits for no second connection', async () => {
+    await mark(w.a.db, w.owner.userId, ALL_MARKS);
+    const ctx = await w.contextOf(w.owner);
+    let opened = 0;
+    const db: TenantDb = {
+      ...ctx.db,
+      read(fn) {
+        opened += 1;
+        return ctx.db.read(fn);
+      },
+    };
+    const told: unknown[] = [];
+    const parts = spoiled('fields', async () => []).map((part) => ({
+      ...part,
+      async load(_tx: unknown, _who: PersonalUser, given: TenantContext) {
+        const before = await countStatements(async () => {
+          told.push(await moduleSettingsFor(given).value(PERSONAL_MODULE, PERSONAL_FIELDS));
+        });
+        const [row] = await given.db.read((tx) => tx.query<{ n: number }>('select 1 as n'));
+        told.push(before, row?.n);
+        return part.key === 'layout' ? {} : [];
+      },
+    }));
+    expect(await load(like(ctx, { db }), { parts })).toEqual(EMPTY);
+    // On, from memory without a statement, and the part's own reading; for each of the three.
+    expect(told).toEqual([true, 0, 1, true, 0, 1, true, 0, 1]);
+    expect(opened).toBe(1);
+  });
+
+  it('load: while the stop is being read no connection of the workspace is held', async () => {
+    const ctx = await w.contextOf(w.owner);
+    let answer = (_: PersonalSwitch) => {};
+    const slow = new Promise<PersonalSwitch>((resolve) => {
+      answer = resolve;
+    });
+    const asked = vi.spyOn(switchModule, 'personalSwitch').mockReturnValue(slow);
+    const read = vi.fn(ctx.db.read);
+    const loading = load(like(ctx, { db: { ...ctx.db, read } }));
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    // Time enough for a transaction that would not wait.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(read).not.toHaveBeenCalled();
+    answer(ALL_ON);
+    expect((await loading)?.can).toEqual(EVERYTHING);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('load: the configuration is the very object of before, also in the read-only stage', async () => {

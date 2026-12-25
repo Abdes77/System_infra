@@ -426,37 +426,37 @@
     "detail": "hubspot: recognised 100 % (10 of 10), wrong 0, rows 100 % (387 of 387), columns 100 % (123 of 123), limits: ids-joined 4, missing required: 18 rows (last_name 6, name 6, stage 2, title 4); pipedrive: recognised 100 % (5 of 5), wrong 0, rows 100 % (220 of 220), columns 100 % (47 of 47), limits: none, missing required: 8 rows (last_name 2, name 3, title 2, body 1); salesforce: recognised 100 % (9 of 9), wrong 0, rows 100 % (259 of 259), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); zoho-crm: recognised 100 % (7 of 7), wrong 0, rows 100 % (256 of 256), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); jobber: recognised 100 % (1 of 1), wrong 0, rows 100 % (47 of 47), columns 100 % (30 of 30), limits: client-rows 2, missing required: 3 rows (last_name 3); google-contacts: recognised 100 % (2 of 2), wrong 0, rows 100 % (92 of 92), columns 100 % (106 of 106), limits: none, missing required: 8 rows (last_name 8); outlook-contacts: recognised 100 % (5 of 5), wrong 0, rows 100 % (230 of 230), columns 100 % (338 of 338), limits: none, missing required: 20 rows (last_name 20); vcard: recognised 100 % (1 of 1), wrong 0, rows 100 % (46 of 46), columns 100 % (20 of 20), limits: none, missing required: 3 rows (last_name 3); unread: none; no profile: none"
   },
   "KUP13": {
-    "value": 149,
+    "value": 184,
     "target": "5,000 tenants, one in ten with 40 users of the part: the 5,000 daily jobs of one worker take ≤ 15 min in all, measured on 500 and said so; the queue's other jobs keep the waiting time of `pnpm kpi:jobs`",
     "pass": true,
-    "detail": "measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 14.9 s from the claim of the schedule to the last end, times 10 is 149 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.2 s of 297 (at most 3: met), automation p95 1.2 s of 297 (at most 5: met), bulk p95 14.1 s of 297 (at most 5: missed, not in the verdict); sources 6b9f12cf2e9d2338"
+    "detail": "measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 18.4 s from the claim of the schedule to the last end, times 10 is 184 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.2 s of 368 (at most 3: met), automation p95 1.3 s of 368 (at most 5: met), bulk p95 17.5 s of 368 (at most 5: missed, not in the verdict); sources 6caffffbab613684"
   },
   "KUP4": {
-    "value": 1.58,
+    "value": 1.76,
     "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged",
     "pass": true,
-    "detail": "config.resolved 1.6 ms more with the features on (p95 15.2 ms off, 16.8 ms on, 2000 calls each in turn); me.get p95 12.5 ms off, 12.3 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 6b9f12cf2e9d2338"
+    "detail": "config.resolved 1.8 ms more with the features on (p95 13 ms off, 14.8 ms on, 2000 calls each in turn); me.get p95 10.5 ms off, 10.9 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 6caffffbab613684"
   },
   "KUP7": {
-    "value": 11.3,
+    "value": 9.1,
     "target": "killed at each point and run twice: same end; a run ends within 60 s and goes on in the next; time a user measured first, the gate set at twice the reading, at most 100 ms",
     "pass": true,
-    "detail": "14 kill points (delete, delete, forget, forget, forget, forget, mark, delete, mark, forget, forget, forget, delete, stamp), SIGKILL right after each commit, then at most 1 more run(s): 14 of 14 end as the undisturbed one; 250 users, 25 of them gone for 40 days, on the queue bulk: 2 runs, the longest 2.4 s (at most 60), 0 users left over, 11.3 ms a user (gate 17); sources 6b9f12cf2e9d2338"
+    "detail": "14 kill points (delete, delete, forget, forget, forget, forget, mark, delete, mark, forget, forget, forget, delete, stamp), SIGKILL right after each commit, then at most 1 more run(s): 14 of 14 end as the undisturbed one; 250 users, 25 of them gone for 40 days, on the queue bulk: 2 runs, the longest 1.9 s (at most 60), 0 users left over, 9.1 ms a user (gate 17); sources 6caffffbab613684"
   },
   "KUP8": {
     "value": {
-      "switch": 4.51,
+      "switch": 4.53,
       "feature": 29.76,
       "setting": 0.03
     },
     "target": "the server refuses and leaves out: ≤ 30 s one tenant, ≤ 10 s all. An open browser shows the role's app after the stop or a feature taken away: ≤ 75 s, with `changes.feed` ≤ 345 s, at once after a refused call; after the tenant's setting ≤ 60 s with `changes.feed`, without it at the next start or refused call",
     "pass": true,
-    "detail": "measured, the server, the worst of 3 each until config.resolved, me.get and personalCaller all follow: the stop for all 4.51 s (at most 10), a feature of one tenant 29.76 s (at most 30), the tenant's setting 0.03 s (at most 30), me.get not asked for the setting, which it does not tell; proven by test in fake time, the browser: 13 of 13 cases of apps/client/test/shell-personal.test.tsx passed; sources 6b9f12cf2e9d2338"
+    "detail": "measured, the server, the worst of 3 each until config.resolved, me.get and personalCaller all follow: the stop for all 4.53 s (at most 10), a feature of one tenant 29.76 s (at most 30), the tenant's setting 0.03 s (at most 30), me.get not asked for the setting, which it does not tell; proven by test in fake time, the browser: 13 of 13 cases of apps/client/test/shell-personal.test.tsx passed; sources 6caffffbab613684"
   },
   "QUIET": {
-    "value": 20.3,
+    "value": 19.9,
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
-    "detail": "p95 20.3 ms, slowest 25.1 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 6b9f12cf2e9d2338"
+    "detail": "p95 19.9 ms, slowest 24.6 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 6caffffbab613684"
   }
 }

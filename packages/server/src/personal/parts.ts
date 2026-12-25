@@ -42,6 +42,7 @@ export interface PersonalPartEntry {
    * `layouts` for `layout`), in the read transaction all parts share. Called only when the user's
    * mark of the part stands and the part is on. `own` is whole for `layout`; `fields` and `pages`
    * come before it and get what is known until then. Never called for `share`, which has no mark.
+   * `ctx` is the request's, its settings are known, and `ctx.db` reads in this same transaction.
    */
   load?(
     tx: TenantReadTx,

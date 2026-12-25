@@ -19,6 +19,7 @@ import { type AllowedParts, allowedParts } from './caller.ts';
 import { personalReader } from './makers.ts';
 import { PERSONAL_PARTS, type PersonalPartEntry } from './parts.ts';
 import { PERSONAL_KEEP_VISIBLE, PERSONAL_MODULE } from './settings.ts';
+import { personalSwitch } from './switch.ts';
 
 export interface LoadPersonalOptions {
   /** Tests only; default `PERSONAL_PARTS`. */
@@ -41,7 +42,9 @@ interface Loaded {
  * `db`, all of whose reads share one read transaction from the first of them until `end`. The
  * settings and the user's row are both read at each start of the app, and a transaction of its own
  * for each cost more than the reading (KUP4, TUP5S08a). Nothing is opened when nothing is read, and
- * what `end` meets is of no interest: each read has answered or thrown by then.
+ * what `end` meets is of no interest: each read has answered or thrown by then. The stop is waited
+ * for first (from memory but once in 5 s): its read may take 4 s, and starts that held a connection
+ * of the tenant's pool meanwhile would leave none for the rest of the workspace.
  */
 function oneTransaction(db: TenantDb): { db: TenantDb; end(): Promise<void> } {
   let opened: Promise<TenantReadTx> | undefined;
@@ -51,13 +54,16 @@ function oneTransaction(db: TenantDb): { db: TenantDb; end(): Promise<void> } {
     release = resolve;
   });
   const open = () => {
-    opened ??= new Promise((resolve, reject) => {
-      whole = db.read((tx) => {
-        resolve(tx);
-        return released;
-      });
-      whole.catch(reject);
-    });
+    opened ??= personalSwitch().then(
+      () =>
+        new Promise((resolve, reject) => {
+          whole = db.read((tx) => {
+            resolve(tx);
+            return released;
+          });
+          whole.catch(reject);
+        }),
+    );
     return opened;
   };
   return {
@@ -154,14 +160,14 @@ export async function loadPersonal(
   const { parts = PERSONAL_PARTS, report = reportError } = options;
   const one = ctx.db ? oneTransaction(ctx.db) : null;
   try {
-    // The same request, but for the transaction its settings are read in.
+    // The same request, but for the transaction it reads in. The parts get it too: its settings are
+    // known, and what they read waits for no second connection while this one is held.
     const asked = one ? { ...ctx, db: one.db } : ctx;
     const reader = await personalReader(asked);
     if (reader === null) return undefined;
     const { who, can } = reader;
-    const member = tenantContext(ctx);
-    const reading = tenantContext(asked);
-    const { fields, pages, layouts } = await reading.db.read(async (tx): Promise<Loaded> => {
+    const member = tenantContext(asked);
+    const { fields, pages, layouts } = await member.db.read(async (tx): Promise<Loaded> => {
       const on = await partsToLoad(tx, who, can);
       if (on === null) return {};
       const { loaded, own } = await loadOwnParts(tx, who, member, on, parts);
@@ -172,7 +178,7 @@ export async function loadPersonal(
     return personalSchema.parse({
       can,
       layouts: layouts ?? {},
-      keep: await keptIds(reading, config),
+      keep: await keptIds(member, config),
       fields: fields ?? [],
       pages: pages ?? [],
     });

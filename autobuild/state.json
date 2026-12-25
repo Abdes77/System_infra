@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T08:20:16Z",
   "runner": "01Mqro99PJznzbAJRwRLe4tm",
   "lean": true,
-  "current": {
-    "id": "TUP5S08a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "964f95a9a07e685e01a5a0c487f7f1f51f1eb8e6",
-    "issued": false,
-    "issued_at": "2026-12-25T01:46:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUP5S01": {
       "status": "done",
@@ -91,8 +82,12 @@
       "review": "applied"
     },
     "TUP5S08a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T06:42:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP5S09": {
       "status": "todo",
@@ -128,5 +123,6 @@
     "TUP5S09b"
   ],
   "watchdog": "trig_013qwCjKX2pdSC5yqjfdz1Ne",
-  "runner_started_at": "2026-12-24T08:20:25Z"
+  "runner_started_at": "2026-12-24T08:20:25Z",
+  "reason": "between S08a and S10: merge main"
 }
