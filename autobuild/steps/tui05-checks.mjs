@@ -18,7 +18,7 @@
 //   asserts <step id>         every `fc.assert(…)` in a test file the step changed is awaited or returned (part of `verified`, so of every gate).
 //   suites <step id>          docs/acceptance/suites.json: test:a11y passed in this step, whole, in at most A11Y_S; test:e2e passed in this step, whole, in at
 //                             most E2E_S, or the report and the row of KU5a in docs/KPI_LOG.md say "not run whole locally" (never with a failed test).
-//   shell                     autobuild/kpi.json, K6: target met, shell at most 4 kB and navigation at most 30 ms over the baseline.
+//   shell                     autobuild/kpi.json, K6: target met, this track's own part of the shell at most 4 kB, navigation at most 30 ms over the baseline.
 //   pictures [<step id>]      the pictures of that step (none: of all steps) exist, are as wide as they must be, small, and all different.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -38,6 +38,12 @@ const stop = (m) => {
 
 /** K6 on main 507155d4f, before this track. */
 const BASE = { shellKb: 321.27, navP95Ms: 69.5 };
+/**
+ * What work of others added to the shell on this branch, in kB, by the merge that brought it; measured with `pnpm bundle:report`
+ * before and after each (table "Shell" of autobuild/reports/TUI05S19.md). The track's own room stays 4 kB.
+ */
+const MERGED_KB = { 'main 15f3e0857': 0.96, 'TUI09 e07185711': 1.72, 'main f77cb9a3d': 0.62, 'TUI02 5b1a18792': 1.02 };
+const OWN_KB = 4;
 /** Browser seconds of the whole track (KU5a). The one place to change when the room changes: the shares follow. */
 const BUDGET = 60;
 /** How BUDGET is shared, in sixtieths, in the order the steps are built. */
@@ -399,9 +405,11 @@ const commands = {
     const k6 = JSON.parse(read('autobuild/kpi.json')).K6;
     if (k6?.pass !== true) stop('K6 has no reading that meets its target');
     const { shellKb, navP95Ms } = k6.value;
-    if (!(shellKb <= BASE.shellKb + 4)) stop(`shell ${shellKb} kB, at most ${BASE.shellKb + 4}`);
+    const others = Object.values(MERGED_KB).reduce((sum, kb) => sum + kb, 0);
+    const own = Math.round((shellKb - BASE.shellKb - others) * 100) / 100;
+    if (!(own <= OWN_KB)) stop(`shell ${shellKb} kB: ${own} kB of it are this track's, at most ${OWN_KB}`);
     if (!(navP95Ms <= BASE.navP95Ms + 30)) stop(`navigation p95 ${navP95Ms} ms, at most ${BASE.navP95Ms + 30}`);
-    return `shell ${shellKb} kB, navigation p95 ${navP95Ms} ms`;
+    return `shell ${shellKb} kB, ${own} of it this track's, navigation p95 ${navP95Ms} ms`;
   },
   pictures() {
     const steps = args[0] ? [stepId(args[0])] : Object.keys(PICTURES);
