@@ -261,6 +261,6 @@ export async function dropDeletedIndex(run: RestoreRun): Promise<void> {
       return rows.length;
     },
     audit: (indexRows) => ({ runId: run.id, indexRows }),
-    events: () => [],
+    events: (indexRows) => [{ topic: INDEX_DROPPED, payload: { runId: run.id, indexRows } }],
   });
 }
