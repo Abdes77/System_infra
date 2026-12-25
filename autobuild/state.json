@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:50:05Z",
   "runner": "016RdqYjjaQxgH3BgHzgpWfJ",
   "lean": true,
-  "current": {
-    "id": "TIP10S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "05b9153b4f75a7b0e295098125b27b9f500f477d",
-    "issued": false,
-    "issued_at": "2026-12-25T10:46:05Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP10S01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TIP10S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:55:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP10S05": {
       "status": "todo",
@@ -81,5 +76,6 @@
     "TIP10S08"
   ],
   "watchdog": "trig_01XtvLA3w94x48GwmDWYNhNM",
-  "runner_started_at": "2026-12-24T23:50:09Z"
+  "runner_started_at": "2026-12-24T23:50:09Z",
+  "reason": "apply the checked briefs before S05"
 }

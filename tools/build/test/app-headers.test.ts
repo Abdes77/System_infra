@@ -180,7 +180,8 @@ describe('the local servers', () => {
         });
         const permissions = headersFor(app, '/')[POLICY];
         expect(permissions).toBeTruthy();
-        for (const path of ['/', '/api/health']) {
+        // The apps' own Vite configuration answers `/locales/`.
+        for (const path of ['/', '/api/health', '/locales/en.json']) {
           expect(await policies(port, path)).toEqual({ status: 200, permissions, content: null });
         }
       } finally {

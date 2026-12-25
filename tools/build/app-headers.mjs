@@ -41,7 +41,8 @@ export function headersFor(app, path, root = repoRoot) {
  * A Vite plugin for a local server (development and preview): every answer, `/api` included,
  * carries the app's hosted Permissions-Policy, so that a device closed on the host is closed here
  * too. Only this header: the development server needs inline scripts, which the content policy
- * of the host refuses.
+ * of the host refuses. `pre`: it stands before the plugins of the app's own configuration, which
+ * answer some paths themselves (`/locales/*.json`).
  * @param {string} app
  * @param {string} [root]
  */
@@ -54,5 +55,10 @@ export function permissionsPolicy(app, root = repoRoot) {
       next();
     });
   };
-  return { name: 'erp-permissions-policy', configureServer: send, configurePreviewServer: send };
+  return {
+    name: 'erp-permissions-policy',
+    enforce: /** @type {const} */ ('pre'),
+    configureServer: send,
+    configurePreviewServer: send,
+  };
 }
