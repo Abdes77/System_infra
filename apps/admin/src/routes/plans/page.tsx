@@ -36,8 +36,11 @@ import { PlanForm } from './plan-form';
 import { PlanLimits } from './plan-limits';
 import { planQuery, planScope, plansListQuery, storePlan } from './queries';
 
-/** Features a plan can never hold: the staff API, and the owner's entitlement (override only). */
-const NOT_FOR_PLANS = new Set(['admin.core', 'staff']);
+/**
+ * Features a plan can never hold: the staff API, the owner's entitlement (override only), and the
+ * automatic deletion of closed accounts, given to single accounts which staff checked.
+ */
+const NOT_FOR_PLANS = new Set(['admin.core', 'staff', 'lifecycle.auto_delete']);
 /** The features a plan's page lists, in the order of `FEATURES`. */
 export const PLAN_FEATURES = FEATURES.filter((f) => !NOT_FOR_PLANS.has(f.key));
 
