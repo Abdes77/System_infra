@@ -6,7 +6,9 @@ STATUS: DONE
 An upgrade or a rollback is written as before; its result has `notices` (`role_condition_hidden`: `workflowId`, `roleId`,
 `typeId`, `action`, `fieldId`, `reaches`; ids only). The console shows them.
 
-Full verify: RUN AGAIN AFTER A TEST REPAIR, see autobuild/handoff/TUI04/S01e-verify.txt
+Verify: exit 0
+
+(The second full verify, by the track session, on the final code: exit 0 in 2,776 s; 110,971 passed, 63 skipped.)
 
 (The first full verify, run by the track session on the step's code: exit 1 in 2,934 s; 110,970 passed, 63 skipped, 1 failed:
 `packages/server/test/procedures/number-pattern-access.test.ts`, "the role without the date: records.get and records.list carry neither
