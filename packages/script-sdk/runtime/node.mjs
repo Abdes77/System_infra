@@ -1,7 +1,7 @@
 // The local stand-in's entry (design part 19, 2.6 and 4.1): reads one JSON run request from
 // standard input, calls `runText` of `core.mjs` and writes the answer as one JSON line on
 // standard output. Imports nothing else and reads no environment.
-import { failureText, runText } from './core.mjs';
+import { closeGlobals, failureText, runText } from './core.mjs';
 
 // Taken before the script is loaded: a script that patches them cannot rewrite the answer.
 const parse = JSON.parse;
@@ -9,6 +9,11 @@ const apply = Reflect.apply;
 const { stdout } = process;
 const { write } = stdout;
 const exit = process.exit;
+const concat = Buffer.concat;
+
+// The same globals as at Cloudflare, and Node's `process`: the stand-in is no security boundary, and
+// the tests of a script that writes an answer of its own need it.
+closeGlobals(['process']);
 
 let answered = false;
 
@@ -43,7 +48,7 @@ for await (const chunk of process.stdin) chunks.push(chunk);
 let request;
 let valid = true;
 try {
-  request = parse(Buffer.concat(chunks).toString('utf8'));
+  request = parse(concat(chunks).toString('utf8'));
 } catch {
   valid = false;
 }

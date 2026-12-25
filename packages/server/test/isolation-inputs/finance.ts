@@ -51,6 +51,9 @@ const reopenVersions = new Map<string, number>();
 async function lockOf(call: PrepareCall, t: TenantIds, area: string): Promise<Lock | undefined> {
   const { locks } = (await answered(call, 'finance.periods.list', undefined)) as { locks: Lock[] };
   return locks.find((l) => l.legalEntityId === t.entityId && l.area === area);
+}
+
+/** The US entity's pack; a repeated call changes nothing. */
 async function withUsPack(call: PrepareCall, t: TenantIds): Promise<void> {
   await answered(call, 'money.packs.apply', { legalEntityId: t.usEntityId });
 }

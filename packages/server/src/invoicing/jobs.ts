@@ -17,6 +17,8 @@ export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
     name: INVOICING_RECALC_JOB,
     queue: 'automation',
     feature: 'invoicing.core',
+    // A derived value of the draft, as `formula.recalc`: it stays true to the lines in every stage.
+    account: 'records',
     handler: (ctx) => recalcInvoices(ctx, options),
   });
   onEvent('record.*', job);

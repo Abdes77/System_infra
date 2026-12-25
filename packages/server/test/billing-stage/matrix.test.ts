@@ -123,6 +123,19 @@ describe('the classification of the contract', () => {
     expect(missing).toEqual([]);
   });
 
+  it('of tenant payments only giving money back goes on in every stage (Q45.909)', () => {
+    const of = all.filter((p) => p.name.startsWith('payments.'));
+    const answers = Object.fromEntries(
+      of.map((p) => [p.name, (['restricted', 'shut'] as const).map((s) => expected(p.meta, s))]),
+    );
+    expect(answers).toEqual({
+      'payments.account.get': [null, 'TENANT_LOCKED'],
+      'payments.account.connect': ['TENANT_READ_ONLY', 'TENANT_LOCKED'],
+      'payments.account.disconnect': ['TENANT_READ_ONLY', 'TENANT_LOCKED'],
+      'payments.refund': [null, null],
+    });
+  });
+
   it('classifies the procedures the design names', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv
@@ -139,12 +152,12 @@ describe('the classification of the contract', () => {
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
       inbox.conversations.replyOptions
       inbox.leads.list inbox.leads.timeline inbox.whatsapp.templates.list
-      records.importStatus limits.status billing.plans
+      records.importStatus limits.status shell.module billing.plans
       billing.preview records.computed formulas.check formulas.functions formulas.plans
       formulas.status offline.policy offline.devices offline.devicesAll offline.check settings.module.get
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       schedule.calendars.list
-      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
@@ -155,9 +168,11 @@ describe('the classification of the contract', () => {
       screens.check webhooks.events webhooks.list webhooks.deliveries
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history finance.taxProvider.get finance.periods.list
-      invoicing.documents.calculate invoicing.settings.get`.split(/\s+/);
+      invoicing.documents.calculate invoicing.settings.get
+      voice.recordingList
+      payments.account.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
-    // 4.3), and a crawl of a website (it reads pages and asks the model).
+    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
@@ -166,6 +181,8 @@ describe('the classification of the contract', () => {
       'billing.checkout',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
+      'voice.speak',
+      'voice.transcribe',
     ];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     for (const name of spends) expect(effectOf[name], name).toBe('spend');

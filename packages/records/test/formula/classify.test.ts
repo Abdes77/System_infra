@@ -24,7 +24,7 @@ import type {
 import { effectivePolicy as fromClassify } from '../../src/formula/classify.ts';
 import { formulaHash, plansOf } from '../../src/formula/server.ts';
 import { createRecordStore, type RecordStore } from '../../src/index.ts';
-import { effectivePolicy, formulaReadsHidden } from '../../src/model/index.ts';
+import { changedFormulas, effectivePolicy, formulaReadsHidden } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
 
@@ -592,5 +592,87 @@ describe.each(STORAGES)('effectivePolicy in createRecordStore on %s storage', (s
       });
       expect(updated.values[number]).toBe(0);
     }
+  });
+});
+
+// Review finding F2a: a new record starts with a copy of what the default reads.
+describe('a default that reads a hidden field', () => {
+  const D = { copy: id(70), after: id(71), day: id(72), note: id(73) };
+  const starts = (n: number, key: string, type: string, formula: string) =>
+    f(n, key, type, { defaultValue: { formula } });
+  const schema = (more: FieldDef[] = []): SchemaView => ({
+    types: [
+      {
+        id: T,
+        key: 'invoice',
+        storage: 'json',
+        fields: [
+          f(32, 'title', 'text'),
+          f(33, 'secret', 'text'),
+          starts(70, 'copy', 'text', 'secret & "!"'),
+          starts(71, 'after', 'text', 'copy'),
+          starts(72, 'day', 'date', 'TODAY()'),
+          starts(73, 'note', 'text', 'title'),
+          computed(74, 'loud', 'text', 'copy & "?"'),
+          ...more,
+        ],
+      },
+    ],
+  });
+  const policy = (hidden: string[]): AccessPolicy => ({
+    types: {
+      [T]: {
+        read: { allow: true },
+        create: { allow: true },
+        update: { allow: true },
+        delete: { allow: false },
+        hidden,
+        readonly: [],
+      },
+    },
+  });
+  const hiddenWith = (hidden: string[], s = schema()) =>
+    effectivePolicy(policy(hidden), s).types[T]?.hidden;
+
+  it('hides the field, and what reads it in turn; a default over visible fields hides nothing', () => {
+    expect(hiddenWith([F.secret])).toEqual([F.secret, D.copy, D.after, id(74)]);
+    expect(hiddenWith([])).toEqual([]);
+    expect(hiddenWith([F.title])).toEqual([F.title, D.note]);
+    const once = effectivePolicy(policy([F.secret]), schema());
+    expect(effectivePolicy(once, schema())).toEqual(once);
+    // It stays writable for who sees it: only a calculated field is read-only.
+    expect(effectivePolicy(policy([]), schema()).types[T]?.readonly).toEqual([id(74)]);
+  });
+
+  it('changedFormulas: the formula as checked, and what the fields it reads mean', () => {
+    const with_ = (edit: (field: FieldDef) => FieldDef | null, more: FieldDef[] = []) => {
+      const base = schema(more);
+      return {
+        types: base.types.map((t) => ({ ...t, fields: t.fields.flatMap((x) => edit(x) ?? []) })),
+      };
+    };
+    const asked = (after: SchemaView, fieldId: string, before = schema()) =>
+      changedFormulas(before, after)(T, 'default', fieldId);
+    expect(asked(schema(), D.copy)).toBe(false);
+    const written = (formula: string) =>
+      with_((x) => (x.id === D.copy ? { ...x, defaultValue: { formula } } : x));
+    expect(asked(written('secret & "?"'), D.copy)).toBe(true);
+    expect(asked(schema([starts(75, 'more', 'text', 'title')]), id(75))).toBe(true);
+    expect(asked(schema([starts(75, 'more', 'text', 'title')]), D.copy)).toBe(false);
+    // Another field under the key it names.
+    expect(
+      asked(
+        with_((x) => (x.id === F.secret ? { ...x, id: id(76) } : x)),
+        D.copy,
+      ),
+    ).toBe(true);
+    // A calculated field it reads, with another formula.
+    const over = [starts(77, 'over', 'text', 'loud')];
+    const louder = with_(
+      (x) => (x.id === id(74) ? { ...x, computed: { formula: 'copy & "??"' } } : x),
+      over,
+    );
+    expect(asked(louder, id(77), schema(over))).toBe(true);
+    expect(asked(louder, D.copy, schema(over))).toBe(false);
   });
 });

@@ -148,10 +148,11 @@ export const LOCAL_ONLY_SETTINGS = ['GOOGLE_OIDC_DISCOVERY_URL', 'MICROSOFT_AUTH
  * The start-up warning of a deployment whose `SIGNIN_METHODS` is set and lacks `totp`
  * (docs/DECISIONS.md, T05 plan review round 1): the authenticator's challenge routes then answer
  * 404 while rule R-A still refuses a session without the second factor, so a person who enrolled
- * an authenticator can sign in only with a passkey.
+ * an authenticator can sign in only with a passkey. And a saved policy that requires a second factor
+ * goes on requiring it (J-3): whoever has none yet cannot enrol one.
  */
 export const TOTP_REMOVED_WARNING =
-  'SIGNIN_METHODS is set without "totp": the authenticator challenge routes answer 404, so a person who has an authenticator cannot finish an emailed-code or password sign-in and can sign in only with a passkey. Never remove "totp" once anyone has enrolled (going back to dormant counts).';
+  'SIGNIN_METHODS is set without "totp": the authenticator challenge routes answer 404, so a person who has an authenticator cannot finish an emailed-code or password sign-in and can sign in only with a passkey, and a workspace that requires a second factor keeps out everybody who has none yet (pnpm signin:rules names them). Never remove "totp" once anyone has enrolled (going back to dormant counts).';
 
 /**
  * Throws when `SIGNIN_METHODS` is invalid or when a local-only provider setting is set outside

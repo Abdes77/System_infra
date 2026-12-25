@@ -148,7 +148,10 @@
     "T15D",
     "T15U",
     "T15N",
-    "T15R"
+    "T15R",
+    "TBLK4",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tui11",
@@ -165,7 +168,10 @@
     "T15Q",
     "T15U",
     "TUI04",
-    "TUI09"
+    "TUI09",
+    "TBLK4",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tui12",
@@ -179,7 +185,10 @@
     "T16C",
     "T16I",
     "T16W",
-    "TUI04"
+    "TUI04",
+    "TBLK4",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tui13",
@@ -197,7 +206,10 @@
     "T16C",
     "T17W",
     "T17N",
-    "TUI04"
+    "TUI04",
+    "TBLK4",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tui14",

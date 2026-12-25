@@ -11,7 +11,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf, meQuery, tenantQuery } from '../../api';
 import { ChangeGroup, GROUPS } from './change-list';
-import { allowedTakes, applyChoices, type Picks, type Take, takeOf } from './choices';
+import { allowedTakes, applyChoices, type Picks, setBackUnits, type Take, takeOf } from './choices';
 import { planQuery } from './queries';
 import { describeUnit, foldedHead, isFolded, valueText } from './unit-label';
 
@@ -22,7 +22,12 @@ export interface ReviewTarget {
 }
 
 type Outcome =
-  | { kind: 'done'; version: number; config: number }
+  | {
+      kind: 'done';
+      version: number;
+      config: number;
+      setBack: ReturnType<typeof setBackUnits>;
+    }
   | { kind: 'refused'; code: string; message: string; issues: { path: string; code: string }[] };
 
 export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
@@ -181,7 +186,14 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
 }
 
 function outcomeOf(result: UpgradeApplyResult | undefined): Outcome {
-  if (result?.ok) return { kind: 'done', version: result.to.version, config: result.version };
+  if (result?.ok) {
+    return {
+      kind: 'done',
+      version: result.to.version,
+      config: result.version,
+      setBack: setBackUnits(result.items),
+    };
+  }
   return {
     kind: 'refused',
     code: result?.code ?? 'ERROR',
@@ -194,14 +206,26 @@ function OutcomeNote({ outcome }: { outcome: Outcome }) {
   const { t } = useTranslation('admin');
   if (outcome.kind === 'done') {
     return (
-      <p
-        role="status"
-        data-slot="review-result"
-        data-status="ok"
-        className="m-0 text-sm font-medium"
-      >
-        {t('upgradesPage.upgraded', { version: outcome.version, config: outcome.config })}
-      </p>
+      <div role="status" className="flex flex-col gap-1 text-sm">
+        <p data-slot="review-result" data-status="ok" className="m-0 font-medium">
+          {t('upgradesPage.upgraded', { version: outcome.version, config: outcome.config })}
+        </p>
+        {outcome.setBack.length > 0 ? (
+          <div data-slot="review-set-back">
+            <p className="m-0">{t('upgradeReview.setBack')}</p>
+            <ul className="m-0 ps-5">
+              {outcome.setBack.map(({ objectId, unit }) => {
+                const name = describeUnit(unit);
+                return (
+                  <li key={`${objectId}:${unit}`}>
+                    {t(`upgradeReview.unit.${name.key}`, name.values)}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </div>
     );
   }
   return (

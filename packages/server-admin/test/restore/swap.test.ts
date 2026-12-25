@@ -782,7 +782,9 @@ describe('A real run of A', () => {
       },
     });
     onEvent(MAIL_TOPIC, job);
-    await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    const ran = await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    // `skipped` here: another process closed the tenant (docs/DECISIONS.md F12-17).
+    expect(ran.filter((x) => x.ref === A.e1).map((x) => x.outcome)).toEqual(['done']);
     expect(delivered).toEqual([A.e1]);
   });
 
@@ -1054,7 +1056,7 @@ describe('A run stopped after every step', () => {
 
 describe('the built-in import step', () => {
   it('runs with no hook registered: R’s imports of the point are failed, their chunks gone', async () => {
-    // R's run above registered no replay hook.
+    // R's run above registered no replay hook: the last one is the product's own.
     const { details, imports, chunks } = await onTenant(r.tenantId, async (qr) => ({
       details: await qr(
         `select detail from tenant.audit_log
@@ -1079,6 +1081,9 @@ describe('the built-in import step', () => {
       'config.republish',
       'records.imports.stop',
       'records.totals.rebuild',
+      'notifications.sent.keep',
+      'inbox.takeover.keep',
+      'knowledge.audience',
     ]);
     expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
     // The one of the point the test wrote, and the one of the fill (`queued`): both failed.
@@ -1486,12 +1491,10 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
 
 describe('TSCH2S07b: bookings written while the swap of S runs', () => {
   const SCHEDULE = { schedule_holds: {}, schedule_settings: { leaveOut: ['version'] } };
-  let preview: string | undefined;
 
-  /** A real run of S (all of them of one dry run), taken to its swap. */
+  /** A real run of S (each of its own dry run: one starts one restore), taken to its swap. */
   async function toSwapping(): Promise<string> {
-    const runId = await realRun(s, preview);
-    preview ??= String((await loadRestoreRun(runId))?.previewId);
+    const runId = await realRun(s);
     await stepUntil(runId, (x) => x.state === 'swapping');
     return runId;
   }

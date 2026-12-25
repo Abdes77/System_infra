@@ -163,7 +163,8 @@
    "name": "One register of the places where a unit is offered: sold in one, closed in all others (B: 23.08)",
    "needs": [
     "TSAL1",
-    "TIP14"
+    "TIP14",
+    "TBLK6"
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tsho13",

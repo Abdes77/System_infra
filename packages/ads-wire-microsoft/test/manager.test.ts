@@ -207,12 +207,14 @@ describe('never two accounts', () => {
     for (const { note } of Object.values(MANAGER_NOTES)) expect(note).toContain('5 minutes');
     expect(MANAGER_NOTES.createAccount?.note).toContain('never be unlinked');
     expect(MANAGER_NOTES.createAccount?.note).toContain('Aggregator');
+    expect(MANAGER_NOTES.createAccount?.note).toContain('a currency we do not know');
     expect(MANAGER_NOTES.findAccounts?.note).toContain('proves nothing');
   });
 });
 
 it('what is no currency is refused, and an id beside an error leaves the outcome open', () => {
-  for (const currency of ['usd', '', 'Dollar'])
+  // The last four have the form of a code, and no operation of ours could work in such an account.
+  for (const currency of ['usd', '', 'Dollar', 'VEF', 'HRK', 'ABC', 'XXX'])
     refused('bad_currency', 'currency', { ...INPUT, currency });
   const outcome = (body: object) => {
     const text = JSON.stringify({ ...body, OperationErrors: [{ Code: 1001 }] });

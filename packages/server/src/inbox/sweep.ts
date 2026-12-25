@@ -9,7 +9,9 @@
 //     (`ingest.ts`) reads the row again and finishes a half-done one from the ids and command ids
 //     stored on it, so nothing is created twice.
 //   - `out`, `queued`, older than 5 minutes, whose message record exists (the inbox's system
-//     store answers it): a new `job.inbox.send` event.
+//     store answers it): a new `job.inbox.send` event. A message a gate of the send job holds back
+//     (the mailbox's limit, a paused channel) has a job that waits: its `updated_at` is the time
+//     that job comes back (`releaseClaim`), so it is taken for lost only 5 minutes after it.
 //   - `out`, `queued`, older than 5 minutes, whose record does not exist (the process died
 //     between the row and the record of `queueOutbound`, or a member deleted the record): the
 //     row is deleted.
