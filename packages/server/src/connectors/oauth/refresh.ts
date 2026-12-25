@@ -101,7 +101,7 @@ export const DEAD_TOKEN_CODES: readonly string[] = [
  * What a vendor says instead of `invalid_grant` when only a new sign-in helps
  * (docs/research/advertising-sign-in.md, "Dead tokens"), by the host of its token address; marked
  * as `oauth_invalid_grant`. Never a code of `OUR_FAULTS`: LinkedIn says `invalid_request` of a dead
- * token, but of a malformed request of ours too, which would end every connection at once.
+ * token, but of a malformed request of ours too, which would end every connection at once (`EITHER`).
  */
 const ALSO_DEAD: ReadonlyMap<string, readonly string[]> = new Map([
   ['login.microsoftonline.com', ['oauth_interaction_required', 'oauth_consent_required']],
@@ -114,6 +114,18 @@ const OUR_FAULTS: ReadonlySet<string> = new Set([
   'oauth_invalid_scope',
   'oauth_unsupported_grant_type',
 ]);
+
+/**
+ * Codes that say either of two things, by the host of the token address: LinkedIn answers
+ * `invalid_request` to a dead refresh token and to a malformed request. Taken as a refusal nobody
+ * listed: a pause, a warning to staff, and after a day the customer connects again.
+ */
+const EITHER: ReadonlyMap<string, readonly string[]> = new Map([
+  ['www.linkedin.com', ['oauth_invalid_request']],
+]);
+/** Whether the vendor at `host` says of our own client or request with `code`. */
+const isOurs = (host: string, code: string): boolean =>
+  (code === 'http_401' || OUR_FAULTS.has(code)) && EITHER.get(host)?.includes(code) !== true;
 
 /** Refusals that pass by themselves: nothing is written, the next caller asks again. */
 const PASSES: ReadonlySet<string> = new Set([
@@ -343,12 +355,17 @@ export async function refreshConnection(
     if (!answer.ok) {
       const bare = answer.code === 'oauth_bad_answer' && res.status >= 400;
       const code = bare ? `http_${res.status}` : answer.code;
-      const dead = ALSO_DEAD.get(new URL(def.oauth?.tokenUrl ?? '').hostname)?.includes(code);
+      const host = new URL(def.oauth?.tokenUrl ?? '').hostname;
+      const dead = ALSO_DEAD.get(host)?.includes(code);
       if (dead || code === 'oauth_invalid_grant') return refused('oauth_invalid_grant');
       if (PASSES.has(code)) return PASSING;
-      const ours = code === 'http_401' || OUR_FAULTS.has(code);
-      const tries = (now?.refreshTries ?? 0) + 1;
-      const since = now?.refreshRefusedSince ?? null;
+      const ours = isOurs(host, code);
+      // The day and the count are of one kind of refusal: a day of a wrong secret of ours says
+      // nothing of the block page that comes after it.
+      const last = now?.refreshRefusedCode ?? null;
+      const anew = last !== null && isOurs(host, last) !== ours;
+      const tries = anew ? 1 : (now?.refreshTries ?? 0) + 1;
+      const since = anew ? null : (now?.refreshRefusedSince ?? null);
       const longRefused =
         tries >= REFUSED_FOR_GOOD.tries &&
         since !== null &&
@@ -356,7 +373,7 @@ export async function refreshConnection(
       // Others of the connector still refresh: it is not our client, but this customer's account.
       const theirs = ours && since !== null && (await othersRefreshed(def.key, since));
       if (longRefused && (!ours || theirs)) return refused('oauth_refresh_refused', code);
-      await pauseRefresh(db, actor, id, code, leaseId);
+      await pauseRefresh(db, actor, id, code, leaseId, anew);
       settled = true;
       if (ours && !theirs) await noteOurFault(def.key, code);
       else if (!ours && tries >= STAFF_SEE_AFTER) await noteUnlisted(def.key, code);

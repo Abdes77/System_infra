@@ -257,6 +257,49 @@ describe('LinkedIn’s invalid_request', () => {
   });
 });
 
+describe('LinkedIn’s invalid_request, for a day', () => {
+  const def = () => getConnector('linkedin_ads') as ConnectorDef;
+  const platform = (sql: string) => withConn('migrator', 'platform', (c) => c.query(sql));
+  beforeEach(async () => {
+    await platform(`delete from platform.oauth_refresh_outcomes where connector = 'linkedin_ads'`);
+    await platform(`delete from platform.oauth_client_refusals where connector = 'linkedin_ads'`);
+    answer = json(400, { error: 'invalid_request' });
+  });
+
+  it('tells the customer to connect again, though nobody else refreshed since', async () => {
+    const id = await connected(def());
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours',
+              refresh_refused_code = 'oauth_invalid_request'
+        where connection_id = $1::uuid`,
+      [id],
+    );
+    expect(await refresh(id, def())).toEqual({
+      ok: false,
+      code: 'oauth_refresh_failed',
+      transient: false,
+    });
+    expect((await rowOf(id))?.refresh_failed_code).toBe('oauth_refresh_refused');
+  });
+
+  it('is a warning to staff from the third in a row, never the critical alert', async () => {
+    const id = await connected(def());
+    const warned = () =>
+      platform(`select outcome from platform.oauth_refresh_outcomes
+                 where connector = 'linkedin_ads'`);
+    for (const seen of [[], [], [{ outcome: 'oauth_invalid_request' }]]) {
+      await endPause(id);
+      expect(await refresh(id, def())).toEqual(PAUSED);
+      expect(await warned()).toEqual(seen);
+    }
+    expect(
+      await platform(`select 1 from platform.oauth_client_refusals
+                       where connector = 'linkedin_ads'`),
+    ).toEqual([]);
+  });
+});
+
 describe('a refusal that passes', () => {
   it.each([
     ['408', { status: 408, body: 'late' }],
@@ -284,13 +327,14 @@ describe('a refusal of our client that is one customer’s own', () => {
   const FAILED = { ok: false, code: 'oauth_refresh_failed', transient: false };
   const platform = (sql: string) => withConn('migrator', 'platform', (c) => c.query(sql));
   /** Refused for 25 hours; the connector's last refresh of anybody `hours` ago, or never. */
-  const refusedForADay = async (hours: number | null) => {
+  const refusedForADay = async (hours: number | null, code = 'http_401') => {
     const id = await connected(twoDef);
     await asMigrator(
       `update tenant.integration_oauth
-          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours'
+          set refresh_tries = 30, refresh_refused_since = now() - interval '25 hours',
+              refresh_refused_code = $2
         where connection_id = $1::uuid`,
-      [id],
+      [id, code],
     );
     await platform(`delete from platform.oauth_refresh_outcomes where connector = 'refusals_two'`);
     await platform(`delete from platform.oauth_client_refusals where connector = 'refusals_two'`);
@@ -331,6 +375,30 @@ describe('a refusal of our client that is one customer’s own', () => {
     expect(await alarms()).toHaveLength(1);
   });
 
+  it.each([
+    ['one block page after a day of a wrong secret', 'oauth_invalid_client', 403, 'http_403'],
+    ['one 401 after a day of block pages', 'http_403', 401, 'http_401'],
+  ])('%s ends nothing: the day and the count start again', async (_, before, status, code) => {
+    const id = await refusedForADay(2, before);
+    answer = { status, body: '' };
+    expect(await refresh(id, twoDef)).toEqual(PAUSED);
+    const row = await rowOf(id);
+    expect(row).toMatchObject({
+      refresh_failed_at: null,
+      refresh_refused_code: code,
+      refresh_tries: 1,
+    });
+    const since = new Date(String(row?.refresh_refused_since)).getTime();
+    expect(Date.now() - since).toBeLessThan(60_000);
+    expect(Number(row?.pause)).toBeLessThanOrEqual(REFRESH_PAUSE_SECONDS.first);
+  });
+
+  it('another code of the same kind goes on with the day', async () => {
+    const id = await refusedForADay(2, 'oauth_unauthorized_client');
+    answer = { status: 401, body: '' };
+    expect(await refresh(id, twoDef)).toEqual(FAILED);
+  });
+
   it('a refresh that works is noted for the others', async () => {
     const own = await refusedForADay(null);
     const other = await connected(twoDef);
@@ -349,7 +417,8 @@ describe('a refusal nobody listed', () => {
     asMigrator(
       `update tenant.integration_oauth
           set refresh_retry_at = now(), refresh_tries = $2::int,
-              refresh_refused_since = now() - make_interval(hours => $3::int)
+              refresh_refused_since = now() - make_interval(hours => $3::int),
+              refresh_refused_code = 'oauth_admin_policy_enforced'
         where connection_id = $1::uuid`,
       [id, tries, hours],
     );
@@ -379,6 +448,18 @@ describe('a refusal nobody listed', () => {
       refresh_refused_since: null,
       refresh_tries: 0,
     });
+  });
+
+  it('the day runs from the first refusal in a row, through every pause', async () => {
+    const id = await connected();
+    answer = REFUSED;
+    await refresh(id);
+    await age(id, 1, 5);
+    const first = (await rowOf(id))?.refresh_refused_since;
+    expect(await refresh(id)).toEqual(PAUSED);
+    await endPause(id);
+    expect(await refresh(id)).toEqual(PAUSED);
+    expect(await rowOf(id)).toMatchObject({ refresh_refused_since: first, refresh_tries: 3 });
   });
 
   it('ends the connection after a day of it, not before, nor after few refusals', async () => {
