@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-25T00:11:01Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "0cbcfce59344fcaac2f36afa69443434824968a7"
   },
   "steps": {
     "TUI10S01": {
