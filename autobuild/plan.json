@@ -1355,7 +1355,7 @@
       "model": "sonnet",
       "effort": "medium",
       "depends_on": [
-        "TIMPVJS01"
+        "TIMPVJS03"
       ],
       "covers": [
         "Q40.237"

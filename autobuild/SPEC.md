@@ -57,6 +57,8 @@ None.
 - The connector file is written so that TINT2 can add its sending operations to it later; it creates no second `jobber` file. The owner's repository (builder rule 15) has a Jobber connector; this build has access to `abdes77/system_infra` only, so it could not be looked at (docs/DECISIONS.md says so).
 - Read scopes are set on the vendor's app, so the live check reads the scopes granted and reports one that writes.
 
+- Board order 507: the four questions on the vendor's terms (a pasted token, a competing product, consent, limits) stand first in this track's lines of `docs/HUMAN_TODO.md`. This track builds only the vendor's own sign-in, so there is no pasted token and no key for one. No page of the terms could be read by a machine; until a person has read them the key stays off, no screen offers it, and the export file the customer uploads stays the first way.
+
 ## Screens for later
 
 The platform in the picker, its sign-in and its list of objects (design section 8).
@@ -77,7 +79,7 @@ house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates
 | TIMPVJS06 | The source, first half | build | Plain lists, users, fields, failures, waits | sonnet, medium | opus, high | Q40.237, Q40.238, Q40.240 |
 | TIMPVJS07 | The source, second half | build | Lines and notes, what changed, the kit; KIMP20 to KIMP22 pass; the first full `pnpm verify`, for TIMPVJS01 to TIMPVJS07 | sonnet, medium | opus, high | Q40.237 to Q40.239, Q40.241 |
 | TIMPVJS08 | Harden | harden | The review reads connector and source as an attacker with a vendor account (hosts, paths, cursors, scopes, endless reads, secrets); repairs with a test each; a full `pnpm verify` | opus, high | opus, high, independent | Q40.235 to Q40.241 |
-| TIMPVJS09 | Acceptance | accept | The live test file; the KPIs; a full `pnpm verify` beside `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` (its suite `verify` stops at 1,000 s, less than the run takes here) | sonnet, medium | opus, high | Q40.242 |
+| TIMPVJS09 | Acceptance | accept | The live test file; what is known of the terms (order 507); the KPIs; a full `pnpm verify` beside `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` (its suite `verify` stops at 1,000 s, less than the run takes here) | sonnet, medium | opus, high | Q40.242 |
 | TIMPVJS10 | Documents | accept | Q40.242's documents, the paragraph in `docs/THREAT_MODEL.md`, the closing report | sonnet, medium | opus, high | Q40.242 |
 
 Order: as numbered.

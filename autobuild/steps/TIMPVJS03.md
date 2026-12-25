@@ -57,7 +57,7 @@ wants JSON with exactly `query` and `variables` and `checkDocument` null, whatev
 
 **Data**, by hand in `cells` at least once for every column of TIMPVJS04:
 - 163 clients (three full pages of 50 and 13; the most rows of all objects): one with everything filled, one with nothing but an id, a company, a person without last name, two e-mails with the second primary, phones without a
-  primary, 23 tags, a tag with `|`, a name of 30,000 characters with HTML, line breaks and emoji, two that are archived, a lead, an unknown `__typename` among the custom values, two custom fields of one name, one of each kind
+  primary, 23 tags, a tag with `|`, a name of 30,000 characters with HTML, line breaks and emoji, two that are archived, a lead, an unknown `__typename` among the custom values, two custom fields of one name and kind, two of one name but different kinds, one named like a standard column (`title`), a NUMERIC with a unit and one without, one of each kind
 - properties, requests (with a status nobody lists), visits (one with 12 assigned users, some with none, but no page of 50 where all have none), invoices (with 12 jobs, one `voided`), each at least a page and a half; users in both states, more than a page of the first
 - 45 quotes: without lines, with 3, with exactly 20, with 21 and one with 47; the last quote of a page is a long one, and so is the last of all. **One line comes twice inside one answer**: one row in `rows`, 1 in the notices. No id may come in two answers of the standard data, since
   `wholeRead` of the kit fails on it; that case is `repeatLine`, tried outside the kit

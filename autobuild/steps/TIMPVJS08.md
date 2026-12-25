@@ -13,6 +13,7 @@
 
 `tests` wants a passing test in every describe named under "Done when", in the file it belongs to and named exactly so, and none failed, skipped or todo.
 autobuild/steps/timpvj-checks.mjs is the orchestrator's: a check in it that is wrong is reported, not changed.
+Write the report first, then run the commands that read it (`harden` and `full`), and correct the report if one fails. This is the named exception to builder rule 13; after them change nothing.
 
 **The full run.** When all of that passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
 so never stop it for its time. Right before it: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on erp_test. Then
@@ -61,7 +62,7 @@ Look at each row, try it, and give the report a table `| J1 | what was tried | w
 - J7 what changed: many jobs with one time over three pages; the vendor's order not by time; a time in the future; `since` in another zone
 - J8 limits: numbers of the pool that are 0, negative, texts, missing, huge; throttled at every page; a wait of a day; a document dearer than the pool at size 1
 - J9 sign-in: rotation with two refreshes at once, 503 at the token address, a refresh refused once (the stored token stays), an answer without a new refresh token, a lost answer after a rotation (sign in again: a known limit), scopes that write (nothing here can use them); no `scope` is sent
-- J10 who can call: every operation from a workflow step, a data source, a scheduled import and the test button; two connections of two tenants share no object or variable of a module; feature off means no call
+- J10 who can call: every operation from a data source, a scheduled import and the test button (an error inside a 200 is no success there). A workflow step can call them until TIMPVH: named under `Known limits:`, and no test expects the call to succeed; two connections of two tenants share no object or variable of a module; feature off means no call
 - J11 secrets and texts: tokens in no **cell, label**, error, notice, log line, record or cursor, shown under answers that are good, in the forms the gate cleans; Jobber's own error texts nowhere. The form with JSON `\u` letters does reach cells and labels: medium, owner TIMPVG (TIMPVGS10a, not in main). It stands
   in `## Findings` as medium and under `Known limits:`; no test expects the leak
 - J12 size and speed: an answer near 4 MiB, 1,000 rows of 500 columns, a cell of 100,000 characters, a custom field's 20,000 options; every regular expression of the three files on 100,000 characters under 50 ms. Processor time, best of five. `connectors/call.ts` on main is slow on many texts; TIMPVG has a faster one:

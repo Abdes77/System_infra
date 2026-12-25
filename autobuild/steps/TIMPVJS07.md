@@ -12,6 +12,7 @@
 
 `tests` wants a passing test in every describe named under "Done when", in the file it belongs to and named exactly so, and none failed, skipped or todo.
 autobuild/steps/timpvj-checks.mjs is the orchestrator's: a check in it that is wrong is reported, not changed.
+Write the report first, then run the commands that read it (`full`), and correct the report if one fails. This is the named exception to builder rule 13; after them change nothing.
 
 **The full run.** When all of that passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
 so never stop it for its time. Right before it: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on erp_test. Then
@@ -59,7 +60,8 @@ the next page of parents. At the end of all parents `more` is still read.
 
 **What changed.** For clients, requests, quotes and invoices: ask from one second before `since.at` (one source says the filter leaves out the very moment) and leave out what is older than `since.at`; equal is kept. Jobs: `newest_first`, pages until the first row **older** than `since.at`; equal ones are kept, also over a
 page's end; a row without a readable time is kept and ends nothing. A row out of order before the end is judged by itself. A job that changes during the read moves to the front and comes with the next read, whose `since` lies before this one's start: say so in the head. The others are `full`.
-`rows_fewer` is not given for jobs read this way: the read stops early on purpose.
+Jobs read this way stop early on purpose, so `seen` is not held against `total`. Instead the cursor keeps the **last** `total`: a later page with a smaller one gives `rows_fewer` with the difference, because a job deleted between two pages may have hidden a changed one, and the next `since` is later. A job made in the same
+moment can hide the difference: say so in the head.
 
 ## Done when
 
@@ -67,7 +69,7 @@ page's end; a row without a readable time is kept and ends nothing. A row out of
 - describe `reading`: expected cells typed by hand, not taken from the source; every standard column has its path in the connector's document, so none is always empty; every request's `query` is in the connector's set, for all ten objects
 - describe `long lists`: 0, 20, 21 and 47 lines, a long quote last on a page and last of all, a stop between any two calls, a parent gone in the middle, `repeatLine`; **a page of parents too large at every size down to 1; the size lowered while `more` is not empty; a queue that would pass 65,536 characters; `import_rest` too large at 20 and passing at 5**
 - describe `what changed`: equal times on both sides of a page's end, a row 1 ms older, a job without a time, a filter that takes the moment and one that does not
-- describe `rows lost`: with `shift()`, a parent deleted between two pages gives `rows_fewer`; the sums of `notes_not_read` and `lines_not_read` reckoned by hand
+- describe `rows lost`: with `shift()`, a parent deleted between two pages gives `rows_fewer`, and so does a job deleted between two pages of a read of changes, but no such notice without a deletion; the sums of `notes_not_read` and `lines_not_read` reckoned by hand
 - the describes of TIMPVJS06 still pass; the type check and the phases; last, the full run
 
 ## Out of scope

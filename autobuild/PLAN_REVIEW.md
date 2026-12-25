@@ -60,6 +60,28 @@ reading was tried on Pipedrive's tests, and `lists`, tried green on made-up line
 | K13 SHOULD | The threat model | Applied: one paragraph in TIMPVJS10 |
 | K14 SHOULD | FABLE_OWED written before the review | Applied: "review runs on Opus at high"; the reviewer completes it |
 
+## Second round
+
+One critic read the ten-step plan again; the report and the review of TIMPVJS01 brought nine corrections; board order 507 came on 24 December 2026. All was checked against the code or the report first and put in after TIMPVJS01 was judged. Its brief is unchanged.
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| R1 MUST | Custom values find no column: a number with a unit is dropped, and `joinFields` renames columns | Applied in TIMPVJS04: key, label and the match by kind and rebuilt label, never by column; the cases in the data of TIMPVJS03 and in TIMPVJS06 |
+| R2 SHOULD | The connection test is green on an error inside a 200 (`procedures/connections.ts` looks at the status) | Applied: `current_account` throws `ConnectorInputError`; a case through `connections.test` |
+| R3 SHOULD | "A used cursor" is ambiguous and can restart a read without end | Applied in TIMPVJS06, with a case |
+| R4 SHOULD | A read made only for a count can stop an object | Applied. One change: a refused `team` call gives its own code `custom_fields_hidden`, not `custom_fields_not_read` with count 1, which would say that one field exists. The live test asks again without the counts; the app's list names notes and properties |
+| R5 SHOULD | Two ways to lose rows without a word | Applied: no `totalCount` is `bad_answer`; jobs read by change compare each `total` with the one before |
+| R6 SHOULD | A made-up count comes back | Applied in TIMPVJS04: counted only where the document asks for the sum |
+| R7 SHOULD | TIMPVJS04 depends on TIMPVJS01 only | Applied: on TIMPVJS03 |
+| R8 SHOULD | `waitMs` rests on an ambiguous number | Applied: `requestedQueryCost`, and a case where the two costs differ |
+| R9 SHOULD | A test that expects the workflow gap turns red with TIMPVH | Applied in TIMPVJS05 and J10 of TIMPVJS08: named, not tested |
+| R10 SHOULD | `full` fails on a file written anew without a change | Applied in the script: a file newer than the run passes when it equals the step's build commit. Not while the step is being built, and not when the run is younger than that commit |
+| R11 SHOULD | Order of report and checks against builder rule 13 | Applied: one line in the gate notes of TIMPVJS05, 07, 08, 09 and 10. TIMPVJS01 is done |
+
+**Corrections of TIMPVJS01**: 1 in TIMPVJS02; 2 to 4 in TIMPVJS04; 5 and 8 in TIMPVJS09; 6, 7 and 9 in TIMPVJS10, all as the report words them. Facts brought into line beside them: no sort by creation or id (F11, TIMPVJS02); the code of a server fault (F26, TIMPVJS05); no custom values on a `User` (F32, TIMPVJS06); `discount_type` and `category` as text (F33, TIMPVJS04).
+
+**Board order 507**: `secrets: []` in the connector, so no pasted token and no key for one (check `lists`); the four answers, each "not read at the source", in the report of TIMPVJS09 (check `readings`) and first in docs/HUMAN_TODO.md (TIMPVJS10, check `documents`).
+
 ## One reading of a decision, for the coordinator
 
 "Earlier steps run every test file of the packages they touch": packages/server has 875 test files, more than a third of the suite. TIMPVJS05, which changes shared lists, runs them all once, plus

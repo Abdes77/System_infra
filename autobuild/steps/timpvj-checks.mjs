@@ -8,7 +8,8 @@
 //   node autobuild/steps/timpvj-checks.mjs figures          KIMP20 to KIMP22 out of .tmp/intake-sources/jobber.json
 //   node autobuild/steps/timpvj-checks.mjs full <step> [--red-on-main <test file>] ...
 //       the copy .tmp/jobber-verify-<step>.json is a whole green run that began after the last change of the track's code. A file
-//       changed later passes only when the step's .review.md names it (a later step's run covers it). `--red-on-main` is for the
+//       changed later passes only when the step's .review.md names it (a later step's run covers it), or when it holds what the build
+//       commit of the step holds (put back after a review was taken out). `--red-on-main` is for the
 //       orchestrator only (plan.json): a file outside the track, proved red on main and recorded as a finding.
 //   node autobuild/steps/timpvj-checks.mjs harden | readings | documents | outside
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -194,6 +195,7 @@ function lists() {
   has('.env.example', '# OAUTH_JOBBER_CLIENT_SECRET=');
   const connector = text(`${S}src/connectors/types/jobber.ts`);
   want(!connector.includes('revokeUrl:'), 'the connector names a revoke address: none is known');
+  want(/^ {2}secrets: \[\],$/m.test(connector), 'the connector has no line secrets: []: no way in by a pasted token is built (board order 507)');
   want(connector.includes("'2026-09-25'"), 'the connector does not send the version 2026-09-25');
   want(/^Package run: \d+ files, \d+ red\b/m.test(report('TIMPVJS05')), 'the report of TIMPVJS05 has no line Package run: <n> files, <r> red');
 }
@@ -210,6 +212,24 @@ function suite() {
   const { stdout } = spawnSync('pnpm', ['exec', 'vitest', 'list', '--filesOnly'], { encoding: 'utf8', maxBuffer: 1 << 26 });
   return lines(stdout ?? '').filter((line) => /\.test\.tsx?$/.test(line)).length;
 }
+
+/**
+ * The commit of the step's build, or null. The gate judged that build by this same run, so a file that holds what the commit holds
+ * is as it was tried, whatever its time says (a review taken out writes files anew). None while the step is being built, since a
+ * commit found then is of an earlier build, and none older than the run, which then tried something else.
+ */
+function buildCommit(step, start) {
+  const { current } = json('autobuild/state.json');
+  if (current?.id === step && current.phase !== 'review') return null;
+  const title = json('autobuild/plan.json').steps.find(({ id }) => id === step)?.title;
+  const all = lines(git('log', '--format=%H %ct %s', '--fixed-strings', `--grep=${step}: `)).map((line) => /^(\S+) (\d+) (.*)$/.exec(line) ?? []);
+  const [, sha, at] = all.find(([, , , subject]) => subject === `${step}: ${title}`) ?? [];
+  return sha !== undefined && Number(at) * 1000 > start ? sha : null;
+}
+const sameAs = (sha, file) => {
+  const { status, stdout } = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${sha}:${file}`], { encoding: 'utf8' });
+  return status === 0 && stdout.trim() === git('hash-object', '--', file);
+};
 
 function full(step, known) {
   const n = numberOf(step);
@@ -228,8 +248,10 @@ function full(step, known) {
   }
   const review = existsSync(`autobuild/reports/${step}.review.md`) ? readFileSync(`autobuild/reports/${step}.review.md`, 'utf8') : '';
   want(Number.isFinite(j.startTime), 'the copy says no start of the run');
+  const built = buildCommit(step, j.startTime);
   for (const file of CODE) {
-    if (existsSync(file) && statSync(file).mtimeMs > j.startTime) want(review.includes(file), `${file} was changed after the run began`);
+    if (!existsSync(file) || statSync(file).mtimeMs <= j.startTime) continue;
+    want(review.includes(file) || (built !== null && sameAs(built, file)), `${file} was changed after the run began`);
   }
   const exit = known.length === 0 ? /^Verify: exit 0 in [0-9.,]+ s/m : /^Verify: exit \d+ in [0-9.,]+ s/m;
   want(exit.test(report(step)), `the report has no line Verify: exit ${known.length === 0 ? '0' : '<n>'} in <s> s`);
@@ -260,6 +282,8 @@ function readings() {
   const log = lines(text('docs/KPI_LOG.md')).filter((line) => line.includes('| TIMPVJS09 |'));
   for (const k of ['KIMP20', 'KIMP21', 'KIMP22', 'K6']) want(log.some((line) => line.includes(`| TIMPVJS09 | ${k} |`)), `no row ${k} in docs/KPI_LOG.md`);
   want(log.some((line) => line.includes('| KIMP22 |') && line.includes('TIMPVGS10a')), 'the row KIMP22 does not name the gap that TIMPVGS10a closes');
+  const answers = section(report('TIMPVJS09'), '## Terms').filter((line) => line.startsWith('- ') && line.includes('not read at the source'));
+  want(answers.length >= 4, `${answers.length} answers "not read at the source" under ## Terms, not 4 (board order 507)`);
   const start = Number(/^K6 at the start: shell ([0-9.]+) kB/m.exec(report('TIMPVJS01'))?.[1]);
   const now = Number(/shell ([0-9.]+) kB/.exec(log.filter((line) => line.includes('| K6 |')).at(-1) ?? '')?.[1]);
   const said = /^K6 shell: ([0-9.]+) kB at the start, ([0-9.]+) kB now/m.exec(report('TIMPVJS09'));
@@ -277,6 +301,16 @@ function documents() {
   const todo = lines(text('docs/HUMAN_TODO.md')).filter((line) => line.startsWith('12.TIMPVJ-'));
   for (let i = 1; i <= 7; i += 1) want(todo.some((line) => line.startsWith(`12.TIMPVJ-${i} `)), `no 12.TIMPVJ-${i} in docs/HUMAN_TODO.md`);
   want(/^12\.TIMPVJ-1 .*terms/i.test(todo[0] ?? ''), 'the terms line is not the first of the track');
+  const all = lines(text('docs/HUMAN_TODO.md'));
+  const at = all.findIndex((line) => line.startsWith('12.TIMPVJ-1 '));
+  const end = all.findIndex((line, i) => i > at && /^(12\.|#)/.test(line));
+  const terms = at < 0 ? [] : all.slice(at, end < 0 ? undefined : end);
+  for (const words of ['https://www.getjobber.com/terms-of-service/', '24 December 2026', 'browser', 'export file']) want(terms.join('\n').includes(words), `12.TIMPVJ-1 lacks ${words}`);
+  const answers = terms.filter((line) => line.startsWith('   - ') && line.includes('not read at the source'));
+  for (const [what, words] of [['a pasted token', /pasted/i], ['a competing product', /compet/i], ['an approval or consent', /approv|consent|permission/i], ['limits', /limit/i]]) {
+    want(answers.some((line) => words.test(line)), `12.TIMPVJ-1 has no answer "not read at the source" on ${what} (board order 507)`);
+  }
+  want(answers.length >= 4, `12.TIMPVJ-1 has ${answers.length} answers "not read at the source", not 4`);
   want(todo.filter((line) => line.includes('TIMPVH') && line.includes('TIMPVGS10a')).length >= 2, 'items 2 and 7 do not both name TIMPVH and TIMPVGS10a');
   const r = report('TIMPVJS10');
   const count = (heading) => section(r, heading).filter((line) => line.startsWith('- ')).length;

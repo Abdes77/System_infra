@@ -55,31 +55,32 @@ changedAtOf(object, row): string | null
 | `clients` | since | id, isCompany, companyName, title, firstName, lastName, name, secondaryName, emails, emails_all, phones, phones_all, billingAddress (6 parts), isLead, isArchived, balance, tags, createdAt, updatedAt, jobberWebUri |
 | `properties` | full | id, client, name, address (6 parts), isBillingAddress |
 | `requests` | since | id, title, requestStatus, source, client, property, contactName, companyName, email, phone, createdAt, updatedAt |
-| `quotes` | since | id, quoteNumber, title, message, quoteStatus, client, property, request, salesperson, amounts (5 parts), discount (rate, type), sentAt, createdAt, updatedAt |
-| `quote_lines` | full | id, quote, name, description, quantity, unitPrice, totalPrice, category, taxable, optional, recommended, textOnly, sortOrder |
+| `quotes` | since | id, quoteNumber, title, message, quoteStatus, client, property, request, amounts (5 parts), discount (rate, type), sentAt, createdAt, updatedAt |
+| `quote_lines` | full | id, quote, name, description, quantity, unitPrice, totalPrice, category, taxable, optional, recommended, textOnly |
 | `jobs` | since | id, jobNumber, title, instructions, jobStatus, jobType, billingType, client, property, quote, request, startAt, endAt, completedAt, total, createdAt, updatedAt |
 | `visits` | full | id, title, instructions, startAt, endAt, allDay, isComplete, completedAt, visitStatus, job, client, property, invoice, assignedUsers, createdAt |
 | `invoices` | since | id, invoiceNumber, subject, message, invoiceStatus, issuedDate, dueDate, receivedDate, client, jobs, amounts (8 parts), createdAt, updatedAt |
 | `users` | full | id, name (first, last, full), email, phone, status, isAccountOwner, isAccountAdmin |
 | `client_notes` | full | id, client, message, createdAt |
 
-- Links (`client`, `property`, `quote`, `request`, `job`, `invoice`) give the id, type `reference` with `refersTo`; `salesperson` and `assignedUsers` type `user`. A list of links is the ids joined by `|`
+- Links (`client`, `property`, `quote`, `request`, `job`, `invoice`) give the id, type `reference` with `refersTo`; `assignedUsers` type `user`. A list of links is the ids joined by `|`
 - `emails` and `phones` (plain lists): the value marked primary, else the first with a value; `..._all` the whole list as JSON. `tags`: the labels joined by `|`, a `|` inside one written `/`
-- `quoteNumber` and `invoiceNumber` are text, `jobNumber` a whole number. Statuses and kinds are `choice` with the facts' values as options (`label` is the value; `voided` is one of an invoice). A value not in the list is given as it is and counted: `unknown_choice`, with column
+- `quoteNumber` and `invoiceNumber` are text, `jobNumber` a whole number. Statuses and kinds are `choice` with the facts' values as options (`label` is the value; `voided` is one of an invoice). A value not in the list is given as it is and counted: `unknown_choice`, with column. `discount_type` and `category` are text, not a choice (F33)
 - Money is type `money`, the amount as it comes. No currency was found, so no column pretends one; TIMPVJS06 says `currency_unknown` with the fields
 - Times by `isoTime`; a form it does not know stays as it came. `changedAtOf`: `updatedAt` for the five `since` objects; **null for the others**: visits, properties and users have no such field at all, so the caller compares the row itself
 - **Counted, with object and column where there is one**: a nested list with `hasNextPage` true (tags, assigned users, jobs of an invoice) `list_cut`; the sums of `notes.totalCount` on requests, quotes, jobs, invoices and visits `notes_not_read`, and of `lineItems.totalCount` on jobs, invoices and
-  visits `lines_not_read`, a sum that is missing or no whole number counting as 1. A notice with count 0 is not given: the runner wants 1 or more
+  visits `lines_not_read`. Only for objects whose document asks for the sum (`## Documents`); where it is asked, one that is missing or no whole number counts as 1. Where it is not asked there is no notice, and your report names the object for `Left out`. A notice with count 0 is not given: the runner wants 1 or more
 - When **no** visit of a page names an assigned user: `assigned_users_unseen`, column `assignedUsers`, the number of visits. Jobber may answer an empty list where the app may not read users, so empty is not "nobody assigned"
-- **Custom fields** on clients, properties, quotes, jobs and invoices, after the standard ones. The column is the definition's name (S10); `key` is its id. TEXT (`valueText`) gives `text`; NUMERIC (`valueNumeric`) `number` with the unit in the label; TRUE_FALSE (`valueTrueFalse`) `boolean`;
+- **Custom fields** on clients, properties, quotes, jobs and invoices, after the standard ones. The column is the definition's name (S10), `custom` true. `key` is the definition's id (AREA: `<id>_length`, `<id>_width`). `label` is the bare name; NUMERIC with a unit `<name> (<unit>)`; AREA `<name> (length)` and `<name> (width)`. TEXT (`valueText`) gives `text`; NUMERIC (`valueNumeric`) `number`; TRUE_FALSE (`valueTrueFalse`) `boolean`;
   DROPDOWN (`valueDropdown`) `choice` with its options; AREA (`valueArea`) two numbers, `<name>_length` and `<name>_width`; LINK one `url` column whose value is not asked for, so it stays empty and each is counted `custom_value_not_read`, as is a value of a type not named here
-- A value belongs to the definition the facts say it names (expected: by the value's label). One that fits no saved field or more than one is not guessed: `custom_value_unplaced`
+- A value names its definition by its label only (F31). It is matched with the saved custom fields by its kind (`__typename`; the field's `type`, and for AREA the end of `key`) and by the label rebuilt from its own `label` and `unit`, cleaned as the runner cleans a saved label (`cleanText`). **Never by `column`**: `joinFields` may
+  rename it (`title_2`, `Color_2`). One that fits no saved field, or two saved fields of one kind and label, is not guessed: `custom_value_unplaced`
 - Rows come from outside: a member of another kind than expected becomes its JSON text by `cellOf`, never an error and never an empty cell without a notice; `own` members only (`__proto__`, `constructor` as names)
 - `pnpm check` refuses the bare words deal, contact, company and companies in code and strings of src, documents included; `companyName`, `isCompany`, `contactName` pass. Never build such a word from parts
 
 ## Done when
 
-- describes `columns` (all ten lists typed by hand), `cells`, `choices`, `lists`, `custom fields`, `notices` (each code above, and none at 0), `hostile values`
+- describes `columns` (all ten lists typed by hand), `cells`, `choices`, `lists`, `custom fields` (through `joinFields`: one named `title`, a NUMERIC with a unit, one name in two kinds, one name twice in one kind), `notices` (each code above, and none at 0), `hostile values`
 - 0, false and an empty text are told apart; null at every member of every object throws nothing
 - 1,000 rows of 500 columns take under 1 s and no regular expression is slow on 100,000 characters, both by **processor time** (`process.cpuUsage`), the best of five; `vi.setConfig({ testTimeout: 60_000 })` is allowed in this new file
 - the type check, the tests of the folder and the phases pass

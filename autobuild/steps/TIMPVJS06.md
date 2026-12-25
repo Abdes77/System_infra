@@ -49,13 +49,14 @@ statuses only) and no `files`. `objects` makes no call: `label` the key, `count`
 **Rows.** An id twice on one page is one row, the later one, counted (`row_repeated`). More rows than asked for is `bad_answer`, looked at before cells are made. An empty 204 or 304 is the end
 only on a first page; after a cursor it is `bad_answer`. The place just used, given again as the next one, is `bad_answer`. The columns are those of the saved fields, whatever Jobber has added since.
 
-**Failures.** After a used cursor, `refused` (in a good answer, or 400) is `cursor_expired`: how Jobber refuses a used cursor is not confirmed. Every other code passes on, `unavailable` too: it must not start the object anew. `not_allowed` stops the object, never an empty list.
+**Failures.** After a used cursor, `refused` (in a good answer, or 400) is `cursor_expired`: how Jobber refuses a used cursor is not confirmed. Used cursor means that **this very request carried a cursor of Jobber's**. A page that begins a new list inside the read (DEACTIVATED, the next kind of field) passes `refused` on: as
+`cursor_expired` it would start the read again without end. Every other code passes on, `unavailable` too: it must not start the object anew. `not_allowed` stops the object, never an empty list.
 `too_large` for the cost comes from the connector and halves the size. `waitMs` passes on.
 
 **Notices** of a page: those of `noticesOf`, `row_repeated`, `rows_fewer`, and `version_old` (count 1, no object) on the first page of a read whose answer has `old`. With the first page of `fields`: `currency_unknown` where there is money, the number of money columns.
 
 **`fields`**: standard ones first, then the six kinds of custom fields, one call a page; requests and visits make no call. For `users` the same six calls with `team`: no field, but `custom_fields_not_read`, object `users`, the number of definitions on each page that has any
-(if F32 found the member on `User`, they are fields as the others').
+(no source shows custom values on a `User`, F32). A `team` call that answers `refused` or `not_allowed` gives the notice `custom_fields_hidden`, object `users`, count 1, once, asks no further kind and leaves the standard fields: `TEAM` is known from the 2022 schema only, and a count must not stop an object.
 **`users`**: both states, `active` for ACTIVATED, `role` `owner`, `admin` or null.
 
 The head of the file says what is not confirmed and what follows if it is wrong, above all F12: if a list leaves archived rows or leads out without a filter, they are missing here until the live check shows it. The bare words deal, contact, company and companies are refused in src.
@@ -63,8 +64,8 @@ The head of the file says what is not confirmed and what follows if it is wrong,
 ## Done when
 
 - describe `plain lists`: each of the eight objects read whole and stopped between any two pages; the columns typed by hand; the `query` of **every** request the fake received is in the set the connector exports; with `shift()` a row deleted between two pages gives `rows_fewer`, and without a deletion there is none
-- describe `users`: both states, more than a page; describe `fields`: every kind, the two notices, a definition added between two reads
-- describe `failures`: every code on a first page and later; describe `waits`; `version_old` once with `oldVersion()`
+- describe `users`: both states, more than a page; describe `fields`: every kind, the notices, a definition added between two reads, a custom field named `title` whose values stand in its own column `title_2`, a `team` call refused and one hidden
+- describe `failures`: every code on a first page and later; `refused` at the first page of DEACTIVATED and of the second kind of field stays `refused`; describe `waits`; `version_old` once with `oldVersion()`
 - `vi.setConfig({ testTimeout: 60_000 })` is allowed in this new test file; no other limit is raised
 - the type check, the tests of the two folders and the phases pass
 

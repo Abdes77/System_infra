@@ -15,6 +15,7 @@
 
 `tests` wants a passing test in every describe named under "Done when", in the file it belongs to and named exactly so, and none failed, skipped or todo.
 autobuild/steps/timpvj-checks.mjs is the orchestrator's: a check in it that is wrong is reported, not changed.
+Write the report first, then run the commands that read it (`readings` and `full`), and correct the report if one fails. This is the named exception to builder rule 13; after them change nothing.
 
 **The full run.** When all of that passes, run `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to 70 minutes here,
 so never stop it for its time. Right before it: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on erp_test. Then
@@ -54,11 +55,15 @@ Any file under a `src` folder, any other test. A failing command is reported, no
 **Live test** `live intake-jobber`, skipped with one line on stderr without its variable: an access token of a test account made by hand, an hour long. Its head says that it must not be run before Jobber's terms are answered. It builds the connector's own operations, sends them through `egressFromEnv()` with the
 token as the secret `oauthAccessToken`, keeps the connector's pace and `waitMs`, and prints counts, codes, statuses and our own words, never a cell, a name, an id or the token. It settles "Not confirmed" as far as reading can:
 - the scopes granted, from the payload of the token if it holds them, as counts; a scope that writes makes the test fail with the words "the app may write: tick read only"; none found is said
-- one page of every document; the same with `updated_since`; jobs newest first, and whether they are in that order; a page with `first` 100
-- **whether rows can be missing**: `totalCount` of clients without a filter beside the sum with `isArchived` true and false and with `isLead` true and false, the same for the statuses `archived` of requests, quotes and jobs, and of users without a filter beside both states; the order each list comes in
+- one page of every document; the same with `updated_since`; jobs newest first, and whether they are in that order; a page with `first` 100. A page that is `not_allowed` is asked once more without the counts of notes and lines, and the test says which of the two was hidden
+- **whether rows can be missing**: `totalCount` of clients without a filter beside the sum with `isArchived` true and false and with `isLead` true and false, the same for the statuses `archived` of requests, quotes and jobs (no source names these filter members: take them from the introspection; a refused count is printed as refused and fails nothing else), and of users without a filter beside both states; the order each list comes in
 - **the form of the cursor**: whether it decodes to a plain number or a list of values, said as "a place", "a value" or "neither", never printed; a used cursor changed by one character: the code; the filter at the very time of a row: whether that row comes
 - the cost each document really has beside ours; the version the answer names and whether it warns; whether visits name nobody while `users` answers
-- by an introspection query that stands in this file only: the type names and members behind custom values (LINK above all), the custom values of a `User`, `notes`, form answers, contacts of a property, payments of an invoice. Names of the vendor's types and fields are no customer's data and are printed
+- by an introspection query that stands in this file only: the type names and members behind custom values (LINK above all), the custom values of a `User`, `salesperson` of a quote, `sortOrder` of a quote line, `notes`, form answers, contacts of a property, payments of an invoice. Names of the vendor's types and fields are no customer's data and are printed
+
+**Terms** (board order 507). `## Terms` in your report, before the readings: `https://www.getjobber.com/terms-of-service/` and the Developer Center's terms, "answered 403 to automated reading on 24 December 2026", and four lines that start with `- ` and each hold the words `not read at the source` and what the notes report
+(docs/design/part-40-vendors/jobber.md section 6, autobuild/JOBBER_FACTS.md "Terms and access"): may a customer's own token be pasted; may a competing product use the API; is an approval or a written consent needed; what limits. Make no request to read them: a person must, in a browser. Where an answer is
+unclear the key stays off. TIMPVJS10 puts these lines first into docs/HUMAN_TODO.md, and chain D asks the owner from there.
 
 **Readings** (the date of the day, step TIMPVJS09): KIMP20, KIMP21, KIMP22, one row each, with the figures out of `.tmp/intake-sources/jobber.json` and the words "fake only: Jobber was not called"; the row KIMP22 adds "`\u` form not covered until TIMPVGS10a is in main". K6 from its command, which writes the row
 itself when `K6_STEP` names the step. The report says `K6 shell: <a> kB at the start, <b> kB now`, out of TIMPVJS01 and that row; more than 1 kB larger does not pass.
@@ -69,7 +74,7 @@ itself when `K6_STEP` names the step. The report says `K6 shell: <a> kB at the s
 
 - the live test runs without its variable, makes no request and exits 0; every document in it, but for the introspection and the counts with a filter, passes `checkDocument` in a check you ran and describe
 - docs/KPI_LOG.md has the four rows, and only rows were added
-- all commands above exit 0, and the report has the lines `K6 shell:` and `Verify: exit 0 in <s> s`
+- all commands above exit 0, and the report has `## Terms` with its four answers and the lines `K6 shell:` and `Verify: exit 0 in <s> s`
 
 ## Out of scope
 

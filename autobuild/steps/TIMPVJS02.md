@@ -47,16 +47,17 @@ Everything else. No file under a `src` folder imports `graphql`: the product sen
 
 **`## Documents` in your report**: the text of each document and its cost at the source's page size (50 rows; `quote_lines` 20 quotes with 20 lines; `client_notes` 50 clients with 10 notes). Each stays under 8,000 of the pool of 10,000, else lower the numbers and say so.
 - one page document for each list of TIMPVJS05, one with `filter: { updatedAt: { after: $since } }` for clients, requests, quotes and invoices, one for jobs with `sort: [{ key: UPDATED_AT, direction: DESCENDING }]`, one for each of `import_rest`, the definitions of custom fields, `account { id name }`
-- every page asks `totalCount` and `pageInfo { hasNextPage endCursor }`. Where F11 gives a sort by creation or id, a full read sends it as a constant: an order that moves with every change loses rows between two pages
+- every page asks `totalCount` and `pageInfo { hasNextPage endCursor }`. A full read sends no `sort`: F11 found none by creation or id. An order that moves with every change can lose rows between two pages; TIMPVJS06 and 07 count what they can of it
 - `notes(first: 1) { totalCount }` on requests, quotes, jobs, invoices and visits, `lineItems(first: 1) { totalCount }` on jobs, invoices and visits: they need no type name and are only counted
-- custom values with `__typename`, `label` and `CustomFieldText { valueText }`, `CustomFieldNumeric { valueNumeric unit }`, `CustomFieldDropdown { valueDropdown }`, `CustomFieldTrueFalse { valueTrueFalse }`, `CustomFieldArea { valueArea { length width } }`. For `CustomFieldLink` two forms are
+- custom values with `__typename` outside the fragments and `label` **inside every fragment**: `CustomFieldText { label valueText }`, `CustomFieldNumeric { label valueNumeric unit }`, `CustomFieldDropdown { label valueDropdown }`, `CustomFieldTrueFalse { label valueTrueFalse }`,
+  `CustomFieldArea { label valueArea { length width } }`, `CustomFieldLink { label }`. `JOBBER_SDL` makes `customFields` a union, so a bare `label` is refused. For `CustomFieldLink` two forms are
   told, so its value is not asked for. The old `CustomFieldNumber`, `CustomFieldSelect` and `CustomFieldBoolean` are gone since 2026-02-17: never name them
 - no `updatedAt` on visits, properties or users: they have none, and one unknown name fails the whole document
 - users with `filter: { status: ACTIVATED }` or `DEACTIVATED`
 
 ## Done when
 
-- describes `the schema`, `documents`, `cost`: every document of the report passes `checkDocument`; a mutation, a subscription, two operations, introspection, a misspelt field, a missing `first`, an unknown variable, each old kind of custom value and `updatedAt` on a visit are refused; costs reckoned by hand
+- describes `the schema`, `documents`, `cost`: every document of the report passes `checkDocument`; a mutation, a subscription, two operations, introspection, a misspelt field, a missing `first`, an unknown variable, each old kind of custom value, a `label` outside the fragments and `updatedAt` on a visit are refused; costs reckoned by hand
 - the report has `## Documents` with a cost for each, all under 8,000
 - the dependency is in its four places, `pnpm check` (pins, licences) passes; the type check and the phases pass
 
