@@ -1349,6 +1349,59 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
+  // `ready`. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an id of B that
+  // names no tenant answers nothing.
+  payment_account_get: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The signed event of the provider names the account alone, so B's account answers B's tenant id,
+  // the account's state and its time, like `inbox_route_find`; an id that is no account answers
+  // nothing.
+  payment_account_find: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', 'tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['paymentAccountId'],
+  },
+  // With B's tenant id and A's account, or A's tenant id and B's account, the call is
+  // ACCOUNT_TAKEN and neither row moves; an id of B that names no tenant is TENANT_NOT_FOUND, and
+  // one in place of the account is refused by the table (23514).
+  payment_account_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'stripe' },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+    ],
+  },
+  // `closed` is the state that wins whatever the time, so it is the one an attack would use: with
+  // one id of B and one of A the answer is false and B's row stays `ready`.
+  payment_account_set: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'closed' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
   // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
   // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
   // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's
@@ -1503,6 +1556,45 @@ export const functions: PlatformInputs = {
         id: 'tenantId',
         swap: ['tenantId', ...FOREIGN],
       },
+    ],
+  },
+  // The door's own table (TWS18S09, migration 4578) names no tenant: its keys are hashes of
+  // counters and ids of used tickets. B's id inside a counter's key, or as a ticket's id, reaches
+  // only that counter or mark and answers a number, a time or a yes.
+  door_count: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-door-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 60 },
+    ],
+  },
+  // Migration 4579: as `door_count`, for each of its keys.
+  door_count_all: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [[`k1-doors-${t.tenantId}`, 60, 5]],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  door_use: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  // Takes a number and no id: an id of B in its place is refused (22P02) and changes nothing. What
+  // a call that is let in does, for all callers alike, is the door's CF-8 case of
+  // isolation/client-functions.test.ts.
+  door_clean: {
+    args: [
+      { type: 'int', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
